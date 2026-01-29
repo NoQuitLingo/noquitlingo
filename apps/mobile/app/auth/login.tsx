@@ -92,6 +92,16 @@ export default function LoginScreen() {
             </Text>
           )}
         </TouchableOpacity>
+
+        <TouchableOpacity
+          className="mt-6 items-center py-2"
+          onPress={() => router.push("/auth/register")}
+        >
+          <Text className="text-text-secondary">
+            Don't have an account?{" "}
+            <Text className="text-accent-primary">Create One</Text>
+          </Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
