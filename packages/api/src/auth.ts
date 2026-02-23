@@ -19,6 +19,7 @@ const TOKEN_EXPIRY_KEY = "token_expiry";
 export class AuthService {
   private storage: TokenStorage;
   private baseUrl: string = "";
+  private refreshPromise: Promise<any> | null = null;
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -139,19 +140,68 @@ export class AuthService {
    * Refresh the access token
    */
   async refreshAccessToken() {
-    const response = await fetch(this.getFullUrl(`${API_BASE}/refresh`), {
-      method: "POST",
-      credentials: "include", // Include cookies for refresh token
-    });
-
-    if (!response.ok) {
-      await this.clearTokens();
-      throw new Error("Session expired");
+    if (this.refreshPromise) {
+      return this.refreshPromise;
     }
 
-    const data = await response.json();
-    await this.setAccessToken(data.access_token, data.expires_in);
-    return data;
+    this.refreshPromise = this.refreshAccessTokenInternal().finally(() => {
+      this.refreshPromise = null;
+    });
+
+    return this.refreshPromise;
+  }
+
+  private isSessionExpiredStatus(status: number): boolean {
+    return status === 401 || status === 403;
+  }
+
+  private async sleep(ms: number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private async refreshAccessTokenInternal() {
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(this.getFullUrl(`${API_BASE}/refresh`), {
+          method: "POST",
+          credentials: "include", // Include cookies for refresh token
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          await this.setAccessToken(data.access_token, data.expires_in);
+          return data;
+        }
+
+        if (this.isSessionExpiredStatus(response.status)) {
+          await this.clearTokens();
+          throw new Error("Session expired");
+        }
+
+        if (attempt === 0) {
+          await this.sleep(250);
+          continue;
+        }
+
+        throw new Error(`Refresh failed (${response.status})`);
+      } catch (error) {
+        if (error instanceof Error && error.message === "Session expired") {
+          throw error;
+        }
+
+        lastError =
+          error instanceof Error ? error : new Error("Refresh request failed");
+
+        if (attempt === 0) {
+          await this.sleep(250);
+          continue;
+        }
+      }
+    }
+
+    throw lastError ?? new Error("Refresh request failed");
   }
 
   /**
