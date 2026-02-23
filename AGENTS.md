@@ -255,13 +255,15 @@ app/
 └── models/                     # Pydantic & ORM Models
 ```
 
+- **API router composition**: `app/api/router.py` is the single aggregation entry that composes all feature routers; `app/app_factory.py` includes this composed router.
+
 ## Core Systems (Detailed Documentation)
 
 ### Authentication System
 
 Multi-user authentication with JWT tokens, token refresh strategy, and data migration tools. See: [Auth System Documentation](docs/auth-system.md)
 
-- **Router dependency entrypoint**: `app/api/deps/auth.py` re-exports auth dependencies (`get_current_user`, `require_current_user`, `get_current_user_id`) so business routers do not import from `app/api/routers/auth.py` directly.
+- **Auth deps source**: `app/api/security/auth_deps.py` is the canonical home for auth dependencies (`get_current_user`, `require_current_user`, `get_current_user_id`); `app/api/deps/auth.py` re-exports them for router usage.
 
 ### Database Layer
 
@@ -312,6 +314,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Behavior**: Returns explicit lookup history from `VocabLearningLog` only (for "我查过什么").
 - **Metadata**: Includes `source_title` / `source_label` for source-aware display in WordInspector (uses `ReadingSession.article_title` and podcast episode titles when available).
 - **Usage Exploration API**: `GET /api/vocabulary/usages?word=...&limit=10&exclude_sentence=...` aggregates from `SentenceLearningRecord`, `ReviewItem`, lookup logs, and recent EPUB source text search for cross-article "other usages".
+- **Service Boundary**: context/usages aggregation logic is centralized in `app/services/vocabulary_service.py`; router remains thin for request/response mapping.
 
 ### Collins Dictionary Parser
 
@@ -433,6 +436,8 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Units API**: `GET /api/content/units/{source_type}/{item_id}` and `/with-status` return chapter/unit lists keyed by stable item id
 - **Bundle API**: `GET /api/content/bundle?source_id=...` is the unified read endpoint for reading/sentence-study overlays
 - **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB images currently)
+- **Router Split**: `app/api/routers/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_bundle.py`
+- **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_player.py` (podcast + audiobook bundle for intensive player)
 - **Capabilities Contract**: providers expose `get_capabilities()` and include flags under `ContentBundle.metadata.capabilities`
 
 ### Content Renderer System
@@ -509,6 +514,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 - **Endpoints**:
   - `GET /api/review/debug/schedule` - Logic trace for upcoming 14 days
   - `GET /api/review/debug/memory-curve` - Interval histograms and bucket stats
+- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/review_service.py`; `app/api/routers/review.py` maps HTTP requests/responses.
 - **Unit Tests**: `tests/test_sm2_core.py` ensures mathematical correctness
 - **Undo Logic**: `/undo` endpoint reverts the last review's SM-2 state changes
 

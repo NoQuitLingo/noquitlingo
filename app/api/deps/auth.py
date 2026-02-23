@@ -2,7 +2,7 @@ from typing import Optional
 
 from fastapi import Depends
 
-from app.api.routers.auth import (
+from app.api.security.auth_deps import (
     get_current_user as _get_current_user,
     get_current_user_id as _get_current_user_id,
     require_current_user as _require_current_user,

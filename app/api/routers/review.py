@@ -5,7 +5,6 @@ Endpoints for managing review queue, completing reviews, and memory curve statis
 
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
-import math
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, func
@@ -33,74 +32,15 @@ from app.models.review_schemas import (
 from app.api.deps.auth import get_current_user_id
 from app.services.log_collector import log_collector, LogLevel, LogCategory
 from app.services.log_collector import LogSource
+from app.services.review_service import (
+    build_memory_curve_debug,
+    build_review_schedule_debug,
+    calculate_sm2,
+    calculate_theoretical_retention,
+)
 from app.services.source_id import parse_epub_source_id
 
 router = APIRouter(prefix="/api/review", tags=["review"])
-
-
-# ============================================================
-# SM-2 Algorithm Implementation
-# ============================================================
-
-
-def calculate_sm2(
-    quality: int, ef: float, interval: float, repetition: int
-) -> Dict[str, Any]:
-    """
-    SM-2 algorithm implementation (matching the original SuperMemo 2 paper).
-
-    Reference: https://github.com/open-spaced-repetition/sm-2
-
-    Algorithm rules:
-    1. EF (Easiness Factor) is ONLY updated on successful reviews (quality >= 3)
-    2. On failure (quality < 3): EF stays unchanged, repetition resets to 0
-    3. Interval progression: 1 day -> 6 days -> (interval * EF)
-
-    Args:
-        quality: Review quality (1=forgot, 3=remembered, 5=easy)
-        ef: Current easiness factor (minimum 1.3)
-        interval: Current interval in days
-        repetition: Number of consecutive successful reviews
-
-    Returns:
-        Dictionary with new_ef, new_interval, new_repetition
-    """
-    if quality < 3:  # Failed review
-        # On failure: reset repetition, set short interval, but keep EF unchanged
-        new_repetition = 0
-        new_interval = 1.0  # Reset to 1 day
-        new_ef = ef  # EF does NOT change on incorrect responses (per original SM-2)
-    else:  # Successful review (quality >= 3)
-        # Update EF only on success
-        # EF' = EF + (0.1 - (5 - Q) * (0.08 + (5 - Q) * 0.02))
-        # When Q=5: EF increases by 0.1
-        # When Q=4: EF stays same (0.0)
-        # When Q=3: EF decreases by 0.14
-        new_ef = ef + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))
-        new_ef = max(1.3, new_ef)  # EF minimum is 1.3
-
-        new_repetition = repetition + 1
-
-        if new_repetition == 1:
-            new_interval = 1.0
-        elif new_repetition == 2:
-            new_interval = 6.0
-        else:
-            new_interval = interval * new_ef
-
-    return {
-        "new_ef": round(new_ef, 2),
-        "new_interval": round(new_interval, 1),
-        "new_repetition": new_repetition,
-    }
-
-
-def calculate_theoretical_retention(days: int, stability: float = 10.0) -> float:
-    """
-    Calculate theoretical Ebbinghaus retention rate.
-    R(t) = e^(-t/S) where S is stability constant.
-    """
-    return math.exp(-days / stability)
 
 
 # ============================================================
@@ -118,85 +58,7 @@ async def get_review_schedule_debug(
     Get detailed review schedule for debugging purposes.
     Returns items grouped by date (YYYY-MM-DD), including logic trace.
     """
-    now = datetime.utcnow()
-    end_date = now + timedelta(days=days)
-
-    # 1. Fetch items due in range (or overdue)
-    # We want everything that IS due or WILL BE due shortly.
-    # Actually, let's just fetch all active items sorted by date for simplicity of debugging?
-    # No, limit to range.
-
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= end_date)
-        .order_by(ReviewItem.next_review_at.asc())
-        # .limit(200) # Safety limit?
-    )
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-
-    # 2. Fetch last logs for these items to explain logic
-    # We can do a second query or join. N+1 is okay for debug endpoint usually, but let's be efficient.
-    # Group ids
-    item_ids = [item.id for item in items]
-
-    # Fetch latest log for each item
-    # This is a bit complex in SQL (Window function), let's just lazy load or separate queries for now.
-    # Since it's a debug page, let's fetch logs in bulk where item_id IN (...)
-    # And allow multiple logs? No, just need the last one.
-
-    logs_map = {}
-    if item_ids:
-        # Simple approach: fetch all logs for these items, sort desc, pick first in python
-        # (Not efficient for production, fine for debug)
-        log_stmt = (
-            select(ReviewLog)
-            .where(ReviewLog.review_item_id.in_(item_ids))
-            .order_by(ReviewLog.reviewed_at.desc())
-        )
-        log_result = await db.execute(log_stmt)
-        all_logs = log_result.scalars().all()
-
-        for log in all_logs:
-            if log.review_item_id not in logs_map:
-                logs_map[log.review_item_id] = log
-
-    # 3. Group by Day
-    schedule: Dict[str, List[ReviewScheduleItem]] = {}
-
-    for item in items:
-        # Determine Key (Date)
-        # Convert to YYYY-MM-DD
-        due_date = item.next_review_at.strftime("%Y-%m-%d")
-
-        if due_date not in schedule:
-            schedule[due_date] = []
-
-        last_log = logs_map.get(item.id)
-        last_review_info = None
-        if last_log:
-            last_review_info = {
-                "date": last_log.reviewed_at.isoformat(),
-                "quality": last_log.quality,
-                "duration_ms": last_log.duration_ms,
-                "interval_before": last_log.interval_at_review,
-            }
-
-        schedule[due_date].append(
-            ReviewScheduleItem(
-                id=item.id,
-                text=item.sentence_text,
-                next_review_at=item.next_review_at,
-                ef=item.easiness_factor,
-                interval=item.interval_days,
-                repetition=item.repetition,
-                last_review=last_review_info,
-            )
-        )
-
-    return ReviewScheduleResponse(schedule=schedule)
+    return await build_review_schedule_debug(db=db, user_id=user_id, days=days)
 
 
 @router.get("/debug/memory-curve", response_model=MemoryCurveDebugResponse)
@@ -209,150 +71,7 @@ async def get_memory_curve_debug(
     Get detailed debug info for memory curve analysis.
     Shows ReviewLog data, interval distribution, and bucket statistics.
     """
-    # SM-2 Optimized Buckets (same as in get_memory_curve_data)
-    # SM-2 intervals: 1 → 6 → ~15 → ~37 days
-    bucket_ranges = {
-        1: (0, 3),  # Day 1: First review (interval=1)
-        6: (3, 10),  # Day 6: Second review (interval=6)
-        15: (10, 25),  # Day 15: Third review (interval≈15)
-        40: (25, 60),  # Day 40: Fourth+ review (interval≈37+)
-    }
-
-    # 1. Get total log count
-    total_stmt = (
-        select(func.count())
-        .select_from(ReviewLog)
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-    )
-    total_result = await db.execute(total_stmt)
-    total_logs = total_result.scalar() or 0
-
-    # 2. Get interval distribution
-    interval_dist_stmt = (
-        select(ReviewLog.interval_at_review, func.count().label("count"))
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .group_by(ReviewLog.interval_at_review)
-        .order_by(ReviewLog.interval_at_review)
-    )
-    dist_result = await db.execute(interval_dist_stmt)
-    dist_rows = dist_result.all()
-
-    interval_distribution = {}
-    for row in dist_rows:
-        interval_val = row.interval_at_review
-        count = row.count
-        # Group into SM-2 aligned ranges
-        if interval_val < 3:
-            key = "0-3 days"
-        elif interval_val < 10:
-            key = "3-10 days"
-        elif interval_val < 25:
-            key = "10-25 days"
-        elif interval_val < 60:
-            key = "25-60 days"
-        else:
-            key = "60+ days"
-        interval_distribution[key] = interval_distribution.get(key, 0) + count
-
-    # 3. Get bucket statistics
-    from sqlalchemy import case
-
-    buckets = []
-    sorted_days = sorted(bucket_ranges.keys())
-
-    for day in sorted_days:
-        min_int, max_int = bucket_ranges[day]
-        bucket_stmt = (
-            select(
-                func.count().label("total"),
-                func.count(case((ReviewLog.quality >= 3, 1), else_=None)).label(
-                    "success"
-                ),
-            )
-            .select_from(ReviewLog)
-            .join(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewLog.interval_at_review >= min_int)
-            .where(ReviewLog.interval_at_review < max_int)
-        )
-        bucket_result = await db.execute(bucket_stmt)
-        bucket_row = bucket_result.one()
-
-        sample_size = bucket_row.total or 0
-        success_count = bucket_row.success or 0
-        retention_rate = (
-            round(success_count / sample_size, 2) if sample_size > 0 else None
-        )
-
-        buckets.append(
-            MemoryCurveDebugBucket(
-                day=day,
-                interval_range=f"{min_int}-{max_int}",
-                sample_size=sample_size,
-                success_count=success_count,
-                retention_rate=retention_rate,
-            )
-        )
-
-    # 4. Get recent logs with sentence preview
-    logs_stmt = (
-        select(ReviewLog, ReviewItem.sentence_text)
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .order_by(ReviewLog.reviewed_at.desc())
-        .limit(limit)
-    )
-    logs_result = await db.execute(logs_stmt)
-    logs_rows = logs_result.all()
-
-    recent_logs = []
-    for row in logs_rows:
-        log = row[0]
-        sentence = row[1]
-        recent_logs.append(
-            MemoryCurveDebugLog(
-                id=log.id,
-                review_item_id=log.review_item_id,
-                interval_at_review=log.interval_at_review,
-                quality=log.quality,
-                reviewed_at=log.reviewed_at.isoformat(),
-                duration_ms=log.duration_ms,
-                sentence_preview=sentence[:50] + "..."
-                if sentence and len(sentence) > 50
-                else sentence,
-            )
-        )
-
-    # 5. Summary stats
-    avg_quality_stmt = (
-        select(func.avg(ReviewLog.quality))
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-    )
-    avg_result = await db.execute(avg_quality_stmt)
-    avg_quality = avg_result.scalar()
-
-    summary = {
-        "total_logs": total_logs,
-        "avg_quality": round(avg_quality, 2) if avg_quality else None,
-        "buckets_with_data": sum(1 for b in buckets if b.sample_size > 0),
-        "total_buckets": len(buckets),
-        "explanation": (
-            "Memory curve uses interval_at_review to bucket reviews. "
-            "Buckets are SM-2 aligned: Day 1 (0-3), Day 6 (3-10), Day 15 (10-25), Day 40 (25-60). "
-            "Later buckets have data after successful reviews increase the interval."
-        ),
-    }
-
-    return MemoryCurveDebugResponse(
-        total_logs=total_logs,
-        interval_distribution=interval_distribution,
-        buckets=buckets,
-        recent_logs=recent_logs,
-        summary=summary,
-    )
+    return await build_memory_curve_debug(db=db, user_id=user_id, limit=limit)
 
 
 @router.get("/context/{item_id}", response_model=ReviewContextResponse)

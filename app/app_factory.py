@@ -14,35 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routers import (
-    auth,
-    voice,
-    dictionary,
-    content,
-    stats,
-    voice_lab,
-    aui_input,
-    deepgram,
-    aui_debug,
-    aui_websocket,
-    context_router,
-    tts,
-    negotiation,
-    books,
-    inspect,
-    reading,
-    proficiency,
-    sentence_study,
-    voice_session,
-    review,
-    verify,
-    images,
-    podcast,
-    vocabulary,
-    audiobook,
-    transcription,
-    study_basket,
-)
+from app.api.router import api_router
 from app.config import settings
 from app.models.schemas import ErrorResponse, RemoteLog
 from app.services.dictionary import dict_manager
@@ -231,33 +203,7 @@ def configure_cors(app: FastAPI) -> None:
 
 
 def include_routers(app: FastAPI) -> None:
-    app.include_router(auth.router)
-    app.include_router(voice.router)
-    app.include_router(dictionary.router)
-    app.include_router(content.router)
-    app.include_router(stats.router)
-    app.include_router(voice_lab.router)
-    app.include_router(deepgram.router, tags=["websocket"])
-    app.include_router(aui_debug.router)
-    app.include_router(aui_input.router, prefix="/api/aui", tags=["AUI Input"])
-    app.include_router(aui_websocket.router, tags=["AUI WebSocket"])
-    app.include_router(context_router.router)
-    app.include_router(tts.router)
-    app.include_router(negotiation.router)
-    app.include_router(books.router, prefix="/api")
-    app.include_router(inspect.router)
-    app.include_router(reading.router)
-    app.include_router(proficiency.router)
-    app.include_router(sentence_study.router)
-    app.include_router(voice_session.router)
-    app.include_router(review.router)
-    app.include_router(verify.router)
-    app.include_router(images.router)
-    app.include_router(podcast.router)
-    app.include_router(vocabulary.router)
-    app.include_router(audiobook.router)
-    app.include_router(transcription.router)
-    app.include_router(study_basket.router)
+    app.include_router(api_router)
 
 
 def register_remote_log_route(app: FastAPI) -> None:

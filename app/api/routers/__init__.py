@@ -3,6 +3,7 @@ from . import (
     voice as voice,
     dictionary as dictionary,
     content as content,
+    content_player as content_player,
     stats as stats,
     voice_lab as voice_lab,
     aui_input as aui_input,
