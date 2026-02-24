@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import time
 from app.models.podcast_orm import UserEpisodeState, PodcastEpisode, PodcastFeed
 from app.services.podcast_service import podcast_service
-from app.api.routers.podcast import PositionSyncRequest
+from app.api.routers.content_interfaces.podcast import PositionSyncRequest
 
 
 @pytest.mark.asyncio

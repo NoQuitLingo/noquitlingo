@@ -255,7 +255,7 @@ app/
 └── models/                     # Pydantic & ORM Models
 ```
 
-- **API router composition**: `app/api/router.py` is the single aggregation entry that composes all feature routers; `app/app_factory.py` includes this composed router.
+- **API router composition**: `app/api/router.py` is the single aggregation entry that composes feature-interface package routers (`app/api/routers/core/`, `app/api/routers/content_interfaces/`, `app/api/routers/learning/`, `app/api/routers/voice_interfaces/`, `app/api/routers/ai_tools/`, `app/api/routers/aui/`); each package internally includes its own sub-routers; `app/app_factory.py` includes this composed router.
 
 ## Core Systems (Detailed Documentation)
 
@@ -344,11 +344,11 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - **Web**: Favorites page and in-feed favorite toggle in `apps/web/src/views/podcast/PodcastFeedDetailView.tsx`
   - **Mobile**: Favorites list route `apps/mobile/app/podcast/favorites.tsx`, entry button in `apps/mobile/app/(tabs)/podcast.tsx`, and in-feed favorite toggle in `apps/mobile/src/components/podcast/PodcastDetailView.tsx`
 - **Router Composition (Backend)**:
-  - `app/api/routers/podcast.py` is the composition entry (`/api/podcast` prefix)
-  - Feed/favorites/opml/image endpoints: `app/api/routers/podcast_feed_routes.py`
-  - Session/sync/device endpoints: `app/api/routers/podcast_session_routes.py`
-  - Download proxy endpoints: `app/api/routers/podcast_download_routes.py`
-  - Transcription trigger/background task endpoints: `app/api/routers/podcast_transcription_routes.py`
+  - `app/api/routers/content_interfaces/podcast.py` is the composition entry (`/api/podcast` prefix)
+  - Feed/favorites/opml/image endpoints: `app/api/routers/content_interfaces/podcast_feed_routes.py`
+  - Session/sync/device endpoints: `app/api/routers/content_interfaces/podcast_session_routes.py`
+  - Download proxy endpoints: `app/api/routers/content_interfaces/podcast_download_routes.py`
+  - Transcription trigger/background task endpoints: `app/api/routers/content_interfaces/podcast_transcription_routes.py`
 - **Feed Detail Search (Backend + Web)**:
   - `GET /api/podcast/feed/{feed_id}` now supports optional `q` for server-side episode keyword filtering (title)
   - `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` uses this query param so filtering works correctly with paginated "Load More" lists
@@ -407,7 +407,7 @@ brew install ffmpeg
 Local audiobook playback with synchronized subtitle highlighting.
 
 - **Backend Provider**: `app/services/content_providers/audiobook_provider.py`
-- **API Routes**: `app/api/routers/audiobook.py`
+- **API Routes**: `app/api/routers/content_interfaces/audiobook.py`
   - `GET /api/content/audiobook/` - List all audiobooks
   - `GET /api/content/audiobook/{book_id}` - Get audiobook content with subtitle segments
   - `GET /api/content/audiobook/{book_id}/audio` - Stream audio file
@@ -436,8 +436,8 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Units API**: `GET /api/content/units/{source_type}/{item_id}` and `/with-status` return chapter/unit lists keyed by stable item id
 - **Bundle API**: `GET /api/content/bundle?source_id=...` is the unified read endpoint for reading/sentence-study overlays
 - **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB images currently)
-- **Router Split**: `app/api/routers/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_bundle.py`
-- **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_player.py` (podcast + audiobook bundle for intensive player)
+- **Router Split**: `app/api/routers/content_interfaces/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_interfaces/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_interfaces/content_bundle.py`
+- **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_interfaces/content_player.py` (podcast + audiobook bundle for intensive player)
 - **Capabilities Contract**: providers expose `get_capabilities()` and include flags under `ContentBundle.metadata.capabilities`
 
 ### Content Renderer System
@@ -514,7 +514,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 - **Endpoints**:
   - `GET /api/review/debug/schedule` - Logic trace for upcoming 14 days
   - `GET /api/review/debug/memory-curve` - Interval histograms and bucket stats
-- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/review_service.py`; `app/api/routers/review.py` maps HTTP requests/responses.
+- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/review_service.py`; `app/api/routers/learning/review.py` maps HTTP requests/responses.
 - **Unit Tests**: `tests/test_sm2_core.py` ensures mathematical correctness
 - **Undo Logic**: `/undo` endpoint reverts the last review's SM-2 state changes
 

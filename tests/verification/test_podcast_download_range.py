@@ -50,7 +50,7 @@ async def test_download_endpoint_range_header():
             mock_client_instance.send = AsyncMock(return_value=mock_response)
             mock_client_instance.aclose = AsyncMock()
 
-            from app.api.routers.podcast import download_episode
+            from app.api.routers.content_interfaces.podcast import download_episode
             from fastapi import Request
 
             mock_request = MagicMock(spec=Request)
@@ -103,7 +103,7 @@ async def test_download_head_endpoint_headers():
             }
             mock_client_instance.head = AsyncMock(return_value=mock_response)
 
-            from app.api.routers.podcast import download_episode_head
+            from app.api.routers.content_interfaces.podcast import download_episode_head
 
             await download_episode_head(
                 episode_id=1,

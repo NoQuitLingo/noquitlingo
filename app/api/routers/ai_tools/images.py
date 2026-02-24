@@ -6,28 +6,30 @@ from app.services.image_generation import image_service
 
 router = APIRouter(tags=["images"])
 
+
 class GenerateImageRequest(BaseModel):
     word: str
     sentence: str
     image_prompt: str
 
+
 @router.get("/api/generated-images/{word}")
 async def get_generated_image(
     word: str,
     context_hash: str = Query(..., description="Context hash of the sentence"),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """Get cached image by word and context hash."""
     image = await image_service.get_cached(word, context_hash, db)
     if not image:
         raise HTTPException(status_code=404, detail="Image not found")
-    
+
     return Response(content=image.image_data, media_type=image.mime_type)
+
 
 @router.post("/api/generated-images/generate")
 async def generate_image(
-    request: GenerateImageRequest,
-    db: AsyncSession = Depends(get_db)
+    request: GenerateImageRequest, db: AsyncSession = Depends(get_db)
 ):
     """Generate or retrieve cached image."""
     try:

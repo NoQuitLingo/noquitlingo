@@ -15,7 +15,7 @@ async def test_api_dictionary_lookup(client: AsyncClient):
     ]
 
     # We patch `app.services.dictionary.dict_manager.lookup` directly,
-    # as `app.api.routers.dictionary` imports `dict_manager` and calls `dict_manager.lookup`.
+    # as `app.api.routers.learning.dictionary` imports `dict_manager` and calls `dict_manager.lookup`.
     # Since `lookup` is not async, but run_in_threadpool is used.
 
     with patch(

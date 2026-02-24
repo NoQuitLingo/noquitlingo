@@ -27,10 +27,10 @@ async def test_api_get_performance(client: AsyncClient):
 
     with (
         patch(
-            "app.api.routers.stats.get_performance_data", new_callable=AsyncMock
+            "app.api.routers.core.stats.get_performance_data", new_callable=AsyncMock
         ) as mock_perf,
         patch(
-            "app.api.routers.stats.get_memory_curve_data", new_callable=AsyncMock
+            "app.api.routers.core.stats.get_memory_curve_data", new_callable=AsyncMock
         ) as mock_curve,
     ):
         mock_perf.return_value = mock_performance

@@ -1,26 +1,15 @@
-from . import (
-    auth as auth,
-    voice as voice,
-    dictionary as dictionary,
-    content as content,
-    content_player as content_player,
-    stats as stats,
-    voice_lab as voice_lab,
-    aui_input as aui_input,
-    deepgram as deepgram,
-    aui_debug as aui_debug,
-    aui_websocket as aui_websocket,
-    context_router as context_router,
-    tts as tts,
-    negotiation as negotiation,
-    books as books,
-    inspect as inspect,
-    reading as reading,
-    proficiency as proficiency,
-    sentence_study as sentence_study,
-    voice_session as voice_session,
-    images as images,
-    vocabulary as vocabulary,
-    audiobook as audiobook,
-    study_basket as study_basket,
-)
+from .ai_tools import router as ai_tools_router
+from .aui import router as aui_router
+from .content_interfaces import router as content_interfaces_router
+from .core import router as core_router
+from .learning import router as learning_router
+from .voice_interfaces import router as voice_interfaces_router
+
+__all__ = [
+    "core_router",
+    "content_interfaces_router",
+    "learning_router",
+    "voice_interfaces_router",
+    "ai_tools_router",
+    "aui_router",
+]

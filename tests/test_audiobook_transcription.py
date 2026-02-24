@@ -41,12 +41,15 @@ async def test_transcribe_audiobook_endpoint(client, tmp_path):
     # Patch dependencies
     with (
         patch(
-            "app.api.routers.audiobook.get_audiobook_provider",
+            "app.api.routers.content_interfaces.audiobook.get_audiobook_provider",
             return_value=mock_provider,
         ),
-        patch("app.api.routers.audiobook.get_default_engine", return_value=mock_engine),
         patch(
-            "app.api.routers.audiobook.run_in_threadpool",
+            "app.api.routers.content_interfaces.audiobook.get_default_engine",
+            return_value=mock_engine,
+        ),
+        patch(
+            "app.api.routers.content_interfaces.audiobook.run_in_threadpool",
             side_effect=mock_run_in_threadpool,
         ),
     ):
@@ -81,16 +84,21 @@ async def test_transcribe_audiobook_endpoint(client, tmp_path):
 
     # Verify SRT generation logic by calling the function directly
     # We need to import it. It's not exported by default but available in the module.
-    from app.api.routers.audiobook import _run_audiobook_transcription
+    from app.api.routers.content_interfaces.audiobook import (
+        _run_audiobook_transcription,
+    )
 
     srt_file = book_dir / "chapter1.srt"
 
     # We need to patch get_default_engine inside the function too, or pass it via dependency injection?
     # The function calls get_default_engine() internally.
     with (
-        patch("app.api.routers.audiobook.get_default_engine", return_value=mock_engine),
         patch(
-            "app.api.routers.audiobook.run_in_threadpool",
+            "app.api.routers.content_interfaces.audiobook.get_default_engine",
+            return_value=mock_engine,
+        ),
+        patch(
+            "app.api.routers.content_interfaces.audiobook.run_in_threadpool",
             side_effect=mock_run_in_threadpool,
         ),
     ):

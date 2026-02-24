@@ -1,11 +1,12 @@
-from app.api.routers.review import calculate_sm2
+from app.api.routers.learning.review import calculate_sm2
+
 
 class TestSM2Algorithm:
     """
     Comprehensive tests for the SM-2 Spaced Repetition Algorithm.
-    
+
     Reference: https://github.com/open-spaced-repetition/sm-2
-    
+
     Key rules (matching original SM-2 paper):
     1. EF is ONLY updated on successful reviews (Q >= 3)
     2. On failure (Q < 3): EF stays UNCHANGED, repetition resets to 0, interval = 1
@@ -22,7 +23,7 @@ class TestSM2Algorithm:
         quality = 3  # Remembered
 
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         assert result["new_repetition"] == 1
         assert result["new_interval"] == 1.0
         # Check EF calculation
@@ -36,12 +37,12 @@ class TestSM2Algorithm:
         initial_interval = 1.0
         repetition = 1
         quality = 4  # Good (Not standard in our app, but algo handles it? Our app uses 3 and 5)
-        # Our app supports inputs 1, 2, 3, 5. 
+        # Our app supports inputs 1, 2, 3, 5.
         # But calculate_sm2 accepts int. Let's test with 3.
         quality = 3
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         assert result["new_repetition"] == 2
         assert result["new_interval"] == 6.0
         # EF' = 2.36 + (0.1 - 2 * 0.12) = 2.36 - 0.14 = 2.22
@@ -53,12 +54,12 @@ class TestSM2Algorithm:
         initial_interval = 6.0
         repetition = 2
         quality = 5  # Easy
-        
+
         # EF' = 2.5 + (0.1 - (0) * ...) = 2.6
         # Interval = 6.0 * 2.6 = 15.6
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         assert result["new_repetition"] == 3
         assert result["new_ef"] == 2.6
         assert result["new_interval"] == 15.6
@@ -69,9 +70,9 @@ class TestSM2Algorithm:
         initial_interval = 15.6
         repetition = 3
         quality = 1  # Forgot
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         assert result["new_repetition"] == 0
         assert result["new_interval"] == 1.0
         # Per original SM-2 paper: EF does NOT change on incorrect responses
@@ -83,13 +84,13 @@ class TestSM2Algorithm:
         initial_interval = 10.0
         repetition = 5
         quality = 3  # Quality 3 decreases EF by 0.14
-        
+
         # Calculation without min:
         # EF' = 1.35 + (0.1 - 2 * 0.12) = 1.35 - 0.14 = 1.21
         # Should be clamped to 1.3
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         assert result["new_ef"] == 1.3
 
     def test_ef_unchanged_on_failure(self):
@@ -98,9 +99,9 @@ class TestSM2Algorithm:
         initial_interval = 10.0
         repetition = 5
         quality = 1  # Failed
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         # EF unchanged on failure
         assert result["new_ef"] == initial_ef
         assert result["new_repetition"] == 0
@@ -112,9 +113,9 @@ class TestSM2Algorithm:
         initial_interval = 6.0
         repetition = 2
         quality = 5
-        
+
         result = calculate_sm2(quality, initial_ef, initial_interval, repetition)
-        
+
         # EF' = 2.5 + 0.1 = 2.6
         assert result["new_ef"] == 2.6
         assert result["new_interval"] == 15.6
