@@ -135,7 +135,7 @@ async def get_word_examples(word: str):
     validate_input(word, "Word", max_length=100)
 
     try:
-        result = content_feeder.get_all_examples(word)
+        result = await content_feeder.get_all_examples(word)
         if result:
             return result
         raise HTTPException(status_code=404, detail=f"No examples found for '{word}'")

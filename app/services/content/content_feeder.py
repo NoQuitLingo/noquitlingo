@@ -256,7 +256,9 @@ Reply with ONLY the number, nothing else."""
 
                 # 4. Enrichment (Highlighting & WSD)
                 if source_book:
-                    from app.services.learning.word_list_service import word_list_service
+                    from app.services.learning.word_list_service import (
+                        word_list_service,
+                    )
 
                     highlights = await word_list_service.identify_words_in_text(
                         text, source_book
@@ -266,7 +268,7 @@ Reply with ONLY the number, nothing else."""
                     if highlights:
                         target_word = highlights[0]
                         # Use existing dict_manager and collins_parser
-                        dict_results = dict_manager.lookup(target_word)
+                        dict_results = await dict_manager.lookup(target_word)
                         if dict_results:
                             all_senses = []
                             for r in dict_results:
@@ -325,7 +327,7 @@ Reply with ONLY the number, nothing else."""
             self._current_index += 1
 
         # Look up in dictionary
-        results = dict_manager.lookup(word)
+        results = await dict_manager.lookup(word)
 
         if not results:
             # Fallback: try next word
@@ -377,7 +379,7 @@ Reply with ONLY the number, nothing else."""
         self._used_examples.clear()
         self._current_index = 0
 
-    def get_all_examples(self, word: str) -> Optional[WordExampleSet]:
+    async def get_all_examples(self, word: str) -> Optional[WordExampleSet]:
         """
         Get ALL examples for a word, grouped by sense.
 
@@ -387,7 +389,7 @@ Reply with ONLY the number, nothing else."""
         Returns:
             WordExampleSet with all senses and examples, or None if not found.
         """
-        results = dict_manager.lookup(word)
+        results = await dict_manager.lookup(word)
 
         if not results:
             return None

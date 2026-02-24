@@ -547,7 +547,9 @@ class EpubProvider(BaseContentProvider):
         # Only filter trivially invalid content
         return [s.strip() for s in sentences if len(s.strip()) >= 5]
 
-    async def fetch(self, **kwargs: Any) -> ContentBundle:
+    async def fetch(
+        self, filename: Optional[str] = None, **kwargs: Any
+    ) -> ContentBundle:
         """
         Fetch a specific chapter from an EPUB.
 
@@ -555,7 +557,7 @@ class EpubProvider(BaseContentProvider):
             filename: EPUB filename in resources/epub/
             chapter_index: Index of the chapter to load (0-based)
         """
-        filename = kwargs.get("filename")
+        filename = filename or kwargs.get("filename")
         chapter_index = kwargs.get("chapter_index", 0)
         source_item_id = kwargs.get("source_item_id")
         file_ref = source_item_id or filename
