@@ -1,0 +1,356 @@
+# app 目录文件树与职责说明
+
+## 文件数生成命令
+
+```bash
+python -c "import os; print(sum(len(files) for root, dirs, files in os.walk('app') if os.path.basename(root) != '__pycache__'))"
+```
+
+## 文件树
+
+```text
+app/
+|-- api/
+|   |-- deps/
+|   |   |-- __init__.py
+|   |   `-- auth.py
+|   |-- routers/
+|   |   |-- ai_tools/
+|   |   |   |-- __init__.py
+|   |   |   |-- context_router.py
+|   |   |   |-- images.py
+|   |   |   |-- inspect.py
+|   |   |   `-- negotiation.py
+|   |   |-- aui/
+|   |   |   |-- __init__.py
+|   |   |   |-- aui_debug.py
+|   |   |   |-- aui_input.py
+|   |   |   `-- aui_websocket.py
+|   |   |-- content_interfaces/
+|   |   |   |-- __init__.py
+|   |   |   |-- audiobook.py
+|   |   |   |-- books.py
+|   |   |   |-- content.py
+|   |   |   |-- content_bundle.py
+|   |   |   |-- content_catalog.py
+|   |   |   |-- content_player.py
+|   |   |   |-- podcast.py
+|   |   |   |-- podcast_common.py
+|   |   |   |-- podcast_download_routes.py
+|   |   |   |-- podcast_feed_routes.py
+|   |   |   |-- podcast_session_routes.py
+|   |   |   |-- podcast_transcription_routes.py
+|   |   |   |-- reading.py
+|   |   |   `-- transcription.py
+|   |   |-- core/
+|   |   |   |-- __init__.py
+|   |   |   |-- auth.py
+|   |   |   |-- stats.py
+|   |   |   `-- verify.py
+|   |   |-- learning/
+|   |   |   |-- __init__.py
+|   |   |   |-- dictionary.py
+|   |   |   |-- proficiency.py
+|   |   |   |-- review.py
+|   |   |   |-- sentence_study.py
+|   |   |   |-- study_basket.py
+|   |   |   `-- vocabulary.py
+|   |   |-- voice_interfaces/
+|   |   |   |-- deepgram/
+|   |   |   |   |-- __init__.py
+|   |   |   |   |-- live_stt.py
+|   |   |   |   |-- router.py
+|   |   |   |   |-- streaming_tts.py
+|   |   |   |   |-- unified_agent.py
+|   |   |   |   `-- voice_agent.py
+|   |   |   |-- __init__.py
+|   |   |   |-- tts.py
+|   |   |   |-- voice.py
+|   |   |   |-- voice_lab.py
+|   |   |   `-- voice_session.py
+|   |   `-- __init__.py
+|   |-- security/
+|   |   |-- __init__.py
+|   |   `-- auth_deps.py
+|   |-- __init__.py
+|   `-- router.py
+|-- core/
+|   |-- __init__.py
+|   |-- db.py
+|   `-- utils.py
+|-- database/
+|   |-- __init__.py
+|   |-- core.py
+|   |-- performance.py
+|   `-- reading.py
+|-- models/
+|   |-- ai_tools/
+|   |   |-- __init__.py
+|   |   |-- cache_orm.py
+|   |   |-- context_schemas.py
+|   |   `-- negotiation_schemas.py
+|   |-- aui/
+|   |   |-- __init__.py
+|   |   `-- aui_orm.py
+|   |-- auth/
+|   |   |-- __init__.py
+|   |   |-- auth_schemas.py
+|   |   `-- user_orm.py
+|   |-- content/
+|   |   |-- __init__.py
+|   |   |-- content_orm.py
+|   |   |-- content_schemas.py
+|   |   |-- podcast_orm.py
+|   |   |-- podcast_schemas.py
+|   |   `-- word_example_schemas.py
+|   |-- core/
+|   |   |-- __init__.py
+|   |   `-- schemas.py
+|   |-- dictionary/
+|   |   |-- __init__.py
+|   |   |-- collins_schemas.py
+|   |   `-- ldoce_schemas.py
+|   |-- learning/
+|   |   |-- __init__.py
+|   |   |-- learning_orm.py
+|   |   |-- review_orm.py
+|   |   |-- review_schemas.py
+|   |   |-- sentence_study_schemas.py
+|   |   |-- study_basket_schemas.py
+|   |   `-- vocabulary_schemas.py
+|   |-- orm/
+|   |   `-- __init__.py
+|   |-- voice/
+|   |   |-- __init__.py
+|   |   `-- voice_orm.py
+|   `-- __init__.py
+|-- services/
+|   |-- ai_tools/
+|   |   |-- __init__.py
+|   |   |-- agent_functions.py
+|   |   |-- context_service.py
+|   |   |-- image_generation.py
+|   |   `-- negotiation_service.py
+|   |-- aui/
+|   |   |-- demos/
+|   |   |   |-- dashboard.py
+|   |   |   |-- general.py
+|   |   |   `-- interactive.py
+|   |   |-- __init__.py
+|   |   |-- aui_events.py
+|   |   |-- aui_input.py
+|   |   |-- aui_schema.py
+|   |   |-- renderer.py
+|   |   |-- service.py
+|   |   |-- story.py
+|   |   `-- vocabulary.py
+|   |-- content/
+|   |   |-- __init__.py
+|   |   |-- content_analysis.py
+|   |   |-- content_feeder.py
+|   |   |-- content_service.py
+|   |   `-- podcast_service.py
+|   |-- content_providers/
+|   |   |-- audiobook_provider.py
+|   |   |-- base.py
+|   |   |-- epub_provider.py
+|   |   |-- plain_text_provider.py
+|   |   |-- podcast_provider.py
+|   |   `-- rss_provider.py
+|   |-- core/
+|   |   |-- __init__.py
+|   |   |-- auth.py
+|   |   |-- llm.py
+|   |   |-- log_collector.py
+|   |   |-- prompt_manager.py
+|   |   `-- source_id.py
+|   |-- dictionary/
+|   |   |-- __init__.py
+|   |   |-- collins_parser.py
+|   |   |-- dictionary.py
+|   |   `-- ldoce_parser.py
+|   |-- learning/
+|   |   |-- __init__.py
+|   |   |-- proficiency_service.py
+|   |   |-- review_service.py
+|   |   |-- sentence_study_service.py
+|   |   |-- vocabulary_service.py
+|   |   `-- word_list_service.py
+|   |-- transcription/
+|   |   |-- __init__.py
+|   |   |-- base.py
+|   |   |-- remote.py
+|   |   |-- schemas.py
+|   |   |-- sensevoice.py
+|   |   `-- utils.py
+|   |-- voice/
+|   |   |-- __init__.py
+|   |   |-- tts.py
+|   |   |-- voice.py
+|   |   |-- voice_lab.py
+|   |   |-- voice_session.py
+|   |   `-- voice_tester.py
+|   `-- __init__.py
+|-- AGENTS.md
+|-- __init__.py
+|-- app_factory.py
+|-- config.py
+|-- main.py
+`-- prompts.yaml
+```
+
+## 文件说明
+
+- `app/AGENTS.md`: 维护 app 目录文件树与逐文件职责。
+- `app/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/deps/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/deps/auth.py`: 处理认证相关业务。
+- `app/api/router.py`: 聚合并注册所有 API 子路由。
+- `app/api/routers/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/ai_tools/context_router.py`: 处理该业务域 API 路由。
+- `app/api/routers/ai_tools/images.py`: 处理该业务域 API 路由。
+- `app/api/routers/ai_tools/inspect.py`: 处理该业务域 API 路由。
+- `app/api/routers/ai_tools/negotiation.py`: 处理该业务域 API 路由。
+- `app/api/routers/aui/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/aui/aui_debug.py`: 处理该业务域 API 路由。
+- `app/api/routers/aui/aui_input.py`: 实现 AUI 输入解析。
+- `app/api/routers/aui/aui_websocket.py`: 处理该业务域 API 路由。
+- `app/api/routers/content_interfaces/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/content_interfaces/audiobook.py`: 处理有声书接口逻辑。
+- `app/api/routers/content_interfaces/books.py`: 处理书籍与阅读资源接口。
+- `app/api/routers/content_interfaces/content.py`: 聚合内容域路由或服务逻辑。
+- `app/api/routers/content_interfaces/content_bundle.py`: 返回统一内容 bundle 数据。
+- `app/api/routers/content_interfaces/content_catalog.py`: 返回目录与单元列表数据。
+- `app/api/routers/content_interfaces/content_player.py`: 返回统一播放器数据。
+- `app/api/routers/content_interfaces/podcast.py`: 聚合播客域路由逻辑。
+- `app/api/routers/content_interfaces/podcast_common.py`: 封装播客共享逻辑。
+- `app/api/routers/content_interfaces/podcast_download_routes.py`: 处理播客下载与代理接口。
+- `app/api/routers/content_interfaces/podcast_feed_routes.py`: 处理播客订阅与剧集接口。
+- `app/api/routers/content_interfaces/podcast_session_routes.py`: 处理播客进度与会话接口。
+- `app/api/routers/content_interfaces/podcast_transcription_routes.py`: 处理播客转写任务接口。
+- `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
+- `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
+- `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/core/auth.py`: 处理认证相关业务。
+- `app/api/routers/core/stats.py`: 提供统计数据接口。
+- `app/api/routers/core/verify.py`: 提供健康检查与校验接口。
+- `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/learning/dictionary.py`: 处理词典查询与聚合逻辑。
+- `app/api/routers/learning/proficiency.py`: 处理熟练度接口逻辑。
+- `app/api/routers/learning/review.py`: 处理复习调度接口逻辑。
+- `app/api/routers/learning/sentence_study.py`: 处理句子学习接口逻辑。
+- `app/api/routers/learning/study_basket.py`: 处理学习篮子接口逻辑。
+- `app/api/routers/learning/vocabulary.py`: 处理词汇学习接口逻辑。
+- `app/api/routers/voice_interfaces/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/voice_interfaces/deepgram/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/routers/voice_interfaces/deepgram/live_stt.py`: 处理实时语音识别接口。
+- `app/api/routers/voice_interfaces/deepgram/router.py`: 聚合子路由并统一注册。
+- `app/api/routers/voice_interfaces/deepgram/streaming_tts.py`: 处理流式语音合成接口。
+- `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
+- `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
+- `app/api/routers/voice_interfaces/tts.py`: 处理文本转语音逻辑。
+- `app/api/routers/voice_interfaces/voice.py`: 处理语音交互逻辑。
+- `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
+- `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
+- `app/api/security/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/api/security/auth_deps.py`: 提供鉴权依赖与用户解析。
+- `app/app_factory.py`: 组装 FastAPI 应用、路由和中间件。
+- `app/config.py`: 集中定义环境变量与运行配置。
+- `app/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/core/db.py`: 提供数据库连接与会话工厂。
+- `app/core/utils.py`: 提供跨模块通用工具函数。
+- `app/database/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/database/core.py`: 封装该子域数据访问逻辑。
+- `app/database/performance.py`: 封装该子域数据访问逻辑。
+- `app/database/reading.py`: 处理阅读内容与状态逻辑。
+- `app/main.py`: 后端服务启动入口。
+- `app/models/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/ai_tools/cache_orm.py`: 定义缓存数据库实体。
+- `app/models/ai_tools/context_schemas.py`: 定义该子域数据模型。
+- `app/models/ai_tools/negotiation_schemas.py`: 定义该子域数据模型。
+- `app/models/aui/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/aui/aui_orm.py`: 定义 AUI 数据库实体。
+- `app/models/auth/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/auth/auth_schemas.py`: 定义认证相关数据模型。
+- `app/models/auth/user_orm.py`: 定义用户数据库实体。
+- `app/models/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/content/content_orm.py`: 定义内容数据库实体。
+- `app/models/content/content_schemas.py`: 定义该子域数据模型。
+- `app/models/content/podcast_orm.py`: 定义播客数据库实体。
+- `app/models/content/podcast_schemas.py`: 定义该子域数据模型。
+- `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
+- `app/models/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/core/schemas.py`: 定义该子域数据模型。
+- `app/models/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/dictionary/collins_schemas.py`: 定义该子域数据模型。
+- `app/models/dictionary/ldoce_schemas.py`: 定义该子域数据模型。
+- `app/models/learning/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/learning/learning_orm.py`: 定义学习记录数据库实体。
+- `app/models/learning/review_orm.py`: 定义复习数据库实体。
+- `app/models/learning/review_schemas.py`: 定义该子域数据模型。
+- `app/models/learning/sentence_study_schemas.py`: 定义该子域数据模型。
+- `app/models/learning/study_basket_schemas.py`: 定义该子域数据模型。
+- `app/models/learning/vocabulary_schemas.py`: 定义该子域数据模型。
+- `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/voice/voice_orm.py`: 定义语音数据库实体。
+- `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
+- `app/services/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/ai_tools/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/ai_tools/agent_functions.py`: 提供 Agent 可调用工具函数。
+- `app/services/ai_tools/context_service.py`: 实现上下文推理服务。
+- `app/services/ai_tools/image_generation.py`: 实现 AI 图片生成服务。
+- `app/services/ai_tools/negotiation_service.py`: 实现谈判场景会话服务。
+- `app/services/aui/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/aui/aui_events.py`: 定义 AUI 事件协议。
+- `app/services/aui/aui_input.py`: 实现 AUI 输入解析。
+- `app/services/aui/aui_schema.py`: 定义 AUI 数据协议。
+- `app/services/aui/demos/dashboard.py`: 提供 AUI 仪表盘演示。
+- `app/services/aui/demos/general.py`: 提供 AUI 通用演示。
+- `app/services/aui/demos/interactive.py`: 提供 AUI 交互演示。
+- `app/services/aui/renderer.py`: 实现 AUI 渲染编排。
+- `app/services/aui/service.py`: 编排 AUI 主服务流程。
+- `app/services/aui/story.py`: 实现 AUI 故事模式逻辑。
+- `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
+- `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/content/content_analysis.py`: 实现内容分析与特征提取。
+- `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
+- `app/services/content/content_service.py`: 编排内容域主流程。
+- `app/services/content/podcast_service.py`: 实现播客业务主流程。
+- `app/services/content_providers/audiobook_provider.py`: 实现该子域服务逻辑。
+- `app/services/content_providers/base.py`: 定义该子域基础抽象。
+- `app/services/content_providers/epub_provider.py`: 适配 EPUB 内容源。
+- `app/services/content_providers/plain_text_provider.py`: 适配纯文本内容源。
+- `app/services/content_providers/podcast_provider.py`: 适配播客内容源。
+- `app/services/content_providers/rss_provider.py`: 抓取并解析 RSS 订阅源。
+- `app/services/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/core/auth.py`: 处理认证相关业务。
+- `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
+- `app/services/core/log_collector.py`: 实现统一日志采集与输出。
+- `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
+- `app/services/core/source_id.py`: 解析和构造统一 source_id。
+- `app/services/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/dictionary/collins_parser.py`: 解析 Collins 词典条目。
+- `app/services/dictionary/dictionary.py`: 处理词典查询与聚合逻辑。
+- `app/services/dictionary/ldoce_parser.py`: 解析 LDOCE 词典条目。
+- `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/learning/proficiency_service.py`: 实现熟练度评估逻辑。
+- `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
+- `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
+- `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。
+- `app/services/learning/word_list_service.py`: 实现词单管理逻辑。
+- `app/services/transcription/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/transcription/base.py`: 定义该子域基础抽象。
+- `app/services/transcription/remote.py`: 对接远程转写服务。
+- `app/services/transcription/schemas.py`: 定义该子域数据模型。
+- `app/services/transcription/sensevoice.py`: 实现本地 SenseVoice 转写。
+- `app/services/transcription/utils.py`: 提供该子域通用工具函数。
+- `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/voice/tts.py`: 处理文本转语音逻辑。
+- `app/services/voice/voice.py`: 处理语音交互逻辑。
+- `app/services/voice/voice_lab.py`: 处理 Voice Lab 逻辑。
+- `app/services/voice/voice_session.py`: 处理语音会话管理逻辑。
+- `app/services/voice/voice_tester.py`: 实现语音能力测试逻辑。
