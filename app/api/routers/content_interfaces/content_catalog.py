@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
-from app.models.content_schemas import SourceType
+from app.models.content.content_schemas import SourceType
 from app.models.orm import ReadingSession, ReviewItem, SentenceLearningRecord
 
 router = APIRouter()

@@ -4,7 +4,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 
 from app.config import settings
-from app.models.podcast_schemas import (
+from app.models.content.podcast_schemas import (
     Category,
     EpisodeResponse,
     FeedDetailResponse,

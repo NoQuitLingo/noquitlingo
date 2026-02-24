@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 
 from app.services.content.content_service import content_service
-from app.models.content_schemas import SourceType
+from app.models.content.content_schemas import SourceType
 
 
 async def main():

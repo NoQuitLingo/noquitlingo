@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import AsyncSessionLocal, get_db
-from app.models.podcast_orm import PodcastEpisode
-from app.models.podcast_schemas import (
+from app.models.content.podcast_orm import PodcastEpisode
+from app.models.content.podcast_schemas import (
     TranscribeRequest,
     TranscribeResponse,
     TranscriptionProbeRequest,

@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.context_schemas import (
+from app.models.ai_tools.context_schemas import (
     ContextType,
     LearningStatus,
     ContextResource as ContextResourceSchema,

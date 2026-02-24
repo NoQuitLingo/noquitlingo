@@ -31,7 +31,7 @@ async def get_player_content(
     Returns:
         ContentBundle with audio_url and time-aligned segments
     """
-    from app.models.content_schemas import ContentBlock, BlockType, ContentBundle
+    from app.models.content.content_schemas import ContentBlock, BlockType, ContentBundle
 
     if source_type == "podcast":
         return await _get_podcast_player_content(int(content_id), user_id, db)
@@ -46,13 +46,13 @@ async def get_player_content(
 
 async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSession):
     """Get podcast episode content for unified player."""
-    from app.models.content_schemas import (
+    from app.models.content.content_schemas import (
         BlockType,
         ContentBlock,
         ContentBundle,
         SourceType,
     )
-    from app.models.podcast_orm import PodcastEpisode, PodcastFeed, UserEpisodeState
+    from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed, UserEpisodeState
 
     stmt = (
         select(PodcastEpisode, PodcastFeed)

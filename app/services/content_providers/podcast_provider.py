@@ -1,5 +1,5 @@
 from typing import Any, Optional
-from app.models.content_schemas import ContentBundle, ContentSentence, SourceType
+from app.models.content.content_schemas import ContentBundle, ContentSentence, SourceType
 from app.services.content_providers.rss_provider import RssProvider
 
 

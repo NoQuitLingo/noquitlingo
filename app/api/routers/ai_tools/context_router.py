@@ -10,7 +10,7 @@ import io
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
-from app.models.context_schemas import (
+from app.models.ai_tools.context_schemas import (
     ContextType,
     ContextResource,
     ContextResourceWithAudio,

@@ -6,7 +6,7 @@ Split into focused route modules to keep this file as router composition only.
 
 from fastapi import APIRouter
 
-from app.models.podcast_schemas import PositionSyncRequest
+from app.models.content.podcast_schemas import PositionSyncRequest
 
 from .podcast_common import proxy_image as _proxy_image
 from .podcast_common import sign_url, verify_signed_url

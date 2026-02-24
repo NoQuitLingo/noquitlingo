@@ -5,15 +5,15 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.content_schemas import SourceType
+from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ReadingSession,
     ReviewItem,
     SentenceLearningRecord,
     VocabLearningLog,
 )
-from app.models.podcast_orm import PodcastEpisode
-from app.models.vocabulary_schemas import VocabularyContext
+from app.models.content.podcast_orm import PodcastEpisode
+from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.services.content.content_service import content_service
 from app.services.core.source_id import parse_epub_source_id
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Dict, Any, List
 
 from app.services.dictionary.ldoce_parser import ldoce_parser
-from app.models.ldoce_schemas import LDOCEWord
+from app.models.dictionary.ldoce_schemas import LDOCEWord
 
 
 GOLDEN_DIR = Path("resources/test_data/ldoce_golden")

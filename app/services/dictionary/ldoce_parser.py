@@ -10,7 +10,7 @@ import hashlib
 from typing import List, Optional, Tuple
 from bs4 import BeautifulSoup, Tag
 
-from app.models.ldoce_schemas import (
+from app.models.dictionary.ldoce_schemas import (
     LDOCEAudio,
     LDOCEExample,
     LDOCECollocation,

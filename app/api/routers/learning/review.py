@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.db import get_db
 from app.models.orm import ReviewItem, ReviewLog
-from app.models.review_schemas import (
+from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
     CreateReviewRequest,
@@ -102,7 +102,7 @@ async def get_review_context(
 
     try:
         from app.services.content.content_service import content_service
-        from app.models.content_schemas import BlockType, SourceType
+        from app.models.content.content_schemas import BlockType, SourceType
 
         filename, chapter_index = parsed_epub
 

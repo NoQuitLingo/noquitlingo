@@ -18,7 +18,7 @@ from app.database.core import (
     SentenceLearningRecord,
 )
 from app.models.orm import VoiceSession, ReviewLog, ReviewItem
-from app.models.podcast_orm import PodcastListeningSession, PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import PodcastListeningSession, PodcastEpisode, PodcastFeed
 
 logger = logging.getLogger(__name__)
 

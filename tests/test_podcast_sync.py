@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 from datetime import datetime, timedelta
 import time
-from app.models.podcast_orm import UserEpisodeState, PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import UserEpisodeState, PodcastEpisode, PodcastFeed
 from app.services.content.podcast_service import podcast_service
 from app.api.routers.content_interfaces.podcast import PositionSyncRequest
 

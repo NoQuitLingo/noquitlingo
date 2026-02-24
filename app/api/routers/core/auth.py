@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 
 from app.core.db import get_db
-from app.models.auth_schemas import (
+from app.models.auth.auth_schemas import (
     UserRegister,
     UserLogin,
     UserResponse,

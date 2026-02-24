@@ -1,11 +1,11 @@
-from app.models.user_orm import User
-from app.models.content_orm import (
+from app.models.auth.user_orm import User
+from app.models.content.content_orm import (
     ContextResource,
     ContextLearningRecord,
     WordBook,
     WordBookEntry,
 )
-from app.models.learning_orm import (
+from app.models.learning.learning_orm import (
     VocabLearningLog,
     UserComprehensionProfile,
     ReadingSession,
@@ -13,15 +13,15 @@ from app.models.learning_orm import (
     SentenceLearningRecord,
     StudyBasketState,
 )
-from app.models.voice_orm import VoiceSession, WordProficiency
-from app.models.cache_orm import (
+from app.models.voice.voice_orm import VoiceSession, WordProficiency
+from app.models.ai_tools.cache_orm import (
     ArticleOverviewCache,
     ArticleAnalysisFailure,
     SentenceCollocationCache,
     GeneratedImage,
 )
-from app.models.review_orm import ReviewItem, ReviewLog
-from app.models.aui_orm import AUIInputRecord
+from app.models.learning.review_orm import ReviewItem, ReviewLog
+from app.models.aui.aui_orm import AUIInputRecord
 
 __all__ = [
     "User",

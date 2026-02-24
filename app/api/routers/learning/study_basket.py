@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import require_current_user
 from app.core.db import get_db
 from app.models.orm import StudyBasketState, User
-from app.models.study_basket_schemas import StudyBasketPayload, StudyBasketResponse
+from app.models.learning.study_basket_schemas import StudyBasketPayload, StudyBasketResponse
 
 router = APIRouter(prefix="/api/study-basket", tags=["study-basket"])
 

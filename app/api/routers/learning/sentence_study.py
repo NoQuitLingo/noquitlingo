@@ -21,7 +21,7 @@ from app.models.orm import (
     ReviewItem,
 )
 from app.services.learning.sentence_study_service import sentence_study_service
-from app.models.sentence_study_schemas import (
+from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
     SimplifyRequest,

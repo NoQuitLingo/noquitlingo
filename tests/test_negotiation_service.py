@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock
 from app.services.ai_tools.negotiation_service import NegotiationService
-from app.models.negotiation_schemas import (
+from app.models.ai_tools.negotiation_schemas import (
     NegotiationRequest,
     UserIntention,
     NegotiationContext,

@@ -9,7 +9,7 @@ import logging
 from typing import List, Optional, Tuple
 from bs4 import BeautifulSoup, Tag
 
-from app.models.collins_schemas import (
+from app.models.dictionary.collins_schemas import (
     CollinsAudio,
     CollinsInflection,
     CollinsExample,

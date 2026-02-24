@@ -1,5 +1,5 @@
 from typing import Dict, Any
-from app.models.content_schemas import ContentBundle, SourceType
+from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
 
 # Import specific providers

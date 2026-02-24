@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.router import api_router
 from app.config import settings
-from app.models.schemas import ErrorResponse, RemoteLog
+from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.log_collector import (
     LogCategory,

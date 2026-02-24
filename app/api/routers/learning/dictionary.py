@@ -6,9 +6,9 @@ import mimetypes
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.llm import llm_service
 from app.services.dictionary.collins_parser import collins_parser
-from app.models.collins_schemas import CollinsWord
+from app.models.dictionary.collins_schemas import CollinsWord
 from app.services.dictionary.ldoce_parser import ldoce_parser
-from app.models.ldoce_schemas import LDOCEWord
+from app.models.dictionary.ldoce_schemas import LDOCEWord
 from typing import Literal, Union
 from app.config import settings
 import logging

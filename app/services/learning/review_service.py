@@ -6,7 +6,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.orm import ReviewItem, ReviewLog
-from app.models.review_schemas import (
+from app.models.learning.review_schemas import (
     MemoryCurveDebugBucket,
     MemoryCurveDebugLog,
     MemoryCurveDebugResponse,

@@ -5,7 +5,7 @@ Tests for Context Service and Context Router.
 import pytest
 from unittest.mock import patch
 from app.services.ai_tools.context_service import ContextService
-from app.models.context_schemas import ContextType
+from app.models.ai_tools.context_schemas import ContextType
 
 
 class TestContextService:

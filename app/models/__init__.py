@@ -1,2 +1,2 @@
-from .schemas import *
+from .core.schemas import *
 from .orm import *

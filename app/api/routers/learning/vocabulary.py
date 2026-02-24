@@ -14,7 +14,7 @@ from app.models.orm import (
     User,
 )
 from app.services.learning.vocabulary_service import fetch_word_contexts, fetch_word_usages
-from app.models.vocabulary_schemas import (
+from app.models.learning.vocabulary_schemas import (
     DifficultWordsResponse,
     UnfamiliarItem,
     UnfamiliarItemContext,

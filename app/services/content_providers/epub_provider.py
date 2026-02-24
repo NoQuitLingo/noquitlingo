@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from ebooklib import epub
 import mimetypes
 
-from app.models.content_schemas import (
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,

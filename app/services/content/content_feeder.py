@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.services.dictionary.dictionary import dict_manager
 from app.services.dictionary.collins_parser import collins_parser
-from app.models.word_example_schemas import (
+from app.models.content.word_example_schemas import (
     WordExampleSet,
     WordEntry,
     SenseWithExamples,
@@ -212,7 +212,7 @@ Reply with ONLY the number, nothing else."""
 
         if content_source_type:
             from app.services.content.content_service import content_service
-            from app.models.content_schemas import SourceType
+            from app.models.content.content_schemas import SourceType
 
             try:
                 # 1. Fetch Bundle (Chapter/Article)

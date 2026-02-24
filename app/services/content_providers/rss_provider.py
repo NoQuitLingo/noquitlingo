@@ -4,7 +4,7 @@ import feedparser
 import httpx
 from typing import Any, List
 from app.config import settings
-from app.models.content_schemas import ContentBundle, ContentSentence, SourceType
+from app.models.content.content_schemas import ContentBundle, ContentSentence, SourceType
 from app.services.content_providers.base import BaseContentProvider
 
 

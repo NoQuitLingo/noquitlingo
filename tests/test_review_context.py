@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from app.api.routers.learning.review import get_review_context
 from app.models.orm import ReviewItem
-from app.models.content_schemas import (
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,

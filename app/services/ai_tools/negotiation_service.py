@@ -1,6 +1,6 @@
 import logging
 from typing import Optional
-from app.models.negotiation_schemas import (
+from app.models.ai_tools.negotiation_schemas import (
     NegotiationRequest,
     NegotiationResponse,
     NegotiationStep,

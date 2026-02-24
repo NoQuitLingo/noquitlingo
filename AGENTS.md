@@ -321,7 +321,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 High-quality structured data from Collins COBUILD dictionary.
 
 - **Parser**: `app/services/dictionary/collins_parser.py`
-- **Models**: `app/models/collins_schemas.py` (Pydantic models).
+- **Models**: `app/models/dictionary/collins_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/collins/{word}`
 
 > See: [Dictionary Maintenance Skill](docs/skills/dictionary-maintenance.md)
@@ -331,7 +331,7 @@ High-quality structured data from Collins COBUILD dictionary.
 Structured data from Longman LDOCE6++ dictionary.
 
 - **Parser**: `app/services/dictionary/ldoce_parser.py`
-- **Models**: `app/models/ldoce_schemas.py` (Pydantic models).
+- **Models**: `app/models/dictionary/ldoce_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/ldoce/{word}`
 
 ### Podcast System

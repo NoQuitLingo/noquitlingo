@@ -2,7 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from typing import List
 from pydantic import BaseModel
-from app.models.negotiation_schemas import (
+from app.models.ai_tools.negotiation_schemas import (
     NegotiationRequest,
     NegotiationResponse,
     ContextRequest,
@@ -151,7 +151,7 @@ async def generate_context(request: ContextRequest):
     """
     Generate a micro-scenario for a given word/example.
     """
-    from app.models.negotiation_schemas import ContextResponse
+    from app.models.ai_tools.negotiation_schemas import ContextResponse
 
     try:
         scenario = await negotiation_service.generate_micro_scenario(

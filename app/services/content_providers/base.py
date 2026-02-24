@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Any
-from app.models.content_schemas import ContentBundle, SourceType
+from app.models.content.content_schemas import ContentBundle, SourceType
 
 
 class BaseContentProvider(ABC):

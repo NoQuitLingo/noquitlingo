@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.concurrency import run_in_threadpool
 
 from app.config import settings
-from app.models.podcast_orm import (
+from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
     PodcastEpisode,

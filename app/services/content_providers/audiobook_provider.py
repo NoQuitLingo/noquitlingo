@@ -27,7 +27,7 @@ from typing import List, Optional, Any, Tuple, Dict
 import mutagen
 from mutagen.mp4 import MP4, MP4StreamInfoError
 
-from app.models.content_schemas import (
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
