@@ -3,7 +3,7 @@ import uuid
 import copy
 from typing import AsyncGenerator
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
     StreamEndEvent,
@@ -15,7 +15,7 @@ from app.services.aui_events import (
     TextMessageEndEvent,
     ActivitySnapshotEvent,
 )
-from app.services.aui_input import input_service
+from app.services.aui.aui_input import input_service
 
 
 class InteractiveDemosMixin:

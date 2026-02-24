@@ -5,7 +5,7 @@ Verifies that stream_vocabulary_cards() generates proper JSON Patch operations.
 
 import pytest
 from app.services.aui import aui_streaming_service
-from app.services.aui_events import AUIEventType
+from app.services.aui.aui_events import AUIEventType
 
 
 @pytest.mark.asyncio

@@ -235,9 +235,9 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
     ]
 
     # We need to patch where llm_service is used.
-    # In app/api/routers/sentence_study.py, it imports llm_service from app.services.llm
+    # In app/api/routers/sentence_study.py, it imports llm_service from app.services.core.llm
     with patch(
-        "app.services.llm.llm_service.async_client.chat.completions.create",
+        "app.services.core.llm.llm_service.async_client.chat.completions.create",
         new_callable=AsyncMock,
     ) as mock_create:
         mock_create.return_value = mock_completion

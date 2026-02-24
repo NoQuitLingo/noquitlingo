@@ -1,4 +1,4 @@
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     RunStartedEvent,
     RunFinishedEvent,
     RunErrorEvent,

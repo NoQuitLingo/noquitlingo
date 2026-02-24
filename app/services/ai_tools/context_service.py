@@ -17,8 +17,8 @@ from app.models.context_schemas import (
     WordContextProgress,
 )
 from app.models.orm import ContextResource, ContextLearningRecord
-from app.services.dictionary import dict_manager
-from app.services.tts import tts_service
+from app.services.dictionary.dictionary import dict_manager
+from app.services.voice.tts import tts_service
 
 
 class ContextService:

@@ -14,7 +14,7 @@ from app.models.podcast_schemas import (
     PositionSyncRequest,
     PositionSyncResponse,
 )
-from app.services.podcast_service import podcast_service
+from app.services.content.podcast_service import podcast_service
 
 router = APIRouter()
 

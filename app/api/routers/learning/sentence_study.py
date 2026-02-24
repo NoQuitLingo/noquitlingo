@@ -20,7 +20,7 @@ from app.models.orm import (
     WordProficiency,
     ReviewItem,
 )
-from app.services.sentence_study_service import sentence_study_service
+from app.services.learning.sentence_study_service import sentence_study_service
 from app.models.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
@@ -42,7 +42,7 @@ from app.models.sentence_study_schemas import (
     CollocationItem,
 )
 from app.api.deps.auth import get_current_user_id
-from app.services.log_collector import log_collector, LogLevel, LogCategory
+from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 
@@ -406,7 +406,7 @@ async def explain_word_sync(req: ExplainWordRequest):
 
     logger = logging.getLogger(__name__)
 
-    from app.services.sentence_study_service import sentence_study_service as svc
+    from app.services.learning.sentence_study_service import sentence_study_service as svc
 
     text_to_explain = req.text or req.word
     if not text_to_explain:

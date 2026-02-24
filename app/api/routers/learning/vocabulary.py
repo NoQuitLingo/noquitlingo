@@ -13,7 +13,7 @@ from app.models.orm import (
     ReadingSession,
     User,
 )
-from app.services.vocabulary_service import fetch_word_contexts, fetch_word_usages
+from app.services.learning.vocabulary_service import fetch_word_contexts, fetch_word_usages
 from app.models.vocabulary_schemas import (
     DifficultWordsResponse,
     UnfamiliarItem,

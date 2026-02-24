@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.db import AsyncSessionLocal
 from app.models.orm import ArticleOverviewCache, ArticleAnalysisFailure
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 from app.services.content_providers.epub_provider import EpubProvider
 
 logger = logging.getLogger(__name__)

@@ -25,7 +25,7 @@ async def test_download_endpoint_range_header():
     and forwards them to the upstream client.
     """
     with patch(
-        "app.services.podcast_service.podcast_service.get_episode_audio_url",
+        "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
         return_value="http://example.com/audio.mp3",
     ):
         with patch("httpx.AsyncClient") as MockClient:
@@ -85,7 +85,7 @@ async def test_download_head_endpoint_headers():
     Test that the download HEAD endpoint includes proper User-Agent header.
     """
     with patch(
-        "app.services.podcast_service.podcast_service.get_episode_audio_url",
+        "app.services.content.podcast_service.podcast_service.get_episode_audio_url",
         return_value="http://example.com/audio.mp3",
     ):
         with patch("httpx.AsyncClient") as MockClient:

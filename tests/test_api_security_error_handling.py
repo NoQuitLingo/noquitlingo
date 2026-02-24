@@ -17,7 +17,7 @@ def test_voice_lab_error_leak_prevention():
     # Easiest is to mock where it is used.
     # app.api.routers.voice_interfaces.voice_lab calls get_voice_lab_service().get_all_configs()
 
-    with patch("app.services.voice_lab.VoiceLabService.get_all_configs") as mock_get:
+    with patch("app.services.voice.voice_lab.VoiceLabService.get_all_configs") as mock_get:
         secret_message = "DB_PASSWORD_IS_12345"
         mock_get.side_effect = Exception(secret_message)
 

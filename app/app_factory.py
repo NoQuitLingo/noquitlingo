@@ -17,8 +17,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.router import api_router
 from app.config import settings
 from app.models.schemas import ErrorResponse, RemoteLog
-from app.services.dictionary import dict_manager
-from app.services.log_collector import (
+from app.services.dictionary.dictionary import dict_manager
+from app.services.core.log_collector import (
     LogCategory,
     LogEntry,
     LogLevel,
@@ -42,18 +42,18 @@ async def lifespan(app: FastAPI):
     dictionary_load_task = asyncio.create_task(dict_manager.load_dictionaries())
     background_tasks.append(("dictionary_loader", dictionary_load_task))
 
-    from app.services.aui_input import input_service
+    from app.services.aui.aui_input import input_service
 
     await input_service.start_listener()
 
-    from app.services.podcast_service import podcast_service
+    from app.services.content.podcast_service import podcast_service
 
     podcast_refresher_task = asyncio.create_task(
         podcast_service.start_cache_refresher(initial_delay=3600)
     )
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
-    from app.services.content_analysis import content_analysis_service
+    from app.services.content.content_analysis import content_analysis_service
 
     async def run_content_analysis():
         await asyncio.sleep(30)

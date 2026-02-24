@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Dict, Any, List
 
-from app.services.ldoce_parser import ldoce_parser
+from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.ldoce_schemas import LDOCEWord
 
 

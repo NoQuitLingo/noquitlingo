@@ -18,7 +18,7 @@ from app.models.auth_schemas import (
     UserProfileUpdate,
 )
 from app.models.orm import User
-from app.services.auth import (
+from app.services.core.auth import (
     authenticate_user,
     create_user,
     get_user_by_id,

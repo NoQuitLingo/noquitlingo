@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
-from app.services.content_service import content_service
+from app.services.content.content_service import content_service
 
 router = APIRouter()
 

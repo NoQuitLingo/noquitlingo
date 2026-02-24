@@ -7,7 +7,7 @@ from uvicorn.config import LOGGING_CONFIG
 
 from app.app_factory import create_app
 from app.config import settings
-from app.services.log_collector import setup_logging
+from app.services.core.log_collector import setup_logging
 
 
 logging.basicConfig(

@@ -370,7 +370,7 @@ class ProficiencyService:
         syntax_report = "No syntax gaps identified."
         if syntax_gaps:
             try:
-                from app.services.llm import llm_service
+                from app.services.core.llm import llm_service
 
                 prompt = f"""
                  The user is an English learner. They marked the following sentences as 'Confused' but did NOT identify any unknown vocabulary words. This implies the confusion is Grammatical or Syntactic.
@@ -450,7 +450,7 @@ class ProficiencyService:
         # as querying DB for unmastered words in band is complex without a robust dictionary map loaded.
 
         # 3. LLM Generation
-        from app.services.llm import llm_service
+        from app.services.core.llm import llm_service
 
         difficulty_labels = [
             "Beginner (A1)",

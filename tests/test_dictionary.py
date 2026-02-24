@@ -14,12 +14,12 @@ async def test_api_dictionary_lookup(client: AsyncClient):
         }
     ]
 
-    # We patch `app.services.dictionary.dict_manager.lookup` directly,
+    # We patch `app.services.dictionary.dictionary.dict_manager.lookup` directly,
     # as `app.api.routers.learning.dictionary` imports `dict_manager` and calls `dict_manager.lookup`.
     # Since `lookup` is not async, but run_in_threadpool is used.
 
     with patch(
-        "app.services.dictionary.dict_manager.lookup", return_value=mock_results
+        "app.services.dictionary.dictionary.dict_manager.lookup", return_value=mock_results
     ) as mock_lookup:
         response = await client.post("/api/dictionary/lookup", json={"word": "hello"})
 
@@ -37,7 +37,7 @@ async def test_api_dictionary_context_success(client: AsyncClient):
     mock_response = MagicMock()
     mock_response.choices[0].message.content = "It means a greeting."
 
-    with patch("app.services.llm.llm_service.async_client") as mock_client:
+    with patch("app.services.core.llm.llm_service.async_client") as mock_client:
         mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
 
         response = await client.post(
@@ -50,7 +50,7 @@ async def test_api_dictionary_context_success(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_api_dictionary_context_no_client(client: AsyncClient):
-    with patch("app.services.llm.llm_service.async_client", None):
+    with patch("app.services.core.llm.llm_service.async_client", None):
         response = await client.post(
             "/api/dictionary/context", json={"word": "hello", "sentence": "Hello world"}
         )
@@ -61,7 +61,7 @@ async def test_api_dictionary_context_no_client(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_get_resource_legacy(client: AsyncClient):
     # Mock dict_manager.get_resource
-    with patch("app.services.dictionary.dict_manager.get_resource") as mock_get:
+    with patch("app.services.dictionary.dictionary.dict_manager.get_resource") as mock_get:
         mock_get.return_value = (b"fake_image_data", "image/png")
 
         response = await client.get("/dict/resource?path=image.png")
@@ -73,7 +73,7 @@ async def test_get_resource_legacy(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_get_resource_legacy_not_found(client: AsyncClient):
-    with patch("app.services.dictionary.dict_manager.get_resource") as mock_get:
+    with patch("app.services.dictionary.dictionary.dict_manager.get_resource") as mock_get:
         mock_get.return_value = (None, "application/octet-stream")
 
         response = await client.get("/dict/resource?path=unknown.png")

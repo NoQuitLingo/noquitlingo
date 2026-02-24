@@ -7,9 +7,9 @@ from bs4 import BeautifulSoup
 # Add project root to path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from app.services.dictionary import dict_manager
-from app.services.collins_parser import collins_parser
-from app.services.ldoce_parser import ldoce_parser
+from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.collins_parser import collins_parser
+from app.services.dictionary.ldoce_parser import ldoce_parser
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)

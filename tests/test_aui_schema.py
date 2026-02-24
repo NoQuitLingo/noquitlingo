@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from app.services.aui_schema import (
+from app.services.aui.aui_schema import (
     validate_component_props,
 )
 

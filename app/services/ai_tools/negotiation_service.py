@@ -8,8 +8,8 @@ from app.models.negotiation_schemas import (
     NegotiationSessionState,
     NegotiationContext,
 )
-from app.services.llm import llm_service
-from app.services.proficiency_service import proficiency_service
+from app.services.core.llm import llm_service
+from app.services.learning.proficiency_service import proficiency_service
 
 logger = logging.getLogger(__name__)
 

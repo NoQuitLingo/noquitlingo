@@ -1,6 +1,6 @@
 
 from bs4 import BeautifulSoup
-from app.services.collins_parser import collins_parser
+from app.services.dictionary.collins_parser import collins_parser
 
 class TestCollinsParserFixes:
     

@@ -448,6 +448,7 @@ def detect_category(message: str, data: Optional[dict] = None) -> LogCategory:
 # =============================================================================
 
 import logging
+
 logger = logging.getLogger(__name__)
 
 

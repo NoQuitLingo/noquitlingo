@@ -46,7 +46,7 @@ async def deepgram_streaming_tts_websocket(
                     async for msg in dg_ws:
                         if isinstance(msg, bytes):
                             if not audio_header_sent:
-                                from app.services.voice_lab import create_wav_header
+                                from app.services.voice.voice_lab import create_wav_header
 
                                 header = create_wav_header(
                                     sample_rate=24000, channels=1, bits_per_sample=16

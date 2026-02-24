@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 from dataclasses import dataclass
 import time
 
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 
 # Setup Logger
 logger = logging.getLogger(__name__)

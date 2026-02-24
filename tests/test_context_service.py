@@ -4,7 +4,7 @@ Tests for Context Service and Context Router.
 
 import pytest
 from unittest.mock import patch
-from app.services.context_service import ContextService
+from app.services.ai_tools.context_service import ContextService
 from app.models.context_schemas import ContextType
 
 
@@ -82,7 +82,7 @@ class TestContextServiceAsync:
                 "Example sentence two.",
             ]
 
-            with patch("app.services.context_service.dict_manager") as mock_dict:
+            with patch("app.services.ai_tools.context_service.dict_manager") as mock_dict:
                 mock_dict.lookup.return_value = [
                     {"dictionary": "Collins", "definition": "<html>...</html>"}
                 ]
@@ -100,7 +100,7 @@ class TestContextServiceAsync:
         """Test TTS generation integration."""
         service = ContextService()
 
-        with patch("app.services.context_service.tts_service") as mock_tts:
+        with patch("app.services.ai_tools.context_service.tts_service") as mock_tts:
             # Use AsyncMock for async function
             from unittest.mock import AsyncMock
 

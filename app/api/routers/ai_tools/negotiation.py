@@ -8,9 +8,9 @@ from app.models.negotiation_schemas import (
     ContextRequest,
     ContextResponse,
 )
-from app.services.negotiation_service import negotiation_service
-from app.services.content_feeder import content_feeder, FeedContent
-from app.services.proficiency_service import proficiency_service
+from app.services.ai_tools.negotiation_service import negotiation_service
+from app.services.content.content_feeder import content_feeder, FeedContent
+from app.services.learning.proficiency_service import proficiency_service
 from app.core.utils import validate_input
 
 logger = logging.getLogger(__name__)

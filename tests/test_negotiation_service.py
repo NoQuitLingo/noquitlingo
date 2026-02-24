@@ -1,13 +1,13 @@
 import pytest
 from unittest.mock import AsyncMock
-from app.services.negotiation_service import NegotiationService
+from app.services.ai_tools.negotiation_service import NegotiationService
 from app.models.negotiation_schemas import (
     NegotiationRequest,
     UserIntention,
     NegotiationContext,
     NegotiationStep,
 )
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 
 
 @pytest.mark.asyncio

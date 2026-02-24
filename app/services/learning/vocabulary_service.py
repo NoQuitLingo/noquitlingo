@@ -14,8 +14,8 @@ from app.models.orm import (
 )
 from app.models.podcast_orm import PodcastEpisode
 from app.models.vocabulary_schemas import VocabularyContext
-from app.services.content_service import content_service
-from app.services.source_id import parse_epub_source_id
+from app.services.content.content_service import content_service
+from app.services.core.source_id import parse_epub_source_id
 
 
 def _extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:

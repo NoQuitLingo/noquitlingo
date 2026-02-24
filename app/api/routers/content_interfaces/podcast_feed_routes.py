@@ -21,7 +21,7 @@ from app.models.podcast_schemas import (
     PreviewRequest,
     SubscribeRequest,
 )
-from app.services.podcast_service import podcast_service
+from app.services.content.podcast_service import podcast_service
 
 from .podcast_common import (
     PODCAST_CATEGORIES,

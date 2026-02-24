@@ -7,9 +7,9 @@ from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content_schemas import SourceType
 from app.models.orm import SentenceLearningRecord
-from app.services.content_service import content_service
-from app.services.log_collector import LogCategory, LogLevel, LogSource, log_collector
-from app.services.source_id import parse_epub_source_id, parse_source_id
+from app.services.content.content_service import content_service
+from app.services.core.log_collector import LogCategory, LogLevel, LogSource, log_collector
+from app.services.core.source_id import parse_epub_source_id, parse_source_id
 
 router = APIRouter()
 
@@ -112,7 +112,7 @@ async def get_article_content(
 
         if book_code:
             try:
-                from app.services.word_list_service import word_list_service
+                from app.services.learning.word_list_service import word_list_service
 
                 highlights = await word_list_service.identify_words_in_text(
                     text=bundle.full_text or "",

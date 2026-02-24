@@ -1,5 +1,5 @@
 import pytest
-from app.services.prompt_manager import PromptManager
+from app.services.core.prompt_manager import PromptManager
 import tempfile
 import os
 import yaml

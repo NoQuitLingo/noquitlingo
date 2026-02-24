@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Optional
 
-from app.services.proficiency_service import proficiency_service
+from app.services.learning.proficiency_service import proficiency_service
 from app.api.deps.auth import get_current_user_id
 
 router = APIRouter(tags=["Proficiency"])

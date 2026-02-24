@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.services.log_collector import log_collector
+from app.services.core.log_collector import log_collector
 from app.core.db import get_db_health
 
 

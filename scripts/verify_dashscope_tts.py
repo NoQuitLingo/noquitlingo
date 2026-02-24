@@ -7,7 +7,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent))
 
-from app.services.voice_lab import DashscopeProvider
+from app.services.voice.voice_lab import DashscopeProvider
 from app.config import settings
 
 # Setup logging

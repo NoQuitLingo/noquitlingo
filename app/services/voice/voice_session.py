@@ -3,7 +3,7 @@ import base64
 import logging
 from fastapi import WebSocket, WebSocketDisconnect
 from app.config import settings
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 
 logger = logging.getLogger(__name__)
 

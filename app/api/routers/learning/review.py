@@ -30,15 +30,15 @@ from app.models.review_schemas import (
     ReviewScheduleResponse,
 )
 from app.api.deps.auth import get_current_user_id
-from app.services.log_collector import log_collector, LogLevel, LogCategory
-from app.services.log_collector import LogSource
-from app.services.review_service import (
+from app.services.core.log_collector import log_collector, LogLevel, LogCategory
+from app.services.core.log_collector import LogSource
+from app.services.learning.review_service import (
     build_memory_curve_debug,
     build_review_schedule_debug,
     calculate_sm2,
     calculate_theoretical_retention,
 )
-from app.services.source_id import parse_epub_source_id
+from app.services.core.source_id import parse_epub_source_id
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
@@ -101,7 +101,7 @@ async def get_review_context(
         return ReviewContextResponse(target_sentence=item.sentence_text)
 
     try:
-        from app.services.content_service import content_service
+        from app.services.content.content_service import content_service
         from app.models.content_schemas import BlockType, SourceType
 
         filename, chapter_index = parsed_epub

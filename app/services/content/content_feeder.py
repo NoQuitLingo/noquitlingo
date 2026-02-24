@@ -7,8 +7,8 @@ Uses the Collins Dictionary to pull real example sentences.
 from typing import Optional, List
 from pydantic import BaseModel, Field
 
-from app.services.dictionary import dict_manager
-from app.services.collins_parser import collins_parser
+from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.collins_parser import collins_parser
 from app.models.word_example_schemas import (
     WordExampleSet,
     WordEntry,
@@ -123,7 +123,7 @@ class ContentFeeder:
             return 0
 
         try:
-            from app.services.llm import llm_service
+            from app.services.core.llm import llm_service
 
             # Build prompt with numbered senses
             senses_text = "\n".join(
@@ -189,7 +189,7 @@ Reply with ONLY the number, nothing else."""
         word = target_word
 
         if not word and source_book:
-            from app.services.word_list_service import word_list_service
+            from app.services.learning.word_list_service import word_list_service
 
             # Note: Uses default user_id; per-user word tracking is a future enhancement
             word = await word_list_service.get_next_word(
@@ -211,7 +211,7 @@ Reply with ONLY the number, nothing else."""
             content_params = {"url": rss_url, "article_index": article_idx or 0}
 
         if content_source_type:
-            from app.services.content_service import content_service
+            from app.services.content.content_service import content_service
             from app.models.content_schemas import SourceType
 
             try:
@@ -256,7 +256,7 @@ Reply with ONLY the number, nothing else."""
 
                 # 4. Enrichment (Highlighting & WSD)
                 if source_book:
-                    from app.services.word_list_service import word_list_service
+                    from app.services.learning.word_list_service import word_list_service
 
                     highlights = await word_list_service.identify_words_in_text(
                         text, source_book

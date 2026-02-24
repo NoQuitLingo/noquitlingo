@@ -11,8 +11,8 @@ import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
 from bs4 import BeautifulSoup
 
-from app.services.dictionary import dict_manager
-from app.services.llm import llm_service
+from app.services.dictionary.dictionary import dict_manager
+from app.services.core.llm import llm_service
 from app.config import settings
 
 logger = logging.getLogger(__name__)

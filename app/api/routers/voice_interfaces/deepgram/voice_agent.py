@@ -1,6 +1,6 @@
 from fastapi import WebSocket, WebSocketDisconnect, Query
 from app.config import settings
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 import logging
 import json
 import asyncio
@@ -154,7 +154,7 @@ async def deepgram_voice_agent_websocket(
                 async for msg in tts_ws:
                     if isinstance(msg, bytes):
                         if not tts_header_sent:
-                            from app.services.voice_lab import create_wav_header
+                            from app.services.voice.voice_lab import create_wav_header
 
                             header = create_wav_header(sample_rate=24000)
                             await websocket.send_bytes(header)

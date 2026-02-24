@@ -3,7 +3,7 @@ Test AUI ID Generator Functions.
 Verifies semantic prefixes and uniqueness.
 """
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     generate_message_id,
     generate_run_id,
     generate_thread_id,

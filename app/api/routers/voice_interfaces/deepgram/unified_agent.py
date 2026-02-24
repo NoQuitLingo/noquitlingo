@@ -1,6 +1,6 @@
 from fastapi import WebSocket, WebSocketDisconnect, Query
 from app.config import settings
-from app.services.agent_functions import (
+from app.services.ai_tools.agent_functions import (
     FUNCTION_DEFINITIONS,
     FUNCTION_MAP,
     is_special_function,

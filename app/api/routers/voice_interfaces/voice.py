@@ -1,7 +1,7 @@
 from fastapi import APIRouter, WebSocket
 from pydantic import BaseModel
 from app.config import settings
-from app.services.voice_session import VoiceSession
+from app.services.voice.voice_session import VoiceSession
 
 router = APIRouter()
 
@@ -15,7 +15,7 @@ class VoiceTokenRequest(BaseModel):
     tense: str
 
 
-from app.services.log_collector import log_collector, LogLevel, LogCategory
+from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 
 
 @router.websocket("/ws/voice")

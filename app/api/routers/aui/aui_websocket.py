@@ -11,7 +11,7 @@ import uuid
 import json
 
 from app.services.aui import aui_streaming_service
-from app.services.aui_input import input_service
+from app.services.aui.aui_input import input_service
 from app.core.db import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
@@ -217,7 +217,7 @@ async def handle_interactive_stream(
                         )
                     else:
                         # Forward to input service for HITL flows
-                        from app.services.aui_input import AUIUserInput
+                        from app.services.aui.aui_input import AUIUserInput
 
                         user_input = AUIUserInput(
                             session_id=session_id_from_msg,

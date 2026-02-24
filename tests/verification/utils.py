@@ -1,6 +1,6 @@
 import os
 import asyncio
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 
 REFERENCE_TEXT = "This is a verification test."
 AUDIO_DIR = os.path.dirname(__file__)

@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
-from app.services.aui_input import AUIUserInput, input_service
+from app.services.aui.aui_input import AUIUserInput, input_service
 
 router = APIRouter()
 

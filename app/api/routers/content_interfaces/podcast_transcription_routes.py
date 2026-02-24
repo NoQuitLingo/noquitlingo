@@ -19,7 +19,7 @@ from app.models.podcast_schemas import (
     TranscriptionProbeRequest,
     TranscriptionProbeResponse,
 )
-from app.services.podcast_service import podcast_service
+from app.services.content.podcast_service import podcast_service
 from app.services.transcription import AudioInput
 
 from .podcast_common import BROWSER_USER_AGENT

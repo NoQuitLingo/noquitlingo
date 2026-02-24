@@ -5,7 +5,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent))
 
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 from app.config import settings
 
 

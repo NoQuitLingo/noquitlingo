@@ -151,7 +151,7 @@ async def list_epub_articles_with_status(
 ):
     """List all units with their reading/study status in a single request."""
     try:
-        from app.services.content_analysis import content_analysis_service
+        from app.services.content.content_analysis import content_analysis_service
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()

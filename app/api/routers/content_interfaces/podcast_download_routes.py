@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import get_db
-from app.services.podcast_service import podcast_service
+from app.services.content.podcast_service import podcast_service
 
 from .podcast_common import BROWSER_USER_AGENT
 

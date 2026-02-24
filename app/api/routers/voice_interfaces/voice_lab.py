@@ -1,6 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, WebSocket, HTTPException
 from fastapi.responses import StreamingResponse
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 from app.core.utils import validate_input
 import logging
 
@@ -134,7 +134,7 @@ async def llm_endpoint(text: str = Form(...), model: str = Form(None)):
     validate_input(text, field_name="Input Text")
 
     try:
-        from app.services.llm import llm_service
+        from app.services.core.llm import llm_service
 
         logger.info(f"LLM Loop Request: {text[:50]}...")
 

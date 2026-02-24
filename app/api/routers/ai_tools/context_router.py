@@ -17,7 +17,7 @@ from app.models.context_schemas import (
     WordContextProgress,
     UpdateLearningStatusRequest,
 )
-from app.services.context_service import context_service
+from app.services.ai_tools.context_service import context_service
 from app.api.deps.auth import get_current_user_id
 
 

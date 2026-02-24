@@ -21,7 +21,7 @@ from app.models.orm import (
     WordProficiency,
 )
 
-from app.services.llm import llm_service
+from app.services.core.llm import llm_service
 
 logger = logging.getLogger(__name__)
 

@@ -274,7 +274,7 @@ Multi-user authentication with JWT tokens, token refresh strategy, and data migr
 
 ### LLM Service Pattern
 
-The `llm_service` singleton in `app/services/llm.py` provides:
+The `llm_service` singleton in `app/services/core/llm.py` provides:
 
 - **Sync Client**: `llm_service.sync_client` (OpenAI/DeepSeek) for blocking operations.
 - **Async Client**: `llm_service.async_client` for async endpoints.
@@ -285,7 +285,7 @@ ALL generators and routes use this service rather than creating clients directly
 ### Content Feeder Service (Multi-Example)
 
 - **Role**: Feeds rich content to the Negotiation Interface.
-- **Service**: `app/services/content_feeder.py`.
+- **Service**: `app/services/content/content_feeder.py`.
 - **Method**: `get_all_examples(word)` orchestrates dictionary parsing and structures data for navigation.
 - **Models**: Uses `WordExampleSet` to support hierarchical navigation (Word -> Entry -> Sense -> Example).
 
@@ -314,13 +314,13 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Behavior**: Returns explicit lookup history from `VocabLearningLog` only (for "我查过什么").
 - **Metadata**: Includes `source_title` / `source_label` for source-aware display in WordInspector (uses `ReadingSession.article_title` and podcast episode titles when available).
 - **Usage Exploration API**: `GET /api/vocabulary/usages?word=...&limit=10&exclude_sentence=...` aggregates from `SentenceLearningRecord`, `ReviewItem`, lookup logs, and recent EPUB source text search for cross-article "other usages".
-- **Service Boundary**: context/usages aggregation logic is centralized in `app/services/vocabulary_service.py`; router remains thin for request/response mapping.
+- **Service Boundary**: context/usages aggregation logic is centralized in `app/services/learning/vocabulary_service.py`; router remains thin for request/response mapping.
 
 ### Collins Dictionary Parser
 
 High-quality structured data from Collins COBUILD dictionary.
 
-- **Parser**: `app/services/collins_parser.py`
+- **Parser**: `app/services/dictionary/collins_parser.py`
 - **Models**: `app/models/collins_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/collins/{word}`
 
@@ -330,7 +330,7 @@ High-quality structured data from Collins COBUILD dictionary.
 
 Structured data from Longman LDOCE6++ dictionary.
 
-- **Parser**: `app/services/ldoce_parser.py`
+- **Parser**: `app/services/dictionary/ldoce_parser.py`
 - **Models**: `app/models/ldoce_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/ldoce/{word}`
 
@@ -427,7 +427,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Source ID Parsing
 
-- **Utility**: `app/services/source_id.py` provides shared helpers (`parse_source_id`, `parse_epub_source_id`)
+- **Utility**: `app/services/core/source_id.py` provides shared helpers (`parse_source_id`, `parse_epub_source_id`)
 - **Rule**: routers/services should reuse these helpers for `{source_type}:{item_id}:{index}` parsing instead of ad-hoc `split(":")` logic
 
 ### Unified Content Protocol
@@ -457,7 +457,7 @@ Central orchestrator for "Neural Link" mode with tool-using agent pattern. LLM d
 
 ### Context-Aware Image Generation
 
-- **Service**: `app/services/image_generation.py` using Zhipu GLM-Image.
+- **Service**: `app/services/ai_tools/image_generation.py` using Zhipu GLM-Image.
 - **Trigger**: LLM analyzes sentence context to determine if visual aid helps understanding.
 - **Parallelism**: Image detection runs parallel to text explanation to reduce latency.
 - **Storage**: generated images are stored in Postgres (`generated_images` table) as raw bytes.
@@ -479,7 +479,7 @@ A centralized logging system that collects both frontend and backend logs.
 
 **Architecture**:
 
-- **`app/services/log_collector.py`**: Color-coded terminal output + file logging
+- **`app/services/core/log_collector.py`**: Color-coded terminal output + file logging
 - **`frontend/src/utils/logBridge.js`**: Intercepts `console.log` and sends to backend via `navigator.sendBeacon`
 - **Log File**: `logs/unified.log` (cleared on each server restart)
   > Don't commit `logs/unified.log` to git.
@@ -514,7 +514,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 - **Endpoints**:
   - `GET /api/review/debug/schedule` - Logic trace for upcoming 14 days
   - `GET /api/review/debug/memory-curve` - Interval histograms and bucket stats
-- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/review_service.py`; `app/api/routers/learning/review.py` maps HTTP requests/responses.
+- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/learning/review_service.py`; `app/api/routers/learning/review.py` maps HTTP requests/responses.
 - **Unit Tests**: `tests/test_sm2_core.py` ensures mathematical correctness
 - **Undo Logic**: `/undo` endpoint reverts the last review's SM-2 state changes
 

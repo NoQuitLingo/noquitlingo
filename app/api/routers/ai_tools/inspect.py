@@ -11,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 
 from app.core.db import get_db
-from app.services.dictionary import dict_manager
-from app.services.collins_parser import collins_parser
-from app.services.ldoce_parser import ldoce_parser
+from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.collins_parser import collins_parser
+from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.orm import VocabLearningLog
 from app.api.deps.auth import get_current_user_id
 

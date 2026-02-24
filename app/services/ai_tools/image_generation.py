@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.orm import GeneratedImage
 from app.config import settings
-from app.services.log_collector import log_collector, LogLevel, LogCategory
+from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 
 
 class ImageGenerationService:

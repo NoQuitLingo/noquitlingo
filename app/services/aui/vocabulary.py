@@ -4,7 +4,7 @@ import copy
 from typing import List, AsyncGenerator
 from fastapi.concurrency import run_in_threadpool
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
     StreamEndEvent,
@@ -12,10 +12,10 @@ from app.services.aui_events import (
     StateDeltaEvent,
     create_state_diff,
 )
-from app.services.dictionary import dict_manager
-from app.services.collins_parser import collins_parser
-from app.services.ldoce_parser import ldoce_parser
-from app.services.word_list_service import word_list_service
+from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.collins_parser import collins_parser
+from app.services.dictionary.ldoce_parser import ldoce_parser
+from app.services.learning.word_list_service import word_list_service
 
 
 class VocabularyMixin:

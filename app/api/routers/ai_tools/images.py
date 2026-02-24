@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
-from app.services.image_generation import image_service
+from app.services.ai_tools.image_generation import image_service
 
 router = APIRouter(tags=["images"])
 
