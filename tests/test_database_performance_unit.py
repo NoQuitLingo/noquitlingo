@@ -1,0 +1,139 @@
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+
+from app.database import performance
+
+
+class _ExecResult:
+    def __init__(self, first=None, one=None, rows=None):
+        self._first = first
+        self._one = one
+        self._rows = rows or []
+
+    def first(self):
+        return self._first
+
+    def one(self):
+        return self._one
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class _FakeSession:
+    def __init__(self, results=None, error=None):
+        self._results = list(results or [])
+        self._error = error
+
+    async def execute(self, _stmt):
+        if self._error is not None:
+            raise self._error
+        return self._results.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_get_performance_data_success_and_none_row():
+    row = (5000, 120, 2, 60, 80, 3, 1, 90, 3000, 30)
+    session = _FakeSession(results=[_ExecResult(first=row)])
+    out = await performance.get_performance_data(days=7, user_id="u1", db=session)
+    assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 3 + 30
+    assert out["reading_stats"]["total_words"] == 200
+    assert out["reading_stats"]["articles_count"] == 3
+
+    none_session = _FakeSession(results=[_ExecResult(first=None)])
+    out_none = await performance.get_performance_data(db=none_session)
+    assert out_none["study_time"]["total_seconds"] == 0
+    assert out_none["reading_stats"]["total_words"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_performance_data_exception_path():
+    out = await performance.get_performance_data(
+        db=_FakeSession(error=RuntimeError("db"))
+    )
+    assert out["study_time"]["total_seconds"] == 0
+    assert out["reading_stats"]["sessions_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_daily_study_time_and_channels_success():
+    d1 = datetime(2026, 1, 1, 12, 0, 0)
+    d2 = datetime(2026, 1, 2, 8, 0, 0)
+    session = _FakeSession(
+        results=[
+            _ExecResult(rows=[(d1, 3000), (d2, 2000)]),
+            _ExecResult(rows=[(d1, 60)]),
+            _ExecResult(rows=[(d2, 30)]),
+            _ExecResult(rows=[(d1, 2000)]),
+            _ExecResult(rows=[(d2, 120)]),
+            _ExecResult(
+                rows=[
+                    SimpleNamespace(
+                        feed_id=1,
+                        feed_title=None,
+                        feed_image_url="img-1",
+                        total_seconds=180,
+                    )
+                ]
+            ),
+        ]
+    )
+
+    out = await performance.get_daily_study_time(
+        days=14, user_id="u1", timezone="Asia/Shanghai", db=session
+    )
+    assert len(out["daily"]) == 2
+    assert out["daily"][0]["date"] == "2026-01-01"
+    assert out["daily"][0]["sentence_study"] == 3
+    assert out["daily"][0]["review"] == 2
+    assert out["daily"][1]["voice"] == 30
+    assert out["total_seconds"] == sum(day["total"] for day in out["daily"])
+    assert out["podcast_channels"][0]["title"] == "Podcast 1"
+    assert out["podcast_channels"][0]["total_minutes"] == 3
+
+
+@pytest.mark.asyncio
+async def test_get_daily_study_time_exception_path():
+    out = await performance.get_daily_study_time(
+        db=_FakeSession(error=RuntimeError("db"))
+    )
+    assert out == {"daily": [], "total_seconds": 0, "podcast_channels": []}
+
+
+@pytest.mark.asyncio
+async def test_get_memory_curve_data_success_and_exception():
+    # Buckets: [day1_total, day1_success, day6_total, day6_success, ...]
+    row = (10, 8, 6, 3, 0, 0, 4, 2)
+    session = _FakeSession(results=[_ExecResult(one=row)])
+    out = await performance.get_memory_curve_data(user_id="u1", db=session)
+    assert out["actual"][0] == {"day": 1, "retention": 0.8, "sample_size": 10}
+    assert out["actual"][2]["retention"] is None
+    assert out["total_words_analyzed"] == 20
+    assert out["successful_recalls"] == 13
+    assert len(out["ebbinghaus"]) == 4
+
+    out_error = await performance.get_memory_curve_data(
+        db=_FakeSession(error=RuntimeError("db"))
+    )
+    assert out_error == {"actual": [], "ebbinghaus": [], "total_words_analyzed": 0}
+
+
+@pytest.mark.asyncio
+async def test_get_session_uses_async_session_local_when_db_none(monkeypatch):
+    created = []
+
+    class _Ctx:
+        async def __aenter__(self):
+            created.append("enter")
+            return _FakeSession(results=[_ExecResult(first=None)])
+
+        async def __aexit__(self, exc_type, exc, tb):
+            created.append("exit")
+            return None
+
+    monkeypatch.setattr(performance, "AsyncSessionLocal", lambda: _Ctx())
+    out = await performance.get_performance_data(db=None)
+    assert out["study_time"]["total_seconds"] == 0
+    assert created == ["enter", "exit"]

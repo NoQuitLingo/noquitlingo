@@ -1,0 +1,265 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.routers.content_interfaces import content_bundle as router
+from app.models.content.content_schemas import (
+    ContentBlock,
+    ContentBundle,
+    ContentSentence,
+)
+
+
+class _ExecResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class _FakeDB:
+    def __init__(self, results):
+        self._results = list(results)
+
+    async def execute(self, _stmt):
+        return self._results.pop(0)
+
+
+@pytest.mark.asyncio
+async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
+    monkeypatch.setattr(router, "parse_source_id", lambda _sid: None)
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle("bad", user_id="u1", db=object())
+    assert exc.value.status_code == 400
+
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(source_type="podcast", item_id="x", unit_index=1),
+    )
+    with pytest.raises(HTTPException) as exc2:
+        await router.get_content_bundle("podcast:x:1", user_id="u1", db=object())
+    assert exc2.value.status_code == 400
+
+    async def _fake_get_article_content(**kwargs):
+        return {"ok": True, "source_id": kwargs["source_id"]}
+
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(source_type="epub", item_id="book", unit_index=1),
+    )
+    monkeypatch.setattr(router, "get_article_content", _fake_get_article_content)
+    out = await router.get_content_bundle(
+        "epub:book:1",
+        include_sentences=False,
+        book_code="nce1",
+        min_sequence=2,
+        max_sequence=8,
+        user_id="u1",
+        db=object(),
+    )
+    assert out == {"ok": True, "source_id": "epub:book:1"}
+
+
+def test_get_content_asset_validates_and_dispatches(monkeypatch):
+    monkeypatch.setattr(router, "parse_source_id", lambda _sid: None)
+    with pytest.raises(HTTPException) as exc:
+        router.get_content_asset("bad", "img.png")
+    assert exc.value.status_code == 400
+
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(source_type="podcast", item_id="x", unit_index=1),
+    )
+    with pytest.raises(HTTPException) as exc2:
+        router.get_content_asset("podcast:x:1", "img.png")
+    assert exc2.value.status_code == 400
+
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(source_type="epub", item_id="book", unit_index=1),
+    )
+    monkeypatch.setattr(
+        router, "get_epub_image", lambda filename, image_path: (filename, image_path)
+    )
+    assert router.get_content_asset("epub:book:1", "cover.png") == ("book", "cover.png")
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_success_with_highlights_and_sentences(monkeypatch):
+    bundle = ContentBundle(
+        id="epub:book:0",
+        source_type="epub",
+        title="Chapter 1",
+        full_text="alpha beta gamma",
+        metadata={"k": "v"},
+        blocks=[
+            ContentBlock(type="heading", text="H1"),
+            ContentBlock(type="paragraph", text="P1", sentences=["S1", "S2"]),
+            ContentBlock(type="paragraph", text="P2", sentences=["S3"]),
+        ],
+    )
+
+    async def _fake_get_content(_source_type, filename, chapter_index):
+        assert filename == "book"
+        assert chapter_index == 0
+        return bundle
+
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+
+    import app.services.learning.word_list_service as word_list_module
+
+    class _WordListService:
+        async def identify_words_in_text(self, **_kwargs):
+            return ["alpha", "beta"]
+
+    monkeypatch.setattr(word_list_module, "word_list_service", _WordListService())
+
+    db = _FakeDB(
+        [
+            _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
+            _ExecResult(
+                [
+                    (
+                        1,
+                        "unclear",
+                        "grammar",
+                        [{"action": "simplify_stage", "stage": 2}],
+                    )
+                ]
+            ),
+            _ExecResult([("masteredword",)]),
+        ]
+    )
+
+    out = await router.get_article_content(
+        source_id="epub:book:0",
+        include_sentences=True,
+        book_code="nce1",
+        min_sequence=1,
+        max_sequence=20,
+        user_id="u1",
+        db=db,
+    )
+
+    assert out["id"] == "epub:book:0"
+    assert out["highlights"] == ["alpha", "beta"]
+    assert set(out["study_highlights"]) == {"alpha", "cool phrase"}
+    assert out["unclear_sentences"][0]["max_simplify_stage"] == 2
+    assert out["sentence_count"] == 3
+    assert out["sentences"][2]["text"] == "S3"
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_handles_highlight_and_study_failures(monkeypatch):
+    bundle = ContentBundle(
+        id="epub:book:1",
+        source_type="epub",
+        title="Chapter 2",
+        blocks=[],
+        sentences=[ContentSentence(text="A"), ContentSentence(text="B")],
+    )
+
+    async def _fake_get_content(_source_type, filename, chapter_index):
+        assert filename == "book"
+        assert chapter_index == 1
+        return bundle
+
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+
+    import app.services.learning.word_list_service as word_list_module
+
+    class _WordListService:
+        async def identify_words_in_text(self, **_kwargs):
+            raise RuntimeError("highlight failed")
+
+    monkeypatch.setattr(word_list_module, "word_list_service", _WordListService())
+
+    class _ExplodingDB:
+        async def execute(self, _stmt):
+            raise RuntimeError("db failed")
+
+    out = await router.get_article_content(
+        source_id="epub:book:1",
+        include_sentences=True,
+        book_code="nce1",
+        user_id="u1",
+        db=_ExplodingDB(),
+    )
+
+    assert out["highlights"] == []
+    assert out["unclear_sentences"] == []
+    assert out["sentence_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_error_mapping(monkeypatch):
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_content("bad", user_id="u1", db=object())
+    assert exc.value.status_code == 500
+    assert "Invalid source_id format" in str(exc.value.detail)
+
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
+
+    async def _raise_index(*_args, **_kwargs):
+        raise IndexError("bad index")
+
+    async def _raise_not_found(*_args, **_kwargs):
+        raise FileNotFoundError("missing")
+
+    async def _raise_generic(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(router.content_service, "get_content", _raise_index)
+    with pytest.raises(HTTPException) as exc2:
+        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+    assert exc2.value.status_code == 400
+
+    monkeypatch.setattr(router.content_service, "get_content", _raise_not_found)
+    with pytest.raises(HTTPException) as exc3:
+        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+    assert exc3.value.status_code == 404
+
+    monkeypatch.setattr(router.content_service, "get_content", _raise_generic)
+    with pytest.raises(HTTPException) as exc4:
+        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+    assert exc4.value.status_code == 500
+
+
+def test_get_epub_image_success_not_found_and_error(monkeypatch):
+    class _ProviderOK:
+        def get_image(self, _filename, _image_path):
+            return (b"img", "image/png")
+
+    class _ProviderNone:
+        def get_image(self, _filename, _image_path):
+            return None
+
+    class _ProviderErr:
+        def get_image(self, _filename, _image_path):
+            raise RuntimeError("provider boom")
+
+    import app.services.content_providers.epub_provider as epub_provider_module
+
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _ProviderOK)
+    resp = router.get_epub_image("book", "img.png")
+    assert resp.status_code == 200
+    assert resp.headers["cache-control"] == "public, max-age=86400"
+
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _ProviderNone)
+    with pytest.raises(HTTPException) as exc:
+        router.get_epub_image("book", "missing.png")
+    assert exc.value.status_code == 404
+
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _ProviderErr)
+    with pytest.raises(HTTPException) as exc2:
+        router.get_epub_image("book", "err.png")
+    assert exc2.value.status_code == 500

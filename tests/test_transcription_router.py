@@ -1,0 +1,328 @@
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from fastapi import HTTPException
+from starlette.datastructures import UploadFile
+
+from app.api.routers.content_interfaces import transcription as router
+
+
+class _DummyAudioInput:
+    def __init__(self):
+        self.cleaned = False
+
+    def cleanup(self):
+        self.cleaned = True
+
+
+@pytest.mark.asyncio
+async def test_verify_api_key_paths(monkeypatch):
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_SERVICE_API_KEYS", ["k1", "k2"])
+
+    with pytest.raises(HTTPException) as exc:
+        await router.verify_api_key(None)
+    assert exc.value.status_code == 401
+
+    with pytest.raises(HTTPException) as exc2:
+        await router.verify_api_key("bad")
+    assert exc2.value.status_code == 403
+
+    ok = await router.verify_api_key("k1")
+    assert ok == "k1"
+
+
+@pytest.mark.asyncio
+async def test_job_state_helpers_cleanup_and_set_state():
+    router._jobs.clear()
+    now = datetime.now(timezone.utc)
+    router._jobs["old"] = {
+        "job_id": "old",
+        "status": "pending",
+        "created_at": now - router.JOB_TTL - timedelta(minutes=1),
+        "updated_at": now - router.JOB_TTL - timedelta(minutes=1),
+    }
+    router._jobs["new"] = {
+        "job_id": "new",
+        "status": "pending",
+        "created_at": now,
+        "updated_at": now,
+    }
+
+    await router._cleanup_expired_jobs()
+    assert "old" not in router._jobs
+    assert "new" in router._jobs
+
+    await router._set_job_state("new", status=router._JobStatus.PROCESSING)
+    assert router._jobs["new"]["status"] == router._JobStatus.PROCESSING
+
+    # Non-existing job should be ignored without error.
+    await router._set_job_state("missing", status=router._JobStatus.FAILED)
+
+
+@pytest.mark.asyncio
+async def test_run_job_success_and_failure(monkeypatch):
+    async def fake_run_in_threadpool(func):
+        return {"text": "ok"}
+
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    router._jobs.clear()
+    router._jobs["j1"] = {
+        "job_id": "j1",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    audio = _DummyAudioInput()
+    await router._run_job("j1", cast(Any, audio))
+    assert router._jobs["j1"]["status"] == router._JobStatus.COMPLETED
+    assert router._jobs["j1"]["result"] == {"text": "ok"}
+    assert audio.cleaned is True
+
+    async def boom_run_in_threadpool(func):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(router, "run_in_threadpool", boom_run_in_threadpool)
+    router._jobs["j2"] = {
+        "job_id": "j2",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+    audio2 = _DummyAudioInput()
+    await router._run_job("j2", cast(Any, audio2))
+    assert router._jobs["j2"]["status"] == router._JobStatus.FAILED
+    assert "boom" in router._jobs["j2"]["error"]
+    assert audio2.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_validation_and_success(monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await router.transcribe_audio(file=None, audio_url=None, api_key="k1")
+    assert exc.value.status_code == 400
+
+    dummy_file = UploadFile(filename="a.wav", file=BytesIO(b"abc"))
+    with pytest.raises(HTTPException) as exc2:
+        await router.transcribe_audio(
+            file=dummy_file, audio_url="https://x", api_key="k1"
+        )
+    assert exc2.value.status_code == 400
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(url):
+            if url == "bad-url":
+                raise ValueError("bad url")
+            return _DummyAudioInput()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+
+    with pytest.raises(HTTPException) as exc3:
+        await router.transcribe_audio(file=None, audio_url="bad-url", api_key="k1")
+    assert exc3.value.status_code == 400
+
+    async def fake_run_in_threadpool(func):
+        return {"segments": []}
+
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    ok = await router.transcribe_audio(file=None, audio_url="https://ok", api_key="k1")
+    assert ok["segments"] == []
+
+    async def boom_run_in_threadpool(func):
+        raise RuntimeError("failed")
+
+    monkeypatch.setattr(router, "run_in_threadpool", boom_run_in_threadpool)
+    with pytest.raises(HTTPException) as exc4:
+        await router.transcribe_audio(file=None, audio_url="https://ok", api_key="k1")
+    assert exc4.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_submit_job_and_poll_status(monkeypatch):
+    router._jobs.clear()
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(url):
+            return _DummyAudioInput()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job123"))
+
+    created_tasks = []
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+
+    submitted = await router.submit_transcription_job(
+        file=None,
+        audio_url="https://ok",
+        api_key="k1",
+    )
+    assert submitted == {"job_id": "job123", "status": router._JobStatus.PENDING}
+    assert "job123" in router._jobs
+    assert len(created_tasks) == 1
+
+    pending = await router.get_transcription_job_status("job123", api_key="k1")
+    assert pending["status"] == router._JobStatus.PENDING
+
+    router._jobs["job123"]["status"] = router._JobStatus.COMPLETED
+    router._jobs["job123"]["result"] = {"text": "done"}
+    completed = await router.get_transcription_job_status("job123", api_key="k1")
+    assert completed["result"]["text"] == "done"
+
+    router._jobs["job123"]["status"] = router._JobStatus.FAILED
+    router._jobs["job123"]["error"] = "bad"
+    failed = await router.get_transcription_job_status("job123", api_key="k1")
+    assert failed["error"] == "bad"
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_transcription_job_status("missing", api_key="k1")
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_file_path_success_and_save_error(tmp_path, monkeypatch):
+    temp_dir = tmp_path / "upload"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    class _Result:
+        def to_dict(self):
+            return {"text": "ok"}
+
+    class _Engine:
+        def is_available(self):
+            return True
+
+        def transcribe(self, _audio_input):
+            return _Result()
+
+    monkeypatch.setattr(router, "get_default_engine", lambda remote_url=None: _Engine())
+
+    async def run_tp(func):
+        return func()
+
+    monkeypatch.setattr(router, "run_in_threadpool", run_tp)
+
+    upload = UploadFile(filename="sample.wav", file=BytesIO(b"abc"))
+    out = await router.transcribe_audio(file=upload, audio_url=None, api_key="k1")
+    assert out == {"text": "ok"}
+
+    def boom_copy(_src, _dst):
+        raise OSError("copy failed")
+
+    monkeypatch.setattr(router.shutil, "copyfileobj", boom_copy)
+    upload2 = UploadFile(filename="bad.wav", file=BytesIO(b"abc"))
+    with pytest.raises(HTTPException) as exc:
+        await router.transcribe_audio(file=upload2, audio_url=None, api_key="k1")
+    assert exc.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_engine_unavailable_and_http_passthrough(monkeypatch):
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            return _DummyAudioInput()
+
+    class _UnavailableEngine:
+        def is_available(self):
+            return False
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    monkeypatch.setattr(
+        router, "get_default_engine", lambda remote_url=None: _UnavailableEngine()
+    )
+
+    async def run_tp(func):
+        return func()
+
+    monkeypatch.setattr(router, "run_in_threadpool", run_tp)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.transcribe_audio(file=None, audio_url="https://ok", api_key="k1")
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_submit_job_validation_file_paths_and_status_fallback(
+    tmp_path, monkeypatch
+):
+    router._jobs.clear()
+
+    with pytest.raises(HTTPException) as exc:
+        await router.submit_transcription_job(file=None, audio_url=None, api_key="k1")
+    assert exc.value.status_code == 400
+
+    upload = UploadFile(filename="a.wav", file=BytesIO(b"a"))
+    with pytest.raises(HTTPException) as exc2:
+        await router.submit_transcription_job(
+            file=upload, audio_url="https://ok", api_key="k1"
+        )
+    assert exc2.value.status_code == 400
+
+    class _AudioFactory:
+        @staticmethod
+        def from_url(_url):
+            raise ValueError("bad url")
+
+    monkeypatch.setattr(router, "AudioInput", _AudioFactory)
+    with pytest.raises(HTTPException) as exc3:
+        await router.submit_transcription_job(
+            file=None, audio_url="https://bad", api_key="k1"
+        )
+    assert exc3.value.status_code == 400
+
+    temp_dir = tmp_path / "job_upload"
+    temp_dir.mkdir()
+    monkeypatch.setattr(router.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
+
+    class _AudioInputOk:
+        def __init__(self, _local_path, _is_temp):
+            self.path = _local_path
+
+        def cleanup(self):
+            pass
+
+    monkeypatch.setattr(router, "AudioInput", _AudioInputOk)
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-file"))
+
+    tasks = []
+
+    def fake_create_task(coro):
+        tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+    upload2 = UploadFile(filename="job.wav", file=BytesIO(b"abc"))
+    submitted = await router.submit_transcription_job(
+        file=upload2, audio_url=None, api_key="k1"
+    )
+    assert submitted["job_id"] == "job-file"
+    assert len(tasks) == 1
+
+    router._jobs["job-file"]["status"] = router._JobStatus.FAILED
+    router._jobs["job-file"]["error"] = None
+    failed = await router.get_transcription_job_status("job-file", api_key="k1")
+    assert failed["error"] == "Transcription failed"
+
+    def boom_copy(_src, _dst):
+        raise OSError("copy failed")
+
+    monkeypatch.setattr(router.shutil, "copyfileobj", boom_copy)
+    upload3 = UploadFile(filename="err.wav", file=BytesIO(b"abc"))
+    with pytest.raises(HTTPException) as exc4:
+        await router.submit_transcription_job(
+            file=upload3, audio_url=None, api_key="k1"
+        )
+    assert exc4.value.status_code == 500

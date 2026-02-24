@@ -1,0 +1,334 @@
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
+
+from app.api.routers.learning import review as router
+from app.models.content.content_schemas import (
+    BlockType,
+    ContentBlock,
+    ContentBundle,
+    SourceType,
+)
+
+
+class _ExecResult:
+    def __init__(self, scalar_one_or_none=None, scalar=None, scalars_all=None):
+        self._scalar_one_or_none = scalar_one_or_none
+        self._scalar = scalar
+        self._scalars_all = scalars_all or []
+
+    def scalar_one_or_none(self):
+        return self._scalar_one_or_none
+
+    def scalar(self):
+        return self._scalar
+
+    def scalars(self):
+        return SimpleNamespace(all=lambda: list(self._scalars_all))
+
+
+class _FakeDB:
+    def __init__(self, results):
+        self._results = list(results)
+        self.added = []
+        self.deleted = []
+        self.committed = 0
+        self.rolled_back = 0
+        self.refreshed = []
+        self.get_map = {}
+
+    async def execute(self, _stmt):
+        return self._results.pop(0)
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def get(self, _model, key):
+        return self.get_map.get(key)
+
+    async def delete(self, obj):
+        self.deleted.append(obj)
+
+    async def commit(self):
+        self.committed += 1
+
+    async def rollback(self):
+        self.rolled_back += 1
+
+    async def refresh(self, obj):
+        self.refreshed.append(obj)
+
+
+@pytest.mark.asyncio
+async def test_queue_random_and_stats_endpoints():
+    now = datetime.utcnow()
+    item1 = SimpleNamespace(
+        id=1,
+        source_id="epub:book:0",
+        sentence_index=0,
+        sentence_text="A",
+        highlighted_items=["a"],
+        difficulty_type="vocabulary",
+        interval_days=1.0,
+        repetition=0,
+        next_review_at=now,
+        created_at=now,
+    )
+    item2 = SimpleNamespace(
+        id=2,
+        source_id="epub:book:1",
+        sentence_index=1,
+        sentence_text="B",
+        highlighted_items=None,
+        difficulty_type="grammar",
+        interval_days=2.0,
+        repetition=1,
+        next_review_at=now,
+        created_at=now,
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=[item1, item2]),
+            _ExecResult(scalar=5),
+            _ExecResult(scalars_all=[item2]),
+            _ExecResult(scalar=10),
+            _ExecResult(scalar=3),
+            _ExecResult(scalar=12),
+            _ExecResult(scalar=2.345),
+        ]
+    )
+
+    queue = await router.get_review_queue(user_id="u1", limit=20, db=db)
+    assert queue.count == 5
+    assert queue.items[1].highlighted_items == []
+
+    rnd = await router.get_random_review(user_id="u1", limit=1, db=db)
+    assert rnd.count == 1
+    assert rnd.items[0].id == 2
+
+    stats = await router.get_review_stats(user_id="u1", db=db)
+    assert stats["total_items"] == 10
+    assert stats["due_items"] == 3
+    assert stats["total_reviews"] == 12
+    assert stats["average_easiness_factor"] == 2.35
+
+
+@pytest.mark.asyncio
+async def test_complete_review_validation_not_found_and_success(monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await router.complete_review(
+            router.CompleteReviewRequest(item_id=1, quality=4),
+            user_id="u1",
+            db=_FakeDB([]),
+        )
+    assert exc.value.status_code == 400
+
+    db_not_found = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    with pytest.raises(HTTPException) as exc2:
+        await router.complete_review(
+            router.CompleteReviewRequest(item_id=1, quality=3),
+            user_id="u1",
+            db=db_not_found,
+        )
+    assert exc2.value.status_code == 404
+
+    now = datetime.utcnow()
+    item = SimpleNamespace(
+        id=1,
+        easiness_factor=2.5,
+        interval_days=1.0,
+        repetition=0,
+        next_review_at=now,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=item)])
+    monkeypatch.setattr(
+        router,
+        "calculate_sm2",
+        lambda quality, ef, interval, repetition: {
+            "new_ef": 2.6,
+            "new_interval": 3.0,
+            "new_repetition": 1,
+        },
+    )
+    out = await router.complete_review(
+        router.CompleteReviewRequest(item_id=1, quality=3, duration_ms=123),
+        user_id="u1",
+        db=db,
+    )
+    assert out.new_interval == 3.0
+    assert db.committed == 1
+    assert len(db.added) == 1
+
+
+@pytest.mark.asyncio
+async def test_create_review_item_existing_new_and_conflict(monkeypatch):
+    now = datetime.utcnow()
+    existing = SimpleNamespace(
+        id=7,
+        highlighted_items=["old"],
+        next_review_at=now,
+    )
+
+    db_existing = _FakeDB([_ExecResult(scalar_one_or_none=existing)])
+    req = router.CreateReviewRequest(
+        source_id="epub:book:0",
+        sentence_index=0,
+        sentence_text="text",
+        highlighted_items=["new"],
+    )
+    out = await router.create_review_item(req, user_id="u1", db=db_existing)
+    assert out.id == 7
+    assert set(existing.highlighted_items) == {"old", "new"}
+    assert db_existing.committed == 1
+
+    db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    async def _refresh_assign_id(obj):
+        obj.id = 99
+
+    db_new.refresh = _refresh_assign_id  # type: ignore[assignment]
+    out2 = await router.create_review_item(
+        router.CreateReviewRequest(
+            source_id="epub:book:1", sentence_index=1, sentence_text="text"
+        ),
+        user_id="u1",
+        db=db_new,
+    )
+    assert out2.id == 99
+    assert db_new.committed == 1
+
+    db_conflict = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=None),
+            _ExecResult(
+                scalar_one_or_none=SimpleNamespace(
+                    id=88, next_review_at=datetime.utcnow()
+                )
+            ),
+        ]
+    )
+
+    async def _conflict_commit():
+        if db_conflict.committed == 0:
+            db_conflict.committed += 1
+            raise IntegrityError("stmt", "params", Exception("dup"))
+        db_conflict.committed += 1
+
+    db_conflict.commit = _conflict_commit  # type: ignore[assignment]
+    out3 = await router.create_review_item(
+        router.CreateReviewRequest(
+            source_id="epub:book:2", sentence_index=2, sentence_text="text"
+        ),
+        user_id="u1",
+        db=db_conflict,
+    )
+    assert out3.id == 88
+    assert db_conflict.rolled_back == 1
+
+
+@pytest.mark.asyncio
+async def test_get_memory_curve_and_context_and_undo(monkeypatch):
+    async def _curve_data(_user_id):
+        return {
+            "ebbinghaus": [{"day": 1, "retention": 0.6}],
+            "actual": [{"day": 2, "retention": None}],
+            "total_reviews": 4,
+            "successful_reviews": 3,
+        }
+
+    import app.database as db_module
+
+    monkeypatch.setattr(db_module, "get_memory_curve_data", _curve_data)
+    monkeypatch.setattr(router, "calculate_theoretical_retention", lambda day: 0.5)
+    curve = await router.get_memory_curve(user_id="u1", db=object())
+    assert curve.theoretical[0].retention_rate == 60.0
+    assert curve.actual[0].retention_rate == 50.0
+
+    db_no_item = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    with pytest.raises(HTTPException) as exc:
+        await router.get_review_context(item_id=1, user_id="u1", db=db_no_item)
+    assert exc.value.status_code == 404
+
+    item_non_epub = SimpleNamespace(
+        source_id="podcast:1:2", sentence_text="T", sentence_index=0
+    )
+    db_non_epub = _FakeDB([_ExecResult(scalar_one_or_none=item_non_epub)])
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
+    ctx = await router.get_review_context(item_id=1, user_id="u1", db=db_non_epub)
+    assert ctx.target_sentence == "T"
+
+    item_epub = SimpleNamespace(
+        source_id="epub:book:0", sentence_text="target", sentence_index=999
+    )
+    db_epub = _FakeDB([_ExecResult(scalar_one_or_none=item_epub)])
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+
+    bundle = ContentBundle(
+        id="epub:book:0",
+        source_type=SourceType.EPUB,
+        title="Chapter",
+        blocks=[
+            ContentBlock(
+                type=BlockType.PARAGRAPH, text="", sentences=["prev", "target", "next"]
+            )
+        ],
+        metadata={"filename": "book.epub"},
+    )
+
+    import app.services.content.content_service as content_service_module
+
+    async def _get_content(**_kwargs):
+        return bundle
+
+    monkeypatch.setattr(
+        content_service_module.content_service, "get_content", _get_content
+    )
+    ctx2 = await router.get_review_context(item_id=1, user_id="u1", db=db_epub)
+    assert ctx2.previous_sentence == "prev"
+    assert ctx2.next_sentence == "next"
+
+    latest_log = SimpleNamespace(
+        id=11,
+        review_item_id=77,
+        interval_at_review=2.0,
+        quality=3,
+    )
+    item = SimpleNamespace(
+        id=77,
+        source_id="epub:book:0",
+        sentence_index=0,
+        sentence_text="s",
+        highlighted_items=[],
+        difficulty_type="vocabulary",
+        interval_days=4.0,
+        easiness_factor=2.5,
+        repetition=2,
+        next_review_at=datetime.utcnow(),
+        created_at=datetime.utcnow(),
+        last_reviewed_at=None,
+    )
+    history_logs = [
+        SimpleNamespace(quality=5, reviewed_at=datetime.utcnow() - timedelta(days=1)),
+        SimpleNamespace(quality=4, reviewed_at=datetime.utcnow() - timedelta(days=2)),
+        SimpleNamespace(quality=2, reviewed_at=datetime.utcnow() - timedelta(days=3)),
+    ]
+    db_undo = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=latest_log),
+            _ExecResult(scalars_all=history_logs),
+            _ExecResult(scalar=datetime.utcnow() - timedelta(days=10)),
+        ]
+    )
+    db_undo.get_map[77] = item
+    undone = await router.undo_last_review(user_id="u1", db=db_undo)
+    assert undone.id == 77
+    assert db_undo.deleted[0] is latest_log
+    assert db_undo.committed == 1
+
+    db_no_log = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    with pytest.raises(HTTPException) as exc2:
+        await router.undo_last_review(user_id="u1", db=db_no_log)
+    assert exc2.value.status_code == 404

@@ -1,0 +1,323 @@
+import json
+from io import BytesIO
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from starlette.datastructures import UploadFile
+
+from app.api.routers.content_interfaces import podcast_feed_routes as router
+
+
+async def _collect_streaming_response(response):
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk)
+    return "".join(chunks)
+
+
+@pytest.mark.asyncio
+async def test_proxy_and_image_endpoints(monkeypatch):
+    monkeypatch.setattr(router, "verify_signed_url", lambda token: None)
+    with pytest.raises(HTTPException) as exc:
+        await router.proxy_external_image("bad")
+    assert exc.value.status_code == 400
+
+    monkeypatch.setattr(router, "verify_signed_url", lambda token: "https://img")
+
+    async def fake_proxy_image(url, filename):
+        return {"url": url, "filename": filename}
+
+    monkeypatch.setattr(router, "proxy_image", fake_proxy_image)
+    proxied = await router.proxy_external_image("ok")
+    assert proxied["filename"] == "artwork.jpg"
+
+    async def fake_feed_image_url(db, feed_id):
+        return None if feed_id == 0 else "https://feed.img"
+
+    async def fake_episode_image_url(db, episode_id):
+        return None if episode_id == 0 else "https://ep.img"
+
+    monkeypatch.setattr(
+        router.podcast_service, "get_feed_image_url", fake_feed_image_url
+    )
+    monkeypatch.setattr(
+        router.podcast_service, "get_episode_image_url", fake_episode_image_url
+    )
+
+    with pytest.raises(HTTPException):
+        await router.get_feed_image(0, db=object())
+    ok_feed = await router.get_feed_image(1, db=object())
+    assert ok_feed["filename"] == "feed_1.jpg"
+
+    with pytest.raises(HTTPException):
+        await router.get_episode_image(0, db=object())
+    ok_ep = await router.get_episode_image(2, db=object())
+    assert ok_ep["filename"] == "episode_2.jpg"
+
+
+@pytest.mark.asyncio
+async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
+    async def fake_search(*args, **kwargs):
+        return [{"title": "t", "is_subscribed": False}]
+
+    async def fake_preview(db, rss_url):
+        if rss_url == "bad":
+            raise ValueError("invalid rss")
+        return SimpleNamespace(id=3)
+
+    async def fake_feed_with_episodes(db, user_id, feed_id, **kwargs):
+        if feed_id == 404:
+            return None
+        return {
+            "feed": SimpleNamespace(
+                id=feed_id,
+                title="Feed",
+                description=None,
+                author=None,
+                image_url=None,
+                rss_url="rss",
+                category=None,
+            ),
+            "episodes": [],
+            "is_subscribed": True,
+            "total_episodes": 0,
+        }
+
+    async def fake_trending(*args, **kwargs):
+        return [{"title": "trend", "is_subscribed": True}]
+
+    async def fake_subscribe(db, user_id, rss_url):
+        if rss_url == "bad":
+            raise ValueError("invalid")
+        feed = SimpleNamespace(
+            id=7,
+            title="S",
+            description=None,
+            author=None,
+            image_url=None,
+            rss_url=rss_url,
+            category=None,
+        )
+        return feed, True
+
+    async def fake_episode_count(db, feed_id):
+        return 9
+
+    async def fake_unsubscribe(db, user_id, feed_id):
+        return feed_id != 404
+
+    monkeypatch.setattr(router.podcast_service, "search_itunes", fake_search)
+    monkeypatch.setattr(router.podcast_service, "preview_feed", fake_preview)
+    monkeypatch.setattr(
+        router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
+    )
+    monkeypatch.setattr(router.podcast_service, "get_trending_podcasts", fake_trending)
+    monkeypatch.setattr(router.podcast_service, "subscribe", fake_subscribe)
+    monkeypatch.setattr(
+        router.podcast_service, "get_feed_episode_count", fake_episode_count
+    )
+    monkeypatch.setattr(router.podcast_service, "unsubscribe", fake_unsubscribe)
+
+    search = await router.search_podcasts("q", user_id="u1", db=object())
+    assert search[0].title == "t"
+    assert len(await router.get_categories()) > 0
+
+    with pytest.raises(HTTPException):
+        await router.preview_podcast(
+            router.PreviewRequest(rss_url="bad"), user_id="u1", db=object()
+        )
+    preview = await router.preview_podcast(
+        router.PreviewRequest(rss_url="https://good"), user_id="u1", db=object()
+    )
+    assert preview.feed.id == 3
+
+    trending = await router.get_trending_podcasts(user_id="u1", db=object())
+    assert trending[0].title == "trend"
+
+    with pytest.raises(HTTPException):
+        await router.subscribe_to_podcast(
+            router.SubscribeRequest(rss_url="bad"), user_id="u1", db=object()
+        )
+    subbed = await router.subscribe_to_podcast(
+        router.SubscribeRequest(rss_url="https://ok"), user_id="u1", db=object()
+    )
+    assert subbed.id == 7
+
+    with pytest.raises(HTTPException):
+        await router.unsubscribe_from_podcast(404, user_id="u1", db=object())
+    ok_unsub = await router.unsubscribe_from_podcast(1, user_id="u1", db=object())
+    assert ok_unsub["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
+    async def fake_subscriptions(db, user_id):
+        return [
+            {
+                "id": 1,
+                "title": "F",
+                "description": None,
+                "author": None,
+                "image_url": None,
+                "rss_url": "r",
+            }
+        ]
+
+    async def fake_batch(db, user_id, ids):
+        return {"episodes": ids}
+
+    async def fake_feed_with_episodes(db, user_id, feed_id, **kwargs):
+        if feed_id == 0:
+            return None
+        return {
+            "feed": SimpleNamespace(
+                id=feed_id,
+                title="Feed",
+                description=None,
+                author=None,
+                image_url=None,
+                rss_url="rss",
+                category=None,
+            ),
+            "episodes": [],
+        }
+
+    async def fake_refresh(db, user_id, feed_id):
+        return 2
+
+    async def fake_sizes(db, episode_ids):
+        return len(episode_ids)
+
+    async def fake_recent(db, user_id, limit=10):
+        return [{"id": 1}]
+
+    monkeypatch.setattr(router.podcast_service, "get_subscriptions", fake_subscriptions)
+    monkeypatch.setattr(router.podcast_service, "get_episodes_batch", fake_batch)
+    monkeypatch.setattr(
+        router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
+    )
+    monkeypatch.setattr(router.podcast_service, "refresh_feed", fake_refresh)
+    monkeypatch.setattr(router.podcast_service, "update_episode_sizes", fake_sizes)
+    monkeypatch.setattr(router.podcast_service, "get_recently_played", fake_recent)
+
+    feeds = await router.get_subscriptions(user_id="u1", db=object())
+    assert feeds[0].title == "F"
+
+    batch = await router.get_episodes_batch(
+        router.BatchEpisodesRequest(episode_ids=[1, 2]), user_id="u1", db=object()
+    )
+    assert batch["episodes"] == [1, 2]
+
+    with pytest.raises(HTTPException):
+        await router.get_feed_detail(0, user_id="u1", db=object())
+    detail = await router.get_feed_detail(1, user_id="u1", db=object())
+    assert detail.feed.id == 1
+
+    refreshed = await router.refresh_feed(1, user_id="u1", db=object())
+    assert refreshed["new_episodes"] == 2
+
+    updated = await router.check_episode_sizes(
+        router.CheckSizeRequest(episode_ids=[1, 2, 3]), user_id="u1", db=object()
+    )
+    assert updated["updated"] == 3
+
+    recent = await router.get_recently_played(user_id="u1", db=object())
+    assert recent[0]["id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_opml_import_export_and_favorites(monkeypatch):
+    async def fake_import(db, user_id, opml_text):
+        return {"total": 1, "imported": 1, "skipped": 0, "errors": []}
+
+    monkeypatch.setattr(router.podcast_service, "import_opml", fake_import)
+    file = UploadFile(filename="podcasts.opml", file=BytesIO(b"<opml></opml>"))
+    imported = await router.import_opml(file=file, user_id="u1", db=object())
+    assert imported.imported == 1
+
+    bad_file = UploadFile(filename="bad.opml", file=BytesIO(b"\xff\xfe"))
+    with pytest.raises(HTTPException):
+        await router.import_opml(file=bad_file, user_id="u1", db=object())
+
+    async def fake_export(db, user_id):
+        return "<opml/>"
+
+    monkeypatch.setattr(router.podcast_service, "export_opml", fake_export)
+    exported = await router.export_opml(user_id="u1", db=object())
+    assert exported.media_type == "application/xml"
+
+    async def fake_favorites(db, user_id, limit=50, offset=0):
+        return [{"episode": {}, "feed": {}, "last_position_seconds": 1.2}]
+
+    async def fake_favorite_ids(db, user_id):
+        return [1, 2]
+
+    async def fake_set_favorite(db, user_id, episode_id):
+        return episode_id != 404
+
+    async def fake_remove_favorite(db, user_id, episode_id):
+        return None
+
+    monkeypatch.setattr(router.podcast_service, "get_favorite_episodes", fake_favorites)
+    monkeypatch.setattr(
+        router.podcast_service, "get_favorite_episode_ids", fake_favorite_ids
+    )
+    monkeypatch.setattr(
+        router.podcast_service, "set_episode_favorite", fake_set_favorite
+    )
+    monkeypatch.setattr(
+        router.podcast_service,
+        "remove_episode_favorite",
+        fake_remove_favorite,
+    )
+
+    favorites = await router.get_favorites(user_id="u1", db=object())
+    assert favorites[0].last_position_seconds == 1.2
+    ids = await router.get_favorite_ids(user_id="u1", db=object())
+    assert ids.episode_ids == [1, 2]
+
+    with pytest.raises(HTTPException):
+        await router.add_episode_favorite(404, user_id="u1", db=object())
+    added = await router.add_episode_favorite(1, user_id="u1", db=object())
+    assert added.is_favorite is True
+    removed = await router.remove_episode_favorite(1, user_id="u1", db=object())
+    assert removed.is_favorite is False
+
+
+@pytest.mark.asyncio
+async def test_import_opml_streaming(monkeypatch):
+    monkeypatch.setattr(
+        router.podcast_service,
+        "parse_opml",
+        lambda _text: [
+            {"title": "A", "rss_url": "a"},
+            {"title": "B", "rss_url": "b"},
+            {"title": "C", "rss_url": "c"},
+        ],
+    )
+
+    async def fake_subscriptions(db, user_id):
+        return [{"rss_url": "a"}]
+
+    async def fake_subscribe(db, user_id, rss_url):
+        if rss_url == "c":
+            raise RuntimeError("boom")
+        return SimpleNamespace(id=1), True
+
+    monkeypatch.setattr(router.podcast_service, "get_subscriptions", fake_subscriptions)
+    monkeypatch.setattr(router.podcast_service, "subscribe", fake_subscribe)
+
+    file = UploadFile(filename="podcasts.opml", file=BytesIO(b"<opml></opml>"))
+    response = await router.import_opml_streaming(file=file, user_id="u1", db=object())
+    payload = await _collect_streaming_response(response)
+    assert '"type": "start"' in payload
+    assert '"type": "complete"' in payload
+    # imported=1 (b), skipped=1 (a), failed=1 (c)
+    assert '"imported": 1' in payload
+    assert '"skipped": 1' in payload
+    assert '"failed": 1' in payload
+
+    bad_file = UploadFile(filename="bad.opml", file=BytesIO(b"\xff\xfe"))
+    with pytest.raises(HTTPException):
+        await router.import_opml_streaming(file=bad_file, user_id="u1", db=object())

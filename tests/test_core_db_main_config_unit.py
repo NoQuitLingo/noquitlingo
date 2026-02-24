@@ -1,0 +1,167 @@
+import os
+import runpy
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+from app.core import db as db_module
+from app.config import Settings, check_model_availability
+
+
+class _SessionCtx:
+    def __init__(self, session):
+        self.session = session
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+
+class _FakeSession:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.closed = 0
+        self.rollback_count = 0
+        self.executed = 0
+
+    async def execute(self, _stmt):
+        self.executed += 1
+        if self.fail:
+            raise RuntimeError("db fail")
+        return 1
+
+    async def rollback(self):
+        self.rollback_count += 1
+
+    async def close(self):
+        self.closed += 1
+
+
+@pytest.mark.asyncio
+async def test_get_db_and_context_manager_paths(monkeypatch):
+    session = _FakeSession()
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx(session))
+
+    gen = db_module.get_db()
+    yielded = await gen.__anext__()
+    assert yielded is session
+    with pytest.raises(StopAsyncIteration):
+        await gen.__anext__()
+    assert session.closed == 1
+
+    session2 = _FakeSession()
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx(session2))
+    with pytest.raises(RuntimeError):
+        async with db_module.get_db_context():
+            raise RuntimeError("boom")
+    assert session2.rollback_count == 1
+    assert session2.closed == 1
+
+
+@pytest.mark.asyncio
+async def test_get_db_health_true_and_false(monkeypatch):
+    ok_session = _FakeSession(fail=False)
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx(ok_session))
+    assert await db_module.get_db_health() is True
+
+    bad_session = _FakeSession(fail=True)
+    monkeypatch.setattr(
+        db_module, "AsyncSessionLocal", lambda: _SessionCtx(bad_session)
+    )
+    assert await db_module.get_db_health() is False
+
+
+def test_settings_helpers_and_model_availability(tmp_path):
+    s = Settings(
+        USER_HOME=tmp_path / "home",
+        TRANSCRIPTION_SERVICE_API_KEYS="k1, k2 , ,k3",
+    )
+    assert s.TRANSCRIPTION_SERVICE_API_KEYS == ["k1", "k2", "k3"]
+    assert s.home_dir.exists()
+    assert s.themes_dir.exists()
+    assert s.podcast_cache_dir.exists()
+    assert s.progress_file.name == "progress.json"
+    assert s.export_file.name == "exported_practice.csv"
+
+    ok, msg = check_model_availability(None)
+    assert ok is False
+    assert "missing" in msg
+
+    client_ok = types.SimpleNamespace(
+        models=types.SimpleNamespace(list=lambda: types.SimpleNamespace(data=[1, 2]))
+    )
+    ok2, msg2 = check_model_availability(client_ok)
+    assert ok2 is True
+    assert "2 models" in msg2
+
+    class _BadModels:
+        def list(self):
+            raise RuntimeError("network")
+
+    client_bad = types.SimpleNamespace(models=_BadModels())
+    ok3, msg3 = check_model_availability(client_bad)
+    assert ok3 is False
+    assert "network" in msg3
+
+
+def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
+    fake_settings = types.SimpleNamespace(
+        SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"
+    )
+    fake_factory = types.SimpleNamespace(create_app=lambda: object())
+    fake_log_setup = types.SimpleNamespace(setup_logging=lambda: None)
+
+    run_calls = []
+    fake_uvicorn = types.SimpleNamespace(
+        run=lambda **kwargs: run_calls.append(kwargs),
+    )
+    fake_uvicorn_config = types.SimpleNamespace(
+        LOGGING_CONFIG={
+            "formatters": {
+                "default": {"fmt": "d"},
+                "access": {"fmt": "a"},
+            }
+        }
+    )
+    fake_dotenv = types.SimpleNamespace(load_dotenv=lambda: None)
+
+    monkeypatch.setitem(sys.modules, "app.app_factory", fake_factory)
+    monkeypatch.setitem(
+        sys.modules, "app.config", types.SimpleNamespace(settings=fake_settings)
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.core.log_collector",
+        fake_log_setup,
+    )
+    monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
+    monkeypatch.setitem(sys.modules, "uvicorn.config", fake_uvicorn_config)
+    monkeypatch.setitem(sys.modules, "dotenv", fake_dotenv)
+    monkeypatch.setattr(
+        os.path, "exists", lambda p: has_certs and p in {"key.pem", "cert.pem"}
+    )
+    monkeypatch.setenv("USE_HTTPS", use_https)
+
+    sys.modules.pop("app.main", None)
+
+    runpy.run_module("app.main", run_name="__main__")
+    return run_calls
+
+
+def test_main_runs_https_when_requested_and_certs_exist(monkeypatch):
+    calls = _run_main_module(monkeypatch, use_https="true", has_certs=True)
+    assert len(calls) == 1
+    assert calls[0]["ssl_keyfile"] == "key.pem"
+    assert calls[0]["ssl_certfile"] == "cert.pem"
+    assert calls[0]["app"] == "app.main:app"
+
+
+def test_main_runs_http_without_certs(monkeypatch):
+    calls = _run_main_module(monkeypatch, use_https="true", has_certs=False)
+    assert len(calls) == 1
+    assert "ssl_keyfile" not in calls[0]
+    assert calls[0]["port"] == 8000

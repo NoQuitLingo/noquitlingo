@@ -1,0 +1,382 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.config import settings
+from app.services.learning import sentence_study_service as ss_mod
+
+
+class _ScalarList:
+    def __init__(self, values):
+        self._values = values
+
+    def all(self):
+        return self._values
+
+
+class _ExecResult:
+    def __init__(self, *, scalar_one_or_none=None, scalars_all=None):
+        self._scalar_one_or_none = scalar_one_or_none
+        self._scalars_all = scalars_all or []
+
+    def scalar_one_or_none(self):
+        return self._scalar_one_or_none
+
+    def scalars(self):
+        return _ScalarList(self._scalars_all)
+
+
+class _FakeDB:
+    def __init__(self, results):
+        self._results = list(results)
+        self.added = []
+        self.commits = 0
+        self.rollbacks = 0
+
+    async def execute(self, _stmt):
+        if not self._results:
+            raise AssertionError("No queued db result")
+        return self._results.pop(0)
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def commit(self):
+        self.commits += 1
+
+    async def rollback(self):
+        self.rollbacks += 1
+
+
+def _chunk(content):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=content))]
+    )
+
+
+class _AsyncStream:
+    def __init__(self, chunks):
+        self._chunks = chunks
+
+    def __aiter__(self):
+        async def _gen():
+            for ch in self._chunks:
+                yield ch
+
+        return _gen()
+
+
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    ss_mod._simplify_cache.clear()
+    ss_mod._explain_cache.clear()
+    ss_mod._overview_cache.clear()
+    ss_mod._collocation_cache.clear()
+
+
+def test_collocation_normalization_and_json_helpers():
+    service = ss_mod.SentenceStudyService()
+    words = "look forward to it".split()
+
+    fixed = service._normalize_collocation_item(
+        {
+            "text": "look forward to",
+            "start_word_idx": 0,
+            "end_word_idx": 2,
+            "difficulty": 9,
+            "confidence": "1.7",
+            "reasoning": "  useful phrase  ",
+        },
+        words,
+    )
+    assert fixed["difficulty"] == 2
+    assert fixed["key_word"] == "look"
+    assert fixed["confidence"] == 1.0
+    assert fixed["reasoning"] == "useful phrase"
+
+    assert service._normalize_collocation_item({"text": ""}, words) is None
+    assert service._normalize_collocation_list([None, {"text": "x"}], words) == []
+
+    block = service._extract_first_json_block('prefix {"a": [1,2,{"x":"}"}]} tail')
+    assert block.startswith('{"a"')
+
+    parsed = service._parse_collocation_payload(
+        '```json\n{"collocations": [{"text":"a b"}]}\n```'
+    )
+    assert parsed[0]["text"] == "a b"
+    assert service._parse_collocation_payload("bad payload") == []
+
+
+@pytest.mark.asyncio
+async def test_stream_simplification_cached_and_error_paths(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+
+    key = service.get_simplify_cache_key("Sentence", "vocab", 2)
+    ss_mod._simplify_cache[key] = "cached text"
+    cached_events = [
+        json.loads(x)
+        async for x in service.stream_simplification("Sentence", "vocab", 2)
+    ]
+    assert cached_events[0]["content"] == "cached text"
+    assert cached_events[-1]["cached"] is True
+
+    create = AsyncMock(side_effect=RuntimeError("llm down"))
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        ),
+    )
+    events = [
+        json.loads(x)
+        async for x in service.stream_simplification(
+            "S", "vocab", 4, prev_sentence="P", next_sentence="N"
+        )
+    ]
+    assert events[-1]["type"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_and_sync(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    stream = _AsyncStream([_chunk("hello "), _chunk("world")])
+    create = AsyncMock(return_value=stream)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        ),
+    )
+
+    chunks = [
+        json.loads(x)
+        async for x in service.stream_word_explanation(
+            "run",
+            "I run daily.",
+            style="english_structure",
+            prev_sentence="before",
+            next_sentence="after",
+        )
+    ]
+    assert chunks[0]["type"] == "chunk"
+    assert chunks[-1]["type"] == "done"
+    assert ss_mod._explain_cache
+
+    cached = [
+        json.loads(x)
+        async for x in service.stream_word_explanation(
+            "run", "I run daily.", style="english_structure"
+        )
+    ]
+    assert cached[-1]["type"] == "done"
+
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="full response"))]
+    )
+    service.llm.async_client.chat.completions.create = AsyncMock(return_value=response)
+    text = await service.explain_word_sync(
+        "look up", "Please look up this word.", style="brief"
+    )
+    assert text == "full response"
+
+
+@pytest.mark.asyncio
+async def test_detect_image_suitability_success_and_parse_failure():
+    service = ss_mod.SentenceStudyService()
+    response = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content='{"reasoning":"visual","suitable":true,"image_prompt":"A runner"}'
+                )
+            )
+        ]
+    )
+    create = AsyncMock(return_value=response)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        ),
+    )
+
+    ok = await service.detect_image_suitability("run", "I run.")
+    assert ok["suitable"] is True
+
+    bad_response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="not json"))]
+    )
+    service.llm.async_client.chat.completions.create = AsyncMock(
+        return_value=bad_response
+    )
+    bad = await service.detect_image_suitability("x", "y")
+    assert bad == {"suitable": False, "image_prompt": None}
+
+
+@pytest.mark.asyncio
+async def test_overview_cache_db_and_stream_generation():
+    service = ss_mod.SentenceStudyService()
+
+    # DB cache path
+    db_cache = SimpleNamespace(
+        summary_en="en",
+        summary_zh="zh",
+        key_topics=["a"],
+        difficulty_hint="easy",
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
+    cached = await service.get_or_generate_overview(db, "Title", "x y", 2)
+    assert cached["summary_en"] == "en"
+
+    # Streaming generation path
+    stream = _AsyncStream(
+        [
+            _chunk(
+                '{"summary_en":"S","summary_zh":"中","key_topics":["t"],"difficulty_hint":"d"}'
+            )
+        ]
+    )
+    create = AsyncMock(return_value=stream)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        ),
+    )
+    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    events = [
+        json.loads(x)
+        async for x in service.stream_overview_generation(
+            db2, "T2", "many words " * 700, 10
+        )
+    ]
+    assert events[-1]["type"] == "done"
+    assert events[-1]["overview"]["summary_en"] == "S"
+    assert db2.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_collocation_detection_memory_db_and_generate(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    sentence = "I look forward to weekends"
+    key = service.get_collocation_cache_key(sentence)
+
+    ss_mod._collocation_cache[key] = [
+        {"text": "look forward to", "start_word_idx": 1, "end_word_idx": 3}
+    ]
+    memory = await service.get_or_detect_collocations(_FakeDB([]), sentence)
+    assert memory and memory[0]["difficulty"] in {1, 2, 3}
+
+    ss_mod._collocation_cache.clear()
+    db_cache = SimpleNamespace(
+        collocations=[
+            {"text": "look forward to", "start_word_idx": 1, "end_word_idx": 3}
+        ],
+        sentence_hash=key,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
+    from_db = await service.get_or_detect_collocations(db, sentence)
+    assert from_db[0]["text"] == "look forward to"
+
+    ss_mod._collocation_cache.clear()
+    llm_response = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content='{"collocations":[{"text":"look forward to","start_word_idx":1,"end_word_idx":3,"difficulty":2}]}'
+                )
+            )
+        ]
+    )
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=AsyncMock(return_value=llm_response))
+            )
+        ),
+    )
+    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    generated = await service.get_or_detect_collocations(db2, sentence)
+    assert generated[0]["text"] == "look forward to"
+    assert db2.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+
+    records = [
+        SimpleNamespace(
+            diagnosed_gap_type="vocabulary", word_count=10, created_at=datetime.utcnow()
+        )
+        for _ in range(7)
+    ]
+    db = _FakeDB([_ExecResult(scalars_all=records)])
+    hist = await service.analyze_user_history(db, "u1")
+    assert hist["common_gap"] == "vocabulary"
+
+    async def _history(_db, _user_id):
+        return {"common_gap": "structure"}
+
+    monkeypatch.setattr(service, "analyze_user_history", _history)
+    diagnosis = await service.perform_deep_diagnosis(
+        db=_FakeDB([]),
+        user_id="u1",
+        initial="unclear",
+        choice="both",
+        simplified="still_unclear",
+        word_clicks=["token"],
+        phrase_clicks=["look up"],
+        interactions=[{"text": "multi word", "style": "simple"}],
+        dwell_ms=50000,
+        word_count=30,
+        max_simplify_stage=3,
+    )
+    assert diagnosis["gap_type"] == "structure"
+    assert "long_sentence_struggle" in diagnosis["patterns"]
+
+    profile = SimpleNamespace(
+        user_id="u1",
+        vocabulary_score=1.0,
+        grammar_score=1.0,
+        overall_score=0.5,
+        weak_vocabulary_topics=["old"],
+        common_grammar_gaps=[],
+    )
+    wp = SimpleNamespace(
+        exposure_count=2,
+        huh_count=1,
+        last_seen_at=None,
+        difficulty_score=0.0,
+        status="new",
+    )
+    db_profile = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=profile),
+            _ExecResult(scalar_one_or_none=wp),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
+    await service.update_user_profile_deep(
+        db_profile,
+        "u1",
+        diagnosis={"gap_type": "vocabulary", "patterns": ["p1", "p2"]},
+        word_clicks=["newword", "otherword"],
+    )
+    assert profile.vocabulary_score == pytest.approx(0.9)
+    assert "newword" in profile.weak_vocabulary_topics
+    assert wp.exposure_count == 3
+    assert wp.status in {"new", "learning"}
+    assert db_profile.added  # newly created WordProficiency for missing word
+
+    assert service.calculate_review_interval(0).days == 1
+    assert service.calculate_review_interval(3, "collocation").days == 7
+    assert service.calculate_review_interval(2, "meaning").days == 5
