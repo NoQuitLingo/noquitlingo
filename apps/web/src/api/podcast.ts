@@ -287,7 +287,7 @@ export async function transcribeEpisode(
   force = false,
   remoteUrl: string | null = null,
   apiKey: string | null = null,
-  remoteProvider: "custom" | "aliyun_official" | null = null,
+  remoteProvider: "custom" | "aliyun_official" | "faster_whisper" | null = null,
   remoteModel: string | null = null,
 ) {
   try {
@@ -313,7 +313,7 @@ export async function transcribeEpisode(
 export async function probeTranscriptionService(
   remoteUrl: string | null,
   apiKey: string | null = null,
-  remoteProvider: "custom" | "aliyun_official" | null = null,
+  remoteProvider: "custom" | "aliyun_official" | "faster_whisper" | null = null,
   remoteModel: string | null = null,
 ) {
   return apiPost(`${BASE_URL}/transcription/probe`, {

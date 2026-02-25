@@ -315,16 +315,25 @@ export default function PodcastIntensiveScreen() {
       await podcastApi.transcribeEpisode(
         numericEpisodeId,
         true,
-        transcriptionRemoteEnabled ? transcriptionRemoteUrl : null,
+        transcriptionRemoteEnabled
+          ? (transcriptionRemoteProvider ?? "custom") === "custom"
+            ? transcriptionRemoteUrl
+            : null
+          : null,
         transcriptionRemoteEnabled
           ? (transcriptionRemoteProvider ?? "custom") === "aliyun_official"
             ? transcriptionRemoteAliyunApiKey
-            : transcriptionRemoteApiKey
+            : (transcriptionRemoteProvider ?? "custom") === "custom"
+              ? transcriptionRemoteApiKey
+              : null
           : null,
         transcriptionRemoteEnabled
           ? (transcriptionRemoteProvider ?? "custom")
           : null,
-        transcriptionRemoteEnabled ? (transcriptionRemoteModel ?? null) : null,
+        transcriptionRemoteEnabled &&
+          (transcriptionRemoteProvider ?? "custom") === "aliyun_official"
+          ? (transcriptionRemoteModel ?? null)
+          : null,
       );
       Alert.alert(
         "Transcription Started",

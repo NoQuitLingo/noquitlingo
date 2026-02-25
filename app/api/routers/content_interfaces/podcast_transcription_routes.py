@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import tempfile
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -77,6 +78,36 @@ async def probe_transcription_service(
                 ok=False,
                 status_code=0,
                 message=f"Aliyun provider check failed: {exc}",
+            )
+
+    if remote_provider == "faster_whisper":
+        try:
+            from app.services.transcription import get_default_engine
+
+            engine = get_default_engine(provider="faster_whisper")
+            if not engine.is_available():
+                return TranscriptionProbeResponse(
+                    ok=False,
+                    status_code=0,
+                    message=(
+                        "faster-whisper is not available on this host. "
+                        "Please install local-asr dependencies."
+                    ),
+                )
+
+            return TranscriptionProbeResponse(
+                ok=True,
+                status_code=200,
+                message=(
+                    "faster-whisper local provider is available. "
+                    "Run one transcription task to fully validate runtime model loading."
+                ),
+            )
+        except Exception as exc:
+            return TranscriptionProbeResponse(
+                ok=False,
+                status_code=0,
+                message=f"faster-whisper provider check failed: {exc}",
             )
 
     remote_url = (req.remote_url or "").strip().rstrip("/")
@@ -231,7 +262,24 @@ async def _run_transcription(
     import httpx
     from urllib.parse import urlparse
 
+    started_at = time.perf_counter()
     logger.info("Starting transcription for episode %s", episode_id)
+
+    async def run_with_heartbeat(coro, *, label: str, interval_sec: float = 15.0):
+        task = asyncio.create_task(coro)
+        while True:
+            try:
+                return await asyncio.wait_for(
+                    asyncio.shield(task), timeout=interval_sec
+                )
+            except asyncio.TimeoutError:
+                elapsed = time.perf_counter() - started_at
+                logger.info(
+                    "Transcription heartbeat episode=%s stage=%s elapsed=%.1fs",
+                    episode_id,
+                    label,
+                    elapsed,
+                )
 
     try:
         async with AsyncSessionLocal() as db:
@@ -241,14 +289,21 @@ async def _run_transcription(
                 .values(transcript_status="processing")
             )
             await db.commit()
+        logger.info("Episode %s status set to processing", episode_id)
 
         provider_name = (remote_provider or "").strip().lower()
         use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
 
         if use_remote_audio_url:
+            logger.info(
+                "Episode %s using URL input for provider=%s",
+                episode_id,
+                provider_name or "custom_remote",
+            )
             audio_input = AudioInput.from_url(audio_url)
             temp_dir = None
         else:
+            logger.info("Episode %s downloading audio before local ASR", episode_id)
             temp_dir = Path(tempfile.mkdtemp(prefix="podcast_transcribe_"))
             parsed_url = urlparse(audio_url)
             original_ext = Path(parsed_url.path).suffix or ".mp3"
@@ -265,6 +320,12 @@ async def _run_transcription(
                 response.raise_for_status()
                 with open(audio_path, "wb") as file_obj:
                     file_obj.write(response.content)
+            logger.info(
+                "Episode %s downloaded audio to %s (%d bytes)",
+                episode_id,
+                audio_path,
+                audio_path.stat().st_size if audio_path.exists() else -1,
+            )
 
             audio_input = AudioInput.from_file(audio_path)
 
@@ -279,10 +340,26 @@ async def _run_transcription(
             )
             return engine.transcribe(audio_input)
 
-        result = await run_in_threadpool(do_transcription)
+        logger.info("Episode %s starting ASR inference", episode_id)
+        result = await run_with_heartbeat(
+            run_in_threadpool(do_transcription),
+            label="asr_inference",
+            interval_sec=15.0,
+        )
+        logger.info(
+            "Episode %s ASR inference completed with %d segments",
+            episode_id,
+            len(result.segments),
+        )
         segments_data = [segment.to_dict() for segment in result.segments]
+        logger.info(
+            "Episode %s prepared segment payload (%d items)",
+            episode_id,
+            len(segments_data),
+        )
 
         async with AsyncSessionLocal() as db:
+            logger.info("Episode %s writing transcription result to DB", episode_id)
             await db.execute(
                 update(PodcastEpisode)
                 .where(PodcastEpisode.id == episode_id)
@@ -293,6 +370,11 @@ async def _run_transcription(
                 )
             )
             await db.commit()
+        logger.info(
+            "Episode %s status set to completed total_elapsed=%.1fs",
+            episode_id,
+            time.perf_counter() - started_at,
+        )
 
         try:
             audio_input.cleanup()
@@ -312,6 +394,7 @@ async def _run_transcription(
         )
         try:
             async with AsyncSessionLocal() as db:
+                logger.info("Episode %s writing failed status to DB", episode_id)
                 await db.execute(
                     update(PodcastEpisode)
                     .where(PodcastEpisode.id == episode_id)

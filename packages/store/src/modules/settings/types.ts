@@ -8,7 +8,7 @@ export interface SettingsState {
   autoPronounce: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   transcriptionRemoteEnabled: boolean;
-  transcriptionRemoteProvider: "custom" | "aliyun_official";
+  transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
@@ -23,7 +23,7 @@ export interface SettingsState {
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setTranscriptionRemoteEnabled: (enabled: boolean) => void;
   setTranscriptionRemoteProvider: (
-    provider: "custom" | "aliyun_official",
+    provider: "custom" | "aliyun_official" | "faster_whisper",
   ) => void;
   setTranscriptionRemoteUrl: (url: string) => void;
   setTranscriptionRemoteApiKey: (apiKey: string) => void;

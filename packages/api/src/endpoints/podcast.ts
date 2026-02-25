@@ -232,7 +232,7 @@ export const podcastApi = {
     force = false,
     remoteUrl?: string | null,
     apiKey?: string | null,
-    remoteProvider?: "custom" | "aliyun_official" | null,
+    remoteProvider?: "custom" | "aliyun_official" | "faster_whisper" | null,
     remoteModel?: string | null,
   ) {
     const payload: Record<string, unknown> = { force };
@@ -254,7 +254,7 @@ export const podcastApi = {
   async probeTranscriptionService(
     remoteUrl: string | null,
     apiKey?: string | null,
-    remoteProvider?: "custom" | "aliyun_official" | null,
+    remoteProvider?: "custom" | "aliyun_official" | "faster_whisper" | null,
     remoteModel?: string | null,
   ) {
     const payload: Record<string, unknown> = {};

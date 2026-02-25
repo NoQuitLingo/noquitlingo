@@ -9,7 +9,7 @@ export interface GlobalSettings {
   podcastKeymapMode: "standard" | "vim";
   collocationDisplayLevel: "basic" | "core" | "full";
   transcriptionRemoteEnabled: boolean;
-  transcriptionRemoteProvider: "custom" | "aliyun_official";
+  transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;

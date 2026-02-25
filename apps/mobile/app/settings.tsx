@@ -149,7 +149,9 @@ export default function SettingsScreen() {
         provider === "custom" ? (remoteUrl ?? null) : null,
         provider === "aliyun_official"
           ? (aliyunApiKey ?? null)
-          : (apiKey ?? null),
+          : provider === "custom"
+            ? (apiKey ?? null)
+            : null,
         provider,
         provider === "aliyun_official" ? (remoteModel ?? null) : null,
       );
@@ -333,10 +335,30 @@ export default function SettingsScreen() {
                       Aliyun Official
                     </Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setTranscriptionRemoteProvider("faster_whisper")
+                    }
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "faster_whisper"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "faster_whisper"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Faster Whisper
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
 
-              {transcriptionRemoteProvider !== "aliyun_official" && (
+              {transcriptionRemoteProvider === "custom" && (
                 <View>
                   <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
                     Server URL
@@ -353,28 +375,32 @@ export default function SettingsScreen() {
                 </View>
               )}
               <View>
-                <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                  {transcriptionRemoteProvider === "aliyun_official"
-                    ? "API Key"
-                    : "API Key (Optional)"}
-                </Text>
-                <TextInput
-                  value={
-                    transcriptionRemoteProvider === "aliyun_official"
-                      ? transcriptionRemoteAliyunApiKey || ""
-                      : transcriptionRemoteApiKey || ""
-                  }
-                  onChangeText={
-                    transcriptionRemoteProvider === "aliyun_official"
-                      ? setTranscriptionRemoteAliyunApiKey
-                      : setTranscriptionRemoteApiKey
-                  }
-                  className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
-                  placeholder="sk-..."
-                  placeholderTextColor="#666"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
+                {transcriptionRemoteProvider !== "faster_whisper" && (
+                  <>
+                    <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                      {transcriptionRemoteProvider === "aliyun_official"
+                        ? "API Key"
+                        : "API Key (Optional)"}
+                    </Text>
+                    <TextInput
+                      value={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? transcriptionRemoteAliyunApiKey || ""
+                          : transcriptionRemoteApiKey || ""
+                      }
+                      onChangeText={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? setTranscriptionRemoteAliyunApiKey
+                          : setTranscriptionRemoteApiKey
+                      }
+                      className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                      placeholder="sk-..."
+                      placeholderTextColor="#666"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </>
+                )}
               </View>
               {transcriptionRemoteProvider === "aliyun_official" && (
                 <View>

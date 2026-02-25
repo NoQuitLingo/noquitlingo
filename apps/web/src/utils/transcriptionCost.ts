@@ -2,7 +2,7 @@ export const ALIYUN_TRANSCRIPTION_PRICE_PER_SECOND_CNY = 0.00022;
 
 interface TranscriptionPricingSettings {
   transcriptionRemoteEnabled?: boolean;
-  transcriptionRemoteProvider?: "custom" | "aliyun_official";
+  transcriptionRemoteProvider?: "custom" | "aliyun_official" | "faster_whisper";
 }
 
 function shouldShowAliyunEstimate(

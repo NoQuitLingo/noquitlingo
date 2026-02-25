@@ -138,6 +138,38 @@ async def test_probe_transcription_service_aliyun_provider(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_probe_transcription_service_faster_whisper_provider(monkeypatch):
+    class _Engine:
+        def __init__(self, available: bool):
+            self._available = available
+
+        def is_available(self):
+            return self._available
+
+    monkeypatch.setattr(
+        "app.services.transcription.get_default_engine",
+        lambda **kwargs: _Engine(available=False),
+    )
+
+    unavailable = await router.probe_transcription_service(
+        router.TranscriptionProbeRequest(remote_provider="faster_whisper"),
+        user_id="u1",
+    )
+    assert unavailable.ok is False
+
+    monkeypatch.setattr(
+        "app.services.transcription.get_default_engine",
+        lambda **kwargs: _Engine(available=True),
+    )
+
+    available = await router.probe_transcription_service(
+        router.TranscriptionProbeRequest(remote_provider="faster_whisper"),
+        user_id="u1",
+    )
+    assert available.ok is True
+
+
+@pytest.mark.asyncio
 async def test_transcribe_episode_paths(monkeypatch):
     created_tasks = []
 

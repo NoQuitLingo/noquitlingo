@@ -94,7 +94,7 @@ interface ConfirmAction {
 
 interface GlobalSettings {
   transcriptionRemoteEnabled?: boolean;
-  transcriptionRemoteProvider?: "custom" | "aliyun_official";
+  transcriptionRemoteProvider?: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl?: string;
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
@@ -551,19 +551,25 @@ export default function PodcastFeedDetailView() {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
         // Start both operations in parallel
-        const remoteUrl = settings.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteUrl
-          : null;
         const remoteProvider = settings.transcriptionRemoteEnabled
           ? settings.transcriptionRemoteProvider || "aliyun_official"
+          : null;
+        const remoteUrl = settings.transcriptionRemoteEnabled
+          ? remoteProvider === "custom"
+            ? settings.transcriptionRemoteUrl
+            : null
           : null;
         const apiKey = settings.transcriptionRemoteEnabled
           ? remoteProvider === "aliyun_official"
             ? settings.transcriptionRemoteAliyunApiKey
-            : settings.transcriptionRemoteApiKey
+            : remoteProvider === "custom"
+              ? settings.transcriptionRemoteApiKey
+              : null
           : null;
         const remoteModel = settings.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteModel || null
+          ? remoteProvider === "aliyun_official"
+            ? settings.transcriptionRemoteModel || null
+            : null
           : null;
 
         const transcribePromise = podcastApi.transcribeEpisode(

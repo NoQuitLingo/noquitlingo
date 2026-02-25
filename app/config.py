@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     # Preload ASR model on startup (increases startup time but faster first request)
     SENSEVOICE_PRELOAD: bool = False
 
+    # Local Transcription Engine Selection
+    # Supported: "sensevoice", "faster_whisper"
+    TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
+
+    # faster-whisper Settings
+    FASTER_WHISPER_MODEL: str = "large-v3"
+    FASTER_WHISPER_DEVICE: str = "auto"
+    FASTER_WHISPER_COMPUTE_TYPE: str = "default"
+    FASTER_WHISPER_BEAM_SIZE: int = 5
+    FASTER_WHISPER_VAD_FILTER: bool = True
+
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
     TRANSCRIPTION_SERVICE_API_KEYS: list[str] = ["change-me-to-a-secure-random-key"]

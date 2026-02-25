@@ -1,6 +1,6 @@
 # Transcription Service
 
-This project supports a **Distributed Transcription Architecture** to allow low-power devices (like MacBooks or basic VPS) to offload heavy GPU-based transcription tasks (SenseVoice) to a dedicated high-performance server.
+This project supports a **Distributed Transcription Architecture** to allow low-power devices (like MacBooks or basic VPS) to offload heavy GPU-based transcription tasks (SenseVoice/faster-whisper) to a dedicated high-performance server.
 
 ## Architecture
 
@@ -32,7 +32,25 @@ To set up an instance as a Transcription Server:
     pip install ".[local-asr]"
     ```
 
-2.  **Configure API Keys**:
+2.  **Choose Local Engine (Optional but recommended)**:
+
+    ```env
+    # .env
+    # Supported: sensevoice, faster_whisper
+    TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
+
+    # faster-whisper tuning (optional)
+    FASTER_WHISPER_MODEL=large-v3
+    FASTER_WHISPER_DEVICE=auto
+    FASTER_WHISPER_COMPUTE_TYPE=default
+    FASTER_WHISPER_BEAM_SIZE=5
+    FASTER_WHISPER_VAD_FILTER=true
+    ```
+
+    If you run faster-whisper on GPU, follow upstream requirements for CUDA libraries
+    (current recommendation: CUDA 12 + cuDNN 9 with a compatible ctranslate2 build).
+
+3.  **Configure API Keys**:
     Set the `TRANSCRIPTION_SERVICE_API_KEYS` environment variable in your `.env` file. You can provide multiple keys separated by commas.
 
     ```env
@@ -40,7 +58,7 @@ To set up an instance as a Transcription Server:
     TRANSCRIPTION_SERVICE_API_KEYS=client-laptop-key,client-mobile-key,admin-secret-123
     ```
 
-3.  **Start the Server**:
+4.  **Start the Server**:
     Run the application normally. It will listen on `POST /api/transcribe`.
     ```bash
     ./scripts/dev.ps1

@@ -85,7 +85,7 @@ interface WebSettings {
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
   transcriptionRemoteEnabled: boolean;
-  transcriptionRemoteProvider: "custom" | "aliyun_official";
+  transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
@@ -134,7 +134,9 @@ const SettingsPage = () => {
     const apiKey = (
       provider === "aliyun_official"
         ? settings.transcriptionRemoteAliyunApiKey || ""
-        : settings.transcriptionRemoteApiKey || ""
+        : provider === "custom"
+          ? settings.transcriptionRemoteApiKey || ""
+          : ""
     ).trim();
     const remoteModel = (settings.transcriptionRemoteModel || "").trim();
 
@@ -157,7 +159,7 @@ const SettingsPage = () => {
     try {
       const result = await probeTranscriptionService(
         provider === "custom" ? remoteUrl : null,
-        apiKey || null,
+        provider === "faster_whisper" ? null : apiKey || null,
         provider,
         provider === "aliyun_official" ? remoteModel || null : null,
       );
@@ -280,7 +282,7 @@ const SettingsPage = () => {
               <>
                 <SettingsRow
                   title="Provider"
-                  description="Choose between your self-hosted endpoint and Aliyun Bailian official API."
+                  description="Choose self-hosted endpoint, Aliyun official API, or local faster-whisper override."
                 >
                   <div className="flex items-center gap-2 bg-black/20 rounded-xl p-1.5 border border-white/10">
                     <button
@@ -311,10 +313,26 @@ const SettingsPage = () => {
                     >
                       Aliyun Official
                     </button>
+                    <button
+                      onClick={() =>
+                        updateSetting(
+                          "transcriptionRemoteProvider",
+                          "faster_whisper",
+                        )
+                      }
+                      className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        settings.transcriptionRemoteProvider ===
+                        "faster_whisper"
+                          ? "bg-accent-primary text-[#0a0f0d] shadow-lg shadow-accent-primary/20 scale-105"
+                          : "text-white/40 hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      Faster Whisper
+                    </button>
                   </div>
                 </SettingsRow>
 
-                {settings.transcriptionRemoteProvider !== "aliyun_official" && (
+                {settings.transcriptionRemoteProvider === "custom" && (
                   <SettingsRow
                     title="Server URL"
                     description="The full URL of the remote transcription endpoint (e.g. http://192.168.1.100:8000/transcribe)."
@@ -331,41 +349,44 @@ const SettingsPage = () => {
                   </SettingsRow>
                 )}
 
-                <SettingsRow
-                  title="API Key"
-                  description={
-                    settings.transcriptionRemoteProvider === "aliyun_official"
-                      ? "Required DashScope API key for Aliyun Bailian official API."
-                      : "Optional API key if the remote server requires authentication."
-                  }
-                >
-                  <input
-                    type="password"
-                    value={
+                {settings.transcriptionRemoteProvider !== "faster_whisper" && (
+                  <SettingsRow
+                    title="API Key"
+                    description={
                       settings.transcriptionRemoteProvider === "aliyun_official"
-                        ? settings.transcriptionRemoteAliyunApiKey || ""
-                        : settings.transcriptionRemoteApiKey || ""
+                        ? "Required DashScope API key for Aliyun Bailian official API."
+                        : "Optional API key if the remote server requires authentication."
                     }
-                    onChange={(e) => {
-                      if (
+                  >
+                    <input
+                      type="password"
+                      value={
                         settings.transcriptionRemoteProvider ===
                         "aliyun_official"
-                      ) {
-                        updateSetting(
-                          "transcriptionRemoteAliyunApiKey",
-                          e.target.value,
-                        );
-                      } else {
-                        updateSetting(
-                          "transcriptionRemoteApiKey",
-                          e.target.value,
-                        );
+                          ? settings.transcriptionRemoteAliyunApiKey || ""
+                          : settings.transcriptionRemoteApiKey || ""
                       }
-                    }}
-                    placeholder="sk-..."
-                    className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
-                  />
-                </SettingsRow>
+                      onChange={(e) => {
+                        if (
+                          settings.transcriptionRemoteProvider ===
+                          "aliyun_official"
+                        ) {
+                          updateSetting(
+                            "transcriptionRemoteAliyunApiKey",
+                            e.target.value,
+                          );
+                        } else {
+                          updateSetting(
+                            "transcriptionRemoteApiKey",
+                            e.target.value,
+                          );
+                        }
+                      }}
+                      placeholder="sk-..."
+                      className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                    />
+                  </SettingsRow>
+                )}
 
                 {settings.transcriptionRemoteProvider === "aliyun_official" && (
                   <SettingsRow
