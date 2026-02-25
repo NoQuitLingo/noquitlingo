@@ -117,6 +117,30 @@ interface QuickJumpBadge {
 // Exclude "k" to avoid visual/mental conflict with Shift+K lookup shortcut.
 const QUICK_JUMP_CHARS = "asdfghjlqwertyuiopzxcvbnm";
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
+const SUBTITLE_OFFSET_STEP_SECONDS = 0.5;
+const SUBTITLE_OFFSET_MAX_SECONDS = 30;
+
+const getSubtitleOffsetStorageKey = (
+  sourceType: string | undefined,
+  contentId: string | undefined,
+) => {
+  if (!sourceType || !contentId) return null;
+  if (sourceType !== "podcast" && sourceType !== "audiobook") return null;
+  return `subtitle-offset:${sourceType}:${contentId}`;
+};
+
+const clampSubtitleOffset = (seconds: number): number => {
+  const clamped = Math.max(
+    -SUBTITLE_OFFSET_MAX_SECONDS,
+    Math.min(SUBTITLE_OFFSET_MAX_SECONDS, seconds),
+  );
+  return Math.round(clamped * 10) / 10;
+};
+
+const formatSubtitleOffset = (seconds: number): string => {
+  const sign = seconds >= 0 ? "+" : "-";
+  return `${sign}${Math.abs(seconds).toFixed(1)}s`;
+};
 
 const buildQuickJumpLabels = (count: number): string[] => {
   if (count <= 0) return [];
@@ -236,6 +260,7 @@ export default function UnifiedPlayerView() {
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
+  const [subtitleOffsetSeconds, setSubtitleOffsetSeconds] = useState(0);
   const playerShellRef = useRef<HTMLDivElement | null>(null);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
   const quickJumpResumePlaybackRef = useRef(false);
@@ -265,6 +290,40 @@ export default function UnifiedPlayerView() {
   useEffect(() => {
     quickJumpInputRef.current = quickJumpInput;
   }, [quickJumpInput]);
+
+  useEffect(() => {
+    const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
+    if (!storageKey) {
+      setSubtitleOffsetSeconds(0);
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        setSubtitleOffsetSeconds(0);
+        return;
+      }
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) {
+        setSubtitleOffsetSeconds(0);
+        return;
+      }
+      setSubtitleOffsetSeconds(clampSubtitleOffset(parsed));
+    } catch {
+      setSubtitleOffsetSeconds(0);
+    }
+  }, [sourceType, contentId]);
+
+  useEffect(() => {
+    const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(storageKey, String(subtitleOffsetSeconds));
+    } catch {
+      // Ignore storage write failures.
+    }
+  }, [sourceType, contentId, subtitleOffsetSeconds]);
 
   const studyBasketScope = useMemo(() => {
     if (!sourceType || !contentId) return null;
@@ -641,12 +700,36 @@ export default function UnifiedPlayerView() {
       })) as AudioSegment[];
   }, [bundle?.blocks]);
 
+  const subtitleSyncedSegments = useMemo(() => {
+    if (subtitleOffsetSeconds === 0) return segments;
+    return segments.map((segment) => {
+      const nextStart = Math.max(0, segment.startTime + subtitleOffsetSeconds);
+      const rawEnd = segment.endTime + subtitleOffsetSeconds;
+      const nextEnd = rawEnd > nextStart ? rawEnd : nextStart + 0.05;
+      return {
+        ...segment,
+        startTime: nextStart,
+        endTime: nextEnd,
+      };
+    });
+  }, [segments, subtitleOffsetSeconds]);
+
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
     audioUrl: bundle?.audio_url || "",
-    segments,
+    segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
   });
+
+  const adjustSubtitleOffset = useCallback((deltaSeconds: number) => {
+    setSubtitleOffsetSeconds((prev) =>
+      clampSubtitleOffset(prev + deltaSeconds),
+    );
+  }, []);
+
+  const resetSubtitleOffset = useCallback(() => {
+    setSubtitleOffsetSeconds(0);
+  }, []);
 
   // Handle word click
   const handleWordClick = useCallback(
@@ -1396,7 +1479,7 @@ export default function UnifiedPlayerView() {
         ),
       onWordClick: handleWordClick,
       // Pass player state/actions/segments
-      segments,
+      segments: subtitleSyncedSegments,
       bookmarkedSentenceKeys: new Set(bookmarkedSentences.map((s) => s.key)),
       getSentenceKey,
       onToggleSentenceBookmark: handleToggleSentenceBookmark,
@@ -1411,7 +1494,7 @@ export default function UnifiedPlayerView() {
     getCollocations,
     settings.collocationDisplayLevel,
     handleWordClick,
-    segments,
+    subtitleSyncedSegments,
     bookmarkedSentences,
     getSentenceKey,
     handleToggleSentenceBookmark,
@@ -1482,6 +1565,24 @@ export default function UnifiedPlayerView() {
       if (event.key === "?" || (event.shiftKey && event.key === "/")) {
         event.preventDefault();
         setShowHotkeyHelp((prev) => !prev);
+        return;
+      }
+
+      if (event.key === "[") {
+        event.preventDefault();
+        adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS);
+        return;
+      }
+
+      if (event.key === "]") {
+        event.preventDefault();
+        adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS);
+        return;
+      }
+
+      if (event.key === "\\") {
+        event.preventDefault();
+        resetSubtitleOffset();
         return;
       }
 
@@ -1614,6 +1715,8 @@ export default function UnifiedPlayerView() {
     quickJumpInput,
     exitQuickJump,
     runQuickJumpLookup,
+    adjustSubtitleOffset,
+    resetSubtitleOffset,
     audioActions,
     seekNextSentence,
     seekPrevSentence,
@@ -1741,6 +1844,39 @@ export default function UnifiedPlayerView() {
             >
               ?
             </button>
+            <div className="inline-flex items-center rounded-md border border-white/15 bg-white/5 p-0.5">
+              <button
+                onClick={() =>
+                  adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
+                }
+                className="px-1.5 py-0.5 rounded text-[10px] text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                title="Shift subtitles earlier ([)"
+              >
+                -
+              </button>
+              <span
+                className="px-1.5 text-[10px] font-mono text-white/75"
+                title="Subtitle timing offset"
+              >
+                {formatSubtitleOffset(subtitleOffsetSeconds)}
+              </span>
+              <button
+                onClick={() =>
+                  adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
+                }
+                className="px-1.5 py-0.5 rounded text-[10px] text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                title="Shift subtitles later (])"
+              >
+                +
+              </button>
+              <button
+                onClick={resetSubtitleOffset}
+                className="px-1.5 py-0.5 rounded text-[10px] text-white/55 hover:text-white/85 hover:bg-white/10 transition-colors border-l border-white/10"
+                title="Reset subtitle offset (\\)"
+              >
+                0
+              </button>
+            </div>
             <span>Collocations</span>
             <CollocationDifficultySwitch compact />
           </div>
@@ -2090,6 +2226,8 @@ export default function UnifiedPlayerView() {
                   <div className="font-mono">; / ,</div>
                   <div className="text-white/55">Close panel</div>
                   <div className="font-mono">Esc</div>
+                  <div className="text-white/55">Subtitle offset</div>
+                  <div className="font-mono">[ / ] / \</div>
                   <div className="text-white/55">Help</div>
                   <div className="font-mono">?</div>
                 </div>
