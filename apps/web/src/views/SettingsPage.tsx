@@ -129,7 +129,7 @@ const SettingsPage = () => {
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
 
   const handleProbeTranscriptionService = async () => {
-    const provider = settings.transcriptionRemoteProvider || "custom";
+    const provider = settings.transcriptionRemoteProvider || "aliyun_official";
     const remoteUrl = settings.transcriptionRemoteUrl.trim();
     const apiKey = (
       provider === "aliyun_official"
@@ -370,20 +370,18 @@ const SettingsPage = () => {
                 {settings.transcriptionRemoteProvider === "aliyun_official" && (
                   <SettingsRow
                     title="ASR Model"
-                    description="Aliyun transcription model id, e.g. paraformer-v2 or paraformer-v1."
+                    description="Aliyun transcription model id, e.g. fun-asr."
                   >
                     <input
                       type="text"
-                      value={
-                        settings.transcriptionRemoteModel || "paraformer-v2"
-                      }
+                      value={settings.transcriptionRemoteModel || "fun-asr"}
                       onChange={(e) =>
                         updateSetting(
                           "transcriptionRemoteModel",
                           e.target.value,
                         )
                       }
-                      placeholder="paraformer-v2"
+                      placeholder="fun-asr"
                       className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
                     />
                   </SettingsRow>

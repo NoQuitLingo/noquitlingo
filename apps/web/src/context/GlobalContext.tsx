@@ -36,11 +36,11 @@ const DEFAULT_SETTINGS = {
   podcastKeymapMode: "vim" as const,
   collocationDisplayLevel: "core" as const,
   transcriptionRemoteEnabled: false,
-  transcriptionRemoteProvider: "custom" as const,
+  transcriptionRemoteProvider: "aliyun_official" as const,
   transcriptionRemoteUrl: "",
   transcriptionRemoteApiKey: "",
   transcriptionRemoteAliyunApiKey: "",
-  transcriptionRemoteModel: "paraformer-v2",
+  transcriptionRemoteModel: "fun-asr",
 };
 
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {

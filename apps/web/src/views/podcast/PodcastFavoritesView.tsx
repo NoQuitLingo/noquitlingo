@@ -22,6 +22,7 @@ import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui";
+import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 
 interface FavoriteItem {
   episode: {
@@ -321,7 +322,7 @@ export default function PodcastFavoritesView() {
           ? settings.transcriptionRemoteUrl
           : null;
         const remoteProvider = settings?.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteProvider || "custom"
+          ? settings.transcriptionRemoteProvider || "aliyun_official"
           : null;
         const apiKey = settings?.transcriptionRemoteEnabled
           ? remoteProvider === "aliyun_official"
@@ -407,7 +408,11 @@ export default function PodcastFavoritesView() {
           void handleIntensiveListening(episode);
         }}
         className="flex-shrink-0 p-3 text-white/35 hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
-        title="Generate transcript"
+        title={withAliyunCostEstimate(
+          "Generate transcript",
+          episode.duration_seconds,
+          settings,
+        )}
       >
         <BookOpen className="w-5 h-5" />
       </button>
@@ -563,7 +568,11 @@ export default function PodcastFavoritesView() {
         title:
           episodeTranscriptStatus === "completed"
             ? "Enter intensive listening"
-            : "Generate transcript",
+            : withAliyunCostEstimate(
+                "Generate transcript",
+                episode.duration_seconds,
+                settings,
+              ),
       },
       {
         icon: isDownloading ? (

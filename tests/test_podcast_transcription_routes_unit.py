@@ -130,7 +130,7 @@ async def test_probe_transcription_service_aliyun_provider(monkeypatch):
         router.TranscriptionProbeRequest(
             remote_provider="aliyun_official",
             api_key="k",
-            remote_model="paraformer-v2",
+            remote_model="fun-asr",
         ),
         user_id="u1",
     )

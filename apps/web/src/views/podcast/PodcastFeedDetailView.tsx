@@ -37,6 +37,7 @@ import EpisodeSwipeCard, {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/EpisodeSwipeCard";
+import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 
 interface PodcastFeed {
   id: number;
@@ -554,7 +555,7 @@ export default function PodcastFeedDetailView() {
           ? settings.transcriptionRemoteUrl
           : null;
         const remoteProvider = settings.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteProvider || "custom"
+          ? settings.transcriptionRemoteProvider || "aliyun_official"
           : null;
         const apiKey = settings.transcriptionRemoteEnabled
           ? remoteProvider === "aliyun_official"
@@ -694,6 +695,12 @@ export default function PodcastFeedDetailView() {
     }
 
     // Default: not transcribed
+    const generateTitle = withAliyunCostEstimate(
+      "Generate transcript for intensive listening",
+      episode.duration_seconds,
+      settings,
+    );
+
     return (
       <button
         onClick={(e: MouseEvent<HTMLButtonElement>) => {
@@ -701,7 +708,7 @@ export default function PodcastFeedDetailView() {
           handleIntensiveListening(episode);
         }}
         className="flex-shrink-0 p-2 sm:p-3 text-white/40 hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors border border-transparent hover:border-accent-primary/20"
-        title="Generate transcript for intensive listening"
+        title={generateTitle}
       >
         <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
       </button>
@@ -1179,7 +1186,11 @@ export default function PodcastFeedDetailView() {
                   title:
                     episodeTranscriptStatus === "completed"
                       ? "Enter intensive listening"
-                      : "Generate transcript",
+                      : withAliyunCostEstimate(
+                          "Generate transcript",
+                          episode.duration_seconds,
+                          settings,
+                        ),
                 },
                 {
                   icon: isDownloading ? (

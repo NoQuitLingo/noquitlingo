@@ -124,7 +124,7 @@ export default function SettingsScreen() {
   };
 
   const handleProbeTranscription = async () => {
-    const provider = transcriptionRemoteProvider || "custom";
+    const provider = transcriptionRemoteProvider || "aliyun_official";
     const remoteUrl = transcriptionRemoteUrl?.trim();
     const apiKey = transcriptionRemoteApiKey?.trim();
     const aliyunApiKey = transcriptionRemoteAliyunApiKey?.trim();
@@ -382,10 +382,10 @@ export default function SettingsScreen() {
                     ASR Model
                   </Text>
                   <TextInput
-                    value={transcriptionRemoteModel || "paraformer-v2"}
+                    value={transcriptionRemoteModel || "fun-asr"}
                     onChangeText={setTranscriptionRemoteModel}
                     className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
-                    placeholder="paraformer-v2"
+                    placeholder="fun-asr"
                     placeholderTextColor="#666"
                     autoCapitalize="none"
                     autoCorrect={false}
