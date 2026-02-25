@@ -41,6 +41,7 @@ dependencies = [
 
 # PyTorch with CUDA support - installed separately via:
 # uv pip install torch torchaudio torchvision --index-url https://download.pytorch.org/whl/cu124
+# uv pip install tiktoken
 
 [project.optional-dependencies]
 dictionary = [
@@ -54,6 +55,7 @@ local-asr = [
     "huggingface-hub>=1.4.1",
     "transformers>=4.40.0",
     "scipy>=1.14",
+    "tiktoken>=0.12.0",
 ]
 
 [dependency-groups]
@@ -68,7 +70,4 @@ dev = [
     "pytest-env>=1.2.0",
     "pytest-playwright>=0.7.2",
     "ruff>=0.14.11",
-]
-local-asr = [
-    "tiktoken>=0.12.0",
 ]

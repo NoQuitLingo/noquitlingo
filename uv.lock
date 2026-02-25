@@ -2624,6 +2624,7 @@ local-asr = [
     { name = "huggingface-hub" },
     { name = "modelscope" },
     { name = "scipy" },
+    { name = "tiktoken" },
     { name = "transformers" },
 ]
 
@@ -2639,9 +2640,6 @@ dev = [
     { name = "pytest-env" },
     { name = "pytest-playwright" },
     { name = "ruff" },
-]
-local-asr = [
-    { name = "tiktoken" },
 ]
 
 [package.metadata]
@@ -2684,6 +2682,7 @@ requires-dist = [
     { name = "scipy", marker = "extra == 'local-asr'", specifier = ">=1.14" },
     { name = "soundfile", specifier = ">=0.13.1" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.44" },
+    { name = "tiktoken", marker = "extra == 'local-asr'", specifier = ">=0.12.0" },
     { name = "transformers", marker = "extra == 'local-asr'", specifier = ">=4.40.0" },
     { name = "uvicorn", specifier = ">=0.30.0" },
 ]
@@ -2702,7 +2701,6 @@ dev = [
     { name = "pytest-playwright", specifier = ">=0.7.2" },
     { name = "ruff", specifier = ">=0.14.11" },
 ]
-local-asr = [{ name = "tiktoken", specifier = ">=0.12.0" }]
 
 [[package]]
 name = "nest-asyncio"
