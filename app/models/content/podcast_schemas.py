@@ -156,11 +156,15 @@ class TranscribeRequest(BaseModel):
     force: bool = False
     remote_url: Optional[str] = None
     api_key: Optional[str] = None
+    remote_provider: Optional[Literal["custom", "aliyun_official"]] = None
+    remote_model: Optional[str] = None
 
 
 class TranscriptionProbeRequest(BaseModel):
-    remote_url: str
+    remote_url: Optional[str] = None
     api_key: Optional[str] = None
+    remote_provider: Optional[Literal["custom", "aliyun_official"]] = None
+    remote_model: Optional[str] = None
 
 
 class TranscriptionProbeResponse(BaseModel):

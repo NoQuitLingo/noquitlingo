@@ -106,6 +106,38 @@ async def test_probe_transcription_service_input_validation():
 
 
 @pytest.mark.asyncio
+async def test_probe_transcription_service_aliyun_provider(monkeypatch):
+    class _Engine:
+        def is_available(self):
+            return True
+
+    monkeypatch.setattr(
+        "app.services.transcription.get_default_engine",
+        lambda **kwargs: _Engine(),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.probe_transcription_service(
+            router.TranscriptionProbeRequest(
+                remote_provider="aliyun_official",
+                api_key="",
+            ),
+            user_id="u1",
+        )
+    assert exc.value.status_code == 400
+
+    ok = await router.probe_transcription_service(
+        router.TranscriptionProbeRequest(
+            remote_provider="aliyun_official",
+            api_key="k",
+            remote_model="paraformer-v2",
+        ),
+        user_id="u1",
+    )
+    assert ok.ok is True
+
+
+@pytest.mark.asyncio
 async def test_transcribe_episode_paths(monkeypatch):
     created_tasks = []
 

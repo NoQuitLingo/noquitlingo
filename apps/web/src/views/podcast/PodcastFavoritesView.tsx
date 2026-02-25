@@ -52,8 +52,11 @@ interface DownloadItemState {
 
 interface GlobalSettings {
   transcriptionRemoteEnabled?: boolean;
+  transcriptionRemoteProvider?: "custom" | "aliyun_official";
   transcriptionRemoteUrl?: string;
   transcriptionRemoteApiKey?: string;
+  transcriptionRemoteAliyunApiKey?: string;
+  transcriptionRemoteModel?: string;
 }
 
 interface PodcastContextValue {
@@ -317,8 +320,16 @@ export default function PodcastFavoritesView() {
         const remoteUrl = settings?.transcriptionRemoteEnabled
           ? settings.transcriptionRemoteUrl
           : null;
+        const remoteProvider = settings?.transcriptionRemoteEnabled
+          ? settings.transcriptionRemoteProvider || "custom"
+          : null;
         const apiKey = settings?.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteApiKey
+          ? remoteProvider === "aliyun_official"
+            ? settings.transcriptionRemoteAliyunApiKey
+            : settings.transcriptionRemoteApiKey
+          : null;
+        const remoteModel = settings?.transcriptionRemoteEnabled
+          ? settings.transcriptionRemoteModel || null
           : null;
 
         const result = await podcastApi.transcribeEpisode(
@@ -326,6 +337,8 @@ export default function PodcastFavoritesView() {
           forceRestart,
           remoteUrl,
           apiKey,
+          remoteProvider,
+          remoteModel,
         );
         addToast(result.message || "Transcription started", "success");
         pollTranscriptStatus(episode.id);
@@ -342,8 +355,11 @@ export default function PodcastFavoritesView() {
       addToast,
       transcriptStatus,
       settings?.transcriptionRemoteEnabled,
+      settings?.transcriptionRemoteProvider,
       settings?.transcriptionRemoteUrl,
       settings?.transcriptionRemoteApiKey,
+      settings?.transcriptionRemoteAliyunApiKey,
+      settings?.transcriptionRemoteModel,
       pollTranscriptStatus,
     ],
   );

@@ -19,7 +19,6 @@ from app.models.content.podcast_schemas import (
     TranscriptionProbeRequest,
     TranscriptionProbeResponse,
 )
-from app.services.content.podcast_service import podcast_service
 from app.services.transcription import AudioInput
 
 from .podcast_common import BROWSER_USER_AGENT
@@ -41,7 +40,46 @@ async def probe_transcription_service(
 
     _ = user_id
 
-    remote_url = req.remote_url.strip().rstrip("/")
+    remote_provider = (req.remote_provider or "custom").strip().lower()
+
+    if remote_provider == "aliyun_official":
+        if not (req.api_key and req.api_key.strip()):
+            raise HTTPException(
+                status_code=400,
+                detail="api_key is required for aliyun_official provider",
+            )
+
+        try:
+            from app.services.transcription import get_default_engine
+
+            engine = get_default_engine(
+                provider="aliyun_official",
+                api_key=req.api_key.strip(),
+                model=req.remote_model,
+            )
+            if not engine.is_available():
+                return TranscriptionProbeResponse(
+                    ok=False,
+                    status_code=0,
+                    message="Aliyun provider is not available with current configuration.",
+                )
+
+            return TranscriptionProbeResponse(
+                ok=True,
+                status_code=200,
+                message=(
+                    "Aliyun official transcription provider is configured. "
+                    "Run one transcription task to fully validate API key and model."
+                ),
+            )
+        except Exception as exc:
+            return TranscriptionProbeResponse(
+                ok=False,
+                status_code=0,
+                message=f"Aliyun provider check failed: {exc}",
+            )
+
+    remote_url = (req.remote_url or "").strip().rstrip("/")
     if not remote_url:
         raise HTTPException(status_code=400, detail="remote_url is required")
 
@@ -132,11 +170,15 @@ async def transcribe_episode(
     should_force = force
     remote_url = None
     api_key = None
+    remote_provider = None
+    remote_model = None
 
     if req:
         should_force = req.force or force
         remote_url = req.remote_url
         api_key = req.api_key
+        remote_provider = req.remote_provider
+        remote_model = req.remote_model
 
     episode = await db.get(PodcastEpisode, episode_id)
     if not episode:
@@ -162,7 +204,14 @@ async def transcribe_episode(
     await db.commit()
 
     asyncio.create_task(
-        _run_transcription(episode_id, episode.audio_url, remote_url, api_key)
+        _run_transcription(
+            episode_id,
+            episode.audio_url,
+            remote_url,
+            api_key,
+            remote_provider,
+            remote_model,
+        )
     )
 
     return TranscribeResponse(
@@ -176,6 +225,8 @@ async def _run_transcription(
     audio_url: str,
     remote_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    remote_provider: Optional[str] = None,
+    remote_model: Optional[str] = None,
 ):
     import httpx
     from urllib.parse import urlparse
@@ -191,7 +242,10 @@ async def _run_transcription(
             )
             await db.commit()
 
-        if remote_url:
+        provider_name = (remote_provider or "").strip().lower()
+        use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
+
+        if use_remote_audio_url:
             audio_input = AudioInput.from_url(audio_url)
             temp_dir = None
         else:
@@ -217,7 +271,12 @@ async def _run_transcription(
         def do_transcription():
             from app.services.transcription import get_default_engine
 
-            engine = get_default_engine(remote_url=remote_url, api_key=api_key)
+            engine = get_default_engine(
+                remote_url=remote_url,
+                api_key=api_key,
+                provider=remote_provider,
+                model=remote_model,
+            )
             return engine.transcribe(audio_input)
 
         result = await run_in_threadpool(do_transcription)

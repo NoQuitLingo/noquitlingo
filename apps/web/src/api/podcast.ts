@@ -287,12 +287,16 @@ export async function transcribeEpisode(
   force = false,
   remoteUrl: string | null = null,
   apiKey: string | null = null,
+  remoteProvider: "custom" | "aliyun_official" | null = null,
+  remoteModel: string | null = null,
 ) {
   try {
     return await apiPost(`${BASE_URL}/episode/${episodeId}/transcribe`, {
       force,
       remote_url: remoteUrl || undefined,
       api_key: apiKey || undefined,
+      remote_provider: remoteProvider || undefined,
+      remote_model: remoteModel || undefined,
     });
   } catch (error: unknown) {
     const apiError = error as ApiLikeError;
@@ -307,12 +311,16 @@ export async function transcribeEpisode(
 }
 
 export async function probeTranscriptionService(
-  remoteUrl: string,
+  remoteUrl: string | null,
   apiKey: string | null = null,
+  remoteProvider: "custom" | "aliyun_official" | null = null,
+  remoteModel: string | null = null,
 ) {
   return apiPost(`${BASE_URL}/transcription/probe`, {
-    remote_url: remoteUrl,
+    remote_url: remoteUrl || undefined,
     api_key: apiKey || undefined,
+    remote_provider: remoteProvider || undefined,
+    remote_model: remoteModel || undefined,
   });
 }
 

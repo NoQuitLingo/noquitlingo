@@ -85,8 +85,11 @@ interface WebSettings {
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
   transcriptionRemoteEnabled: boolean;
+  transcriptionRemoteProvider: "custom" | "aliyun_official";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
+  transcriptionRemoteAliyunApiKey?: string;
+  transcriptionRemoteModel?: string;
 }
 
 const Select = ({ options, value, onChange }: SelectProps) => (
@@ -126,10 +129,24 @@ const SettingsPage = () => {
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
 
   const handleProbeTranscriptionService = async () => {
+    const provider = settings.transcriptionRemoteProvider || "custom";
     const remoteUrl = settings.transcriptionRemoteUrl.trim();
-    if (!remoteUrl) {
+    const apiKey = (
+      provider === "aliyun_official"
+        ? settings.transcriptionRemoteAliyunApiKey || ""
+        : settings.transcriptionRemoteApiKey || ""
+    ).trim();
+    const remoteModel = (settings.transcriptionRemoteModel || "").trim();
+
+    if (provider === "custom" && !remoteUrl) {
       setProbeSuccess(false);
       setProbeMessage("Please provide a server URL first.");
+      return;
+    }
+
+    if (provider === "aliyun_official" && !apiKey) {
+      setProbeSuccess(false);
+      setProbeMessage("Please provide an Aliyun API key first.");
       return;
     }
 
@@ -139,8 +156,10 @@ const SettingsPage = () => {
 
     try {
       const result = await probeTranscriptionService(
-        remoteUrl,
-        settings.transcriptionRemoteApiKey || null,
+        provider === "custom" ? remoteUrl : null,
+        apiKey || null,
+        provider,
+        provider === "aliyun_official" ? remoteModel || null : null,
       );
       setProbeSuccess(Boolean(result?.ok));
       setProbeMessage(result?.message || "Probe finished.");
@@ -260,34 +279,115 @@ const SettingsPage = () => {
             {settings.transcriptionRemoteEnabled && (
               <>
                 <SettingsRow
-                  title="Server URL"
-                  description="The full URL of the remote transcription endpoint (e.g. http://192.168.1.100:8000/transcribe)."
+                  title="Provider"
+                  description="Choose between your self-hosted endpoint and Aliyun Bailian official API."
                 >
-                  <input
-                    type="text"
-                    value={settings.transcriptionRemoteUrl}
-                    onChange={(e) =>
-                      updateSetting("transcriptionRemoteUrl", e.target.value)
-                    }
-                    placeholder="http://server:port/transcribe"
-                    className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
-                  />
+                  <div className="flex items-center gap-2 bg-black/20 rounded-xl p-1.5 border border-white/10">
+                    <button
+                      onClick={() =>
+                        updateSetting("transcriptionRemoteProvider", "custom")
+                      }
+                      className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        settings.transcriptionRemoteProvider === "custom"
+                          ? "bg-accent-primary text-[#0a0f0d] shadow-lg shadow-accent-primary/20 scale-105"
+                          : "text-white/40 hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      Custom Server
+                    </button>
+                    <button
+                      onClick={() =>
+                        updateSetting(
+                          "transcriptionRemoteProvider",
+                          "aliyun_official",
+                        )
+                      }
+                      className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        settings.transcriptionRemoteProvider ===
+                        "aliyun_official"
+                          ? "bg-accent-primary text-[#0a0f0d] shadow-lg shadow-accent-primary/20 scale-105"
+                          : "text-white/40 hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      Aliyun Official
+                    </button>
+                  </div>
                 </SettingsRow>
+
+                {settings.transcriptionRemoteProvider !== "aliyun_official" && (
+                  <SettingsRow
+                    title="Server URL"
+                    description="The full URL of the remote transcription endpoint (e.g. http://192.168.1.100:8000/transcribe)."
+                  >
+                    <input
+                      type="text"
+                      value={settings.transcriptionRemoteUrl}
+                      onChange={(e) =>
+                        updateSetting("transcriptionRemoteUrl", e.target.value)
+                      }
+                      placeholder="http://server:port/transcribe"
+                      className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                    />
+                  </SettingsRow>
+                )}
 
                 <SettingsRow
                   title="API Key"
-                  description="Optional API key if the remote server requires authentication."
+                  description={
+                    settings.transcriptionRemoteProvider === "aliyun_official"
+                      ? "Required DashScope API key for Aliyun Bailian official API."
+                      : "Optional API key if the remote server requires authentication."
+                  }
                 >
                   <input
                     type="password"
-                    value={settings.transcriptionRemoteApiKey || ""}
-                    onChange={(e) =>
-                      updateSetting("transcriptionRemoteApiKey", e.target.value)
+                    value={
+                      settings.transcriptionRemoteProvider === "aliyun_official"
+                        ? settings.transcriptionRemoteAliyunApiKey || ""
+                        : settings.transcriptionRemoteApiKey || ""
                     }
+                    onChange={(e) => {
+                      if (
+                        settings.transcriptionRemoteProvider ===
+                        "aliyun_official"
+                      ) {
+                        updateSetting(
+                          "transcriptionRemoteAliyunApiKey",
+                          e.target.value,
+                        );
+                      } else {
+                        updateSetting(
+                          "transcriptionRemoteApiKey",
+                          e.target.value,
+                        );
+                      }
+                    }}
                     placeholder="sk-..."
                     className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
                   />
                 </SettingsRow>
+
+                {settings.transcriptionRemoteProvider === "aliyun_official" && (
+                  <SettingsRow
+                    title="ASR Model"
+                    description="Aliyun transcription model id, e.g. paraformer-v2 or paraformer-v1."
+                  >
+                    <input
+                      type="text"
+                      value={
+                        settings.transcriptionRemoteModel || "paraformer-v2"
+                      }
+                      onChange={(e) =>
+                        updateSetting(
+                          "transcriptionRemoteModel",
+                          e.target.value,
+                        )
+                      }
+                      placeholder="paraformer-v2"
+                      className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                    />
+                  </SettingsRow>
+                )}
 
                 <SettingsRow
                   title="Connection Probe"

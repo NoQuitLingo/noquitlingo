@@ -22,27 +22,52 @@ _default_engine: BaseTranscriptionEngine | None = None
 
 
 def get_default_engine(
-    remote_url: str | None = None, api_key: str | None = None
+    remote_url: str | None = None,
+    api_key: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> BaseTranscriptionEngine:
     """
     Get the transcription engine.
 
     Args:
-        remote_url: Optional URL for remote transcription.
-                   If provided, returns a new RemoteTranscriptionEngine instance.
-                   If None, returns the singleton local SenseVoiceEngine.
+        remote_url: Optional URL for self-hosted remote transcription.
+                    If provided, returns a new RemoteTranscriptionEngine instance.
         api_key: Optional API key for remote transcription.
+        provider: Optional provider id. Supports: "aliyun_official".
+        model: Optional model id for provider-specific engines.
 
     Returns:
         Transcription engine instance
     """
     global _default_engine
 
-    # If remote URL is provided, always return a new Remote engine (stateless)
-    if remote_url:
+    normalized_provider = (provider or "").strip().lower()
+    normalized_remote_url = (remote_url or "").strip()
+
+    # Backward-compatible shortcut: allow marker string in remote_url.
+    if not normalized_provider and normalized_remote_url.lower() in {
+        "aliyun://official",
+        "aliyun",
+        "dashscope",
+        "bailian",
+    }:
+        normalized_provider = "aliyun_official"
+        normalized_remote_url = ""
+
+    if normalized_provider == "aliyun_official":
+        from .aliyun_bailian import AliyunBailianTranscriptionEngine
+
+        return AliyunBailianTranscriptionEngine(
+            api_key=api_key or "",
+            model=model,
+        )
+
+    # If remote URL is provided, always return a new self-hosted Remote engine.
+    if normalized_remote_url:
         from .remote import RemoteTranscriptionEngine
 
-        return RemoteTranscriptionEngine(remote_url, api_key=api_key)
+        return RemoteTranscriptionEngine(normalized_remote_url, api_key=api_key)
 
     # Otherwise return singleton local engine
     if _default_engine is None:

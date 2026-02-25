@@ -62,11 +62,20 @@ export default function PodcastIntensiveScreen() {
   const transcriptionRemoteEnabled = useSettingsStore(
     (state) => state.transcriptionRemoteEnabled,
   );
+  const transcriptionRemoteProvider = useSettingsStore(
+    (state) => state.transcriptionRemoteProvider,
+  );
   const transcriptionRemoteUrl = useSettingsStore(
     (state) => state.transcriptionRemoteUrl,
   );
   const transcriptionRemoteApiKey = useSettingsStore(
     (state) => state.transcriptionRemoteApiKey,
+  );
+  const transcriptionRemoteAliyunApiKey = useSettingsStore(
+    (state) => state.transcriptionRemoteAliyunApiKey,
+  );
+  const transcriptionRemoteModel = useSettingsStore(
+    (state) => state.transcriptionRemoteModel,
   );
 
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -307,7 +316,15 @@ export default function PodcastIntensiveScreen() {
         numericEpisodeId,
         true,
         transcriptionRemoteEnabled ? transcriptionRemoteUrl : null,
-        transcriptionRemoteEnabled ? transcriptionRemoteApiKey : null,
+        transcriptionRemoteEnabled
+          ? (transcriptionRemoteProvider ?? "custom") === "aliyun_official"
+            ? transcriptionRemoteAliyunApiKey
+            : transcriptionRemoteApiKey
+          : null,
+        transcriptionRemoteEnabled
+          ? (transcriptionRemoteProvider ?? "custom")
+          : null,
+        transcriptionRemoteEnabled ? (transcriptionRemoteModel ?? null) : null,
       );
       Alert.alert(
         "Transcription Started",

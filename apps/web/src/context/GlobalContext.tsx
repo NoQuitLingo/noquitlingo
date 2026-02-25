@@ -9,8 +9,11 @@ export interface GlobalSettings {
   podcastKeymapMode: "standard" | "vim";
   collocationDisplayLevel: "basic" | "core" | "full";
   transcriptionRemoteEnabled: boolean;
+  transcriptionRemoteProvider: "custom" | "aliyun_official";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
+  transcriptionRemoteAliyunApiKey?: string;
+  transcriptionRemoteModel?: string;
 }
 
 interface GlobalContextValue {
@@ -33,7 +36,11 @@ const DEFAULT_SETTINGS = {
   podcastKeymapMode: "vim" as const,
   collocationDisplayLevel: "core" as const,
   transcriptionRemoteEnabled: false,
+  transcriptionRemoteProvider: "custom" as const,
   transcriptionRemoteUrl: "",
+  transcriptionRemoteApiKey: "",
+  transcriptionRemoteAliyunApiKey: "",
+  transcriptionRemoteModel: "paraformer-v2",
 };
 
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {

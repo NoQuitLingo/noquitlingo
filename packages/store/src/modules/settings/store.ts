@@ -15,8 +15,11 @@ export const useSettingsStore = create<SettingsState>()(
       autoPronounce: true,
       collocationDisplayLevel: "core",
       transcriptionRemoteEnabled: false,
+      transcriptionRemoteProvider: "custom",
       transcriptionRemoteUrl: "",
       transcriptionRemoteApiKey: "",
+      transcriptionRemoteAliyunApiKey: "",
+      transcriptionRemoteModel: "paraformer-v2",
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -29,10 +32,16 @@ export const useSettingsStore = create<SettingsState>()(
         set({ collocationDisplayLevel }),
       setTranscriptionRemoteEnabled: (transcriptionRemoteEnabled) =>
         set({ transcriptionRemoteEnabled }),
+      setTranscriptionRemoteProvider: (transcriptionRemoteProvider) =>
+        set({ transcriptionRemoteProvider }),
       setTranscriptionRemoteUrl: (transcriptionRemoteUrl) =>
         set({ transcriptionRemoteUrl }),
       setTranscriptionRemoteApiKey: (transcriptionRemoteApiKey) =>
         set({ transcriptionRemoteApiKey }),
+      setTranscriptionRemoteAliyunApiKey: (transcriptionRemoteAliyunApiKey) =>
+        set({ transcriptionRemoteAliyunApiKey }),
+      setTranscriptionRemoteModel: (transcriptionRemoteModel) =>
+        set({ transcriptionRemoteModel }),
     }),
     {
       name: "nce-settings",

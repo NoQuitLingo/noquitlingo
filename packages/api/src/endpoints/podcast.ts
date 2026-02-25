@@ -232,6 +232,8 @@ export const podcastApi = {
     force = false,
     remoteUrl?: string | null,
     apiKey?: string | null,
+    remoteProvider?: "custom" | "aliyun_official" | null,
+    remoteModel?: string | null,
   ) {
     const payload: Record<string, unknown> = { force };
     if (remoteUrl && remoteUrl.trim().length > 0) {
@@ -240,13 +242,33 @@ export const podcastApi = {
     if (apiKey && apiKey.trim().length > 0) {
       payload.api_key = apiKey.trim();
     }
+    if (remoteProvider) {
+      payload.remote_provider = remoteProvider;
+    }
+    if (remoteModel && remoteModel.trim().length > 0) {
+      payload.remote_model = remoteModel.trim();
+    }
     return apiPost(`/api/podcast/episode/${episodeId}/transcribe`, payload);
   },
 
-  async probeTranscriptionService(remoteUrl: string, apiKey?: string | null) {
-    const payload: Record<string, unknown> = { remote_url: remoteUrl.trim() };
+  async probeTranscriptionService(
+    remoteUrl: string | null,
+    apiKey?: string | null,
+    remoteProvider?: "custom" | "aliyun_official" | null,
+    remoteModel?: string | null,
+  ) {
+    const payload: Record<string, unknown> = {};
+    if (remoteUrl && remoteUrl.trim().length > 0) {
+      payload.remote_url = remoteUrl.trim();
+    }
     if (apiKey && apiKey.trim().length > 0) {
       payload.api_key = apiKey.trim();
+    }
+    if (remoteProvider) {
+      payload.remote_provider = remoteProvider;
+    }
+    if (remoteModel && remoteModel.trim().length > 0) {
+      payload.remote_model = remoteModel.trim();
     }
     return apiPost(
       "/api/podcast/transcription/probe",

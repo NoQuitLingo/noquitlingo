@@ -8,8 +8,11 @@ export interface SettingsState {
   autoPronounce: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   transcriptionRemoteEnabled: boolean;
+  transcriptionRemoteProvider: "custom" | "aliyun_official";
   transcriptionRemoteUrl: string;
   transcriptionRemoteApiKey?: string;
+  transcriptionRemoteAliyunApiKey?: string;
+  transcriptionRemoteModel?: string;
   setTheme: (theme: "dark" | "light") => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
@@ -19,6 +22,11 @@ export interface SettingsState {
   setAutoPronounce: (enabled: boolean) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setTranscriptionRemoteEnabled: (enabled: boolean) => void;
+  setTranscriptionRemoteProvider: (
+    provider: "custom" | "aliyun_official",
+  ) => void;
   setTranscriptionRemoteUrl: (url: string) => void;
   setTranscriptionRemoteApiKey: (apiKey: string) => void;
+  setTranscriptionRemoteAliyunApiKey: (apiKey: string) => void;
+  setTranscriptionRemoteModel: (model: string) => void;
 }

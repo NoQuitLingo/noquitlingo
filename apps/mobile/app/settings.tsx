@@ -37,8 +37,11 @@ export default function SettingsScreen() {
     reminderTime,
     autoPronounce,
     transcriptionRemoteEnabled,
+    transcriptionRemoteProvider,
     transcriptionRemoteUrl,
     transcriptionRemoteApiKey,
+    transcriptionRemoteAliyunApiKey,
+    transcriptionRemoteModel,
     setTheme,
     setTtsRate,
     setPodcastSpeed,
@@ -46,8 +49,11 @@ export default function SettingsScreen() {
     setReminderTime,
     setAutoPronounce,
     setTranscriptionRemoteEnabled,
+    setTranscriptionRemoteProvider,
     setTranscriptionRemoteUrl,
     setTranscriptionRemoteApiKey,
+    setTranscriptionRemoteAliyunApiKey,
+    setTranscriptionRemoteModel,
   } = useSettingsStore();
   const router = useRouter();
 
@@ -118,8 +124,13 @@ export default function SettingsScreen() {
   };
 
   const handleProbeTranscription = async () => {
+    const provider = transcriptionRemoteProvider || "custom";
     const remoteUrl = transcriptionRemoteUrl?.trim();
-    if (!remoteUrl) {
+    const apiKey = transcriptionRemoteApiKey?.trim();
+    const aliyunApiKey = transcriptionRemoteAliyunApiKey?.trim();
+    const remoteModel = transcriptionRemoteModel?.trim();
+
+    if (provider === "custom" && !remoteUrl) {
       Alert.alert(
         "Missing URL",
         "Please enter remote transcription server URL.",
@@ -127,11 +138,20 @@ export default function SettingsScreen() {
       return;
     }
 
+    if (provider === "aliyun_official" && !aliyunApiKey) {
+      Alert.alert("Missing API Key", "Please enter Aliyun API Key.");
+      return;
+    }
+
     try {
       setProbeLoading(true);
       const result = await podcastApi.probeTranscriptionService(
-        remoteUrl,
-        transcriptionRemoteApiKey || null,
+        provider === "custom" ? (remoteUrl ?? null) : null,
+        provider === "aliyun_official"
+          ? (aliyunApiKey ?? null)
+          : (apiKey ?? null),
+        provider,
+        provider === "aliyun_official" ? (remoteModel ?? null) : null,
       );
       Alert.alert(result.ok ? "Probe Success" : "Probe Failed", result.message);
     } catch (e: any) {
@@ -272,25 +292,83 @@ export default function SettingsScreen() {
             <View className="p-4 border-t border-border-subtle gap-3">
               <View>
                 <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                  Server URL
+                  Provider
                 </Text>
-                <TextInput
-                  value={transcriptionRemoteUrl}
-                  onChangeText={setTranscriptionRemoteUrl}
-                  className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
-                  placeholder="http://server:port/transcribe"
-                  placeholderTextColor="#666"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
+                <View className="flex-row gap-2">
+                  <TouchableOpacity
+                    onPress={() => setTranscriptionRemoteProvider("custom")}
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "custom"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "custom"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Custom Server
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setTranscriptionRemoteProvider("aliyun_official")
+                    }
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "aliyun_official"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Aliyun Official
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
+
+              {transcriptionRemoteProvider !== "aliyun_official" && (
+                <View>
+                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                    Server URL
+                  </Text>
+                  <TextInput
+                    value={transcriptionRemoteUrl}
+                    onChangeText={setTranscriptionRemoteUrl}
+                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    placeholder="http://server:port/transcribe"
+                    placeholderTextColor="#666"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
               <View>
                 <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                  API Key (Optional)
+                  {transcriptionRemoteProvider === "aliyun_official"
+                    ? "API Key"
+                    : "API Key (Optional)"}
                 </Text>
                 <TextInput
-                  value={transcriptionRemoteApiKey || ""}
-                  onChangeText={setTranscriptionRemoteApiKey}
+                  value={
+                    transcriptionRemoteProvider === "aliyun_official"
+                      ? transcriptionRemoteAliyunApiKey || ""
+                      : transcriptionRemoteApiKey || ""
+                  }
+                  onChangeText={
+                    transcriptionRemoteProvider === "aliyun_official"
+                      ? setTranscriptionRemoteAliyunApiKey
+                      : setTranscriptionRemoteApiKey
+                  }
                   className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
                   placeholder="sk-..."
                   placeholderTextColor="#666"
@@ -298,6 +376,22 @@ export default function SettingsScreen() {
                   autoCorrect={false}
                 />
               </View>
+              {transcriptionRemoteProvider === "aliyun_official" && (
+                <View>
+                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                    ASR Model
+                  </Text>
+                  <TextInput
+                    value={transcriptionRemoteModel || "paraformer-v2"}
+                    onChangeText={setTranscriptionRemoteModel}
+                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    placeholder="paraformer-v2"
+                    placeholderTextColor="#666"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
               <TouchableOpacity
                 onPress={handleProbeTranscription}
                 disabled={probeLoading}
