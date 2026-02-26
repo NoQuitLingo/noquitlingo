@@ -1090,10 +1090,44 @@ function setupAutoUpdater(): void {
 
 function createFallbackTrayIcon() {
   const onePixelPngBase64 =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEYgH9JxL8HQAAAABJRU5ErkJggg==";
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/aR3xYQAAAABJRU5ErkJggg==";
   return nativeImage.createFromDataURL(
     `data:image/png;base64,${onePixelPngBase64}`,
   );
+}
+
+function resolveFirstAvailableIcon(
+  fileNames: string[],
+): ReturnType<typeof loadDesktopIcon> {
+  for (const fileName of fileNames) {
+    const icon = loadDesktopIcon(fileName);
+    if (icon && !icon.isEmpty()) {
+      return icon;
+    }
+  }
+  return null;
+}
+
+function resolveTrayIcon() {
+  const icon = resolveFirstAvailableIcon([
+    "tray-icon.png",
+    "tray-icon.ico",
+    "tray-icon.svg",
+    "app-icon.png",
+    "app-icon.ico",
+    "app-icon.svg",
+  ]);
+
+  if (icon) {
+    return icon;
+  }
+
+  const processIcon = nativeImage.createFromPath(process.execPath);
+  if (!processIcon.isEmpty()) {
+    return processIcon;
+  }
+
+  return createFallbackTrayIcon();
 }
 
 function persistDesktopTasks(): void {
@@ -1231,7 +1265,7 @@ function setupTray(): void {
     return;
   }
 
-  const trayIcon = loadDesktopIcon("tray-icon.svg") || createFallbackTrayIcon();
+  const trayIcon = resolveTrayIcon();
   if (process.platform === "darwin") {
     trayIcon.setTemplateImage(true);
   }
