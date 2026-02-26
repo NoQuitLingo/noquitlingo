@@ -1430,6 +1430,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
     --nce-titlebar-height: env(titlebar-area-height, 0px);
+    --nce-drag-strip-height: clamp(8px, var(--nce-titlebar-height), 14px);
   }
 
   body {
@@ -1443,10 +1444,25 @@ const DESKTOP_SCROLLBAR_CSS = `
     left: 0;
     right: 0;
     height: var(--nce-titlebar-height);
-    background: linear-gradient(180deg, rgba(7, 16, 24, 0.92), rgba(7, 16, 24, 0.76));
-    backdrop-filter: blur(6px);
+    background:
+      linear-gradient(180deg, rgba(11, 25, 38, 0.94), rgba(9, 20, 31, 0.78)),
+      radial-gradient(120% 120% at 0% 0%, rgba(84, 152, 228, 0.18), transparent 48%),
+      radial-gradient(140% 140% at 100% 0%, rgba(65, 131, 190, 0.16), transparent 52%);
+    backdrop-filter: blur(10px) saturate(1.1);
+    border-bottom: 1px solid rgba(155, 205, 250, 0.18);
     pointer-events: none;
     z-index: 2147483000;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--nce-drag-strip-height);
+    -webkit-app-region: drag;
+    z-index: 2147483001;
   }
 
   :root {
@@ -1501,8 +1517,8 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
     return {
       titleBarStyle: "hidden",
       titleBarOverlay: {
-        color: "#071018",
-        symbolColor: "#dbe7f3",
+        color: "#0d1d2c",
+        symbolColor: "#edf4ff",
         height: 38,
       },
       backgroundColor: "#0a0f0d",
@@ -1544,7 +1560,6 @@ function createMainWindow() {
   }
 
   applyWindowSecurity(win);
-  applyDesktopRendererPolish(win);
   applyDesktopRendererPolish(win);
   applyPermissionSecurity(win);
   attachWindowCrashHandlers(win);
@@ -1591,6 +1606,8 @@ async function createDiagnosticWindow(issue: StartupIssue) {
   win.on("closed", () => {
     mainWindow = null;
   });
+
+  applyDesktopRendererPolish(win);
 
   await showStartupIssue(win, issue);
 }
