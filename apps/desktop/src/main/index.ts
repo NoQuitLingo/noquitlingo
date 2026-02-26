@@ -104,6 +104,9 @@ function shouldEnableAutoUpdate(): boolean {
 }
 
 function shouldEnableTray(): boolean {
+  if (!Object.prototype.hasOwnProperty.call(process.env, "NCE_DESKTOP_TRAY")) {
+    return true;
+  }
   return parseBool(process.env.NCE_DESKTOP_TRAY);
 }
 

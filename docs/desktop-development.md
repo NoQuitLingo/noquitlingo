@@ -68,7 +68,7 @@ pnpm dist:desktop:win:signed
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
 - `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
-- `NCE_DESKTOP_TRAY=true`: enable tray behavior (window close hides app)
+- `NCE_DESKTOP_TRAY=true|false`: control tray behavior (default enabled)
 
 Windows code signing env vars used by `electron-builder`:
 

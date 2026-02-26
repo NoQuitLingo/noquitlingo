@@ -26,7 +26,7 @@ This command starts:
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
 - `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
-- `NCE_DESKTOP_TRAY=true`: enable tray mode (close window hides to tray)
+- `NCE_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 
 ## Desktop API Bridge (Preload)
 
@@ -60,7 +60,9 @@ Desktop registers `nce://` protocol on startup.
 
 ## Tray Mode (Optional)
 
-When `NCE_DESKTOP_TRAY=true`:
+By default tray mode is enabled. Set `NCE_DESKTOP_TRAY=false` to disable it.
+
+When tray mode is enabled:
 
 - closing the window hides app to system tray
 - tray menu provides Show App / Retry Load / Quit actions
