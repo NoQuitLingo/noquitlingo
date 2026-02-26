@@ -1430,7 +1430,6 @@ function applyWindowSecurity(win: BrowserWindow): void {
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
     --nce-titlebar-height: env(titlebar-area-height, 0px);
-    --nce-drag-strip-height: clamp(8px, var(--nce-titlebar-height), 14px);
   }
 
   body {
@@ -1445,22 +1444,21 @@ const DESKTOP_SCROLLBAR_CSS = `
     right: 0;
     height: var(--nce-titlebar-height);
     background:
-      linear-gradient(180deg, rgba(11, 25, 38, 0.94), rgba(9, 20, 31, 0.78)),
-      radial-gradient(120% 120% at 0% 0%, rgba(84, 152, 228, 0.18), transparent 48%),
-      radial-gradient(140% 140% at 100% 0%, rgba(65, 131, 190, 0.16), transparent 52%);
-    backdrop-filter: blur(10px) saturate(1.1);
-    border-bottom: 1px solid rgba(155, 205, 250, 0.18);
+      radial-gradient(circle at 12% 0%, rgba(112, 186, 237, 0.2), transparent 42%),
+      linear-gradient(180deg, rgba(10, 28, 40, 0.92), rgba(9, 23, 33, 0.74));
+    border-bottom: 1px solid rgba(120, 186, 228, 0.24);
+    box-shadow: 0 6px 22px rgba(4, 10, 15, 0.34);
+    backdrop-filter: blur(8px);
     pointer-events: none;
     z-index: 2147483000;
   }
 
-  body::after {
-    content: "";
+  #nce-desktop-drag-region {
     position: fixed;
     top: 0;
     left: 0;
-    right: 0;
-    height: var(--nce-drag-strip-height);
+    width: min(44vw, 460px);
+    height: var(--nce-titlebar-height);
     -webkit-app-region: drag;
     z-index: 2147483001;
   }
@@ -1491,16 +1489,50 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 `;
 
+const DESKTOP_POLISH_SCRIPT = `(() => {
+  try {
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const rawHeight = rootStyle.getPropertyValue('--nce-titlebar-height') || '0px';
+    const height = Number.parseFloat(rawHeight);
+    if (!Number.isFinite(height) || height <= 0) {
+      return;
+    }
+
+    if (document.getElementById('nce-desktop-drag-region')) {
+      return;
+    }
+
+    const dragRegion = document.createElement('div');
+    dragRegion.id = 'nce-desktop-drag-region';
+    dragRegion.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(dragRegion);
+  } catch {
+    // no-op
+  }
+})();`;
+
 function applyDesktopRendererPolish(win: BrowserWindow): void {
-  const applyCss = () => {
-    void win.webContents.insertCSS(DESKTOP_SCROLLBAR_CSS).catch((error) => {
-      logDesktop(
-        `Failed to apply desktop renderer polish CSS: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
+  const applyPolish = () => {
+    const cssPromise = win.webContents
+      .insertCSS(DESKTOP_SCROLLBAR_CSS)
+      .catch((error) => {
+        logDesktop(
+          `Failed to apply desktop renderer polish CSS: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+
+    const scriptPromise = win.webContents
+      .executeJavaScript(DESKTOP_POLISH_SCRIPT)
+      .catch((error) => {
+        logDesktop(
+          `Failed to apply desktop renderer polish script: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+
+    void Promise.all([cssPromise, scriptPromise]);
   };
 
-  win.webContents.on("dom-ready", applyCss);
+  win.webContents.on("dom-ready", applyPolish);
 }
 
 function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions> {
@@ -1517,8 +1549,8 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
     return {
       titleBarStyle: "hidden",
       titleBarOverlay: {
-        color: "#0d1d2c",
-        symbolColor: "#edf4ff",
+        color: "#0c2535",
+        symbolColor: "#e3edf6",
         height: 38,
       },
       backgroundColor: "#0a0f0d",
@@ -1606,8 +1638,6 @@ async function createDiagnosticWindow(issue: StartupIssue) {
   win.on("closed", () => {
     mainWindow = null;
   });
-
-  applyDesktopRendererPolish(win);
 
   await showStartupIssue(win, issue);
 }
