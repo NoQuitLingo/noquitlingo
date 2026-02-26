@@ -16,6 +16,18 @@ type SaveFileRequest = {
 };
 
 type DesktopApi = {
+  getRuntimeInfo?: () => Promise<{
+    platform: string;
+    appVersion: string;
+    backendMode: string;
+    appUrl: string;
+    logPath: string;
+  }>;
+  showNotification?: (request: {
+    title: string;
+    body: string;
+  }) => Promise<boolean>;
+  openLogDir?: () => Promise<string>;
   pickFileFromDialog?: (request?: PickFileRequest) => Promise<{
     fileName: string;
     mimeType: string;
@@ -63,6 +75,34 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
+}
+
+export async function getDesktopRuntimeInfo() {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.getRuntimeInfo) {
+    return null;
+  }
+  return desktopApi.getRuntimeInfo();
+}
+
+export async function showDesktopNotification(
+  title: string,
+  body: string,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.showNotification) {
+    return false;
+  }
+  return desktopApi.showNotification({ title, body });
+}
+
+export async function openDesktopLogDirectory(): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.openLogDir) {
+    return false;
+  }
+  await desktopApi.openLogDir();
+  return true;
 }
 
 export async function pickFileFromDesktopDialog(

@@ -37,6 +37,8 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
 - `openFileDialog(request)`
+- `pickFileFromDialog(request)` (open + read file payload)
+- `saveFileToDialog(request)` (save binary payload via native dialog)
 - `openDirectoryDialog(request)`
 - `readClipboardText()` / `writeClipboardText(value)`
 - `showNotification({ title, body })`

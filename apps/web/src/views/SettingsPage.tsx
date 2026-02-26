@@ -1,9 +1,21 @@
 import type { ComponentType, ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Volume2, Gauge, Cloud, Loader2 } from "lucide-react";
+import {
+  ChevronLeft,
+  Volume2,
+  Gauge,
+  Cloud,
+  Loader2,
+  Monitor,
+  FolderOpen,
+} from "lucide-react";
 import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
+import {
+  getDesktopRuntimeInfo,
+  openDesktopLogDirectory,
+} from "../utils/desktopBridge";
 
 // --- Reusable Components for Scalability ---
 
@@ -92,6 +104,14 @@ interface WebSettings {
   transcriptionRemoteModel?: string;
 }
 
+interface DesktopRuntimeInfo {
+  platform: string;
+  appVersion: string;
+  backendMode: string;
+  appUrl: string;
+  logPath: string;
+}
+
 const Select = ({ options, value, onChange }: SelectProps) => (
   <div className="flex flex-wrap items-center gap-2 bg-black/20 rounded-xl p-1.5 border border-white/10">
     {options.map((opt) => (
@@ -117,6 +137,10 @@ const SettingsPage = () => {
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeMessage, setProbeMessage] = useState<string>("");
   const [probeSuccess, setProbeSuccess] = useState<boolean | null>(null);
+  const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
+  const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
+    null,
+  );
   const {
     state: { settings },
     actions: { updateSetting },
@@ -127,6 +151,27 @@ const SettingsPage = () => {
 
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const runtimeInfo = await getDesktopRuntimeInfo();
+        if (!cancelled && runtimeInfo) {
+          setDesktopInfo(runtimeInfo);
+        }
+      } finally {
+        if (!cancelled) {
+          setDesktopInfoLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleProbeTranscriptionService = async () => {
     const provider = settings.transcriptionRemoteProvider || "aliyun_official";
@@ -444,6 +489,62 @@ const SettingsPage = () => {
               </>
             )}
           </SettingsSection>
+
+          {(desktopInfoLoading || desktopInfo) && (
+            <SettingsSection title="Desktop Runtime" icon={Monitor}>
+              {desktopInfoLoading && (
+                <div className="pt-2 text-sm text-white/60">
+                  Loading runtime info...
+                </div>
+              )}
+
+              {desktopInfo && (
+                <>
+                  <SettingsRow
+                    title="App Version"
+                    description="Desktop shell build version currently running."
+                  >
+                    <span className="text-sm font-mono text-white/80">
+                      {desktopInfo.appVersion}
+                    </span>
+                  </SettingsRow>
+
+                  <SettingsRow
+                    title="Platform"
+                    description="Current operating system detected by desktop runtime."
+                  >
+                    <span className="text-sm font-mono text-white/80">
+                      {desktopInfo.platform}
+                    </span>
+                  </SettingsRow>
+
+                  <SettingsRow
+                    title="Backend Mode"
+                    description="Desktop backend startup strategy in effect."
+                  >
+                    <span className="text-sm font-mono text-white/80">
+                      {desktopInfo.backendMode}
+                    </span>
+                  </SettingsRow>
+
+                  <SettingsRow
+                    title="Open Log Folder"
+                    description="Open desktop runtime logs for diagnostics and support."
+                  >
+                    <button
+                      onClick={() => {
+                        void openDesktopLogDirectory();
+                      }}
+                      className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      Open Logs
+                    </button>
+                  </SettingsRow>
+                </>
+              )}
+            </SettingsSection>
+          )}
         </div>
       </div>
     </div>

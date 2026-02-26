@@ -25,6 +25,7 @@ import {
   isDesktopRuntime,
   pickFileFromDesktopDialog,
   saveBlobWithDesktopDialog,
+  showDesktopNotification,
 } from "../../utils/desktopBridge";
 
 interface PodcastFeed {
@@ -160,6 +161,12 @@ export default function PodcastLibraryView() {
         `Import Complete: ${result.imported} imported, ${result.skipped} skipped, ${result.failed} failed (Total: ${result.total})`,
         statusType,
       );
+      if (desktopRuntime) {
+        await showDesktopNotification(
+          "Podcast OPML Imported",
+          `${result.imported} imported, ${result.skipped} skipped, ${result.failed} failed`,
+        );
+      }
 
       if (result.failed > 0 && result.errors && result.errors.length > 0) {
         setImportReport(result);
@@ -211,6 +218,10 @@ export default function PodcastLibraryView() {
 
         if (saved) {
           addToast("OPML exported", "success");
+          await showDesktopNotification(
+            "Podcast OPML Exported",
+            "OPML file has been saved to your selected location.",
+          );
         }
         return;
       }
