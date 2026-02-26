@@ -16,6 +16,10 @@ extraResources:
     to: backend
     filter:
       - "**/*"
+  - from: assets/icons
+    to: icons
+    filter:
+      - "**/*"
 asar: true
 win:
   signAndEditExecutable: false

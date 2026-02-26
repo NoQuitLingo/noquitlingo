@@ -60,6 +60,15 @@ When `NCE_DESKTOP_TRAY=true`:
 - closing the window hides app to system tray
 - tray menu provides Show App / Retry Load / Quit actions
 
+## Icon Resources
+
+Desktop icon assets live in `apps/desktop/assets/icons`.
+
+- `app-icon.svg`: window/app icon source
+- `tray-icon.svg`: tray icon source
+
+Packaged builds copy these files into runtime `resources/icons`.
+
 When managed backend mode is enabled, startup logs are written to:
 
 - `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)

@@ -38,6 +38,43 @@ let updateCheckInProgress = false;
 let tray: Tray | null = null;
 let isQuitting = false;
 
+function getDesktopIconsDir(): string {
+  if (app.isPackaged) {
+    return join(process.resourcesPath, "icons");
+  }
+  return join(app.getAppPath(), "assets", "icons");
+}
+
+function getDesktopIconCandidates(fileName: string): string[] {
+  return [
+    join(getDesktopIconsDir(), fileName),
+    join(app.getAppPath(), "assets", "icons", fileName),
+    join(process.cwd(), "apps", "desktop", "assets", "icons", fileName),
+  ];
+}
+
+function resolveDesktopIconPath(fileName: string): string | null {
+  for (const candidate of getDesktopIconCandidates(fileName)) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function loadDesktopIcon(fileName: string) {
+  const iconPath = resolveDesktopIconPath(fileName);
+  if (!iconPath) {
+    return null;
+  }
+
+  const icon = nativeImage.createFromPath(iconPath);
+  if (icon.isEmpty()) {
+    return null;
+  }
+  return icon;
+}
+
 function getDesktopLogPath(): string {
   return join(app.getPath("userData"), "logs", "desktop-main.log");
 }
@@ -562,7 +599,12 @@ function setupTray(): void {
     return;
   }
 
-  tray = new Tray(createFallbackTrayIcon());
+  const trayIcon = loadDesktopIcon("tray-icon.svg") || createFallbackTrayIcon();
+  if (process.platform === "darwin") {
+    trayIcon.setTemplateImage(true);
+  }
+
+  tray = new Tray(trayIcon);
   tray.setToolTip("NCE English Practice");
 
   const menu = Menu.buildFromTemplate([
@@ -705,6 +747,8 @@ function applyWindowSecurity(win: BrowserWindow): void {
 }
 
 function createMainWindow() {
+  const windowIconPath = resolveDesktopIconPath("app-icon.svg") || undefined;
+
   const win = new BrowserWindow({
     width: 1360,
     height: 900,
@@ -712,6 +756,7 @@ function createMainWindow() {
     minHeight: 700,
     show: false,
     autoHideMenuBar: true,
+    icon: windowIconPath,
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,

@@ -8,6 +8,7 @@ Desktop support is implemented as an Electron shell under `apps/desktop`.
 - `apps/desktop/src/preload/index.ts`: secure preload bridge
 - `apps/desktop/src/shared/ipc.ts`: central IPC channel and payload types
 - `apps/desktop/src/renderer/index.html`: fallback page when web service is unreachable
+- `apps/desktop/assets/icons/`: desktop icon sources (window + tray)
 - `apps/desktop/electron-builder.yml`: installer packaging configuration
 
 The desktop app loads:
@@ -88,6 +89,7 @@ Windows code signing env vars used by `electron-builder`:
 - Runtime crash recovery hooks handle renderer/main failures and offer relaunch flow with logged diagnostics.
 - Custom protocol deep links (`nce://...`) are registered and routed to app URLs in existing/single-instance window.
 - Optional tray mode keeps app resident and exposes quick actions via tray menu.
+- Tray/window icons are loaded from desktop icon assets and packaged into `resources/icons`.
 
 ## Release Workflow
 

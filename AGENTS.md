@@ -188,6 +188,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop login launch: `NCE_DESKTOP_AUTO_LAUNCH=true|false` can force open-at-login behavior on Windows/macOS.
 - Desktop tray mode: `NCE_DESKTOP_TRAY=true` enables close-to-tray behavior with quick actions (show/retry/quit).
 - Desktop installer defaults: NSIS config creates desktop/start-menu shortcuts and can auto-run app after install.
+- Desktop icon assets: window/tray icons are sourced from `apps/desktop/assets/icons` and packaged into runtime `resources/icons`.
 
 ## Deployment Script Notes
 
