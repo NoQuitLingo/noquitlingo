@@ -1429,6 +1429,27 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
+    --nce-titlebar-height: env(titlebar-area-height, 0px);
+  }
+
+  body {
+    padding-top: var(--nce-titlebar-height);
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--nce-titlebar-height);
+    background: linear-gradient(180deg, rgba(7, 16, 24, 0.92), rgba(7, 16, 24, 0.76));
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+    z-index: 2147483000;
+  }
+
+  :root {
     scrollbar-color: rgba(134, 182, 224, 0.58) rgba(8, 13, 17, 0.66);
     scrollbar-width: thin;
   }
@@ -1473,6 +1494,18 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
       backgroundColor: "#0a0f0d",
       vibrancy: "under-window",
       visualEffectState: "active",
+    };
+  }
+
+  if (process.platform === "win32") {
+    return {
+      titleBarStyle: "hidden",
+      titleBarOverlay: {
+        color: "#071018",
+        symbolColor: "#dbe7f3",
+        height: 38,
+      },
+      backgroundColor: "#0a0f0d",
     };
   }
 
