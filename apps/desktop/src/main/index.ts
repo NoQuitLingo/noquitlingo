@@ -18,12 +18,14 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
@@ -42,6 +44,7 @@ import {
   type SaveFileDialogRequest,
   type SaveFileToPathResult,
   type SaveFileToPathRequest,
+  type WriteTextFileRequest,
 } from "../shared/ipc";
 
 const { autoUpdater } = electronUpdater;
@@ -761,6 +764,23 @@ function sanitizeSaveFileToPathRequest(
     fileName,
     dataBase64,
   };
+}
+
+function sanitizeWriteTextFileRequest(
+  raw: unknown,
+): WriteTextFileRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const filePath = typeof raw.filePath === "string" ? raw.filePath.trim() : "";
+  const content = typeof raw.content === "string" ? raw.content : "";
+
+  if (!filePath) {
+    return null;
+  }
+
+  return { filePath, content };
 }
 
 function createSafeFileName(fileName: string): string {
@@ -1934,6 +1954,121 @@ ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
   }
 
   return app.getPath(rawName);
+});
+
+ipcMain.handle(IPC_CHANNELS.readTextFile, (_event, rawFilePath: unknown) => {
+  if (typeof rawFilePath !== "string") {
+    return null;
+  }
+
+  const filePath = rawFilePath.trim();
+  if (!filePath || !existsSync(filePath)) {
+    return null;
+  }
+
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch (error) {
+    logDesktop(
+      `Failed to read text file: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
+
+ipcMain.handle(IPC_CHANNELS.writeTextFile, (_event, rawRequest: unknown) => {
+  const request = sanitizeWriteTextFileRequest(rawRequest);
+  if (!request) {
+    return false;
+  }
+
+  try {
+    mkdirSync(dirname(request.filePath), { recursive: true });
+    writeFileSync(request.filePath, request.content, "utf8");
+    return true;
+  } catch (error) {
+    logDesktop(
+      `Failed to write text file: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+});
+
+ipcMain.handle(IPC_CHANNELS.pathExists, (_event, rawPath: unknown) => {
+  if (typeof rawPath !== "string") {
+    return false;
+  }
+  const targetPath = rawPath.trim();
+  if (!targetPath) {
+    return false;
+  }
+  return existsSync(targetPath);
+});
+
+ipcMain.handle(IPC_CHANNELS.statPath, (_event, rawPath: unknown) => {
+  if (typeof rawPath !== "string") {
+    return null;
+  }
+  const targetPath = rawPath.trim();
+  if (!targetPath || !existsSync(targetPath)) {
+    return {
+      exists: false,
+      isDirectory: false,
+      size: 0,
+      mtimeMs: 0,
+    };
+  }
+
+  try {
+    const stats = statSync(targetPath);
+    return {
+      exists: true,
+      isDirectory: stats.isDirectory(),
+      size: stats.size,
+      mtimeMs: stats.mtimeMs,
+    };
+  } catch (error) {
+    logDesktop(
+      `Failed to stat path: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
+
+ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
+  if (typeof rawPath !== "string") {
+    return [];
+  }
+  const directoryPath = rawPath.trim();
+  if (!directoryPath || !existsSync(directoryPath)) {
+    return [];
+  }
+
+  try {
+    const names = readdirSync(directoryPath);
+    return names
+      .map((name) => {
+        const fullPath = join(directoryPath, name);
+        try {
+          const stats = statSync(fullPath);
+          return {
+            name,
+            path: fullPath,
+            isDirectory: stats.isDirectory(),
+            size: stats.size,
+            mtimeMs: stats.mtimeMs,
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  } catch (error) {
+    logDesktop(
+      `Failed to list directory: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return [];
+  }
 });
 
 const lockAcquired = app.requestSingleInstanceLock();

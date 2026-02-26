@@ -20,6 +20,11 @@ export const IPC_CHANNELS = {
   writeClipboardText: "desktop:write-clipboard-text",
   showNotification: "desktop:show-notification",
   getSystemPath: "desktop:get-system-path",
+  readTextFile: "desktop:read-text-file",
+  writeTextFile: "desktop:write-text-file",
+  pathExists: "desktop:path-exists",
+  statPath: "desktop:stat-path",
+  listDirectory: "desktop:list-directory",
 } as const;
 
 export type RuntimeInfo = {
@@ -117,4 +122,24 @@ export type SaveFileToPathResult = {
 export type DesktopNotificationRequest = {
   title: string;
   body: string;
+};
+
+export type WriteTextFileRequest = {
+  filePath: string;
+  content: string;
+};
+
+export type DesktopPathStat = {
+  exists: boolean;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs: number;
+};
+
+export type DesktopDirectoryEntry = {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs: number;
 };

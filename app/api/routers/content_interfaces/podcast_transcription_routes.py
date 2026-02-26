@@ -201,6 +201,7 @@ async def transcribe_episode(
     should_force = force
     remote_url = None
     api_key = None
+    local_file_path = None
     remote_provider = None
     remote_model = None
 
@@ -208,6 +209,7 @@ async def transcribe_episode(
         should_force = req.force or force
         remote_url = req.remote_url
         api_key = req.api_key
+        local_file_path = req.local_file_path
         remote_provider = req.remote_provider
         remote_model = req.remote_model
 
@@ -240,6 +242,7 @@ async def transcribe_episode(
             episode.audio_url,
             remote_url,
             api_key,
+            local_file_path,
             remote_provider,
             remote_model,
         )
@@ -256,6 +259,7 @@ async def _run_transcription(
     audio_url: str,
     remote_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    local_file_path: Optional[str] = None,
     remote_provider: Optional[str] = None,
     remote_model: Optional[str] = None,
 ):
@@ -293,16 +297,35 @@ async def _run_transcription(
 
         provider_name = (remote_provider or "").strip().lower()
         use_remote_audio_url = bool(remote_url) or provider_name == "aliyun_official"
+        local_path = (local_file_path or "").strip()
+        audio_input: Optional[AudioInput] = None
+        temp_dir: Optional[Path] = None
 
-        if use_remote_audio_url:
+        if local_path:
+            local_audio_path = Path(local_path)
+            if local_audio_path.exists() and local_audio_path.is_file():
+                logger.info(
+                    "Episode %s using desktop local file input: %s",
+                    episode_id,
+                    local_audio_path,
+                )
+                audio_input = AudioInput.from_file(local_audio_path)
+            else:
+                logger.warning(
+                    "Episode %s received missing local file path: %s",
+                    episode_id,
+                    local_path,
+                )
+                local_path = ""
+
+        if not local_path and use_remote_audio_url:
             logger.info(
                 "Episode %s using URL input for provider=%s",
                 episode_id,
                 provider_name or "custom_remote",
             )
             audio_input = AudioInput.from_url(audio_url)
-            temp_dir = None
-        else:
+        elif not local_path:
             logger.info("Episode %s downloading audio before local ASR", episode_id)
             temp_dir = Path(tempfile.mkdtemp(prefix="podcast_transcribe_"))
             parsed_url = urlparse(audio_url)
@@ -328,6 +351,9 @@ async def _run_transcription(
             )
 
             audio_input = AudioInput.from_file(audio_path)
+
+        if audio_input is None:
+            raise RuntimeError("Unable to prepare audio input for transcription")
 
         def do_transcription():
             from app.services.transcription import get_default_engine

@@ -1,4 +1,6 @@
 import type {
+  DesktopDirectoryEntry,
+  DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
   DesktopTaskSummary,
@@ -12,6 +14,7 @@ import type {
   SaveFileDialogRequest,
   SaveFileToPathResult,
   SaveFileToPathRequest,
+  WriteTextFileRequest,
 } from "../shared/ipc";
 
 type NceDesktopApi = {
@@ -43,6 +46,11 @@ type NceDesktopApi = {
   writeClipboardText: (value: string) => Promise<boolean>;
   showNotification: (request: DesktopNotificationRequest) => Promise<boolean>;
   getSystemPath: (name: NativePathName) => Promise<string | null>;
+  readTextFile: (filePath: string) => Promise<string | null>;
+  writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
+  pathExists: (filePath: string) => Promise<boolean>;
+  statPath: (filePath: string) => Promise<DesktopPathStat | null>;
+  listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
 };
 
 declare global {

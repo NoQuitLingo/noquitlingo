@@ -22,6 +22,21 @@ type SaveFileToPathResult = {
   errorMessage?: string;
 };
 
+export type DesktopPathStat = {
+  exists: boolean;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs: number;
+};
+
+export type DesktopDirectoryEntry = {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs: number;
+};
+
 type DesktopTaskSummary = {
   running: number;
   failed: number;
@@ -88,6 +103,14 @@ type DesktopApi = {
     fileName: string;
     dataBase64: string;
   }) => Promise<SaveFileToPathResult>;
+  readTextFile?: (filePath: string) => Promise<string | null>;
+  writeTextFile?: (request: {
+    filePath: string;
+    content: string;
+  }) => Promise<boolean>;
+  pathExists?: (filePath: string) => Promise<boolean>;
+  statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
+  listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
 };
 
 function getDesktopApi() {
@@ -292,4 +315,53 @@ export async function saveBlobToDesktopPath(
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const dataBase64 = bytesToBase64(bytes);
   return desktopApi.saveFileToPath({ directoryPath, fileName, dataBase64 });
+}
+
+export async function readDesktopTextFile(
+  filePath: string,
+): Promise<string | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.readTextFile) {
+    return null;
+  }
+  return desktopApi.readTextFile(filePath);
+}
+
+export async function writeDesktopTextFile(
+  filePath: string,
+  content: string,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.writeTextFile) {
+    return false;
+  }
+  return desktopApi.writeTextFile({ filePath, content });
+}
+
+export async function desktopPathExists(filePath: string): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.pathExists) {
+    return false;
+  }
+  return desktopApi.pathExists(filePath);
+}
+
+export async function statDesktopPath(
+  filePath: string,
+): Promise<DesktopPathStat | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.statPath) {
+    return null;
+  }
+  return desktopApi.statPath(filePath);
+}
+
+export async function listDesktopDirectory(
+  directoryPath: string,
+): Promise<DesktopDirectoryEntry[]> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.listDirectory) {
+    return [];
+  }
+  return desktopApi.listDirectory(directoryPath);
 }

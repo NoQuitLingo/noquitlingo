@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  DesktopDirectoryEntry,
+  DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
   DesktopTaskSummary,
@@ -12,6 +14,7 @@ import type {
   SaveFileDialogRequest,
   SaveFileToPathResult,
   SaveFileToPathRequest,
+  WriteTextFileRequest,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
@@ -144,5 +147,40 @@ contextBridge.exposeInMainWorld("nceDesktop", {
   getSystemPath: async (name: NativePathName) => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.getSystemPath, name);
     return typeof result === "string" ? result : null;
+  },
+  readTextFile: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.readTextFile,
+      filePath,
+    );
+    return typeof result === "string" ? result : null;
+  },
+  writeTextFile: async (request: WriteTextFileRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.writeTextFile,
+      request,
+    );
+    return Boolean(result);
+  },
+  pathExists: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.pathExists, filePath);
+    return Boolean(result);
+  },
+  statPath: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.statPath, filePath);
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as DesktopPathStat;
+  },
+  listDirectory: async (directoryPath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.listDirectory,
+      directoryPath,
+    );
+    if (!Array.isArray(result)) {
+      return [] as DesktopDirectoryEntry[];
+    }
+    return result as DesktopDirectoryEntry[];
   },
 });

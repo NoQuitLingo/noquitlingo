@@ -38,7 +38,10 @@ import {
   saveBlobToDesktopPath,
   upsertDesktopTask,
 } from "../../utils/desktopBridge";
-import { setDesktopExportedAudioPath } from "../../utils/desktopAudioLibrary";
+import {
+  getDesktopExportedAudioPathAsync,
+  setDesktopExportedAudioPath,
+} from "../../utils/desktopAudioLibrary";
 
 interface PodcastFeed {
   id: number;
@@ -331,7 +334,7 @@ export default function PodcastDownloadsView() {
         return;
       }
       if (result.savedPath) {
-        setDesktopExportedAudioPath(episode.id, result.savedPath);
+        await setDesktopExportedAudioPath(episode.id, result.savedPath);
       }
       addToast(`Saved audio: ${result.savedPath || targetDir}`, "success");
     } catch (error: unknown) {
@@ -557,6 +560,9 @@ export default function PodcastDownloadsView() {
             ? settings.transcriptionRemoteModel || null
             : null
           : null;
+        const localFilePath = desktopRuntime
+          ? await getDesktopExportedAudioPathAsync(episode.id)
+          : null;
 
         const result = await podcastApi.transcribeEpisode(
           episode.id,
@@ -565,6 +571,7 @@ export default function PodcastDownloadsView() {
           apiKey,
           remoteProvider,
           remoteModel,
+          localFilePath,
         );
         addToast(result.message || "Transcription started", "success");
 

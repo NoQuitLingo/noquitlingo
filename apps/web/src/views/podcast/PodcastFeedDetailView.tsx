@@ -38,6 +38,8 @@ import EpisodeSwipeCard, {
   type SwipeAction,
 } from "../../components/podcast/EpisodeSwipeCard";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
 
 interface PodcastFeed {
   id: number;
@@ -203,6 +205,7 @@ export default function PodcastFeedDetailView() {
     state: { settings },
   } = useGlobalState() as { state: { settings: GlobalSettings } };
   const { addToast } = useToast();
+  const desktopRuntime = isDesktopRuntime();
 
   const [feed, setFeed] = useState<PodcastFeed | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -571,6 +574,9 @@ export default function PodcastFeedDetailView() {
             ? settings.transcriptionRemoteModel || null
             : null
           : null;
+        const localFilePath = desktopRuntime
+          ? await getDesktopExportedAudioPathAsync(episode.id)
+          : null;
 
         const transcribePromise = podcastApi.transcribeEpisode(
           episode.id,
@@ -579,6 +585,7 @@ export default function PodcastFeedDetailView() {
           apiKey,
           remoteProvider,
           remoteModel,
+          localFilePath,
         );
 
         // Start client-side download if not already cached
@@ -614,6 +621,7 @@ export default function PodcastFeedDetailView() {
       settings.transcriptionRemoteApiKey,
       settings.transcriptionRemoteAliyunApiKey,
       settings.transcriptionRemoteModel,
+      desktopRuntime,
     ],
   );
 

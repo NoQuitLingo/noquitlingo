@@ -289,6 +289,7 @@ export async function transcribeEpisode(
   apiKey: string | null = null,
   remoteProvider: "custom" | "aliyun_official" | "faster_whisper" | null = null,
   remoteModel: string | null = null,
+  localFilePath: string | null = null,
 ) {
   try {
     return await apiPost(`${BASE_URL}/episode/${episodeId}/transcribe`, {
@@ -297,6 +298,7 @@ export async function transcribeEpisode(
       api_key: apiKey || undefined,
       remote_provider: remoteProvider || undefined,
       remote_model: remoteModel || undefined,
+      local_file_path: localFilePath || undefined,
     });
   } catch (error: unknown) {
     const apiError = error as ApiLikeError;

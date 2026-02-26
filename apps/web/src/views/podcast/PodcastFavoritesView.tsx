@@ -23,6 +23,8 @@ import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
 
 interface FavoriteItem {
   episode: {
@@ -95,6 +97,7 @@ function formatDate(value?: string | null) {
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const desktopRuntime = isDesktopRuntime();
   const {
     playEpisode,
     currentEpisode,
@@ -338,6 +341,9 @@ export default function PodcastFavoritesView() {
             ? settings.transcriptionRemoteModel || null
             : null
           : null;
+        const localFilePath = desktopRuntime
+          ? await getDesktopExportedAudioPathAsync(episode.id)
+          : null;
 
         const result = await podcastApi.transcribeEpisode(
           episode.id,
@@ -346,6 +352,7 @@ export default function PodcastFavoritesView() {
           apiKey,
           remoteProvider,
           remoteModel,
+          localFilePath,
         );
         addToast(result.message || "Transcription started", "success");
         pollTranscriptStatus(episode.id);
@@ -367,6 +374,7 @@ export default function PodcastFavoritesView() {
       settings?.transcriptionRemoteApiKey,
       settings?.transcriptionRemoteAliyunApiKey,
       settings?.transcriptionRemoteModel,
+      desktopRuntime,
       pollTranscriptStatus,
     ],
   );

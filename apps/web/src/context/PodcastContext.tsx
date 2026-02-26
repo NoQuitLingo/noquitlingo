@@ -30,7 +30,7 @@ import {
 } from "../utils/localProgress";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import {
-  getDesktopExportedAudioPath,
+  getDesktopExportedAudioPathAsync,
   removeDesktopExportedAudioPath,
   toDesktopFileUrl,
 } from "../utils/desktopAudioLibrary";
@@ -710,7 +710,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Prefer desktop-local exported audio path when available.
       let localDesktopAudioUrl: string | null = null;
       if (desktopRuntime) {
-        const localPath = getDesktopExportedAudioPath(episode.id);
+        const localPath = await getDesktopExportedAudioPathAsync(episode.id);
         if (localPath) {
           localDesktopAudioUrl = toDesktopFileUrl(localPath);
         }
@@ -728,7 +728,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           console.warn(
             "[Podcast] Local desktop audio failed. Falling back to network URL.",
           );
-          removeDesktopExportedAudioPath(episode.id);
+          void removeDesktopExportedAudioPath(episode.id);
           audio.src = fallbackSrc;
         };
         audio.addEventListener("error", handleLocalError, { once: true });
