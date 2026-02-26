@@ -1427,6 +1427,45 @@ function applyWindowSecurity(win: BrowserWindow): void {
   });
 }
 
+const DESKTOP_SCROLLBAR_CSS = `
+  :root {
+    scrollbar-color: rgba(134, 182, 224, 0.58) rgba(8, 13, 17, 0.66);
+    scrollbar-width: thin;
+  }
+
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: rgba(8, 13, 17, 0.66);
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(134, 182, 224, 0.72), rgba(66, 131, 178, 0.8));
+    border-radius: 999px;
+    border: 2px solid rgba(8, 13, 17, 0.66);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(156, 205, 245, 0.9), rgba(88, 151, 198, 0.9));
+  }
+`;
+
+function applyDesktopRendererPolish(win: BrowserWindow): void {
+  const applyCss = () => {
+    void win.webContents.insertCSS(DESKTOP_SCROLLBAR_CSS).catch((error) => {
+      logDesktop(
+        `Failed to apply desktop renderer polish CSS: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+  };
+
+  win.webContents.on("dom-ready", applyCss);
+}
+
 function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions> {
   if (process.platform === "darwin") {
     return {
@@ -1472,6 +1511,8 @@ function createMainWindow() {
   }
 
   applyWindowSecurity(win);
+  applyDesktopRendererPolish(win);
+  applyDesktopRendererPolish(win);
   applyPermissionSecurity(win);
   attachWindowCrashHandlers(win);
 
