@@ -27,6 +27,8 @@ type StartupIssue = {
   detail: string;
 };
 
+const DESKTOP_PROTOCOL = "nce";
+
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
@@ -300,6 +302,69 @@ function getRuntimeInfo(): RuntimeInfo {
     appUrl: resolveAppUrl(),
     logPath: getDesktopLogPath(),
   };
+}
+
+function normalizeDeepLinkToAppUrl(rawDeepLink: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawDeepLink);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== `${DESKTOP_PROTOCOL}:`) {
+    return null;
+  }
+
+  const host = parsed.hostname ? `/${parsed.hostname}` : "";
+  const path = parsed.pathname || "";
+  const suffix = `${host}${path}${parsed.search}${parsed.hash}`;
+  const base = resolveAppUrl().replace(/\/$/, "");
+  return `${base}${suffix}`;
+}
+
+function findDeepLinkFromArgs(argv: string[]): string | null {
+  for (const arg of argv) {
+    if (arg.startsWith(`${DESKTOP_PROTOCOL}://`)) {
+      return arg;
+    }
+  }
+  return null;
+}
+
+async function handleDeepLink(rawDeepLink: string): Promise<void> {
+  const targetUrl = normalizeDeepLinkToAppUrl(rawDeepLink);
+  if (!targetUrl) {
+    return;
+  }
+
+  logDesktop(`Handling deep link: ${rawDeepLink} -> ${targetUrl}`);
+
+  if (!mainWindow) {
+    createMainWindow();
+  }
+
+  if (!mainWindow) {
+    return;
+  }
+
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.focus();
+
+  await mainWindow.loadURL(targetUrl);
+}
+
+function registerProtocolClient(): void {
+  if (!app.isPackaged && process.platform === "win32") {
+    app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL, process.execPath, [
+      process.argv[1],
+    ]);
+    return;
+  }
+
+  app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL);
 }
 
 function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
@@ -655,7 +720,7 @@ if (!lockAcquired) {
   app.quit();
 }
 
-app.on("second-instance", () => {
+app.on("second-instance", (_event, argv) => {
   if (!mainWindow) {
     return;
   }
@@ -663,9 +728,15 @@ app.on("second-instance", () => {
     mainWindow.restore();
   }
   mainWindow.focus();
+
+  const deepLink = findDeepLinkFromArgs(argv);
+  if (deepLink) {
+    void handleDeepLink(deepLink);
+  }
 });
 
 app.whenReady().then(async () => {
+  registerProtocolClient();
   setupApplicationMenu();
   setupAutoUpdater();
 
@@ -681,6 +752,16 @@ app.whenReady().then(async () => {
       createMainWindow();
     }
   });
+
+  const startupDeepLink = findDeepLinkFromArgs(process.argv);
+  if (startupDeepLink) {
+    void handleDeepLink(startupDeepLink);
+  }
+});
+
+app.on("open-url", (event, url) => {
+  event.preventDefault();
+  void handleDeepLink(url);
 });
 
 app.on("window-all-closed", () => {

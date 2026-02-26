@@ -44,6 +44,13 @@ Desktop app now provides native menus:
 - Help: quick access to desktop log file
 - Help: `Check for Updates` action
 
+## Deep Link Protocol
+
+Desktop registers `nce://` protocol on startup.
+
+- Example: `nce://player/podcast/123`
+- App maps protocol URL to the configured web base URL and focuses existing window
+
 When managed backend mode is enabled, startup logs are written to:
 
 - `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)

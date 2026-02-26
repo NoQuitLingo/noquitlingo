@@ -183,6 +183,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Desktop auto-update: packaged app supports optional `electron-updater` checks when `NCE_DESKTOP_AUTO_UPDATE=true` (optional generic feed override via `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`).
 - Desktop crash recovery: main/renderer process failures are logged and trigger relaunch-or-close recovery dialog.
+- Desktop deep links: app registers `nce://` protocol and routes incoming links into the existing single-instance window.
 
 ## Deployment Script Notes
 

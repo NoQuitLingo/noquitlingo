@@ -82,6 +82,7 @@ Windows code signing env vars used by `electron-builder`:
 - Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
 - Runtime crash recovery hooks handle renderer/main failures and offer relaunch flow with logged diagnostics.
+- Custom protocol deep links (`nce://...`) are registered and routed to app URLs in existing/single-instance window.
 
 ## Release Workflow
 
