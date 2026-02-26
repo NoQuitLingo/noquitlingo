@@ -30,6 +30,7 @@ pnpm turbo dev
 # Run specific parts
 pnpm turbo dev --filter=@nce/web      # Web only
 pnpm turbo dev --filter=@nce/backend  # Backend only
+pnpm dev:desktop                       # Desktop (Backend + Web + Electron)
 ```
 
 ## Architecture (Monorepo)
@@ -49,6 +50,8 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   │   ├── app/            # Expo 入口
 │   │   ├── src/            # 移动端源码
 │   │   └── assets/         # 移动端资源
+│   ├── desktop/            # Electron 桌面壳 (Windows/macOS/Linux)
+│   │   └── src/            # main/preload/renderer 入口
 │   └── backend/            # 后端逻辑代理 (package.json only)
 ├── packages/
 │   ├── api/                # 共享 API 逻辑 (认证、类型、客户端)
@@ -168,6 +171,7 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 ./scripts/dev.ps1        # Start Server (HTTP)
 ./scripts/dev.ps1 -Https # Start Server (HTTPS)
 ./scripts/test.ps1       # Run All Tests (E2E + Backend)
+pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
 ## Deployment Script Notes
