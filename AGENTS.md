@@ -176,10 +176,11 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
 - Desktop backend modes: `NCE_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default is `sidecar`, runtime files loaded from `apps/desktop/resources/backend`).
+- Desktop sidecar build pipeline: desktop `dist:*` scripts now auto-run `pnpm --filter @nce/desktop build:sidecar:backend`, which compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/nce-backend(.exe)`.
 - Desktop startup diagnostics: when backend/web boot fails, Electron opens a local diagnostics page with retry + open-log-folder actions (main log file: `desktop-main.log` under app userData logs directory).
 - Desktop release signing: `.github/workflows/desktop-release.yml` builds signed Windows installers on `desktop-v*` tags using `NCE_WIN_CERT_BASE64` + `NCE_WIN_CERT_PASSWORD` secrets.
 - Desktop smoke verification: `pnpm test:desktop:smoke` boots desktop preview against a fixture page and validates startup/load in CI.
-- Desktop build workflow: `.github/workflows/desktop-build.yml` runs Windows smoke+package on push and can package macOS/Linux artifacts via manual dispatch.
+- Desktop build workflow: `.github/workflows/desktop-build.yml` runs Windows smoke+package on push and can package macOS/Linux artifacts via manual dispatch; CI now provisions Python + uv so sidecar backend build runs during packaging.
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, native dialog/clipboard/notification/path APIs, plus `pickFileFromDialog` + `saveFileToDialog` for desktop file workflows) via `window.nceDesktop`.
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; additionally supports `saveFileToPath`, desktop settings snapshot persistence (`getSettingsSnapshot` / `saveSettingsSnapshot`), and diagnostics export (`exportDiagnosticsBundle`).
 - Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`) and player controls (`MediaPlayPause`, `Alt+Up`, `Alt+Down` -> send Space/k/j hotkeys).

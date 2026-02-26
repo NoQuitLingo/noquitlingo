@@ -11,8 +11,12 @@ Production sidecar backend mode (`NCE_DESKTOP_BACKEND_MODE=sidecar`) looks for:
 
 Recommended release flow:
 
-1. Build backend runtime executable/script for target OS.
-2. Place launcher binary/script in this folder before running `dist`.
-3. Ensure launcher keeps backend on `127.0.0.1:8000` or update desktop env vars.
+1. Run desktop package command (`pnpm dist:desktop:win` or desktop app `dist:*` scripts).
+2. Packaging runs `pnpm --filter @nce/desktop build:sidecar:backend` automatically.
+3. Build script compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and writes:
+   - Windows: `nce-backend.exe`
+   - macOS/Linux: `nce-backend`
 
-For development this folder can stay as placeholders.
+The sidecar build includes `app/` runtime and `apps/web/dist` so packaged desktop can load `http://127.0.0.1:8000` out of the box.
+
+`start-backend.cmd` and `start-backend.sh` remain fallback launchers for custom commands.

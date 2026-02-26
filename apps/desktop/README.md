@@ -111,6 +111,14 @@ pnpm build:desktop
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
 
+To build packaged sidecar backend binary only:
+
+```bash
+pnpm --filter @nce/desktop build:sidecar:backend
+```
+
+This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/nce-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
+
 ## Smoke Test
 
 ```bash
@@ -126,6 +134,8 @@ pnpm dist:desktop:win
 ```
 
 Generated installer artifacts are output to `apps/desktop/release`.
+
+Desktop packaging now automatically builds sidecar backend before `electron-builder`.
 
 Installer defaults:
 

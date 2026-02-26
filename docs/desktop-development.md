@@ -32,6 +32,14 @@ pnpm build:desktop
 
 Build output is generated in `apps/desktop/out`.
 
+Build sidecar backend binary (used by packaged default `sidecar` mode):
+
+```bash
+pnpm --filter @nce/desktop build:sidecar:backend
+```
+
+This command compiles `scripts/desktop_sidecar_backend.py` via PyInstaller and writes `apps/desktop/resources/backend/nce-backend(.exe)` with bundled `apps/web/dist`.
+
 ## Smoke Test
 
 ```bash
@@ -47,6 +55,8 @@ pnpm dist:desktop:win
 ```
 
 Installer output is generated in `apps/desktop/release`.
+
+Packaging commands now auto-run sidecar backend build before `electron-builder`.
 
 NSIS packaging defaults include desktop/start-menu shortcuts and run-after-finish behavior.
 
