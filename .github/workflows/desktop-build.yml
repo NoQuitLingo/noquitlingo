@@ -36,6 +36,9 @@ jobs:
       - name: Build desktop bundles
         run: pnpm --filter @nce/desktop build
 
+      - name: Run desktop smoke test
+        run: pnpm --filter @nce/desktop test:smoke
+
       - name: Package Windows installer
         run: pnpm --filter @nce/desktop dist:win
 

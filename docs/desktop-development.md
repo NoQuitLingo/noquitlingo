@@ -30,6 +30,14 @@ pnpm build:desktop
 
 Build output is generated in `apps/desktop/out`.
 
+## Smoke Test
+
+```bash
+pnpm test:desktop:smoke
+```
+
+This runs a startup smoke check against a local fixture page and verifies desktop can load and quit cleanly in CI.
+
 ## Package Desktop Installer
 
 ```bash
@@ -71,4 +79,5 @@ Windows code signing env vars used by `electron-builder`:
 ## Release Workflow
 
 - CI build workflow: `.github/workflows/desktop-build.yml` (unsigned package + artifact upload)
+- CI build workflow: `.github/workflows/desktop-build.yml` (typecheck + build + smoke + unsigned package + artifact upload)
 - Release workflow: `.github/workflows/desktop-release.yml` (signed package, tag trigger `desktop-v*`, GitHub release asset upload)

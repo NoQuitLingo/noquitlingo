@@ -17,6 +17,7 @@
     "dist:linux": "pnpm build && electron-builder --linux",
     "publish:win": "pnpm build && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "electron-vite preview",
+    "test:smoke": "node scripts/smoke-test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

@@ -17,6 +17,7 @@ type StartupIssue = {
 
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
+let smokeExitScheduled = false;
 
 function getDesktopLogPath(): string {
   return join(app.getPath("userData"), "logs", "desktop-main.log");
@@ -119,6 +120,38 @@ function getManagedBackendCommand(): string {
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getSmokeExitDelayMs(): number | null {
+  const value = process.env.NCE_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS;
+  if (!value) {
+    return null;
+  }
+
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  return Math.floor(parsed);
+}
+
+function scheduleSmokeExitIfNeeded(): void {
+  if (smokeExitScheduled) {
+    return;
+  }
+
+  const delay = getSmokeExitDelayMs();
+  if (delay === null) {
+    return;
+  }
+
+  smokeExitScheduled = true;
+  logDesktop(
+    `Smoke mode enabled. Auto-quit in ${delay}ms after successful load.`,
+  );
+  setTimeout(() => {
+    app.quit();
+  }, delay);
 }
 
 async function waitForBackendReady(retries = 30): Promise<boolean> {
@@ -249,6 +282,7 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
   try {
     logDesktop(`Loading app URL: ${url}`);
     await win.loadURL(url);
+    scheduleSmokeExitIfNeeded();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logDesktop(`Failed to load URL ${url}: ${message}`);

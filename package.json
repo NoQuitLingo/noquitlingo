@@ -9,6 +9,7 @@
     "dev:desktop": "pnpm --filter @nce/desktop dev:full",
     "desktop": "pnpm --filter @nce/desktop dev",
     "build:desktop": "pnpm --filter @nce/desktop build",
+    "test:desktop:smoke": "pnpm --filter @nce/desktop test:smoke",
     "dist:desktop": "pnpm --filter @nce/desktop dist",
     "dist:desktop:win": "pnpm --filter @nce/desktop dist:win",
     "dist:desktop:win:signed": "pnpm --filter @nce/desktop dist:win:signed",

@@ -42,6 +42,14 @@ pnpm build:desktop
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
 
+## Smoke Test
+
+```bash
+pnpm test:desktop:smoke
+```
+
+The smoke script starts a local fixture page, boots desktop preview, verifies URL load in logs, then auto-exits.
+
 ## Package Installer
 
 ```bash
