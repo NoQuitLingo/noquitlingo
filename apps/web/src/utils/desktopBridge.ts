@@ -45,6 +45,7 @@ type DesktopApi = {
   saveSettingsSnapshot?: (
     settings: Record<string, unknown>,
   ) => Promise<boolean>;
+  exportDiagnosticsBundle?: () => Promise<string | null>;
   pickFileFromDialog?: (request?: PickFileRequest) => Promise<{
     fileName: string;
     mimeType: string;
@@ -167,6 +168,14 @@ export async function saveDesktopSettingsSnapshot(
     return false;
   }
   return desktopApi.saveSettingsSnapshot(settings);
+}
+
+export async function exportDesktopDiagnosticsBundle(): Promise<string | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.exportDiagnosticsBundle) {
+    return null;
+  }
+  return desktopApi.exportDiagnosticsBundle();
 }
 
 export async function pickFileFromDesktopDialog(

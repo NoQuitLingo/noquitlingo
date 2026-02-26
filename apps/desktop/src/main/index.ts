@@ -1188,6 +1188,64 @@ ipcMain.handle(
   },
 );
 
+ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async () => {
+  const iso = new Date().toISOString().replace(/[:.]/g, "-");
+  const defaultFileName = `nce-diagnostics-${iso}.json`;
+
+  const saveResult = mainWindow
+    ? await dialog.showSaveDialog(mainWindow, {
+        title: "Export Diagnostics Bundle",
+        defaultPath: join(app.getPath("downloads"), defaultFileName),
+        filters: [{ name: "JSON Files", extensions: ["json"] }],
+      })
+    : await dialog.showSaveDialog({
+        title: "Export Diagnostics Bundle",
+        defaultPath: join(app.getPath("downloads"), defaultFileName),
+        filters: [{ name: "JSON Files", extensions: ["json"] }],
+      });
+
+  if (saveResult.canceled || !saveResult.filePath) {
+    return null;
+  }
+
+  let logContent = "";
+  try {
+    const logPath = getDesktopLogPath();
+    if (existsSync(logPath)) {
+      logContent = readFileSync(logPath, "utf8");
+    }
+  } catch {
+    logContent = "";
+  }
+
+  const diagnostics = {
+    generatedAt: new Date().toISOString(),
+    runtime: getRuntimeInfo(),
+    environment: {
+      isPackaged: app.isPackaged,
+      processVersions: process.versions,
+      platform: process.platform,
+      arch: process.arch,
+    },
+    managedBackendActive: Boolean(managedBackendProcess),
+    desktopLog: logContent,
+  };
+
+  try {
+    writeFileSync(
+      saveResult.filePath,
+      JSON.stringify(diagnostics, null, 2),
+      "utf8",
+    );
+    return saveResult.filePath;
+  } catch (error) {
+    logDesktop(
+      `Failed to export diagnostics bundle: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
+
 ipcMain.handle(
   IPC_CHANNELS.openFileDialog,
   async (_event, rawRequest: unknown) => {

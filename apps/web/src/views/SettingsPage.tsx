@@ -13,6 +13,7 @@ import {
 import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
 import {
+  exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo,
   getDesktopSystemPath,
   pickDesktopDirectory,
@@ -144,6 +145,7 @@ const SettingsPage = () => {
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,
   );
+  const [desktopActionMessage, setDesktopActionMessage] = useState("");
   const {
     state: { settings },
     actions: { updateSetting },
@@ -564,6 +566,31 @@ const SettingsPage = () => {
                   </SettingsRow>
 
                   <SettingsRow
+                    title="Export Diagnostics"
+                    description="Generate a diagnostics bundle with runtime metadata and desktop logs for troubleshooting."
+                  >
+                    <button
+                      onClick={async () => {
+                        const exportedPath =
+                          await exportDesktopDiagnosticsBundle();
+                        if (exportedPath) {
+                          setDesktopActionMessage(
+                            `Diagnostics exported: ${exportedPath}`,
+                          );
+                        } else {
+                          setDesktopActionMessage(
+                            "Diagnostics export cancelled or failed.",
+                          );
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      Export Bundle
+                    </button>
+                  </SettingsRow>
+
+                  <SettingsRow
                     title="Podcast Export Directory"
                     description="Desktop-only default folder used when exporting downloaded podcast audio files."
                   >
@@ -592,6 +619,12 @@ const SettingsPage = () => {
                       ) : null}
                     </div>
                   </SettingsRow>
+
+                  {desktopActionMessage ? (
+                    <div className="text-xs text-white/55 font-mono truncate">
+                      {desktopActionMessage}
+                    </div>
+                  ) : null}
                 </>
               )}
             </SettingsSection>

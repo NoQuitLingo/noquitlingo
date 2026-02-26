@@ -24,6 +24,7 @@ type NceDesktopApi = {
   saveFileToPath: (request: SaveFileToPathRequest) => Promise<boolean>;
   getSettingsSnapshot: () => Promise<Record<string, unknown> | null>;
   saveSettingsSnapshot: (settings: Record<string, unknown>) => Promise<boolean>;
+  exportDiagnosticsBundle: () => Promise<string | null>;
   openDirectoryDialog: (
     request?: OpenDirectoryDialogRequest,
   ) => Promise<string | null>;

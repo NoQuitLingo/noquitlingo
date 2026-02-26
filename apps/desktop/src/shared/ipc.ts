@@ -9,6 +9,7 @@ export const IPC_CHANNELS = {
   saveFileToPath: "desktop:save-file-to-path",
   getSettingsSnapshot: "desktop:get-settings-snapshot",
   saveSettingsSnapshot: "desktop:save-settings-snapshot",
+  exportDiagnosticsBundle: "desktop:export-diagnostics-bundle",
   openDirectoryDialog: "desktop:open-directory-dialog",
   readClipboardText: "desktop:read-clipboard-text",
   writeClipboardText: "desktop:write-clipboard-text",

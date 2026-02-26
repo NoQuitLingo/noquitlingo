@@ -73,6 +73,12 @@ contextBridge.exposeInMainWorld("nceDesktop", {
     );
     return Boolean(result);
   },
+  exportDiagnosticsBundle: async () => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.exportDiagnosticsBundle,
+    );
+    return typeof result === "string" ? result : null;
+  },
   openDirectoryDialog: async (request?: OpenDirectoryDialogRequest) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.openDirectoryDialog,
