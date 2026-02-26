@@ -47,7 +47,7 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `showNotification({ title, body })`
 - `getSystemPath(name)` (`home|downloads|documents|desktop|temp|appData`)
 - `getSettingsSnapshot()` / `saveSettingsSnapshot(settings)` for desktop-local settings persistence
-- `exportDiagnosticsBundle()` to generate a desktop diagnostics package file
+- `exportDiagnosticsBundle()` to generate a desktop diagnostics ZIP bundle
 
 ## Permission Guardrails
 
