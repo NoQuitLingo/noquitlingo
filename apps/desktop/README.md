@@ -11,7 +11,7 @@ pnpm dev:desktop
 This command starts:
 
 - backend (`@nce/backend`) on `http://127.0.0.1:8000`
-- web (`@nce/web`) on `http://127.0.0.1:5173`
+- web (`@nce/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@nce/desktop`)
 
 ## Environment Variables

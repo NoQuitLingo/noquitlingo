@@ -8,7 +8,7 @@
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "dev:full": "concurrently -k \"pnpm --filter @nce/backend dev\" \"pnpm --filter @nce/web dev\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
+    "dev:full": "concurrently -k \"pnpm --filter @nce/backend dev\" \"pnpm --filter @nce/web exec vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
     "build": "electron-vite build",
     "dist": "pnpm build && electron-builder",
     "dist:win": "pnpm build && electron-builder --win",
