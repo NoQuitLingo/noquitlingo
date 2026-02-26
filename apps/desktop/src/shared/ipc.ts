@@ -76,6 +76,13 @@ export type SaveFileToPathRequest = {
   dataBase64: string;
 };
 
+export type SaveFileToPathResult = {
+  ok: boolean;
+  savedPath?: string;
+  errorCode?: "invalid_request" | "write_failed";
+  errorMessage?: string;
+};
+
 export type DesktopNotificationRequest = {
   title: string;
   body: string;

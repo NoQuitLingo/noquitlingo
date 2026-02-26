@@ -318,12 +318,15 @@ export default function PodcastDownloadsView() {
     try {
       const blob = await podcastApi.downloadEpisode(episode.id);
       const fileName = `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
-      const saved = await saveBlobToDesktopPath(targetDir, fileName, blob);
-      if (!saved) {
-        addToast("Failed to save audio file to desktop folder.", "error");
+      const result = await saveBlobToDesktopPath(targetDir, fileName, blob);
+      if (!result.ok) {
+        addToast(
+          `Export failed: ${result.errorMessage || "Unable to write file"}`,
+          "error",
+        );
         return;
       }
-      addToast(`Saved audio to ${targetDir}`, "success");
+      addToast(`Saved audio: ${result.savedPath || targetDir}`, "success");
     } catch (error: unknown) {
       addToast("Export failed: " + getErrorMessage(error), "error");
     }

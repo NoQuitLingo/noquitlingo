@@ -18,6 +18,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -32,6 +34,7 @@ import {
   type PickFileDialogRequest,
   type RuntimeInfo,
   type SaveFileDialogRequest,
+  type SaveFileToPathResult,
   type SaveFileToPathRequest,
 } from "../shared/ipc";
 
@@ -593,6 +596,45 @@ function sanitizeSaveFileToPathRequest(
     fileName,
     dataBase64,
   };
+}
+
+function createSafeFileName(fileName: string): string {
+  return fileName
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitFileName(fileName: string): { base: string; ext: string } {
+  const idx = fileName.lastIndexOf(".");
+  if (idx <= 0 || idx === fileName.length - 1) {
+    return { base: fileName, ext: "" };
+  }
+  return {
+    base: fileName.slice(0, idx),
+    ext: fileName.slice(idx),
+  };
+}
+
+function resolveUniqueFilePath(
+  directoryPath: string,
+  fileName: string,
+): string {
+  const sanitized = createSafeFileName(fileName) || "export.bin";
+  const { base, ext } = splitFileName(sanitized);
+  let attempt = 0;
+
+  while (attempt < 10000) {
+    const candidateName =
+      attempt === 0 ? `${base}${ext}` : `${base} (${attempt})${ext}`;
+    const candidatePath = join(directoryPath, candidateName);
+    if (!existsSync(candidatePath)) {
+      return candidatePath;
+    }
+    attempt += 1;
+  }
+
+  return join(directoryPath, `${base}-${Date.now()}${ext}`);
 }
 
 function sanitizeNotificationRequest(
@@ -1380,19 +1422,48 @@ ipcMain.handle(
   async (_event, rawRequest: unknown) => {
     const request = sanitizeSaveFileToPathRequest(rawRequest);
     if (!request) {
-      return false;
+      return {
+        ok: false,
+        errorCode: "invalid_request",
+        errorMessage: "Invalid save request payload.",
+      } satisfies SaveFileToPathResult;
     }
 
+    let tempPath: string | null = null;
+
     try {
+      mkdirSync(request.directoryPath, { recursive: true });
+
       const bytes = Buffer.from(request.dataBase64, "base64");
-      const targetPath = join(request.directoryPath, request.fileName);
-      writeFileSync(targetPath, bytes);
-      return true;
-    } catch (error) {
-      logDesktop(
-        `Failed to save file to path: ${error instanceof Error ? error.message : String(error)}`,
+      const targetPath = resolveUniqueFilePath(
+        request.directoryPath,
+        request.fileName,
       );
-      return false;
+      tempPath = `${targetPath}.tmp-${Date.now()}`;
+
+      writeFileSync(tempPath, bytes);
+      renameSync(tempPath, targetPath);
+
+      return {
+        ok: true,
+        savedPath: targetPath,
+      } satisfies SaveFileToPathResult;
+    } catch (error) {
+      if (tempPath && existsSync(tempPath)) {
+        try {
+          unlinkSync(tempPath);
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
+
+      const message = error instanceof Error ? error.message : String(error);
+      logDesktop(`Failed to save file to path: ${message}`);
+      return {
+        ok: false,
+        errorCode: "write_failed",
+        errorMessage: message,
+      } satisfies SaveFileToPathResult;
     }
   },
 );

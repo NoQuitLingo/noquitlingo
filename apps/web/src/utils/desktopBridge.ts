@@ -15,6 +15,13 @@ type SaveFileRequest = {
   blob: Blob;
 };
 
+type SaveFileToPathResult = {
+  ok: boolean;
+  savedPath?: string;
+  errorCode?: "invalid_request" | "write_failed";
+  errorMessage?: string;
+};
+
 type NativePathName =
   | "home"
   | "downloads"
@@ -61,7 +68,7 @@ type DesktopApi = {
     directoryPath: string;
     fileName: string;
     dataBase64: string;
-  }) => Promise<boolean>;
+  }) => Promise<SaveFileToPathResult>;
 };
 
 function getDesktopApi() {
@@ -217,10 +224,14 @@ export async function saveBlobToDesktopPath(
   directoryPath: string,
   fileName: string,
   blob: Blob,
-): Promise<boolean> {
+): Promise<SaveFileToPathResult> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.saveFileToPath) {
-    return false;
+    return {
+      ok: false,
+      errorCode: "write_failed",
+      errorMessage: "Desktop runtime unavailable.",
+    };
   }
 
   const bytes = new Uint8Array(await blob.arrayBuffer());

@@ -7,6 +7,7 @@ import type {
   PickFileDialogRequest,
   PickedFilePayload,
   SaveFileDialogRequest,
+  SaveFileToPathResult,
   SaveFileToPathRequest,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
@@ -57,7 +58,14 @@ contextBridge.exposeInMainWorld("nceDesktop", {
       IPC_CHANNELS.saveFileToPath,
       request,
     );
-    return Boolean(result);
+    if (!result || typeof result !== "object") {
+      return {
+        ok: false,
+        errorCode: "write_failed",
+        errorMessage: "Unknown response from desktop runtime.",
+      } satisfies SaveFileToPathResult;
+    }
+    return result as SaveFileToPathResult;
   },
   getSettingsSnapshot: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);
