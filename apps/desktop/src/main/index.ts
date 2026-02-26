@@ -1429,6 +1429,8 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
+    --nce-shell-inset: 6px;
+    --nce-shell-radius: 14px;
     --nce-titlebar-height: env(titlebar-area-height, 0px);
     --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
     --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
@@ -1439,15 +1441,25 @@ const DESKTOP_SCROLLBAR_CSS = `
     --nce-titlebar-btn-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.2);
   }
 
+  html {
+    background: color-mix(in srgb, var(--color-bg-base, #050505) 86%, black 14%);
+    border-radius: var(--nce-shell-radius);
+  }
+
   body {
+    margin: var(--nce-shell-inset);
+    min-height: calc(100vh - (var(--nce-shell-inset) * 2));
+    border-radius: calc(var(--nce-shell-radius) - 2px);
+    border: 1px solid color-mix(in srgb, var(--color-border-default, #1a1a1a) 84%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.16) 16%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
     padding-top: var(--nce-titlebar-height);
   }
 
   #nce-desktop-shell-titlebar {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
+    top: var(--nce-shell-inset);
+    left: var(--nce-shell-inset);
+    right: var(--nce-shell-inset);
     height: var(--nce-titlebar-height);
     display: grid;
     grid-template-columns: 1fr auto;
@@ -1458,6 +1470,7 @@ const DESKTOP_SCROLLBAR_CSS = `
       radial-gradient(circle at 18% -60%, var(--nce-titlebar-glow-primary), transparent 56%),
       linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
     border-bottom: 1px solid var(--nce-titlebar-border);
+    border-radius: calc(var(--nce-shell-radius) - 2px) calc(var(--nce-shell-radius) - 2px) 0 0;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
     backdrop-filter: blur(8px);
     -webkit-user-select: none;
@@ -1669,6 +1682,8 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
     return {
       frame: false,
       titleBarStyle: "hidden",
+      roundedCorners: true,
+      backgroundMaterial: "mica",
       backgroundColor: "#0a0f0d",
     };
   }
