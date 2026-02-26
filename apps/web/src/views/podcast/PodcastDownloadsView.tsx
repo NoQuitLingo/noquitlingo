@@ -33,8 +33,10 @@ import { useToast, Dialog, DialogButton } from "../../components/ui";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import {
   isDesktopRuntime,
+  listDesktopTasks,
+  removeDesktopTask,
   saveBlobToDesktopPath,
-  updateDesktopTaskSummary,
+  upsertDesktopTask,
 } from "../../utils/desktopBridge";
 import { setDesktopExportedAudioPath } from "../../utils/desktopAudioLibrary";
 
@@ -348,8 +350,8 @@ export default function PodcastDownloadsView() {
         return {
           id: `dl-${episodeId}`,
           title: item.episode.title,
-          category: "download",
-          status: "in_progress",
+          category: "download" as const,
+          status: "in_progress" as const,
           detail: `${download.progress}%`,
           episode: item.episode,
         };
@@ -359,8 +361,8 @@ export default function PodcastDownloadsView() {
         return {
           id: `dl-err-${episodeId}`,
           title: item.episode.title,
-          category: "download",
-          status: "error",
+          category: "download" as const,
+          status: "error" as const,
           detail: download.error || "failed",
           episode: item.episode,
         };
@@ -370,8 +372,8 @@ export default function PodcastDownloadsView() {
         return {
           id: `tx-${episodeId}`,
           title: item.episode.title,
-          category: "transcript",
-          status: "in_progress",
+          category: "transcript" as const,
+          status: "in_progress" as const,
           detail: transcript,
           episode: item.episode,
         };
@@ -381,8 +383,8 @@ export default function PodcastDownloadsView() {
         return {
           id: `tx-err-${episodeId}`,
           title: item.episode.title,
-          category: "transcript",
-          status: "error",
+          category: "transcript" as const,
+          status: "error" as const,
           detail: "failed",
           episode: item.episode,
         };
@@ -403,11 +405,44 @@ export default function PodcastDownloadsView() {
     if (!desktopRuntime) {
       return;
     }
-    void updateDesktopTaskSummary({
-      running: inProgressTaskCount,
-      failed: failedTaskCount,
-    });
-  }, [desktopRuntime, inProgressTaskCount, failedTaskCount]);
+
+    let cancelled = false;
+
+    (async () => {
+      const taskIds = new Set<string>();
+
+      for (const task of taskItems) {
+        const taskId = `podcast:${task.id}`;
+        taskIds.add(taskId);
+
+        await upsertDesktopTask({
+          id: taskId,
+          title: task.title,
+          category: task.category,
+          status: task.status,
+          detail: task.detail,
+        });
+      }
+
+      const existing = await listDesktopTasks();
+      for (const existingTask of existing) {
+        if (cancelled) {
+          return;
+        }
+        if (!existingTask.id.startsWith("podcast:")) {
+          continue;
+        }
+        if (taskIds.has(existingTask.id)) {
+          continue;
+        }
+        await removeDesktopTask(existingTask.id);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopRuntime, taskItems]);
 
   const handleToggleFavorite = async (episodeId: number) => {
     const isFavorite = favoriteEpisodeIds.has(episodeId);

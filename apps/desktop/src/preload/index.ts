@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  DesktopTaskInput,
+  DesktopTaskRecord,
   DesktopTaskSummary,
   DesktopNotificationRequest,
   NativePathName,
@@ -35,6 +37,25 @@ contextBridge.exposeInMainWorld("nceDesktop", {
       IPC_CHANNELS.updateTaskSummary,
       summary,
     );
+    return Boolean(result);
+  },
+  upsertTask: async (task: DesktopTaskInput) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.upsertTask, task);
+    return Boolean(result);
+  },
+  removeTask: async (taskId: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.removeTask, taskId);
+    return Boolean(result);
+  },
+  listTasks: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.listTasks);
+    if (!Array.isArray(result)) {
+      return [] as DesktopTaskRecord[];
+    }
+    return result as DesktopTaskRecord[];
+  },
+  clearTasks: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.clearTasks);
     return Boolean(result);
   },
   openFileDialog: async (request?: OpenFileDialogRequest) => {

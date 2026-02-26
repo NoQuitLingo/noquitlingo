@@ -4,6 +4,10 @@ export const IPC_CHANNELS = {
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
   updateTaskSummary: "desktop:update-task-summary",
+  upsertTask: "desktop:task-upsert",
+  removeTask: "desktop:task-remove",
+  listTasks: "desktop:task-list",
+  clearTasks: "desktop:task-clear",
   openFileDialog: "desktop:open-file-dialog",
   pickFileFromDialog: "desktop:pick-file-from-dialog",
   saveFileToDialog: "desktop:save-file-to-dialog",
@@ -29,6 +33,27 @@ export type RuntimeInfo = {
 export type DesktopTaskSummary = {
   running: number;
   failed: number;
+};
+
+export type DesktopTaskStatus = "in_progress" | "error" | "done";
+
+export type DesktopTaskCategory = "download" | "transcript";
+
+export type DesktopTaskRecord = {
+  id: string;
+  title: string;
+  category: DesktopTaskCategory;
+  status: DesktopTaskStatus;
+  detail?: string;
+  updatedAt: string;
+};
+
+export type DesktopTaskInput = {
+  id: string;
+  title: string;
+  category: DesktopTaskCategory;
+  status: DesktopTaskStatus;
+  detail?: string;
 };
 
 export type NativePathName =

@@ -91,15 +91,33 @@ async function run() {
       "settings snapshot should round-trip",
     );
 
-    const taskSummaryAck = await window.evaluate(async () => {
-      return window.nceDesktop?.updateTaskSummary
-        ? window.nceDesktop.updateTaskSummary({ running: 2, failed: 1 })
-        : false;
+    const taskOpsAck = await window.evaluate(async () => {
+      if (!window.nceDesktop?.clearTasks) {
+        return false;
+      }
+
+      await window.nceDesktop.clearTasks();
+      await window.nceDesktop.upsertTask({
+        id: "podcast:dl-1",
+        title: "Episode 1",
+        category: "download",
+        status: "in_progress",
+        detail: "50%",
+      });
+
+      const listed = await window.nceDesktop.listTasks();
+      if (!Array.isArray(listed) || listed.length !== 1) {
+        return false;
+      }
+
+      await window.nceDesktop.removeTask("podcast:dl-1");
+      const listedAfterRemove = await window.nceDesktop.listTasks();
+      return Array.isArray(listedAfterRemove) && listedAfterRemove.length === 0;
     });
     assert.equal(
-      taskSummaryAck,
+      taskOpsAck,
       true,
-      "tray task summary IPC should acknowledge",
+      "task center IPC APIs should upsert/list/remove records",
     );
 
     await electronApp.evaluate(async ({ app }, deepLink) => {

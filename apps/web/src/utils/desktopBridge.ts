@@ -27,6 +27,15 @@ type DesktopTaskSummary = {
   failed: number;
 };
 
+export type DesktopTaskRecord = {
+  id: string;
+  title: string;
+  category: "download" | "transcript";
+  status: "in_progress" | "error" | "done";
+  detail?: string;
+  updatedAt?: string;
+};
+
 type NativePathName =
   | "home"
   | "downloads"
@@ -44,6 +53,10 @@ type DesktopApi = {
     logPath: string;
   }>;
   updateTaskSummary?: (summary: DesktopTaskSummary) => Promise<boolean>;
+  upsertTask?: (task: DesktopTaskRecord) => Promise<boolean>;
+  removeTask?: (taskId: string) => Promise<boolean>;
+  listTasks?: () => Promise<DesktopTaskRecord[]>;
+  clearTasks?: () => Promise<boolean>;
   showNotification?: (request: {
     title: string;
     body: string;
@@ -129,6 +142,32 @@ export async function updateDesktopTaskSummary(
     return false;
   }
   return desktopApi.updateTaskSummary(summary);
+}
+
+export async function upsertDesktopTask(
+  task: DesktopTaskRecord,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.upsertTask) {
+    return false;
+  }
+  return desktopApi.upsertTask(task);
+}
+
+export async function removeDesktopTask(taskId: string): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.removeTask) {
+    return false;
+  }
+  return desktopApi.removeTask(taskId);
+}
+
+export async function listDesktopTasks(): Promise<DesktopTaskRecord[]> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.listTasks) {
+    return [];
+  }
+  return desktopApi.listTasks();
 }
 
 export async function showDesktopNotification(

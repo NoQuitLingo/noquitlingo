@@ -35,6 +35,7 @@ Renderer gets a scoped `window.nceDesktop` API:
 
 - `retryLoad()`
 - `updateTaskSummary({ running, failed })`
+- `upsertTask(task)` / `removeTask(taskId)` / `listTasks()` / `clearTasks()`
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`

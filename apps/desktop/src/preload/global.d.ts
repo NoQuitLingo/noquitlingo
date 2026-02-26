@@ -1,4 +1,6 @@
 import type {
+  DesktopTaskInput,
+  DesktopTaskRecord,
   DesktopTaskSummary,
   DesktopNotificationRequest,
   NativePathName,
@@ -19,6 +21,10 @@ type NceDesktopApi = {
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
   updateTaskSummary: (summary: DesktopTaskSummary) => Promise<boolean>;
+  upsertTask: (task: DesktopTaskInput) => Promise<boolean>;
+  removeTask: (taskId: string) => Promise<boolean>;
+  listTasks: () => Promise<DesktopTaskRecord[]>;
+  clearTasks: () => Promise<boolean>;
   openFileDialog: (request?: OpenFileDialogRequest) => Promise<string[]>;
   pickFileFromDialog: (
     request?: PickFileDialogRequest,

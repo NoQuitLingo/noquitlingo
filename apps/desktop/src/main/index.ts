@@ -26,6 +26,10 @@ import { basename, join } from "node:path";
 import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
+  type DesktopTaskCategory,
+  type DesktopTaskInput,
+  type DesktopTaskRecord,
+  type DesktopTaskStatus,
   type DesktopNotificationRequest,
   type DesktopTaskSummary,
   type DialogFileFilter,
@@ -62,6 +66,7 @@ let updateCheckInProgress = false;
 let tray: Tray | null = null;
 let isQuitting = false;
 let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
+let desktopTasks = new Map<string, DesktopTaskRecord>();
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -151,9 +156,58 @@ function getDesktopSettingsPath(): string {
   return join(app.getPath("userData"), "desktop-settings.json");
 }
 
+function getDesktopTasksPath(): string {
+  return join(app.getPath("userData"), "desktop-tasks.json");
+}
+
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
   return value === "1" || value.toLowerCase() === "true";
+}
+
+function sanitizeTaskStatus(value: unknown): DesktopTaskStatus | null {
+  if (value === "in_progress" || value === "error" || value === "done") {
+    return value;
+  }
+  return null;
+}
+
+function sanitizeTaskCategory(value: unknown): DesktopTaskCategory | null {
+  if (value === "download" || value === "transcript") {
+    return value;
+  }
+  return null;
+}
+
+function sanitizeTaskInput(raw: unknown): DesktopTaskInput | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const detail = typeof raw.detail === "string" ? raw.detail.trim() : "";
+  const category = sanitizeTaskCategory(raw.category);
+  const status = sanitizeTaskStatus(raw.status);
+
+  if (!id || !title || !category || !status) {
+    return null;
+  }
+
+  return {
+    id,
+    title: title.slice(0, 200),
+    category,
+    status,
+    detail: detail.slice(0, 200),
+  };
+}
+
+function toTaskRecord(input: DesktopTaskInput): DesktopTaskRecord {
+  return {
+    ...input,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 function shouldEnableAutoUpdate(): boolean {
@@ -1042,18 +1096,84 @@ function createFallbackTrayIcon() {
   );
 }
 
-function setupTray(): void {
-  if (!shouldEnableTray() || tray) {
+function persistDesktopTasks(): void {
+  try {
+    mkdirSync(app.getPath("userData"), { recursive: true });
+    const payload = Array.from(desktopTasks.values());
+    writeFileSync(
+      getDesktopTasksPath(),
+      JSON.stringify(payload, null, 2),
+      "utf8",
+    );
+  } catch (error) {
+    logDesktop(
+      `Failed to persist desktop tasks: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function restoreDesktopTasks(): void {
+  try {
+    const taskPath = getDesktopTasksPath();
+    if (!existsSync(taskPath)) {
+      desktopTasks = new Map<string, DesktopTaskRecord>();
+      return;
+    }
+
+    const raw = readFileSync(taskPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      desktopTasks = new Map<string, DesktopTaskRecord>();
+      return;
+    }
+
+    const next = new Map<string, DesktopTaskRecord>();
+    for (const item of parsed) {
+      const sanitized = sanitizeTaskInput(item);
+      if (!sanitized) {
+        continue;
+      }
+      const updatedAt =
+        typeof item?.updatedAt === "string" && item.updatedAt.trim()
+          ? item.updatedAt
+          : new Date().toISOString();
+      next.set(sanitized.id, {
+        ...sanitized,
+        updatedAt,
+      });
+    }
+    desktopTasks = next;
+  } catch (error) {
+    logDesktop(
+      `Failed to restore desktop tasks: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    desktopTasks = new Map<string, DesktopTaskRecord>();
+  }
+}
+
+function recomputeDesktopTaskSummary(): void {
+  let running = 0;
+  let failed = 0;
+
+  for (const task of desktopTasks.values()) {
+    if (task.status === "in_progress") {
+      running += 1;
+    } else if (task.status === "error") {
+      failed += 1;
+    }
+  }
+
+  desktopTaskSummary = { running, failed };
+}
+
+function rebuildTrayMenu(): void {
+  if (!tray) {
     return;
   }
 
-  const trayIcon = loadDesktopIcon("tray-icon.svg") || createFallbackTrayIcon();
-  if (process.platform === "darwin") {
-    trayIcon.setTemplateImage(true);
-  }
-
-  tray = new Tray(trayIcon);
-  tray.setToolTip("NCE English Practice");
+  tray.setToolTip(
+    `NCE English Practice (${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed)`,
+  );
 
   const menu = Menu.buildFromTemplate([
     {
@@ -1104,6 +1224,21 @@ function setupTray(): void {
   ]);
 
   tray.setContextMenu(menu);
+}
+
+function setupTray(): void {
+  if (!shouldEnableTray() || tray) {
+    return;
+  }
+
+  const trayIcon = loadDesktopIcon("tray-icon.svg") || createFallbackTrayIcon();
+  if (process.platform === "darwin") {
+    trayIcon.setTemplateImage(true);
+  }
+
+  tray = new Tray(trayIcon);
+  tray.setToolTip("NCE English Practice");
+  rebuildTrayMenu();
   tray.on("double-click", () => {
     if (!mainWindow) {
       createMainWindow();
@@ -1336,61 +1471,56 @@ ipcMain.handle(
         : 0;
 
     desktopTaskSummary = { running, failed };
-    if (tray) {
-      tray.setToolTip(
-        `NCE English Practice (${running} running, ${failed} failed)`,
-      );
-      const menu = Menu.buildFromTemplate([
-        {
-          label: `Tasks: ${running} running, ${failed} failed`,
-          enabled: false,
-        },
-        { type: "separator" },
-        {
-          label: "Show App",
-          click: () => {
-            if (!mainWindow) {
-              createMainWindow();
-              return;
-            }
-            mainWindow.show();
-            mainWindow.focus();
-          },
-        },
-        {
-          label: "Open Task Center",
-          click: () => {
-            if (!mainWindow) {
-              createMainWindow();
-              return;
-            }
-            const base = resolveAppUrl().replace(/\/$/, "");
-            void mainWindow.loadURL(`${base}/podcast/downloads`);
-            mainWindow.show();
-            mainWindow.focus();
-          },
-        },
-        {
-          label: "Retry Load",
-          click: () => {
-            if (mainWindow) {
-              void loadWindowUrl(mainWindow);
-            }
-          },
-        },
-        {
-          label: "Quit",
-          click: () => {
-            isQuitting = true;
-            app.quit();
-          },
-        },
-      ]);
-      tray.setContextMenu(menu);
-    }
+    rebuildTrayMenu();
     return true;
   },
 );
+
+ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
+  const task = sanitizeTaskInput(rawTask);
+  if (!task) {
+    return false;
+  }
+
+  desktopTasks.set(task.id, toTaskRecord(task));
+  recomputeDesktopTaskSummary();
+  persistDesktopTasks();
+  rebuildTrayMenu();
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
+  if (typeof rawTaskId !== "string") {
+    return false;
+  }
+
+  const taskId = rawTaskId.trim();
+  if (!taskId) {
+    return false;
+  }
+
+  const removed = desktopTasks.delete(taskId);
+  if (removed) {
+    recomputeDesktopTaskSummary();
+    persistDesktopTasks();
+    rebuildTrayMenu();
+  }
+  return removed;
+});
+
+ipcMain.handle(IPC_CHANNELS.listTasks, () => {
+  return Array.from(desktopTasks.values()).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+});
+
+ipcMain.handle(IPC_CHANNELS.clearTasks, () => {
+  desktopTasks.clear();
+  recomputeDesktopTaskSummary();
+  persistDesktopTasks();
+  rebuildTrayMenu();
+  return true;
+});
 
 ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
   try {
@@ -1759,6 +1889,8 @@ app.on("second-instance", (_event, argv) => {
 app.whenReady().then(async () => {
   registerProtocolClient();
   applyAutoLaunchSetting();
+  restoreDesktopTasks();
+  recomputeDesktopTaskSummary();
   setupApplicationMenu();
   setupTray();
   setupAutoUpdater();

@@ -102,6 +102,7 @@ Windows code signing env vars used by `electron-builder`:
 - External navigation is blocked in-app and opened in system browser.
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
 - Desktop capability calls are exposed through typed preload APIs (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`).
+- Desktop task center APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`) persist podcast/transcription task records in main process (`userData/desktop-tasks.json`) and drive tray summary state.
 - Native capability APIs include file/folder picker, clipboard read/write, system notification, and system path lookup.
 - Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
