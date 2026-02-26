@@ -1,4 +1,5 @@
 import {
+  dialog,
   Menu,
   app,
   BrowserWindow,
@@ -9,7 +10,10 @@ import {
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import electronUpdater from "electron-updater";
 import { IPC_CHANNELS, type RuntimeInfo } from "../shared/ipc";
+
+const { autoUpdater } = electronUpdater;
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -26,6 +30,7 @@ type StartupIssue = {
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
+let updateCheckInProgress = false;
 
 function getDesktopLogPath(): string {
   return join(app.getPath("userData"), "logs", "desktop-main.log");
@@ -38,6 +43,19 @@ function getDesktopLogDir(): string {
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
   return value === "1" || value.toLowerCase() === "true";
+}
+
+function shouldEnableAutoUpdate(): boolean {
+  return app.isPackaged && parseBool(process.env.NCE_DESKTOP_AUTO_UPDATE);
+}
+
+function getAutoUpdateFeedUrl(): string | null {
+  const value = process.env.NCE_DESKTOP_AUTO_UPDATE_FEED_URL;
+  if (!value) {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
 }
 
 function logDesktop(message: string): void {
@@ -343,11 +361,100 @@ function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
             await shell.openPath(getDesktopLogPath());
           },
         },
+        {
+          label: "Check for Updates",
+          click: () => {
+            void checkForUpdatesFromMenu();
+          },
+        },
       ],
     },
   );
 
   return template;
+}
+
+async function checkForUpdatesFromMenu(): Promise<void> {
+  if (!shouldEnableAutoUpdate()) {
+    await dialog.showMessageBox({
+      type: "info",
+      title: "Auto Update Disabled",
+      message:
+        "Auto-update is not enabled. Set NCE_DESKTOP_AUTO_UPDATE=true in packaged runtime to activate update checks.",
+    });
+    return;
+  }
+
+  if (updateCheckInProgress) {
+    return;
+  }
+
+  updateCheckInProgress = true;
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logDesktop(`Auto-update check failed: ${message}`);
+    await dialog.showMessageBox({
+      type: "error",
+      title: "Update Check Failed",
+      message: message,
+    });
+  } finally {
+    updateCheckInProgress = false;
+  }
+}
+
+function setupAutoUpdater(): void {
+  if (!shouldEnableAutoUpdate()) {
+    logDesktop("Auto-update disabled.");
+    return;
+  }
+
+  const feedUrl = getAutoUpdateFeedUrl();
+  if (feedUrl) {
+    autoUpdater.setFeedURL({
+      provider: "generic",
+      url: feedUrl,
+    });
+    logDesktop(`Auto-update feed URL set: ${feedUrl}`);
+  }
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("checking-for-update", () => {
+    logDesktop("Auto-updater: checking for updates.");
+  });
+
+  autoUpdater.on("update-available", (info) => {
+    logDesktop(`Auto-updater: update available ${info.version}`);
+    void dialog.showMessageBox({
+      type: "info",
+      title: "Update Available",
+      message: `Version ${info.version} is available and downloading in background.`,
+    });
+  });
+
+  autoUpdater.on("update-not-available", (info) => {
+    logDesktop(`Auto-updater: no updates, current ${info.version}`);
+  });
+
+  autoUpdater.on("error", (error) => {
+    logDesktop(`Auto-updater error: ${error?.message || String(error)}`);
+  });
+
+  autoUpdater.on("update-downloaded", (info) => {
+    logDesktop(`Auto-updater: update downloaded ${info.version}`);
+    void dialog.showMessageBox({
+      type: "info",
+      title: "Update Ready",
+      message:
+        "An update has been downloaded. It will be applied when the app exits.",
+    });
+  });
+
+  void autoUpdater.checkForUpdates();
 }
 
 function setupApplicationMenu(): void {
@@ -525,6 +632,7 @@ app.on("second-instance", () => {
 
 app.whenReady().then(async () => {
   setupApplicationMenu();
+  setupAutoUpdater();
 
   const startupIssue = await startManagedBackendIfNeeded();
   if (startupIssue) {

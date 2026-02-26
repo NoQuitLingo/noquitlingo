@@ -62,6 +62,8 @@ pnpm dist:desktop:win:signed
 - `NCE_DESKTOP_BACKEND_CMD`: backend command in managed mode
 - `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
+- `NCE_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
+- `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
 
 Windows code signing env vars used by `electron-builder`:
 
@@ -78,6 +80,7 @@ Windows code signing env vars used by `electron-builder`:
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
 - Desktop capability calls are exposed through typed preload APIs (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`).
 - Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
+- Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
 
 ## Release Workflow
 

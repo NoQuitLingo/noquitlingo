@@ -23,6 +23,8 @@ This command starts:
 - `NCE_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python -m app.main`)
 - `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
+- `NCE_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
+- `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
 
 ## Desktop API Bridge (Preload)
 
@@ -40,6 +42,7 @@ Desktop app now provides native menus:
 - File: `Retry Load` (`CmdOrCtrl+R`), `Open Log Folder` (`CmdOrCtrl+Shift+L`)
 - View: reload/devtools/zoom/fullscreen actions
 - Help: quick access to desktop log file
+- Help: `Check for Updates` action
 
 When managed backend mode is enabled, startup logs are written to:
 
