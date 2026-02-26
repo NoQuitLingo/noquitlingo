@@ -10,6 +10,7 @@ import {
   nativeImage,
   shell,
   type MenuItemConstructorOptions,
+  type BrowserWindowConstructorOptions,
   type OpenDialogOptions,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -1382,8 +1383,40 @@ function applyWindowSecurity(win: BrowserWindow): void {
   });
 }
 
+function getDesktopWindowStyleOptions(): Pick<
+  BrowserWindowConstructorOptions,
+  | "titleBarStyle"
+  | "titleBarOverlay"
+  | "backgroundColor"
+  | "vibrancy"
+  | "visualEffectState"
+> {
+  if (process.platform === "darwin") {
+    return {
+      titleBarStyle: "hiddenInset",
+      backgroundColor: "#0a0f0d",
+      vibrancy: "under-window",
+      visualEffectState: "active",
+    };
+  }
+
+  return {
+    titleBarStyle: "hidden",
+    titleBarOverlay:
+      process.platform === "win32"
+        ? {
+            color: "#0a0f0d",
+            symbolColor: "#e5edf3",
+            height: 34,
+          }
+        : false,
+    backgroundColor: "#0a0f0d",
+  };
+}
+
 function createMainWindow() {
   const windowIconPath = resolveDesktopIconPath("app-icon.svg") || undefined;
+  const styleOptions = getDesktopWindowStyleOptions();
 
   const win = new BrowserWindow({
     width: 1360,
@@ -1393,6 +1426,7 @@ function createMainWindow() {
     show: false,
     autoHideMenuBar: true,
     icon: windowIconPath,
+    ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
       contextIsolation: true,
@@ -1429,6 +1463,8 @@ function createMainWindow() {
 }
 
 async function createDiagnosticWindow(issue: StartupIssue) {
+  const styleOptions = getDesktopWindowStyleOptions();
+
   const win = new BrowserWindow({
     width: 920,
     height: 640,
@@ -1436,6 +1472,7 @@ async function createDiagnosticWindow(issue: StartupIssue) {
     minHeight: 560,
     show: false,
     autoHideMenuBar: true,
+    ...styleOptions,
     webPreferences: {
       preload: resolvePreloadPath(),
       contextIsolation: true,
