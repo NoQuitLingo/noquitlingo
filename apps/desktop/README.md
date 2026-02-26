@@ -27,6 +27,7 @@ This command starts:
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
 - `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
 - `NCE_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
+- `NCE_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
 
 ## Desktop API Bridge (Preload)
 
@@ -43,6 +44,10 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `readClipboardText()` / `writeClipboardText(value)`
 - `showNotification({ title, body })`
 - `getSystemPath(name)` (`home|downloads|documents|desktop|temp|appData`)
+
+## Permission Guardrails
+
+Desktop runtime allows media/notification permission requests only for the configured app origin.
 
 ## Native Menu and Shortcuts
 

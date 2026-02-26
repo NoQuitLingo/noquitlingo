@@ -57,6 +57,29 @@ let updateCheckInProgress = false;
 let tray: Tray | null = null;
 let isQuitting = false;
 
+function getConfiguredExternalOrigins(): Set<string> | null {
+  const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
+  if (!raw || !raw.trim()) {
+    return null;
+  }
+
+  const allowed = new Set<string>();
+  for (const piece of raw.split(",")) {
+    const value = piece.trim();
+    if (!value) {
+      continue;
+    }
+
+    try {
+      allowed.add(new URL(value).origin);
+    } catch {
+      // Ignore invalid allowlist entries.
+    }
+  }
+
+  return allowed.size > 0 ? allowed : null;
+}
+
 function getDesktopIconsDir(): string {
   if (app.isPackaged) {
     return join(process.resourcesPath, "icons");
@@ -377,7 +400,62 @@ function resolveAppUrl() {
 }
 
 function isAllowedExternalUrl(url: string): boolean {
-  return url.startsWith("https://") || url.startsWith("http://");
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+
+  const allowedOrigins = getConfiguredExternalOrigins();
+  if (!allowedOrigins) {
+    return true;
+  }
+
+  return allowedOrigins.has(parsed.origin);
+}
+
+function applyPermissionSecurity(win: BrowserWindow): void {
+  const appOrigin = getOrigin(resolveAppUrl());
+  const ses = win.webContents.session;
+
+  const isTrustedRequest = (requestingUrl: string | undefined): boolean => {
+    if (!requestingUrl) {
+      return false;
+    }
+    return getOrigin(requestingUrl) === appOrigin;
+  };
+
+  const isAllowedPermission = (permission: string): boolean => {
+    return permission === "media" || permission === "notifications";
+  };
+
+  ses.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      const requestUrl = details.requestingUrl || webContents.getURL();
+      const allowed =
+        isTrustedRequest(requestUrl) && isAllowedPermission(permission);
+      callback(allowed);
+
+      if (!allowed) {
+        logDesktop(
+          `Permission denied: ${permission} from ${requestUrl || "unknown"}`,
+        );
+      }
+    },
+  );
+
+  ses.setPermissionCheckHandler(
+    (_webContents, permission, requestingOrigin) => {
+      return (
+        isTrustedRequest(requestingOrigin) && isAllowedPermission(permission)
+      );
+    },
+  );
 }
 
 function getRuntimeInfo(): RuntimeInfo {
@@ -927,6 +1005,7 @@ function createMainWindow() {
   }
 
   applyWindowSecurity(win);
+  applyPermissionSecurity(win);
   attachWindowCrashHandlers(win);
 
   mainWindow = win;
