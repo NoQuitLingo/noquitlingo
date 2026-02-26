@@ -36,6 +36,7 @@ import {
   saveBlobToDesktopPath,
   updateDesktopTaskSummary,
 } from "../../utils/desktopBridge";
+import { setDesktopExportedAudioPath } from "../../utils/desktopAudioLibrary";
 
 interface PodcastFeed {
   id: number;
@@ -326,6 +327,9 @@ export default function PodcastDownloadsView() {
           "error",
         );
         return;
+      }
+      if (result.savedPath) {
+        setDesktopExportedAudioPath(episode.id, result.savedPath);
       }
       addToast(`Saved audio: ${result.savedPath || targetDir}`, "success");
     } catch (error: unknown) {

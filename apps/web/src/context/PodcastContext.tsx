@@ -28,6 +28,12 @@ import {
   getLocalPosition,
   getLatestPosition,
 } from "../utils/localProgress";
+import { isDesktopRuntime } from "../utils/desktopBridge";
+import {
+  getDesktopExportedAudioPath,
+  removeDesktopExportedAudioPath,
+  toDesktopFileUrl,
+} from "../utils/desktopAudioLibrary";
 
 interface PodcastEpisode {
   id: number;
@@ -106,6 +112,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     state: { settings },
     actions: { updateSetting },
   } = useGlobalState();
+  const desktopRuntime = isDesktopRuntime();
 
   // Current track info
   const [currentEpisode, setCurrentEpisode] = useState<PodcastEpisode | null>(
@@ -700,20 +707,43 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // The loadedmetadata event might fire immediately if audio is cached
       audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
 
+      // Prefer desktop-local exported audio path when available.
+      let localDesktopAudioUrl: string | null = null;
+      if (desktopRuntime) {
+        const localPath = getDesktopExportedAudioPath(episode.id);
+        if (localPath) {
+          localDesktopAudioUrl = toDesktopFileUrl(localPath);
+        }
+      }
+
       // Try to get cached audio as Object URL (bypasses network entirely)
-      const cachedUrl = await getCachedAudioUrl(episode.audio_url);
-      const audioSrc = cachedUrl ?? episode.audio_url;
+      const cachedUrl = localDesktopAudioUrl
+        ? null
+        : await getCachedAudioUrl(episode.audio_url);
+      const fallbackSrc = cachedUrl ?? episode.audio_url;
+      const audioSrc = localDesktopAudioUrl ?? fallbackSrc;
+
+      if (localDesktopAudioUrl) {
+        const handleLocalError = () => {
+          console.warn(
+            "[Podcast] Local desktop audio failed. Falling back to network URL.",
+          );
+          removeDesktopExportedAudioPath(episode.id);
+          audio.src = fallbackSrc;
+        };
+        audio.addEventListener("error", handleLocalError, { once: true });
+      }
 
       // Now set the source - this triggers loading
       audio.src = audioSrc;
       console.log(
         "[Podcast] Set audio src, fromCache:",
-        !!cachedUrl,
+        !!cachedUrl || !!localDesktopAudioUrl,
         "resumePosition:",
         resumePosition,
       );
     },
-    [sessionId, currentEpisode, listenedSeconds],
+    [sessionId, currentEpisode, listenedSeconds, desktopRuntime],
   );
 
   const playNextInQueue = useCallback(async () => {
