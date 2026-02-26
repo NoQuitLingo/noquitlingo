@@ -179,6 +179,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop startup diagnostics: when backend/web boot fails, Electron opens a local diagnostics page with retry + open-log-folder actions (main log file: `desktop-main.log` under app userData logs directory).
 - Desktop release signing: `.github/workflows/desktop-release.yml` builds signed Windows installers on `desktop-v*` tags using `NCE_WIN_CERT_BASE64` + `NCE_WIN_CERT_PASSWORD` secrets.
 - Desktop smoke verification: `pnpm test:desktop:smoke` boots desktop preview against a fixture page and validates startup/load in CI.
+- Desktop build workflow: `.github/workflows/desktop-build.yml` runs Windows smoke+package on push and can package macOS/Linux artifacts via manual dispatch.
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose only scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`) via `window.nceDesktop`.
 - Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Desktop auto-update: packaged app supports optional `electron-updater` checks when `NCE_DESKTOP_AUTO_UPDATE=true` (optional generic feed override via `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`).

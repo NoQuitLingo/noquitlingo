@@ -113,6 +113,11 @@ pnpm dist:desktop:win:signed
   - `NCE_WIN_CERT_PASSWORD`: certificate password
 - Tag-based release trigger: `desktop-v*` (for example `desktop-v0.2.0`)
 
+Build workflow `.github/workflows/desktop-build.yml`:
+
+- push: Windows typecheck/build/smoke/package
+- workflow_dispatch: additional macOS/Linux packaging artifacts
+
 ## Bundled Backend in Packaged App
 
 Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.

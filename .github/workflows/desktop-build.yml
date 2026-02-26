@@ -47,3 +47,49 @@ jobs:
         with:
           name: nce-desktop-win
           path: apps/desktop/release/*
+
+  desktop-cross-platform:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            dist_cmd: pnpm --filter @nce/desktop dist:mac
+            artifact_name: nce-desktop-mac
+          - os: ubuntu-latest
+            dist_cmd: pnpm --filter @nce/desktop dist:linux
+            artifact_name: nce-desktop-linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck desktop
+        run: pnpm --filter @nce/desktop typecheck
+
+      - name: Build desktop bundles
+        run: pnpm --filter @nce/desktop build
+
+      - name: Package desktop installer
+        run: ${{ matrix.dist_cmd }}
+
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: apps/desktop/release/*

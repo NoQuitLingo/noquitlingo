@@ -91,4 +91,5 @@ Windows code signing env vars used by `electron-builder`:
 
 - CI build workflow: `.github/workflows/desktop-build.yml` (unsigned package + artifact upload)
 - CI build workflow: `.github/workflows/desktop-build.yml` (typecheck + build + smoke + unsigned package + artifact upload)
+- Manual dispatch of `.github/workflows/desktop-build.yml` also packages macOS and Linux artifacts.
 - Release workflow: `.github/workflows/desktop-release.yml` (signed package, tag trigger `desktop-v*`, GitHub release asset upload)
