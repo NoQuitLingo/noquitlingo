@@ -185,6 +185,9 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`) and player controls (`MediaPlayPause`, `Alt+Up`, `Alt+Down` -> send Space/k/j hotkeys).
 - Desktop security guardrails: permission requests (`media`, `notifications`) are allowed only for app origin; optional external-link allowlist can be enforced with `NCE_DESKTOP_EXTERNAL_ORIGINS`.
 - Web desktop integration: Podcast Downloads supports desktop audio export to configured folder (`desktopPodcastDownloadDir`), Settings surfaces Desktop Runtime controls (log folder, export directory, diagnostics export), and desktop runtime persists web settings snapshot under app userData.
+- Desktop tray integration: renderer can push podcast task summary via `updateTaskSummary`; tray tooltip/menu reflects running+failed counts and includes quick action to open `/podcast/downloads` task center.
+- Desktop diagnostics export: `exportDiagnosticsBundle` now writes a ZIP containing `runtime.json`, `desktop-main.log`, and `desktop-settings.json`.
+- Desktop audio reuse: exported podcast file paths are tracked in web local storage (`desktop_exported_audio_map`), and playback prefers local `file://` source with automatic network fallback on local-file failure.
 - Desktop auto-update: packaged app supports optional `electron-updater` checks when `NCE_DESKTOP_AUTO_UPDATE=true` (optional generic feed override via `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`).
 - Desktop crash recovery: main/renderer process failures are logged and trigger relaunch-or-close recovery dialog.
 - Desktop deep links: app registers `nce://` protocol and routes incoming links into the existing single-instance window.
