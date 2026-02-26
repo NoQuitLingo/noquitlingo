@@ -175,6 +175,8 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
+- Desktop backend modes: `NCE_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default is `sidecar`, runtime files loaded from `apps/desktop/resources/backend`).
+
 ## Deployment Script Notes
 
 - `deploy/scripts/deploy.sh` now prunes dangling images (`<none>`) after successful deploy to control disk growth on VPS.

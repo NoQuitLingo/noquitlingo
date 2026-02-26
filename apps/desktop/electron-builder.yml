@@ -9,6 +9,11 @@ directories:
 files:
   - out/**
   - package.json
+extraResources:
+  - from: resources/backend
+    to: backend
+    filter:
+      - "**/*"
 asar: true
 win:
   signAndEditExecutable: false

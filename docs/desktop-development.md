@@ -42,13 +42,16 @@ Installer output is generated in `apps/desktop/release`.
 
 - `NCE_DESKTOP_WEB_URL`: override web entry URL loaded by Electron
 - `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open DevTools automatically in development
-- `NCE_DESKTOP_MANAGED_BACKEND=true`: Electron manages backend process lifecycle
+- `NCE_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off`
+- `NCE_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for managed mode
 - `NCE_DESKTOP_BACKEND_CMD`: backend command in managed mode
+- `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
 
 ## Notes
 
 - Desktop app currently acts as a shell around existing web/backend services.
+- Packaged app defaults to sidecar backend mode and looks for runtime files in `resources/backend`.
 - If target URL is unavailable at startup, Electron retries and then shows local fallback page.
 - Single-instance lock is enabled (second launch focuses existing window).
 - External navigation is blocked in-app and opened in system browser.

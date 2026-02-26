@@ -18,8 +18,10 @@ This command starts:
 
 - `NCE_DESKTOP_WEB_URL`: override URL loaded by desktop app
 - `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
-- `NCE_DESKTOP_MANAGED_BACKEND=true`: let Electron start/stop backend process
-- `NCE_DESKTOP_BACKEND_CMD`: backend startup command (default: `uv run python -m app.main`)
+- `NCE_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
+- `NCE_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `NCE_DESKTOP_BACKEND_MODE=managed`
+- `NCE_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python -m app.main`)
+- `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
 
 When managed backend mode is enabled, startup logs are written to:
@@ -41,3 +43,10 @@ pnpm dist:desktop:win
 ```
 
 Generated installer artifacts are output to `apps/desktop/release`.
+
+## Bundled Backend in Packaged App
+
+Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
+
+- Sidecar mode expects `nce-backend.exe` (Windows) or `nce-backend` (macOS/Linux).
+- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `NCE_DESKTOP_BACKEND_CMD`.

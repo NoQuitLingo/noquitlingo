@@ -1,11 +1,13 @@
 import { app, BrowserWindow, shell } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/api/performance";
+
+type BackendMode = "external" | "managed" | "sidecar" | "off";
 
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
@@ -42,15 +44,63 @@ function getBackendHealthUrl(): string {
   );
 }
 
+function getDefaultBackendMode(): BackendMode {
+  return app.isPackaged ? "sidecar" : "external";
+}
+
+function parseBackendMode(value: string | undefined): BackendMode {
+  const normalized = (value || "").toLowerCase();
+  switch (normalized) {
+    case "external":
+    case "managed":
+    case "sidecar":
+    case "off":
+      return normalized as BackendMode;
+    default:
+      return getDefaultBackendMode();
+  }
+}
+
+function getBackendMode(): BackendMode {
+  if (process.env.NCE_DESKTOP_MANAGED_BACKEND) {
+    return parseBool(process.env.NCE_DESKTOP_MANAGED_BACKEND)
+      ? "managed"
+      : "external";
+  }
+  return parseBackendMode(process.env.NCE_DESKTOP_BACKEND_MODE);
+}
+
+function getBundledBackendCommand(): string | null {
+  const override = process.env.NCE_DESKTOP_BACKEND_SIDECAR_CMD;
+  if (override) {
+    return override;
+  }
+
+  const candidates =
+    process.platform === "win32"
+      ? [
+          join(process.resourcesPath, "backend", "nce-backend.exe"),
+          join(process.resourcesPath, "backend", "start-backend.cmd"),
+        ]
+      : [
+          join(process.resourcesPath, "backend", "nce-backend"),
+          join(process.resourcesPath, "backend", "start-backend.sh"),
+        ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
 function getManagedBackendCommand(): string {
   if (process.env.NCE_DESKTOP_BACKEND_CMD) {
     return process.env.NCE_DESKTOP_BACKEND_CMD;
   }
   return "uv run python -m app.main";
-}
-
-function shouldManageBackend(): boolean {
-  return parseBool(process.env.NCE_DESKTOP_MANAGED_BACKEND);
 }
 
 function wait(ms: number): Promise<void> {
@@ -81,8 +131,20 @@ async function waitForBackendReady(retries = 30): Promise<boolean> {
   return false;
 }
 
+function getBackendCommandForMode(mode: BackendMode): string | null {
+  if (mode === "managed") {
+    return getManagedBackendCommand();
+  }
+  if (mode === "sidecar") {
+    return getBundledBackendCommand();
+  }
+  return null;
+}
+
 async function startManagedBackendIfNeeded(): Promise<void> {
-  if (!shouldManageBackend()) {
+  const mode = getBackendMode();
+  if (mode === "off" || mode === "external") {
+    logDesktop(`Backend mode is '${mode}', skipping managed startup.`);
     return;
   }
 
@@ -90,7 +152,14 @@ async function startManagedBackendIfNeeded(): Promise<void> {
     return;
   }
 
-  const command = getManagedBackendCommand();
+  const command = getBackendCommandForMode(mode);
+  if (!command) {
+    logDesktop(
+      `Backend mode '${mode}' selected, but no launch command resolved.`,
+    );
+    return;
+  }
+
   logDesktop(`Starting managed backend process: ${command}`);
 
   managedBackendProcess = spawn(command, {
