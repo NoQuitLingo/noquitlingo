@@ -54,6 +54,7 @@ Desktop runtime allows media/notification permission requests only for the confi
 Desktop app now provides native menus:
 
 - File: `Retry Load` (`CmdOrCtrl+R`), `Open Log Folder` (`CmdOrCtrl+Shift+L`)
+- File: playback controls (`MediaPlayPause`, `Alt+Up`, `Alt+Down`) to trigger in-app hotkeys
 - View: reload/devtools/zoom/fullscreen actions
 - Help: quick access to desktop log file
 - Help: `Check for Updates` action

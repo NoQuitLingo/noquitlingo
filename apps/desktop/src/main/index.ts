@@ -688,6 +688,27 @@ function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
           },
         },
         {
+          label: "Toggle Play/Pause",
+          accelerator: "MediaPlayPause",
+          click: () => {
+            sendRendererKey("Space");
+          },
+        },
+        {
+          label: "Previous Sentence",
+          accelerator: "Alt+Up",
+          click: () => {
+            sendRendererKey("k");
+          },
+        },
+        {
+          label: "Next Sentence",
+          accelerator: "Alt+Down",
+          click: () => {
+            sendRendererKey("j");
+          },
+        },
+        {
           label: "Open Log Folder",
           accelerator: "CmdOrCtrl+Shift+L",
           click: async () => {
@@ -732,6 +753,21 @@ function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
   );
 
   return template;
+}
+
+function sendRendererKey(keyCode: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+
+  mainWindow.webContents.sendInputEvent({
+    type: "keyDown",
+    keyCode,
+  });
+  mainWindow.webContents.sendInputEvent({
+    type: "keyUp",
+    keyCode,
+  });
 }
 
 async function checkForUpdatesFromMenu(): Promise<void> {
