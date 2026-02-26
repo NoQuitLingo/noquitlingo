@@ -90,6 +90,7 @@ interface PodcastContextValue {
   togglePlayPause: () => void;
   offlineEpisodes: Set<number>;
   storageInfo: { usedMB: number; used: number; quota: number } | null;
+  startDownload: (episode: PodcastEpisode) => Promise<void>;
   removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
   clearAllDownloads: () => Promise<boolean>;
   downloadState: Record<number, DownloadItemState>;
@@ -139,6 +140,7 @@ export default function PodcastDownloadsView() {
     // Use context for offline state and downloads
     offlineEpisodes,
     storageInfo,
+    startDownload,
     removeDownload,
     clearAllDownloads,
     downloadState,
@@ -326,6 +328,68 @@ export default function PodcastDownloadsView() {
       addToast("Export failed: " + getErrorMessage(error), "error");
     }
   };
+
+  const taskItems = episodes
+    .map((item) => {
+      const episodeId = item.episode.id;
+      const download = downloadState[episodeId];
+      const transcript =
+        item.episode.transcript_status || transcriptStatus[episodeId] || "none";
+
+      if (download?.status === "downloading") {
+        return {
+          id: `dl-${episodeId}`,
+          title: item.episode.title,
+          category: "download",
+          status: "in_progress",
+          detail: `${download.progress}%`,
+          episode: item.episode,
+        };
+      }
+
+      if (download?.status === "error") {
+        return {
+          id: `dl-err-${episodeId}`,
+          title: item.episode.title,
+          category: "download",
+          status: "error",
+          detail: download.error || "failed",
+          episode: item.episode,
+        };
+      }
+
+      if (transcript === "pending" || transcript === "processing") {
+        return {
+          id: `tx-${episodeId}`,
+          title: item.episode.title,
+          category: "transcript",
+          status: "in_progress",
+          detail: transcript,
+          episode: item.episode,
+        };
+      }
+
+      if (transcript === "failed") {
+        return {
+          id: `tx-err-${episodeId}`,
+          title: item.episode.title,
+          category: "transcript",
+          status: "error",
+          detail: "failed",
+          episode: item.episode,
+        };
+      }
+
+      return null;
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const inProgressTaskCount = taskItems.filter(
+    (item) => item.status === "in_progress",
+  ).length;
+  const failedTaskCount = taskItems.filter(
+    (item) => item.status === "error",
+  ).length;
 
   const handleToggleFavorite = async (episodeId: number) => {
     const isFavorite = favoriteEpisodeIds.has(episodeId);
@@ -580,6 +644,61 @@ export default function PodcastDownloadsView() {
   return (
     <PodcastLayout title="Downloads">
       <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-700">
+        {/* Task center */}
+        <section className="p-4 md:p-6 bg-[#0a0f0d]/50 backdrop-blur-md border border-white/10 rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-sm uppercase tracking-widest font-mono text-white/55">
+                Task Center
+              </h2>
+              <p className="text-xs text-white/45 mt-1">
+                {inProgressTaskCount} running, {failedTaskCount} failed
+              </p>
+            </div>
+          </div>
+
+          {taskItems.length === 0 ? (
+            <p className="text-sm text-white/40">
+              No active download or transcription tasks.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {taskItems.slice(0, 6).map((task) => (
+                <div
+                  key={task.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-white/10 bg-white/[0.02]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm text-white/80 truncate">
+                      {task.title}
+                    </p>
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-white/45">
+                      {task.category} · {task.detail}
+                    </p>
+                  </div>
+
+                  {task.status === "error" ? (
+                    <button
+                      onClick={() => {
+                        if (task.category === "download") {
+                          void startDownload(task.episode);
+                        } else {
+                          void handleIntensiveListening(task.episode, true);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 text-xs rounded-md border border-white/15 text-white/70 hover:text-white hover:bg-white/10"
+                    >
+                      Retry
+                    </button>
+                  ) : (
+                    <Loader2 className="w-4 h-4 text-accent-primary animate-spin" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Storage card */}
         <div className="p-4 md:p-8 bg-[#0a0f0d]/60 backdrop-blur-md border border-white/10 rounded-2xl md:rounded-3xl relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-br from-accent-primary/5 via-transparent to-accent-success/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
