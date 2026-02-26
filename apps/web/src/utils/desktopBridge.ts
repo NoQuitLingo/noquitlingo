@@ -22,6 +22,11 @@ type SaveFileToPathResult = {
   errorMessage?: string;
 };
 
+type DesktopTaskSummary = {
+  running: number;
+  failed: number;
+};
+
 type NativePathName =
   | "home"
   | "downloads"
@@ -38,6 +43,7 @@ type DesktopApi = {
     appUrl: string;
     logPath: string;
   }>;
+  updateTaskSummary?: (summary: DesktopTaskSummary) => Promise<boolean>;
   showNotification?: (request: {
     title: string;
     body: string;
@@ -113,6 +119,16 @@ export async function getDesktopRuntimeInfo() {
     return null;
   }
   return desktopApi.getRuntimeInfo();
+}
+
+export async function updateDesktopTaskSummary(
+  summary: DesktopTaskSummary,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.updateTaskSummary) {
+    return false;
+  }
+  return desktopApi.updateTaskSummary(summary);
 }
 
 export async function showDesktopNotification(

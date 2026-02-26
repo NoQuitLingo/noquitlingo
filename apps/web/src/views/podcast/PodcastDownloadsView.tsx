@@ -34,6 +34,7 @@ import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import {
   isDesktopRuntime,
   saveBlobToDesktopPath,
+  updateDesktopTaskSummary,
 } from "../../utils/desktopBridge";
 
 interface PodcastFeed {
@@ -393,6 +394,16 @@ export default function PodcastDownloadsView() {
   const failedTaskCount = taskItems.filter(
     (item) => item.status === "error",
   ).length;
+
+  useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+    void updateDesktopTaskSummary({
+      running: inProgressTaskCount,
+      failed: failedTaskCount,
+    });
+  }, [desktopRuntime, inProgressTaskCount, failedTaskCount]);
 
   const handleToggleFavorite = async (episodeId: number) => {
     const isFavorite = favoriteEpisodeIds.has(episodeId);

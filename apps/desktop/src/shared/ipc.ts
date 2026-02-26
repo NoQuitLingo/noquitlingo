@@ -3,6 +3,7 @@ export const IPC_CHANNELS = {
   openLogDir: "desktop:open-log-dir",
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
+  updateTaskSummary: "desktop:update-task-summary",
   openFileDialog: "desktop:open-file-dialog",
   pickFileFromDialog: "desktop:pick-file-from-dialog",
   saveFileToDialog: "desktop:save-file-to-dialog",
@@ -23,6 +24,11 @@ export type RuntimeInfo = {
   backendMode: string;
   appUrl: string;
   logPath: string;
+};
+
+export type DesktopTaskSummary = {
+  running: number;
+  failed: number;
 };
 
 export type NativePathName =

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  DesktopTaskSummary,
   DesktopNotificationRequest,
   NativePathName,
   OpenDirectoryDialogRequest,
@@ -28,6 +29,13 @@ contextBridge.exposeInMainWorld("nceDesktop", {
   getRuntimeInfo: async () => {
     const info = await ipcRenderer.invoke(IPC_CHANNELS.getRuntimeInfo);
     return info;
+  },
+  updateTaskSummary: async (summary: DesktopTaskSummary) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.updateTaskSummary,
+      summary,
+    );
+    return Boolean(result);
   },
   openFileDialog: async (request?: OpenFileDialogRequest) => {
     const result = await ipcRenderer.invoke(

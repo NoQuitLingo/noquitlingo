@@ -27,6 +27,7 @@ import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
   type DesktopNotificationRequest,
+  type DesktopTaskSummary,
   type DialogFileFilter,
   type NativePathName,
   type OpenDirectoryDialogRequest,
@@ -60,6 +61,7 @@ let smokeExitScheduled = false;
 let updateCheckInProgress = false;
 let tray: Tray | null = null;
 let isQuitting = false;
+let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -947,12 +949,31 @@ function setupTray(): void {
 
   const menu = Menu.buildFromTemplate([
     {
+      label: `Tasks: ${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed`,
+      enabled: false,
+    },
+    { type: "separator" },
+    {
       label: "Show App",
       click: () => {
         if (!mainWindow) {
           createMainWindow();
           return;
         }
+        mainWindow.show();
+        mainWindow.focus();
+      },
+    },
+    {
+      label: "Open Task Center",
+      click: () => {
+        if (!mainWindow) {
+          createMainWindow();
+          return;
+        }
+
+        const base = resolveAppUrl().replace(/\/$/, "");
+        void mainWindow.loadURL(`${base}/podcast/downloads`);
         mainWindow.show();
         mainWindow.focus();
       },
@@ -1187,6 +1208,81 @@ ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
 ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
   return getRuntimeInfo();
 });
+
+ipcMain.handle(
+  IPC_CHANNELS.updateTaskSummary,
+  (_event, rawSummary: unknown) => {
+    if (!isRecord(rawSummary)) {
+      return false;
+    }
+
+    const running =
+      typeof rawSummary.running === "number" &&
+      Number.isFinite(rawSummary.running)
+        ? Math.max(0, Math.floor(rawSummary.running))
+        : 0;
+    const failed =
+      typeof rawSummary.failed === "number" &&
+      Number.isFinite(rawSummary.failed)
+        ? Math.max(0, Math.floor(rawSummary.failed))
+        : 0;
+
+    desktopTaskSummary = { running, failed };
+    if (tray) {
+      tray.setToolTip(
+        `NCE English Practice (${running} running, ${failed} failed)`,
+      );
+      const menu = Menu.buildFromTemplate([
+        {
+          label: `Tasks: ${running} running, ${failed} failed`,
+          enabled: false,
+        },
+        { type: "separator" },
+        {
+          label: "Show App",
+          click: () => {
+            if (!mainWindow) {
+              createMainWindow();
+              return;
+            }
+            mainWindow.show();
+            mainWindow.focus();
+          },
+        },
+        {
+          label: "Open Task Center",
+          click: () => {
+            if (!mainWindow) {
+              createMainWindow();
+              return;
+            }
+            const base = resolveAppUrl().replace(/\/$/, "");
+            void mainWindow.loadURL(`${base}/podcast/downloads`);
+            mainWindow.show();
+            mainWindow.focus();
+          },
+        },
+        {
+          label: "Retry Load",
+          click: () => {
+            if (mainWindow) {
+              void loadWindowUrl(mainWindow);
+            }
+          },
+        },
+        {
+          label: "Quit",
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          },
+        },
+      ]);
+      tray.setContextMenu(menu);
+    }
+    return true;
+  },
+);
 
 ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
   try {

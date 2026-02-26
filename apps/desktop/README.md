@@ -34,6 +34,7 @@ This command starts:
 Renderer gets a scoped `window.nceDesktop` API:
 
 - `retryLoad()`
+- `updateTaskSummary({ running, failed })`
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
@@ -76,7 +77,7 @@ By default tray mode is enabled. Set `NCE_DESKTOP_TRAY=false` to disable it.
 When tray mode is enabled:
 
 - closing the window hides app to system tray
-- tray menu provides Show App / Retry Load / Quit actions
+- tray menu provides task summary, Show App / Open Task Center / Retry Load / Quit actions
 
 ## Icon Resources
 
