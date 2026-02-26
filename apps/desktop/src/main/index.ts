@@ -1,8 +1,128 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, shell } from "electron";
+import { spawn, type ChildProcess } from "node:child_process";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
+const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/api/performance";
+
+let mainWindow: BrowserWindow | null = null;
+let managedBackendProcess: ChildProcess | null = null;
+
+function parseBool(value: string | undefined): boolean {
+  if (!value) return false;
+  return value === "1" || value.toLowerCase() === "true";
+}
+
+function logDesktop(message: string): void {
+  const line = `[${new Date().toISOString()}] ${message}`;
+  console.log(line);
+
+  try {
+    const logDir = join(app.getPath("userData"), "logs");
+    mkdirSync(logDir, { recursive: true });
+    appendFileSync(join(logDir, "desktop-main.log"), `${line}\n`, "utf8");
+  } catch {
+    // Ignore file logging failures.
+  }
+}
+
+function getOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
+function getBackendHealthUrl(): string {
+  return (
+    process.env.NCE_DESKTOP_BACKEND_HEALTH_URL || DEFAULT_BACKEND_HEALTH_URL
+  );
+}
+
+function getManagedBackendCommand(): string {
+  if (process.env.NCE_DESKTOP_BACKEND_CMD) {
+    return process.env.NCE_DESKTOP_BACKEND_CMD;
+  }
+  return "uv run python -m app.main";
+}
+
+function shouldManageBackend(): boolean {
+  return parseBool(process.env.NCE_DESKTOP_MANAGED_BACKEND);
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForBackendReady(retries = 30): Promise<boolean> {
+  const healthUrl = getBackendHealthUrl();
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetch(healthUrl, { method: "GET" });
+      if (response.ok) {
+        logDesktop(`Backend health check passed: ${healthUrl}`);
+        return true;
+      }
+      logDesktop(
+        `Backend health probe failed (attempt ${attempt}/${retries}) status=${response.status}`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logDesktop(
+        `Backend health probe error (attempt ${attempt}/${retries}) ${message}`,
+      );
+    }
+    await wait(1000);
+  }
+
+  return false;
+}
+
+async function startManagedBackendIfNeeded(): Promise<void> {
+  if (!shouldManageBackend()) {
+    return;
+  }
+
+  if (managedBackendProcess) {
+    return;
+  }
+
+  const command = getManagedBackendCommand();
+  logDesktop(`Starting managed backend process: ${command}`);
+
+  managedBackendProcess = spawn(command, {
+    shell: true,
+    windowsHide: true,
+    stdio: "inherit",
+  });
+
+  managedBackendProcess.on("exit", (code, signal) => {
+    logDesktop(
+      `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
+    );
+    managedBackendProcess = null;
+  });
+
+  managedBackendProcess.on("error", (error) => {
+    logDesktop(`Managed backend spawn error: ${error.message}`);
+  });
+
+  const ready = await waitForBackendReady();
+  if (!ready) {
+    logDesktop("Managed backend did not become ready within timeout.");
+  }
+}
+
+function stopManagedBackend(): void {
+  if (!managedBackendProcess || managedBackendProcess.killed) {
+    return;
+  }
+  logDesktop("Stopping managed backend process.");
+  managedBackendProcess.kill();
+}
 
 function resolveAppUrl() {
   if (process.env.NCE_DESKTOP_WEB_URL) {
@@ -14,8 +134,11 @@ function resolveAppUrl() {
 async function loadWindowUrl(win: BrowserWindow, retries = 30) {
   const url = resolveAppUrl();
   try {
+    logDesktop(`Loading app URL: ${url}`);
     await win.loadURL(url);
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logDesktop(`Failed to load URL ${url}: ${message}`);
     if (retries <= 0) {
       await win.loadFile(join(__dirname, "../renderer/index.html"));
       return;
@@ -23,6 +146,28 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     await loadWindowUrl(win, retries - 1);
   }
+}
+
+function applyWindowSecurity(win: BrowserWindow): void {
+  const appOrigin = getOrigin(resolveAppUrl());
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      void shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  win.webContents.on("will-navigate", (event, url) => {
+    const targetOrigin = getOrigin(url);
+    if (targetOrigin && targetOrigin === appOrigin) {
+      return;
+    }
+    event.preventDefault();
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      void shell.openExternal(url);
+    }
+  });
 }
 
 function createMainWindow() {
@@ -49,10 +194,34 @@ function createMainWindow() {
     win.webContents.openDevTools({ mode: "detach" });
   }
 
+  applyWindowSecurity(win);
+
+  mainWindow = win;
+  win.on("closed", () => {
+    mainWindow = null;
+  });
+
   void loadWindowUrl(win);
 }
 
-app.whenReady().then(() => {
+const lockAcquired = app.requestSingleInstanceLock();
+
+if (!lockAcquired) {
+  app.quit();
+}
+
+app.on("second-instance", () => {
+  if (!mainWindow) {
+    return;
+  }
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.focus();
+});
+
+app.whenReady().then(async () => {
+  await startManagedBackendIfNeeded();
   createMainWindow();
 
   app.on("activate", () => {
@@ -66,4 +235,18 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
   }
+});
+
+app.on("before-quit", () => {
+  stopManagedBackend();
+});
+
+process.on("uncaughtException", (error) => {
+  logDesktop(`Uncaught exception: ${error.stack || error.message}`);
+});
+
+process.on("unhandledRejection", (reason) => {
+  const message =
+    reason instanceof Error ? reason.stack || reason.message : String(reason);
+  logDesktop(`Unhandled rejection: ${message}`);
 });
