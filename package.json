@@ -9,6 +9,8 @@
     "dev:desktop": "pnpm --filter @nce/desktop dev:full",
     "desktop": "pnpm --filter @nce/desktop dev",
     "build:desktop": "pnpm --filter @nce/desktop build",
+    "dist:desktop": "pnpm --filter @nce/desktop dist",
+    "dist:desktop:win": "pnpm --filter @nce/desktop dist:win",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",
