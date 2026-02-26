@@ -1,4 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  DesktopNotificationRequest,
+  NativePathName,
+  OpenDirectoryDialogRequest,
+  OpenFileDialogRequest,
+} from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
 contextBridge.exposeInMainWorld("nceDesktop", {
@@ -17,5 +23,41 @@ contextBridge.exposeInMainWorld("nceDesktop", {
   getRuntimeInfo: async () => {
     const info = await ipcRenderer.invoke(IPC_CHANNELS.getRuntimeInfo);
     return info;
+  },
+  openFileDialog: async (request?: OpenFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.openFileDialog,
+      request,
+    );
+    return Array.isArray(result) ? (result as string[]) : [];
+  },
+  openDirectoryDialog: async (request?: OpenDirectoryDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.openDirectoryDialog,
+      request,
+    );
+    return typeof result === "string" ? result : null;
+  },
+  readClipboardText: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.readClipboardText);
+    return typeof result === "string" ? result : "";
+  },
+  writeClipboardText: async (value: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.writeClipboardText,
+      value,
+    );
+    return Boolean(result);
+  },
+  showNotification: async (request: DesktopNotificationRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.showNotification,
+      request,
+    );
+    return Boolean(result);
+  },
+  getSystemPath: async (name: NativePathName) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.getSystemPath, name);
+    return typeof result === "string" ? result : null;
   },
 });

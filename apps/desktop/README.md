@@ -36,6 +36,11 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
+- `openFileDialog(request)`
+- `openDirectoryDialog(request)`
+- `readClipboardText()` / `writeClipboardText(value)`
+- `showNotification({ title, body })`
+- `getSystemPath(name)` (`home|downloads|documents|desktop|temp|appData`)
 
 ## Native Menu and Shortcuts
 

@@ -1,19 +1,30 @@
 import {
+  Notification,
   dialog,
   Menu,
   Tray,
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   nativeImage,
   shell,
   type MenuItemConstructorOptions,
+  type OpenDialogOptions,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import electronUpdater from "electron-updater";
-import { IPC_CHANNELS, type RuntimeInfo } from "../shared/ipc";
+import {
+  IPC_CHANNELS,
+  type DesktopNotificationRequest,
+  type DialogFileFilter,
+  type NativePathName,
+  type OpenDirectoryDialogRequest,
+  type OpenFileDialogRequest,
+  type RuntimeInfo,
+} from "../shared/ipc";
 
 const { autoUpdater } = electronUpdater;
 
@@ -366,6 +377,100 @@ function getRuntimeInfo(): RuntimeInfo {
     appUrl: resolveAppUrl(),
     logPath: getDesktopLogPath(),
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function sanitizeFileFilters(filters: unknown): DialogFileFilter[] | undefined {
+  if (!Array.isArray(filters)) {
+    return undefined;
+  }
+
+  const valid: DialogFileFilter[] = [];
+  for (const filter of filters) {
+    if (!isRecord(filter)) {
+      continue;
+    }
+
+    const name = typeof filter.name === "string" ? filter.name.trim() : "";
+    const extensions = Array.isArray(filter.extensions)
+      ? filter.extensions
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.trim().replace(/^\./, ""))
+          .filter((item) => item.length > 0)
+      : [];
+
+    if (!name || extensions.length === 0) {
+      continue;
+    }
+
+    valid.push({ name, extensions });
+  }
+
+  return valid.length > 0 ? valid : undefined;
+}
+
+function sanitizeOpenFileDialogRequest(raw: unknown): OpenFileDialogRequest {
+  if (!isRecord(raw)) {
+    return {};
+  }
+
+  return {
+    title: typeof raw.title === "string" ? raw.title : undefined,
+    defaultPath:
+      typeof raw.defaultPath === "string" ? raw.defaultPath : undefined,
+    multiSelections: raw.multiSelections === true,
+    filters: sanitizeFileFilters(raw.filters),
+  };
+}
+
+function sanitizeOpenDirectoryDialogRequest(
+  raw: unknown,
+): OpenDirectoryDialogRequest {
+  if (!isRecord(raw)) {
+    return {};
+  }
+
+  return {
+    title: typeof raw.title === "string" ? raw.title : undefined,
+    defaultPath:
+      typeof raw.defaultPath === "string" ? raw.defaultPath : undefined,
+  };
+}
+
+function sanitizeNotificationRequest(
+  raw: unknown,
+): DesktopNotificationRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const body = typeof raw.body === "string" ? raw.body.trim() : "";
+  if (!title) {
+    return null;
+  }
+
+  return {
+    title: title.slice(0, 120),
+    body: body.slice(0, 400),
+  };
+}
+
+function isValidNativePathName(value: unknown): value is NativePathName {
+  if (typeof value !== "string") {
+    return false;
+  }
+  return [
+    "home",
+    "downloads",
+    "documents",
+    "desktop",
+    "temp",
+    "appData",
+  ].includes(value);
 }
 
 function normalizeDeepLinkToAppUrl(rawDeepLink: string): string | null {
@@ -847,6 +952,87 @@ ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
 
 ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
   return getRuntimeInfo();
+});
+
+ipcMain.handle(
+  IPC_CHANNELS.openFileDialog,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizeOpenFileDialogRequest(rawRequest);
+    const properties: OpenDialogOptions["properties"] = ["openFile"];
+    if (request.multiSelections) {
+      properties.push("multiSelections");
+    }
+
+    const options: OpenDialogOptions = {
+      title: request.title,
+      defaultPath: request.defaultPath,
+      filters: request.filters,
+      properties,
+    };
+
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+
+    return result.canceled ? [] : result.filePaths;
+  },
+);
+
+ipcMain.handle(
+  IPC_CHANNELS.openDirectoryDialog,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizeOpenDirectoryDialogRequest(rawRequest);
+    const options: OpenDialogOptions = {
+      title: request.title,
+      defaultPath: request.defaultPath,
+      properties: ["openDirectory"],
+    };
+
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return result.filePaths[0] ?? null;
+  },
+);
+
+ipcMain.handle(IPC_CHANNELS.readClipboardText, () => {
+  return clipboard.readText();
+});
+
+ipcMain.handle(IPC_CHANNELS.writeClipboardText, (_event, rawValue: unknown) => {
+  if (typeof rawValue !== "string") {
+    return false;
+  }
+
+  const value = rawValue.slice(0, 50000);
+  clipboard.writeText(value);
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.showNotification, (_event, rawRequest: unknown) => {
+  const request = sanitizeNotificationRequest(rawRequest);
+  if (!request || !Notification.isSupported()) {
+    return false;
+  }
+
+  new Notification({
+    title: request.title,
+    body: request.body,
+    silent: false,
+  }).show();
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
+  if (!isValidNativePathName(rawName)) {
+    return null;
+  }
+
+  return app.getPath(rawName);
 });
 
 const lockAcquired = app.requestSingleInstanceLock();
