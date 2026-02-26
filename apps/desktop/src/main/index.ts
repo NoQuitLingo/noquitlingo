@@ -126,6 +126,10 @@ function getDesktopLogDir(): string {
   return join(app.getPath("userData"), "logs");
 }
 
+function getDesktopSettingsPath(): string {
+  return join(app.getPath("userData"), "desktop-settings.json");
+}
+
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
   return value === "1" || value.toLowerCase() === "true";
@@ -1141,6 +1145,48 @@ ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
 ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
   return getRuntimeInfo();
 });
+
+ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
+  try {
+    const settingsPath = getDesktopSettingsPath();
+    if (!existsSync(settingsPath)) {
+      return null;
+    }
+
+    const raw = readFileSync(settingsPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!isRecord(parsed)) {
+      return null;
+    }
+    return parsed;
+  } catch (error) {
+    logDesktop(
+      `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
+
+ipcMain.handle(
+  IPC_CHANNELS.saveSettingsSnapshot,
+  (_event, rawSettings: unknown) => {
+    if (!isRecord(rawSettings)) {
+      return false;
+    }
+
+    try {
+      const settingsPath = getDesktopSettingsPath();
+      mkdirSync(app.getPath("userData"), { recursive: true });
+      writeFileSync(settingsPath, JSON.stringify(rawSettings, null, 2), "utf8");
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to write desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  },
+);
 
 ipcMain.handle(
   IPC_CHANNELS.openFileDialog,

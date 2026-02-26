@@ -41,6 +41,10 @@ type DesktopApi = {
     defaultPath?: string;
   }) => Promise<string | null>;
   getSystemPath?: (name: NativePathName) => Promise<string | null>;
+  getSettingsSnapshot?: () => Promise<Record<string, unknown> | null>;
+  saveSettingsSnapshot?: (
+    settings: Record<string, unknown>,
+  ) => Promise<boolean>;
   pickFileFromDialog?: (request?: PickFileRequest) => Promise<{
     fileName: string;
     mimeType: string;
@@ -142,6 +146,27 @@ export async function getDesktopSystemPath(
     return null;
   }
   return desktopApi.getSystemPath(name);
+}
+
+export async function loadDesktopSettingsSnapshot(): Promise<Record<
+  string,
+  unknown
+> | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.getSettingsSnapshot) {
+    return null;
+  }
+  return desktopApi.getSettingsSnapshot();
+}
+
+export async function saveDesktopSettingsSnapshot(
+  settings: Record<string, unknown>,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.saveSettingsSnapshot) {
+    return false;
+  }
+  return desktopApi.saveSettingsSnapshot(settings);
 }
 
 export async function pickFileFromDesktopDialog(

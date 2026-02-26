@@ -59,6 +59,20 @@ contextBridge.exposeInMainWorld("nceDesktop", {
     );
     return Boolean(result);
   },
+  getSettingsSnapshot: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as Record<string, unknown>;
+  },
+  saveSettingsSnapshot: async (settings: Record<string, unknown>) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveSettingsSnapshot,
+      settings,
+    );
+    return Boolean(result);
+  },
   openDirectoryDialog: async (request?: OpenDirectoryDialogRequest) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.openDirectoryDialog,

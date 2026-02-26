@@ -2,6 +2,11 @@
 import { createContext, useContext, useState, useMemo, useEffect } from "react";
 import type { ReactNode } from "react";
 import { ToastProvider } from "../components/ui/Toast";
+import {
+  isDesktopRuntime,
+  loadDesktopSettingsSnapshot,
+  saveDesktopSettingsSnapshot,
+} from "../utils/desktopBridge";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
@@ -46,6 +51,8 @@ const DEFAULT_SETTINGS = {
 };
 
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
+  const desktopRuntime = isDesktopRuntime();
+
   // Load settings from localStorage
   const [settings, setSettings] = useState<GlobalSettings>(() => {
     try {
@@ -68,6 +75,44 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       console.warn("Failed to save settings:", e);
     }
   }, [settings]);
+
+  useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const desktopSnapshot = await loadDesktopSettingsSnapshot();
+        if (!desktopSnapshot || cancelled) {
+          return;
+        }
+
+        setSettings((prev) => ({
+          ...prev,
+          ...(desktopSnapshot as Partial<GlobalSettings>),
+        }));
+      } catch (e) {
+        console.warn("Failed to load desktop settings snapshot:", e);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopRuntime]);
+
+  useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+
+    void saveDesktopSettingsSnapshot(
+      settings as unknown as Record<string, unknown>,
+    );
+  }, [desktopRuntime, settings]);
 
   const updateSetting = <K extends keyof GlobalSettings>(
     key: K,

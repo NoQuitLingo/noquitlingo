@@ -45,6 +45,7 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `readClipboardText()` / `writeClipboardText(value)`
 - `showNotification({ title, body })`
 - `getSystemPath(name)` (`home|downloads|documents|desktop|temp|appData`)
+- `getSettingsSnapshot()` / `saveSettingsSnapshot(settings)` for desktop-local settings persistence
 
 ## Permission Guardrails
 

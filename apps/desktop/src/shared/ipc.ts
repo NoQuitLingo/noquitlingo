@@ -7,6 +7,8 @@ export const IPC_CHANNELS = {
   pickFileFromDialog: "desktop:pick-file-from-dialog",
   saveFileToDialog: "desktop:save-file-to-dialog",
   saveFileToPath: "desktop:save-file-to-path",
+  getSettingsSnapshot: "desktop:get-settings-snapshot",
+  saveSettingsSnapshot: "desktop:save-settings-snapshot",
   openDirectoryDialog: "desktop:open-directory-dialog",
   readClipboardText: "desktop:read-clipboard-text",
   writeClipboardText: "desktop:write-clipboard-text",

@@ -22,6 +22,8 @@ type NceDesktopApi = {
   ) => Promise<PickedFilePayload | null>;
   saveFileToDialog: (request: SaveFileDialogRequest) => Promise<boolean>;
   saveFileToPath: (request: SaveFileToPathRequest) => Promise<boolean>;
+  getSettingsSnapshot: () => Promise<Record<string, unknown> | null>;
+  saveSettingsSnapshot: (settings: Record<string, unknown>) => Promise<boolean>;
   openDirectoryDialog: (
     request?: OpenDirectoryDialogRequest,
   ) => Promise<string | null>;
