@@ -1432,61 +1432,101 @@ const DESKTOP_SCROLLBAR_CSS = `
     --nce-titlebar-height: env(titlebar-area-height, 0px);
     --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
     --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
-    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.13);
-    --nce-titlebar-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.17);
-    --nce-titlebar-edge-shadow: rgb(0 0 0 / 0.35);
+    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.1);
+    --nce-titlebar-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14);
+    --nce-titlebar-text: color-mix(in srgb, var(--color-text-primary, #e0e0e0) 92%, white 8%);
+    --nce-titlebar-btn-hover: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14);
+    --nce-titlebar-btn-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.2);
   }
 
   body {
     padding-top: var(--nce-titlebar-height);
   }
 
-  body::before {
-    content: "";
-    position: fixed;
-    top: 2px;
-    left: 10px;
-    right: 10px;
-    height: calc(var(--nce-titlebar-height) - 2px);
-    background:
-      radial-gradient(circle at 16% -55%, var(--nce-titlebar-glow-primary), transparent 56%),
-      linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
-    border: 1px solid color-mix(in srgb, var(--nce-titlebar-border) 78%, transparent 22%);
-    border-top: 0;
-    border-radius: 0 0 12px 12px;
-    box-shadow:
-      0 8px 18px var(--nce-titlebar-edge-shadow),
-      inset 0 1px 0 rgb(255 255 255 / 0.03);
-    backdrop-filter: blur(8px);
-    pointer-events: none;
-    z-index: 2147483000;
-  }
-
-  body::after {
-    content: "";
-    position: fixed;
-    top: calc(var(--nce-titlebar-height) - 2px);
-    left: 18px;
-    right: 18px;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0),
-      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.26),
-      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0)
-    );
-    pointer-events: none;
-    z-index: 2147483001;
-  }
-
-  #nce-desktop-drag-region {
+  #nce-desktop-shell-titlebar {
     position: fixed;
     top: 0;
     left: 0;
-    width: calc(100% - 180px);
+    right: 0;
     height: var(--nce-titlebar-height);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 0 12px;
+    background:
+      radial-gradient(circle at 18% -60%, var(--nce-titlebar-glow-primary), transparent 56%),
+      linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
+    border-bottom: 1px solid var(--nce-titlebar-border);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+    backdrop-filter: blur(8px);
+    -webkit-user-select: none;
+    user-select: none;
+    z-index: 2147483000;
+  }
+
+  #nce-desktop-shell-drag {
     -webkit-app-region: drag;
-    z-index: 2147483001;
+    display: flex;
+    align-items: center;
+    min-width: 220px;
+    height: 100%;
+    color: var(--nce-titlebar-text);
+    font-family: "Inter", system-ui, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 2px;
+    opacity: 0.9;
+  }
+
+  #nce-desktop-shell-controls {
+    -webkit-app-region: no-drag;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    padding-right: 2px;
+  }
+
+  .nce-desktop-shell-btn {
+    -webkit-app-region: no-drag;
+    width: 34px;
+    height: calc(var(--nce-titlebar-height) - 8px);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: color-mix(in srgb, var(--nce-titlebar-text) 88%, white 12%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .nce-desktop-shell-btn:hover {
+    background: var(--nce-titlebar-btn-hover);
+    border-color: var(--nce-titlebar-btn-border);
+  }
+
+  .nce-desktop-shell-btn:active {
+    transform: translateY(1px);
+  }
+
+  .nce-desktop-shell-btn--close:hover {
+    background: rgb(255 88 88 / 0.2);
+    border-color: rgb(255 88 88 / 0.45);
+    color: rgb(255 228 228 / 0.96);
+  }
+
+  .nce-desktop-shell-btn svg {
+    width: 11px;
+    height: 11px;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    fill: none;
   }
 
   :root {
@@ -1526,21 +1566,66 @@ const DESKTOP_SCROLLBAR_CSS = `
 
 const DESKTOP_POLISH_SCRIPT = `(() => {
   try {
+    if (!/Win/i.test(navigator.platform || '')) {
+      return;
+    }
+
     const rootStyle = window.getComputedStyle(document.documentElement);
     const rawHeight = rootStyle.getPropertyValue('--nce-titlebar-height') || '0px';
-    const height = Number.parseFloat(rawHeight);
+    let height = Number.parseFloat(rawHeight);
     if (!Number.isFinite(height) || height <= 0) {
+      height = 38;
+      document.documentElement.style.setProperty('--nce-titlebar-height', String(height) + 'px');
+    }
+
+    if (document.getElementById('nce-desktop-shell-titlebar')) {
       return;
     }
 
-    if (document.getElementById('nce-desktop-drag-region')) {
+    const shell = window.nceDesktop;
+    if (!shell?.minimizeWindow || !shell?.toggleMaximizeWindow || !shell?.closeWindow) {
       return;
     }
 
-    const dragRegion = document.createElement('div');
-    dragRegion.id = 'nce-desktop-drag-region';
-    dragRegion.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(dragRegion);
+    const titlebar = document.createElement('div');
+    titlebar.id = 'nce-desktop-shell-titlebar';
+    titlebar.setAttribute('aria-hidden', 'true');
+
+    const drag = document.createElement('div');
+    drag.id = 'nce-desktop-shell-drag';
+    drag.textContent = 'NCE English Practice';
+
+    const controls = document.createElement('div');
+    controls.id = 'nce-desktop-shell-controls';
+
+    const mkBtn = (cls, title, svgPath, onClick) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nce-desktop-shell-btn ' + cls;
+      btn.setAttribute('title', title);
+      btn.setAttribute('tabindex', '-1');
+      btn.innerHTML = "<svg viewBox='0 0 12 12' aria-hidden='true'><path d='" + svgPath + "'/></svg>";
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void onClick();
+      });
+      return btn;
+    };
+
+    controls.appendChild(
+      mkBtn('nce-desktop-shell-btn--min', 'Minimize', 'M2 6h8', () => shell.minimizeWindow()),
+    );
+    controls.appendChild(
+      mkBtn('nce-desktop-shell-btn--max', 'Maximize', 'M2.5 2.5h7v7h-7z', () => shell.toggleMaximizeWindow()),
+    );
+    controls.appendChild(
+      mkBtn('nce-desktop-shell-btn--close', 'Close', 'M2.2 2.2l7.6 7.6M9.8 2.2L2.2 9.8', () => shell.closeWindow()),
+    );
+
+    titlebar.appendChild(drag);
+    titlebar.appendChild(controls);
+    document.body.appendChild(titlebar);
   } catch {
     // no-op
   }
@@ -1582,12 +1667,8 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
 
   if (process.platform === "win32") {
     return {
+      frame: false,
       titleBarStyle: "hidden",
-      titleBarOverlay: {
-        color: "#10261f",
-        symbolColor: "#e3edf6",
-        height: 38,
-      },
       backgroundColor: "#0a0f0d",
     };
   }
@@ -2233,6 +2314,39 @@ ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
     );
     return [];
   }
+});
+
+ipcMain.handle(IPC_CHANNELS.windowMinimize, (event) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!targetWindow) {
+    return false;
+  }
+  targetWindow.minimize();
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, (event) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!targetWindow) {
+    return false;
+  }
+
+  if (targetWindow.isMaximized()) {
+    targetWindow.unmaximize();
+    return false;
+  }
+
+  targetWindow.maximize();
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
+  const targetWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!targetWindow) {
+    return false;
+  }
+  targetWindow.close();
+  return true;
 });
 
 const lockAcquired = app.requestSingleInstanceLock();

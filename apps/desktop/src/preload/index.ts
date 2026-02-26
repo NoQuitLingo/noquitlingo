@@ -183,4 +183,16 @@ contextBridge.exposeInMainWorld("nceDesktop", {
     }
     return result as DesktopDirectoryEntry[];
   },
+  minimizeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowMinimize);
+    return Boolean(result);
+  },
+  toggleMaximizeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowToggleMaximize);
+    return Boolean(result);
+  },
+  closeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
+    return Boolean(result);
+  },
 });

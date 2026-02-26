@@ -51,6 +51,9 @@ type NceDesktopApi = {
   pathExists: (filePath: string) => Promise<boolean>;
   statPath: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  minimizeWindow: () => Promise<boolean>;
+  toggleMaximizeWindow: () => Promise<boolean>;
+  closeWindow: () => Promise<boolean>;
 };
 
 declare global {

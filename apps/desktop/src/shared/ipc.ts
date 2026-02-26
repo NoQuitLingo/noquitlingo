@@ -25,6 +25,9 @@ export const IPC_CHANNELS = {
   pathExists: "desktop:path-exists",
   statPath: "desktop:stat-path",
   listDirectory: "desktop:list-directory",
+  windowMinimize: "desktop:window-minimize",
+  windowToggleMaximize: "desktop:window-toggle-maximize",
+  windowClose: "desktop:window-close",
 } as const;
 
 export type RuntimeInfo = {
