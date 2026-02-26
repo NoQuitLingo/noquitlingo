@@ -6,6 +6,9 @@
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
+    "dev:desktop": "pnpm --filter @nce/desktop dev:full",
+    "desktop": "pnpm --filter @nce/desktop dev",
+    "build:desktop": "pnpm --filter @nce/desktop build",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",

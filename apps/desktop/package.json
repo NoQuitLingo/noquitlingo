@@ -1,0 +1,22 @@
+{
+  "name": "@nce/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "dev:full": "concurrently -k \"pnpm --filter @nce/backend dev\" \"pnpm --filter @nce/web dev\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.10",
+    "concurrently": "^9.2.1",
+    "electron": "^35.5.1",
+    "electron-vite": "^5.0.0",
+    "typescript": "^5.9.3",
+    "wait-on": "^8.0.5"
+  }
+}

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NCE Desktop</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: "Segoe UI", sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+      }
+      .card {
+        width: min(560px, 92vw);
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 20px;
+        background: rgba(15, 23, 42, 0.75);
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 20px;
+      }
+      p {
+        margin: 0;
+        line-height: 1.55;
+      }
+      code {
+        font-family: "JetBrains Mono", Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="card">
+      <h1>NCE Desktop</h1>
+      <p>
+        Could not connect to the web app. Make sure backend and web services are
+        running, or set <code>NCE_DESKTOP_WEB_URL</code> to a reachable URL.
+      </p>
+    </section>
+  </body>
+</html>
