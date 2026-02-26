@@ -38,6 +38,12 @@ pnpm dist:desktop:win
 
 Installer output is generated in `apps/desktop/release`.
 
+Signed Windows package:
+
+```bash
+pnpm dist:desktop:win:signed
+```
+
 ## Environment Variables
 
 - `NCE_DESKTOP_WEB_URL`: override web entry URL loaded by Electron
@@ -48,6 +54,11 @@ Installer output is generated in `apps/desktop/release`.
 - `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
 
+Windows code signing env vars used by `electron-builder`:
+
+- `CSC_LINK`: path/URL to `.pfx` certificate (`file:///...` in CI)
+- `CSC_KEY_PASSWORD`: certificate password
+
 ## Notes
 
 - Desktop app currently acts as a shell around existing web/backend services.
@@ -56,3 +67,8 @@ Installer output is generated in `apps/desktop/release`.
 - Single-instance lock is enabled (second launch focuses existing window).
 - External navigation is blocked in-app and opened in system browser.
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
+
+## Release Workflow
+
+- CI build workflow: `.github/workflows/desktop-build.yml` (unsigned package + artifact upload)
+- Release workflow: `.github/workflows/desktop-release.yml` (signed package, tag trigger `desktop-v*`, GitHub release asset upload)

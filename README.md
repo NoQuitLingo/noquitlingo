@@ -87,6 +87,7 @@ pnpm turbo dev          # Full stack development
 pnpm dev:desktop        # Desktop app development
 pnpm build:desktop      # Build desktop main/preload/renderer bundles
 pnpm dist:desktop:win   # Package Windows installer (.exe)
+pnpm dist:desktop:win:signed # Package signed Windows installer
 pnpm turbo lint         # Lint code
 uv run pytest tests -v  # Run tests
 ```

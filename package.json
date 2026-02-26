@@ -11,6 +11,8 @@
     "build:desktop": "pnpm --filter @nce/desktop build",
     "dist:desktop": "pnpm --filter @nce/desktop dist",
     "dist:desktop:win": "pnpm --filter @nce/desktop dist:win",
+    "dist:desktop:win:signed": "pnpm --filter @nce/desktop dist:win:signed",
+    "publish:desktop:win": "pnpm --filter @nce/desktop publish:win",
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",

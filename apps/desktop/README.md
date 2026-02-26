@@ -50,6 +50,20 @@ pnpm dist:desktop:win
 
 Generated installer artifacts are output to `apps/desktop/release`.
 
+Signed Windows build (requires code-signing certificate env vars):
+
+```bash
+pnpm dist:desktop:win:signed
+```
+
+## Signing and Release CI
+
+- Workflow: `.github/workflows/desktop-release.yml`
+- Required repository secrets:
+  - `NCE_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
+  - `NCE_WIN_CERT_PASSWORD`: certificate password
+- Tag-based release trigger: `desktop-v*` (for example `desktop-v0.2.0`)
+
 ## Bundled Backend in Packaged App
 
 Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
