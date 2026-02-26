@@ -4,6 +4,9 @@ import type {
   NativePathName,
   OpenDirectoryDialogRequest,
   OpenFileDialogRequest,
+  PickFileDialogRequest,
+  PickedFilePayload,
+  SaveFileDialogRequest,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
@@ -30,6 +33,23 @@ contextBridge.exposeInMainWorld("nceDesktop", {
       request,
     );
     return Array.isArray(result) ? (result as string[]) : [];
+  },
+  pickFileFromDialog: async (request?: PickFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.pickFileFromDialog,
+      request,
+    );
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as PickedFilePayload;
+  },
+  saveFileToDialog: async (request: SaveFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveFileToDialog,
+      request,
+    );
+    return Boolean(result);
   },
   openDirectoryDialog: async (request?: OpenDirectoryDialogRequest) => {
     const result = await ipcRenderer.invoke(

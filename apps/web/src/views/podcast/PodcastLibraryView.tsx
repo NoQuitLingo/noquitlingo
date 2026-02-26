@@ -21,6 +21,11 @@ import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import RecentlyPlayed from "../../components/podcast/RecentlyPlayed";
 import { useToast } from "../../components/ui";
+import {
+  isDesktopRuntime,
+  pickFileFromDesktopDialog,
+  saveBlobWithDesktopDialog,
+} from "../../utils/desktopBridge";
 
 interface PodcastFeed {
   id: number;
@@ -87,6 +92,7 @@ export default function PodcastLibraryView() {
     title: "",
   });
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const desktopRuntime = isDesktopRuntime();
 
   const { addToast } = useToast();
 
@@ -110,12 +116,10 @@ export default function PodcastLibraryView() {
     }
   }
 
-  async function handleImportOPML(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Reset file input
-    e.target.value = "";
+  async function importOpmlFile(file: File) {
+    if (!file) {
+      return;
+    }
 
     try {
       setImporting(true);
@@ -169,9 +173,48 @@ export default function PodcastLibraryView() {
     }
   }
 
+  async function handleImportOPML(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    e.target.value = "";
+    await importOpmlFile(file);
+  }
+
+  async function handleDesktopImportOPML() {
+    const pickedFile = await pickFileFromDesktopDialog({
+      title: "Import Podcast OPML",
+      filters: [{ name: "OPML/XML Files", extensions: ["opml", "xml"] }],
+    });
+
+    if (!pickedFile) {
+      return;
+    }
+
+    await importOpmlFile(pickedFile);
+  }
+
   async function handleExportOPML() {
     try {
       const blob = await podcastApi.exportOPML();
+
+      if (desktopRuntime) {
+        const saved = await saveBlobWithDesktopDialog({
+          title: "Export Podcast OPML",
+          defaultFileName: "podcasts.opml",
+          filters: [
+            { name: "OPML Files", extensions: ["opml"] },
+            { name: "XML Files", extensions: ["xml"] },
+          ],
+          blob,
+        });
+
+        if (saved) {
+          addToast("OPML exported", "success");
+        }
+        return;
+      }
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -340,14 +383,17 @@ export default function PodcastLibraryView() {
               <label
                 className="p-2 text-text-muted hover:text-accent-primary transition-colors cursor-pointer"
                 title="Import OPML"
+                onClick={desktopRuntime ? handleDesktopImportOPML : undefined}
               >
                 <Upload className="w-4 h-4" />
-                <input
-                  type="file"
-                  accept=".opml,.xml"
-                  onChange={handleImportOPML}
-                  className="hidden"
-                />
+                {!desktopRuntime && (
+                  <input
+                    type="file"
+                    accept=".opml,.xml"
+                    onChange={handleImportOPML}
+                    className="hidden"
+                  />
+                )}
               </label>
 
               <button

@@ -13,8 +13,14 @@ import {
   type OpenDialogOptions,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, join } from "node:path";
 import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
@@ -23,7 +29,9 @@ import {
   type NativePathName,
   type OpenDirectoryDialogRequest,
   type OpenFileDialogRequest,
+  type PickFileDialogRequest,
   type RuntimeInfo,
+  type SaveFileDialogRequest,
 } from "../shared/ipc";
 
 const { autoUpdater } = electronUpdater;
@@ -440,6 +448,43 @@ function sanitizeOpenDirectoryDialogRequest(
     title: typeof raw.title === "string" ? raw.title : undefined,
     defaultPath:
       typeof raw.defaultPath === "string" ? raw.defaultPath : undefined,
+  };
+}
+
+function sanitizePickFileDialogRequest(raw: unknown): PickFileDialogRequest {
+  if (!isRecord(raw)) {
+    return {};
+  }
+
+  return {
+    title: typeof raw.title === "string" ? raw.title : undefined,
+    defaultPath:
+      typeof raw.defaultPath === "string" ? raw.defaultPath : undefined,
+    filters: sanitizeFileFilters(raw.filters),
+  };
+}
+
+function sanitizeSaveFileDialogRequest(
+  raw: unknown,
+): SaveFileDialogRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const dataBase64 =
+    typeof raw.dataBase64 === "string" ? raw.dataBase64.trim() : "";
+  if (!dataBase64) {
+    return null;
+  }
+
+  return {
+    title: typeof raw.title === "string" ? raw.title : undefined,
+    defaultPath:
+      typeof raw.defaultPath === "string" ? raw.defaultPath : undefined,
+    defaultFileName:
+      typeof raw.defaultFileName === "string" ? raw.defaultFileName : undefined,
+    filters: sanitizeFileFilters(raw.filters),
+    dataBase64,
   };
 }
 
@@ -999,6 +1044,90 @@ ipcMain.handle(
       return null;
     }
     return result.filePaths[0] ?? null;
+  },
+);
+
+ipcMain.handle(
+  IPC_CHANNELS.pickFileFromDialog,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizePickFileDialogRequest(rawRequest);
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, {
+          title: request.title,
+          defaultPath: request.defaultPath,
+          filters: request.filters,
+          properties: ["openFile"],
+        })
+      : await dialog.showOpenDialog({
+          title: request.title,
+          defaultPath: request.defaultPath,
+          filters: request.filters,
+          properties: ["openFile"],
+        });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+
+    const selectedPath = result.filePaths[0];
+    if (!selectedPath) {
+      return null;
+    }
+
+    try {
+      const bytes = readFileSync(selectedPath);
+      return {
+        fileName: basename(selectedPath),
+        mimeType: "application/octet-stream",
+        dataBase64: bytes.toString("base64"),
+      };
+    } catch (error) {
+      logDesktop(
+        `Failed to read selected file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  },
+);
+
+ipcMain.handle(
+  IPC_CHANNELS.saveFileToDialog,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizeSaveFileDialogRequest(rawRequest);
+    if (!request) {
+      return false;
+    }
+
+    const result = mainWindow
+      ? await dialog.showSaveDialog(mainWindow, {
+          title: request.title,
+          defaultPath: request.defaultPath
+            ? join(request.defaultPath, request.defaultFileName || "")
+            : request.defaultFileName,
+          filters: request.filters,
+        })
+      : await dialog.showSaveDialog({
+          title: request.title,
+          defaultPath: request.defaultPath
+            ? join(request.defaultPath, request.defaultFileName || "")
+            : request.defaultFileName,
+          filters: request.filters,
+        });
+
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+
+    try {
+      const bytes = Buffer.from(request.dataBase64, "base64");
+      writeFileSync(result.filePath, bytes);
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to save file from dialog: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
   },
 );
 

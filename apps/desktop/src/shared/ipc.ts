@@ -4,6 +4,8 @@ export const IPC_CHANNELS = {
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
   openFileDialog: "desktop:open-file-dialog",
+  pickFileFromDialog: "desktop:pick-file-from-dialog",
+  saveFileToDialog: "desktop:save-file-to-dialog",
   openDirectoryDialog: "desktop:open-directory-dialog",
   readClipboardText: "desktop:read-clipboard-text",
   writeClipboardText: "desktop:write-clipboard-text",
@@ -42,6 +44,26 @@ export type OpenFileDialogRequest = {
 export type OpenDirectoryDialogRequest = {
   title?: string;
   defaultPath?: string;
+};
+
+export type PickFileDialogRequest = {
+  title?: string;
+  defaultPath?: string;
+  filters?: DialogFileFilter[];
+};
+
+export type PickedFilePayload = {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+};
+
+export type SaveFileDialogRequest = {
+  title?: string;
+  defaultPath?: string;
+  defaultFileName?: string;
+  filters?: DialogFileFilter[];
+  dataBase64: string;
 };
 
 export type DesktopNotificationRequest = {

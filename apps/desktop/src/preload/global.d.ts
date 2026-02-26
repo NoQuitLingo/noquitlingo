@@ -3,7 +3,10 @@ import type {
   NativePathName,
   OpenDirectoryDialogRequest,
   OpenFileDialogRequest,
+  PickFileDialogRequest,
+  PickedFilePayload,
   RuntimeInfo,
+  SaveFileDialogRequest,
 } from "../shared/ipc";
 
 type NceDesktopApi = {
@@ -13,6 +16,10 @@ type NceDesktopApi = {
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
   openFileDialog: (request?: OpenFileDialogRequest) => Promise<string[]>;
+  pickFileFromDialog: (
+    request?: PickFileDialogRequest,
+  ) => Promise<PickedFilePayload | null>;
+  saveFileToDialog: (request: SaveFileDialogRequest) => Promise<boolean>;
   openDirectoryDialog: (
     request?: OpenDirectoryDialogRequest,
   ) => Promise<string | null>;
