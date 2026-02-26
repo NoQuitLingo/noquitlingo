@@ -7,6 +7,7 @@ Desktop support is implemented as an Electron shell under `apps/desktop`.
 - `apps/desktop/src/main/index.ts`: window lifecycle and URL loading
 - `apps/desktop/src/preload/index.ts`: secure preload bridge
 - `apps/desktop/src/renderer/index.html`: fallback page when web service is unreachable
+- `apps/desktop/electron-builder.yml`: installer packaging configuration
 
 The desktop app loads:
 
@@ -29,12 +30,26 @@ pnpm build:desktop
 
 Build output is generated in `apps/desktop/out`.
 
+## Package Desktop Installer
+
+```bash
+pnpm dist:desktop:win
+```
+
+Installer output is generated in `apps/desktop/release`.
+
 ## Environment Variables
 
 - `NCE_DESKTOP_WEB_URL`: override web entry URL loaded by Electron
 - `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open DevTools automatically in development
+- `NCE_DESKTOP_MANAGED_BACKEND=true`: Electron manages backend process lifecycle
+- `NCE_DESKTOP_BACKEND_CMD`: backend command in managed mode
+- `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
 
 ## Notes
 
 - Desktop app currently acts as a shell around existing web/backend services.
 - If target URL is unavailable at startup, Electron retries and then shows local fallback page.
+- Single-instance lock is enabled (second launch focuses existing window).
+- External navigation is blocked in-app and opened in system browser.
+- Main process logs are written to app userData logs directory (`desktop-main.log`).

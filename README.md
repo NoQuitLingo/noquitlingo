@@ -51,6 +51,9 @@ pnpm turbo dev
 # Run desktop (backend + web + electron)
 pnpm dev:desktop
 
+# Build desktop installer (Windows)
+pnpm dist:desktop:win
+
 # Web: http://localhost:5173
 # API: http://localhost:8000
 ```
@@ -83,6 +86,7 @@ pnpm dev:desktop
 pnpm turbo dev          # Full stack development
 pnpm dev:desktop        # Desktop app development
 pnpm build:desktop      # Build desktop main/preload/renderer bundles
+pnpm dist:desktop:win   # Package Windows installer (.exe)
 pnpm turbo lint         # Lint code
 uv run pytest tests -v  # Run tests
 ```

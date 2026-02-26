@@ -18,6 +18,13 @@ This command starts:
 
 - `NCE_DESKTOP_WEB_URL`: override URL loaded by desktop app
 - `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
+- `NCE_DESKTOP_MANAGED_BACKEND=true`: let Electron start/stop backend process
+- `NCE_DESKTOP_BACKEND_CMD`: backend startup command (default: `uv run python -m app.main`)
+- `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
+
+When managed backend mode is enabled, startup logs are written to:
+
+- `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)
 
 ## Build
 
@@ -26,3 +33,11 @@ pnpm build:desktop
 ```
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
+
+## Package Installer
+
+```bash
+pnpm dist:desktop:win
+```
+
+Generated installer artifacts are output to `apps/desktop/release`.

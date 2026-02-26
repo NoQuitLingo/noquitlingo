@@ -31,6 +31,7 @@ pnpm turbo dev
 pnpm turbo dev --filter=@nce/web      # Web only
 pnpm turbo dev --filter=@nce/backend  # Backend only
 pnpm dev:desktop                       # Desktop (Backend + Web + Electron)
+pnpm dist:desktop:win                  # Desktop installer (Windows)
 ```
 
 ## Architecture (Monorepo)
