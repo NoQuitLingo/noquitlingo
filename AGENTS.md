@@ -180,9 +180,9 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop release signing: `.github/workflows/desktop-release.yml` builds signed Windows installers on `desktop-v*` tags using `NCE_WIN_CERT_BASE64` + `NCE_WIN_CERT_PASSWORD` secrets.
 - Desktop smoke verification: `pnpm test:desktop:smoke` boots desktop preview against a fixture page and validates startup/load in CI.
 - Desktop build workflow: `.github/workflows/desktop-build.yml` runs Windows smoke+package on push and can package macOS/Linux artifacts via manual dispatch.
-- Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose only scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`) via `window.nceDesktop`.
-- Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose only scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, dialog/clipboard/notification/path APIs) via `window.nceDesktop`.
-- Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
+- Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, native dialog/clipboard/notification/path APIs, plus `pickFileFromDialog` + `saveFileToDialog` for desktop file workflows) via `window.nceDesktop`.
+- Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`) and player controls (`MediaPlayPause`, `Alt+Up`, `Alt+Down` -> send Space/k/j hotkeys).
+- Desktop security guardrails: permission requests (`media`, `notifications`) are allowed only for app origin; optional external-link allowlist can be enforced with `NCE_DESKTOP_EXTERNAL_ORIGINS`.
 - Desktop auto-update: packaged app supports optional `electron-updater` checks when `NCE_DESKTOP_AUTO_UPDATE=true` (optional generic feed override via `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`).
 - Desktop crash recovery: main/renderer process failures are logged and trigger relaunch-or-close recovery dialog.
 - Desktop deep links: app registers `nce://` protocol and routes incoming links into the existing single-instance window.
