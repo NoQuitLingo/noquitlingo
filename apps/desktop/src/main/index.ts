@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -9,8 +9,22 @@ const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/api/performance";
 
 type BackendMode = "external" | "managed" | "sidecar" | "off";
 
+type StartupIssue = {
+  title: string;
+  message: string;
+  detail: string;
+};
+
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
+
+function getDesktopLogPath(): string {
+  return join(app.getPath("userData"), "logs", "desktop-main.log");
+}
+
+function getDesktopLogDir(): string {
+  return join(app.getPath("userData"), "logs");
+}
 
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
@@ -22,9 +36,9 @@ function logDesktop(message: string): void {
   console.log(line);
 
   try {
-    const logDir = join(app.getPath("userData"), "logs");
+    const logDir = getDesktopLogDir();
     mkdirSync(logDir, { recursive: true });
-    appendFileSync(join(logDir, "desktop-main.log"), `${line}\n`, "utf8");
+    appendFileSync(getDesktopLogPath(), `${line}\n`, "utf8");
   } catch {
     // Ignore file logging failures.
   }
@@ -141,15 +155,17 @@ function getBackendCommandForMode(mode: BackendMode): string | null {
   return null;
 }
 
-async function startManagedBackendIfNeeded(): Promise<void> {
+async function startManagedBackendIfNeeded(): Promise<
+  StartupIssue | undefined
+> {
   const mode = getBackendMode();
   if (mode === "off" || mode === "external") {
     logDesktop(`Backend mode is '${mode}', skipping managed startup.`);
-    return;
+    return undefined;
   }
 
   if (managedBackendProcess) {
-    return;
+    return undefined;
   }
 
   const command = getBackendCommandForMode(mode);
@@ -157,7 +173,12 @@ async function startManagedBackendIfNeeded(): Promise<void> {
     logDesktop(
       `Backend mode '${mode}' selected, but no launch command resolved.`,
     );
-    return;
+    return {
+      title: "Backend launcher missing",
+      message: `Backend mode '${mode}' is enabled, but no launcher command was resolved.`,
+      detail:
+        "Provide a sidecar backend binary/script in resources/backend or set NCE_DESKTOP_BACKEND_SIDECAR_CMD.",
+    };
   }
 
   logDesktop(`Starting managed backend process: ${command}`);
@@ -182,7 +203,15 @@ async function startManagedBackendIfNeeded(): Promise<void> {
   const ready = await waitForBackendReady();
   if (!ready) {
     logDesktop("Managed backend did not become ready within timeout.");
+    return {
+      title: "Backend startup timeout",
+      message:
+        "Backend process started but readiness probe did not pass in time.",
+      detail: `Probe URL: ${getBackendHealthUrl()}`,
+    };
   }
+
+  return undefined;
 }
 
 function stopManagedBackend(): void {
@@ -200,6 +229,21 @@ function resolveAppUrl() {
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
 
+async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
+  logDesktop(`Showing startup diagnostics: ${issue.title}`);
+  await win.loadFile(join(__dirname, "../renderer/index.html"), {
+    query: {
+      title: issue.title,
+      message: issue.message,
+      detail: issue.detail,
+      appUrl: resolveAppUrl(),
+      backendMode: getBackendMode(),
+      healthUrl: getBackendHealthUrl(),
+      logPath: getDesktopLogPath(),
+    },
+  });
+}
+
 async function loadWindowUrl(win: BrowserWindow, retries = 30) {
   const url = resolveAppUrl();
   try {
@@ -209,7 +253,12 @@ async function loadWindowUrl(win: BrowserWindow, retries = 30) {
     const message = error instanceof Error ? error.message : String(error);
     logDesktop(`Failed to load URL ${url}: ${message}`);
     if (retries <= 0) {
-      await win.loadFile(join(__dirname, "../renderer/index.html"));
+      await showStartupIssue(win, {
+        title: "Web app unreachable",
+        message:
+          "Could not connect to the web app after repeated retries. Check backend/web services and retry.",
+        detail: `Target URL: ${url}`,
+      });
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -273,6 +322,46 @@ function createMainWindow() {
   void loadWindowUrl(win);
 }
 
+async function createDiagnosticWindow(issue: StartupIssue) {
+  const win = new BrowserWindow({
+    width: 920,
+    height: 640,
+    minWidth: 800,
+    minHeight: 560,
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  win.once("ready-to-show", () => {
+    win.show();
+  });
+
+  mainWindow = win;
+  win.on("closed", () => {
+    mainWindow = null;
+  });
+
+  await showStartupIssue(win, issue);
+}
+
+ipcMain.handle("desktop:open-log-dir", async () => {
+  const result = await shell.openPath(getDesktopLogDir());
+  return result || "";
+});
+
+ipcMain.on("desktop:retry-load", () => {
+  if (!mainWindow) {
+    return;
+  }
+  void loadWindowUrl(mainWindow);
+});
+
 const lockAcquired = app.requestSingleInstanceLock();
 
 if (!lockAcquired) {
@@ -290,8 +379,12 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(async () => {
-  await startManagedBackendIfNeeded();
-  createMainWindow();
+  const startupIssue = await startManagedBackendIfNeeded();
+  if (startupIssue) {
+    await createDiagnosticWindow(startupIssue);
+  } else {
+    createMainWindow();
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

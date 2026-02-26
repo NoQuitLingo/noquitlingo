@@ -28,6 +28,12 @@ When managed backend mode is enabled, startup logs are written to:
 
 - `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)
 
+If startup fails, Electron opens a diagnostics page with:
+
+- failure reason and target URLs
+- backend mode + health probe URL
+- one-click log folder access and retry action
+
 ## Build
 
 ```bash

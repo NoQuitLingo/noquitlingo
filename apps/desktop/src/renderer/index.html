@@ -3,44 +3,190 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NCE Desktop</title>
+    <title>NCE Desktop Diagnostics</title>
     <style>
+      :root {
+        --bg-1: #09203f;
+        --bg-2: #537895;
+        --card-bg: rgba(255, 255, 255, 0.1);
+        --card-border: rgba(255, 255, 255, 0.2);
+        --text-main: #f8fafc;
+        --text-muted: #dbeafe;
+        --accent: #ffd166;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         margin: 0;
         min-height: 100vh;
         display: grid;
         place-items: center;
-        font-family: "Segoe UI", sans-serif;
-        background: #0f172a;
-        color: #e2e8f0;
+        font-family: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+        color: var(--text-main);
+        background:
+          radial-gradient(
+            circle at 20% 20%,
+            rgba(255, 209, 102, 0.25),
+            transparent 40%
+          ),
+          linear-gradient(140deg, var(--bg-1), var(--bg-2));
+        padding: 24px;
       }
+
       .card {
-        width: min(560px, 92vw);
-        border: 1px solid #334155;
-        border-radius: 12px;
-        padding: 20px;
-        background: rgba(15, 23, 42, 0.75);
+        width: min(760px, 100%);
+        border: 1px solid var(--card-border);
+        border-radius: 20px;
+        padding: 24px;
+        background: var(--card-bg);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 24px 60px rgba(3, 7, 18, 0.35);
       }
+
       h1 {
-        margin: 0 0 12px;
-        font-size: 20px;
-      }
-      p {
         margin: 0;
+        font-size: clamp(24px, 2.6vw, 34px);
+        letter-spacing: 0.01em;
+      }
+
+      .subtitle {
+        margin: 8px 0 0;
+        color: var(--text-muted);
+        line-height: 1.6;
+      }
+
+      .grid {
+        margin-top: 18px;
+        display: grid;
+        gap: 10px;
+      }
+
+      .row {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: rgba(2, 6, 23, 0.3);
+      }
+
+      .key {
+        color: #bfdbfe;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .value {
+        margin-top: 4px;
+        color: var(--text-main);
+        font-family: "JetBrains Mono", Consolas, monospace;
+        word-break: break-word;
+      }
+
+      .actions {
+        margin-top: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button {
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        border-radius: 10px;
+        background: rgba(2, 6, 23, 0.42);
+        color: var(--text-main);
+        padding: 10px 14px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      button.primary {
+        border-color: rgba(255, 209, 102, 0.9);
+        background: rgba(255, 209, 102, 0.16);
+        color: #fff7df;
+      }
+
+      .tip {
+        margin-top: 14px;
+        color: var(--text-muted);
         line-height: 1.55;
       }
-      code {
-        font-family: "JetBrains Mono", Consolas, monospace;
+
+      @media (max-width: 640px) {
+        .card {
+          padding: 18px;
+        }
       }
     </style>
   </head>
   <body>
     <section class="card">
-      <h1>NCE Desktop</h1>
-      <p>
-        Could not connect to the web app. Make sure backend and web services are
-        running, or set <code>NCE_DESKTOP_WEB_URL</code> to a reachable URL.
+      <h1 id="title">NCE Desktop Diagnostics</h1>
+      <p class="subtitle" id="message">
+        Startup issue detected. Check details below, fix the dependency, and try
+        loading again.
+      </p>
+
+      <div class="grid" id="details"></div>
+
+      <div class="actions">
+        <button id="retry" class="primary">Retry Load</button>
+        <button id="openLogs">Open Log Folder</button>
+        <button id="close">Close App</button>
+      </div>
+
+      <p class="tip">
+        Tip: when backend mode is <strong>sidecar</strong>, package a backend
+        launcher under <code>resources/backend</code>.
       </p>
     </section>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const title = params.get("title") || "NCE Desktop Diagnostics";
+      const message = params.get("message") || "Startup issue detected.";
+
+      document.getElementById("title").textContent = title;
+      document.getElementById("message").textContent = message;
+
+      const detailRows = [
+        ["Detail", params.get("detail") || "n/a"],
+        ["App URL", params.get("appUrl") || "n/a"],
+        ["Backend Mode", params.get("backendMode") || "n/a"],
+        ["Health URL", params.get("healthUrl") || "n/a"],
+        ["Log Path", params.get("logPath") || "n/a"],
+      ];
+
+      const details = document.getElementById("details");
+      for (const [key, value] of detailRows) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML = `<div class="key">${key}</div><div class="value">${value}</div>`;
+        details.appendChild(row);
+      }
+
+      const desktopApi = window.nceDesktop || {};
+
+      document.getElementById("retry").addEventListener("click", () => {
+        if (desktopApi.retryLoad) {
+          desktopApi.retryLoad();
+        } else {
+          window.location.reload();
+        }
+      });
+
+      document
+        .getElementById("openLogs")
+        .addEventListener("click", async () => {
+          if (!desktopApi.openLogDir) return;
+          await desktopApi.openLogDir();
+        });
+
+      document.getElementById("close").addEventListener("click", () => {
+        window.close();
+      });
+    </script>
   </body>
 </html>

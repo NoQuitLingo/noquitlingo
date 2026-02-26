@@ -176,6 +176,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
 - Desktop backend modes: `NCE_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default is `sidecar`, runtime files loaded from `apps/desktop/resources/backend`).
+- Desktop startup diagnostics: when backend/web boot fails, Electron opens a local diagnostics page with retry + open-log-folder actions (main log file: `desktop-main.log` under app userData logs directory).
 
 ## Deployment Script Notes
 

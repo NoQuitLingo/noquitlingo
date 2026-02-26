@@ -52,7 +52,7 @@ Installer output is generated in `apps/desktop/release`.
 
 - Desktop app currently acts as a shell around existing web/backend services.
 - Packaged app defaults to sidecar backend mode and looks for runtime files in `resources/backend`.
-- If target URL is unavailable at startup, Electron retries and then shows local fallback page.
+- If target URL or backend startup fails, Electron shows a local diagnostics page with retry and open-log-folder actions.
 - Single-instance lock is enabled (second launch focuses existing window).
 - External navigation is blocked in-app and opened in system browser.
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
