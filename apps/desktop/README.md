@@ -127,6 +127,14 @@ pnpm test:desktop:smoke
 
 The smoke script starts a local fixture page, boots desktop preview, verifies URL load in logs, then auto-exits.
 
+## Runtime E2E Regression
+
+```bash
+pnpm --filter @nce/desktop test:e2e
+```
+
+This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`nce://...`).
+
 ## Package Installer
 
 ```bash

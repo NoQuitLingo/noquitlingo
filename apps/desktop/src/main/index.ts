@@ -110,6 +110,22 @@ function resolveDesktopIconPath(fileName: string): string | null {
   return null;
 }
 
+function resolvePreloadPath(): string {
+  const candidates = [
+    join(__dirname, "../preload/index.js"),
+    join(__dirname, "../preload/index.mjs"),
+    join(__dirname, "../preload/index.cjs"),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return candidates[0];
+}
+
 function loadDesktopIcon(fileName: string) {
   const iconPath = resolveDesktopIconPath(fileName);
   if (!iconPath) {
@@ -1209,7 +1225,7 @@ function createMainWindow() {
     autoHideMenuBar: true,
     icon: windowIconPath,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: resolvePreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1252,7 +1268,7 @@ async function createDiagnosticWindow(issue: StartupIssue) {
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: resolvePreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,

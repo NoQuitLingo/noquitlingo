@@ -19,6 +19,7 @@
     "publish:win": "pnpm build && pnpm build:sidecar:backend && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "electron-vite preview",
     "test:smoke": "node scripts/smoke-test.mjs",
+    "test:e2e": "pnpm build && node scripts/e2e-runtime.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "electron": "35.7.5",
     "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
+    "playwright": "^1.56.1",
     "typescript": "^5.9.3",
     "wait-on": "^8.0.5"
   }

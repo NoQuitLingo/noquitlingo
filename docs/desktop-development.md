@@ -48,6 +48,14 @@ pnpm test:desktop:smoke
 
 This runs a startup smoke check against a local fixture page and verifies desktop can load and quit cleanly in CI.
 
+## Runtime E2E Regression
+
+```bash
+pnpm test:desktop:e2e
+```
+
+This runs a Playwright Electron regression that covers preload IPC availability, settings snapshot round-trip, tray task-summary bridge, and deep-link routing behavior.
+
 ## Package Desktop Installer
 
 ```bash

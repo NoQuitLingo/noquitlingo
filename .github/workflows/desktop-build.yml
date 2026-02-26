@@ -47,6 +47,9 @@ jobs:
       - name: Run desktop smoke test
         run: pnpm --filter @nce/desktop test:smoke
 
+      - name: Run desktop runtime E2E
+        run: pnpm --filter @nce/desktop test:e2e
+
       - name: Package Windows installer
         run: pnpm --filter @nce/desktop dist:win
 
