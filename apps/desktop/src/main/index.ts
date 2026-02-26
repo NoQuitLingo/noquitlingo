@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { IPC_CHANNELS, type RuntimeInfo } from "../shared/ipc";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -262,6 +263,20 @@ function resolveAppUrl() {
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
 
+function isAllowedExternalUrl(url: string): boolean {
+  return url.startsWith("https://") || url.startsWith("http://");
+}
+
+function getRuntimeInfo(): RuntimeInfo {
+  return {
+    platform: process.platform,
+    appVersion: app.getVersion(),
+    backendMode: getBackendMode(),
+    appUrl: resolveAppUrl(),
+    logPath: getDesktopLogPath(),
+  };
+}
+
 async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   logDesktop(`Showing startup diagnostics: ${issue.title}`);
   await win.loadFile(join(__dirname, "../renderer/index.html"), {
@@ -304,7 +319,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
   const appOrigin = getOrigin(resolveAppUrl());
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http://") || url.startsWith("https://")) {
+    if (isAllowedExternalUrl(url)) {
       void shell.openExternal(url);
     }
     return { action: "deny" };
@@ -316,7 +331,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
       return;
     }
     event.preventDefault();
-    if (url.startsWith("http://") || url.startsWith("https://")) {
+    if (isAllowedExternalUrl(url)) {
       void shell.openExternal(url);
     }
   });
@@ -384,16 +399,34 @@ async function createDiagnosticWindow(issue: StartupIssue) {
   await showStartupIssue(win, issue);
 }
 
-ipcMain.handle("desktop:open-log-dir", async () => {
+ipcMain.handle(IPC_CHANNELS.openLogDir, async () => {
   const result = await shell.openPath(getDesktopLogDir());
   return result || "";
 });
 
-ipcMain.on("desktop:retry-load", () => {
+ipcMain.on(IPC_CHANNELS.retryLoad, () => {
   if (!mainWindow) {
     return;
   }
   void loadWindowUrl(mainWindow);
+});
+
+ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
+  if (typeof rawUrl !== "string") {
+    return false;
+  }
+
+  const url = rawUrl.trim();
+  if (!isAllowedExternalUrl(url)) {
+    return false;
+  }
+
+  await shell.openExternal(url);
+  return true;
+});
+
+ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
+  return getRuntimeInfo();
 });
 
 const lockAcquired = app.requestSingleInstanceLock();

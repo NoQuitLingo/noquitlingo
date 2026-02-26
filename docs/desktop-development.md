@@ -6,6 +6,7 @@ Desktop support is implemented as an Electron shell under `apps/desktop`.
 
 - `apps/desktop/src/main/index.ts`: window lifecycle and URL loading
 - `apps/desktop/src/preload/index.ts`: secure preload bridge
+- `apps/desktop/src/shared/ipc.ts`: central IPC channel and payload types
 - `apps/desktop/src/renderer/index.html`: fallback page when web service is unreachable
 - `apps/desktop/electron-builder.yml`: installer packaging configuration
 
@@ -75,6 +76,7 @@ Windows code signing env vars used by `electron-builder`:
 - Single-instance lock is enabled (second launch focuses existing window).
 - External navigation is blocked in-app and opened in system browser.
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
+- Desktop capability calls are exposed through typed preload APIs (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`).
 
 ## Release Workflow
 

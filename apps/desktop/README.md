@@ -24,6 +24,15 @@ This command starts:
 - `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
 
+## Desktop API Bridge (Preload)
+
+Renderer gets a scoped `window.nceDesktop` API:
+
+- `retryLoad()`
+- `openLogDir()`
+- `openExternal(url)` (http/https only)
+- `getRuntimeInfo()`
+
 When managed backend mode is enabled, startup logs are written to:
 
 - `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)
