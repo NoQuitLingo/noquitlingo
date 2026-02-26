@@ -99,6 +99,12 @@ pnpm dist:desktop:win
 
 Generated installer artifacts are output to `apps/desktop/release`.
 
+Installer defaults:
+
+- NSIS allows install directory selection
+- desktop and start-menu shortcuts are created
+- app launches after installer finish
+
 Signed Windows build (requires code-signing certificate env vars):
 
 ```bash

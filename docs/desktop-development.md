@@ -47,6 +47,8 @@ pnpm dist:desktop:win
 
 Installer output is generated in `apps/desktop/release`.
 
+NSIS packaging defaults include desktop/start-menu shortcuts and run-after-finish behavior.
+
 Signed Windows package:
 
 ```bash
