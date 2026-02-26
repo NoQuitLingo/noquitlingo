@@ -1,9 +1,11 @@
 import {
   dialog,
   Menu,
+  Tray,
   app,
   BrowserWindow,
   ipcMain,
+  nativeImage,
   shell,
   type MenuItemConstructorOptions,
 } from "electron";
@@ -33,6 +35,8 @@ let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
 let updateCheckInProgress = false;
+let tray: Tray | null = null;
+let isQuitting = false;
 
 function getDesktopLogPath(): string {
   return join(app.getPath("userData"), "logs", "desktop-main.log");
@@ -49,6 +53,10 @@ function parseBool(value: string | undefined): boolean {
 
 function shouldEnableAutoUpdate(): boolean {
   return app.isPackaged && parseBool(process.env.NCE_DESKTOP_AUTO_UPDATE);
+}
+
+function shouldEnableTray(): boolean {
+  return parseBool(process.env.NCE_DESKTOP_TRAY);
 }
 
 function getAutoUpdateFeedUrl(): string | null {
@@ -541,6 +549,62 @@ function setupAutoUpdater(): void {
   void autoUpdater.checkForUpdates();
 }
 
+function createFallbackTrayIcon() {
+  const onePixelPngBase64 =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEYgH9JxL8HQAAAABJRU5ErkJggg==";
+  return nativeImage.createFromDataURL(
+    `data:image/png;base64,${onePixelPngBase64}`,
+  );
+}
+
+function setupTray(): void {
+  if (!shouldEnableTray() || tray) {
+    return;
+  }
+
+  tray = new Tray(createFallbackTrayIcon());
+  tray.setToolTip("NCE English Practice");
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: "Show App",
+      click: () => {
+        if (!mainWindow) {
+          createMainWindow();
+          return;
+        }
+        mainWindow.show();
+        mainWindow.focus();
+      },
+    },
+    {
+      label: "Retry Load",
+      click: () => {
+        if (mainWindow) {
+          void loadWindowUrl(mainWindow);
+        }
+      },
+    },
+    {
+      label: "Quit",
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+
+  tray.setContextMenu(menu);
+  tray.on("double-click", () => {
+    if (!mainWindow) {
+      createMainWindow();
+      return;
+    }
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
+
 function setupApplicationMenu(): void {
   const menu = Menu.buildFromTemplate(buildAppMenuTemplate());
   Menu.setApplicationMenu(menu);
@@ -672,6 +736,13 @@ function createMainWindow() {
     mainWindow = null;
   });
 
+  win.on("close", (event) => {
+    if (shouldEnableTray() && !isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
   void loadWindowUrl(win);
 }
 
@@ -758,6 +829,7 @@ app.whenReady().then(async () => {
   registerProtocolClient();
   applyAutoLaunchSetting();
   setupApplicationMenu();
+  setupTray();
   setupAutoUpdater();
 
   const startupIssue = await startManagedBackendIfNeeded();
@@ -791,6 +863,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  isQuitting = true;
   stopManagedBackend();
 });
 

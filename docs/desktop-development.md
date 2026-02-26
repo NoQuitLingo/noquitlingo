@@ -65,6 +65,7 @@ pnpm dist:desktop:win:signed
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
 - `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
+- `NCE_DESKTOP_TRAY=true`: enable tray behavior (window close hides app)
 
 Windows code signing env vars used by `electron-builder`:
 
@@ -84,6 +85,7 @@ Windows code signing env vars used by `electron-builder`:
 - Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
 - Runtime crash recovery hooks handle renderer/main failures and offer relaunch flow with logged diagnostics.
 - Custom protocol deep links (`nce://...`) are registered and routed to app URLs in existing/single-instance window.
+- Optional tray mode keeps app resident and exposes quick actions via tray menu.
 
 ## Release Workflow
 

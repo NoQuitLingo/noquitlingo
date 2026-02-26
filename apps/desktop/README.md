@@ -26,6 +26,7 @@ This command starts:
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
 - `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `NCE_DESKTOP_TRAY=true`: enable tray mode (close window hides to tray)
 
 ## Desktop API Bridge (Preload)
 
@@ -51,6 +52,13 @@ Desktop registers `nce://` protocol on startup.
 
 - Example: `nce://player/podcast/123`
 - App maps protocol URL to the configured web base URL and focuses existing window
+
+## Tray Mode (Optional)
+
+When `NCE_DESKTOP_TRAY=true`:
+
+- closing the window hides app to system tray
+- tray menu provides Show App / Retry Load / Quit actions
 
 When managed backend mode is enabled, startup logs are written to:
 
