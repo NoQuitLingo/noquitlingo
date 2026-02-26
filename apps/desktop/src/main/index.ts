@@ -1430,6 +1430,11 @@ function applyWindowSecurity(win: BrowserWindow): void {
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
     --nce-titlebar-height: env(titlebar-area-height, 0px);
+    --nce-titlebar-bg-start: rgba(14, 39, 55, 0.92);
+    --nce-titlebar-bg-end: rgba(10, 28, 40, 0.78);
+    --nce-titlebar-glow: rgba(102, 190, 236, 0.26);
+    --nce-titlebar-border: rgba(126, 194, 234, 0.28);
+    --nce-titlebar-text: rgba(225, 238, 248, 0.88);
   }
 
   body {
@@ -1444,20 +1449,62 @@ const DESKTOP_SCROLLBAR_CSS = `
     right: 0;
     height: var(--nce-titlebar-height);
     background:
-      radial-gradient(circle at 12% 0%, rgba(112, 186, 237, 0.2), transparent 42%),
-      linear-gradient(180deg, rgba(10, 28, 40, 0.92), rgba(9, 23, 33, 0.74));
-    border-bottom: 1px solid rgba(120, 186, 228, 0.24);
-    box-shadow: 0 6px 22px rgba(4, 10, 15, 0.34);
+      radial-gradient(circle at 10% -45%, var(--nce-titlebar-glow), transparent 58%),
+      radial-gradient(circle at 34% -120%, rgba(154, 225, 255, 0.14), transparent 52%),
+      linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
+    border-bottom: 1px solid var(--nce-titlebar-border);
+    box-shadow: 0 8px 28px rgba(4, 10, 15, 0.34);
     backdrop-filter: blur(8px);
     pointer-events: none;
     z-index: 2147483000;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    top: calc(var(--nce-titlebar-height) - 1px);
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(132, 206, 245, 0), rgba(132, 206, 245, 0.45), rgba(132, 206, 245, 0));
+    pointer-events: none;
+    z-index: 2147483001;
+  }
+
+  #nce-desktop-titlebar-brand {
+    position: fixed;
+    top: 0;
+    left: 16px;
+    height: var(--nce-titlebar-height);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--nce-titlebar-text);
+    font-family: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    -webkit-app-region: drag;
+    user-select: none;
+    z-index: 2147483002;
+    opacity: 0.96;
+  }
+
+  #nce-desktop-titlebar-brand::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(132, 224, 255, 0.95), rgba(87, 186, 226, 0.88));
+    box-shadow: 0 0 10px rgba(99, 194, 234, 0.55);
   }
 
   #nce-desktop-drag-region {
     position: fixed;
     top: 0;
     left: 0;
-    width: min(44vw, 460px);
+    width: calc(100% - 180px);
     height: var(--nce-titlebar-height);
     -webkit-app-region: drag;
     z-index: 2147483001;
@@ -1499,6 +1546,14 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     }
 
     if (document.getElementById('nce-desktop-drag-region')) {
+      const existingBrand = document.getElementById('nce-desktop-titlebar-brand');
+      if (!existingBrand) {
+        const brand = document.createElement('div');
+        brand.id = 'nce-desktop-titlebar-brand';
+        brand.setAttribute('aria-hidden', 'true');
+        brand.textContent = 'NCE English Practice';
+        document.body.appendChild(brand);
+      }
       return;
     }
 
@@ -1506,6 +1561,12 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     dragRegion.id = 'nce-desktop-drag-region';
     dragRegion.setAttribute('aria-hidden', 'true');
     document.body.appendChild(dragRegion);
+
+    const brand = document.createElement('div');
+    brand.id = 'nce-desktop-titlebar-brand';
+    brand.setAttribute('aria-hidden', 'true');
+    brand.textContent = 'NCE English Practice';
+    document.body.appendChild(brand);
   } catch {
     // no-op
   }
@@ -1549,7 +1610,7 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
     return {
       titleBarStyle: "hidden",
       titleBarOverlay: {
-        color: "#0c2535",
+        color: "#133245",
         symbolColor: "#e3edf6",
         height: 38,
       },
