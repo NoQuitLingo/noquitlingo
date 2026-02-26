@@ -1,4 +1,11 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import {
+  Menu,
+  app,
+  BrowserWindow,
+  ipcMain,
+  shell,
+  type MenuItemConstructorOptions,
+} from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -277,6 +284,77 @@ function getRuntimeInfo(): RuntimeInfo {
   };
 }
 
+function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
+  const isMac = process.platform === "darwin";
+
+  const template: MenuItemConstructorOptions[] = [];
+
+  if (isMac) {
+    template.push({
+      label: app.name,
+      submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }],
+    });
+  }
+
+  template.push(
+    {
+      label: "File",
+      submenu: [
+        {
+          label: "Retry Load",
+          accelerator: "CmdOrCtrl+R",
+          click: () => {
+            if (mainWindow) {
+              void loadWindowUrl(mainWindow);
+            }
+          },
+        },
+        {
+          label: "Open Log Folder",
+          accelerator: "CmdOrCtrl+Shift+L",
+          click: async () => {
+            await shell.openPath(getDesktopLogDir());
+          },
+        },
+        { type: "separator" },
+        isMac ? { role: "close" } : { role: "quit" },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "forceReload" },
+        { role: "toggleDevTools" },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [
+        {
+          label: "Open Desktop Log File",
+          click: async () => {
+            await shell.openPath(getDesktopLogPath());
+          },
+        },
+      ],
+    },
+  );
+
+  return template;
+}
+
+function setupApplicationMenu(): void {
+  const menu = Menu.buildFromTemplate(buildAppMenuTemplate());
+  Menu.setApplicationMenu(menu);
+}
+
 async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   logDesktop(`Showing startup diagnostics: ${issue.title}`);
   await win.loadFile(join(__dirname, "../renderer/index.html"), {
@@ -446,6 +524,8 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(async () => {
+  setupApplicationMenu();
+
   const startupIssue = await startManagedBackendIfNeeded();
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);

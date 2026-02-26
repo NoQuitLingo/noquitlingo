@@ -77,6 +77,7 @@ Windows code signing env vars used by `electron-builder`:
 - External navigation is blocked in-app and opened in system browser.
 - Main process logs are written to app userData logs directory (`desktop-main.log`).
 - Desktop capability calls are exposed through typed preload APIs (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`).
+- Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 
 ## Release Workflow
 

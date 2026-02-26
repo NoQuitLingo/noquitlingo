@@ -180,6 +180,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop release signing: `.github/workflows/desktop-release.yml` builds signed Windows installers on `desktop-v*` tags using `NCE_WIN_CERT_BASE64` + `NCE_WIN_CERT_PASSWORD` secrets.
 - Desktop smoke verification: `pnpm test:desktop:smoke` boots desktop preview against a fixture page and validates startup/load in CI.
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose only scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`) via `window.nceDesktop`.
+- Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 
 ## Deployment Script Notes
 

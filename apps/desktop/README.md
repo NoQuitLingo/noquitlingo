@@ -33,6 +33,14 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
 
+## Native Menu and Shortcuts
+
+Desktop app now provides native menus:
+
+- File: `Retry Load` (`CmdOrCtrl+R`), `Open Log Folder` (`CmdOrCtrl+Shift+L`)
+- View: reload/devtools/zoom/fullscreen actions
+- Help: quick access to desktop log file
+
 When managed backend mode is enabled, startup logs are written to:
 
 - `%APPDATA%/../Local/<app>/logs/desktop-main.log` (Windows)
