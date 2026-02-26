@@ -1427,14 +1427,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
   });
 }
 
-function getDesktopWindowStyleOptions(): Pick<
-  BrowserWindowConstructorOptions,
-  | "titleBarStyle"
-  | "titleBarOverlay"
-  | "backgroundColor"
-  | "vibrancy"
-  | "visualEffectState"
-> {
+function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions> {
   if (process.platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
@@ -1445,15 +1438,6 @@ function getDesktopWindowStyleOptions(): Pick<
   }
 
   return {
-    titleBarStyle: "hidden",
-    titleBarOverlay:
-      process.platform === "win32"
-        ? {
-            color: "#0a0f0d",
-            symbolColor: "#e5edf3",
-            height: 34,
-          }
-        : false,
     backgroundColor: "#0a0f0d",
   };
 }
