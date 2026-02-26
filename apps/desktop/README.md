@@ -54,6 +54,11 @@ If startup fails, Electron opens a diagnostics page with:
 - backend mode + health probe URL
 - one-click log folder access and retry action
 
+Runtime crash handling:
+
+- renderer crash/unresponsive events are logged
+- critical failures prompt relaunch/close recovery dialog
+
 ## Build
 
 ```bash

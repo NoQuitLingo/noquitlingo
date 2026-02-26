@@ -81,6 +81,7 @@ Windows code signing env vars used by `electron-builder`:
 - Desktop capability calls are exposed through typed preload APIs (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`).
 - Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
+- Runtime crash recovery hooks handle renderer/main failures and offer relaunch flow with logged diagnostics.
 
 ## Release Workflow
 

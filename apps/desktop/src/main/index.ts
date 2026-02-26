@@ -462,6 +462,40 @@ function setupApplicationMenu(): void {
   Menu.setApplicationMenu(menu);
 }
 
+async function promptRelaunch(title: string, detail: string): Promise<void> {
+  const response = await dialog.showMessageBox({
+    type: "error",
+    title,
+    message: "Desktop runtime encountered a failure.",
+    detail,
+    buttons: ["Relaunch", "Close"],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+
+  if (response.response === 0) {
+    app.relaunch();
+  }
+  app.exit(0);
+}
+
+function attachWindowCrashHandlers(win: BrowserWindow): void {
+  win.webContents.on("render-process-gone", (_event, details) => {
+    logDesktop(
+      `Renderer process gone reason=${details.reason} exitCode=${details.exitCode}`,
+    );
+    void promptRelaunch(
+      "Renderer Process Exited",
+      `Reason: ${details.reason}\nExit code: ${details.exitCode}\nLog: ${getDesktopLogPath()}`,
+    );
+  });
+
+  win.on("unresponsive", () => {
+    logDesktop("Window became unresponsive.");
+  });
+}
+
 async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
   logDesktop(`Showing startup diagnostics: ${issue.title}`);
   await win.loadFile(join(__dirname, "../renderer/index.html"), {
@@ -547,6 +581,7 @@ function createMainWindow() {
   }
 
   applyWindowSecurity(win);
+  attachWindowCrashHandlers(win);
 
   mainWindow = win;
   win.on("closed", () => {
@@ -658,8 +693,15 @@ app.on("before-quit", () => {
   stopManagedBackend();
 });
 
+app.on("child-process-gone", (_event, details) => {
+  logDesktop(
+    `Child process gone type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`,
+  );
+});
+
 process.on("uncaughtException", (error) => {
   logDesktop(`Uncaught exception: ${error.stack || error.message}`);
+  void promptRelaunch("Main Process Exception", error.stack || error.message);
 });
 
 process.on("unhandledRejection", (reason) => {
