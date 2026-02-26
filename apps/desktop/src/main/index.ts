@@ -9,6 +9,7 @@ import {
   ipcMain,
   nativeImage,
   shell,
+  type NativeImage,
   type MenuItemConstructorOptions,
   type BrowserWindowConstructorOptions,
   type OpenDialogOptions,
@@ -1110,11 +1111,34 @@ function setupAutoUpdater(): void {
 }
 
 function createFallbackTrayIcon() {
-  const onePixelPngBase64 =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/aR3xYQAAAABJRU5ErkJggg==";
+  const trayPngBase64 =
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR42mNgoAbgton9Tw4epAb8+PUHjNEVYxOnrQHoiskyAFkDWV7AxSYpDHC5iKRApNgAkrwwRJMyJQAAkcScbHCNwLAAAAAASUVORK5CYII=";
   return nativeImage.createFromDataURL(
-    `data:image/png;base64,${onePixelPngBase64}`,
+    `data:image/png;base64,${trayPngBase64}`,
   );
+}
+
+function normalizeTrayIcon(icon: NativeImage): NativeImage {
+  if (icon.isEmpty()) {
+    return createFallbackTrayIcon();
+  }
+
+  const targetSize = process.platform === "darwin" ? 18 : 16;
+  const resized = icon.resize({
+    width: targetSize,
+    height: targetSize,
+    quality: "best",
+  });
+
+  const pngBuffer = resized.toPNG();
+  if (pngBuffer.length > 0) {
+    const rasterIcon = nativeImage.createFromBuffer(pngBuffer);
+    if (!rasterIcon.isEmpty()) {
+      return rasterIcon;
+    }
+  }
+
+  return resized;
 }
 
 function resolveFirstAvailableIcon(
@@ -1140,15 +1164,15 @@ function resolveTrayIcon() {
   ]);
 
   if (icon) {
-    return icon;
+    return normalizeTrayIcon(icon);
   }
 
   const processIcon = nativeImage.createFromPath(process.execPath);
   if (!processIcon.isEmpty()) {
-    return processIcon;
+    return normalizeTrayIcon(processIcon);
   }
 
-  return createFallbackTrayIcon();
+  return normalizeTrayIcon(createFallbackTrayIcon());
 }
 
 function persistDesktopTasks(): void {
