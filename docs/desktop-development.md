@@ -64,6 +64,7 @@ pnpm dist:desktop:win:signed
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
+- `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
 
 Windows code signing env vars used by `electron-builder`:
 

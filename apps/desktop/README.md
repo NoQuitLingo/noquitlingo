@@ -25,6 +25,7 @@ This command starts:
 - `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
 - `NCE_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
 - `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
+- `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
 
 ## Desktop API Bridge (Preload)
 

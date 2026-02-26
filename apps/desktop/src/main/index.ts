@@ -60,6 +60,25 @@ function getAutoUpdateFeedUrl(): string | null {
   return trimmed ? trimmed : null;
 }
 
+function applyAutoLaunchSetting(): void {
+  if (process.platform !== "win32" && process.platform !== "darwin") {
+    return;
+  }
+
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      process.env,
+      "NCE_DESKTOP_AUTO_LAUNCH",
+    )
+  ) {
+    return;
+  }
+
+  const openAtLogin = parseBool(process.env.NCE_DESKTOP_AUTO_LAUNCH);
+  app.setLoginItemSettings({ openAtLogin });
+  logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
+}
+
 function logDesktop(message: string): void {
   const line = `[${new Date().toISOString()}] ${message}`;
   console.log(line);
@@ -737,6 +756,7 @@ app.on("second-instance", (_event, argv) => {
 
 app.whenReady().then(async () => {
   registerProtocolClient();
+  applyAutoLaunchSetting();
   setupApplicationMenu();
   setupAutoUpdater();
 
