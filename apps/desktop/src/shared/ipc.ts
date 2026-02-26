@@ -6,6 +6,7 @@ export const IPC_CHANNELS = {
   openFileDialog: "desktop:open-file-dialog",
   pickFileFromDialog: "desktop:pick-file-from-dialog",
   saveFileToDialog: "desktop:save-file-to-dialog",
+  saveFileToPath: "desktop:save-file-to-path",
   openDirectoryDialog: "desktop:open-directory-dialog",
   readClipboardText: "desktop:read-clipboard-text",
   writeClipboardText: "desktop:write-clipboard-text",
@@ -63,6 +64,12 @@ export type SaveFileDialogRequest = {
   defaultPath?: string;
   defaultFileName?: string;
   filters?: DialogFileFilter[];
+  dataBase64: string;
+};
+
+export type SaveFileToPathRequest = {
+  directoryPath: string;
+  fileName: string;
   dataBase64: string;
 };
 

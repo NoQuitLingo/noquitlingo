@@ -7,6 +7,7 @@ import type {
   PickFileDialogRequest,
   PickedFilePayload,
   SaveFileDialogRequest,
+  SaveFileToPathRequest,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
@@ -47,6 +48,13 @@ contextBridge.exposeInMainWorld("nceDesktop", {
   saveFileToDialog: async (request: SaveFileDialogRequest) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.saveFileToDialog,
+      request,
+    );
+    return Boolean(result);
+  },
+  saveFileToPath: async (request: SaveFileToPathRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveFileToPath,
       request,
     );
     return Boolean(result);

@@ -40,6 +40,7 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `openFileDialog(request)`
 - `pickFileFromDialog(request)` (open + read file payload)
 - `saveFileToDialog(request)` (save binary payload via native dialog)
+- `saveFileToPath(request)` (save binary payload to a target directory)
 - `openDirectoryDialog(request)`
 - `readClipboardText()` / `writeClipboardText(value)`
 - `showNotification({ title, body })`

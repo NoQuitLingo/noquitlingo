@@ -14,6 +14,8 @@ import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
 import {
   getDesktopRuntimeInfo,
+  getDesktopSystemPath,
+  pickDesktopDirectory,
   openDesktopLogDirectory,
 } from "../utils/desktopBridge";
 
@@ -102,6 +104,7 @@ interface WebSettings {
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
+  desktopPodcastDownloadDir?: string;
 }
 
 interface DesktopRuntimeInfo {
@@ -172,6 +175,24 @@ const SettingsPage = () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (desktopInfoLoading || desktopInfo) {
+      return;
+    }
+
+    (async () => {
+      const fallbackDir = await getDesktopSystemPath("downloads");
+      if (fallbackDir && !settings.desktopPodcastDownloadDir) {
+        updateSetting("desktopPodcastDownloadDir", fallbackDir);
+      }
+    })();
+  }, [
+    desktopInfoLoading,
+    desktopInfo,
+    settings.desktopPodcastDownloadDir,
+    updateSetting,
+  ]);
 
   const handleProbeTranscriptionService = async () => {
     const provider = settings.transcriptionRemoteProvider || "aliyun_official";
@@ -540,6 +561,36 @@ const SettingsPage = () => {
                       <FolderOpen className="w-4 h-4" />
                       Open Logs
                     </button>
+                  </SettingsRow>
+
+                  <SettingsRow
+                    title="Podcast Export Directory"
+                    description="Desktop-only default folder used when exporting downloaded podcast audio files."
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={async () => {
+                          const selected = await pickDesktopDirectory(
+                            "Choose podcast export directory",
+                          );
+                          if (selected) {
+                            updateSetting(
+                              "desktopPodcastDownloadDir",
+                              selected,
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                      >
+                        <FolderOpen className="w-4 h-4" />
+                        Choose Folder
+                      </button>
+                      {settings.desktopPodcastDownloadDir ? (
+                        <span className="max-w-[320px] truncate text-xs text-white/55 font-mono">
+                          {settings.desktopPodcastDownloadDir}
+                        </span>
+                      ) : null}
+                    </div>
                   </SettingsRow>
                 </>
               )}

@@ -7,6 +7,7 @@ import type {
   PickedFilePayload,
   RuntimeInfo,
   SaveFileDialogRequest,
+  SaveFileToPathRequest,
 } from "../shared/ipc";
 
 type NceDesktopApi = {
@@ -20,6 +21,7 @@ type NceDesktopApi = {
     request?: PickFileDialogRequest,
   ) => Promise<PickedFilePayload | null>;
   saveFileToDialog: (request: SaveFileDialogRequest) => Promise<boolean>;
+  saveFileToPath: (request: SaveFileToPathRequest) => Promise<boolean>;
   openDirectoryDialog: (
     request?: OpenDirectoryDialogRequest,
   ) => Promise<string | null>;

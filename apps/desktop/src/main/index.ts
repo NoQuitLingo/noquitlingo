@@ -32,6 +32,7 @@ import {
   type PickFileDialogRequest,
   type RuntimeInfo,
   type SaveFileDialogRequest,
+  type SaveFileToPathRequest,
 } from "../shared/ipc";
 
 const { autoUpdater } = electronUpdater;
@@ -562,6 +563,30 @@ function sanitizeSaveFileDialogRequest(
     defaultFileName:
       typeof raw.defaultFileName === "string" ? raw.defaultFileName : undefined,
     filters: sanitizeFileFilters(raw.filters),
+    dataBase64,
+  };
+}
+
+function sanitizeSaveFileToPathRequest(
+  raw: unknown,
+): SaveFileToPathRequest | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+
+  const directoryPath =
+    typeof raw.directoryPath === "string" ? raw.directoryPath.trim() : "";
+  const fileName = typeof raw.fileName === "string" ? raw.fileName.trim() : "";
+  const dataBase64 =
+    typeof raw.dataBase64 === "string" ? raw.dataBase64.trim() : "";
+
+  if (!directoryPath || !fileName || !dataBase64) {
+    return null;
+  }
+
+  return {
+    directoryPath,
+    fileName,
     dataBase64,
   };
 }
@@ -1240,6 +1265,28 @@ ipcMain.handle(
     } catch (error) {
       logDesktop(
         `Failed to save file from dialog: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  },
+);
+
+ipcMain.handle(
+  IPC_CHANNELS.saveFileToPath,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizeSaveFileToPathRequest(rawRequest);
+    if (!request) {
+      return false;
+    }
+
+    try {
+      const bytes = Buffer.from(request.dataBase64, "base64");
+      const targetPath = join(request.directoryPath, request.fileName);
+      writeFileSync(targetPath, bytes);
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to save file to path: ${error instanceof Error ? error.message : String(error)}`,
       );
       return false;
     }

@@ -15,6 +15,14 @@ type SaveFileRequest = {
   blob: Blob;
 };
 
+type NativePathName =
+  | "home"
+  | "downloads"
+  | "documents"
+  | "desktop"
+  | "temp"
+  | "appData";
+
 type DesktopApi = {
   getRuntimeInfo?: () => Promise<{
     platform: string;
@@ -28,6 +36,11 @@ type DesktopApi = {
     body: string;
   }) => Promise<boolean>;
   openLogDir?: () => Promise<string>;
+  openDirectoryDialog?: (request?: {
+    title?: string;
+    defaultPath?: string;
+  }) => Promise<string | null>;
+  getSystemPath?: (name: NativePathName) => Promise<string | null>;
   pickFileFromDialog?: (request?: PickFileRequest) => Promise<{
     fileName: string;
     mimeType: string;
@@ -37,6 +50,11 @@ type DesktopApi = {
     title?: string;
     defaultFileName?: string;
     filters?: DialogFilter[];
+    dataBase64: string;
+  }) => Promise<boolean>;
+  saveFileToPath?: (request: {
+    directoryPath: string;
+    fileName: string;
     dataBase64: string;
   }) => Promise<boolean>;
 };
@@ -105,6 +123,27 @@ export async function openDesktopLogDirectory(): Promise<boolean> {
   return true;
 }
 
+export async function pickDesktopDirectory(
+  title = "Select directory",
+): Promise<string | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.openDirectoryDialog) {
+    return null;
+  }
+
+  return desktopApi.openDirectoryDialog({ title });
+}
+
+export async function getDesktopSystemPath(
+  name: NativePathName,
+): Promise<string | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.getSystemPath) {
+    return null;
+  }
+  return desktopApi.getSystemPath(name);
+}
+
 export async function pickFileFromDesktopDialog(
   request: PickFileRequest,
 ): Promise<File | null> {
@@ -138,4 +177,19 @@ export async function saveBlobWithDesktopDialog(
     filters: request.filters,
     dataBase64,
   });
+}
+
+export async function saveBlobToDesktopPath(
+  directoryPath: string,
+  fileName: string,
+  blob: Blob,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.saveFileToPath) {
+    return false;
+  }
+
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const dataBase64 = bytesToBase64(bytes);
+  return desktopApi.saveFileToPath({ directoryPath, fileName, dataBase64 });
 }

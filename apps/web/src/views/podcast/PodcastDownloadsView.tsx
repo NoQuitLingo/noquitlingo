@@ -31,6 +31,10 @@ import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import {
+  isDesktopRuntime,
+  saveBlobToDesktopPath,
+} from "../../utils/desktopBridge";
 
 interface PodcastFeed {
   id: number;
@@ -70,6 +74,7 @@ interface GlobalSettings {
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
+  desktopPodcastDownloadDir?: string;
 }
 
 interface PodcastContextValue {
@@ -105,6 +110,21 @@ function formatDuration(seconds: number | null | undefined) {
     return `${hours}h ${mins}m`;
   }
   return `${mins} min`;
+}
+
+function sanitizeFileName(name: string): string {
+  return name
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
+function inferAudioExtension(url: string): string {
+  const match = url.match(/\.([a-zA-Z0-9]+)(?:\?|$)/);
+  const ext = match?.[1]?.toLowerCase();
+  if (!ext) return "mp3";
+  return ext.slice(0, 8);
 }
 
 export default function PodcastDownloadsView() {
@@ -153,6 +173,7 @@ export default function PodcastDownloadsView() {
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
   const touchStartXRef = useRef<number | null>(null);
+  const desktopRuntime = isDesktopRuntime();
 
   const loadFavoriteIds = useCallback(async () => {
     try {
@@ -279,6 +300,30 @@ export default function PodcastDownloadsView() {
       addToast("Failed to remove: " + getErrorMessage(e), "error");
     } finally {
       setDeleting((prev) => ({ ...prev, [episodeId]: false }));
+    }
+  };
+
+  const handleExportAudioToDesktop = async (episode: PodcastEpisode) => {
+    const targetDir = settings.desktopPodcastDownloadDir?.trim();
+    if (!targetDir) {
+      addToast(
+        "Please set Podcast Export Directory in Settings first.",
+        "warning",
+      );
+      return;
+    }
+
+    try {
+      const blob = await podcastApi.downloadEpisode(episode.id);
+      const fileName = `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
+      const saved = await saveBlobToDesktopPath(targetDir, fileName, blob);
+      if (!saved) {
+        addToast("Failed to save audio file to desktop folder.", "error");
+        return;
+      }
+      addToast(`Saved audio to ${targetDir}`, "success");
+    } catch (error: unknown) {
+      addToast("Export failed: " + getErrorMessage(error), "error");
     }
   };
 
@@ -875,6 +920,19 @@ export default function PodcastDownloadsView() {
                       {!isDownloading &&
                         !isError &&
                         renderIntensiveListeningButton(ep)}
+
+                      {desktopRuntime && !isDownloading && !isError && (
+                        <button
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            void handleExportAudioToDesktop(ep);
+                          }}
+                          className="flex-shrink-0 p-3 text-white/30 hover:text-cyan-300 hover:bg-cyan-500/10 rounded-xl transition-colors border border-transparent hover:border-cyan-500/20"
+                          title="Export audio file to desktop folder"
+                        >
+                          <Download className="w-5 h-5" />
+                        </button>
+                      )}
 
                       {/* Delete/Cancel button */}
                       <button
