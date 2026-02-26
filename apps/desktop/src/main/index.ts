@@ -1430,11 +1430,11 @@ function applyWindowSecurity(win: BrowserWindow): void {
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
     --nce-titlebar-height: env(titlebar-area-height, 0px);
-    --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 90%, black 10%);
-    --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 78%, black 22%);
-    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.18);
-    --nce-titlebar-glow-secondary: rgb(var(--color-accent-secondary-rgb, 0 212 255) / 0.1);
-    --nce-titlebar-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.24);
+    --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
+    --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
+    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.13);
+    --nce-titlebar-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.17);
+    --nce-titlebar-edge-shadow: rgb(0 0 0 / 0.35);
   }
 
   body {
@@ -1444,16 +1444,19 @@ const DESKTOP_SCROLLBAR_CSS = `
   body::before {
     content: "";
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--nce-titlebar-height);
+    top: 2px;
+    left: 10px;
+    right: 10px;
+    height: calc(var(--nce-titlebar-height) - 2px);
     background:
-      radial-gradient(circle at 14% -40%, var(--nce-titlebar-glow-primary), transparent 58%),
-      radial-gradient(circle at 38% -125%, var(--nce-titlebar-glow-secondary), transparent 52%),
+      radial-gradient(circle at 16% -55%, var(--nce-titlebar-glow-primary), transparent 56%),
       linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
-    border-bottom: 1px solid var(--nce-titlebar-border);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.33);
+    border: 1px solid color-mix(in srgb, var(--nce-titlebar-border) 78%, transparent 22%);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    box-shadow:
+      0 8px 18px var(--nce-titlebar-edge-shadow),
+      inset 0 1px 0 rgb(255 255 255 / 0.03);
     backdrop-filter: blur(8px);
     pointer-events: none;
     z-index: 2147483000;
@@ -1462,15 +1465,14 @@ const DESKTOP_SCROLLBAR_CSS = `
   body::after {
     content: "";
     position: fixed;
-    top: calc(var(--nce-titlebar-height) - 1px);
-    left: 0;
-    right: 0;
+    top: calc(var(--nce-titlebar-height) - 2px);
+    left: 18px;
+    right: 18px;
     height: 1px;
     background: linear-gradient(
       90deg,
       rgb(var(--color-accent-primary-rgb, 0 255 148) / 0),
-      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.36),
-      rgb(var(--color-accent-secondary-rgb, 0 212 255) / 0.24),
+      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.26),
       rgb(var(--color-accent-primary-rgb, 0 255 148) / 0)
     );
     pointer-events: none;
@@ -1488,28 +1490,37 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   :root {
-    scrollbar-color: rgba(134, 182, 224, 0.58) rgba(8, 13, 17, 0.66);
+    scrollbar-color: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.24) transparent;
     scrollbar-width: thin;
   }
 
   ::-webkit-scrollbar {
-    width: 11px;
-    height: 11px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    background: rgba(8, 13, 17, 0.66);
+    background: transparent;
     border-radius: 999px;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(134, 182, 224, 0.72), rgba(66, 131, 178, 0.8));
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-bg-elevated, #121212) 82%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.35) 18%),
+      color-mix(in srgb, var(--color-bg-surface, #0a0a0a) 86%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.25) 14%)
+    );
     border-radius: 999px;
-    border: 2px solid rgba(8, 13, 17, 0.66);
+    border: 1px solid rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.16);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, rgba(156, 205, 245, 0.9), rgba(88, 151, 198, 0.9));
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-bg-elevated, #121212) 72%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.42) 28%),
+      color-mix(in srgb, var(--color-bg-surface, #0a0a0a) 78%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.36) 22%)
+    );
+    border-color: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.3);
   }
 `;
 
@@ -1573,7 +1584,7 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
     return {
       titleBarStyle: "hidden",
       titleBarOverlay: {
-        color: "#11231b",
+        color: "#10261f",
         symbolColor: "#e3edf6",
         height: 38,
       },
