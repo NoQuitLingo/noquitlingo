@@ -34,7 +34,6 @@ This command starts:
 Renderer gets a scoped `window.nceDesktop` API:
 
 - `retryLoad()`
-- `updateTaskSummary({ running, failed })`
 - `upsertTask(task)` / `removeTask(taskId)` / `listTasks()` / `clearTasks()`
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
@@ -47,6 +46,9 @@ Renderer gets a scoped `window.nceDesktop` API:
 - `readClipboardText()` / `writeClipboardText(value)`
 - `showNotification({ title, body })`
 - `getSystemPath(name)` (`home|downloads|documents|desktop|temp|appData`)
+- `readTextFile(filePath)` / `writeTextFile({ filePath, content })`
+- `deletePath(filePath)` / `pathExists(filePath)` / `statPath(filePath)` / `listDirectory(directoryPath)`
+- `minimizeWindow()` / `toggleMaximizeWindow()` / `closeWindow()`
 - `getSettingsSnapshot()` / `saveSettingsSnapshot(settings)` for desktop-local settings persistence
 - `exportDiagnosticsBundle()` to generate a desktop diagnostics ZIP bundle
 
