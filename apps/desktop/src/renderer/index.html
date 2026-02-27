@@ -163,7 +163,15 @@
       for (const [key, value] of detailRows) {
         const row = document.createElement("div");
         row.className = "row";
-        row.innerHTML = `<div class="key">${key}</div><div class="value">${value}</div>`;
+        const keyNode = document.createElement("div");
+        keyNode.className = "key";
+        keyNode.textContent = key;
+
+        const valueNode = document.createElement("div");
+        valueNode.className = "value";
+        valueNode.textContent = value;
+
+        row.append(keyNode, valueNode);
         details.appendChild(row);
       }
 
