@@ -29,10 +29,13 @@ import {
 } from "node:fs";
 import {
   appendFile as appendFileAsync,
+  readFile as readFileAsync,
   mkdir as mkdirAsync,
+  readdir as readdirAsync,
   rename as renameAsync,
   rm as rmAsync,
   stat as statAsync,
+  unlink as unlinkAsync,
   writeFile as writeFileAsync,
 } from "node:fs/promises";
 import {
@@ -2435,49 +2438,55 @@ ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
   return app.getPath(rawName);
 });
 
-ipcMain.handle(IPC_CHANNELS.readTextFile, (_event, rawFilePath: unknown) => {
-  if (typeof rawFilePath !== "string") {
-    return null;
-  }
+ipcMain.handle(
+  IPC_CHANNELS.readTextFile,
+  async (_event, rawFilePath: unknown) => {
+    if (typeof rawFilePath !== "string") {
+      return null;
+    }
 
-  const filePath = rawFilePath.trim();
-  if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
-    return null;
-  }
+    const filePath = rawFilePath.trim();
+    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+      return null;
+    }
 
-  try {
-    return readFileSync(filePath, "utf8");
-  } catch (error) {
-    logDesktop(
-      `Failed to read text file: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return null;
-  }
-});
+    try {
+      return await readFileAsync(filePath, "utf8");
+    } catch (error) {
+      logDesktop(
+        `Failed to read text file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  },
+);
 
-ipcMain.handle(IPC_CHANNELS.writeTextFile, (_event, rawRequest: unknown) => {
-  const request = sanitizeWriteTextFileRequest(rawRequest);
-  if (!request) {
-    return false;
-  }
+ipcMain.handle(
+  IPC_CHANNELS.writeTextFile,
+  async (_event, rawRequest: unknown) => {
+    const request = sanitizeWriteTextFileRequest(rawRequest);
+    if (!request) {
+      return false;
+    }
 
-  if (!isDesktopPathAllowed(request.filePath)) {
-    return false;
-  }
+    if (!isDesktopPathAllowed(request.filePath)) {
+      return false;
+    }
 
-  try {
-    mkdirSync(dirname(request.filePath), { recursive: true });
-    writeFileSync(request.filePath, request.content, "utf8");
-    return true;
-  } catch (error) {
-    logDesktop(
-      `Failed to write text file: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return false;
-  }
-});
+    try {
+      await mkdirAsync(dirname(request.filePath), { recursive: true });
+      await writeFileAsync(request.filePath, request.content, "utf8");
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to write text file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  },
+);
 
-ipcMain.handle(IPC_CHANNELS.deletePath, (_event, rawPath: unknown) => {
+ipcMain.handle(IPC_CHANNELS.deletePath, async (_event, rawPath: unknown) => {
   if (typeof rawPath !== "string") {
     return false;
   }
@@ -2492,11 +2501,11 @@ ipcMain.handle(IPC_CHANNELS.deletePath, (_event, rawPath: unknown) => {
   }
 
   try {
-    const stats = statSync(targetPath);
+    const stats = await statAsync(targetPath);
     if (stats.isDirectory()) {
       return false;
     }
-    unlinkSync(targetPath);
+    await unlinkAsync(targetPath);
     return true;
   } catch (error) {
     logDesktop(
@@ -2506,7 +2515,7 @@ ipcMain.handle(IPC_CHANNELS.deletePath, (_event, rawPath: unknown) => {
   }
 });
 
-ipcMain.handle(IPC_CHANNELS.pathExists, (_event, rawPath: unknown) => {
+ipcMain.handle(IPC_CHANNELS.pathExists, async (_event, rawPath: unknown) => {
   if (typeof rawPath !== "string") {
     return false;
   }
@@ -2517,10 +2526,15 @@ ipcMain.handle(IPC_CHANNELS.pathExists, (_event, rawPath: unknown) => {
   if (!isDesktopPathAllowed(targetPath)) {
     return false;
   }
-  return existsSync(targetPath);
+  try {
+    await statAsync(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
 });
 
-ipcMain.handle(IPC_CHANNELS.statPath, (_event, rawPath: unknown) => {
+ipcMain.handle(IPC_CHANNELS.statPath, async (_event, rawPath: unknown) => {
   if (typeof rawPath !== "string") {
     return null;
   }
@@ -2539,7 +2553,7 @@ ipcMain.handle(IPC_CHANNELS.statPath, (_event, rawPath: unknown) => {
   }
 
   try {
-    const stats = statSync(targetPath);
+    const stats = await statAsync(targetPath);
     return {
       exists: true,
       isDirectory: stats.isDirectory(),
@@ -2554,7 +2568,7 @@ ipcMain.handle(IPC_CHANNELS.statPath, (_event, rawPath: unknown) => {
   }
 });
 
-ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
+ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath: unknown) => {
   if (typeof rawPath !== "string") {
     return [];
   }
@@ -2568,12 +2582,12 @@ ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
   }
 
   try {
-    const names = readdirSync(directoryPath);
-    return names
-      .map((name) => {
+    const names = await readdirAsync(directoryPath);
+    const entries = await Promise.all(
+      names.map(async (name) => {
         const fullPath = join(directoryPath, name);
         try {
-          const stats = statSync(fullPath);
+          const stats = await statAsync(fullPath);
           return {
             name,
             path: fullPath,
@@ -2584,8 +2598,12 @@ ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
         } catch {
           return null;
         }
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+      }),
+    );
+
+    return entries.filter((entry): entry is NonNullable<typeof entry> =>
+      Boolean(entry),
+    );
   } catch (error) {
     logDesktop(
       `Failed to list directory: ${error instanceof Error ? error.message : String(error)}`,
