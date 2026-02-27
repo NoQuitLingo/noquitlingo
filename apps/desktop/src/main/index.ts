@@ -27,7 +27,14 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
@@ -164,6 +171,69 @@ function getDesktopSettingsPath(): string {
 
 function getDesktopTasksPath(): string {
   return join(app.getPath("userData"), "desktop-tasks.json");
+}
+
+function normalizeFsPath(filePath: string): string {
+  const resolvedPath = resolve(filePath);
+  return process.platform === "win32"
+    ? resolvedPath.toLowerCase()
+    : resolvedPath;
+}
+
+function isPathWithin(rootPath: string, targetPath: string): boolean {
+  if (rootPath === targetPath) {
+    return true;
+  }
+
+  const rel = relative(rootPath, targetPath);
+  if (!rel) {
+    return true;
+  }
+
+  return !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+function getAllowedPathRoots(): string[] {
+  const names: Array<NativePathName | "userData"> = [
+    "home",
+    "downloads",
+    "documents",
+    "desktop",
+    "temp",
+    "appData",
+    "userData",
+  ];
+
+  const roots = new Set<string>();
+  for (const name of names) {
+    try {
+      const rootPath = app.getPath(name);
+      if (!rootPath) {
+        continue;
+      }
+      roots.add(normalizeFsPath(rootPath));
+    } catch {
+      // Ignore unavailable path roots.
+    }
+  }
+
+  return Array.from(roots);
+}
+
+function isDesktopPathAllowed(targetPath: string): boolean {
+  const trimmed = targetPath.trim();
+  if (!trimmed || !isAbsolute(trimmed)) {
+    return false;
+  }
+
+  const normalizedTargetPath = normalizeFsPath(trimmed);
+  for (const rootPath of getAllowedPathRoots()) {
+    if (isPathWithin(rootPath, normalizedTargetPath)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function parseBool(value: string | undefined): boolean {
@@ -2237,6 +2307,14 @@ ipcMain.handle(
     let tempPath: string | null = null;
 
     try {
+      if (!isDesktopPathAllowed(request.directoryPath)) {
+        return {
+          ok: false,
+          errorCode: "invalid_request",
+          errorMessage: "Directory path is outside allowed desktop roots.",
+        } satisfies SaveFileToPathResult;
+      }
+
       mkdirSync(request.directoryPath, { recursive: true });
 
       const bytes = Buffer.from(request.dataBase64, "base64");
@@ -2315,7 +2393,7 @@ ipcMain.handle(IPC_CHANNELS.readTextFile, (_event, rawFilePath: unknown) => {
   }
 
   const filePath = rawFilePath.trim();
-  if (!filePath || !existsSync(filePath)) {
+  if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
     return null;
   }
 
@@ -2332,6 +2410,10 @@ ipcMain.handle(IPC_CHANNELS.readTextFile, (_event, rawFilePath: unknown) => {
 ipcMain.handle(IPC_CHANNELS.writeTextFile, (_event, rawRequest: unknown) => {
   const request = sanitizeWriteTextFileRequest(rawRequest);
   if (!request) {
+    return false;
+  }
+
+  if (!isDesktopPathAllowed(request.filePath)) {
     return false;
   }
 
@@ -2353,7 +2435,11 @@ ipcMain.handle(IPC_CHANNELS.deletePath, (_event, rawPath: unknown) => {
   }
 
   const targetPath = rawPath.trim();
-  if (!targetPath || !existsSync(targetPath)) {
+  if (
+    !targetPath ||
+    !isDesktopPathAllowed(targetPath) ||
+    !existsSync(targetPath)
+  ) {
     return false;
   }
 
@@ -2380,6 +2466,9 @@ ipcMain.handle(IPC_CHANNELS.pathExists, (_event, rawPath: unknown) => {
   if (!targetPath) {
     return false;
   }
+  if (!isDesktopPathAllowed(targetPath)) {
+    return false;
+  }
   return existsSync(targetPath);
 });
 
@@ -2388,7 +2477,11 @@ ipcMain.handle(IPC_CHANNELS.statPath, (_event, rawPath: unknown) => {
     return null;
   }
   const targetPath = rawPath.trim();
-  if (!targetPath || !existsSync(targetPath)) {
+  if (
+    !targetPath ||
+    !isDesktopPathAllowed(targetPath) ||
+    !existsSync(targetPath)
+  ) {
     return {
       exists: false,
       isDirectory: false,
@@ -2418,7 +2511,11 @@ ipcMain.handle(IPC_CHANNELS.listDirectory, (_event, rawPath: unknown) => {
     return [];
   }
   const directoryPath = rawPath.trim();
-  if (!directoryPath || !existsSync(directoryPath)) {
+  if (
+    !directoryPath ||
+    !isDesktopPathAllowed(directoryPath) ||
+    !existsSync(directoryPath)
+  ) {
     return [];
   }
 
