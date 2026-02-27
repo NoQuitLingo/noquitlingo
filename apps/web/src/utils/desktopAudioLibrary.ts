@@ -107,6 +107,16 @@ export async function getDesktopExportedAudioPathAsync(
   return desktopMap[String(episodeId)] || null;
 }
 
+export async function listDesktopExportedAudioEpisodeIdsAsync(): Promise<
+  number[]
+> {
+  const desktopMap = await loadDesktopMap();
+  const source = desktopMap || readMap();
+  return Object.keys(source)
+    .map((key) => Number.parseInt(key, 10))
+    .filter((value) => Number.isFinite(value) && value > 0);
+}
+
 export function removeDesktopExportedAudioPath(
   episodeId: number,
 ): Promise<void> {
@@ -114,6 +124,11 @@ export function removeDesktopExportedAudioPath(
   delete map[String(episodeId)];
   writeMap(map);
   return persistDesktopMap(map);
+}
+
+export function clearDesktopExportedAudioPaths(): Promise<void> {
+  writeMap({});
+  return persistDesktopMap({});
 }
 
 export function toDesktopFileUrl(filePath: string): string {

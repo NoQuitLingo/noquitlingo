@@ -15,7 +15,7 @@ type SaveFileRequest = {
   blob: Blob;
 };
 
-type SaveFileToPathResult = {
+export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
   errorCode?: "invalid_request" | "write_failed";

@@ -15,25 +15,24 @@ import {
 import { useGlobalState } from "./GlobalContext";
 import * as podcastApi from "../api/podcast";
 import { useToast } from "../components/ui";
-import {
-  getCachedAudioUrl,
-  downloadEpisodeForOffline,
-  getOfflineEpisodeIds,
-  removeOfflineEpisode,
-  getStorageEstimate,
-  clearPodcastCache,
-} from "../utils/offline";
+import { getCachedAudioUrl, getStorageEstimate } from "../utils/offline";
 import {
   savePositionLocal,
   getLocalPosition,
   getLatestPosition,
 } from "../utils/localProgress";
-import { isDesktopRuntime } from "../utils/desktopBridge";
+import { getDesktopSystemPath, isDesktopRuntime } from "../utils/desktopBridge";
 import {
   getDesktopExportedAudioPathAsync,
   removeDesktopExportedAudioPath,
   toDesktopFileUrl,
 } from "../utils/desktopAudioLibrary";
+import {
+  clearOfflineForRuntime,
+  downloadEpisodeForRuntime,
+  loadOfflineEpisodeIds,
+  removeOfflineEpisodeForRuntime,
+} from "../utils/podcastOfflineStorage";
 
 interface PodcastEpisode {
   id: number;
@@ -446,8 +445,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Load offline episodes and storage info on mount
   useEffect(() => {
-    const ids = getOfflineEpisodeIds();
-    setOfflineEpisodes(new Set(ids));
+    void (async () => {
+      const ids = await loadOfflineEpisodeIds(desktopRuntime);
+      setOfflineEpisodes(new Set(ids));
+    })();
     getStorageEstimate().then(setStorageInfo);
 
     // Cleanup abort controllers on unmount (context rarely unmounts, but good practice)
@@ -456,7 +457,22 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         controller.abort(),
       );
     };
-  }, []);
+  }, [desktopRuntime]);
+
+  const resolveDesktopDownloadDir = useCallback(async (): Promise<string> => {
+    const configured = settings.desktopPodcastDownloadDir?.trim();
+    if (configured) {
+      return configured;
+    }
+
+    const downloadsPath = await getDesktopSystemPath("downloads");
+    if (!downloadsPath) {
+      throw new Error("Desktop download directory is not available.");
+    }
+
+    updateSetting("desktopPodcastDownloadDir", downloadsPath);
+    return downloadsPath;
+  }, [settings.desktopPodcastDownloadDir, updateSetting]);
 
   // --- Download Actions ---
 
@@ -494,9 +510,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       addToast("Downloading in background...", "info");
 
       try {
-        const success = await downloadEpisodeForOffline(
-          episodeId,
-          episode.audio_url,
+        const desktopDirectoryPath = desktopRuntime
+          ? await resolveDesktopDownloadDir()
+          : null;
+
+        await downloadEpisodeForRuntime(
+          desktopRuntime,
+          episode,
+          desktopDirectoryPath,
           (received: number, total: number) => {
             const progress = Math.round((received / total) * 100);
             setDownloadState((prev) => ({
@@ -505,23 +526,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             }));
           },
           controller.signal,
-          episode.file_size, // Pass known file size
         );
 
-        if (success) {
-          // Keep it in done state for a moment or remove if preferred
-          // Here we keep it so UI shows "done" temporarily if needed,
-          // but usually offlineEpisodes Set is enough.
-          setDownloadState((prev) => {
-            const next = { ...prev };
-            delete next[episodeId];
-            return next;
-          });
-          setOfflineEpisodes((prev) => new Set([...prev, episodeId]));
-          // Update storage info
-          getStorageEstimate().then(setStorageInfo);
-          addToast(`Downloaded "${episode.title}"`, "success");
-        }
+        setDownloadState((prev) => {
+          const next = { ...prev };
+          delete next[episodeId];
+          return next;
+        });
+        setOfflineEpisodes((prev) => new Set([...prev, episodeId]));
+        getStorageEstimate().then(setStorageInfo);
+        addToast(`Downloaded "${episode.title}"`, "success");
       } catch (error) {
         if (controller.signal.aborted) {
           // Aborted by user - handled by cancelDownload usually, but ensure state is clean
@@ -553,12 +567,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         delete abortControllersRef.current[episodeId];
       }
     },
-    [offlineEpisodes, addToast],
+    [offlineEpisodes, addToast, desktopRuntime, resolveDesktopDownloadDir],
   );
 
   const removeDownload = useCallback(
     async (episodeId: number, audioUrl: string) => {
-      const success = await removeOfflineEpisode(episodeId, audioUrl);
+      const success = await removeOfflineEpisodeForRuntime(
+        desktopRuntime,
+        episodeId,
+        audioUrl,
+      );
 
       if (success) {
         setOfflineEpisodes((prev) => {
@@ -575,18 +593,18 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
       return success;
     },
-    [],
+    [desktopRuntime],
   );
 
   const clearAllDownloads = useCallback(async () => {
-    const success = await clearPodcastCache();
+    const success = await clearOfflineForRuntime(desktopRuntime);
     if (success) {
       setOfflineEpisodes(new Set());
       setDownloadState({});
       getStorageEstimate().then(setStorageInfo);
     }
     return success;
-  }, []);
+  }, [desktopRuntime]);
 
   // Play an episode
   // startPosition: optional position in seconds to start from (for resume)
