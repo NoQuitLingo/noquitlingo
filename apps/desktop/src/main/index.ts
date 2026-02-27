@@ -1442,7 +1442,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   html {
-    background: color-mix(in srgb, var(--color-bg-base, #050505) 86%, black 14%);
+    background: transparent;
     border-radius: var(--nce-shell-radius);
   }
 
@@ -1451,6 +1451,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     min-height: calc(100vh - (var(--nce-shell-inset) * 2));
     border-radius: calc(var(--nce-shell-radius) - 2px);
     border: 1px solid color-mix(in srgb, var(--color-border-default, #1a1a1a) 84%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.16) 16%);
+    background: color-mix(in srgb, var(--color-bg-base, #050505) 88%, black 12%);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
     padding-top: var(--nce-titlebar-height);
   }
@@ -1681,10 +1682,11 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
   if (process.platform === "win32") {
     return {
       frame: false,
+      transparent: true,
       titleBarStyle: "hidden",
       roundedCorners: true,
-      backgroundMaterial: "mica",
-      backgroundColor: "#0a0f0d",
+      backgroundColor: "#00000000",
+      hasShadow: true,
     };
   }
 
