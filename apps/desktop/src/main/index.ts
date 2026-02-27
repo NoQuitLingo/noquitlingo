@@ -28,6 +28,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import {
+  appendFile as appendFileAsync,
+  mkdir as mkdirAsync,
+  writeFile as writeFileAsync,
+} from "node:fs/promises";
+import {
   basename,
   dirname,
   isAbsolute,
@@ -80,6 +85,8 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
 let desktopTasks = new Map<string, DesktopTaskRecord>();
+let logWriteChain: Promise<void> = Promise.resolve();
+let persistDesktopTasksTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -329,13 +336,15 @@ function logDesktop(message: string): void {
   const line = `[${new Date().toISOString()}] ${message}`;
   console.log(line);
 
-  try {
-    const logDir = getDesktopLogDir();
-    mkdirSync(logDir, { recursive: true });
-    appendFileSync(getDesktopLogPath(), `${line}\n`, "utf8");
-  } catch {
-    // Ignore file logging failures.
-  }
+  logWriteChain = logWriteChain
+    .then(async () => {
+      const logDir = getDesktopLogDir();
+      await mkdirAsync(logDir, { recursive: true });
+      await appendFileAsync(getDesktopLogPath(), `${line}\n`, "utf8");
+    })
+    .catch(() => {
+      // Ignore file logging failures.
+    });
 }
 
 function getOrigin(url: string): string {
@@ -1246,11 +1255,11 @@ function resolveTrayIcon() {
   return normalizeTrayIcon(createFallbackTrayIcon());
 }
 
-function persistDesktopTasks(): void {
+async function persistDesktopTasksNow(): Promise<void> {
   try {
-    mkdirSync(app.getPath("userData"), { recursive: true });
+    await mkdirAsync(app.getPath("userData"), { recursive: true });
     const payload = Array.from(desktopTasks.values());
-    writeFileSync(
+    await writeFileAsync(
       getDesktopTasksPath(),
       JSON.stringify(payload, null, 2),
       "utf8",
@@ -1260,6 +1269,17 @@ function persistDesktopTasks(): void {
       `Failed to persist desktop tasks: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+function persistDesktopTasks(): void {
+  if (persistDesktopTasksTimer) {
+    clearTimeout(persistDesktopTasksTimer);
+  }
+
+  persistDesktopTasksTimer = setTimeout(() => {
+    persistDesktopTasksTimer = null;
+    void persistDesktopTasksNow();
+  }, 120);
 }
 
 function restoreDesktopTasks(): void {
@@ -2059,15 +2079,19 @@ ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
 
 ipcMain.handle(
   IPC_CHANNELS.saveSettingsSnapshot,
-  (_event, rawSettings: unknown) => {
+  async (_event, rawSettings: unknown) => {
     if (!isRecord(rawSettings)) {
       return false;
     }
 
     try {
       const settingsPath = getDesktopSettingsPath();
-      mkdirSync(app.getPath("userData"), { recursive: true });
-      writeFileSync(settingsPath, JSON.stringify(rawSettings, null, 2), "utf8");
+      await mkdirAsync(app.getPath("userData"), { recursive: true });
+      await writeFileAsync(
+        settingsPath,
+        JSON.stringify(rawSettings, null, 2),
+        "utf8",
+      );
       return true;
     } catch (error) {
       logDesktop(
