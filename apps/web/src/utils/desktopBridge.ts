@@ -160,33 +160,6 @@ export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
 }
 
-export function retryDesktopLoad(): boolean {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.retryLoad) {
-    return false;
-  }
-  desktopApi.retryLoad();
-  return true;
-}
-
-export async function openDesktopExternalUrl(url: string): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.openExternal) {
-    return false;
-  }
-  return desktopApi.openExternal(url);
-}
-
-export async function openDesktopFileDialog(
-  request?: OpenFileRequest,
-): Promise<string[]> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.openFileDialog) {
-    return [];
-  }
-  return desktopApi.openFileDialog(request);
-}
-
 export async function getDesktopRuntimeInfo() {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.getRuntimeInfo) {
@@ -227,24 +200,6 @@ export async function clearDesktopTasks(): Promise<boolean> {
     return false;
   }
   return desktopApi.clearTasks();
-}
-
-export async function readDesktopClipboardText(): Promise<string> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.readClipboardText) {
-    return "";
-  }
-  return desktopApi.readClipboardText();
-}
-
-export async function writeDesktopClipboardText(
-  value: string,
-): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.writeClipboardText) {
-    return false;
-  }
-  return desktopApi.writeClipboardText(value);
 }
 
 export async function showDesktopNotification(
@@ -416,38 +371,4 @@ export async function statDesktopPath(
     return null;
   }
   return desktopApi.statPath(filePath);
-}
-
-export async function listDesktopDirectory(
-  directoryPath: string,
-): Promise<DesktopDirectoryEntry[]> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.listDirectory) {
-    return [];
-  }
-  return desktopApi.listDirectory(directoryPath);
-}
-
-export async function minimizeDesktopWindow(): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.minimizeWindow) {
-    return false;
-  }
-  return desktopApi.minimizeWindow();
-}
-
-export async function toggleDesktopMaximizeWindow(): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.toggleMaximizeWindow) {
-    return false;
-  }
-  return desktopApi.toggleMaximizeWindow();
-}
-
-export async function closeDesktopWindow(): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.closeWindow) {
-    return false;
-  }
-  return desktopApi.closeWindow();
 }
