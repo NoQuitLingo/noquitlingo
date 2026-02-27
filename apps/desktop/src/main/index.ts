@@ -671,6 +671,7 @@ async function startManagedBackendIfNeeded(): Promise<
 
   managedBackendProcess = spawn(command, {
     shell: true,
+    detached: process.platform !== "win32",
     windowsHide: true,
     stdio: "inherit",
   });
@@ -689,6 +690,7 @@ async function startManagedBackendIfNeeded(): Promise<
   const ready = await waitForBackendReady();
   if (!ready) {
     logDesktop("Managed backend did not become ready within timeout.");
+    await stopManagedBackend();
     return {
       title: "Backend startup timeout",
       message:
@@ -700,12 +702,44 @@ async function startManagedBackendIfNeeded(): Promise<
   return undefined;
 }
 
-function stopManagedBackend(): void {
-  if (!managedBackendProcess || managedBackendProcess.killed) {
+async function stopManagedBackend(): Promise<void> {
+  const processRef = managedBackendProcess;
+  if (!processRef || processRef.killed) {
+    managedBackendProcess = null;
     return;
   }
+
   logDesktop("Stopping managed backend process.");
-  managedBackendProcess.kill();
+
+  const pid = processRef.pid;
+  if (pid && process.platform === "win32") {
+    await new Promise<void>((resolveKill) => {
+      const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
+        windowsHide: true,
+      });
+      killer.once("error", () => {
+        resolveKill();
+      });
+      killer.once("exit", () => {
+        resolveKill();
+      });
+    });
+    managedBackendProcess = null;
+    return;
+  }
+
+  if (pid && process.platform !== "win32") {
+    try {
+      process.kill(-pid, "SIGTERM");
+      managedBackendProcess = null;
+      return;
+    } catch {
+      // Fallback to direct kill.
+    }
+  }
+
+  processRef.kill("SIGTERM");
+  managedBackendProcess = null;
 }
 
 function resolveAppUrl() {
@@ -2751,7 +2785,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
-  stopManagedBackend();
+  void stopManagedBackend();
 });
 
 app.on("child-process-gone", (_event, details) => {
