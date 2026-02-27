@@ -48,6 +48,7 @@ type NceDesktopApi = {
   getSystemPath: (name: NativePathName) => Promise<string | null>;
   readTextFile: (filePath: string) => Promise<string | null>;
   writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
+  deletePath: (filePath: string) => Promise<boolean>;
   pathExists: (filePath: string) => Promise<boolean>;
   statPath: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;

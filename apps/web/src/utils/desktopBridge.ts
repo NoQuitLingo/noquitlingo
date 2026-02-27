@@ -108,6 +108,7 @@ type DesktopApi = {
     filePath: string;
     content: string;
   }) => Promise<boolean>;
+  deletePath?: (filePath: string) => Promise<boolean>;
   pathExists?: (filePath: string) => Promise<boolean>;
   statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
@@ -336,6 +337,14 @@ export async function writeDesktopTextFile(
     return false;
   }
   return desktopApi.writeTextFile({ filePath, content });
+}
+
+export async function deleteDesktopPath(filePath: string): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.deletePath) {
+    return false;
+  }
+  return desktopApi.deletePath(filePath);
 }
 
 export async function desktopPathExists(filePath: string): Promise<boolean> {

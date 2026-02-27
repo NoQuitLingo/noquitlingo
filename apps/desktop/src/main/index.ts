@@ -2347,6 +2347,31 @@ ipcMain.handle(IPC_CHANNELS.writeTextFile, (_event, rawRequest: unknown) => {
   }
 });
 
+ipcMain.handle(IPC_CHANNELS.deletePath, (_event, rawPath: unknown) => {
+  if (typeof rawPath !== "string") {
+    return false;
+  }
+
+  const targetPath = rawPath.trim();
+  if (!targetPath || !existsSync(targetPath)) {
+    return false;
+  }
+
+  try {
+    const stats = statSync(targetPath);
+    if (stats.isDirectory()) {
+      return false;
+    }
+    unlinkSync(targetPath);
+    return true;
+  } catch (error) {
+    logDesktop(
+      `Failed to delete path: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+});
+
 ipcMain.handle(IPC_CHANNELS.pathExists, (_event, rawPath: unknown) => {
   if (typeof rawPath !== "string") {
     return false;

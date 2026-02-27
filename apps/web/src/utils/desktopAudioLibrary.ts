@@ -207,6 +207,23 @@ export async function listDesktopExportedAudioEpisodeIdsAsync(): Promise<
     .filter((value) => Number.isFinite(value) && value > 0);
 }
 
+export async function listDesktopExportedAudioRecordsAsync(): Promise<
+  Array<{ episodeId: number; record: DesktopAudioRecord }>
+> {
+  const source = await getMergedDesktopMap();
+  const rows: Array<{ episodeId: number; record: DesktopAudioRecord }> = [];
+
+  for (const [episodeIdRaw, record] of Object.entries(source)) {
+    const episodeId = Number.parseInt(episodeIdRaw, 10);
+    if (!Number.isFinite(episodeId) || episodeId <= 0) {
+      continue;
+    }
+    rows.push({ episodeId, record });
+  }
+
+  return rows;
+}
+
 export async function getValidatedDesktopExportedAudioPath(
   episodeId: number,
 ): Promise<string | null> {

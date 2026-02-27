@@ -6,13 +6,16 @@ import {
   removeOfflineEpisode,
 } from "./offline";
 import {
+  deleteDesktopPath,
   saveBlobToDesktopPath,
   statDesktopPath,
   type SaveFileToPathResult,
 } from "./desktopBridge";
 import {
   clearDesktopExportedAudioPaths,
+  getDesktopExportedAudioPathAsync,
   listDesktopExportedAudioEpisodeIdsAsync,
+  listDesktopExportedAudioRecordsAsync,
   pruneInvalidDesktopExportedAudioRecords,
   removeDesktopExportedAudioPath,
   setDesktopExportedAudioPath,
@@ -26,6 +29,33 @@ export type PodcastOfflineEpisodeInput = {
   audio_url: string;
   file_size?: number;
 };
+
+const episodeLocks = new Map<number, Promise<void>>();
+
+async function withEpisodeLock<T>(
+  episodeId: number,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const previous = episodeLocks.get(episodeId) || Promise.resolve();
+  let release: () => void = () => undefined;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  episodeLocks.set(
+    episodeId,
+    previous.then(() => current),
+  );
+
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (episodeLocks.get(episodeId) === current) {
+      episodeLocks.delete(episodeId);
+    }
+  }
+}
 
 function sanitizeFileName(name: string): string {
   return name
@@ -59,43 +89,45 @@ export async function downloadEpisodeForRuntime(
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (!desktopRuntime) {
-    await downloadEpisodeForOffline(
-      episode.id,
-      episode.audio_url,
-      onProgress,
-      signal || null,
-      episode.file_size || null,
+  return withEpisodeLock(episode.id, async () => {
+    if (!desktopRuntime) {
+      await downloadEpisodeForOffline(
+        episode.id,
+        episode.audio_url,
+        onProgress,
+        signal || null,
+        episode.file_size || null,
+      );
+      return;
+    }
+
+    if (!desktopDirectoryPath) {
+      throw new Error("Desktop download directory is not configured.");
+    }
+
+    const blob = await podcastApi.downloadEpisode(episode.id);
+    onProgress?.(1, 100);
+
+    const fileName = `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
+    const result: SaveFileToPathResult = await saveBlobToDesktopPath(
+      desktopDirectoryPath,
+      fileName,
+      blob,
     );
-    return;
-  }
 
-  if (!desktopDirectoryPath) {
-    throw new Error("Desktop download directory is not configured.");
-  }
+    if (!result.ok || !result.savedPath) {
+      throw new Error(
+        result.errorMessage || "Unable to save desktop audio file.",
+      );
+    }
 
-  const blob = await podcastApi.downloadEpisode(episode.id);
-  onProgress?.(1, 100);
-
-  const fileName = `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
-  const result: SaveFileToPathResult = await saveBlobToDesktopPath(
-    desktopDirectoryPath,
-    fileName,
-    blob,
-  );
-
-  if (!result.ok || !result.savedPath) {
-    throw new Error(
-      result.errorMessage || "Unable to save desktop audio file.",
-    );
-  }
-
-  const savedStat = await statDesktopPath(result.savedPath);
-  await setDesktopExportedAudioPath(episode.id, result.savedPath, {
-    size: savedStat?.size,
-    mtimeMs: savedStat?.mtimeMs,
+    const savedStat = await statDesktopPath(result.savedPath);
+    await setDesktopExportedAudioPath(episode.id, result.savedPath, {
+      size: savedStat?.size,
+      mtimeMs: savedStat?.mtimeMs,
+    });
+    onProgress?.(100, 100);
   });
-  onProgress?.(100, 100);
 }
 
 export async function removeOfflineEpisodeForRuntime(
@@ -107,8 +139,14 @@ export async function removeOfflineEpisodeForRuntime(
     return removeOfflineEpisode(episodeId, audioUrl);
   }
 
-  await removeDesktopExportedAudioPath(episodeId);
-  return true;
+  return withEpisodeLock(episodeId, async () => {
+    const localPath = await getDesktopExportedAudioPathAsync(episodeId);
+    if (localPath) {
+      await deleteDesktopPath(localPath);
+    }
+    await removeDesktopExportedAudioPath(episodeId);
+    return true;
+  });
 }
 
 export async function clearOfflineForRuntime(
@@ -117,6 +155,15 @@ export async function clearOfflineForRuntime(
   if (!desktopRuntime) {
     return clearPodcastCache();
   }
+
+  const records = await listDesktopExportedAudioRecordsAsync();
+  await Promise.all(
+    records.map((row) =>
+      withEpisodeLock(row.episodeId, async () => {
+        await deleteDesktopPath(row.record.path);
+      }),
+    ),
+  );
 
   await clearDesktopExportedAudioPaths();
   return true;

@@ -162,6 +162,10 @@ contextBridge.exposeInMainWorld("nceDesktop", {
     );
     return Boolean(result);
   },
+  deletePath: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.deletePath, filePath);
+    return Boolean(result);
+  },
   pathExists: async (filePath: string) => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.pathExists, filePath);
     return Boolean(result);

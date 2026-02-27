@@ -22,6 +22,7 @@ export const IPC_CHANNELS = {
   getSystemPath: "desktop:get-system-path",
   readTextFile: "desktop:read-text-file",
   writeTextFile: "desktop:write-text-file",
+  deletePath: "desktop:delete-path",
   pathExists: "desktop:path-exists",
   statPath: "desktop:stat-path",
   listDirectory: "desktop:list-directory",
