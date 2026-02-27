@@ -182,6 +182,8 @@ export default function PodcastDownloadsView() {
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
   const touchStartXRef = useRef<number | null>(null);
+  const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
+  const desktopTaskSyncReadyRef = useRef(false);
   const desktopRuntime = isDesktopRuntime();
 
   const loadFavoriteIds = useCallback(async () => {
@@ -410,40 +412,92 @@ export default function PodcastDownloadsView() {
     }
 
     let cancelled = false;
+    const syncTimer = setTimeout(() => {
+      void (async () => {
+        const desiredTasks = new Map<
+          string,
+          {
+            title: string;
+            category: "download" | "transcript";
+            status: "in_progress" | "error" | "done";
+            detail?: string;
+          }
+        >();
 
-    (async () => {
-      const taskIds = new Set<string>();
-
-      for (const task of taskItems) {
-        const taskId = `podcast:${task.id}`;
-        taskIds.add(taskId);
-
-        await upsertDesktopTask({
-          id: taskId,
-          title: task.title,
-          category: task.category,
-          status: task.status,
-          detail: task.detail,
-        });
-      }
-
-      const existing = await listDesktopTasks();
-      for (const existingTask of existing) {
-        if (cancelled) {
-          return;
+        for (const task of taskItems) {
+          const taskId = `podcast:${task.id}`;
+          desiredTasks.set(taskId, {
+            title: task.title,
+            category: task.category,
+            status: task.status,
+            detail: task.detail,
+          });
         }
-        if (!existingTask.id.startsWith("podcast:")) {
-          continue;
+
+        if (!desktopTaskSyncReadyRef.current) {
+          const existing = await listDesktopTasks();
+          if (cancelled) {
+            return;
+          }
+          for (const existingTask of existing) {
+            if (!existingTask.id.startsWith("podcast:")) {
+              continue;
+            }
+            if (desiredTasks.has(existingTask.id)) {
+              continue;
+            }
+            await removeDesktopTask(existingTask.id);
+          }
+          if (cancelled) {
+            return;
+          }
+          syncedDesktopTaskSignaturesRef.current.clear();
+          desktopTaskSyncReadyRef.current = true;
         }
-        if (taskIds.has(existingTask.id)) {
-          continue;
+
+        const nextSignatures = new Map<string, string>();
+        for (const [taskId, task] of desiredTasks) {
+          if (cancelled) {
+            return;
+          }
+
+          const signature = `${task.title}|${task.category}|${task.status}|${task.detail || ""}`;
+          nextSignatures.set(taskId, signature);
+
+          if (
+            syncedDesktopTaskSignaturesRef.current.get(taskId) === signature
+          ) {
+            continue;
+          }
+
+          await upsertDesktopTask({
+            id: taskId,
+            title: task.title,
+            category: task.category,
+            status: task.status,
+            detail: task.detail,
+          });
         }
-        await removeDesktopTask(existingTask.id);
-      }
-    })();
+
+        for (const taskId of syncedDesktopTaskSignaturesRef.current.keys()) {
+          if (cancelled) {
+            return;
+          }
+          if (nextSignatures.has(taskId)) {
+            continue;
+          }
+          await removeDesktopTask(taskId);
+        }
+
+        if (!cancelled) {
+          syncedDesktopTaskSignaturesRef.current = nextSignatures;
+        }
+      })();
+    }, 220);
 
     return () => {
       cancelled = true;
+      clearTimeout(syncTimer);
     };
   }, [desktopRuntime, taskItems]);
 
