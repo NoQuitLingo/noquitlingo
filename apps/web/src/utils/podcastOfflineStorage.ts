@@ -7,11 +7,13 @@ import {
 } from "./offline";
 import {
   saveBlobToDesktopPath,
+  statDesktopPath,
   type SaveFileToPathResult,
 } from "./desktopBridge";
 import {
   clearDesktopExportedAudioPaths,
   listDesktopExportedAudioEpisodeIdsAsync,
+  pruneInvalidDesktopExportedAudioRecords,
   removeDesktopExportedAudioPath,
   setDesktopExportedAudioPath,
 } from "./desktopAudioLibrary";
@@ -44,6 +46,7 @@ export async function loadOfflineEpisodeIds(
   desktopRuntime: boolean,
 ): Promise<number[]> {
   if (desktopRuntime) {
+    await pruneInvalidDesktopExportedAudioRecords();
     return listDesktopExportedAudioEpisodeIdsAsync();
   }
   return getOfflineEpisodeIds();
@@ -87,7 +90,11 @@ export async function downloadEpisodeForRuntime(
     );
   }
 
-  await setDesktopExportedAudioPath(episode.id, result.savedPath);
+  const savedStat = await statDesktopPath(result.savedPath);
+  await setDesktopExportedAudioPath(episode.id, result.savedPath, {
+    size: savedStat?.size,
+    mtimeMs: savedStat?.mtimeMs,
+  });
   onProgress?.(100, 100);
 }
 

@@ -23,7 +23,7 @@ import {
 } from "../utils/localProgress";
 import { getDesktopSystemPath, isDesktopRuntime } from "../utils/desktopBridge";
 import {
-  getDesktopExportedAudioPathAsync,
+  getValidatedDesktopExportedAudioPath,
   removeDesktopExportedAudioPath,
   toDesktopFileUrl,
 } from "../utils/desktopAudioLibrary";
@@ -728,7 +728,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Prefer desktop-local exported audio path when available.
       let localDesktopAudioUrl: string | null = null;
       if (desktopRuntime) {
-        const localPath = await getDesktopExportedAudioPathAsync(episode.id);
+        const localPath = await getValidatedDesktopExportedAudioPath(
+          episode.id,
+        );
         if (localPath) {
           localDesktopAudioUrl = toDesktopFileUrl(localPath);
         }
