@@ -1429,7 +1429,6 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
-    --nce-shell-inset: 6px;
     --nce-shell-radius: 14px;
     --nce-titlebar-height: env(titlebar-area-height, 0px);
     --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
@@ -1443,24 +1442,32 @@ const DESKTOP_SCROLLBAR_CSS = `
 
   html {
     background: transparent;
-    border-radius: var(--nce-shell-radius);
+    clip-path: inset(0 round var(--nce-shell-radius));
+    overflow: hidden;
   }
 
   body {
-    margin: var(--nce-shell-inset);
-    min-height: calc(100vh - (var(--nce-shell-inset) * 2));
-    border-radius: calc(var(--nce-shell-radius) - 2px);
-    border: 1px solid color-mix(in srgb, var(--color-border-default, #1a1a1a) 84%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.16) 16%);
+    margin: 0;
+    min-height: 100vh;
+    border-radius: var(--nce-shell-radius);
+    border: 1px solid color-mix(in srgb, var(--color-border-default, #1a1a1a) 84%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14) 16%);
     background: color-mix(in srgb, var(--color-bg-base, #050505) 88%, black 12%);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+    overflow: hidden;
     padding-top: var(--nce-titlebar-height);
+  }
+
+  #root {
+    min-height: calc(100vh - var(--nce-titlebar-height));
+    border-radius: 0 0 var(--nce-shell-radius) var(--nce-shell-radius);
+    overflow: hidden;
   }
 
   #nce-desktop-shell-titlebar {
     position: fixed;
-    top: var(--nce-shell-inset);
-    left: var(--nce-shell-inset);
-    right: var(--nce-shell-inset);
+    top: 0;
+    left: 0;
+    right: 0;
     height: var(--nce-titlebar-height);
     display: grid;
     grid-template-columns: 1fr auto;
@@ -1471,7 +1478,7 @@ const DESKTOP_SCROLLBAR_CSS = `
       radial-gradient(circle at 18% -60%, var(--nce-titlebar-glow-primary), transparent 56%),
       linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
     border-bottom: 1px solid var(--nce-titlebar-border);
-    border-radius: calc(var(--nce-shell-radius) - 2px) calc(var(--nce-shell-radius) - 2px) 0 0;
+    border-radius: var(--nce-shell-radius) var(--nce-shell-radius) 0 0;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
     backdrop-filter: blur(8px);
     -webkit-user-select: none;
