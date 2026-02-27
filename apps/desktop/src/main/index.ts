@@ -1430,7 +1430,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
-    --nce-shell-radius: 14px;
+    --nce-shell-radius: 10px;
     --nce-titlebar-height: env(titlebar-area-height, 0px);
     --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
     --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
@@ -1776,7 +1776,7 @@ function applyNativeRoundedShape(win: BrowserWindow): void {
     return;
   }
 
-  const shape = buildRoundedWindowShape(bounds.width, bounds.height, 14);
+  const shape = buildRoundedWindowShape(bounds.width, bounds.height, 10);
   winWithShape.setShape(shape);
 }
 
