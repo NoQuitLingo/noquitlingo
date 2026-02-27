@@ -24,13 +24,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.8.3"
   },
   "devDependencies": {
     "@types/node": "^25.0.10",
     "concurrently": "^9.2.1",
-    "electron": "35.7.5",
-    "electron-builder": "^26.0.12",
+    "electron": "39.7.0",
+    "electron-builder": "^26.8.1",
     "electron-vite": "^5.0.0",
     "playwright": "^1.56.1",
     "typescript": "^5.9.3",
