@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - "apps/desktop/**"
+      - "apps/web/**"
+      - "scripts/desktop_sidecar_backend.py"
       - "package.json"
       - "pnpm-lock.yaml"
       - "turbo.json"
