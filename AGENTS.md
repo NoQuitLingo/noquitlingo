@@ -190,7 +190,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Web desktop integration: Podcast Downloads supports desktop audio export to configured folder (`desktopPodcastDownloadDir`), Settings surfaces Desktop Runtime controls (log folder, export directory, diagnostics export), and desktop runtime persists web settings snapshot under app userData.
 - Desktop tray integration: desktop main process persists task-center records (`desktop-tasks.json`) via preload task APIs (`upsertTask` / `removeTask` / `listTasks` / `clearTasks`) and keeps tray tooltip/menu running+failed counts in sync with stored tasks (quick action opens `/podcast/downloads`).
 - Desktop diagnostics export: `exportDiagnosticsBundle` now writes a ZIP containing `runtime.json`, `desktop-main.log`, and `desktop-settings.json`.
-- Desktop audio reuse: exported podcast file paths are tracked in web local storage (`desktop_exported_audio_map`), and playback prefers local `file://` source with automatic network fallback on local-file failure.
+- Desktop audio offline storage: desktop podcast downloads persist directly to the configured OS directory, tracked in `desktop_exported_audio_map` (appData + local cache) with file metadata validation; playback prefers local `file://` source with automatic network fallback on local-file mismatch/failure.
 - Desktop auto-update: packaged app supports optional `electron-updater` checks when `NCE_DESKTOP_AUTO_UPDATE=true` (optional generic feed override via `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`).
 - Desktop crash recovery: main/renderer process failures are logged and trigger relaunch-or-close recovery dialog.
 - Desktop deep links: app registers `nce://` protocol and routes incoming links into the existing single-instance window.

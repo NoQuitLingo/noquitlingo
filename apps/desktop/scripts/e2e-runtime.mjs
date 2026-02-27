@@ -120,6 +120,48 @@ async function run() {
       "task center IPC APIs should upsert/list/remove records",
     );
 
+    const fileOpsAck = await window.evaluate(async () => {
+      const shell = window.nceDesktop;
+      if (
+        !shell?.getSystemPath ||
+        !shell?.writeTextFile ||
+        !shell?.pathExists
+      ) {
+        return false;
+      }
+
+      const tempDir = await shell.getSystemPath("temp");
+      if (!tempDir) {
+        return false;
+      }
+
+      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}nce-desktop-e2e.txt`;
+      const writeOk = await shell.writeTextFile({
+        filePath,
+        content: "desktop-fs-ok",
+      });
+      if (!writeOk) {
+        return false;
+      }
+
+      const existsAfterWrite = await shell.pathExists(filePath);
+      if (!existsAfterWrite) {
+        return false;
+      }
+
+      if (shell.deletePath) {
+        await shell.deletePath(filePath);
+      }
+
+      const existsAfterDelete = await shell.pathExists(filePath);
+      return existsAfterDelete === false;
+    });
+    assert.equal(
+      fileOpsAck,
+      true,
+      "desktop file-system IPC should write and delete files",
+    );
+
     await electronApp.evaluate(async ({ app }, deepLink) => {
       app.emit(
         "open-url",

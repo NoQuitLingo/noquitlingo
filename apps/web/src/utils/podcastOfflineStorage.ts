@@ -98,6 +98,7 @@ export async function downloadEpisodeForRuntime(
         signal || null,
         episode.file_size || null,
       );
+      console.info(`[Offline] Cached web episode ${episode.id}`);
       return;
     }
 
@@ -126,6 +127,9 @@ export async function downloadEpisodeForRuntime(
       size: savedStat?.size,
       mtimeMs: savedStat?.mtimeMs,
     });
+    console.info(
+      `[Offline] Saved desktop episode ${episode.id} to ${result.savedPath}`,
+    );
     onProgress?.(100, 100);
   });
 }
@@ -136,7 +140,11 @@ export async function removeOfflineEpisodeForRuntime(
   audioUrl: string,
 ): Promise<boolean> {
   if (!desktopRuntime) {
-    return removeOfflineEpisode(episodeId, audioUrl);
+    const removed = await removeOfflineEpisode(episodeId, audioUrl);
+    if (removed) {
+      console.info(`[Offline] Removed cached web episode ${episodeId}`);
+    }
+    return removed;
   }
 
   return withEpisodeLock(episodeId, async () => {
@@ -145,6 +153,7 @@ export async function removeOfflineEpisodeForRuntime(
       await deleteDesktopPath(localPath);
     }
     await removeDesktopExportedAudioPath(episodeId);
+    console.info(`[Offline] Removed desktop episode ${episodeId}`);
     return true;
   });
 }
@@ -153,7 +162,11 @@ export async function clearOfflineForRuntime(
   desktopRuntime: boolean,
 ): Promise<boolean> {
   if (!desktopRuntime) {
-    return clearPodcastCache();
+    const cleared = await clearPodcastCache();
+    if (cleared) {
+      console.info("[Offline] Cleared web podcast cache");
+    }
+    return cleared;
   }
 
   const records = await listDesktopExportedAudioRecordsAsync();
@@ -166,5 +179,6 @@ export async function clearOfflineForRuntime(
   );
 
   await clearDesktopExportedAudioPaths();
+  console.info("[Offline] Cleared desktop podcast files index");
   return true;
 }
