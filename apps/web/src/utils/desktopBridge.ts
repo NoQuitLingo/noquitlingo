@@ -8,6 +8,13 @@ type PickFileRequest = {
   filters?: DialogFilter[];
 };
 
+type OpenFileRequest = {
+  title?: string;
+  defaultPath?: string;
+  filters?: DialogFilter[];
+  multiSelections?: boolean;
+};
+
 type SaveFileRequest = {
   title?: string;
   defaultFileName?: string;
@@ -60,6 +67,10 @@ type NativePathName =
   | "appData";
 
 type DesktopApi = {
+  platform?: string;
+  retryLoad?: () => void;
+  openExternal?: (url: string) => Promise<boolean>;
+  openFileDialog?: (request?: OpenFileRequest) => Promise<string[]>;
   getRuntimeInfo?: () => Promise<{
     platform: string;
     appVersion: string;
@@ -72,6 +83,8 @@ type DesktopApi = {
   removeTask?: (taskId: string) => Promise<boolean>;
   listTasks?: () => Promise<DesktopTaskRecord[]>;
   clearTasks?: () => Promise<boolean>;
+  readClipboardText?: () => Promise<string>;
+  writeClipboardText?: (value: string) => Promise<boolean>;
   showNotification?: (request: {
     title: string;
     body: string;
@@ -112,6 +125,9 @@ type DesktopApi = {
   pathExists?: (filePath: string) => Promise<boolean>;
   statPath?: (filePath: string) => Promise<DesktopPathStat | null>;
   listDirectory?: (directoryPath: string) => Promise<DesktopDirectoryEntry[]>;
+  minimizeWindow?: () => Promise<boolean>;
+  toggleMaximizeWindow?: () => Promise<boolean>;
+  closeWindow?: () => Promise<boolean>;
 };
 
 function getDesktopApi() {
@@ -148,6 +164,33 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
+}
+
+export function retryDesktopLoad(): boolean {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.retryLoad) {
+    return false;
+  }
+  desktopApi.retryLoad();
+  return true;
+}
+
+export async function openDesktopExternalUrl(url: string): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.openExternal) {
+    return false;
+  }
+  return desktopApi.openExternal(url);
+}
+
+export async function openDesktopFileDialog(
+  request?: OpenFileRequest,
+): Promise<string[]> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.openFileDialog) {
+    return [];
+  }
+  return desktopApi.openFileDialog(request);
 }
 
 export async function getDesktopRuntimeInfo() {
@@ -192,6 +235,32 @@ export async function listDesktopTasks(): Promise<DesktopTaskRecord[]> {
     return [];
   }
   return desktopApi.listTasks();
+}
+
+export async function clearDesktopTasks(): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.clearTasks) {
+    return false;
+  }
+  return desktopApi.clearTasks();
+}
+
+export async function readDesktopClipboardText(): Promise<string> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.readClipboardText) {
+    return "";
+  }
+  return desktopApi.readClipboardText();
+}
+
+export async function writeDesktopClipboardText(
+  value: string,
+): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.writeClipboardText) {
+    return false;
+  }
+  return desktopApi.writeClipboardText(value);
 }
 
 export async function showDesktopNotification(
@@ -373,4 +442,28 @@ export async function listDesktopDirectory(
     return [];
   }
   return desktopApi.listDirectory(directoryPath);
+}
+
+export async function minimizeDesktopWindow(): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.minimizeWindow) {
+    return false;
+  }
+  return desktopApi.minimizeWindow();
+}
+
+export async function toggleDesktopMaximizeWindow(): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.toggleMaximizeWindow) {
+    return false;
+  }
+  return desktopApi.toggleMaximizeWindow();
+}
+
+export async function closeDesktopWindow(): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.closeWindow) {
+    return false;
+  }
+  return desktopApi.closeWindow();
 }
