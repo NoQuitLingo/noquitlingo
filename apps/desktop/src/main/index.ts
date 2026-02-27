@@ -100,7 +100,7 @@ let logWriteCount = 0;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
-const WINDOW_CORNER_RADIUS = 8;
+const WINDOW_CORNER_RADIUS = 6;
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -1651,12 +1651,13 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   html {
-    background: transparent;
+    background: var(--color-bg-surface, #0a0f0d);
   }
 
   body {
     margin: 0;
     padding-top: var(--nce-titlebar-height);
+    background: var(--color-bg-surface, #0a0f0d);
   }
 
   #root {
@@ -1678,7 +1679,7 @@ const DESKTOP_SCROLLBAR_CSS = `
       radial-gradient(circle at 18% -60%, var(--nce-titlebar-glow-primary), transparent 56%),
       linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
     border-bottom: 1px solid var(--nce-titlebar-border);
-    border-radius: var(--nce-shell-radius) var(--nce-shell-radius) 0 0;
+    border-radius: 0;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
     backdrop-filter: blur(8px);
     -webkit-user-select: none;
@@ -1891,10 +1892,9 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
   if (process.platform === "win32") {
     return {
       frame: false,
-      transparent: true,
       titleBarStyle: "hidden",
       roundedCorners: true,
-      backgroundColor: "#00000000",
+      backgroundColor: "#0a0f0d",
       hasShadow: true,
     };
   }
