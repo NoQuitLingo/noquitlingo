@@ -30,6 +30,9 @@ import {
 import {
   appendFile as appendFileAsync,
   mkdir as mkdirAsync,
+  rename as renameAsync,
+  rm as rmAsync,
+  stat as statAsync,
   writeFile as writeFileAsync,
 } from "node:fs/promises";
 import {
@@ -87,6 +90,10 @@ let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
 let desktopTasks = new Map<string, DesktopTaskRecord>();
 let logWriteChain: Promise<void> = Promise.resolve();
 let persistDesktopTasksTimer: ReturnType<typeof setTimeout> | null = null;
+let logWriteCount = 0;
+
+const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
+const LOG_ROTATION_CHECK_INTERVAL = 200;
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -170,6 +177,10 @@ function getDesktopLogPath(): string {
 
 function getDesktopLogDir(): string {
   return join(app.getPath("userData"), "logs");
+}
+
+function getDesktopLogBackupPath(): string {
+  return join(getDesktopLogDir(), "desktop-main.log.1");
 }
 
 function getDesktopSettingsPath(): string {
@@ -340,6 +351,19 @@ function logDesktop(message: string): void {
     .then(async () => {
       const logDir = getDesktopLogDir();
       await mkdirAsync(logDir, { recursive: true });
+      logWriteCount += 1;
+      if (logWriteCount % LOG_ROTATION_CHECK_INTERVAL === 0) {
+        try {
+          const logPath = getDesktopLogPath();
+          const logStats = await statAsync(logPath);
+          if (logStats.size >= LOG_ROTATION_MAX_BYTES) {
+            await rmAsync(getDesktopLogBackupPath(), { force: true });
+            await renameAsync(logPath, getDesktopLogBackupPath());
+          }
+        } catch {
+          // Ignore rotation failures.
+        }
+      }
       await appendFileAsync(getDesktopLogPath(), `${line}\n`, "utf8");
     })
     .catch(() => {
