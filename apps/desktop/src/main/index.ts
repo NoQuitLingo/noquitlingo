@@ -218,12 +218,10 @@ function isPathWithin(rootPath: string, targetPath: string): boolean {
 
 function getAllowedPathRoots(): string[] {
   const names: Array<NativePathName | "userData"> = [
-    "home",
     "downloads",
     "documents",
     "desktop",
     "temp",
-    "appData",
     "userData",
   ];
 
