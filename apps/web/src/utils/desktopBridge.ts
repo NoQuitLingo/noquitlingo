@@ -50,8 +50,10 @@ export type DesktopTaskRecord = {
   category: "download" | "transcript";
   status: "in_progress" | "error" | "done";
   detail?: string;
-  updatedAt?: string;
+  updatedAt: string;
 };
+
+export type DesktopTaskInput = Omit<DesktopTaskRecord, "updatedAt">;
 
 type NativePathName =
   | "home"
@@ -61,7 +63,7 @@ type NativePathName =
   | "temp"
   | "appData";
 
-type DesktopApi = {
+export type DesktopApi = {
   platform?: string;
   retryLoad?: () => void;
   openExternal?: (url: string) => Promise<boolean>;
@@ -73,7 +75,7 @@ type DesktopApi = {
     appUrl: string;
     logPath: string;
   }>;
-  upsertTask?: (task: DesktopTaskRecord) => Promise<boolean>;
+  upsertTask?: (task: DesktopTaskInput) => Promise<boolean>;
   removeTask?: (taskId: string) => Promise<boolean>;
   listTasks?: () => Promise<DesktopTaskRecord[]>;
   clearTasks?: () => Promise<boolean>;
@@ -128,9 +130,7 @@ function getDesktopApi() {
   if (typeof window === "undefined") {
     return null;
   }
-  const maybeDesktop = (window as Window & { nceDesktop?: DesktopApi })
-    .nceDesktop;
-  return maybeDesktop ?? null;
+  return window.nceDesktop ?? null;
 }
 
 function base64ToFile(
@@ -169,7 +169,7 @@ export async function getDesktopRuntimeInfo() {
 }
 
 export async function upsertDesktopTask(
-  task: DesktopTaskRecord,
+  task: DesktopTaskInput,
 ): Promise<boolean> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.upsertTask) {
@@ -371,4 +371,14 @@ export async function statDesktopPath(
     return null;
   }
   return desktopApi.statPath(filePath);
+}
+
+export async function listDesktopDirectory(
+  directoryPath: string,
+): Promise<DesktopDirectoryEntry[]> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.listDirectory) {
+    return [];
+  }
+  return desktopApi.listDirectory(directoryPath);
 }

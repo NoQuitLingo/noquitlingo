@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import type { DesktopApi } from "../utils/desktopBridge";
+
 interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_WS_URL?: string;
@@ -12,6 +14,7 @@ interface ImportMeta {
 declare global {
   interface Window {
     __NCE_DEBUG__?: boolean;
+    nceDesktop?: DesktopApi;
   }
 }
 
