@@ -418,13 +418,16 @@ export default function PodcastDownloadsView() {
           string,
           {
             title: string;
-            category: "download" | "transcript";
-            status: "in_progress" | "error" | "done";
+            category: "transcript";
+            status: "in_progress" | "error";
             detail?: string;
           }
         >();
 
         for (const task of taskItems) {
+          if (task.category !== "transcript") {
+            continue;
+          }
           const taskId = `podcast:${task.id}`;
           desiredTasks.set(taskId, {
             title: task.title,
@@ -440,7 +443,10 @@ export default function PodcastDownloadsView() {
             return;
           }
           for (const existingTask of existing) {
-            if (!existingTask.id.startsWith("podcast:")) {
+            if (
+              !existingTask.id.startsWith("podcast:tx-") &&
+              !existingTask.id.startsWith("podcast:tx-err-")
+            ) {
               continue;
             }
             if (desiredTasks.has(existingTask.id)) {

@@ -21,7 +21,13 @@ import {
   getLocalPosition,
   getLatestPosition,
 } from "../utils/localProgress";
-import { getDesktopSystemPath, isDesktopRuntime } from "../utils/desktopBridge";
+import {
+  getDesktopSystemPath,
+  isDesktopRuntime,
+  listDesktopTasks,
+  removeDesktopTask,
+  upsertDesktopTask,
+} from "../utils/desktopBridge";
 import {
   getValidatedDesktopExportedAudioPath,
   removeDesktopExportedAudioPath,
@@ -162,6 +168,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [downloadState, setDownloadState] = useState<
     Record<number, DownloadItemState>
   >({});
+  const downloadTaskTitlesRef = useRef<Record<number, string>>({});
+  const desktopDownloadTaskSyncReadyRef = useRef(false);
+  const syncedDesktopDownloadTaskSignaturesRef = useRef<Map<string, string>>(
+    new Map(),
+  );
   const [offlineEpisodes, setOfflineEpisodes] = useState<Set<number>>(
     new Set(),
   );
@@ -459,6 +470,128 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     };
   }, [desktopRuntime]);
 
+  useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+
+    let cancelled = false;
+    const syncTimer = setTimeout(() => {
+      void (async () => {
+        const desiredTasks = new Map<
+          string,
+          {
+            title: string;
+            category: "download";
+            status: "in_progress" | "error";
+            detail?: string;
+          }
+        >();
+
+        for (const [episodeIdRaw, state] of Object.entries(downloadState)) {
+          const episodeId = Number.parseInt(episodeIdRaw, 10);
+          if (!Number.isFinite(episodeId) || episodeId <= 0) {
+            continue;
+          }
+
+          const title =
+            downloadTaskTitlesRef.current[episodeId] || `Episode ${episodeId}`;
+
+          if (state.status === "downloading") {
+            desiredTasks.set(`podcast:dl-${episodeId}`, {
+              title,
+              category: "download",
+              status: "in_progress",
+              detail: `${state.progress}%`,
+            });
+            continue;
+          }
+
+          if (state.status === "error") {
+            desiredTasks.set(`podcast:dl-err-${episodeId}`, {
+              title,
+              category: "download",
+              status: "error",
+              detail: state.error || "failed",
+            });
+          }
+        }
+
+        if (!desktopDownloadTaskSyncReadyRef.current) {
+          const existing = await listDesktopTasks();
+          if (cancelled) {
+            return;
+          }
+
+          for (const existingTask of existing) {
+            if (
+              !existingTask.id.startsWith("podcast:dl-") &&
+              !existingTask.id.startsWith("podcast:dl-err-")
+            ) {
+              continue;
+            }
+            if (desiredTasks.has(existingTask.id)) {
+              continue;
+            }
+            await removeDesktopTask(existingTask.id);
+          }
+
+          if (cancelled) {
+            return;
+          }
+
+          syncedDesktopDownloadTaskSignaturesRef.current.clear();
+          desktopDownloadTaskSyncReadyRef.current = true;
+        }
+
+        const nextSignatures = new Map<string, string>();
+
+        for (const [taskId, task] of desiredTasks) {
+          if (cancelled) {
+            return;
+          }
+
+          const signature = `${task.title}|${task.category}|${task.status}|${task.detail || ""}`;
+          nextSignatures.set(taskId, signature);
+
+          if (
+            syncedDesktopDownloadTaskSignaturesRef.current.get(taskId) ===
+            signature
+          ) {
+            continue;
+          }
+
+          await upsertDesktopTask({
+            id: taskId,
+            title: task.title,
+            category: task.category,
+            status: task.status,
+            detail: task.detail,
+          });
+        }
+
+        for (const taskId of syncedDesktopDownloadTaskSignaturesRef.current.keys()) {
+          if (cancelled) {
+            return;
+          }
+          if (nextSignatures.has(taskId)) {
+            continue;
+          }
+          await removeDesktopTask(taskId);
+        }
+
+        if (!cancelled) {
+          syncedDesktopDownloadTaskSignaturesRef.current = nextSignatures;
+        }
+      })();
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(syncTimer);
+    };
+  }, [desktopRuntime, downloadState]);
+
   const resolveDesktopDownloadDir = useCallback(async (): Promise<string> => {
     const configured = settings.desktopPodcastDownloadDir?.trim();
     if (configured) {
@@ -502,6 +635,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Setup controller
       const controller = new AbortController();
       abortControllersRef.current[episodeId] = controller;
+      downloadTaskTitlesRef.current[episodeId] = episode.title;
 
       setDownloadState((prev) => ({
         ...prev,
