@@ -11,6 +11,8 @@ import {
   shell,
   type NativeImage,
   type Rectangle,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type BrowserWindowConstructorOptions,
   type OpenDialogOptions,
@@ -380,6 +382,38 @@ function getOrigin(url: string): string {
   } catch {
     return "";
   }
+}
+
+function isTrustedIpcSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  const appOrigin = getOrigin(resolveAppUrl());
+  if (!appOrigin) {
+    return false;
+  }
+
+  const senderFrame = event.senderFrame;
+  if (senderFrame) {
+    const senderMainFrame = event.sender.mainFrame;
+    if (senderFrame !== senderMainFrame) {
+      return false;
+    }
+    return getOrigin(senderFrame.url) === appOrigin;
+  }
+
+  return getOrigin(event.sender.getURL()) === appOrigin;
+}
+
+function assertTrustedIpcSender(
+  event: IpcMainInvokeEvent,
+  channel: string,
+): void {
+  if (isTrustedIpcSender(event)) {
+    return;
+  }
+
+  const senderUrl =
+    event.senderFrame?.url || event.sender.getURL() || "unknown";
+  logDesktop(`Blocked IPC channel ${channel} from ${senderUrl}`);
+  throw new Error("Unauthorized IPC sender");
 }
 
 function getBackendHealthUrl(): string {
@@ -1983,12 +2017,21 @@ async function createDiagnosticWindow(issue: StartupIssue) {
   await showStartupIssue(win, issue);
 }
 
-ipcMain.handle(IPC_CHANNELS.openLogDir, async () => {
+ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.openLogDir);
   const result = await shell.openPath(getDesktopLogDir());
   return result || "";
 });
 
-ipcMain.on(IPC_CHANNELS.retryLoad, () => {
+ipcMain.on(IPC_CHANNELS.retryLoad, (event) => {
+  if (!isTrustedIpcSender(event)) {
+    const senderUrl =
+      event.senderFrame?.url || event.sender.getURL() || "unknown";
+    logDesktop(
+      `Blocked IPC channel ${IPC_CHANNELS.retryLoad} from ${senderUrl}`,
+    );
+    return;
+  }
   if (!mainWindow) {
     return;
   }
@@ -1996,6 +2039,7 @@ ipcMain.on(IPC_CHANNELS.retryLoad, () => {
 });
 
 ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.openExternal);
   if (typeof rawUrl !== "string") {
     return false;
   }
@@ -2009,11 +2053,13 @@ ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
   return true;
 });
 
-ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
+ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.getRuntimeInfo);
   return getRuntimeInfo();
 });
 
 ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.upsertTask);
   const task = sanitizeTaskInput(rawTask);
   if (!task) {
     return false;
@@ -2027,6 +2073,7 @@ ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.removeTask);
   if (typeof rawTaskId !== "string") {
     return false;
   }
@@ -2045,13 +2092,15 @@ ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
   return removed;
 });
 
-ipcMain.handle(IPC_CHANNELS.listTasks, () => {
+ipcMain.handle(IPC_CHANNELS.listTasks, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.listTasks);
   return Array.from(desktopTasks.values()).sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
 });
 
-ipcMain.handle(IPC_CHANNELS.clearTasks, () => {
+ipcMain.handle(IPC_CHANNELS.clearTasks, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.clearTasks);
   desktopTasks.clear();
   recomputeDesktopTaskSummary();
   persistDesktopTasks();
@@ -2059,7 +2108,8 @@ ipcMain.handle(IPC_CHANNELS.clearTasks, () => {
   return true;
 });
 
-ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
+ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.getSettingsSnapshot);
   try {
     const settingsPath = getDesktopSettingsPath();
     if (!existsSync(settingsPath)) {
@@ -2083,6 +2133,7 @@ ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, () => {
 ipcMain.handle(
   IPC_CHANNELS.saveSettingsSnapshot,
   async (_event, rawSettings: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.saveSettingsSnapshot);
     if (!isRecord(rawSettings)) {
       return false;
     }
@@ -2105,7 +2156,8 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async () => {
+ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.exportDiagnosticsBundle);
   const iso = new Date().toISOString().replace(/[:.]/g, "-");
   const defaultFileName = `nce-diagnostics-${iso}.zip`;
 
@@ -2193,6 +2245,7 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async () => {
 ipcMain.handle(
   IPC_CHANNELS.openFileDialog,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.openFileDialog);
     const request = sanitizeOpenFileDialogRequest(rawRequest);
     const properties: OpenDialogOptions["properties"] = ["openFile"];
     if (request.multiSelections) {
@@ -2217,6 +2270,7 @@ ipcMain.handle(
 ipcMain.handle(
   IPC_CHANNELS.openDirectoryDialog,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.openDirectoryDialog);
     const request = sanitizeOpenDirectoryDialogRequest(rawRequest);
     const options: OpenDialogOptions = {
       title: request.title,
@@ -2238,6 +2292,7 @@ ipcMain.handle(
 ipcMain.handle(
   IPC_CHANNELS.pickFileFromDialog,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.pickFileFromDialog);
     const request = sanitizePickFileDialogRequest(rawRequest);
     const result = mainWindow
       ? await dialog.showOpenDialog(mainWindow, {
@@ -2281,6 +2336,7 @@ ipcMain.handle(
 ipcMain.handle(
   IPC_CHANNELS.saveFileToDialog,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.saveFileToDialog);
     const request = sanitizeSaveFileDialogRequest(rawRequest);
     if (!request) {
       return false;
@@ -2322,6 +2378,7 @@ ipcMain.handle(
 ipcMain.handle(
   IPC_CHANNELS.saveFileToPath,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.saveFileToPath);
     const request = sanitizeSaveFileToPathRequest(rawRequest);
     if (!request) {
       return {
@@ -2378,11 +2435,13 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(IPC_CHANNELS.readClipboardText, () => {
+ipcMain.handle(IPC_CHANNELS.readClipboardText, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.readClipboardText);
   return clipboard.readText();
 });
 
 ipcMain.handle(IPC_CHANNELS.writeClipboardText, (_event, rawValue: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.writeClipboardText);
   if (typeof rawValue !== "string") {
     return false;
   }
@@ -2393,6 +2452,7 @@ ipcMain.handle(IPC_CHANNELS.writeClipboardText, (_event, rawValue: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.showNotification, (_event, rawRequest: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.showNotification);
   const request = sanitizeNotificationRequest(rawRequest);
   if (!request || !Notification.isSupported()) {
     return false;
@@ -2407,6 +2467,7 @@ ipcMain.handle(IPC_CHANNELS.showNotification, (_event, rawRequest: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.getSystemPath);
   if (!isValidNativePathName(rawName)) {
     return null;
   }
@@ -2417,6 +2478,7 @@ ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
 ipcMain.handle(
   IPC_CHANNELS.readTextFile,
   async (_event, rawFilePath: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.readTextFile);
     if (typeof rawFilePath !== "string") {
       return null;
     }
@@ -2440,6 +2502,7 @@ ipcMain.handle(
 ipcMain.handle(
   IPC_CHANNELS.writeTextFile,
   async (_event, rawRequest: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.writeTextFile);
     const request = sanitizeWriteTextFileRequest(rawRequest);
     if (!request) {
       return false;
@@ -2463,6 +2526,7 @@ ipcMain.handle(
 );
 
 ipcMain.handle(IPC_CHANNELS.deletePath, async (_event, rawPath: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.deletePath);
   if (typeof rawPath !== "string") {
     return false;
   }
@@ -2492,6 +2556,7 @@ ipcMain.handle(IPC_CHANNELS.deletePath, async (_event, rawPath: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.pathExists, async (_event, rawPath: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.pathExists);
   if (typeof rawPath !== "string") {
     return false;
   }
@@ -2511,6 +2576,7 @@ ipcMain.handle(IPC_CHANNELS.pathExists, async (_event, rawPath: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.statPath, async (_event, rawPath: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.statPath);
   if (typeof rawPath !== "string") {
     return null;
   }
@@ -2545,6 +2611,7 @@ ipcMain.handle(IPC_CHANNELS.statPath, async (_event, rawPath: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath: unknown) => {
+  assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectory);
   if (typeof rawPath !== "string") {
     return [];
   }
@@ -2589,6 +2656,7 @@ ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath: unknown) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowMinimize, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.windowMinimize);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
@@ -2598,6 +2666,7 @@ ipcMain.handle(IPC_CHANNELS.windowMinimize, (event) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.windowToggleMaximize);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
@@ -2613,6 +2682,7 @@ ipcMain.handle(IPC_CHANNELS.windowToggleMaximize, (event) => {
 });
 
 ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.windowClose);
   const targetWindow = BrowserWindow.fromWebContents(event.sender);
   if (!targetWindow) {
     return false;
