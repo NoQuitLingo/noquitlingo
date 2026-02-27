@@ -2013,30 +2013,6 @@ ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, () => {
   return getRuntimeInfo();
 });
 
-ipcMain.handle(
-  IPC_CHANNELS.updateTaskSummary,
-  (_event, rawSummary: unknown) => {
-    if (!isRecord(rawSummary)) {
-      return false;
-    }
-
-    const running =
-      typeof rawSummary.running === "number" &&
-      Number.isFinite(rawSummary.running)
-        ? Math.max(0, Math.floor(rawSummary.running))
-        : 0;
-    const failed =
-      typeof rawSummary.failed === "number" &&
-      Number.isFinite(rawSummary.failed)
-        ? Math.max(0, Math.floor(rawSummary.failed))
-        : 0;
-
-    desktopTaskSummary = { running, failed };
-    rebuildTrayMenu();
-    return true;
-  },
-);
-
 ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
   const task = sanitizeTaskInput(rawTask);
   if (!task) {

@@ -3,7 +3,6 @@ import type {
   DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
-  DesktopTaskSummary,
   DesktopNotificationRequest,
   NativePathName,
   OpenDirectoryDialogRequest,
@@ -23,7 +22,6 @@ type NceDesktopApi = {
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
-  updateTaskSummary: (summary: DesktopTaskSummary) => Promise<boolean>;
   upsertTask: (task: DesktopTaskInput) => Promise<boolean>;
   removeTask: (taskId: string) => Promise<boolean>;
   listTasks: () => Promise<DesktopTaskRecord[]>;

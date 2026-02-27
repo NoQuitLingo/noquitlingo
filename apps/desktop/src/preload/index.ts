@@ -4,7 +4,6 @@ import type {
   DesktopPathStat,
   DesktopTaskInput,
   DesktopTaskRecord,
-  DesktopTaskSummary,
   DesktopNotificationRequest,
   NativePathName,
   OpenDirectoryDialogRequest,
@@ -34,13 +33,6 @@ contextBridge.exposeInMainWorld("nceDesktop", {
   getRuntimeInfo: async () => {
     const info = await ipcRenderer.invoke(IPC_CHANNELS.getRuntimeInfo);
     return info;
-  },
-  updateTaskSummary: async (summary: DesktopTaskSummary) => {
-    const result = await ipcRenderer.invoke(
-      IPC_CHANNELS.updateTaskSummary,
-      summary,
-    );
-    return Boolean(result);
   },
   upsertTask: async (task: DesktopTaskInput) => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.upsertTask, task);

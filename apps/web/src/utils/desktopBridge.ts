@@ -44,11 +44,6 @@ export type DesktopDirectoryEntry = {
   mtimeMs: number;
 };
 
-type DesktopTaskSummary = {
-  running: number;
-  failed: number;
-};
-
 export type DesktopTaskRecord = {
   id: string;
   title: string;
@@ -78,7 +73,6 @@ type DesktopApi = {
     appUrl: string;
     logPath: string;
   }>;
-  updateTaskSummary?: (summary: DesktopTaskSummary) => Promise<boolean>;
   upsertTask?: (task: DesktopTaskRecord) => Promise<boolean>;
   removeTask?: (taskId: string) => Promise<boolean>;
   listTasks?: () => Promise<DesktopTaskRecord[]>;
@@ -199,16 +193,6 @@ export async function getDesktopRuntimeInfo() {
     return null;
   }
   return desktopApi.getRuntimeInfo();
-}
-
-export async function updateDesktopTaskSummary(
-  summary: DesktopTaskSummary,
-): Promise<boolean> {
-  const desktopApi = getDesktopApi();
-  if (!desktopApi?.updateTaskSummary) {
-    return false;
-  }
-  return desktopApi.updateTaskSummary(summary);
 }
 
 export async function upsertDesktopTask(

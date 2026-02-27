@@ -3,7 +3,6 @@ export const IPC_CHANNELS = {
   openLogDir: "desktop:open-log-dir",
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
-  updateTaskSummary: "desktop:update-task-summary",
   upsertTask: "desktop:task-upsert",
   removeTask: "desktop:task-remove",
   listTasks: "desktop:task-list",
