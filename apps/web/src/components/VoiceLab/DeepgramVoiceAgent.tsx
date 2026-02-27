@@ -547,7 +547,7 @@ const DeepgramVoiceAgent = () => {
                 </div>
                 <button
                   type="button"
-                  className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-accent-info" : "bg-bg-elevated/50"}`}
+                  className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-semantic-info" : "bg-bg-elevated/50"}`}
                   onClick={() =>
                     setConfig({
                       ...config,
@@ -587,7 +587,7 @@ const DeepgramVoiceAgent = () => {
               )}
 
               {error && (
-                <div className="text-accent-danger text-xs p-2 bg-accent-danger/10 rounded">
+                <div className="text-semantic-danger text-xs p-2 bg-semantic-danger/10 rounded">
                   {error}
                 </div>
               )}
@@ -659,7 +659,7 @@ const DeepgramVoiceAgent = () => {
                       className={`max-w-[80%] rounded-lg p-3 ${
                         msg.role === "user"
                           ? "bg-bg-elevated/50 border border-border/10 text-text-primary"
-                          : "bg-accent-info/5 border border-accent-info/20 text-accent-info"
+                          : "bg-semantic-info/5 border border-semantic-info/20 text-semantic-info"
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">

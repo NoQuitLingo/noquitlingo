@@ -14,6 +14,7 @@ from .content_bundle import (
     get_epub_image,
     router as bundle_router,
 )
+from .content_continue import get_continue_items, router as continue_router
 from .content_catalog import (
     get_article_status,
     get_content_catalog,
@@ -28,6 +29,7 @@ from .content_catalog import (
 router = APIRouter()
 router.include_router(catalog_router)
 router.include_router(bundle_router)
+router.include_router(continue_router)
 
 __all__ = [
     "router",
@@ -42,4 +44,5 @@ __all__ = [
     "get_article_content",
     "get_epub_image",
     "get_article_status",
+    "get_continue_items",
 ]

@@ -24,6 +24,7 @@ import { useWordExplainer } from "@nce/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
+import { navigateBackOr } from "../../utils/navigation";
 
 import { apiPut, authFetch } from "../../api/auth";
 
@@ -302,6 +303,7 @@ const SentenceStudy = () => {
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const urlSourceId = urlParams.get("source_id");
+        const urlBookId = urlParams.get("book_id");
         const urlSentence = urlParams.get("sentence");
 
         // Fetch global difficult words in parallel
@@ -326,8 +328,34 @@ const SentenceStudy = () => {
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
 
+        if (urlBookId && !urlSourceId) {
+          const selected = booksList.find(
+            (book) => book.id === urlBookId || book.filename === urlBookId,
+          );
+          if (selected) {
+            setSelectedBook(selected);
+            const selectedBookId = selected.id || selected.filename || "";
+            const selectedArticles =
+              await sentenceStudyApi.getArticles(selectedBookId);
+            const filtered = (
+              (selectedArticles.units || []) as ArticleItem[]
+            ).filter((article) => article.sentence_count > 0);
+            const sorted = sortArticlesByActivity(filtered);
+            setArticles(sorted);
+            setView(VIEW_STATES.ARTICLE_LIST);
+            window.history.replaceState({}, "", window.location.pathname);
+          }
+        }
+
         // Auto-select first book if available and no URL params
-        if (!urlSourceId && booksList.length > 0) {
+        if (
+          !urlSourceId &&
+          booksList.length > 0 &&
+          (!urlBookId ||
+            !booksList.some(
+              (book) => book.id === urlBookId || book.filename === urlBookId,
+            ))
+        ) {
           // We need to call selectBook, but we're inside useEffect.
           // We can set selectedBook directly and load articles, OR just call selectBook logic.
           const defaultBook = booksList[0];
@@ -856,9 +884,9 @@ const SentenceStudy = () => {
         setArticles(sorted);
       }
     } else if (view === VIEW_STATES.ARTICLE_LIST) {
-      navigate("/nav");
+      navigateBackOr(navigate);
     } else {
-      navigate("/nav");
+      navigateBackOr(navigate);
     }
   }, [view, navigate, selectedBook]);
 

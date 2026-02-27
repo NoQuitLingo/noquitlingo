@@ -27,6 +27,7 @@ import { authFetch, apiGet, apiPost, ApiError } from "../api/auth";
 import { useToast } from "../components/ui";
 import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
+import { navigateBackOr } from "../utils/navigation";
 
 interface ReviewQueueItem {
   id: number;
@@ -130,10 +131,10 @@ const RATING_OPTIONS = [
     quality: 1,
     label: "Forgot",
     icon: RotateCcw,
-    color: "text-accent-danger",
-    bgColor: "bg-accent-danger/10",
-    hoverBg: "hover:bg-accent-danger/20",
-    borderColor: "border-accent-danger/30",
+    color: "text-semantic-danger",
+    bgColor: "bg-semantic-danger/10",
+    hoverBg: "hover:bg-semantic-danger/20",
+    borderColor: "border-semantic-danger/30",
   },
   {
     quality: 3,
@@ -148,10 +149,10 @@ const RATING_OPTIONS = [
     quality: 5,
     label: "Easy",
     icon: Zap,
-    color: "text-accent-warning",
-    bgColor: "bg-accent-warning/10",
-    hoverBg: "hover:bg-accent-warning/20",
-    borderColor: "border-accent-warning/30",
+    color: "text-semantic-warning",
+    bgColor: "bg-semantic-warning/10",
+    hoverBg: "hover:bg-semantic-warning/20",
+    borderColor: "border-semantic-warning/30",
   },
 ];
 
@@ -214,8 +215,8 @@ const HighlightedSentence = ({
       {clickable && (
         <style>{`
                     @keyframes pulse-highlight {
-                        0%, 100% { background-color: rgba(0, 255, 148, 0.2); }
-                        50% { background-color: rgba(0, 255, 148, 0.4); box-shadow: 0 0 8px rgba(0, 255, 148, 0.3); }
+                        0%, 100% { background-color: rgb(var(--color-accent-primary-rgb) / 0.2); }
+                        50% { background-color: rgb(var(--color-accent-primary-rgb) / 0.4); box-shadow: 0 0 8px rgb(var(--color-accent-primary-rgb) / 0.3); }
                     }
                 `}</style>
       )}
@@ -716,28 +717,28 @@ const ReviewQueue = () => {
       <div className="w-24 h-24 rounded-full bg-accent-primary/5 flex items-center justify-center mb-8 border border-accent-primary/20 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)] animate-pulse-slow">
         <CheckCircle className="w-12 h-12 text-accent-primary" />
       </div>
-      <h2 className="text-3xl font-serif text-white font-bold mb-3 tracking-tight">
+      <h2 className="text-3xl font-serif text-text-primary font-bold mb-3 tracking-tight">
         All Caught Up
       </h2>
-      <p className="text-white/50 text-base text-center max-w-sm mb-10 leading-relaxed">
+      <p className="text-text-secondary text-base text-center max-w-sm mb-10 leading-relaxed">
         You've completed your review queue for now. Outstanding effort!
       </p>
 
       <div className="flex flex-col sm:flex-row gap-4">
         <button
           onClick={startRandomReview}
-          className="group relative flex items-center gap-3 px-8 py-4 bg-accent-primary text-[#0a0f0d] rounded-xl font-bold uppercase tracking-wider text-sm hover:bg-white transition-all duration-300 shadow-lg shadow-accent-primary/20 overflow-hidden"
+          className="group relative flex items-center gap-3 px-8 py-4 bg-accent-primary text-text-inverse rounded-xl font-bold uppercase tracking-wider text-sm hover:bg-accent-primary/90 transition-all duration-300 shadow-lg shadow-accent-primary/20 overflow-hidden"
         >
-          <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
+          <div className="absolute inset-0 bg-bg-surface/30 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
           <Zap className="w-4 h-4 relative z-10" />
           <span className="relative z-10">Random Review</span>
         </button>
 
         <button
           onClick={refreshQueue}
-          className="flex items-center gap-2 px-8 py-4 bg-white/[0.05] text-white rounded-xl border border-white/10 font-bold uppercase tracking-wider text-sm hover:bg-white/[0.1] hover:border-white/30 transition-all duration-300"
+          className="flex items-center gap-2 px-8 py-4 bg-bg-surface text-text-primary rounded-xl border border-border font-bold uppercase tracking-wider text-sm hover:bg-bg-elevated hover:border-border-hover transition-all duration-300"
         >
-          <RefreshCw className="w-4 h-4 text-white/60" />
+          <RefreshCw className="w-4 h-4 text-text-secondary" />
           <span>Refresh Queue</span>
         </button>
       </div>
@@ -746,33 +747,34 @@ const ReviewQueue = () => {
 
   // Render stats header
   const renderStats = () => (
-    <div className="flex items-center gap-3 md:gap-6 px-3 py-1.5 bg-white/[0.03] rounded-full border border-white/[0.08] backdrop-blur-md">
+    <div className="flex items-center gap-3 md:gap-6 px-3 py-1.5 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-mono text-white/70 tracking-wider">
-          <span className="text-white/40 mr-1">CARD</span>
-          <strong className="text-white">{currentIndex + 1}</strong>
-          <span className="text-white/40 mx-1">/</span>
-          <span className="text-white/40">{queue.length}</span>
+        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+          <span className="text-text-muted mr-1">CARD</span>
+          <strong className="text-text-primary">{currentIndex + 1}</strong>
+          <span className="text-text-muted mx-1">/</span>
+          <span className="text-text-muted">{queue.length}</span>
         </span>
       </div>
-      <div className="w-px h-3 bg-white/10" />
+      <div className="w-px h-3 bg-border" />
       <div className="flex items-center gap-2">
         <BookOpen className="w-3 h-3 text-accent-primary" />
-        <span className="text-[10px] font-mono text-white/70 tracking-wider">
-          <strong className="text-white">{stats.total_items}</strong> TOTAL
+        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+          <strong className="text-text-primary">{stats.total_items}</strong>{" "}
+          TOTAL
         </span>
       </div>
-      <div className="w-px h-3 bg-white/10 hidden sm:block" />
+      <div className="w-px h-3 bg-border hidden sm:block" />
       <div className="hidden sm:flex items-center gap-2">
         <Clock className="w-3 h-3 text-accent-secondary" />
-        <span className="text-[10px] font-mono text-white/70 tracking-wider">
-          <strong className="text-white">{queue.length}</strong> DUE
+        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+          <strong className="text-text-primary">{queue.length}</strong> DUE
         </span>
       </div>
       {isRandomMode && (
         <>
-          <div className="w-px h-3 bg-white/10" />
-          <div className="flex items-center gap-1.5 text-accent-info">
+          <div className="w-px h-3 bg-border" />
+          <div className="flex items-center gap-1.5 text-semantic-info">
             <Zap className="w-3 h-3" />
             <span className="text-[10px] uppercase font-bold tracking-widest">
               Random
@@ -798,18 +800,18 @@ const ReviewQueue = () => {
         </div>
 
         {/* Glass Card */}
-        <div className="relative bg-[#0a0f0d]/80 backdrop-blur-2xl border border-white/10 rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
+        <div className="relative bg-bg-surface/95 backdrop-blur-2xl border border-border rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
           {/* Top Glow */}
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/50 to-accent-primary/0 opacity-30" />
 
           {/* Card Header */}
-          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-white/5 bg-white/[0.02] gap-3">
+          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-bg-surface/90 gap-3">
             <div className="flex flex-1 items-center gap-2 min-w-0 overflow-hidden">
               <span className="px-2 py-1 rounded-md bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[9px] md:text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-1.5 truncate max-w-[120px] md:max-w-none">
                 <BookOpen className="w-3 h-3 shrink-0" />
                 <span className="truncate">{bookName}</span>
               </span>
-              <span className="px-2 py-1 rounded-md bg-white/5 border border-white/10 text-white/60 text-[9px] md:text-[10px] font-bold uppercase tracking-wider font-mono whitespace-nowrap">
+              <span className="px-2 py-1 rounded-md bg-bg-elevated border border-border text-text-secondary text-[9px] md:text-[10px] font-bold uppercase tracking-wider font-mono whitespace-nowrap">
                 {getGapTypeInfo(currentItem.difficulty_type).shortLabel}
               </span>
             </div>
@@ -817,7 +819,7 @@ const ReviewQueue = () => {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => playAudio(currentItem.sentence_text)}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-colors border border-transparent hover:border-white/10"
+                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary transition-colors border border-transparent hover:border-border"
                 title="Play Audio"
               >
                 <Volume2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
@@ -829,8 +831,8 @@ const ReviewQueue = () => {
                       h-7 md:h-8 px-2.5 md:px-3 rounded-lg flex items-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                       ${
                         showContext
-                          ? "bg-accent-info/10 border-accent-info/30 text-accent-info shadow-[0_0_15px_rgba(var(--color-accent-info-rgb),0.1)]"
-                          : "bg-white/5 border-transparent text-white/60 hover:bg-white/10 hover:border-white/10 hover:text-white"
+                          ? "bg-semantic-info/10 border-semantic-info/30 text-semantic-info shadow-[0_0_15px_rgba(var(--color-semantic-info-rgb),0.1)]"
+                          : "bg-bg-elevated border-transparent text-text-secondary hover:bg-bg-surface hover:border-border hover:text-text-primary"
                       }
                    `}
               >
@@ -846,17 +848,17 @@ const ReviewQueue = () => {
 
           {/* Context View */}
           <div
-            className={`overflow-y-auto custom-scrollbar transition-all duration-500 ease-in-out ${showContext ? "max-h-[50vh] border-b border-white/5" : "max-h-0"}`}
+            className={`overflow-y-auto custom-scrollbar transition-all duration-500 ease-in-out ${showContext ? "max-h-[50vh] border-b border-border/60" : "max-h-0"}`}
           >
             {contextData && (
-              <div className="p-6 bg-[#000000]/30 text-sm md:text-base leading-relaxed text-white/70 font-serif">
+              <div className="bg-bg-base p-6 text-sm font-serif leading-relaxed text-text-secondary md:text-base">
                 {contextData.previous_sentence && (
                   <p className="mb-4 opacity-50 pl-4 border-l-2 border-transparent">
                     {contextData.previous_sentence}
                   </p>
                 )}
-                <div className="pl-4 border-l-2 border-accent-info text-white my-4 py-1 relative">
-                  <div className="absolute inset-0 bg-accent-info/5 -z-10 blur-sm rounded-r-lg" />
+                <div className="pl-4 border-l-2 border-semantic-info text-text-primary my-4 py-1 relative">
+                  <div className="absolute inset-0 bg-semantic-info/5 -z-10 blur-sm rounded-r-lg" />
                   <HighlightedSentence
                     text={contextData.target_sentence}
                     highlights={currentItem.highlighted_items || []}
@@ -874,7 +876,7 @@ const ReviewQueue = () => {
           {/* Main Sentence View */}
           <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center p-4 md:p-12 relative group min-h-[25vh] md:min-h-[400px]">
             {/* Background Decoration */}
-            <div className="absolute inset-0 bg-gradient-radial from-white/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
+            <div className="absolute inset-0 bg-gradient-radial from-bg-elevated/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
 
             <div className="w-full max-w-3xl relative z-10">
               {(currentItem.highlighted_items?.length ?? 0) > 0 && (
@@ -887,7 +889,7 @@ const ReviewQueue = () => {
               )}
 
               <div
-                className={`font-serif text-xl sm:text-2xl md:text-4xl text-white leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
+                className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
                 onClick={(e: MouseEvent<HTMLElement>) => {
                   const target = e.target as HTMLElement;
                   const word = target.dataset?.word;
@@ -916,14 +918,14 @@ const ReviewQueue = () => {
           </div>
 
           {/* Interval Info Footer */}
-          <div className="px-6 py-3 border-t border-white/5 bg-white/[0.01] flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-widest text-white/30">
+          <div className="px-6 py-3 border-t border-border/60 bg-bg-surface/90 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
               {currentItem.repetition > 0 ? (
                 <>
                   <span className="whitespace-nowrap">
                     Rep: {currentItem.repetition}
                   </span>
-                  <span className="w-1 h-1 rounded-full bg-white/20 hidden sm:block" />
+                  <span className="w-1 h-1 rounded-full bg-text-muted/40 hidden sm:block" />
                   <span className="whitespace-nowrap">
                     Int: {Math.round(currentItem.interval_days)}d
                   </span>
@@ -952,7 +954,7 @@ const ReviewQueue = () => {
               <button
                 onClick={handleSkipHelp}
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-4 py-2 text-white/30 hover:text-white/60 transition-colors text-xs font-mono uppercase tracking-widest group"
+                className="flex items-center gap-2 px-4 py-2 text-text-muted hover:text-text-secondary transition-colors text-xs font-mono uppercase tracking-widest group"
               >
                 <SkipForward className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
                 <span>Skip for now</span>
@@ -975,8 +977,8 @@ const ReviewQueue = () => {
               if (option.quality === 1) {
                 // Forgot
                 baseStyles =
-                  "border-accent-danger/20 hover:bg-accent-danger/10 hover:border-accent-danger/50 text-accent-danger";
-                activeColor = "bg-accent-danger";
+                  "border-semantic-danger/20 hover:bg-semantic-danger/10 hover:border-semantic-danger/50 text-semantic-danger";
+                activeColor = "bg-semantic-danger";
               } else if (option.quality === 3) {
                 // Remembered
                 baseStyles =
@@ -985,8 +987,8 @@ const ReviewQueue = () => {
               } else {
                 // Easy (5)
                 baseStyles =
-                  "border-accent-warning/20 hover:bg-accent-warning/10 hover:border-accent-warning/50 text-accent-warning";
-                activeColor = "bg-accent-warning";
+                  "border-semantic-warning/20 hover:bg-semantic-warning/10 hover:border-semantic-warning/50 text-semantic-warning";
+                activeColor = "bg-semantic-warning";
               }
 
               return (
@@ -996,7 +998,7 @@ const ReviewQueue = () => {
                   disabled={isSubmitting}
                   className={`
                     group relative flex flex-col items-center gap-2 md:gap-3 p-3 md:p-8 rounded-xl md:rounded-2xl
-                    bg-[#0a0f0d]/60 backdrop-blur-xl border transition-all duration-300
+                    bg-bg-surface/95 backdrop-blur-xl border transition-all duration-300
                     active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed
                     ${baseStyles}
                   `}
@@ -1008,8 +1010,8 @@ const ReviewQueue = () => {
                       <div
                         className={`
                         w-8 h-8 md:w-12 md:h-12 rounded-lg md:rounded-xl flex items-center justify-center 
-                        bg-white/[0.03] border border-white/5 group-hover:scale-110 transition-transform duration-300
-                        shadow-lg shadow-black/20
+                        bg-bg-elevated border border-border/60 group-hover:scale-110 transition-transform duration-300
+                        shadow-lg shadow-border-hover/20
                       `}
                       >
                         <Icon className="w-4 h-4 md:w-6 md:h-6" />
@@ -1033,14 +1035,14 @@ const ReviewQueue = () => {
         {/* Feedback Text */}
         {lastResult && !isRandomMode && (
           <div className="mt-6 text-center animate-fade-in">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.05] text-[10px] font-mono text-white/40 uppercase tracking-widest">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-bg-surface/90 border border-border/60 text-[10px] font-mono text-text-muted uppercase tracking-widest">
               <span>
                 Next Review:{" "}
                 {new Date(lastResult.next_review_at).toLocaleDateString(
                   "zh-CN",
                 )}
               </span>
-              <span className="w-1 h-1 rounded-full bg-white/20" />
+              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
               <span>(+{Math.round(lastResult.new_interval)} days)</span>
             </div>
           </div>
@@ -1050,24 +1052,24 @@ const ReviewQueue = () => {
   };
 
   return (
-    <div className="relative flex h-[100svh] max-h-[100svh] w-full flex-col overflow-hidden bg-[#0a0f0d] font-sans md:h-[100dvh] md:max-h-[100dvh]">
+    <div className="relative flex h-[100svh] max-h-[100svh] w-full flex-col overflow-hidden bg-bg-base text-text-primary font-sans md:h-[100dvh] md:max-h-[100dvh]">
       {/* Background Ambience */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0a1418] via-[#0c1815] to-[#0a0f0d] pointer-events-none" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="absolute inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-emerald-900/20 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-teal-900/10 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
         className="absolute inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
 
       {/* Header */}
       <header
-        className="relative z-20 flex items-center justify-between border-b border-white/[0.05] bg-[#0a0f0d]/50 px-4 py-3 backdrop-blur-md shrink-0"
+        className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-bg-base/90 px-4 py-3 backdrop-blur-md"
         style={{
           paddingTop: "env(safe-area-inset-top)",
           minHeight: "calc(3.5rem + env(safe-area-inset-top))",
@@ -1075,13 +1077,13 @@ const ReviewQueue = () => {
       >
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate("/nav")}
-            className="w-8 h-8 rounded-full flex items-center justify-center bg-white/[0.03] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] transition-all group"
+            onClick={() => navigateBackOr(navigate)}
+            className="w-8 h-8 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
           >
             <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
           </button>
           <div className="flex flex-col">
-            <h1 className="text-xs font-bold uppercase tracking-widest text-white flex items-center gap-2">
+            <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
               <Brain className="w-3 h-3 text-accent-primary" />
               Queue
             </h1>
@@ -1101,7 +1103,7 @@ const ReviewQueue = () => {
                 ${
                   undoState.mode === "redo"
                     ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary hover:bg-accent-primary/20"
-                    : "bg-white/[0.03] border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08]"
+                    : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
                 }
               `}
               title={undoState.mode === "undo" ? "Undo" : "Redo"}
@@ -1114,7 +1116,7 @@ const ReviewQueue = () => {
 
           <button
             onClick={refreshQueue}
-            className="w-8 h-8 rounded-lg flex items-center justify-center bg-white/[0.03] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] hover:rotate-180 transition-all duration-500"
+            className="w-8 h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
             title="Reload Queue"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1135,7 +1137,7 @@ const ReviewQueue = () => {
               <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
               <Loader2 className="w-10 h-10 animate-spin text-accent-primary relative z-10" />
             </div>
-            <span className="mt-4 text-xs font-mono uppercase tracking-widest text-white/40">
+            <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
               Loading Queue...
             </span>
           </div>

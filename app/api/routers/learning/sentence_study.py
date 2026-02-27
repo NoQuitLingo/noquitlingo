@@ -43,6 +43,7 @@ from app.models.learning.sentence_study_schemas import (
 )
 from app.api.deps.auth import get_current_user_id
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
+from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 
@@ -301,6 +302,20 @@ async def record_learning(
             await db.flush()  # Get ID before commit
             review_item_id = review_item.id
 
+    if req.source_type == "epub":
+        await upsert_progress_cursor(
+            db,
+            user_id=user_id,
+            source_type="epub",
+            content_id=req.source_id,
+            track_index=0,
+            position_seconds=float(max(req.sentence_index + 1, 0)),
+            duration_seconds=None,
+            is_finished=None,
+            last_mode="sentence_study",
+            keep_max_position=True,
+        )
+
     await db.commit()
     await db.refresh(record)
 
@@ -406,7 +421,9 @@ async def explain_word_sync(req: ExplainWordRequest):
 
     logger = logging.getLogger(__name__)
 
-    from app.services.learning.sentence_study_service import sentence_study_service as svc
+    from app.services.learning.sentence_study_service import (
+        sentence_study_service as svc,
+    )
 
     text_to_explain = req.text or req.word
     if not text_to_explain:

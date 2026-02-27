@@ -31,12 +31,16 @@ async def get_player_content(
     Returns:
         ContentBundle with audio_url and time-aligned segments
     """
-    from app.models.content.content_schemas import ContentBlock, BlockType, ContentBundle
+    from app.models.content.content_schemas import (
+        ContentBlock,
+        BlockType,
+        ContentBundle,
+    )
 
     if source_type == "podcast":
         return await _get_podcast_player_content(int(content_id), user_id, db)
     if source_type == "audiobook":
-        return await _get_audiobook_player_content(content_id, track)
+        return await _get_audiobook_player_content(content_id, track, user_id, db)
 
     raise HTTPException(
         status_code=400,
@@ -52,7 +56,11 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
         ContentBundle,
         SourceType,
     )
-    from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed, UserEpisodeState
+    from app.models.content.podcast_orm import (
+        PodcastEpisode,
+        PodcastFeed,
+        UserEpisodeState,
+    )
 
     stmt = (
         select(PodcastEpisode, PodcastFeed)
@@ -134,14 +142,34 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
     )
 
 
-async def _get_audiobook_player_content(book_id: str, track_index: int):
+async def _get_audiobook_player_content(
+    book_id: str,
+    track_index: int,
+    user_id: str,
+    db: AsyncSession,
+):
     """Get audiobook content for unified player."""
+    from app.models.orm import ContentProgressCursor
     from app.services.content_providers.audiobook_provider import AudiobookProvider
 
     provider = AudiobookProvider()
 
     try:
         bundle = await provider.fetch(book_id=book_id, track_index=track_index)
+        progress_stmt = select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "audiobook",
+            ContentProgressCursor.content_id == book_id,
+        )
+        progress_result = await db.execute(progress_stmt)
+        progress = progress_result.scalar_one_or_none()
+        if progress:
+            metadata = dict(bundle.metadata or {})
+            metadata["current_position"] = progress.position_seconds
+            metadata["current_track"] = progress.track_index
+            metadata["is_finished"] = progress.is_finished
+            metadata["last_mode"] = progress.last_mode
+            bundle.metadata = metadata
         return bundle
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

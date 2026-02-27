@@ -113,8 +113,8 @@ function AudioSegmentBlock({
         px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group
         ${
           isActive
-            ? "bg-white/10 border-l-4 border-accent-primary shadow-2xl shadow-black/50 opacity-100 sm:scale-[1.01]"
-            : "hover:bg-white/5 border-l-4 border-transparent opacity-60 hover:opacity-100"
+            ? "bg-bg-surface border-l-4 border-accent-primary shadow-soft opacity-100 sm:scale-[1.01]"
+            : "hover:bg-bg-elevated border-l-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >
@@ -122,7 +122,7 @@ function AudioSegmentBlock({
       <div className="flex items-center justify-between gap-2 mb-0.5">
         <div className="flex items-center gap-2">
           <span
-            className={`text-xs font-mono tracking-wide ${isActive ? "text-accent-primary font-bold" : "text-white/30 group-hover:text-white/50"}`}
+            className={`text-xs font-mono tracking-wide ${isActive ? "text-accent-primary font-bold" : "text-text-muted group-hover:text-text-secondary"}`}
           >
             {formatTime(segment.startTime)}
           </span>
@@ -142,7 +142,7 @@ function AudioSegmentBlock({
             className={`rounded-md border px-2 py-1 text-[10px] transition-colors ${
               isBookmarked
                 ? "border-accent-primary/60 bg-accent-primary/20 text-accent-primary"
-                : "border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10"
+                : "border-border bg-bg-surface text-text-muted hover:text-text-primary hover:bg-bg-elevated"
             }`}
             title={isBookmarked ? "Remove bookmark" : "Bookmark sentence"}
           >
@@ -155,7 +155,7 @@ function AudioSegmentBlock({
 
       {/* Sentences */}
       <div
-        className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-white" : "text-white/80"}`}
+        className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
       >
         {segment.sentences.map((sentence: string, idx: number) => {
           const collocations = getCollocations?.(sentence) || [];
@@ -198,14 +198,14 @@ function SpeedMenu({
     <div className="relative z-40">
       <button
         onClick={onToggle}
-        className="flex items-center gap-1 px-2 py-1 text-xs bg-white/5 rounded-lg text-white hover:bg-white/10 border border-white/10"
+        className="flex items-center gap-1 px-2 py-1 text-xs bg-bg-surface rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated border border-border"
       >
         <Gauge className="w-3 h-3" />
         <span>{currentRate}x</span>
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full mb-2 right-0 bg-bg-surface border border-white/10 rounded-lg shadow-xl z-50 backdrop-blur-xl overflow-hidden">
+        <div className="absolute bottom-full mb-2 right-0 bg-bg-surface border border-border rounded-lg shadow-soft z-50 backdrop-blur-xl overflow-hidden">
           {PLAYBACK_RATES.map((rate: number) => (
             <button
               key={rate}
@@ -214,8 +214,8 @@ function SpeedMenu({
                 onToggle();
               }}
               className={`
-                block w-full px-4 py-2 text-sm text-left hover:bg-white/10 transition-colors
-                ${rate === currentRate ? "text-accent-primary bg-accent-primary/10" : "text-white"}
+                block w-full px-4 py-2 text-sm text-left hover:bg-bg-elevated transition-colors
+                ${rate === currentRate ? "text-accent-primary bg-accent-primary/10" : "text-text-primary"}
               `}
             >
               {rate}x
@@ -293,7 +293,7 @@ function PlayerControls({
   );
 
   return (
-    <div className="shrink-0 border-t border-white/10 bg-[#0a0f0d]/90 backdrop-blur-2xl z-30 pb-safe">
+    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-safe">
       {/* Progress Bar Container */}
       <div
         className="group relative h-4 -mt-2 cursor-pointer flex items-center"
@@ -303,7 +303,7 @@ function PlayerControls({
         ref={progressBarRef}
       >
         {/* Track Background */}
-        <div className="absolute left-0 right-0 h-1 bg-white/10 group-hover:h-1.5 transition-all duration-200" />
+        <div className="absolute left-0 right-0 h-1 bg-border/60 group-hover:h-1.5 transition-all duration-200" />
 
         {/* Buffered/Progress Track */}
         <div
@@ -313,17 +313,17 @@ function PlayerControls({
 
         {/* Thumb (Only visible on hover) */}
         <div
-          className={`absolute h-3 w-3 bg-white rounded-full shadow-lg transform -translate-x-1/2 transition-opacity duration-200 ${isHovering ? "opacity-100" : "opacity-0"}`}
+          className={`absolute h-3 w-3 bg-accent-primary rounded-full shadow-soft transform -translate-x-1/2 transition-opacity duration-200 ${isHovering ? "opacity-100" : "opacity-0"}`}
           style={{ left: `${progress}%` }}
         />
       </div>
 
       {/* Mobile: time flanking progress bar (Spotify/Apple pattern) */}
       <div className="flex sm:hidden justify-between px-3 mt-0.5 mb-0.5">
-        <span className="text-[10px] font-mono text-white/35 tabular-nums">
+        <span className="text-[10px] font-mono text-text-muted tabular-nums">
           {formatTime(currentTime)}
         </span>
-        <span className="text-[10px] font-mono text-white/35 tabular-nums">
+        <span className="text-[10px] font-mono text-text-muted tabular-nums">
           {formatTime(duration)}
         </span>
       </div>
@@ -331,8 +331,8 @@ function PlayerControls({
       {/* Controls */}
       <div className="px-3 sm:px-6 py-1.5 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-0 max-w-4xl mx-auto w-full">
         {/* Time Display - desktop only (left column of the 3-column row) */}
-        <div className="hidden sm:block w-24 text-left text-xs font-mono font-medium text-white/40 tracking-wider">
-          {formatTime(currentTime)} <span className="text-white/20">/</span>{" "}
+        <div className="hidden sm:block w-24 text-left text-xs font-mono font-medium text-text-muted tracking-wider">
+          {formatTime(currentTime)} <span className="text-border">/</span>{" "}
           {formatTime(duration)}
         </div>
 
@@ -341,7 +341,7 @@ function PlayerControls({
           {/* Backward 30s */}
           <button
             onClick={() => onSkip(-30)}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-white/60 hover:text-white transition-all hover:bg-white/5 rounded-full hover:scale-105 active:scale-95 border border-white/10"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95 border border-border"
             title="Jump backward 30s"
           >
             -30s
@@ -350,7 +350,7 @@ function PlayerControls({
           {/* Previous Sentence */}
           <button
             onClick={onPrevSegment}
-            className="p-1.5 sm:p-2.5 text-white/40 hover:text-white transition-all hover:bg-white/5 rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95"
             title="Previous sentence"
           >
             <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -360,7 +360,7 @@ function PlayerControls({
           <button
             onClick={onTogglePlay}
             disabled={isLoading}
-            className="p-3 sm:p-4 bg-accent-primary text-black rounded-full hover:bg-white hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.3)] disabled:opacity-50 disabled:scale-100"
+            className="p-3 sm:p-4 bg-accent-primary text-text-inverse rounded-full hover:bg-accent-primary/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-accent-primary-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 animate-spin" />
@@ -374,7 +374,7 @@ function PlayerControls({
           {/* Next Sentence */}
           <button
             onClick={onNextSegment}
-            className="p-1.5 sm:p-2.5 text-white/40 hover:text-white transition-all hover:bg-white/5 rounded-full hover:scale-105 active:scale-95"
+            className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95"
             title="Next sentence"
           >
             <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -383,7 +383,7 @@ function PlayerControls({
           {/* Forward 30s */}
           <button
             onClick={() => onSkip(30)}
-            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-white/60 hover:text-white transition-all hover:bg-white/5 rounded-full hover:scale-105 active:scale-95 border border-white/10"
+            className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-bg-elevated rounded-full hover:scale-105 active:scale-95 border border-border"
             title="Jump forward 30s"
           >
             +30s
@@ -397,7 +397,7 @@ function PlayerControls({
             className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
               loopMode === "segment"
                 ? "bg-accent-primary/15 text-accent-primary border-accent-primary/50"
-                : "bg-white/5 text-white/70 border-white/10 hover:bg-white/10"
+                : "bg-bg-surface text-text-secondary border-border hover:bg-bg-elevated"
             }`}
             title="Loop current subtitle segment"
           >
@@ -406,7 +406,7 @@ function PlayerControls({
 
           <button
             onClick={onSetABStart}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
             title="Set A point"
           >
             A
@@ -414,7 +414,7 @@ function PlayerControls({
 
           <button
             onClick={onSetABEnd}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
             title="Set B point"
           >
             B
@@ -428,7 +428,7 @@ function PlayerControls({
             className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
               loopMode === "ab"
                 ? "bg-accent-primary/15 text-accent-primary border-accent-primary/50"
-                : "bg-white/5 text-white/70 border-white/10 hover:bg-white/10"
+                : "bg-bg-surface text-text-secondary border-border hover:bg-bg-elevated"
             }`}
             title="Toggle A-B loop"
           >
@@ -437,7 +437,7 @@ function PlayerControls({
 
           <button
             onClick={onClearABLoop}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-white/10 bg-white/5 text-white/70 hover:bg-white/10"
+            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-bg-surface text-text-secondary hover:bg-bg-elevated"
             title="Clear A-B points"
           >
             CLR
@@ -452,7 +452,7 @@ function PlayerControls({
         </div>
       </div>
 
-      <div className="hidden sm:block px-3 sm:px-6 pb-1.5 sm:pb-3 -mt-0.5 sm:-mt-1 text-[10px] font-mono text-white/35 max-w-4xl mx-auto w-full text-center sm:text-right">
+      <div className="hidden sm:block px-3 sm:px-6 pb-1.5 sm:pb-3 -mt-0.5 sm:-mt-1 text-[10px] font-mono text-text-muted max-w-4xl mx-auto w-full text-center sm:text-right">
         Loop: {loopMode.toUpperCase()}
         {loopStart != null && ` | A ${formatTime(loopStart)}`}
         {loopEnd != null && ` | B ${formatTime(loopEnd)}`}
@@ -596,7 +596,7 @@ export function AudioPlayerUI({
   return (
     <div className="flex flex-col h-full">
       {/* Subtitle Area */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent hover:scrollbar-thumb-white/20">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
         <div className="max-w-3xl mx-auto space-y-1">
           {segments.length > 0 ? (
             <>
@@ -628,7 +628,7 @@ export function AudioPlayerUI({
               {visibleCount < segments.length && (
                 <div
                   ref={loadMoreRef}
-                  className="py-4 text-center text-xs font-mono text-white/40"
+                  className="py-4 text-center text-xs font-mono text-text-muted"
                 >
                   Loading more subtitles... ({visibleCount}/{segments.length})
                 </div>
@@ -649,9 +649,9 @@ export function AudioPlayerUI({
                   disabled={isTranscribing}
                   className="
                     inline-flex items-center gap-2 px-4 py-2 
-                    bg-white/5 hover:bg-white/10 active:bg-white/15 
-                    border border-white/10 rounded-full 
-                    text-sm font-medium text-white/80 transition-all
+                    bg-bg-surface hover:bg-bg-elevated active:bg-border/40 
+                    border border-border rounded-full 
+                    text-sm font-medium text-text-secondary transition-all
                     disabled:opacity-50 disabled:cursor-not-allowed
                   "
                 >

@@ -56,10 +56,10 @@ export default function PodcastPlaylistsView() {
   return (
     <PodcastLayout title="Playlists">
       <div className="flex items-center justify-between mb-6">
-        <p className="text-white/50 text-sm">{playlists.length} playlists</p>
+        <p className="text-sm text-text-muted">{playlists.length} playlists</p>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent-primary text-black font-semibold"
+          className="inline-flex items-center gap-2 rounded-lg bg-accent-primary px-4 py-2 font-semibold text-text-inverse"
         >
           <Plus className="w-4 h-4" />
           New Playlist
@@ -68,9 +68,9 @@ export default function PodcastPlaylistsView() {
 
       {playlists.length === 0 ? (
         <div className="text-center py-16 space-y-4">
-          <ListMusic className="w-12 h-12 text-white/30 mx-auto" />
-          <h3 className="text-lg text-white">No playlists yet</h3>
-          <p className="text-white/50 text-sm">
+          <ListMusic className="mx-auto h-12 w-12 text-text-muted" />
+          <h3 className="text-lg text-text-primary">No playlists yet</h3>
+          <p className="text-sm text-text-muted">
             Create a playlist and add episodes from feed pages.
           </p>
         </div>
@@ -79,23 +79,23 @@ export default function PodcastPlaylistsView() {
           {playlists.map((playlist) => (
             <div
               key={playlist.id}
-              className="flex items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/10"
+              className="flex items-center gap-4 rounded-xl border border-border-default bg-bg-surface p-4"
             >
               <button
                 onClick={() => navigate(`/podcast/playlist/${playlist.id}`)}
                 className="flex-1 min-w-0 text-left"
               >
-                <p className="text-white font-medium truncate">
+                <p className="truncate font-medium text-text-primary">
                   {playlist.name}
                 </p>
-                <p className="text-white/50 text-xs mt-1">
+                <p className="mt-1 text-xs text-text-muted">
                   {playlist.items.length} episodes
                 </p>
               </button>
 
               <button
                 onClick={() => setDeleteTarget(playlist)}
-                className="p-2 rounded-lg text-red-400 hover:bg-red-500/10"
+                className="p-2 rounded-lg text-semantic-danger hover:bg-semantic-danger/10"
                 title="Delete playlist"
               >
                 <Trash2 className="w-4 h-4" />
@@ -157,8 +157,8 @@ export default function PodcastPlaylistsView() {
       >
         <p>
           Delete playlist{" "}
-          <span className="text-white">{deleteTarget?.name}</span>? This only
-          removes the local playlist and does not affect downloaded audio.
+          <span className="text-text-primary">{deleteTarget?.name}</span>? This
+          only removes the local playlist and does not affect downloaded audio.
         </p>
       </Dialog>
     </PodcastLayout>

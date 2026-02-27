@@ -32,7 +32,7 @@ export default function PodcastCoverPlayButton({
       className={`relative ${sizeClassName} rounded-xl overflow-hidden border transition-all duration-300 flex-shrink-0 ${
         isCurrent
           ? "border-accent-primary/50 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.25)]"
-          : "border-white/10 hover:border-white/20"
+          : "border-border-default hover:border-border-hover"
       } ${isDownloading ? "cursor-default" : "hover:scale-105"}`}
       title={isDownloading ? "Downloading" : "Play"}
     >
@@ -44,14 +44,16 @@ export default function PodcastCoverPlayButton({
           referrerPolicy="no-referrer"
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center text-white/25 bg-white/[0.03]">
+        <div className="flex h-full w-full items-center justify-center bg-bg-elevated text-text-muted">
           <Music className={fallbackIconClassName} />
         </div>
       )}
 
       <div
         className={`absolute inset-0 flex items-center justify-center transition-colors ${
-          isCurrent ? "bg-black/30" : "bg-black/45 group-hover:bg-black/35"
+          isCurrent
+            ? "bg-accent-primary/35"
+            : "bg-accent-primary/55 group-hover:bg-accent-primary/45"
         }`}
       >
         {isDownloading ? (
@@ -64,7 +66,7 @@ export default function PodcastCoverPlayButton({
                 strokeWidth="3"
                 stroke="currentColor"
                 fill="none"
-                className="text-white/20"
+                className="text-text-muted"
               />
               <circle
                 cx="50%"
@@ -80,18 +82,22 @@ export default function PodcastCoverPlayButton({
             </svg>
           </div>
         ) : isPlaying ? (
-          <Pause className={`${iconClassName} text-white fill-current`} />
+          <Pause
+            className={`${iconClassName} text-text-inverse fill-current`}
+          />
         ) : isFinished ? (
           <Check
-            className={`${iconClassName} text-accent-success stroke-[3]`}
+            className={`${iconClassName} text-semantic-success stroke-[3]`}
           />
         ) : (
-          <Play className={`${iconClassName} text-white ml-0.5 fill-current`} />
+          <Play
+            className={`${iconClassName} ml-0.5 text-text-inverse fill-current`}
+          />
         )}
       </div>
 
       {isDownloading && (
-        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[8px] font-mono text-accent-primary font-bold bg-black/60 px-1 rounded">
+        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-accent-primary/70 px-1 text-[8px] font-mono font-bold text-text-inverse">
           {downloadProgress}%
         </span>
       )}

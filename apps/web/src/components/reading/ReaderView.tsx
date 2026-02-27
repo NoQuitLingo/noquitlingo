@@ -374,10 +374,10 @@ const ReaderView = ({
       )}
 
       {/* Toolbar - Industrial Style */}
-      <header className="relative z-[60] min-h-16 border-b border-white/[0.05] flex items-center justify-between px-2 sm:px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl shrink-0">
+      <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl shrink-0">
         <button
           onClick={onBackToLibrary}
-          className="flex items-center gap-2 text-text-secondary hover:text-white transition-colors group px-3 py-1.5 rounded-lg hover:bg-white/5"
+          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-bg-elevated"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="hidden sm:inline text-xs font-bold uppercase tracking-widest">
@@ -386,32 +386,36 @@ const ReaderView = ({
         </button>
 
         {/* Highlight Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-white/[0.03] p-1 rounded-xl border border-white/10 min-w-0 mx-2">
+        <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
           <div className="relative group">
             <select
               value={selectedOptionIndex}
               onChange={(e) => setSelectedOptionIndex(Number(e.target.value))}
-              className="bg-transparent w-24 sm:w-auto text-text-primary text-xs font-mono font-bold uppercase py-1.5 pl-2 sm:pl-3 pr-7 sm:pr-8 focus:outline-none cursor-pointer transition-colors hover:text-white appearance-none relative z-10"
+              className="bg-transparent w-24 sm:w-auto text-text-primary text-xs font-mono font-bold uppercase py-1.5 pl-2 sm:pl-3 pr-7 sm:pr-8 focus:outline-none cursor-pointer transition-colors hover:text-text-primary appearance-none relative z-10"
             >
               {HIGHLIGHT_OPTIONS.map((opt, i) => (
-                <option key={i} value={i} className="bg-[#0c1418] text-white">
+                <option
+                  key={i}
+                  value={i}
+                  className="bg-bg-surface text-text-primary"
+                >
                   {opt.label}
                 </option>
               ))}
             </select>
-            <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-text-muted group-hover:text-white z-0">
+            <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-text-muted group-hover:text-text-primary z-0">
               <ChevronLeft className="w-3 h-3 rotate-[-90deg]" />
             </div>
           </div>
 
-          <div className="w-px h-4 bg-white/10" />
+          <div className="w-px h-4 bg-border" />
 
           <button
             onClick={() => setShowHighlights(!showHighlights)}
             className={`p-1.5 rounded-lg transition-all duration-200 ${
               showHighlights
                 ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
-                : "text-text-muted hover:text-white hover:bg-white/5"
+                : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
             }`}
             title="Toggle Highlights"
           >
@@ -424,7 +428,7 @@ const ReaderView = ({
           {/* Sweep Button */}
           <button
             onClick={onSweep}
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/10 text-text-secondary hover:text-accent-primary hover:border-accent-primary/50 hover:bg-accent-primary/10 transition-all group"
+            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-accent-primary hover:border-accent-primary/50 hover:bg-accent-primary/10 transition-all group"
             title="Mark Remaining as Known"
           >
             <CheckCheck className="w-3.5 h-3.5" />
@@ -438,7 +442,7 @@ const ReaderView = ({
             onClick={() => {
               window.location.href = `/sentence-study?source_id=${encodeURIComponent(article.id)}`;
             }}
-            className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-black font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
+            className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-text-inverse font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
             title="Study this article sentence by sentence"
           >
             <GraduationCap className="w-3.5 h-3.5" />
@@ -449,7 +453,7 @@ const ReaderView = ({
         </div>
       </header>
 
-      <div className="shrink-0 border-b border-white/[0.05] bg-bg-base/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
+      <div className="shrink-0 border-b border-border/60 bg-bg-base/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
         <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
           <span>Collocations</span>
           <CollocationDifficultySwitch compact />
@@ -471,12 +475,12 @@ const ReaderView = ({
                 </span>
                 <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1"></div>
               </div>
-              <h1 className="font-serif text-3xl md:text-5xl text-white mb-6 leading-[1.1] tracking-tight drop-shadow-2xl">
+              <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
                 {article.title}
               </h1>
-              <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-white/5 pt-6">
+              <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
                 <span>{article.sentence_count} SENTENCES</span>
-                <span className="text-white/20">/</span>
+                <span className="text-text-muted/40">/</span>
                 <span>
                   {(article.metadata?.filename || "")
                     .split(".")
@@ -507,7 +511,7 @@ const ReaderView = ({
               </div>
             ) : (
               <div
-                className="prose prose-invert prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
+                className="prose prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
                 style={{ contain: "content" }}
                 data-selected-word={selectedWord || ""}
                 onClick={handleArticleClick}

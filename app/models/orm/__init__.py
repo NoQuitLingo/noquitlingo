@@ -12,6 +12,7 @@ from app.models.learning.learning_orm import (
     UserCalibration,
     SentenceLearningRecord,
     StudyBasketState,
+    ContentProgressCursor,
 )
 from app.models.voice.voice_orm import VoiceSession, WordProficiency
 from app.models.ai_tools.cache_orm import (
@@ -35,6 +36,7 @@ __all__ = [
     "UserCalibration",
     "SentenceLearningRecord",
     "StudyBasketState",
+    "ContentProgressCursor",
     "VoiceSession",
     "WordProficiency",
     "ArticleOverviewCache",

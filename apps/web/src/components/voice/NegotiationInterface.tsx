@@ -1003,7 +1003,7 @@ const NegotiationInterface = () => {
                   <div className="text-xs text-text-muted">
                     TheEconomist.2025.12.27.epub
                   </div>
-                  <div className="text-xs text-zinc-600 mt-1">
+                  <div className="text-xs text-text-muted mt-1">
                     73 articles • Full content
                   </div>
                 </div>
@@ -1181,7 +1181,7 @@ const NegotiationInterface = () => {
           className={`relative p-8 rounded-3xl border transition-all duration-500 ${
             isSpeaking
               ? "border-accent-primary/50 bg-accent-primary/5 shadow-accent"
-              : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] shadow-card"
+              : "border-border-subtle bg-bg-surface/70 hover:bg-bg-elevated shadow-card"
           } backdrop-blur-xl`}
         >
           {/* Sentence Text */}
@@ -1450,7 +1450,7 @@ const NegotiationInterface = () => {
                   }),
                 )}
               </div>
-              <span className="text-xs text-zinc-600 font-mono ml-auto">
+              <span className="text-xs text-text-muted font-mono ml-auto">
                 {wordExamples.total_senses} senses
               </span>
             </div>
@@ -1461,7 +1461,7 @@ const NegotiationInterface = () => {
             <button
               onClick={prevExample}
               disabled={currentSenseIndex === 0 && currentExampleIndex === 0}
-              className="p-2 rounded-full bg-bg-elevated hover:bg-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="p-2 rounded-full bg-bg-elevated hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label="Previous example"
             >
               <ChevronLeft size={16} />
@@ -1486,7 +1486,7 @@ const NegotiationInterface = () => {
                   ]?.examples.length || 0) -
                     1
               }
-              className="p-2 rounded-full bg-bg-elevated hover:bg-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="p-2 rounded-full bg-bg-elevated hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label="Next example"
             >
               <ChevronRight size={16} />
@@ -1500,12 +1500,12 @@ const NegotiationInterface = () => {
           <button
             onClick={() => handleInteraction("huh")}
             disabled={isLoading}
-            className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-bg-surface/50 border border-white/10 hover:bg-accent-danger/10 hover:border-accent-danger/50 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-danger/50 hover:bg-semantic-danger/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <div className="p-2 rounded-full bg-accent-danger/10 text-accent-danger group-hover:scale-110 transition-transform">
+            <div className="p-2 rounded-full bg-semantic-danger/10 text-semantic-danger group-hover:scale-110 transition-transform">
               <HelpCircle className="w-6 h-6" />
             </div>
-            <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-accent-danger">
+            <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-danger">
               HUH?
             </span>
           </button>
@@ -1514,12 +1514,12 @@ const NegotiationInterface = () => {
             <button
               onClick={handleNextSentence}
               disabled={isLoading || !rssHasNext}
-              className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-bg-surface/50 border border-white/10 hover:bg-accent-warning/10 hover:border-accent-warning/50 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-warning/50 hover:bg-semantic-warning/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="p-2 rounded-full bg-accent-warning/10 text-accent-warning group-hover:scale-110 transition-transform">
+              <div className="p-2 rounded-full bg-semantic-warning/10 text-semantic-warning group-hover:scale-110 transition-transform">
                 <ArrowRight className="w-6 h-6" />
               </div>
-              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-accent-warning">
+              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-warning">
                 NEXT
               </span>
             </button>
@@ -1527,12 +1527,12 @@ const NegotiationInterface = () => {
             <button
               onClick={handleSkip}
               disabled={isLoading}
-              className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-bg-surface/50 border border-white/10 hover:bg-accent-warning/10 hover:border-accent-warning/50 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-bg-surface/50 p-4 transition-all hover:border-semantic-warning/50 hover:bg-semantic-warning/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="p-2 rounded-full bg-accent-warning/10 text-accent-warning group-hover:scale-110 transition-transform">
+              <div className="p-2 rounded-full bg-semantic-warning/10 text-semantic-warning group-hover:scale-110 transition-transform">
                 <SkipForward className="w-6 h-6" />
               </div>
-              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-accent-warning">
+              <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-semantic-warning">
                 SKIP
               </span>
             </button>
@@ -1546,7 +1546,7 @@ const NegotiationInterface = () => {
             <div className="p-2 rounded-full bg-accent-primary/20 text-accent-primary group-hover:scale-110 transition-transform">
               <ArrowRight className="w-6 h-6" />
             </div>
-            <span className="font-mono font-bold text-xs tracking-wider text-accent-primary group-hover:text-white">
+            <span className="font-mono text-xs font-bold tracking-wider text-accent-primary group-hover:text-text-primary">
               GOT IT
             </span>
           </button>

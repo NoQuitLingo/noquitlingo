@@ -133,9 +133,9 @@ export default function RecentlyPlayed() {
                   </div>
                 )}
 
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center justify-center bg-accent-primary/60 opacity-0 transition-opacity group-hover:opacity-100">
                   <div className="w-8 h-8 sm:w-12 sm:h-12 bg-accent-primary rounded-full flex items-center justify-center">
-                    <Play className="w-4 h-4 sm:w-5 sm:h-5 text-black ml-0.5" />
+                    <Play className="ml-0.5 h-4 w-4 text-text-inverse sm:h-5 sm:w-5" />
                   </div>
                 </div>
 

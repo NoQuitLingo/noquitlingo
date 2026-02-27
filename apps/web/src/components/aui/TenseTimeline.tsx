@@ -47,7 +47,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Past Action",
             time: -3,
-            color: "rgb(var(--color-accent-danger))",
+            color: "rgb(var(--color-semantic-danger-rgb) / 1)",
             type: "point",
             tooltip: "Action happened in the past",
           },
@@ -69,14 +69,14 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Earlier Past",
             time: -4,
-            color: "rgb(var(--color-accent-danger))",
+            color: "rgb(var(--color-semantic-danger-rgb) / 1)",
             type: "point",
             tooltip: "First action completed",
           },
           {
             label: "Later Past",
             time: -1,
-            color: "rgb(var(--color-accent-info))",
+            color: "rgb(var(--color-semantic-info-rgb) / 1)",
             type: "point",
             tooltip: "Second action (reference point)",
           },
@@ -89,7 +89,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           {
             label: "Future Point",
             time: 3,
-            color: "rgb(var(--color-accent-info))",
+            color: "rgb(var(--color-semantic-info-rgb) / 1)",
             type: "point",
             tooltip: "Reference time in future",
           },
@@ -311,7 +311,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
       )}
       {complexity === "medium" && (
         <div className="mt-4 bg-bg-elevated border border-border rounded p-3">
-          <p className="text-xs text-accent-info mb-2 font-mono uppercase tracking-wider">
+          <p className="text-xs text-semantic-info mb-2 font-mono uppercase tracking-wider">
             Level 2 View (Simplified)
           </p>
           <p className="text-xs text-text-secondary">

@@ -103,10 +103,10 @@ export default function RegisterPage() {
   };
 
   const strengthColors = [
-    "bg-red-500",
-    "bg-orange-500",
-    "bg-yellow-500",
-    "bg-green-500",
+    "bg-semantic-danger",
+    "bg-semantic-danger/80",
+    "bg-semantic-warning",
+    "bg-semantic-success",
     "bg-accent-primary",
   ];
   const strengthLabels = ["Very Weak", "Weak", "Fair", "Strong", "Very Strong"];
@@ -123,7 +123,7 @@ export default function RegisterPage() {
   // Show closed message if registration is disabled
   if (registrationClosed) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0a0f0d] p-4 font-sans relative overflow-hidden">
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-accent-secondary/10 rounded-full blur-[120px] animate-pulse" />
           <div className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] bg-accent-primary/10 rounded-full blur-[100px] animate-pulse delay-1000" />
@@ -131,13 +131,13 @@ export default function RegisterPage() {
         </div>
 
         <div className="relative w-full max-w-md z-10">
-          <div className="backdrop-blur-2xl bg-[#0a0f0d]/60 border border-white/10 rounded-3xl shadow-2xl p-8 text-center relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent pointer-events-none" />
+          <div className="backdrop-blur-2xl bg-bg-surface/90 border border-border rounded-3xl shadow-2xl p-8 text-center relative overflow-hidden">
+            <div className="absolute inset-0 bg-gradient-to-br from-bg-surface/40 to-transparent pointer-events-none" />
 
             <div className="relative z-10">
-              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.1)]">
+              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-semantic-warning/10 border border-semantic-warning/20 flex items-center justify-center shadow-[0_0_20px_rgba(var(--color-semantic-warning-rgb),0.1)]">
                 <svg
-                  className="w-8 h-8 text-amber-500"
+                  className="w-8 h-8 text-semantic-warning"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -150,16 +150,16 @@ export default function RegisterPage() {
                   />
                 </svg>
               </div>
-              <h1 className="text-2xl font-serif font-bold text-white mb-4 tracking-tight">
+              <h1 className="text-2xl font-serif font-bold text-text-primary mb-4 tracking-tight">
                 Registration Closed
               </h1>
-              <p className="text-white/60 mb-8 text-sm leading-relaxed font-light">
+              <p className="text-text-muted mb-8 text-sm leading-relaxed font-light">
                 Public registration is currently disabled. Please contact the
                 administrator if you need an account.
               </p>
               <Link
                 to="/login"
-                className="inline-flex items-center justify-center py-3 px-8 bg-accent-primary text-[#0a0f0d] font-bold uppercase text-xs tracking-widest rounded-xl hover:bg-white transition-all shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:scale-105"
+                className="inline-flex items-center justify-center py-3 px-8 bg-accent-primary text-text-inverse font-bold uppercase text-xs tracking-widest rounded-xl hover:bg-accent-primary/90 transition-all shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:scale-105"
               >
                 Back to Login
               </Link>
@@ -171,7 +171,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0a0f0d] p-4 font-sans relative overflow-hidden">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base p-4 font-sans">
       {/* Animated background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-1/3 right-1/4 w-[500px] h-[500px] bg-accent-secondary/10 rounded-full blur-[120px] animate-pulse" />
@@ -181,24 +181,24 @@ export default function RegisterPage() {
 
       {/* Register Card */}
       <div className="relative w-full max-w-md z-10">
-        <div className="backdrop-blur-2xl bg-[#0a0f0d]/60 border border-white/10 rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent pointer-events-none" />
+        <div className="backdrop-blur-2xl bg-bg-surface/90 border border-border rounded-3xl shadow-2xl p-8 md:p-10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-bg-surface/40 to-transparent pointer-events-none" />
 
           <div className="relative z-10">
             {/* Header */}
             <div className="text-center mb-8">
-              <h1 className="text-3xl font-serif font-bold text-white mb-2 tracking-tight">
+              <h1 className="text-3xl font-serif font-bold text-text-primary mb-2 tracking-tight">
                 Join <span className="text-accent-primary">NCE</span> English
               </h1>
-              <p className="text-white/40 text-sm font-light">
+              <p className="text-text-muted text-sm font-light">
                 Start your personalized learning journey today.
               </p>
             </div>
 
             {/* Error Message */}
             {error && (
-              <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs font-mono uppercase tracking-wide flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+              <div className="mb-6 p-4 bg-semantic-danger/10 border border-semantic-danger/20 rounded-xl text-semantic-danger text-xs font-mono uppercase tracking-wide flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-semantic-danger animate-pulse" />
                 {error}
               </div>
             )}
@@ -208,7 +208,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-[10px] font-bold font-mono text-white/40 uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
                 >
                   Email *
                 </label>
@@ -219,7 +219,7 @@ export default function RegisterPage() {
                   value={formData.email}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-white/10"
+                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
                   placeholder="your@email.com"
                 />
               </div>
@@ -227,7 +227,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="username"
-                  className="block text-[10px] font-bold font-mono text-white/40 uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
                 >
                   Username (optional)
                 </label>
@@ -237,7 +237,7 @@ export default function RegisterPage() {
                   name="username"
                   value={formData.username}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-white/10"
+                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
                   placeholder="coollearner"
                 />
               </div>
@@ -245,7 +245,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-[10px] font-bold font-mono text-white/40 uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
                 >
                   Password *
                 </label>
@@ -256,7 +256,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-white/10"
+                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
                   placeholder="Min. 8 characters"
                 />
                 {/* Password strength indicator */}
@@ -269,12 +269,12 @@ export default function RegisterPage() {
                           className={`flex-1 rounded-full transition-all duration-300 ${
                             i < passwordStrength
                               ? strengthColors[passwordStrength]
-                              : "bg-white/5"
+                              : "bg-border"
                           }`}
                         />
                       ))}
                     </div>
-                    <p className="text-[10px] text-white/40 font-mono mt-2 text-right uppercase tracking-widest">
+                    <p className="text-[10px] text-text-muted font-mono mt-2 text-right uppercase tracking-widest">
                       {strengthLabels[passwordStrength]}
                     </p>
                   </div>
@@ -284,7 +284,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="confirmPassword"
-                  className="block text-[10px] font-bold font-mono text-white/40 uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
                 >
                   Confirm Password *
                 </label>
@@ -295,7 +295,7 @@ export default function RegisterPage() {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-white/10"
+                  className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-primary/50 transition-all hover:bg-bg-elevated"
                   placeholder="Confirm your password"
                 />
               </div>
@@ -303,12 +303,12 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 px-4 bg-accent-primary text-[#0a0f0d] font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-white focus:outline-none focus:ring-2 focus:ring-accent-primary/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full py-3.5 px-4 bg-accent-primary text-text-inverse font-bold uppercase text-sm tracking-widest rounded-xl hover:bg-accent-primary/90 focus:outline-none focus:ring-2 focus:ring-accent-primary/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.2)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.4)] hover:scale-[1.02] active:scale-[0.98]"
               >
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <svg
-                      className="animate-spin h-4 w-4 text-black"
+                      className="animate-spin h-4 w-4 text-text-inverse"
                       viewBox="0 0 24 24"
                     >
                       <circle
@@ -336,19 +336,19 @@ export default function RegisterPage() {
 
             {/* Divider */}
             <div className="flex items-center my-8">
-              <div className="flex-1 border-t border-white/5" />
-              <span className="px-4 text-white/20 text-[10px] uppercase tracking-widest font-mono">
+              <div className="flex-1 border-t border-border" />
+              <span className="px-4 text-text-muted text-[10px] uppercase tracking-widest font-mono">
                 or
               </span>
-              <div className="flex-1 border-t border-white/5" />
+              <div className="flex-1 border-t border-border" />
             </div>
 
             {/* Login Link */}
-            <p className="text-center text-white/40 text-sm font-light">
+            <p className="text-center text-text-muted text-sm font-light">
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="text-accent-primary hover:text-white transition-colors font-medium hover:underline decoration-accent-primary/50 underline-offset-4"
+                className="text-accent-primary hover:text-text-primary transition-colors font-medium hover:underline decoration-accent-primary/50 underline-offset-4"
               >
                 Sign in
               </Link>

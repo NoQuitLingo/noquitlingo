@@ -14,7 +14,7 @@ import {
   useLayoutEffect,
   type ComponentType,
 } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Loader2,
@@ -25,6 +25,10 @@ import {
 } from "lucide-react";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import * as podcastApi from "../../api/podcast";
+import {
+  getAudiobookProgress,
+  saveAudiobookProgress,
+} from "../../api/audiobook";
 import {
   savePositionLocal,
   getLatestPosition,
@@ -194,6 +198,7 @@ const WordInspectorPanel = WordInspector as unknown as ComponentType<
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -268,9 +273,15 @@ export default function UnifiedPlayerView() {
   const lastSentenceNavAtRef = useRef(0);
   const quickJumpInputRef = useRef("");
 
+  const audiobookTrackIndex = useMemo(() => {
+    if (sourceType !== "audiobook") return 0;
+    const raw = Number(searchParams.get("track") || 0);
+    return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+  }, [sourceType, searchParams]);
+
   useEffect(() => {
     loadContent();
-  }, [sourceType, contentId]);
+  }, [sourceType, contentId, audiobookTrackIndex]);
 
   // Lock document scroll – prevents mobile browser address bar
   // show/hide gesture from moving the entire page
@@ -551,9 +562,7 @@ export default function UnifiedPlayerView() {
       const params = new URLSearchParams();
       if (sourceType === "audiobook") {
         // Track parameter for audiobooks
-        const urlParams = new URLSearchParams(window.location.search);
-        const track = urlParams.get("track") || "0";
-        params.set("track", track);
+        params.set("track", String(audiobookTrackIndex));
       }
 
       const url = `/api/content/player/${sourceType}/${contentId}${params.toString() ? "?" + params.toString() : ""}`;
@@ -582,6 +591,32 @@ export default function UnifiedPlayerView() {
               progressError,
             );
           }
+        }
+      }
+
+      if (sourceType === "audiobook") {
+        try {
+          const progress = (await getAudiobookProgress(
+            String(contentId || ""),
+          )) as {
+            track_index?: number;
+            position_seconds?: number;
+          };
+          const storedTrack = Math.max(0, Number(progress.track_index || 0));
+          if (storedTrack === audiobookTrackIndex) {
+            data.metadata = {
+              ...(data.metadata || {}),
+              current_position: Math.max(
+                0,
+                Number(progress.position_seconds || 0),
+              ),
+            };
+          }
+        } catch (progressError) {
+          console.warn(
+            "[UnifiedPlayer] Failed to load audiobook progress:",
+            progressError,
+          );
         }
       }
 
@@ -720,6 +755,64 @@ export default function UnifiedPlayerView() {
     segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
   });
+
+  useEffect(() => {
+    if (sourceType !== "audiobook" || !contentId) {
+      return;
+    }
+    if (!audioState.isPlaying) return;
+
+    const timer = window.setInterval(() => {
+      const position = Math.max(0, audioState.currentTime || 0);
+      void saveAudiobookProgress(String(contentId), {
+        track_index: audiobookTrackIndex,
+        position_seconds: position,
+        duration_seconds: Math.max(0, Number(audioState.duration || 0)),
+        is_finished: false,
+        last_mode: "timeline",
+      }).catch((error: unknown) => {
+        console.warn("[UnifiedPlayer] Audiobook progress sync failed:", error);
+      });
+    }, 5000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audioState.isPlaying,
+    audioState.currentTime,
+    audioState.duration,
+  ]);
+
+  useEffect(() => {
+    if (sourceType !== "audiobook" || !contentId) {
+      return;
+    }
+    if (audioState.isPlaying) return;
+
+    const position = Math.max(0, audioState.currentTime || 0);
+    if (position <= 0) return;
+
+    void saveAudiobookProgress(String(contentId), {
+      track_index: audiobookTrackIndex,
+      position_seconds: position,
+      duration_seconds: Math.max(0, Number(audioState.duration || 0)),
+      is_finished: false,
+      last_mode: "timeline",
+    }).catch((error: unknown) => {
+      console.warn("[UnifiedPlayer] Audiobook pause sync failed:", error);
+    });
+  }, [
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audioState.isPlaying,
+    audioState.currentTime,
+    audioState.duration,
+  ]);
 
   const adjustSubtitleOffset = useCallback((deltaSeconds: number) => {
     setSubtitleOffsetSeconds((prev) =>
@@ -1071,6 +1164,19 @@ export default function UnifiedPlayerView() {
       audioActions.seekTo(currentPosition);
       podcastCurrentTimeRef.current = currentPosition;
       podcastLastPositionRef.current = currentPosition;
+    }
+
+    initialSeekAppliedRef.current = bundle.id;
+  }, [audioActions, audioState.duration, bundle, sourceType]);
+
+  useEffect(() => {
+    if (sourceType !== "audiobook" || !bundle?.id) return;
+    if (initialSeekAppliedRef.current === bundle.id) return;
+    if (!audioState.duration || audioState.duration <= 0) return;
+
+    const currentPosition = Number(bundle.metadata?.current_position || 0);
+    if (currentPosition > 1 && currentPosition < audioState.duration - 1) {
+      audioActions.seekTo(currentPosition);
     }
 
     initialSeekAppliedRef.current = bundle.id;
@@ -1517,13 +1623,13 @@ export default function UnifiedPlayerView() {
       const target = quickJumpTargets[i];
       const selected = i === quickJumpIndex;
       target.element.style.outline = selected
-        ? "2px solid rgba(244, 208, 63, 0.95)"
-        : "1px dashed rgba(244, 208, 63, 0.55)";
+        ? "2px solid rgb(var(--color-semantic-warning-rgb) / 0.95)"
+        : "1px dashed rgb(var(--color-semantic-warning-rgb) / 0.55)";
       target.element.style.outlineOffset = "2px";
       target.element.style.borderRadius = "0.25rem";
       target.element.style.backgroundColor = target.isCollocation
-        ? "rgba(244, 208, 63, 0.12)"
-        : "rgba(244, 208, 63, 0.07)";
+        ? "rgb(var(--color-semantic-warning-rgb) / 0.12)"
+        : "rgb(var(--color-semantic-warning-rgb) / 0.07)";
     }
 
     syncQuickJumpBadges(quickJumpTargets, quickJumpIndex);
@@ -1729,10 +1835,10 @@ export default function UnifiedPlayerView() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0a0f0d] flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-accent-primary mx-auto" />
-          <p className="text-white/60 text-sm">Loading content...</p>
+          <p className="text-text-muted text-sm">Loading content...</p>
         </div>
       </div>
     );
@@ -1740,10 +1846,10 @@ export default function UnifiedPlayerView() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#0a0f0d] flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-bg-base">
         <div className="text-center space-y-4 max-w-md px-6">
-          <AlertCircle className="w-12 h-12 text-red-400 mx-auto" />
-          <p className="text-red-400 font-mono">{error}</p>
+          <AlertCircle className="w-12 h-12 text-semantic-danger mx-auto" />
+          <p className="text-semantic-danger font-mono">{error}</p>
           <button
             onClick={() => navigate(-1)}
             className="text-accent-primary hover:underline font-mono text-sm uppercase tracking-wider"
@@ -1756,30 +1862,30 @@ export default function UnifiedPlayerView() {
   }
 
   return (
-    <div className="fixed inset-0 bg-[#0a0f0d] flex flex-col overflow-hidden overscroll-none">
+    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg-base">
       {/* Header */}
-      <header className="shrink-0 sticky top-0 z-20 bg-[#0a0f0d]/80 backdrop-blur-xl border-b border-white/5">
+      <header className="sticky top-0 z-20 shrink-0 border-b border-border-default bg-bg-base/90 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-4">
             <button
               onClick={() => navigate(-1)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-white/[0.03] border border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] transition-all group"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
             >
               <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
 
             <div className="flex-1 min-w-0">
-              <h1 className="text-base sm:text-lg font-medium text-white truncate">
+              <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
                 {bundle?.title || "Audio Player"}
               </h1>
               {bundle?.metadata?.feed_title && (
-                <p className="text-[11px] sm:text-xs text-white/40 truncate">
+                <p className="text-[11px] sm:text-xs text-text-muted truncate">
                   {bundle.metadata.feed_title}
                 </p>
               )}
             </div>
 
-            <div className="hidden sm:block text-xs font-mono text-white/40 uppercase tracking-wider px-2 py-1 bg-white/5 rounded border border-white/10">
+            <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-bg-surface rounded border border-border">
               {sourceType === "podcast" ? "Intensive Listening" : "Audiobook"}
             </div>
 
@@ -1798,7 +1904,7 @@ export default function UnifiedPlayerView() {
                   return !prev;
                 });
               }}
-              className="md:hidden h-9 px-2 rounded-lg border border-white/10 bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+              className="md:hidden h-9 px-2 rounded-lg border border-border bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
               title="Open lookup and sentence list"
             >
               <ListChecks className="w-4 h-4" />
@@ -1807,19 +1913,19 @@ export default function UnifiedPlayerView() {
         </div>
 
         <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 flex items-center justify-end">
-          <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider text-white/45">
+          <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider text-text-muted">
             <span className="hidden md:inline">
               {(settings.podcastKeymapMode || "vim") === "vim"
                 ? "Vim: j/k s K"
                 : "Std: ↑/↓ Ctrl+Enter"}
             </span>
-            <div className="inline-flex items-center rounded-md border border-white/15 bg-white/5 p-0.5">
+            <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
               <button
                 onClick={() => updateSetting("podcastKeymapMode", "standard")}
                 className={`px-2 py-0.5 rounded text-[10px] transition-colors ${
                   (settings.podcastKeymapMode || "vim") === "standard"
-                    ? "bg-white/20 text-white"
-                    : "text-white/55 hover:text-white/85"
+                    ? "bg-bg-elevated text-text-primary"
+                    : "text-text-secondary hover:text-text-primary"
                 }`}
                 title="Use standard shortcuts"
               >
@@ -1829,8 +1935,8 @@ export default function UnifiedPlayerView() {
                 onClick={() => updateSetting("podcastKeymapMode", "vim")}
                 className={`px-2 py-0.5 rounded text-[10px] transition-colors ${
                   (settings.podcastKeymapMode || "vim") === "vim"
-                    ? "bg-white/20 text-white"
-                    : "text-white/55 hover:text-white/85"
+                    ? "bg-bg-elevated text-text-primary"
+                    : "text-text-secondary hover:text-text-primary"
                 }`}
                 title="Use Vim shortcuts"
               >
@@ -1839,23 +1945,23 @@ export default function UnifiedPlayerView() {
             </div>
             <button
               onClick={() => setShowHotkeyHelp((prev) => !prev)}
-              className="text-[10px] px-1.5 py-0.5 rounded border border-white/20 text-white/65 hover:text-white hover:border-white/35 transition-colors"
+              className="text-[10px] px-1.5 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors"
               title="Keyboard help (?)"
             >
               ?
             </button>
-            <div className="inline-flex items-center rounded-md border border-white/15 bg-white/5 p-0.5">
+            <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
               <button
                 onClick={() =>
                   adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
                 }
-                className="px-1.5 py-0.5 rounded text-[10px] text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
                 title="Shift subtitles earlier ([)"
               >
                 -
               </button>
               <span
-                className="px-1.5 text-[10px] font-mono text-white/75"
+                className="px-1.5 text-[10px] font-mono text-text-secondary"
                 title="Subtitle timing offset"
               >
                 {formatSubtitleOffset(subtitleOffsetSeconds)}
@@ -1864,14 +1970,14 @@ export default function UnifiedPlayerView() {
                 onClick={() =>
                   adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
                 }
-                className="px-1.5 py-0.5 rounded text-[10px] text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
                 title="Shift subtitles later (])"
               >
                 +
               </button>
               <button
                 onClick={resetSubtitleOffset}
-                className="px-1.5 py-0.5 rounded text-[10px] text-white/55 hover:text-white/85 hover:bg-white/10 transition-colors border-l border-white/10"
+                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
                 title="Reset subtitle offset (\\)"
               >
                 0
@@ -1890,9 +1996,9 @@ export default function UnifiedPlayerView() {
           {rendererProps && <AudioPlayerUI {...rendererProps} />}
         </main>
 
-        <aside className="hidden lg:flex w-80 border-l border-white/10 bg-bg-surface/80 backdrop-blur-xl flex-col shrink-0">
-          <div className="p-3 border-b border-white/10 flex items-center justify-between">
-            <div className="text-xs uppercase tracking-widest text-white/60 font-mono">
+        <aside className="hidden lg:flex w-80 border-l border-border bg-bg-surface/95 backdrop-blur-xl flex-col shrink-0">
+          <div className="p-3 border-b border-border flex items-center justify-between">
+            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Study Basket
             </div>
             <button
@@ -1906,21 +2012,21 @@ export default function UnifiedPlayerView() {
           </div>
 
           <div className="p-3 overflow-y-auto space-y-4">
-            <div className="text-[11px] text-white/45 leading-relaxed">
+            <div className="text-[11px] text-text-muted leading-relaxed">
               Batch add collected lookups and bookmarked sentences to your
               review queue.
             </div>
             {lastJumpPosition && (
               <button
                 onClick={returnToLastJumpPosition}
-                className="w-full px-2 py-1.5 rounded border border-white/15 bg-white/5 text-xs text-white/75 hover:bg-white/10"
+                className="w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary hover:bg-bg-elevated"
               >
                 Back to Previous Position
               </button>
             )}
 
             <section>
-              <div className="text-[11px] text-white/50 uppercase tracking-wider mb-2">
+              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
                 Lookups ({lookupItems.length})
               </div>
               <div className="space-y-2">
@@ -1928,10 +2034,10 @@ export default function UnifiedPlayerView() {
                   <div
                     key={item.key}
                     onClick={() => jumpToSentence(item.sentenceIndex)}
-                    className="rounded-lg border border-white/10 bg-white/5 p-2 cursor-pointer hover:border-accent-primary/40"
+                    className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm text-white font-medium truncate">
+                      <span className="text-sm text-text-primary font-medium truncate">
                         {item.text}
                       </span>
                       <button
@@ -1939,19 +2045,19 @@ export default function UnifiedPlayerView() {
                           e.stopPropagation();
                           removeLookupItem(item.key);
                         }}
-                        className="text-white/40 hover:text-red-300"
+                        className="text-text-muted hover:text-semantic-danger"
                         title="Remove lookup"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="text-[10px] text-white/40 mt-1 line-clamp-2">
+                    <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
                       {item.sentence || "(No context sentence)"}
                     </div>
                   </div>
                 ))}
                 {lookupItems.length === 0 && (
-                  <div className="text-xs text-white/35">
+                  <div className="text-xs text-text-muted">
                     Click words/collocations in active subtitle lines.
                   </div>
                 )}
@@ -1959,7 +2065,7 @@ export default function UnifiedPlayerView() {
             </section>
 
             <section>
-              <div className="text-[11px] text-white/50 uppercase tracking-wider mb-2">
+              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
                 Saved Sentences ({bookmarkedSentences.length})
               </div>
               <div className="space-y-2">
@@ -1967,10 +2073,10 @@ export default function UnifiedPlayerView() {
                   <div
                     key={item.key}
                     onClick={() => jumpToSentence(item.sentenceIndex)}
-                    className="rounded-lg border border-white/10 bg-white/5 p-2 cursor-pointer hover:border-accent-primary/40"
+                    className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm text-white/85 leading-snug">
+                      <p className="text-sm text-text-secondary leading-snug">
                         {item.sentence}
                       </p>
                       <button
@@ -1978,7 +2084,7 @@ export default function UnifiedPlayerView() {
                           e.stopPropagation();
                           removeBookmarkedSentence(item.key);
                         }}
-                        className="text-white/40 hover:text-red-300 mt-0.5"
+                        className="text-text-muted hover:text-semantic-danger mt-0.5"
                         title="Remove sentence"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1987,7 +2093,7 @@ export default function UnifiedPlayerView() {
                   </div>
                 ))}
                 {bookmarkedSentences.length === 0 && (
-                  <div className="text-xs text-white/35">
+                  <div className="text-xs text-text-muted">
                     Bookmark useful subtitle sentences first.
                   </div>
                 )}
@@ -2005,18 +2111,18 @@ export default function UnifiedPlayerView() {
                 void audioActions.play();
               }
             }}
-            className="lg:hidden absolute inset-0 z-20 bg-black/55"
+            className="lg:hidden absolute inset-0 z-20 bg-text-primary/20"
             aria-label="Close study basket"
           />
         )}
 
         <aside
-          className={`lg:hidden absolute right-0 top-0 bottom-0 z-30 w-[88%] max-w-sm border-l border-white/10 bg-bg-surface/95 backdrop-blur-xl transition-transform ${
+          className={`lg:hidden absolute right-0 top-0 bottom-0 z-30 w-[88%] max-w-sm border-l border-border bg-bg-surface/95 backdrop-blur-xl transition-transform ${
             showStudySidebarMobile ? "translate-x-0" : "translate-x-full"
           }`}
         >
-          <div className="p-3 border-b border-white/10 flex items-center justify-between">
-            <div className="text-xs uppercase tracking-widest text-white/60 font-mono">
+          <div className="p-3 border-b border-border flex items-center justify-between">
+            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Study Basket
             </div>
             <button
@@ -2027,7 +2133,7 @@ export default function UnifiedPlayerView() {
                   void audioActions.play();
                 }
               }}
-              className="text-white/60 hover:text-white"
+              className="text-text-muted hover:text-text-primary"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -2041,35 +2147,35 @@ export default function UnifiedPlayerView() {
               <Plus className="w-3.5 h-3.5" />
               {isAddingToReview ? "Adding..." : "Add All to Review"}
             </button>
-            <div className="text-xs text-white/45">
+            <div className="text-xs text-text-muted">
               Lookups: {lookupItems.length} | Sentences:{" "}
               {bookmarkedSentences.length}
             </div>
-            <div className="text-[11px] text-white/45 leading-relaxed">
+            <div className="text-[11px] text-text-muted leading-relaxed">
               Batch add collected lookups and bookmarked sentences to your
               review queue.
             </div>
             {lastJumpPosition && (
               <button
                 onClick={returnToLastJumpPosition}
-                className="w-full px-2 py-1.5 rounded border border-white/15 bg-white/5 text-xs text-white/75 hover:bg-white/10"
+                className="w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary hover:bg-bg-elevated"
               >
                 Back to Previous Position
               </button>
             )}
 
             <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
-              <div className="text-[11px] text-white/50 uppercase tracking-wider">
+              <div className="text-[11px] text-text-muted uppercase tracking-wider">
                 Lookups
               </div>
               {lookupItems.map((item) => (
                 <div
                   key={item.key}
                   onClick={() => jumpToSentence(item.sentenceIndex)}
-                  className="rounded-lg border border-white/10 bg-white/5 p-2 cursor-pointer hover:border-accent-primary/40"
+                  className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-white font-medium truncate">
+                    <span className="text-sm text-text-primary font-medium truncate">
                       {item.text}
                     </span>
                     <button
@@ -2077,36 +2183,36 @@ export default function UnifiedPlayerView() {
                         e.stopPropagation();
                         removeLookupItem(item.key);
                       }}
-                      className="text-white/40 hover:text-red-300"
+                      className="text-text-muted hover:text-semantic-danger"
                       title="Remove lookup"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="text-[10px] text-white/40 mt-1 line-clamp-2">
+                  <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
                     {item.sentence || "(No context sentence)"}
                   </div>
                 </div>
               ))}
               {lookupItems.length === 0 && (
-                <div className="text-xs text-white/35">
+                <div className="text-xs text-text-muted">
                   Click words/collocations in active subtitle lines.
                 </div>
               )}
             </section>
 
             <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
-              <div className="text-[11px] text-white/50 uppercase tracking-wider">
+              <div className="text-[11px] text-text-muted uppercase tracking-wider">
                 Saved Sentences
               </div>
               {bookmarkedSentences.map((item) => (
                 <div
                   key={item.key}
                   onClick={() => jumpToSentence(item.sentenceIndex)}
-                  className="rounded-lg border border-white/10 bg-white/5 p-2 cursor-pointer hover:border-accent-primary/40"
+                  className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm text-white/85 leading-snug">
+                    <p className="text-sm text-text-secondary leading-snug">
                       {item.sentence}
                     </p>
                     <button
@@ -2114,7 +2220,7 @@ export default function UnifiedPlayerView() {
                         e.stopPropagation();
                         removeBookmarkedSentence(item.key);
                       }}
-                      className="text-white/40 hover:text-red-300 mt-0.5"
+                      className="text-text-muted hover:text-semantic-danger mt-0.5"
                       title="Remove sentence"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -2123,7 +2229,7 @@ export default function UnifiedPlayerView() {
                 </div>
               ))}
               {bookmarkedSentences.length === 0 && (
-                <div className="text-xs text-white/35">
+                <div className="text-xs text-text-muted">
                   Bookmark useful subtitle sentences first.
                 </div>
               )}
@@ -2134,7 +2240,7 @@ export default function UnifiedPlayerView() {
         {selectedWord && (
           <button
             onClick={closeInspector}
-            className="md:hidden absolute inset-0 z-20 bg-black/45"
+            className="md:hidden absolute inset-0 z-20 bg-text-primary/20"
             aria-label="Close word inspector"
           />
         )}
@@ -2146,17 +2252,17 @@ export default function UnifiedPlayerView() {
                 key={badge.id}
                 className={`absolute px-1.5 py-0.5 rounded border text-[10px] font-mono tracking-wide ${
                   badge.isSelected
-                    ? "border-category-amber text-category-amber bg-black/90"
+                    ? "border-category-amber text-category-amber bg-bg-surface"
                     : badge.isCollocation
-                      ? "border-category-amber/70 text-category-amber/90 bg-black/80"
-                      : "border-white/40 text-white/90 bg-black/75"
+                      ? "border-category-amber/70 text-category-amber/90 bg-bg-elevated"
+                      : "border-border text-text-primary bg-bg-surface"
                 }`}
                 style={{ left: `${badge.x}px`, top: `${badge.y}px` }}
               >
                 {badge.label}
               </div>
             ))}
-            <div className="absolute right-3 bottom-3 rounded-md border border-white/15 bg-black/80 px-3 py-1 text-[11px] text-white/80 font-mono">
+            <div className="absolute right-3 bottom-3 rounded-md border border-border bg-bg-surface px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
               Quick Jump {quickJumpInput ? `(${quickJumpInput})` : ""} | ; next
               , prev | K query | Esc close
             </div>
@@ -2165,7 +2271,7 @@ export default function UnifiedPlayerView() {
 
         {/* Word Inspector Sidebar */}
         {selectedWord && (
-          <div className="w-full md:w-96 border-t md:border-t-0 md:border-l border-white/10 overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-30 shadow-2xl rounded-t-2xl md:rounded-none">
+          <div className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-30 shadow-card rounded-t-2xl md:rounded-none">
             <WordInspectorPanel
               selectedWord={selectedWord}
               isPhrase={isPhrase}
@@ -2185,50 +2291,50 @@ export default function UnifiedPlayerView() {
         )}
 
         {showHotkeyHelp && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#0b1110] shadow-2xl">
-              <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-                <div className="text-sm font-semibold text-white">
+          <div className="fixed inset-0 z-50 bg-text-primary/20 backdrop-blur-[1px] flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-xl border border-border bg-bg-surface shadow-2xl">
+              <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                <div className="text-sm font-semibold text-text-primary">
                   Keyboard Help
                 </div>
                 <button
                   onClick={() => setShowHotkeyHelp(false)}
-                  className="text-xs px-2 py-0.5 rounded border border-white/20 text-white/70 hover:text-white"
+                  className="text-xs px-2 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary"
                 >
                   Esc
                 </button>
               </div>
-              <div className="p-4 space-y-3 text-xs text-white/80">
-                <div className="text-white/60">
+              <div className="p-4 space-y-3 text-xs text-text-secondary">
+                <div className="text-text-muted">
                   Mode:{" "}
                   {(settings.podcastKeymapMode || "vim") === "vim"
                     ? "Vim"
                     : "Standard"}
                 </div>
                 <div className="grid grid-cols-[90px_1fr] gap-y-2 gap-x-3">
-                  <div className="text-white/55">Play/Pause</div>
+                  <div className="text-text-muted">Play/Pause</div>
                   <div className="font-mono">Space</div>
-                  <div className="text-white/55">Prev/Next sentence</div>
+                  <div className="text-text-muted">Prev/Next sentence</div>
                   <div className="font-mono">
                     {(settings.podcastKeymapMode || "vim") === "vim"
                       ? "k / j"
                       : "ArrowUp / ArrowDown"}
                   </div>
-                  <div className="text-white/55">Quick Jump</div>
+                  <div className="text-text-muted">Quick Jump</div>
                   <div className="font-mono">
                     {(settings.podcastKeymapMode || "vim") === "vim"
                       ? "s"
                       : "Ctrl+Enter"}
                   </div>
-                  <div className="text-white/55">Lookup selected</div>
+                  <div className="text-text-muted">Lookup selected</div>
                   <div className="font-mono">Shift+K</div>
-                  <div className="text-white/55">Jump cycle</div>
+                  <div className="text-text-muted">Jump cycle</div>
                   <div className="font-mono">; / ,</div>
-                  <div className="text-white/55">Close panel</div>
+                  <div className="text-text-muted">Close panel</div>
                   <div className="font-mono">Esc</div>
-                  <div className="text-white/55">Subtitle offset</div>
+                  <div className="text-text-muted">Subtitle offset</div>
                   <div className="font-mono">[ / ] / \</div>
-                  <div className="text-white/55">Help</div>
+                  <div className="text-text-muted">Help</div>
                   <div className="font-mono">?</div>
                 </div>
               </div>

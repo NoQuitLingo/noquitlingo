@@ -8,10 +8,14 @@ from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
 from typing import List, Optional
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 from pathlib import Path
 
 from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.orm import ContentProgressCursor
 from app.services.content.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
@@ -26,6 +30,14 @@ class TranscribeRequest(BaseModel):
     force: bool = False
     remote_url: Optional[str] = None
     api_key: Optional[str] = None
+
+
+class AudiobookProgressUpsertRequest(BaseModel):
+    track_index: int = 0
+    position_seconds: float = 0.0
+    duration_seconds: float = 0.0
+    is_finished: bool = False
+    last_mode: Optional[str] = None
 
 
 def get_audiobook_provider() -> AudiobookProvider:
@@ -57,6 +69,96 @@ async def get_audiobook(book_id: str, track: int = Query(0, ge=0)):
         raise HTTPException(404, str(e))
 
 
+@router.get("/{book_id}/progress")
+async def get_audiobook_progress(
+    book_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "audiobook",
+            ContentProgressCursor.content_id == book_id,
+        )
+    )
+    cursor = result.scalar_one_or_none()
+    if not cursor:
+        return {
+            "book_id": book_id,
+            "track_index": 0,
+            "position_seconds": 0.0,
+            "duration_seconds": 0.0,
+            "is_finished": False,
+            "last_mode": None,
+            "updated_at": None,
+        }
+
+    return {
+        "book_id": book_id,
+        "track_index": cursor.track_index,
+        "position_seconds": cursor.position_seconds,
+        "duration_seconds": cursor.duration_seconds,
+        "is_finished": cursor.is_finished,
+        "last_mode": cursor.last_mode,
+        "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+    }
+
+
+@router.put("/{book_id}/progress")
+async def upsert_audiobook_progress(
+    book_id: str,
+    req: AudiobookProgressUpsertRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    safe_track = max(0, int(req.track_index))
+    safe_position = max(0.0, float(req.position_seconds or 0.0))
+    safe_duration = max(0.0, float(req.duration_seconds or 0.0))
+
+    result = await db.execute(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "audiobook",
+            ContentProgressCursor.content_id == book_id,
+        )
+    )
+    cursor = result.scalar_one_or_none()
+    if not cursor:
+        cursor = ContentProgressCursor(
+            user_id=user_id,
+            source_type="audiobook",
+            content_id=book_id,
+            track_index=safe_track,
+            position_seconds=safe_position,
+            duration_seconds=safe_duration,
+            is_finished=bool(req.is_finished),
+            last_mode=req.last_mode,
+        )
+        db.add(cursor)
+    else:
+        cursor.track_index = safe_track
+        cursor.position_seconds = safe_position
+        cursor.duration_seconds = safe_duration
+        cursor.is_finished = bool(req.is_finished)
+        if req.last_mode is not None:
+            cursor.last_mode = req.last_mode
+
+    await db.commit()
+    await db.refresh(cursor)
+
+    return {
+        "success": True,
+        "book_id": book_id,
+        "track_index": cursor.track_index,
+        "position_seconds": cursor.position_seconds,
+        "duration_seconds": cursor.duration_seconds,
+        "is_finished": cursor.is_finished,
+        "last_mode": cursor.last_mode,
+        "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+    }
+
+
 @router.get("/{book_id}/tracks")
 async def get_tracks(book_id: str):
     """Get list of tracks for an audiobook."""
@@ -81,6 +183,23 @@ async def get_audio(book_id: str, track: int = Query(0, ge=0)):
         audio_path,
         media_type=mime_type,
         filename=audio_path.name,
+    )
+
+
+@router.get("/{book_id}/cover")
+async def get_cover(book_id: str):
+    """Serve local audiobook cover image if available."""
+    provider = get_audiobook_provider()
+    result = provider.get_cover_file(book_id)
+
+    if not result:
+        raise HTTPException(404, f"Cover not found: {book_id}")
+
+    cover_path, mime_type = result
+    return FileResponse(
+        cover_path,
+        media_type=mime_type,
+        filename=cover_path.name,
     )
 
 

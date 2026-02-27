@@ -60,11 +60,11 @@ const ProgressBar = ({
     <div className="w-full h-2 bg-ink/10 rounded-full overflow-hidden">
       <div className="h-full flex">
         <div
-          className="bg-emerald-500 transition-all duration-300"
+          className="bg-semantic-success transition-all duration-300"
           style={{ width: `${masteredPercent}%` }}
         />
         <div
-          className="bg-amber-500 transition-all duration-300"
+          className="bg-semantic-warning transition-all duration-300"
           style={{ width: `${learningPercent}%` }}
         />
       </div>
@@ -171,15 +171,15 @@ const ContextList = ({
           />
           <div className="flex items-center gap-4 text-xs text-ink/50">
             <span className="flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+              <CheckCircle2 className="w-3 h-3 text-semantic-success" />
               {progress.mastered} mastered
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-amber-500" />
+              <div className="w-2 h-2 rounded-full bg-semantic-warning" />
               {progress.learning} learning
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-gray-500" />
+              <div className="w-2 h-2 rounded-full bg-text-muted" />
               {progress.unseen} unseen
             </span>
           </div>

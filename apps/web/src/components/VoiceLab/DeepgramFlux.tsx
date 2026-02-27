@@ -231,7 +231,7 @@ const DeepgramFlux = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-accent-danger/10 border border-accent-danger/50 text-accent-danger text-xs rounded flex items-start gap-2">
+              <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -264,7 +264,7 @@ const DeepgramFlux = () => {
                     className={
                       metrics.confidence > 0.8
                         ? "text-accent-primary"
-                        : "text-accent-warning"
+                        : "text-semantic-warning"
                     }
                   >
                     {(metrics.confidence * 100).toFixed(1)}%

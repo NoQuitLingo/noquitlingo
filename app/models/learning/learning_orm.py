@@ -4,6 +4,7 @@ from sqlalchemy import (
     Integer,
     Text,
     Float,
+    Boolean,
     TIMESTAMP,
     JSON,
     Index,
@@ -231,6 +232,40 @@ class StudyBasketState(Base):
     bookmarked_sentences: Mapped[List[Dict[str, Any]]] = mapped_column(
         JSON, default=list
     )
+
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ContentProgressCursor(Base):
+    """Canonical per-content progress cursor across learning modes."""
+
+    __tablename__ = "content_progress_cursors"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_type",
+            "content_id",
+            name="uq_content_progress_scope",
+        ),
+        Index("idx_content_progress_user_updated", "user_id", "updated_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, default="default_user", index=True)
+    source_type: Mapped[str] = mapped_column(Text)
+    content_id: Mapped[str] = mapped_column(Text)
+
+    # Canonical cursor. For audiobook this is track + position.
+    track_index: Mapped[int] = mapped_column(Integer, default=0)
+    position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    duration_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    is_finished: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # Last mode is informational only (for resume entry choice), not a separate progress.
+    last_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

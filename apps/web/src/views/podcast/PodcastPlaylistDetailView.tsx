@@ -136,10 +136,10 @@ export default function PodcastPlaylistDetailView() {
     return (
       <PodcastLayout title="Playlist">
         <div className="text-center py-20 space-y-4">
-          <p className="text-white/70">Playlist not found</p>
+          <p className="text-text-muted">Playlist not found</p>
           <button
             onClick={() => navigate("/podcast/playlists")}
-            className="px-4 py-2 rounded-lg border border-white/10 text-white/70"
+            className="rounded-lg border border-border-default px-4 py-2 text-text-muted"
           >
             Back to Playlists
           </button>
@@ -153,7 +153,7 @@ export default function PodcastPlaylistDetailView() {
       <div className="flex items-center justify-between mb-6">
         <button
           onClick={() => navigate("/podcast/playlists")}
-          className="inline-flex items-center gap-2 text-white/70 hover:text-white"
+          className="inline-flex items-center gap-2 text-text-muted hover:text-text-primary"
         >
           <ArrowLeft className="w-4 h-4" />
           Back
@@ -164,7 +164,7 @@ export default function PodcastPlaylistDetailView() {
             setRenameValue(playlist.name);
             setIsRenameOpen(true);
           }}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-white/10 text-white/70 hover:text-white"
+          className="inline-flex items-center gap-2 rounded-lg border border-border-default px-3 py-2 text-text-muted hover:text-text-primary"
         >
           <Pencil className="w-4 h-4" />
           Rename
@@ -172,9 +172,9 @@ export default function PodcastPlaylistDetailView() {
       </div>
 
       {loading ? (
-        <div className="text-white/60">Loading...</div>
+        <div className="text-text-muted">Loading...</div>
       ) : items.length === 0 ? (
-        <div className="text-center py-16 text-white/50">
+        <div className="py-16 text-center text-text-muted">
           This playlist is empty.
         </div>
       ) : (
@@ -186,9 +186,9 @@ export default function PodcastPlaylistDetailView() {
             return (
               <div
                 key={item.episode.id}
-                className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/10"
+                className="flex items-center gap-3 rounded-xl border border-border-default bg-bg-surface p-3"
               >
-                <span className="w-6 text-center text-white/40 text-xs">
+                <span className="w-6 text-center text-xs text-text-muted">
                   {index + 1}
                 </span>
                 <PodcastCoverPlayButton
@@ -204,10 +204,10 @@ export default function PodcastPlaylistDetailView() {
                 />
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-white text-sm truncate">
+                  <p className="truncate text-sm text-text-primary">
                     {item.episode.title}
                   </p>
-                  <p className="text-white/50 text-xs truncate">
+                  <p className="truncate text-xs text-text-muted">
                     {item.feed.title}
                   </p>
                 </div>
@@ -221,7 +221,7 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => handleMove(item.episode.id, "up")}
-                  className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/10"
+                  className="rounded-lg p-2 text-text-muted hover:bg-bg-elevated hover:text-text-primary"
                   title="Move up"
                 >
                   <ArrowUp className="w-4 h-4" />
@@ -229,7 +229,7 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => handleMove(item.episode.id, "down")}
-                  className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/10"
+                  className="rounded-lg p-2 text-text-muted hover:bg-bg-elevated hover:text-text-primary"
                   title="Move down"
                 >
                   <ArrowDown className="w-4 h-4" />
@@ -237,7 +237,7 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => handleRemoveEpisode(item.episode.id)}
-                  className="p-2 rounded-lg text-red-400 hover:bg-red-500/10"
+                  className="p-2 rounded-lg text-semantic-danger hover:bg-semantic-danger/10"
                   title="Remove"
                 >
                   <Trash2 className="w-4 h-4" />

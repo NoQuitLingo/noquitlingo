@@ -58,23 +58,23 @@ const InteractiveDemo = ({
   const config: Record<DemoStatus, StatusConfig> = {
     processing: {
       icon: <Loader2 className="w-8 h-8 text-category-blue animate-spin" />,
-      color: "border-blue-200 bg-category-blue/10 dark:bg-category-blue/10",
+      color: "border-semantic-info/30 bg-semantic-info/10",
     },
     waiting_input: {
-      icon: <RefreshCw className="w-8 h-8 text-accent-warning" />,
-      color: "border-amber-200 bg-accent-warning/10 dark:bg-accent-warning/10",
+      icon: <RefreshCw className="w-8 h-8 text-semantic-warning" />,
+      color: "border-semantic-warning/30 bg-semantic-warning/10",
     },
     success: {
-      icon: <CheckCircle2 className="w-8 h-8 text-accent-success" />,
-      color: "border-green-200 bg-accent-success/10 dark:bg-accent-success/10",
+      icon: <CheckCircle2 className="w-8 h-8 text-semantic-success" />,
+      color: "border-semantic-success/30 bg-semantic-success/10",
     },
     cancelled: {
       icon: <XCircle className="w-8 h-8 text-text-muted" />,
-      color: "border-gray-200 bg-gray-50 dark:bg-bg-surface/50",
+      color: "border-border bg-bg-elevated/60",
     },
     error: {
-      icon: <XCircle className="w-8 h-8 text-accent-danger" />,
-      color: "border-red-200 bg-accent-danger/10 dark:bg-accent-danger/10",
+      icon: <XCircle className="w-8 h-8 text-semantic-danger" />,
+      color: "border-semantic-danger/30 bg-semantic-danger/10",
     },
   };
 

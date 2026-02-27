@@ -1,398 +1,1095 @@
-import { useState, type ComponentType } from "react";
-import { Link, useNavigate } from "react-router-dom";
 import {
-  BookOpen,
-  Mic,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+} from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
   BarChart2,
-  Activity,
-  Headphones,
-  Radio,
-  User,
-  LogOut,
-  ChevronDown,
-  Settings,
-  Zap,
-  Sparkles,
+  BookOpen,
+  ChevronLeft,
   ChevronRight,
-  Target,
-  Brain,
-  Play,
   Compass,
-  BookMarked,
+  Headphones,
+  Home,
+  Loader2,
+  Mic,
+  Play,
+  Radio,
+  Settings,
+  Sparkles,
+  Subtitles,
+  Target,
+  TextSelect,
+  User,
 } from "lucide-react";
 
+import { apiGet } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 
-interface NavRoute {
+type DashboardView = "home" | "collection" | "source";
+type CollectionId = "reading" | "podcast" | "audiobook";
+type SourceType = "epub" | "podcast" | "audiobook";
+
+interface CatalogItem {
+  id?: string;
+  filename?: string;
   title: string;
+  thumbnail_url?: string | null;
+}
+
+interface UnitItem {
+  source_id: string;
+  status?: "new" | "read" | "in_progress" | "completed";
+  last_read?: string;
+  last_studied_at?: string;
+}
+
+interface AudiobookItem {
+  id: string;
+  title: string;
+  author?: string;
+  has_subtitles?: boolean;
+  track_count?: number;
+  transcript_status?: string;
+  cover_image_url?: string | null;
+}
+
+interface PodcastFeed {
+  id: number;
+  title: string;
+  author?: string;
+  description?: string;
+  episode_count?: number;
+  image_url?: string;
+}
+
+interface ContinueApiItem {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook";
+  content_id: string;
+  source_id?: string;
+  mode:
+    | "reading"
+    | "sentence_study"
+    | "podcast_normal"
+    | "podcast_intensive"
+    | "audiobook_casual"
+    | "audiobook_timeline";
+  title: string;
+  subtitle?: string;
+  cover_image_url?: string | null;
+  progress_percent?: number | null;
+  updated_at?: string | null;
+  path: string;
+  source_collection_id?: CollectionId;
+  source_card_id?: string;
+}
+
+interface SourceCard {
+  id: string;
+  sourceType: SourceType;
+  itemId: string;
+  collectionId: CollectionId;
+  title: string;
+  subtitle: string;
+  summary: string;
+  stat: string;
+  coverGlyph: string;
+  coverTone: string;
+  coverImage?: string;
+}
+
+interface ContinueItem {
+  id: string;
+  title: string;
+  type: string;
+  subtitle: string;
+  progress?: number;
+  coverGlyph: string;
+  coverTone: string;
+  coverImage?: string;
+  actionText: string;
   path: string;
   icon: ComponentType<{ className?: string }>;
+  sourceCollectionId?: CollectionId;
+  sourceId?: string;
+}
+
+interface LearningMode {
+  id: string;
+  title: string;
   description: string;
-}
-
-interface FeaturedModule {
-  title: string;
   path: string;
   icon: ComponentType<{ className?: string }>;
-  primary: boolean;
 }
 
-interface NavCardProps extends NavRoute {
-  index: number;
+interface EpubDetail {
+  loading: boolean;
+  resumeSourceId: string | null;
+  chapterCount: number;
+  studiedCount: number;
 }
 
-const NavCard = ({
-  title,
-  path,
-  icon: Icon,
-  description,
-  index,
-}: NavCardProps) => {
+const COLLECTION_META: Record<
+  CollectionId,
+  {
+    title: string;
+    subtitle: string;
+    description: string;
+    icon: ComponentType<{ className?: string }>;
+  }
+> = {
+  reading: {
+    title: "Reading Sources",
+    subtitle: "EPUB books and articles",
+    description: "先选书，再进章节列表选择文章或句子学习。",
+    icon: BookOpen,
+  },
+  podcast: {
+    title: "Podcast Sources",
+    subtitle: "Subscribed channels",
+    description: "原生音频优先，缺时间轴字幕时可转录生成。",
+    icon: Radio,
+  },
+  audiobook: {
+    title: "Audiobook Sources",
+    subtitle: "Narrated books",
+    description: "原生音频或时间轴字幕统一在来源内切换。",
+    icon: Headphones,
+  },
+};
+
+const tabItems = [
+  { id: "home", label: "Home", icon: Home, path: null },
+  { id: "library", label: "Library", icon: BookOpen, path: "/reading" },
+  { id: "discover", label: "Discover", icon: Compass, path: "/podcast" },
+  { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
+  { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
+] as const;
+
+const colorTones = [
+  "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+  "from-semantic-warning/25 via-accent-primary/12 to-semantic-info/20",
+  "from-semantic-success/25 via-accent-primary/10 to-accent-secondary/18",
+  "from-semantic-info/24 via-accent-secondary/16 to-accent-primary/15",
+  "from-accent-secondary/24 via-accent-primary/14 to-semantic-warning/16",
+];
+
+const safeDate = (value?: string) => {
+  if (!value) return 0;
+  const ts = new Date(value).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+};
+
+const safeTitle = (value: unknown, fallback = "Untitled") => {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return trimmed || fallback;
+};
+
+const titleGlyph = (value: unknown) => {
+  const trimmed = safeTitle(value, "EN");
+  if (!trimmed) return "EN";
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0] || "E"}${parts[1][0] || "N"}`.toUpperCase();
+};
+
+const withTone = (index: number) => colorTones[index % colorTones.length];
+
+const backButtonClass =
+  "inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-surface";
+
+const UserPill = () => {
+  const { user } = useAuth() as {
+    user?: { username?: string; email?: string } | null;
+  };
+
+  const name = user?.username || user?.email?.split("@")[0] || "Learner";
+
   return (
-    <Link
-      to={path}
-      className="group relative flex items-start gap-4 p-5 bg-white/[0.03] backdrop-blur-sm border border-white/[0.08] rounded-2xl hover:bg-white/[0.05] hover:border-accent-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f0d] transition-all duration-500 cursor-pointer overflow-hidden"
-    >
-      {/* Number indicator */}
-      <div className="absolute top-4 right-4 text-[10px] font-mono text-white/30 group-hover:text-accent-primary/40 transition-colors">
-        {String(index + 1).padStart(2, "0")}
+    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 shadow-sm">
+      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+        <User className="h-4 w-4" />
       </div>
-
-      {/* Icon container */}
-      <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-accent-primary/20 to-accent-secondary/10 border border-accent-primary/20 flex items-center justify-center group-hover:scale-110 group-hover:border-accent-primary/40 transition-all duration-300">
-        <Icon className="w-5 h-5 text-accent-primary" />
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 min-w-0">
-        <h3 className="text-base font-semibold text-white/90 mb-1 group-hover:text-accent-primary transition-colors duration-300">
-          {title}
-        </h3>
-        <p className="text-sm text-white/50 leading-relaxed line-clamp-2">
-          {description}
-        </p>
-      </div>
-
-      {/* Arrow indicator */}
-      <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-all duration-300 transform group-hover:translate-x-1 group-focus-visible:translate-x-1">
-        <ChevronRight className="w-5 h-5 text-accent-primary/60" />
-      </div>
-
-      {/* Hover glow */}
-      <div className="absolute -bottom-20 -right-20 w-40 h-40 bg-accent-primary/10 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
-    </Link>
+      <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
+        {name}
+      </span>
+    </div>
   );
 };
 
-const UserMenu = () => {
-  const { user, logout } = useAuth() as {
-    user?: { username?: string; email?: string } | null;
-    logout: () => Promise<void>;
-  };
-  const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
-
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
-  };
+const CoverCard = ({
+  item,
+  forceAspectClass,
+}: {
+  item: ContinueItem | SourceCard;
+  forceAspectClass?: string;
+}) => {
+  const isPodcast =
+    ("type" in item && item.type === "Podcast") ||
+    ("sourceType" in item && item.sourceType === "podcast");
+  const label = "type" in item ? item.type : item.sourceType.toUpperCase();
+  const coverImage = item.coverImage;
+  const itemTitle = safeTitle(item.title);
+  const itemSubtitle = safeTitle(item.subtitle, "Learning source");
+  const aspectClass =
+    forceAspectClass || (isPodcast ? "aspect-square" : "aspect-[2/3]");
 
   return (
-    <div className="relative">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-3 px-4 py-2 bg-white/[0.05] backdrop-blur-xl border border-white/[0.1] rounded-full hover:bg-white/[0.08] hover:border-white/[0.2] transition-all duration-300"
-      >
-        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-accent-primary to-accent-secondary flex items-center justify-center">
-          <User className="w-4 h-4 text-bg-base" />
-        </div>
-        <span className="text-sm font-medium text-white/80 hidden sm:block">
-          {user?.username || user?.email?.split("@")[0] || "User"}
-        </span>
-        <ChevronDown
-          className={`w-4 h-4 text-white/50 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+    <div
+      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg`}
+    >
+      {coverImage ? (
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{
+            backgroundImage: `url("${coverImage.replaceAll('"', "%22")}")`,
+          }}
         />
-      </button>
-
-      {isOpen && (
+      ) : (
         <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setIsOpen(false)}
-          />
-          <div className="absolute right-0 top-full mt-2 w-56 bg-[#0c1418] backdrop-blur-xl border border-white/[0.1] rounded-xl shadow-2xl z-50 overflow-hidden">
-            <div className="p-4 border-b border-white/[0.05]">
-              <p className="text-sm font-medium text-white">
-                {user?.username || "User"}
-              </p>
-              <p className="text-xs text-white/50 truncate">{user?.email}</p>
-            </div>
-            <div className="p-2">
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-3 py-2 text-accent-danger/80 hover:bg-accent-danger/10 rounded-lg transition-colors"
-              >
-                <LogOut className="w-4 h-4" />
-                <span className="text-sm">Sign out</span>
-              </button>
-            </div>
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.32),transparent_42%)]" />
+          <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-bg-surface/82 p-2.5 backdrop-blur-sm">
+            <p className="line-clamp-2 text-[11px] font-bold leading-tight text-text-primary">
+              {itemTitle}
+            </p>
+            <p className="mt-1 line-clamp-1 text-[9px] font-medium uppercase tracking-wide text-text-muted">
+              {itemSubtitle}
+            </p>
           </div>
         </>
       )}
+      <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/35" />
+      <div className="absolute left-2 top-2 inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+        {label}
+      </div>
+      <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
+        <span className="text-2xl font-bold tracking-tight">
+          {item.coverGlyph}
+        </span>
+        {"progress" in item ? (
+          <span className="rounded-full bg-accent-primary/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
+            {item.progress}%
+          </span>
+        ) : null}
+      </div>
+      {"progress" in item ? (
+        <div className="absolute bottom-0 left-0 h-1.5 w-full bg-bg-elevated/70">
+          <div
+            className="h-full bg-accent-primary"
+            style={{ width: `${item.progress}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 };
 
-const NavDashboard = () => {
+export default function NavDashboard() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const routes: NavRoute[] = [
-    {
-      title: "Voice Mode",
-      path: "/voice",
-      icon: Mic,
-      description:
-        "Real-time AI voice conversation with Gemini. Practice speaking with instant feedback.",
-    },
-    {
-      title: "Reading",
-      path: "/reading",
-      icon: BookOpen,
-      description:
-        "Immersive reading with AI-powered word lookup & context explanations.",
-    },
-    {
-      title: "Sentence Study",
-      path: "/sentence-study",
-      icon: Target,
-      description:
-        "Progressive sentence learning with i+1 theory. 4-stage scaffolding from original to mastery.",
-    },
-    {
-      title: "Performance",
-      path: "/performance",
-      icon: BarChart2,
-      description: "Memory curve visualization & detailed learning analytics.",
-    },
-    {
-      title: "Review Queue",
-      path: "/review-queue",
-      icon: Brain,
-      description:
-        "SM-2 spaced repetition algorithm. Optimal retention with memory curve tracking.",
-    },
-    {
-      title: "Proficiency Lab",
-      path: "/lab/calibration",
-      icon: Activity,
-      description: "Diagnostic missions to calibrate your proficiency profile.",
-    },
-    {
-      title: "Voice Lab",
-      path: "/voice-lab",
-      icon: Radio,
-      description:
-        "Test Deepgram, ElevenLabs & Edge-TTS. Voice agent experiments.",
-    },
-    {
-      title: "Podcast",
-      path: "/podcast",
-      icon: Headphones,
-      description:
-        "Subscribe, download & study with AI transcription. Cross-device sync.",
-    },
-    {
-      title: "Audiobook",
-      path: "/audiobook",
-      icon: BookOpen,
-      description:
-        "Audiobooks with synchronized subtitles. SRT/VTT/LRC format support.",
-    },
-    {
-      title: "Weak Points",
-      path: "/weak-points",
-      icon: BookMarked,
-      description:
-        "Track unfamiliar words & phrases. Aggregated from learning sessions with difficulty scores.",
-    },
-    {
-      title: "Settings",
-      path: "/settings",
-      icon: Settings,
-      description: "Configure preferences, themes & API keys.",
-    },
-  ];
+  const [activeTab, setActiveTab] =
+    useState<(typeof tabItems)[number]["id"]>("home");
+  const [view, setView] = useState<DashboardView>("home");
+  const [activeCollectionId, setActiveCollectionId] =
+    useState<CollectionId | null>(null);
+  const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
 
-  // Featured modules for quick access
-  const featuredModules: FeaturedModule[] = [
-    {
-      title: "Start Learning",
-      path: "/sentence-study",
-      icon: Play,
-      primary: true,
-    },
-    {
-      title: "Continue Reading",
-      path: "/reading",
-      icon: BookOpen,
-      primary: false,
-    },
-  ];
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [epubItems, setEpubItems] = useState<CatalogItem[]>([]);
+  const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeed[]>([]);
+  const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
+  const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+
+  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
+    {},
+  );
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [catalogResp, podcastResp, audiobookResp, continueResp] =
+        (await Promise.all([
+          apiGet("/api/content/catalog/epub"),
+          apiGet("/api/podcast/feeds"),
+          apiGet("/api/content/audiobook/"),
+          apiGet("/api/content/continue"),
+        ])) as [
+          { items?: CatalogItem[] },
+          PodcastFeed[],
+          AudiobookItem[],
+          { items?: ContinueApiItem[] },
+        ];
+
+      setEpubItems(Array.isArray(catalogResp?.items) ? catalogResp.items : []);
+      setPodcastFeeds(Array.isArray(podcastResp) ? podcastResp : []);
+      setAudiobooks(Array.isArray(audiobookResp) ? audiobookResp : []);
+      setContinueRecords(
+        Array.isArray(continueResp?.items) ? continueResp.items : [],
+      );
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load dashboard");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    const collectionParam = searchParams.get("collection");
+    const sourceParam = searchParams.get("source");
+    const validCollection = (
+      Object.keys(COLLECTION_META) as CollectionId[]
+    ).find((id) => id === collectionParam);
+
+    if (!validCollection) {
+      setView("home");
+      setActiveCollectionId(null);
+      setActiveSourceId(null);
+      setActiveTab("home");
+      return;
+    }
+
+    setActiveCollectionId(validCollection);
+    if (sourceParam) {
+      setView("source");
+      setActiveSourceId(sourceParam);
+    } else {
+      setView("collection");
+      setActiveSourceId(null);
+    }
+  }, [searchParams]);
+
+  const ensureEpubDetail = useCallback(async (bookId: string) => {
+    setEpubDetails((prev) => {
+      if (prev[bookId]) return prev;
+      return {
+        ...prev,
+        [bookId]: {
+          loading: true,
+          resumeSourceId: null,
+          chapterCount: 0,
+          studiedCount: 0,
+        },
+      };
+    });
+
+    try {
+      const data = (await apiGet(
+        `/api/content/units/epub/${encodeURIComponent(bookId)}/with-status`,
+      )) as { units?: UnitItem[] };
+
+      const units = Array.isArray(data.units) ? data.units : [];
+      const withActivity = [...units].sort((a, b) => {
+        const aTs = Math.max(
+          safeDate(a.last_read),
+          safeDate(a.last_studied_at),
+        );
+        const bTs = Math.max(
+          safeDate(b.last_read),
+          safeDate(b.last_studied_at),
+        );
+        return bTs - aTs;
+      });
+
+      const resumeSourceId = withActivity[0]?.source_id || null;
+      const studiedCount = units.filter(
+        (unit) => unit.status === "in_progress" || unit.status === "completed",
+      ).length;
+
+      setEpubDetails((prev) => ({
+        ...prev,
+        [bookId]: {
+          loading: false,
+          resumeSourceId,
+          chapterCount: units.length,
+          studiedCount,
+        },
+      }));
+    } catch {
+      setEpubDetails((prev) => ({
+        ...prev,
+        [bookId]: {
+          loading: false,
+          resumeSourceId: null,
+          chapterCount: 0,
+          studiedCount: 0,
+        },
+      }));
+    }
+  }, []);
+
+  const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
+    const readingSources = epubItems.map((book, index) => {
+      const itemId = book.id || book.filename || "";
+      const detail = epubDetails[itemId];
+      return {
+        id: `epub:${itemId}`,
+        sourceType: "epub" as const,
+        itemId,
+        collectionId: "reading" as const,
+        title: safeTitle(book.title),
+        subtitle: "EPUB source",
+        summary: "可在书内按章节选择文章，支持 Reading 与 Sentence Study。",
+        stat: detail
+          ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
+          : "Tap to load chapter stats",
+        coverGlyph: titleGlyph(book.title),
+        coverTone: withTone(index),
+        coverImage: book.thumbnail_url || undefined,
+      };
+    });
+
+    const podcastSources = podcastFeeds.map((feed, index) => ({
+      id: `podcast:${feed.id}`,
+      sourceType: "podcast" as const,
+      itemId: String(feed.id),
+      collectionId: "podcast" as const,
+      title: safeTitle(feed.title),
+      subtitle: feed.author || "Podcast channel",
+      summary: "进入来源后选择剧集，精听模式支持转录字幕。",
+      stat: `${feed.episode_count || 0} episodes`,
+      coverGlyph: titleGlyph(feed.title),
+      coverTone: withTone(index + 1),
+      coverImage: feed.image_url,
+    }));
+
+    const audiobookSources = audiobooks.map((book, index) => ({
+      id: `audiobook:${book.id}`,
+      sourceType: "audiobook" as const,
+      itemId: book.id,
+      collectionId: "audiobook" as const,
+      title: safeTitle(book.title),
+      subtitle: book.author || "Audiobook",
+      summary: "有字幕可直接时间轴精听，缺字幕可补生成。",
+      stat: `${book.track_count || 1} tracks`,
+      coverGlyph: titleGlyph(book.title),
+      coverTone: withTone(index + 2),
+      coverImage: book.cover_image_url || undefined,
+    }));
+
+    return {
+      reading: readingSources,
+      podcast: podcastSources,
+      audiobook: audiobookSources,
+    };
+  }, [audiobooks, epubDetails, epubItems, podcastFeeds]);
+
+  const collections = useMemo(
+    () =>
+      (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
+        id,
+        ...COLLECTION_META[id],
+        count: collectionSources[id].length,
+      })),
+    [collectionSources],
+  );
+
+  const activeCollection =
+    activeCollectionId === null
+      ? null
+      : collections.find(
+          (collection) => collection.id === activeCollectionId,
+        ) || null;
+
+  const renderMiniCover = (source: SourceCard, index: number) => (
+    <div
+      key={source.id}
+      className={`relative aspect-[2/3] w-14 rounded-xl border-2 border-bg-surface bg-gradient-to-br ${source.coverTone} shadow-sm`}
+      style={{ zIndex: 3 - index }}
+    >
+      {source.coverImage ? (
+        <div
+          className="absolute inset-0 rounded-[10px] bg-cover bg-center"
+          style={{
+            backgroundImage: `url("${source.coverImage.replaceAll('"', "%22")}")`,
+          }}
+        />
+      ) : (
+        <>
+          <div className="absolute inset-0 rounded-[10px] bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.55),transparent_50%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.35),transparent_45%)]" />
+          <div className="absolute inset-x-1.5 top-1.5 rounded border border-border-default/50 bg-bg-surface/75 px-1 py-1">
+            <p className="line-clamp-2 text-[7px] font-bold leading-tight text-text-primary">
+              {safeTitle(source.title)}
+            </p>
+          </div>
+        </>
+      )}
+      <span className="absolute inset-0 flex items-end justify-start p-2 text-xs font-bold text-text-inverse/90">
+        {source.coverGlyph}
+      </span>
+    </div>
+  );
+
+  const activeSource =
+    activeCollectionId && activeSourceId
+      ? collectionSources[activeCollectionId].find(
+          (source) => source.id === activeSourceId,
+        ) || null
+      : null;
+
+  const continueItems = useMemo<ContinueItem[]>(() => {
+    return continueRecords.map((record, index) => {
+      let icon: ComponentType<{ className?: string }> = Target;
+      if (record.mode === "podcast_normal") icon = Radio;
+      else if (record.mode === "podcast_intensive") icon = Subtitles;
+      else if (record.mode === "audiobook_timeline") icon = Subtitles;
+      else if (record.mode === "audiobook_casual") icon = Headphones;
+      else if (record.mode === "reading") icon = BookOpen;
+
+      const typeLabel =
+        record.source_type === "epub"
+          ? "Reading"
+          : record.source_type === "podcast"
+            ? "Podcast"
+            : "Audiobook";
+
+      return {
+        id: record.id,
+        title: safeTitle(record.title),
+        type: typeLabel,
+        subtitle: safeTitle(record.subtitle, "Continue learning"),
+        ...(typeof record.progress_percent === "number"
+          ? { progress: Math.max(0, Math.min(100, record.progress_percent)) }
+          : {}),
+        coverGlyph: titleGlyph(record.title),
+        coverTone: withTone(index + 1),
+        coverImage: record.cover_image_url || undefined,
+        actionText: "Continue",
+        path: record.path,
+        icon,
+        sourceCollectionId: record.source_collection_id,
+        sourceId: record.source_card_id,
+      };
+    });
+  }, [continueRecords]);
+
+  const openCollection = (collectionId: CollectionId) => {
+    setSearchParams({ collection: collectionId });
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  };
+
+  const openSource = (source: SourceCard) => {
+    setSearchParams({ collection: source.collectionId, source: source.id });
+    if (source.sourceType === "epub") {
+      void ensureEpubDetail(source.itemId);
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  };
+
+  const goHome = () => {
+    setSearchParams({});
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  };
+
+  const goBack = () => {
+    if (view === "source") {
+      if (activeCollectionId) {
+        setSearchParams({ collection: activeCollectionId });
+      } else {
+        setSearchParams({});
+      }
+      return;
+    }
+    goHome();
+  };
+
+  const handleTabClick = (
+    tabId: (typeof tabItems)[number]["id"],
+    path: string | null,
+  ) => {
+    setActiveTab(tabId);
+    if (!path) {
+      goHome();
+      return;
+    }
+    navigate(path);
+  };
+
+  const sourceModes = useMemo<LearningMode[]>(() => {
+    if (!activeSource) return [];
+
+    if (activeSource.sourceType === "epub") {
+      const detail = epubDetails[activeSource.itemId];
+      return [
+        {
+          id: "reading",
+          title: "Immersive Reading",
+          description: "先进入该书文章列表，再选择具体章节开始阅读。",
+          path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
+          icon: TextSelect,
+        },
+        {
+          id: "sentence-study",
+          title: "Sentence Mastery",
+          description: "先进入章节列表，逐句拆解学习。",
+          path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
+          icon: Target,
+        },
+        ...(detail?.resumeSourceId
+          ? [
+              {
+                id: "resume-last",
+                title: "Resume Last Chapter",
+                description: "直接回到最近学习章节。",
+                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeSourceId)}`,
+                icon: Play,
+              },
+            ]
+          : []),
+      ];
+    }
+
+    if (activeSource.sourceType === "podcast") {
+      return [
+        {
+          id: "channel-feed",
+          title: "Channel Feed",
+          description: "进入来源频道，选择剧集播放。",
+          path: `/podcast/feed/${activeSource.itemId}`,
+          icon: Radio,
+        },
+        {
+          id: "intensive-listening",
+          title: "Interactive Transcript",
+          description: "精听模式；缺字幕可在剧集详情转录。",
+          path: `/podcast/feed/${activeSource.itemId}`,
+          icon: Subtitles,
+        },
+      ];
+    }
+
+    return [
+      {
+        id: "audiobook-player",
+        title: "Casual Listening",
+        description: "进入有声书播放页，按章节听读。",
+        path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+        icon: Headphones,
+      },
+      {
+        id: "timeline-study",
+        title: "Timeline Subtitle Study",
+        description: "时间轴字幕精听；缺字幕可生成转录。",
+        path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+        icon: Subtitles,
+      },
+    ];
+  }, [activeSource, epubDetails]);
 
   return (
-    <div className="min-h-screen bg-[#0a0f0d] relative overflow-hidden">
-      {/* Deep atmospheric gradient background */}
-      <div className="fixed inset-0 bg-gradient-to-b from-[#0a1418] via-[#0c1815] to-[#0a0f0d]" />
-
-      {/* Atmospheric mist effect */}
-      <div className="fixed inset-0 opacity-30">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-emerald-900/20 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-teal-900/10 via-transparent to-transparent blur-3xl" />
-      </div>
-
-      {/* Subtle grid overlay */}
-      <div
-        className="fixed inset-0 opacity-[0.02]"
-        style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
-          backgroundSize: "80px 80px",
-        }}
-      />
-
-      {/* Navigation Bar */}
-      <nav className="relative z-20 px-4 md:px-12 py-4 md:py-6">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-primary to-accent-secondary flex items-center justify-center shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.3)]">
-              <Zap className="w-5 h-5 text-[#0a0f0d]" />
-            </div>
-            <span className="text-lg md:text-xl font-bold font-serif text-white tracking-tight">
-              English101.ai
-            </span>
+    <div
+      className={`min-h-screen pb-24 lg:pb-0 ${view === "source" ? "bg-bg-subtle" : "bg-bg-base"}`}
+    >
+      <nav className="sticky top-0 z-50 border-b border-border-default/80 bg-bg-base/90 px-5 py-4 backdrop-blur-md lg:px-10">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={goHome}
+              className="inline-flex items-center gap-2"
+              aria-label="Go home"
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-primary text-text-inverse shadow-sm">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <span className="hidden text-lg font-bold tracking-tight text-text-primary sm:inline">
+                English101
+              </span>
+            </button>
           </div>
 
-          {/* Center nav links */}
-          {/* <div className="hidden md:flex items-center gap-8">
-            {["About", "Features", "Pricing"].map((item) => (
-              <button
-                key={item}
-                className="text-sm text-white/60 hover:text-white transition-colors"
-              >
-                {item}
-              </button>
-            ))}
-          </div> */}
+          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
+            {tabItems.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleTabClick(tab.id, tab.path)}
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                    active
+                      ? "bg-accent-primary text-text-inverse"
+                      : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-          {/* User menu */}
-          <UserMenu />
+          <div className="hidden items-center gap-3 lg:flex">
+            <button
+              type="button"
+              onClick={() => navigate("/voice-lab")}
+              className="inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-accent-primary/90 active:scale-95"
+            >
+              <Mic className="h-4 w-4" />
+              <span>Voice Lab</span>
+            </button>
+            <UserPill />
+          </div>
         </div>
       </nav>
 
-      {/* Hero Section */}
-      <section className="relative z-10 px-6 md:px-12 pt-16 pb-20">
-        <div className="max-w-4xl mx-auto text-center">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-accent-primary/10 border border-accent-primary/20 rounded-full mb-8 backdrop-blur-md shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.1)] animate-fade-in">
-            <Sparkles className="w-4 h-4 text-accent-primary animate-pulse-slow" />
-            <span className="text-sm font-medium text-accent-primary/90 tracking-wide">
-              Your Personal English Coach
-            </span>
+      {loading ? (
+        <main className="mx-auto flex min-h-[50vh] w-full max-w-6xl items-center justify-center px-5 lg:px-10">
+          <Loader2 className="h-8 w-8 animate-spin text-accent-primary" />
+        </main>
+      ) : error ? (
+        <main className="mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
+          <div className="rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-center">
+            <p className="text-lg font-semibold text-text-primary">
+              Dashboard load failed
+            </p>
+            <p className="mt-2 text-sm text-text-muted">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              Retry
+            </button>
           </div>
+        </main>
+      ) : null}
 
-          {/* Main headline */}
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-serif font-bold text-white leading-[1.1] tracking-tight mb-8 drop-shadow-2xl">
-            AI-Powered
-            <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent-primary via-accent-secondary to-accent-primary bg-[length:200%_auto] animate-gradient">
-              English Mastery
-            </span>
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-base sm:text-lg md:text-xl text-white/60 max-w-2xl mx-auto mb-10 leading-relaxed px-4">
-            Master English with intelligent AI tutors. Dictionary lookup, voice
-            practice,
-            <span className="text-accent-primary/80 font-medium">
-              {" "}
-              spaced repetition
-            </span>{" "}
-            & personalized learning.
-          </p>
-
-          {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 px-4">
-            {featuredModules.map((module) => (
-              <button
-                key={module.path}
-                onClick={() => navigate(module.path)}
-                className={`group w-full sm:w-auto flex items-center justify-center gap-3 px-8 py-4 rounded-xl font-bold uppercase tracking-wider text-sm transition-all duration-300 ${
-                  module.primary
-                    ? "bg-accent-primary text-[#0a0f0d] hover:bg-white hover:scale-105 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)]"
-                    : "bg-white/[0.05] text-white border border-white/[0.1] hover:bg-white/[0.1] hover:border-white/[0.3] hover:text-accent-primary"
-                }`}
-              >
-                <module.icon
-                  className={`w-5 h-5 ${module.primary ? "text-[#0a0f0d]" : "text-current"}`}
-                />
-                <span>{module.title}</span>
-                <ChevronRight
-                  className={`w-4 h-4 transition-transform group-hover:translate-x-1 ${module.primary ? "text-[#0a0f0d]/60" : "text-white/40"}`}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Modules Grid */}
-      <section className="relative z-10 px-4 md:px-12 pb-20">
-        <div className="max-w-7xl mx-auto">
-          {/* Section header */}
-          <div className="flex items-center gap-4 mb-8 md:mb-10">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-accent-primary/10">
-                <Compass className="w-5 h-5 text-accent-primary" />
+      {!loading && !error && view === "home" && (
+        <main className="mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+          <section className="mb-10">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Continue Learning
+                </p>
+                <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-4xl">
+                  Pick up where you left off.
+                </h1>
               </div>
-              <h2 className="text-lg font-bold text-white uppercase tracking-widest">
-                Learning Modules
-              </h2>
             </div>
-            <div className="flex-1 h-px bg-gradient-to-r from-white/[0.1] to-transparent" />
-            <span className="text-xs text-white/40 font-mono border border-white/10 px-2 py-1 rounded-md">
-              {routes.length} MODULES
-            </span>
+
+            {continueItems.length > 0 ? (
+              <div className="-mx-1 flex items-stretch gap-4 overflow-x-auto px-1 pb-2 no-scrollbar">
+                {continueItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="group flex min-w-[170px] max-w-[170px] flex-col"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => navigate(item.path)}
+                      className="flex w-full flex-1 flex-col text-left"
+                    >
+                      <CoverCard item={item} forceAspectClass="aspect-[2/3]" />
+                      <div className="mt-3 min-h-[44px]">
+                        <p className="truncate text-sm font-bold text-text-primary">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-xs text-text-muted">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                    <div className="mt-2 h-7">
+                      {item.sourceCollectionId && item.sourceId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const source = collectionSources[
+                              item.sourceCollectionId || "reading"
+                            ].find(
+                              (candidate) => candidate.id === item.sourceId,
+                            );
+                            if (source) openSource(source);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                        >
+                          Source
+                          <ChevronRight className="h-3 w-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-border-default bg-bg-elevated p-6 sm:p-8">
+                <div className="flex items-start gap-4">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
+                    <Compass className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-base font-bold text-text-primary">
+                      No recent learning activity yet
+                    </p>
+                    <p className="mt-1 text-sm text-text-muted">
+                      Start one source first, then this area will show
+                      mode-aware resume cards.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openCollection("reading")}
+                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                      >
+                        Start Reading
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCollection("podcast")}
+                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                      >
+                        Start Podcast
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCollection("audiobook")}
+                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                      >
+                        Start Audiobook
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="text-xl font-bold tracking-tight text-text-primary">
+                Explore Collections
+              </h2>
+              <span className="rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                {collections.length} Collections
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {collections.map((collection) => (
+                <button
+                  key={collection.id}
+                  type="button"
+                  onClick={() => openCollection(collection.id)}
+                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="min-w-0 flex-1">
+                    <h3 className="mb-1 text-lg font-bold text-text-primary">
+                      {collection.title}
+                    </h3>
+                    <p className="line-clamp-2 text-sm text-text-muted">
+                      {collection.description}
+                    </p>
+                    <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                      <span>{collection.count} sources</span>
+                      <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                    </div>
+                  </div>
+
+                  <div className="flex w-[108px] shrink-0 -space-x-7 justify-end">
+                    {collectionSources[collection.id]
+                      .slice(0, 3)
+                      .map((source, index) => renderMiniCover(source, index))}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        </main>
+      )}
+
+      {!loading &&
+        !error &&
+        view === "collection" &&
+        activeCollectionId &&
+        activeCollection && (
+          <main className="mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+            <button
+              type="button"
+              onClick={goBack}
+              className={`${backButtonClass} mb-6`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Back to Collections</span>
+            </button>
+
+            <div className="mb-8">
+              <h1 className="mb-2 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
+                {activeCollection.title}
+              </h1>
+              <p className="max-w-2xl text-text-muted">
+                {activeCollection.description}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {collectionSources[activeCollectionId].map((source) => (
+                <button
+                  key={source.id}
+                  type="button"
+                  onClick={() => openSource(source)}
+                  className="group text-left"
+                >
+                  <CoverCard item={source} />
+                  <div className="mt-3 min-h-[44px]">
+                    <p className="truncate text-sm font-bold text-text-primary">
+                      {source.title}
+                    </p>
+                    <p className="truncate text-xs text-text-muted">
+                      {source.subtitle}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </main>
+        )}
+
+      {!loading &&
+        !error &&
+        view === "source" &&
+        activeSource &&
+        activeCollectionId && (
+          <main className="mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
+            <button
+              type="button"
+              onClick={goBack}
+              className={`${backButtonClass} mb-6`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Back to Sources</span>
+            </button>
+
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-[220px_1fr]">
+              <CoverCard item={activeSource} />
+              <div>
+                <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-base px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                  {COLLECTION_META[activeCollectionId].title}
+                </p>
+                <h1 className="mb-2 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
+                  {activeSource.title}
+                </h1>
+                <p className="mb-5 text-lg text-text-muted">
+                  {activeSource.subtitle}
+                </p>
+                <p className="mb-8 max-w-2xl leading-relaxed text-text-secondary">
+                  {activeSource.summary}
+                </p>
+
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-text-primary">
+                    Study Modes
+                  </h2>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Select to start
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {sourceModes.map((mode) => {
+                    const ModeIcon = mode.icon;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => navigate(mode.path)}
+                        className="group rounded-2xl border border-border-default bg-bg-elevated p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md"
+                      >
+                        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
+                          <ModeIcon className="h-5 w-5" />
+                        </div>
+                        <p className="mb-1 font-bold text-text-primary">
+                          {mode.title}
+                        </p>
+                        <p className="text-sm text-text-muted">
+                          {mode.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeSource.sourceType === "epub" &&
+                epubDetails[activeSource.itemId]?.loading ? (
+                  <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Loading chapter status...
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </main>
+        )}
+
+      {view === "home" && (
+        <>
+          <div className="fixed bottom-24 right-6 z-40 lg:hidden">
+            <button
+              type="button"
+              onClick={() => navigate("/voice-lab")}
+              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-3 text-sm font-semibold text-text-primary shadow-lg shadow-accent-primary/10 transition hover:bg-bg-surface"
+              aria-label="Open voice lab"
+            >
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+                <Radio className="h-4 w-4" />
+              </span>
+              <span>Voice</span>
+            </button>
           </div>
 
-          {/* Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-            {routes.map((route, index) => (
-              <NavCard key={route.path} {...route} index={index} />
-            ))}
-          </div>
-        </div>
-      </section>
+          <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border-default bg-bg-elevated/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
+            <div className="flex items-center justify-between">
+              {tabItems.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleTabClick(tab.id, tab.path)}
+                    className={`flex min-w-[56px] flex-col items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors ${
+                      active
+                        ? "bg-accent-primary/10 text-accent-primary"
+                        : "text-text-muted"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </>
+      )}
 
-      {/* Footer */}
-      <footer className="relative z-10 border-t border-white/[0.05] px-6 md:px-12 py-8">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-white/40">
-            © 2026 English101.ai. Built with precision.
-          </p>
-          {/* <div className="flex items-center gap-6">
-            {["Privacy", "Terms", "Support"].map((link) => (
-              <button
-                key={link}
-                className="text-sm text-white/40 hover:text-white/60 transition-colors"
-              >
-                {link}
-              </button>
-            ))}
-          </div> */}
-        </div>
-      </footer>
+      <div
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 15% 20%, rgb(var(--color-accent-secondary-rgb) / 0.1) 0%, transparent 45%), radial-gradient(circle at 85% 10%, rgb(var(--color-accent-primary-rgb) / 0.08) 0%, transparent 40%)",
+        }}
+      />
     </div>
   );
-};
-
-export default NavDashboard;
+}

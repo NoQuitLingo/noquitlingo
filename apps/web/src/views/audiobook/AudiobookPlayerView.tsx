@@ -20,7 +20,11 @@ import {
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "@nce/shared";
 import { useToast } from "../../components/ui/Toast";
-import { transcribeAudiobook } from "../../api/audiobook";
+import {
+  getAudiobookProgress,
+  saveAudiobookProgress,
+  transcribeAudiobook,
+} from "../../api/audiobook";
 
 interface AudiobookTrack {
   index: number;
@@ -154,6 +158,38 @@ export default function AudiobookPlayerView() {
     }
   }, [bookId, currentTrack, bundle, addToast]);
 
+  useEffect(() => {
+    if (!bookId) return;
+
+    let cancelled = false;
+    const markCasualMode = async () => {
+      try {
+        const progress = (await getAudiobookProgress(bookId)) as {
+          position_seconds?: number;
+          duration_seconds?: number;
+          is_finished?: boolean;
+        };
+        if (cancelled) return;
+
+        await saveAudiobookProgress(bookId, {
+          track_index: currentTrack,
+          position_seconds: Math.max(0, Number(progress.position_seconds || 0)),
+          duration_seconds: Math.max(0, Number(progress.duration_seconds || 0)),
+          is_finished: Boolean(progress.is_finished),
+          last_mode: "casual",
+        });
+      } catch (error) {
+        console.warn("[AudiobookPlayer] Failed to mark casual mode:", error);
+      }
+    };
+
+    void markCasualMode();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, currentTrack]);
+
   // Get renderer for the bundle
   const renderer = bundle
     ? (rendererRegistry.getRendererForBundle(
@@ -168,10 +204,10 @@ export default function AudiobookPlayerView() {
   return (
     <div className="h-screen flex flex-col bg-bg-base text-text-primary">
       {/* Header */}
-      <header className="shrink-0 h-14 border-b border-white/[0.05] flex items-center px-4 bg-bg-base/80 backdrop-blur-xl z-50">
+      <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
         <button
           onClick={() => navigate("/audiobook")}
-          className="flex items-center gap-2 text-text-secondary hover:text-white transition-colors group px-2 py-1.5 rounded-lg hover:bg-white/5"
+          className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -192,7 +228,7 @@ export default function AudiobookPlayerView() {
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ml-4 ${
               showTrackList
                 ? "bg-accent-primary/10 border-accent-primary/20 text-accent-primary"
-                : "bg-white/5 border-white/10 hover:bg-white/10 text-text-secondary"
+                : "bg-bg-elevated border-border-default hover:bg-bg-surface text-text-secondary"
             }`}
             title="Toggle Chapter List"
           >
@@ -236,15 +272,15 @@ export default function AudiobookPlayerView() {
 
         {/* Track List Sidebar */}
         {trackCount > 1 && showTrackList && (
-          <div className="w-72 lg:w-80 border-l border-white/10 flex flex-col bg-bg-surface z-10 shrink-0 absolute inset-y-0 right-0 lg:static lg:inset-auto shadow-2xl lg:shadow-none">
-            <div className="p-3 lg:p-4 border-b border-white/5 flex items-center justify-between shrink-0">
+          <div className="absolute inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col border-l border-border-default bg-bg-surface shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
+            <div className="flex shrink-0 items-center justify-between border-b border-border-subtle p-3 lg:p-4">
               <h2 className="text-xs lg:text-sm font-semibold flex items-center gap-2">
                 <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-accent-primary" />
                 Chapters
               </h2>
               <button
                 onClick={() => setShowTrackList(false)}
-                className="lg:hidden p-1 hover:bg-white/10 rounded-md"
+                className="rounded-md p-1 hover:bg-bg-elevated lg:hidden"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -257,14 +293,14 @@ export default function AudiobookPlayerView() {
                   className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-left rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
                       ? "bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/20"
-                      : "text-text-secondary hover:bg-white/5 hover:text-text-primary"
+                      : "text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
                   }`}
                 >
                   <span
                     className={`text-[10px] lg:text-xs font-mono mt-0.5 shrink-0 ${
                       track.index === currentTrack
                         ? "text-accent-primary/60"
-                        : "text-white/20 group-hover:text-white/40"
+                        : "text-text-muted group-hover:text-text-secondary"
                     }`}
                   >
                     {String(track.index + 1).padStart(2, "0")}
@@ -290,7 +326,7 @@ export default function AudiobookPlayerView() {
 
         {/* Word Inspector Sidebar */}
         {selectedWord && (
-          <div className="w-96 border-l border-white/10 overflow-y-auto bg-bg-surface shrink-0 absolute inset-y-0 right-0 z-20 shadow-2xl">
+          <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-bg-surface shadow-2xl">
             <WordInspectorPanel
               selectedWord={selectedWord}
               isPhrase={isPhrase}

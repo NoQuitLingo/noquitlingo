@@ -181,6 +181,7 @@ const ReadingMode = () => {
     // Check URL params for cross-mode navigation
     const urlParams = new URLSearchParams(window.location.search);
     const urlSourceId = urlParams.get("source_id");
+    const urlBookId = urlParams.get("book_id");
 
     if (urlSourceId) {
       // Direct article load from URL parameter
@@ -192,19 +193,30 @@ const ReadingMode = () => {
       fetchCalibrationLevel();
     } else {
       // Parallel fetch for both books and calibration
-      Promise.all([fetchBooks(), fetchCalibrationLevel()]);
+      Promise.all([
+        fetchBooks(urlBookId || undefined),
+        fetchCalibrationLevel(),
+      ]);
     }
   }, []);
 
   // Fetch available books
-  const fetchBooks = async () => {
+  const fetchBooks = async (preferredBookId?: string) => {
     try {
       const data = await apiGet("/api/content/catalog/epub");
       const items = (data.items || []) as BookItem[];
       setBooks(items);
       if (items.length > 0) {
-        // Default to first book if no selection
-        // Or could be persistent in localStorage later
+        if (preferredBookId) {
+          const matched = items.find(
+            (item) =>
+              item.id === preferredBookId || item.filename === preferredBookId,
+          );
+          if (matched) {
+            setSelectedBookFilename(matched.id || matched.filename);
+            return;
+          }
+        }
         setSelectedBookFilename(items[0].id || items[0].filename);
       }
     } catch (e) {

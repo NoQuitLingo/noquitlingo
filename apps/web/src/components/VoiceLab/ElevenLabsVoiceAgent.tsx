@@ -374,7 +374,7 @@ const ElevenLabsVoiceAgent = () => {
             </Button>
 
             {error && (
-              <div className="text-accent-danger text-xs mt-2">{error}</div>
+              <div className="text-semantic-danger text-xs mt-2">{error}</div>
             )}
           </div>
         </Card>
@@ -386,7 +386,7 @@ const ElevenLabsVoiceAgent = () => {
           {/* Header simulating Card title */}
           <div className="p-4 border-b border-border bg-bg-elevated/30">
             <h3 className="text-xl font-serif font-bold text-text-primary flex items-center gap-2">
-              <Bot size={20} className="text-accent-info" />
+              <Bot size={20} className="text-semantic-info" />
               ElevenLabs Voice Agent
             </h3>
           </div>
@@ -412,7 +412,7 @@ const ElevenLabsVoiceAgent = () => {
                     className={`max-w-[80%] rounded-lg p-3 ${
                       msg.role === "user"
                         ? "bg-bg-elevated/50 border border-border text-text-primary"
-                        : "bg-accent-info/5 border border-accent-info/20 text-accent-info"
+                        : "bg-semantic-info/5 border border-semantic-info/20 text-semantic-info"
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">

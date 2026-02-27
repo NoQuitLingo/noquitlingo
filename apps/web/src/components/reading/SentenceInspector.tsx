@@ -45,7 +45,7 @@ const markdownComponents: Record<
     <strong className="text-accent-primary font-bold">{children}</strong>
   ),
   em: ({ children }) => (
-    <em className="text-accent-warning not-italic">{children}</em>
+    <em className="text-semantic-warning not-italic">{children}</em>
   ),
   code: ({ children }) => (
     <code className="bg-bg-elevated px-1 rounded text-accent-primary font-mono text-xs">
@@ -185,7 +185,7 @@ const SentenceInspector = ({
       ></div>
 
       {/* Panel */}
-      <div className="pointer-events-auto relative w-full md:w-[480px] bg-bg-surface border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgba(0,255,148,0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
+      <div className="pointer-events-auto relative w-full md:w-[480px] bg-bg-surface border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgb(var(--color-accent-primary-rgb)/0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
         {/* Header */}
         <div className="p-4 border-b border-border bg-bg-elevated shrink-0">
           <div className="flex items-center justify-between mb-3">
@@ -201,7 +201,7 @@ const SentenceInspector = ({
             </div>
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-accent-danger hover:text-accent-danger transition-colors"
+              className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-semantic-danger hover:text-semantic-danger transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -245,7 +245,9 @@ const SentenceInspector = ({
           {/* Explanation Content */}
           <div className="text-sm text-text-primary leading-relaxed font-serif">
             {error ? (
-              <div className="text-accent-danger text-center py-4">{error}</div>
+              <div className="text-semantic-danger text-center py-4">
+                {error}
+              </div>
             ) : explanations[currentStage] ? (
               <ReactMarkdown components={markdownComponents}>
                 {explanations[currentStage]}

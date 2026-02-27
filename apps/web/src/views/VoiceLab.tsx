@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Card } from "../components/ui";
 
 import { apiGet } from "../api/auth";
+import { navigateBackOr } from "../utils/navigation";
 
 import TTSPanel from "../components/VoiceLab/TTSPanel";
 import STTPanel from "../components/VoiceLab/STTPanel";
@@ -72,7 +73,7 @@ const TabButton = ({
     className={`flex items-center gap-2 px-6 py-3 font-mono font-bold uppercase transition-all whitespace-nowrap ${
       activeTab === id
         ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
-        : "text-white/40 hover:text-white"
+        : "text-text-muted hover:text-text-primary"
     }`}
   >
     <Icon size={18} />
@@ -81,9 +82,9 @@ const TabButton = ({
 );
 
 const SectionHeader = ({ title, icon: Icon }: SectionHeaderProps) => (
-  <div className="flex items-center gap-2 mb-4 mt-8 border-b border-white/10 pb-2">
+  <div className="flex items-center gap-2 mb-4 mt-8 border-b border-border pb-2">
     <Icon size={20} className="text-accent-primary" />
-    <h2 className="text-xl font-serif font-bold text-white">{title}</h2>
+    <h2 className="text-xl font-serif font-bold text-text-primary">{title}</h2>
   </div>
 );
 
@@ -108,17 +109,17 @@ const VoiceLab = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0f0d] text-white p-6 pb-24 md:p-8 md:pl-72 relative overflow-hidden font-sans">
+    <div className="relative min-h-screen overflow-hidden bg-bg-base p-6 pb-24 font-sans text-text-primary md:p-8 md:pl-72">
       {/* Background Ambience */}
-      <div className="fixed inset-0 bg-gradient-to-b from-[#0a1418] via-[#0c1815] to-[#0a0f0d] pointer-events-none" />
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-emerald-900/20 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-teal-900/10 via-transparent to-transparent blur-3xl" />
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
           backgroundSize: "80px 80px",
         }}
       />
@@ -129,19 +130,19 @@ const VoiceLab = () => {
           <div>
             <div className="flex items-center gap-3 mb-2">
               <button
-                onClick={() => navigate("/nav")}
-                className="text-white/60 hover:text-white transition-colors p-2 rounded-full hover:bg-white/10"
+                onClick={() => navigateBackOr(navigate)}
+                className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-bg-surface"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <div className="p-2 bg-accent-primary/10 rounded-lg border border-accent-primary/20">
-                <Beaker className="text-accent-primary w-6 h-6" />
+              <div className="rounded-lg border border-accent-primary/25 bg-accent-primary p-2">
+                <Beaker className="text-text-inverse w-6 h-6" />
               </div>
-              <h1 className="text-3xl font-serif font-bold text-white tracking-tight">
+              <h1 className="text-3xl font-serif font-bold tracking-tight text-text-primary">
                 Voice Vendor Lab
               </h1>
             </div>
-            <p className="text-white/40 font-mono max-w-2xl text-sm pl-14">
+            <p className="max-w-2xl pl-14 text-sm font-mono text-text-muted">
               Vendor-specific integration testing for TTS, STT, and Streaming
               capabilities.
             </p>
@@ -149,7 +150,7 @@ const VoiceLab = () => {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-white/10 mb-6 overflow-x-auto no-scrollbar gap-1">
+        <div className="flex border-b border-border mb-6 overflow-x-auto no-scrollbar gap-1">
           <TabButton
             id="loop"
             icon={RefreshCw}
@@ -188,9 +189,9 @@ const VoiceLab = () => {
         </div>
 
         {/* Content Area */}
-        <div className="min-h-[400px] bg-white/[0.02] backdrop-blur-xl border border-white/10 rounded-2xl p-6 shadow-2xl">
+        <div className="min-h-[400px] bg-bg-surface/90 backdrop-blur-xl border border-border rounded-2xl p-6 shadow-2xl">
           {loading ? (
-            <div className="text-center py-20 text-white/30 font-mono animate-pulse">
+            <div className="text-center py-20 text-text-muted font-mono animate-pulse">
               Initializing Vendor Configurations...
             </div>
           ) : (
@@ -233,15 +234,15 @@ const VoiceLab = () => {
               {activeTab === "deepgram" && (
                 <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   {/* Sub-tabs for Deepgram */}
-                  <div className="flex justify-center space-x-2 mb-6 bg-black/20 p-1 rounded-xl w-fit mx-auto border border-white/10">
+                  <div className="flex justify-center space-x-2 mb-6 bg-bg-elevated p-1 rounded-xl w-fit mx-auto border border-border">
                     {(["live", "agent", "tools"] as const).map((sub) => (
                       <button
                         key={sub}
                         onClick={() => setDeepgramSubTab(sub)}
                         className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all duration-300 ${
                           deepgramSubTab === sub
-                            ? "bg-accent-primary text-black shadow-lg"
-                            : "text-white/60 hover:text-white hover:bg-white/5"
+                            ? "bg-accent-primary text-text-inverse shadow-lg"
+                            : "text-text-secondary hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
                         {sub === "live" && "🎙️ LIVE STT"}
@@ -267,7 +268,7 @@ const VoiceLab = () => {
                         title="Voice Agent API (End-to-End)"
                         icon={Bot}
                       />
-                      <div className="p-6 border border-white/10 rounded-xl bg-black/20">
+                      <div className="p-6 border border-border rounded-xl bg-bg-elevated">
                         <DeepgramVoiceAgent />
                       </div>
                     </>
@@ -281,14 +282,14 @@ const VoiceLab = () => {
                       />
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-6">
-                          <div className="p-6 border border-white/10 rounded-xl bg-black/20">
-                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-white/5 pb-2">
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
                               REST: Speech-to-Text
                             </h3>
                             <STTToolPanel fixedProvider="deepgram" />
                           </div>
-                          <div className="p-6 border border-white/10 rounded-xl bg-black/20">
-                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-white/5 pb-2">
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
                               REST: Text-to-Speech
                             </h3>
                             <TTSToolPanel fixedProvider="deepgram" />
@@ -296,8 +297,8 @@ const VoiceLab = () => {
                         </div>
 
                         <div className="space-y-6">
-                          <div className="p-6 border border-white/10 rounded-xl bg-black/20">
-                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-white/5 pb-2">
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
                               Streaming TTS Test
                             </h3>
                             <DeepgramStreamingTTS />
@@ -325,7 +326,7 @@ const VoiceLab = () => {
                       title="Voice Agent (STT + LLM + TTS)"
                       icon={Bot}
                     />
-                    <div className="p-6 border border-white/10 rounded-xl bg-black/20">
+                    <div className="p-6 border border-border rounded-xl bg-bg-elevated">
                       <ElevenLabsVoiceAgent />
                     </div>
                   </section>
@@ -365,7 +366,7 @@ const VoiceLab = () => {
                     />
                     <STTToolPanel config={config} fixedProvider="dashscope" />
                   </section>
-                  <div className="p-4 border border-white/10 rounded-xl bg-accent-warning/5 text-sm text-accent-warning flex items-center gap-2">
+                  <div className="p-4 border border-border rounded-xl bg-semantic-warning/5 text-sm text-semantic-warning flex items-center gap-2">
                     <Info size={16} />
                     <p>Note: Currently showing Qwen3 MultiModal Models.</p>
                   </div>
@@ -378,16 +379,16 @@ const VoiceLab = () => {
         {/* Footer / Debug Info */}
         <Card
           variant="outline"
-          className="mt-12 opacity-50 border-white/5 bg-transparent"
+          className="mt-12 opacity-50 border-border/60 bg-transparent"
         >
-          <div className="flex items-center gap-2 text-xs font-mono text-white/30">
+          <div className="flex items-center gap-2 text-xs font-mono text-text-muted">
             <Server size={14} />
             <span className="uppercase tracking-wider">Available Configs:</span>
             {config &&
               Object.keys(config).map((provider) => (
                 <span
                   key={provider}
-                  className="px-2 py-0.5 rounded bg-white/10 text-white/50 border border-white/10"
+                  className="px-2 py-0.5 rounded bg-bg-elevated text-text-secondary border border-border"
                 >
                   {provider}
                 </span>

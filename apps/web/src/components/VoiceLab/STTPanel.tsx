@@ -106,7 +106,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                 id={providerId}
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
-                className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-accent-info focus:outline-none"
+                className="w-full bg-bg-elevated border border-border text-text-primary px-4 py-2.5 text-sm font-mono focus:border-semantic-info focus:outline-none"
               >
                 {config &&
                   Object.keys(config).map((p) => (
@@ -123,10 +123,10 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
             {!audioBlob ? (
               isRecording ? (
                 <div className="space-y-4" aria-live="polite">
-                  <div className="w-16 h-16 rounded-full bg-red-500/20 flex items-center justify-center mx-auto animate-pulse">
-                    <Mic className="text-accent-danger w-8 h-8" />
+                  <div className="w-16 h-16 rounded-full bg-semantic-danger/20 flex items-center justify-center mx-auto animate-pulse">
+                    <Mic className="text-semantic-danger w-8 h-8" />
                   </div>
-                  <p className="font-mono text-sm text-accent-danger font-bold">
+                  <p className="font-mono text-sm text-semantic-danger font-bold">
                     Recording...
                   </p>
                   <Button

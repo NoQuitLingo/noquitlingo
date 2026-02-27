@@ -80,12 +80,12 @@ const ArticleCard = ({
     },
     read: {
       label: "READ",
-      color: "bg-accent-info/20 text-accent-info",
+      color: "bg-semantic-info/20 text-semantic-info",
       icon: BookMarked,
     },
     in_progress: {
       label: `${studyPercent}%`,
-      color: "bg-accent-warning/20 text-accent-warning",
+      color: "bg-semantic-warning/20 text-semantic-warning",
       icon: Clock,
     },
     completed: {
@@ -176,7 +176,7 @@ const ArticleCard = ({
           {has_review_items && (
             <>
               <span className="text-border">·</span>
-              <span className="text-accent-warning">📚 Review items</span>
+              <span className="text-semantic-warning">📚 Review items</span>
             </>
           )}
         </div>

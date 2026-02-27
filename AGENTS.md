@@ -185,6 +185,7 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; expose scoped capabilities (`retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, native dialog/clipboard/notification/path APIs, plus `pickFileFromDialog` + `saveFileToDialog` for desktop file workflows) via `window.nceDesktop`.
 - Desktop preload bridge: shared IPC contract in `apps/desktop/src/shared/ipc.ts`; additionally supports `saveFileToPath`, desktop settings snapshot persistence (`getSettingsSnapshot` / `saveSettingsSnapshot`), diagnostics export (`exportDiagnosticsBundle`), and generic file-system IPC (`readTextFile`, `writeTextFile`, `pathExists`, `statPath`, `listDirectory`) for desktop-local data integration.
 - Desktop preload bridge: window control IPC (`minimizeWindow`, `toggleMaximizeWindow`, `closeWindow`) is available for custom desktop chrome on Windows frameless mode.
+- Desktop main process modularization: `apps/desktop/src/main/index.ts` now delegates IPC registration to `ipcWindowSystemHandlers.ts`, `ipcTaskRuntimeHandlers.ts`, and `ipcFileHandlers.ts`; backend process orchestration lives in `backendLifecycle.ts`, and renderer polish/window-shape/path-security/input-sanitization/diagnostics-zip logic are split into dedicated helper modules for easier maintenance.
 - Desktop native menu: app-level File/View/Help menu with desktop shortcuts for retry/load diagnostics (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`) and player controls (`MediaPlayPause`, `Alt+Up`, `Alt+Down` -> send Space/k/j hotkeys).
 - Desktop security guardrails: permission requests (`media`, `notifications`) are allowed only for app origin; optional external-link allowlist can be enforced with `NCE_DESKTOP_EXTERNAL_ORIGINS`.
 - Desktop security guardrails: privileged IPC handlers validate sender origin + main frame before serving requests.
@@ -344,6 +345,16 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Data Sources**: Aggregates from `SentenceLearningRecord.word_clicks/phrase_clicks`, `VocabLearningLog`, `ReviewItem.highlighted_items`, and `WordProficiency`.
 - **Purpose**: Unified view for unfamiliar words/collocations with context samples, review queue status, and difficulty signals.
 
+### Web Home & Theme V2
+
+- **Home IA**: `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is loaded from `/api/content/catalog/epub`, `/api/content/audiobook/`, and `/api/podcast/feeds`, while continue cards use unified mode-aware resume payload from `/api/content/continue`.
+- **Continue Resume Contract**: `/api/content/continue` returns mode-aware entries (`reading`, `sentence_study`, `podcast_normal`, `podcast_intensive`, `audiobook_casual`, `audiobook_timeline`), so nav resume keeps the user in the same learning mode instead of forcing a mode switch.
+- **Unified Progress Cursor Rule**: Continue items use canonical `content_progress_cursors` state (single progress per content with `last_mode` as entry hint) for EPUB/Podcast/Audiobook; mode should choose resume path, not fork progress timelines.
+- **Source-first Entry Rule**: For EPUB sources, nav study-mode entry should route with `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`) so users land on chapter/article list first; only explicit resume uses `source_id` deep link.
+- **Back Navigation Rule**: Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback) instead of hardcoded `navigate("/nav")`, so back behavior respects user path context.
+- **Web Color Token Contract**: Web tokens are defined in `apps/web/src/index.css` and `apps/web/tailwind.config.js` with a role split: `bg` surface layering (`base/subtle/surface/elevated`), `semantic` status colors (`info/success/warning/danger` + `*-container`), and `chart` categorical palette (`chart-1..6`) for analytics widgets.
+- **Surface/Chart Usage Rule**: Nav and general cards should prioritize `bg-surface`/`bg-elevated` layering over pure white on canvas, and performance charts should use `chart-*` tokens (not semantic status colors) to avoid color-meaning collisions.
+
 ### Vocabulary Context History
 
 - **API**: `GET /api/vocabulary/contexts?word=...`
@@ -388,6 +399,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - **Feed Detail Search (Backend + Web)**:
   - `GET /api/podcast/feed/{feed_id}` now supports optional `q` for server-side episode keyword filtering (title)
   - `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` uses this query param so filtering works correctly with paginated "Load More" lists
+  - `PodcastFeedDetailView` also supports optional `resume_episode` query param to auto-start normal-mode playback for a target episode (used by nav continue to avoid switching users into intensive mode unexpectedly)
 - **Performance Ranking**:
   - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 channels by podcast study seconds in selected time range, including channel cover `image_url`), aggregated from `podcast_listening_sessions` -> `podcast_episodes` -> `podcast_feeds`
   - Podcast totals/channels use `podcast_listening_sessions.total_active_seconds` (real active study time) as the single aggregation source
@@ -449,6 +461,9 @@ Local audiobook playback with synchronized subtitle highlighting.
   - `GET /api/content/audiobook/` - List all audiobooks
   - `GET /api/content/audiobook/{book_id}` - Get audiobook content with subtitle segments
   - `GET /api/content/audiobook/{book_id}/audio` - Stream audio file
+  - `GET /api/content/audiobook/{book_id}/cover` - Serve local audiobook cover image (when available)
+  - `GET /api/content/audiobook/{book_id}/progress` + `PUT /api/content/audiobook/{book_id}/progress` - Shared resume cursor (`track_index + position_seconds`) and `last_mode` (`casual|timeline`)
+- **Progress Cursor Model**: `content_progress_cursors` (`ContentProgressCursor`) is the canonical per-content progress record; for audiobook both casual and timeline modes share this single cursor.
 - **Shared API Client**: `packages/api/src/endpoints/audiobook.ts`
 - **Frontend Hook**: `packages/shared/src/hooks/useAudioPlayer.ts` - Audio playback state management
 - **Frontend Renderer**: `apps/web/src/components/content/renderers/AudioContentRenderer.tsx`
@@ -470,10 +485,10 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Unified Content Protocol
 
-- **Catalog API**: `GET /api/content/catalog/{source_type}` returns provider items (for EPUB includes stable `id` + `filename`)
+- **Catalog API**: `GET /api/content/catalog/{source_type}` returns provider items (for EPUB includes stable `id` + `filename` + optional `thumbnail_url` from EPUB cover detection)
 - **Units API**: `GET /api/content/units/{source_type}/{item_id}` and `/with-status` return chapter/unit lists keyed by stable item id
 - **Bundle API**: `GET /api/content/bundle?source_id=...` is the unified read endpoint for reading/sentence-study overlays
-- **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB images currently)
+- **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB in-book images + cover images)
 - **Router Split**: `app/api/routers/content_interfaces/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_interfaces/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_interfaces/content_bundle.py`
 - **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_interfaces/content_player.py` (podcast + audiobook bundle for intensive player)
 - **Capabilities Contract**: providers expose `get_capabilities()` and include flags under `ContentBundle.metadata.capabilities`

@@ -14,6 +14,7 @@ import {
   ListPlus,
 } from "lucide-react";
 import { apiGet } from "../../api/auth";
+import { navigateBackOr } from "../../utils/navigation";
 import EpisodeSwipeCard, {
   shouldShowSwipeHint,
   type SwipeAction,
@@ -68,10 +69,10 @@ export default function AudiobookLibraryView() {
   return (
     <div className="min-h-screen bg-bg-base text-text-primary">
       {/* Header */}
-      <header className="sticky top-0 z-50 h-14 sm:h-16 border-b border-white/[0.05] flex items-center px-4 sm:px-6 bg-bg-base/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 flex h-14 items-center border-b border-border-default bg-bg-base/90 px-4 backdrop-blur-xl sm:h-16 sm:px-6">
         <button
-          onClick={() => navigate("/nav")}
-          className="flex items-center gap-1.5 sm:gap-2 text-text-secondary hover:text-white transition-colors group px-2 sm:px-3 py-1.5 rounded-lg hover:bg-white/5"
+          onClick={() => navigateBackOr(navigate)}
+          className="flex items-center gap-1.5 sm:gap-2 text-text-muted hover:text-text-primary transition-colors group px-2 sm:px-3 py-1.5 rounded-lg hover:bg-bg-surface"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -109,7 +110,7 @@ export default function AudiobookLibraryView() {
         ) : (
           <>
             {showSwipeHint && audiobooks.length > 0 && (
-              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-white/45 bg-white/[0.03] border border-white/10 rounded-xl px-3 py-2 mb-4">
+              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-bg-surface border border-border rounded-xl px-3 py-2 mb-4">
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Swipe left on a book for quick actions
               </div>
@@ -142,8 +143,8 @@ export default function AudiobookLibraryView() {
                     },
                     className: `${
                       favoriteBookIds.has(book.id)
-                        ? "text-red-400 bg-red-500/10 border-red-500/25"
-                        : "text-white/60 bg-white/5 border-white/10"
+                        ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
+                        : "text-text-secondary bg-bg-elevated border-border"
                     } border`,
                     title: favoriteBookIds.has(book.id)
                       ? "Remove from favorites"
@@ -155,14 +156,14 @@ export default function AudiobookLibraryView() {
                       // TODO: Implement playlist
                     },
                     className:
-                      "text-white/70 bg-white/5 border-white/10 border",
+                      "text-text-secondary bg-bg-elevated border-border border",
                     title: "Add to playlist",
                   },
                   {
                     icon: (
                       <BookOpen
                         className={`w-4 h-4 ${
-                          !isTranscribed ? "text-amber-300" : ""
+                          !isTranscribed ? "text-semantic-warning" : ""
                         }`}
                       />
                     ),
@@ -170,7 +171,7 @@ export default function AudiobookLibraryView() {
                     className: `${
                       isTranscribed
                         ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-                        : "text-amber-300 bg-amber-500/10 border-amber-500/25"
+                        : "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
                     } border`,
                     title: isTranscribed
                       ? "Enter intensive listening"
@@ -180,7 +181,7 @@ export default function AudiobookLibraryView() {
                     icon: <Play className="w-4 h-4" />,
                     onClick: () => navigate(`/audiobook/${book.id}`),
                     className:
-                      "text-white/70 bg-white/5 border-white/10 border",
+                      "text-text-secondary bg-bg-elevated border-border border",
                     title: "Play audiobook",
                   },
                 ];
@@ -197,13 +198,13 @@ export default function AudiobookLibraryView() {
                   >
                     <button
                       onClick={() => navigate(`/audiobook/${book.id}`)}
-                      className="flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-xl bg-white/[0.02] border border-white/10 hover:border-accent-primary/50 hover:bg-accent-primary/5 transition-all text-left group w-full"
+                      className="flex items-start gap-2.5 sm:gap-4 p-3 sm:p-4 rounded-xl bg-bg-surface/90 border border-border hover:border-accent-primary/50 hover:bg-accent-primary/5 transition-all text-left group w-full"
                     >
-                      <div className="p-2.5 sm:p-3 rounded-lg bg-accent-primary/10 text-accent-primary group-hover:bg-accent-primary group-hover:text-black transition-colors shrink-0">
+                      <div className="p-2.5 sm:p-3 rounded-lg bg-accent-primary/10 text-accent-primary group-hover:bg-accent-primary group-hover:text-text-inverse transition-colors shrink-0">
                         <Headphones className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
                       <div className="flex-1 min-w-0 overflow-hidden">
-                        <h3 className="font-semibold text-sm sm:text-base text-white truncate">
+                        <h3 className="font-semibold text-sm sm:text-base text-text-primary truncate">
                           {book.title}
                         </h3>
                         {book.author && (
@@ -214,12 +215,12 @@ export default function AudiobookLibraryView() {
                         {/* Tags on mobile - below title */}
                         <div className="flex flex-wrap gap-1.5 mt-2 sm:hidden">
                           {transcriptStatus === "completed" && (
-                            <span className="px-2 py-0.5 text-[10px] bg-green-500/20 text-green-400 rounded-full whitespace-nowrap">
+                            <span className="px-2 py-0.5 text-[10px] bg-semantic-success/20 text-semantic-success rounded-full whitespace-nowrap">
                               Transcribed
                             </span>
                           )}
                           {(book.track_count ?? 0) > 1 && (
-                            <span className="px-2 py-0.5 text-[10px] bg-blue-500/20 text-blue-400 rounded-full whitespace-nowrap">
+                            <span className="px-2 py-0.5 text-[10px] bg-semantic-info/20 text-semantic-info rounded-full whitespace-nowrap">
                               {book.track_count} tracks
                             </span>
                           )}
@@ -228,12 +229,12 @@ export default function AudiobookLibraryView() {
                       {/* Tags on desktop - right side */}
                       <div className="hidden sm:flex flex-row gap-2 shrink-0 items-start">
                         {transcriptStatus === "completed" && (
-                          <span className="px-2 py-1 text-xs bg-green-500/20 text-green-400 rounded-full whitespace-nowrap">
+                          <span className="px-2 py-1 text-xs bg-semantic-success/20 text-semantic-success rounded-full whitespace-nowrap">
                             Transcribed
                           </span>
                         )}
                         {(book.track_count ?? 0) > 1 && (
-                          <span className="px-2 py-1 text-xs bg-blue-500/20 text-blue-400 rounded-full whitespace-nowrap">
+                          <span className="px-2 py-1 text-xs bg-semantic-info/20 text-semantic-info rounded-full whitespace-nowrap">
                             {book.track_count} tracks
                           </span>
                         )}
@@ -254,8 +255,8 @@ export default function AudiobookLibraryView() {
                             }}
                             className={`p-2 rounded-lg transition-colors ${
                               favoriteBookIds.has(book.id)
-                                ? "text-red-400 hover:bg-red-500/10"
-                                : "text-white/40 hover:text-red-400 hover:bg-red-500/10"
+                                ? "text-semantic-danger hover:bg-semantic-danger/10"
+                                : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10"
                             }`}
                             title={
                               favoriteBookIds.has(book.id)
@@ -277,7 +278,7 @@ export default function AudiobookLibraryView() {
                               e.stopPropagation();
                               navigate(`/audiobook/${book.id}`);
                             }}
-                            className="p-2 text-white/40 hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors"
+                            className="p-2 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors"
                             title="Play"
                           >
                             <Play className="w-4 h-4" />

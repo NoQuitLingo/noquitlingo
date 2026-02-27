@@ -109,7 +109,7 @@ const DictionaryModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-accent-primary/70 p-4 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -118,11 +118,11 @@ const DictionaryModal = ({
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="bg-glass-bg backdrop-blur-xl border border-glass-border rounded-2xl shadow-2xl shadow-black/50 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-slide-up focus:outline-none"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-glass-border bg-glass-bg shadow-2xl shadow-accent-primary/30 backdrop-blur-xl animate-slide-up focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-glass-border bg-white/[0.02]">
+        <div className="flex items-center justify-between border-b border-glass-border bg-bg-surface/70 p-4">
           <div className="flex items-center gap-3">
             <h2
               id="dict-word"
@@ -142,7 +142,7 @@ const DictionaryModal = ({
               <button
                 onClick={handleAskAi}
                 disabled={aiLoading}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-accent-primary border ${aiLoading ? "bg-white/5 text-text-muted border-transparent" : "bg-accent-primary/10 text-accent-primary border-accent-primary/20 hover:bg-accent-primary/20"}`}
+                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-all focus:outline-none focus:ring-2 focus:ring-accent-primary ${aiLoading ? "border-transparent bg-bg-elevated text-text-muted" : "border-accent-primary/20 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/20"}`}
               >
                 {aiLoading ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -155,7 +155,7 @@ const DictionaryModal = ({
           </div>
           <button
             onClick={onClose}
-            className="text-text-muted hover:text-text-primary p-1 rounded-lg hover:bg-white/5 transition-colors focus:outline-none focus:ring-2 focus:ring-accent-primary"
+            className="rounded-lg p-1 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-accent-primary"
             aria-label="Close"
           >
             <X size={24} />
@@ -174,7 +174,7 @@ const DictionaryModal = ({
 
         {/* Word History Section */}
         {history && history.length > 0 && (
-          <div className="flex-none p-4 bg-white/5 border-b border-white/10 max-h-40 overflow-y-auto custom-scrollbar">
+          <div className="custom-scrollbar max-h-40 flex-none overflow-y-auto border-b border-border-default bg-bg-elevated p-4">
             <strong className="block text-text-muted text-xs uppercase tracking-wider mb-2 flex items-center gap-2">
               <Brain size={12} />
               Your History ({history.length})
@@ -213,7 +213,7 @@ const DictionaryModal = ({
           )}
 
           {error && (
-            <div className="p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm">
+            <div className="p-4 bg-semantic-danger/10 border border-semantic-danger/20 text-semantic-danger rounded-xl text-sm">
               {error}
             </div>
           )}
@@ -232,7 +232,7 @@ const DictionaryModal = ({
                       className="text-text-secondary"
                     />
                     {idx < (data.results ?? []).length - 1 && (
-                      <hr className="my-6 border-white/10" />
+                      <hr className="my-6 border-border-default" />
                     )}
                   </div>
                 ))
@@ -245,7 +245,7 @@ const DictionaryModal = ({
           )}
         </div>
 
-        <div className="p-3 border-t border-glass-border text-center text-xs text-text-muted font-mono bg-white/[0.02]">
+        <div className="border-t border-glass-border bg-bg-surface/70 p-3 text-center font-mono text-xs text-text-muted">
           Data provided by local dictionary & AI
         </div>
       </div>

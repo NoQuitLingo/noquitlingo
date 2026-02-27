@@ -121,18 +121,57 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
       : null;
   });
 
-  // Chart configuration
+  const chartColors = useMemo(() => {
+    const rootStyle =
+      typeof window !== "undefined"
+        ? getComputedStyle(document.documentElement)
+        : null;
+
+    const readRgb = (token: string, fallback: string) => {
+      const value = rootStyle?.getPropertyValue(token).trim();
+      return value || fallback;
+    };
+
+    const asRgba = (rgb: string, alpha: number) =>
+      `rgba(${rgb.trim().replace(/\s+/g, ", ")}, ${alpha})`;
+
+    const chartOneRgb = readRgb("--color-chart-1-rgb", "0 114 178");
+    const chartSixRgb = readRgb("--color-chart-6-rgb", "86 180 233");
+    const accentPrimaryRgb = readRgb("--color-accent-primary-rgb", "28 28 30");
+    const borderSubtleRgb = readRgb("--color-border-subtle-rgb", "239 239 244");
+    const borderDefaultRgb = readRgb(
+      "--color-border-default-rgb",
+      "229 229 234",
+    );
+
+    return {
+      actual: asRgba(chartOneRgb, 1),
+      actualStrong: asRgba(chartOneRgb, 0.25),
+      actualSoft: asRgba(chartOneRgb, 0.1),
+      actualTint: asRgba(chartOneRgb, 0.02),
+      actualBorder: asRgba(chartOneRgb, 0.3),
+      pointBorder: asRgba(borderSubtleRgb, 1),
+      theoretical: asRgba(chartSixRgb, 0.7),
+      tooltipBg: asRgba(accentPrimaryRgb, 0.9),
+      tooltipTitle: asRgba(borderSubtleRgb, 1),
+      tooltipBody: asRgba(borderDefaultRgb, 1),
+      axisStrong: asRgba(chartSixRgb, 0.55),
+      axisMid: asRgba(chartSixRgb, 0.25),
+      axisSoft: asRgba(chartSixRgb, 0.1),
+    };
+  }, []);
+
   const chartData = {
     labels: dayLabels,
     datasets: [
       {
         label: "你的记忆曲线",
         data: actualData,
-        borderColor: "rgb(34, 211, 238)", // cyan-400
+        borderColor: chartColors.actual,
         backgroundColor: (context: any) => {
           const chart = context.chart;
           const { ctx, chartArea } = chart;
-          if (!chartArea) return "rgba(34, 211, 238, 0.1)";
+          if (!chartArea) return chartColors.actualSoft;
 
           const gradient = ctx.createLinearGradient(
             0,
@@ -140,8 +179,8 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
             0,
             chartArea.top,
           );
-          gradient.addColorStop(0, "rgba(34, 211, 238, 0.02)");
-          gradient.addColorStop(1, "rgba(34, 211, 238, 0.25)");
+          gradient.addColorStop(0, chartColors.actualTint);
+          gradient.addColorStop(1, chartColors.actualStrong);
           return gradient;
         },
         borderWidth: 2.5,
@@ -159,8 +198,8 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
           );
           return index === lastValidIndex ? 5 : 3;
         },
-        pointBackgroundColor: "rgb(34, 211, 238)",
-        pointBorderColor: "#fff",
+        pointBackgroundColor: chartColors.actual,
+        pointBorderColor: chartColors.pointBorder,
         pointBorderWidth: 1.5,
         pointHoverRadius: 6,
         spanGaps: true,
@@ -168,7 +207,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
       {
         label: "艾宾浩斯遗忘曲线",
         data: ebbinghausData,
-        borderColor: "rgba(148, 163, 184, 0.6)", // slate-400
+        borderColor: chartColors.theoretical,
         borderWidth: 1.5,
         borderDash: [6, 4],
         fill: false,
@@ -192,10 +231,10 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         display: false, // We'll use custom legend
       },
       tooltip: {
-        backgroundColor: "rgba(15, 23, 42, 0.9)",
-        titleColor: "#e2e8f0",
-        bodyColor: "#cbd5e1",
-        borderColor: "rgba(34, 211, 238, 0.3)",
+        backgroundColor: chartColors.tooltipBg,
+        titleColor: chartColors.tooltipTitle,
+        bodyColor: chartColors.tooltipBody,
+        borderColor: chartColors.actualBorder,
         borderWidth: 1,
         padding: 10,
         displayColors: true,
@@ -215,10 +254,10 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
           display: false,
         },
         border: {
-          color: "rgba(148, 163, 184, 0.3)",
+          color: chartColors.axisMid,
         },
         ticks: {
-          color: "rgba(148, 163, 184, 0.7)",
+          color: chartColors.axisStrong,
           font: {
             family: "JetBrains Mono, monospace",
             size: 9,
@@ -234,14 +273,14 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         min: 0,
         max: 100,
         grid: {
-          color: "rgba(148, 163, 184, 0.1)",
+          color: chartColors.axisSoft,
           drawTicks: false,
         },
         border: {
-          color: "rgba(148, 163, 184, 0.3)",
+          color: chartColors.axisMid,
         },
         ticks: {
-          color: "rgba(148, 163, 184, 0.7)",
+          color: chartColors.axisStrong,
           font: {
             family: "JetBrains Mono, monospace",
             size: 9,
@@ -259,14 +298,14 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
       case "better":
         return {
           icon: TrendingUp,
-          color: "text-accent-success",
+          color: "text-semantic-success",
           text: "优于理论",
           sign: "+",
         };
       case "worse":
         return {
           icon: TrendingDown,
-          color: "text-accent-warning",
+          color: "text-semantic-warning",
           text: "低于理论",
           sign: "",
         };
@@ -290,7 +329,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         <div className="flex items-baseline gap-3">
           <div>
             <span className="text-text-muted text-xs font-mono">记忆指数</span>
-            <div className="text-2xl font-bold text-accent-info font-mono">
+            <div className="text-2xl font-bold text-chart-1 font-mono">
               {Math.round(avgRetention * 100)}%
             </div>
           </div>
@@ -324,8 +363,8 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
             <div
               className="w-4 h-0.5 rounded-full"
               style={{
-                backgroundColor: "rgb(34, 211, 238)",
-                boxShadow: "0 0 4px rgb(34, 211, 238)",
+                backgroundColor: chartColors.actual,
+                boxShadow: `0 0 4px ${chartColors.actual}`,
               }}
             />
             <span>实际</span>
@@ -334,8 +373,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
             <div
               className="w-4 h-0.5 rounded-full"
               style={{
-                background:
-                  "repeating-linear-gradient(to right, rgba(148, 163, 184, 0.6) 0, rgba(148, 163, 184, 0.6) 3px, transparent 3px, transparent 5px)",
+                background: `repeating-linear-gradient(to right, ${chartColors.theoretical} 0, ${chartColors.theoretical} 3px, transparent 3px, transparent 5px)`,
               }}
             />
             <span>理论</span>

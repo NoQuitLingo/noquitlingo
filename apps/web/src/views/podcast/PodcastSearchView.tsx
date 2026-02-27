@@ -168,19 +168,19 @@ export default function PodcastSearchView() {
         <form onSubmit={handleSearch} className="flex gap-3 relative z-10">
           <div className="relative flex-1 group">
             <div className="absolute inset-0 bg-accent-primary/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/40 group-focus-within:text-accent-primary transition-colors" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-accent-primary transition-colors" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search podcasts..."
-              className="w-full pl-12 pr-4 py-3.5 bg-white/[0.03] hover:bg-white/[0.06] backdrop-blur-md border border-white/10 rounded-2xl focus:border-accent-primary/50 focus:outline-none focus:ring-1 focus:ring-accent-primary/50 text-white placeholder:text-white/30 transition-all font-serif text-lg shadow-inner shadow-black/20"
+              className="w-full pl-12 pr-4 py-3.5 bg-bg-surface hover:bg-bg-elevated backdrop-blur-md border border-border rounded-2xl focus:border-accent-primary/50 focus:outline-none focus:ring-1 focus:ring-accent-primary/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="w-14 h-auto flex items-center justify-center bg-accent-primary text-[#0a0f0d] rounded-2xl hover:bg-white hover:shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-accent-primary/10"
+            className="w-14 h-auto flex items-center justify-center bg-accent-primary text-text-inverse rounded-2xl hover:bg-accent-primary/90 hover:shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-accent-primary/10"
           >
             {loading ? (
               <Loader2 className="w-6 h-6 animate-spin" />
@@ -197,8 +197,8 @@ export default function PodcastSearchView() {
               onClick={() => setSelectedCategory(null)}
               className={`flex-shrink-0 px-3 py-1.5 md:px-4 md:py-2 rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider transition-all border ${
                 !selectedCategory
-                  ? "bg-accent-primary text-[#0a0f0d] border-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.3)]"
-                  : "bg-white/[0.03] border-white/10 text-white/60 hover:text-white hover:bg-white/[0.08] hover:border-white/20"
+                  ? "bg-accent-primary text-text-inverse border-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.3)]"
+                  : "bg-bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated hover:border-border-hover"
               }`}
             >
               All
@@ -209,8 +209,8 @@ export default function PodcastSearchView() {
                 onClick={() => setSelectedCategory(cat)}
                 className={`flex-shrink-0 px-3 py-1.5 md:px-4 md:py-2 rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider transition-all border ${
                   selectedCategory?.id === cat.id
-                    ? "bg-accent-primary text-[#0a0f0d] border-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.3)]"
-                    : "bg-white/[0.03] border-white/10 text-white/60 hover:text-white hover:bg-white/[0.08] hover:border-white/20"
+                    ? "bg-accent-primary text-text-inverse border-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.3)]"
+                    : "bg-bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated hover:border-border-hover"
                 }`}
               >
                 {cat.name}
@@ -224,13 +224,13 @@ export default function PodcastSearchView() {
           {loading ? (
             <div className="py-20 text-center flex flex-col items-center gap-4">
               <Loader2 className="w-10 h-10 animate-spin text-accent-primary" />
-              <span className="text-xs font-mono uppercase tracking-widest text-white/40">
+              <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
                 Searching iTunes...
               </span>
             </div>
           ) : displayList.length > 0 ? (
             <>
-              <h2 className="text-2xl font-bold font-serif text-white flex items-center gap-3 mb-6">
+              <h2 className="text-2xl font-bold font-serif text-text-primary flex items-center gap-3 mb-6">
                 <span className="w-1.5 h-8 bg-accent-primary rounded-full" />
                 {isTrending
                   ? selectedCategory
@@ -243,7 +243,7 @@ export default function PodcastSearchView() {
                   <div
                     key={podcast.itunes_id}
                     onClick={() => handlePreview(podcast)}
-                    className="group relative flex items-start gap-4 p-4 bg-[#0a0f0d]/40 backdrop-blur-sm border border-white/5 hover:border-accent-primary/30 rounded-xl hover:bg-white/[0.02] transition-all cursor-pointer"
+                    className="group relative flex items-start gap-4 p-4 bg-bg-surface/95 backdrop-blur-sm border border-border hover:border-accent-primary/30 rounded-xl hover:bg-bg-surface transition-all cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-accent-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity rounded-xl pointer-events-none" />
 
@@ -254,23 +254,23 @@ export default function PodcastSearchView() {
                           src={podcast.artwork_url}
                           alt=""
                           referrerPolicy="no-referrer"
-                          className="w-16 h-16 rounded-lg object-cover border border-white/10 relative z-10 shadow-md"
+                          className="w-16 h-16 rounded-lg object-cover border border-border relative z-10 shadow-md"
                         />
                       </div>
                     ) : (
-                      <div className="w-16 h-16 rounded-lg bg-white/5 flex items-center justify-center flex-shrink-0 border border-white/10">
-                        <Headphones className="w-6 h-6 text-white/20" />
+                      <div className="w-16 h-16 rounded-lg bg-bg-elevated flex items-center justify-center flex-shrink-0 border border-border">
+                        <Headphones className="w-6 h-6 text-text-muted" />
                       </div>
                     )}
 
                     <div className="flex-1 min-w-0">
                       <h3
-                        className="text-base font-semibold text-white/90 group-hover:text-accent-primary transition-colors line-clamp-2 leading-snug"
+                        className="text-base font-semibold text-text-primary group-hover:text-accent-primary transition-colors line-clamp-2 leading-snug"
                         title={podcast.title}
                       >
                         {podcast.title}
                       </h3>
-                      <p className="text-sm text-white/50 truncate mt-1 font-medium">
+                      <p className="text-sm text-text-muted truncate mt-1 font-medium">
                         {podcast.author}
                       </p>
                       <div className="flex items-center gap-3 mt-2">
@@ -280,7 +280,7 @@ export default function PodcastSearchView() {
                           </span>
                         )}
                         {podcast.episode_count > 0 && (
-                          <span className="text-[10px] text-white/30 font-mono uppercase tracking-wide">
+                          <span className="text-[10px] text-text-muted font-mono uppercase tracking-wide">
                             {podcast.episode_count} Episodes
                           </span>
                         )}
@@ -297,8 +297,8 @@ export default function PodcastSearchView() {
                       }
                       className={`relative z-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all shrink-0 border ${
                         subscribed[podcast.itunes_id] || podcast.is_subscribed
-                          ? "bg-accent-success/10 text-accent-success border-accent-success/20 cursor-default"
-                          : "bg-white/5 text-white/60 border-white/10 hover:bg-accent-primary hover:text-black hover:border-accent-primary"
+                          ? "bg-semantic-success/10 text-semantic-success border-semantic-success/20 cursor-default"
+                          : "bg-bg-surface text-text-secondary border-border hover:bg-accent-primary hover:text-text-inverse hover:border-accent-primary"
                       } disabled:opacity-50`}
                     >
                       {subscribing[podcast.itunes_id] ||
@@ -323,8 +323,8 @@ export default function PodcastSearchView() {
             </>
           ) : (
             query && (
-              <div className="text-center py-20 border border-dashed border-white/10 rounded-3xl">
-                <p className="text-white/40 font-mono text-sm">
+              <div className="text-center py-20 border border-dashed border-border rounded-3xl">
+                <p className="text-text-muted font-mono text-sm">
                   No results found for "{query}"
                 </p>
               </div>

@@ -39,7 +39,8 @@ interface HighlightedTextProps {
 // Status badge styles
 const STATUS_STYLES: Record<ContextStatus, string> = {
   unseen: "bg-text-muted/20 text-text-muted border-text-muted/30",
-  learning: "bg-accent-warning/20 text-accent-warning border-accent-warning/30",
+  learning:
+    "bg-semantic-warning/20 text-semantic-warning border-semantic-warning/30",
   mastered: "bg-accent-primary/20 text-accent-primary border-accent-primary/30",
 };
 
@@ -205,7 +206,7 @@ const ContextCard = ({
             {source.replace(".mdx", "")}
           </span>
           {grammar_pattern && (
-            <span className="text-xs px-1.5 py-0.5 rounded bg-accent-info/10 text-accent-info/70 font-mono">
+            <span className="text-xs px-1.5 py-0.5 rounded bg-semantic-info/10 text-semantic-info/70 font-mono">
               {grammar_pattern}
             </span>
           )}
@@ -270,7 +271,7 @@ const ContextCard = ({
               text-sm font-mono transition-all
               ${
                 isPlaying
-                  ? "bg-accent-info/20 text-accent-info border border-accent-info/30"
+                  ? "bg-semantic-info/20 text-semantic-info border border-semantic-info/30"
                   : "bg-bg-elevated border border-border text-text-muted hover:bg-bg-elevated_hover hover:text-text-primary"
               }
               disabled:opacity-50

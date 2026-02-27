@@ -33,12 +33,12 @@ const VocabGrid = ({
         </h3>
         <div className="flex gap-2">
           {challenge_mode && (
-            <span className="text-[10px] bg-accent-danger/10 text-accent-danger border border-accent-danger/30 px-2 py-1 rounded font-mono uppercase tracking-widest animate-pulse">
+            <span className="text-[10px] bg-semantic-danger/10 text-semantic-danger border border-semantic-danger/30 px-2 py-1 rounded font-mono uppercase tracking-widest animate-pulse">
               Recall Challenge
             </span>
           )}
           {monolingual && (
-            <span className="text-[10px] bg-accent-info/10 text-accent-info border border-accent-info/30 px-2 py-1 rounded font-mono uppercase tracking-widest">
+            <span className="text-[10px] bg-semantic-info/10 text-semantic-info border border-semantic-info/30 px-2 py-1 rounded font-mono uppercase tracking-widest">
               English Only
             </span>
           )}

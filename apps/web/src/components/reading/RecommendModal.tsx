@@ -68,7 +68,7 @@ const RecommendModal = ({
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+        className="fixed inset-0 z-[100] bg-text-primary/30 backdrop-blur-sm animate-in fade-in duration-200"
         onClick={handleClose}
       />
 
@@ -77,9 +77,9 @@ const RecommendModal = ({
         className="fixed inset-0 z-[101] flex items-center justify-center p-4"
         key={modalKey}
       >
-        <div className="w-full max-w-lg bg-[#0c1418] border border-white/10 rounded-2xl shadow-2xl animate-in zoom-in-95 fade-in duration-200">
+        <div className="w-full max-w-lg bg-bg-surface border border-border rounded-2xl shadow-2xl animate-in zoom-in-95 fade-in duration-200">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-white/10">
+          <div className="flex items-center justify-between p-6 border-b border-border">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-accent-primary/10 flex items-center justify-center">
                 <Sparkles size={20} className="text-accent-primary" />
@@ -95,7 +95,7 @@ const RecommendModal = ({
             </div>
             <button
               onClick={handleClose}
-              className="p-2 rounded-lg hover:bg-white/5 text-text-secondary hover:text-text-primary transition-colors"
+              className="p-2 rounded-lg hover:bg-bg-elevated text-text-secondary hover:text-text-primary transition-colors"
             >
               <X size={20} />
             </button>
@@ -121,7 +121,7 @@ const RecommendModal = ({
                         ${
                           isSelected
                             ? "bg-accent-primary text-bg-base shadow-lg shadow-accent-primary/25"
-                            : "bg-white/5 text-text-secondary hover:bg-white/10 hover:text-text-primary border border-white/10"
+                            : "bg-bg-elevated text-text-secondary hover:bg-bg-surface hover:text-text-primary border border-border"
                         }
                       `}
                     >
@@ -151,13 +151,13 @@ const RecommendModal = ({
                   setCustomKeywords(e.target.value)
                 }
                 placeholder="e.g., climate change, cryptocurrency"
-                className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-accent-primary/50 transition-colors"
+                className="w-full px-4 py-3 bg-bg-surface border border-border rounded-xl text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-accent-primary/50 transition-colors"
               />
             </div>
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between p-6 border-t border-white/10 bg-white/[0.02]">
+          <div className="flex items-center justify-between p-6 border-t border-border bg-bg-surface/90">
             <button
               onClick={handleClear}
               className="px-4 py-2 text-sm text-text-tertiary hover:text-text-primary transition-colors"
@@ -167,7 +167,7 @@ const RecommendModal = ({
             <div className="flex gap-3">
               <button
                 onClick={handleClose}
-                className="px-5 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-white/5 transition-colors"
+                className="px-5 py-2.5 rounded-xl text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
               >
                 Cancel
               </button>

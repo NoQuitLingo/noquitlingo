@@ -71,7 +71,7 @@ const markdownComponents: Record<
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="text-xs font-bold text-accent-warning uppercase tracking-wider mt-2 mb-1">
+    <h3 className="text-xs font-bold text-semantic-warning uppercase tracking-wider mt-2 mb-1">
       {children}
     </h3>
   ),
@@ -88,7 +88,7 @@ const markdownComponents: Record<
     <strong className="text-accent-primary font-bold">{children}</strong>
   ),
   em: ({ children }) => (
-    <em className="text-accent-warning not-italic">{children}</em>
+    <em className="text-semantic-warning not-italic">{children}</em>
   ),
   code: ({ children }) => (
     <code className="bg-bg-elevated px-1 rounded text-accent-primary font-mono text-xs">
@@ -243,25 +243,25 @@ const WordInspector = ({
     <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
       {/* Backdrop for mobile only - blurred */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm md:bg-transparent pointer-events-auto"
+        className="pointer-events-auto absolute inset-0 bg-accent-primary/70 backdrop-blur-sm md:bg-transparent"
         onClick={onClose}
       ></div>
 
       {/* Card - Glassmorphism & Cyber-Noir Style */}
-      <div className="pointer-events-auto relative w-full md:w-[420px] bg-bg-base/90 backdrop-blur-xl border-t md:border border-white/10 md:rounded-2xl shadow-2xl shadow-black/50 overflow-hidden flex flex-col max-h-[85vh] animate-in slide-in-from-bottom-10 md:slide-in-from-right-10 duration-300">
+      <div className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-bg-base/90 shadow-2xl shadow-accent-primary/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 md:w-[420px] md:rounded-2xl md:border md:slide-in-from-right-10">
         {/* Glow Effects */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-accent-primary to-transparent opacity-50" />
         <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-accent-primary/10 blur-[80px] rounded-full pointer-events-none" />
 
         {/* Header */}
-        <div className="relative p-5 border-b border-white/10 flex items-center justify-between bg-white/[0.02] shrink-0 z-10">
+        <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-border-default bg-bg-elevated/60 p-5">
           <div className="flex items-center gap-4">
-            <span className="text-2xl font-serif font-bold text-white tracking-tight drop-shadow-sm">
+            <span className="text-2xl font-serif font-bold tracking-tight text-text-primary drop-shadow-sm">
               {selectedWord}
             </span>
             <button
               onClick={() => onPlayAudio(selectedWord)}
-              className="w-8 h-8 rounded-full flex items-center justify-center bg-white/5 hover:bg-accent-primary hover:text-black text-accent-primary transition-all active:scale-95 border border-white/10 hover:border-transparent"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-bg-elevated text-accent-primary transition-all hover:border-transparent hover:bg-accent-primary hover:text-text-inverse active:scale-95"
               title="Play pronunciation"
             >
               <Volume2 className="w-4 h-4 fill-current" />
@@ -269,7 +269,7 @@ const WordInspector = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
           >
             <X className="w-5 h-5" />
           </button>
@@ -294,7 +294,7 @@ const WordInspector = ({
                   <Loader2 className="w-3 h-3 animate-spin text-accent-primary ml-auto opacity-50" />
                 )}
               </div>
-              <div className="text-sm text-white/90 leading-relaxed font-sans">
+              <div className="text-sm leading-relaxed text-text-secondary font-sans">
                 {contextExplanation ? (
                   <ReactMarkdown components={markdownComponents}>
                     {contextExplanation}
@@ -308,15 +308,15 @@ const WordInspector = ({
               {(isGeneratingImage || generatedImage || canGenerateImage) && (
                 <div className="mt-4 border-t border-accent-primary/20 pt-3">
                   <div className="flex items-center gap-2 mb-2">
-                    <Sparkles className="w-3 h-3 text-accent-warning" />
-                    <span className="text-xs text-accent-warning uppercase tracking-wider font-mono">
+                    <Sparkles className="w-3 h-3 text-semantic-warning" />
+                    <span className="text-xs text-semantic-warning uppercase tracking-wider font-mono">
                       AI Visualization
                     </span>
                   </div>
 
                   {isGeneratingImage ? (
                     <div className="flex flex-col items-center justify-center py-4 bg-bg-base/20 rounded">
-                      <Loader2 className="w-5 h-5 animate-spin text-accent-warning mb-2" />
+                      <Loader2 className="w-5 h-5 animate-spin text-semantic-warning mb-2" />
                       <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
                         Generating Image...
                       </span>
@@ -332,7 +332,7 @@ const WordInspector = ({
                   ) : (
                     <button
                       onClick={onGenerateImage}
-                      className="w-full py-2 bg-accent-warning/10 border border-accent-warning/30 text-accent-warning hover:bg-accent-warning/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
+                      className="w-full py-2 bg-semantic-warning/10 border border-semantic-warning/30 text-semantic-warning hover:bg-semantic-warning/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
                     >
                       <Sparkles className="w-3 h-3" />
                       Generate Visualization
@@ -343,14 +343,14 @@ const WordInspector = ({
 
               {/* Progressive Actions */}
               {!isExplaining && contextExplanation && (
-                <div className="mt-4 flex gap-2 border-t border-white/10 pt-3">
+                <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
                   {currentStyle !== "simple" && (
                     <button
                       onClick={() => {
                         onExplainStyle("simple");
                         scrollContentToTop();
                       }}
-                      className="flex-1 py-2 text-[10px] font-bold font-mono text-white/70 border border-white/10 rounded-lg hover:bg-white/5 hover:text-white transition-colors uppercase flex items-center justify-center gap-1"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-border-default py-2 text-[10px] font-bold uppercase text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
                     >
                       <span>Simpler</span>
                     </button>
@@ -361,7 +361,7 @@ const WordInspector = ({
                         onExplainStyle("chinese_deep");
                         scrollContentToTop();
                       }}
-                      className="flex-1 py-2 text-[10px] font-bold font-mono text-accent-warning border border-accent-warning/20 rounded-lg hover:bg-accent-warning/10 transition-colors uppercase flex items-center justify-center gap-1"
+                      className="flex-1 py-2 text-[10px] font-bold font-mono text-semantic-warning border border-semantic-warning/20 rounded-lg hover:bg-semantic-warning/10 transition-colors uppercase flex items-center justify-center gap-1"
                     >
                       <span>Deep Dive (CN)</span>
                     </button>
@@ -374,7 +374,7 @@ const WordInspector = ({
           {/* Dictionary section - show for both single words and phrases */}
           <>
             {isInspecting ? (
-              <div className="flex flex-col items-center justify-center p-12 text-white/30 space-y-4">
+              <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
                 <div className="relative">
                   <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
                   <Loader2 className="relative w-8 h-8 animate-spin text-accent-primary" />
@@ -395,7 +395,7 @@ const WordInspector = ({
                       className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
                         effectiveTab === "LDOCE"
                           ? "text-accent-primary border-accent-primary bg-accent-primary/5"
-                          : "text-white/40 border-transparent hover:text-white hover:bg-white/5"
+                          : "text-text-muted border-transparent hover:bg-bg-elevated hover:text-text-primary"
                       }`}
                     >
                       Longman
@@ -407,7 +407,7 @@ const WordInspector = ({
                       className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
                         effectiveTab === "Collins"
                           ? "text-accent-secondary border-accent-secondary bg-accent-secondary/5"
-                          : "text-white/40 border-transparent hover:text-white hover:bg-white/5"
+                          : "text-text-muted border-transparent hover:bg-bg-elevated hover:text-text-primary"
                       }`}
                     >
                       Collins
@@ -417,8 +417,8 @@ const WordInspector = ({
                     onClick={() => setActiveTab("USAGES")}
                     className={`flex-1 py-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                       effectiveTab === "USAGES"
-                        ? "text-accent-info border-accent-info bg-accent-info/5"
-                        : "text-white/40 border-transparent hover:text-white hover:bg-white/5"
+                        ? "text-semantic-info border-semantic-info bg-semantic-info/5"
+                        : "text-text-muted border-transparent hover:bg-bg-elevated hover:text-text-primary"
                     }`}
                   >
                     Usages ({usages.length})
@@ -427,8 +427,8 @@ const WordInspector = ({
                     onClick={() => setActiveTab("HISTORY")}
                     className={`flex-1 py-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                       effectiveTab === "HISTORY"
-                        ? "text-accent-info border-accent-info bg-accent-info/5"
-                        : "text-white/40 border-transparent hover:text-white hover:bg-white/5"
+                        ? "text-semantic-info border-semantic-info bg-semantic-info/5"
+                        : "text-text-muted border-transparent hover:bg-bg-elevated hover:text-text-primary"
                     }`}
                   >
                     History ({history.length})
@@ -441,7 +441,7 @@ const WordInspector = ({
                     effectiveTab === "HISTORY") && (
                     <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 px-2">
                       <div className="flex items-center justify-between mb-4">
-                        <div className="text-[10px] font-mono text-accent-info uppercase tracking-widest flex items-center gap-2">
+                        <div className="text-[10px] font-mono text-semantic-info uppercase tracking-widest flex items-center gap-2">
                           <Brain className="w-3 h-3" />
                           <span>
                             {effectiveTab === "USAGES"
@@ -449,7 +449,7 @@ const WordInspector = ({
                               : "Lookup History"}
                           </span>
                         </div>
-                        <span className="text-[9px] text-white/20 font-mono">
+                        <span className="text-[9px] text-text-muted font-mono">
                           {effectiveTab === "USAGES"
                             ? `${usages.length} / 10 CONTEXTS`
                             : `${history.length} ENCOUNTERS`}
@@ -458,15 +458,15 @@ const WordInspector = ({
 
                       {effectiveTab === "USAGES" &&
                         sourceBuckets.length > 0 && (
-                          <div className="mb-4 rounded-xl border border-white/10 bg-bg-elevated/30 p-3">
-                            <div className="text-[9px] font-mono text-white/40 uppercase tracking-widest mb-2">
+                          <div className="mb-4 rounded-xl border border-border-default bg-bg-elevated/30 p-3">
+                            <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
                               Sources ({sourceBuckets.length})
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {sourceBuckets.map((bucket, idx) => (
                                 <span
                                   key={`${bucket.label}-${idx}`}
-                                  className="inline-flex items-center gap-1 rounded-full border border-accent-info/30 bg-accent-info/10 px-2 py-1 text-[10px] text-accent-info"
+                                  className="inline-flex items-center gap-1 rounded-full border border-semantic-info/30 bg-semantic-info/10 px-2 py-1 text-[10px] text-semantic-info"
                                   title={bucket.label}
                                 >
                                   <span className="max-w-[220px] truncate">
@@ -482,14 +482,14 @@ const WordInspector = ({
                         )}
 
                       {effectiveTab === "USAGES" && usages.length === 0 && (
-                        <div className="rounded-xl border border-white/10 bg-bg-elevated/20 p-4 text-xs text-white/60">
+                        <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
                           No other usages found yet. Keep reading more articles
                           to build context coverage.
                         </div>
                       )}
 
                       {effectiveTab === "HISTORY" && history.length === 0 && (
-                        <div className="rounded-xl border border-white/10 bg-bg-elevated/20 p-4 text-xs text-white/60">
+                        <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
                           No history yet. Click words/collocations while
                           reading, then reopen this tab.
                         </div>
@@ -529,16 +529,16 @@ const WordInspector = ({
                           return (
                             <div
                               key={idx}
-                              className="group relative bg-bg-elevated/50 backdrop-blur-sm rounded-xl border border-white/5 hover:border-accent-info/30 hover:bg-bg-elevated transition-all duration-300 overflow-hidden"
+                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-bg-elevated/50 backdrop-blur-sm transition-all duration-300 hover:border-semantic-info/30 hover:bg-bg-elevated"
                             >
                               {/* Left Accent Bar */}
-                              <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-accent-info/50 to-transparent opacity-50 group-hover:opacity-100 transition-opacity" />
+                              <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-semantic-info/50 to-transparent opacity-50 group-hover:opacity-100 transition-opacity" />
 
                               <div className="p-4 pl-5">
                                 {/* Header */}
                                 <div className="flex items-center justify-between mb-3">
                                   <div className="flex items-center gap-2">
-                                    <div className="p-1 rounded bg-white/5 text-accent-info group-hover:bg-accent-info/10 transition-colors">
+                                    <div className="rounded bg-bg-elevated p-1 text-semantic-info transition-colors group-hover:bg-semantic-info/10">
                                       {item.source_type.includes("epub") ? (
                                         <BookOpen className="w-3 h-3" />
                                       ) : item.source_type.includes(
@@ -549,12 +549,12 @@ const WordInspector = ({
                                         <Sparkles className="w-3 h-3" />
                                       )}
                                     </div>
-                                    <span className="text-[10px] font-bold text-white/40 uppercase tracking-wider font-mono">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
                                       {item.source_type.replace(/_/g, " ")}
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 text-[10px] text-white/30 font-mono">
+                                  <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
                                     <Calendar className="w-2.5 h-2.5 opacity-50" />
                                     <span>
                                       {date.toLocaleDateString(undefined, {
@@ -563,20 +563,20 @@ const WordInspector = ({
                                       })}
                                     </span>
                                     {isRecent && (
-                                      <span className="px-1.5 py-0.5 rounded bg-accent-info/10 text-accent-info ml-1 text-[9px]">
+                                      <span className="px-1.5 py-0.5 rounded bg-semantic-info/10 text-semantic-info ml-1 text-[9px]">
                                         NEW
                                       </span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="mb-3 text-xs text-white/70 font-medium truncate">
+                                <div className="mb-3 truncate text-xs font-medium text-text-secondary">
                                   {item.source_title ||
                                     item.source_label ||
                                     item.source_id ||
                                     "Unknown Source"}
                                   {usageGroup ? (
-                                    <span className="ml-2 text-[10px] text-white/40">
+                                    <span className="ml-2 text-[10px] text-text-muted">
                                       ({usageGroup.items.length} contexts)
                                     </span>
                                   ) : null}
@@ -588,7 +588,7 @@ const WordInspector = ({
                                     (usageItem, usageIdx) => (
                                       <div
                                         key={`${idx}-${usageIdx}`}
-                                        className="text-sm text-text-secondary leading-relaxed font-serif pl-2 border-l border-white/10 group-hover:border-accent-info/20 transition-colors"
+                                        className="border-l border-border-default pl-2 text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-semantic-info/20 font-serif"
                                       >
                                         <DangerousHtml
                                           html={usageItem.context_sentence.replace(
@@ -597,7 +597,7 @@ const WordInspector = ({
                                               "gi",
                                             ),
                                             (match) =>
-                                              `<strong class="text-accent-info font-bold drop-shadow-[0_0_8px_rgba(var(--color-accent-info-rgb),0.3)]">${match}</strong>`,
+                                              `<strong class="text-semantic-info font-bold drop-shadow-[0_0_8px_rgba(var(--color-semantic-info-rgb),0.3)]">${match}</strong>`,
                                           )}
                                         />
                                       </div>
@@ -637,11 +637,11 @@ const WordInspector = ({
                 </div>
               </div>
             ) : typedInspectorData?.found === false ? (
-              <div className="flex flex-col items-center justify-center p-12 text-white/40">
-                <div className="p-4 rounded-full bg-white/5 mb-4">
+              <div className="flex flex-col items-center justify-center p-12 text-text-muted">
+                <div className="mb-4 rounded-full bg-bg-elevated p-4">
                   <X className="w-8 h-8 opacity-50" />
                 </div>
-                <p className="text-lg font-serif text-white/60 mb-2">
+                <p className="mb-2 text-lg font-serif text-text-secondary">
                   Word not found
                 </p>
                 <p className="text-xs font-mono text-center max-w-[200px]">
@@ -649,7 +649,7 @@ const WordInspector = ({
                 </p>
               </div>
             ) : typedInspectorData == null ? (
-              <div className="flex flex-col items-center justify-center p-12 text-white/30 space-y-4">
+              <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
                 <div className="relative">
                   <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
                   <Loader2 className="relative w-8 h-8 animate-spin text-accent-primary" />
@@ -659,7 +659,7 @@ const WordInspector = ({
                 </span>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center p-12 text-accent-danger/70">
+              <div className="flex flex-col items-center justify-center p-12 text-semantic-danger/70">
                 <AlertTriangle className="w-8 h-8 mb-4 opacity-50" />
                 <span className="text-xs font-mono uppercase tracking-widest">
                   Connection Error
@@ -670,15 +670,15 @@ const WordInspector = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-white/10 bg-white/[0.02] shrink-0 flex gap-3 backdrop-blur-xl">
+        <div className="flex shrink-0 gap-3 border-t border-border-default bg-bg-elevated/60 p-4 backdrop-blur-xl">
           <button
             onClick={() => onMarkAsKnown(selectedWord)}
-            className="flex-1 py-3.5 rounded-xl border border-white/10 text-white/60 font-mono text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-white/5 hover:text-white hover:border-white/20 transition-all active:scale-95 group"
+            className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary active:scale-95"
           >
             <Check className="w-4 h-4 text-accent-primary opacity-50 group-hover:opacity-100" />
             Mark Known
           </button>
-          <button className="flex-[1.5] py-3.5 rounded-xl bg-accent-primary text-black font-mono text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-accent-primary/90 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all active:scale-95">
+          <button className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-accent-primary py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-accent-primary/90 active:scale-95">
             <Bookmark className="w-4 h-4 fill-current" />
             Add to Review
           </button>

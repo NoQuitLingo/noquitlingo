@@ -112,11 +112,13 @@ export default function PlaylistPickerDialog({
     >
       <div className="space-y-5">
         {episodeTitle && (
-          <p className="text-sm text-white/80 line-clamp-2">{episodeTitle}</p>
+          <p className="line-clamp-2 text-sm text-text-secondary">
+            {episodeTitle}
+          </p>
         )}
 
         <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wider text-white/40">
+          <p className="text-xs uppercase tracking-wider text-text-muted">
             Create New Playlist
           </p>
           <Input
@@ -133,11 +135,11 @@ export default function PlaylistPickerDialog({
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs uppercase tracking-wider text-white/40">
+          <p className="text-xs uppercase tracking-wider text-text-muted">
             Existing Playlists
           </p>
           {playlists.length === 0 ? (
-            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-sm text-white/50">
+            <div className="rounded-xl border border-border-default bg-bg-surface p-4 text-sm text-text-muted">
               No playlists yet. Create one above.
             </div>
           ) : (
@@ -148,18 +150,18 @@ export default function PlaylistPickerDialog({
                   <button
                     key={playlist.id}
                     onClick={() => addToPlaylist(playlist)}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-white/10 bg-white/[0.02] hover:bg-white/[0.05] text-left"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-left hover:bg-bg-elevated"
                   >
                     <div className="min-w-0">
-                      <p className="text-white text-sm truncate">
+                      <p className="truncate text-sm text-text-primary">
                         {playlist.name}
                       </p>
-                      <p className="text-white/40 text-xs">
+                      <p className="text-xs text-text-muted">
                         {playlist.items.length} episodes
                       </p>
                     </div>
                     {already ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-accent-success">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-semantic-success">
                         <Check className="w-3.5 h-3.5" /> Added
                       </span>
                     ) : (

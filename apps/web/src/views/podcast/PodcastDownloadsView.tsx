@@ -717,7 +717,7 @@ export default function PodcastDownloadsView() {
             e.stopPropagation();
             handleIntensiveListening(episode, true);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-amber-400 hover:bg-amber-500/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-amber-500/30"
+          className="flex-shrink-0 p-2 sm:p-3 text-semantic-warning hover:bg-semantic-warning/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-semantic-warning/30"
           title="Generating transcript... Click to restart if stuck"
         >
           <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
@@ -753,7 +753,7 @@ export default function PodcastDownloadsView() {
           e.stopPropagation();
           handleIntensiveListening(episode);
         }}
-        className="flex-shrink-0 p-2 sm:p-3 text-white/40 hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
         title={generateTitle}
       >
         <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -765,20 +765,20 @@ export default function PodcastDownloadsView() {
     <PodcastLayout title="Downloads">
       <div className="space-y-8 animate-in slide-in-from-bottom-5 duration-700">
         {/* Task center */}
-        <section className="p-4 md:p-6 bg-[#0a0f0d]/50 backdrop-blur-md border border-white/10 rounded-2xl">
+        <section className="p-4 md:p-6 bg-bg-surface/95 backdrop-blur-md border border-border rounded-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-sm uppercase tracking-widest font-mono text-white/55">
+              <h2 className="text-sm uppercase tracking-widest font-mono text-text-secondary">
                 Task Center
               </h2>
-              <p className="text-xs text-white/45 mt-1">
+              <p className="text-xs text-text-muted mt-1">
                 {inProgressTaskCount} running, {failedTaskCount} failed
               </p>
             </div>
           </div>
 
           {taskItems.length === 0 ? (
-            <p className="text-sm text-white/40">
+            <p className="text-sm text-text-muted">
               No active download or transcription tasks.
             </p>
           ) : (
@@ -786,13 +786,13 @@ export default function PodcastDownloadsView() {
               {taskItems.slice(0, 6).map((task) => (
                 <div
                   key={task.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-white/10 bg-white/[0.02]"
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-border bg-bg-elevated/60"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm text-white/80 truncate">
+                    <p className="text-sm text-text-primary truncate">
                       {task.title}
                     </p>
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-white/45">
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
                       {task.category} · {task.detail}
                     </p>
                   </div>
@@ -806,7 +806,7 @@ export default function PodcastDownloadsView() {
                           void handleIntensiveListening(task.episode, true);
                         }
                       }}
-                      className="px-2.5 py-1.5 text-xs rounded-md border border-white/15 text-white/70 hover:text-white hover:bg-white/10"
+                      className="px-2.5 py-1.5 text-xs rounded-md border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
                     >
                       Retry
                     </button>
@@ -820,24 +820,24 @@ export default function PodcastDownloadsView() {
         </section>
 
         {/* Storage card */}
-        <div className="p-4 md:p-8 bg-[#0a0f0d]/60 backdrop-blur-md border border-white/10 rounded-2xl md:rounded-3xl relative overflow-hidden group">
-          <div className="absolute inset-0 bg-gradient-to-br from-accent-primary/5 via-transparent to-accent-success/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
+        <div className="p-4 md:p-8 bg-bg-surface/95 backdrop-blur-md border border-border rounded-2xl md:rounded-3xl relative overflow-hidden group">
+          <div className="absolute inset-0 bg-gradient-to-br from-accent-primary/5 via-transparent to-semantic-success/5 opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 relative z-10">
             <div className="flex items-center gap-3 md:gap-5">
-              <div className="p-3 md:p-4 bg-accent-success/10 border border-accent-success/20 rounded-xl md:rounded-2xl shadow-[0_0_20px_rgba(var(--color-accent-success-rgb),0.15)] flex-shrink-0">
-                <CloudOff className="w-6 h-6 md:w-8 md:h-8 text-accent-success" />
+              <div className="p-3 md:p-4 bg-semantic-success/10 border border-semantic-success/20 rounded-xl md:rounded-2xl shadow-[0_0_20px_rgba(var(--color-semantic-success-rgb),0.15)] flex-shrink-0">
+                <CloudOff className="w-6 h-6 md:w-8 md:h-8 text-semantic-success" />
               </div>
               <div>
-                <h2 className="text-xl md:text-2xl font-bold font-serif text-white tracking-tight">
+                <h2 className="text-xl md:text-2xl font-bold font-serif text-text-primary tracking-tight">
                   Offline Library
                 </h2>
                 <div className="flex items-center gap-2 md:gap-3 mt-1">
-                  <span className="text-[10px] md:text-xs font-bold text-accent-success uppercase tracking-widest bg-accent-success/10 border border-accent-success/20 px-1.5 md:px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] md:text-xs font-bold text-semantic-success uppercase tracking-widest bg-semantic-success/10 border border-semantic-success/20 px-1.5 md:px-2 py-0.5 rounded-md">
                     {episodes.length} Episodes
                   </span>
                   {storageInfo && (
-                    <span className="text-[10px] md:text-xs font-mono text-white/40">
+                    <span className="text-[10px] md:text-xs font-mono text-text-muted">
                       {storageInfo.usedMB} used
                     </span>
                   )}
@@ -849,16 +849,16 @@ export default function PodcastDownloadsView() {
               {/* Storage bar */}
               {storageInfo && (
                 <div className="hidden md:block flex-1 min-w-[140px]">
-                  <div className="flex justify-between items-center text-[10px] text-white/40 font-mono mb-2 uppercase tracking-widest">
+                  <div className="flex justify-between items-center text-[10px] text-text-muted font-mono mb-2 uppercase tracking-widest">
                     <span>Storage</span>
                     <span>
                       {Math.round((storageInfo.used / storageInfo.quota) * 100)}
                       %
                     </span>
                   </div>
-                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
+                  <div className="h-1.5 bg-bg-elevated rounded-full overflow-hidden border border-border/60">
                     <div
-                      className="h-full bg-gradient-to-r from-accent-success to-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-success-rgb),0.5)]"
+                      className="h-full bg-gradient-to-r from-semantic-success to-accent-primary shadow-[0_0_10px_rgba(var(--color-semantic-success-rgb),0.5)]"
                       style={{
                         width: `${Math.min((storageInfo.used / storageInfo.quota) * 100, 100)}%`,
                       }}
@@ -871,7 +871,7 @@ export default function PodcastDownloadsView() {
               <div className="flex items-center gap-2 md:gap-3 w-full sm:w-auto">
                 <button
                   onClick={loadEpisodes}
-                  className="flex-1 sm:flex-none p-2.5 md:p-3 bg-white/5 border border-white/10 text-white/60 hover:text-white hover:bg-white/10 rounded-xl transition-all active:scale-95 flex justify-center"
+                  className="flex-1 sm:flex-none p-2.5 md:p-3 bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated rounded-xl transition-all active:scale-95 flex justify-center"
                   title="Refresh list"
                 >
                   <RefreshCw className="w-4 h-4 md:w-5 md:h-5" />
@@ -881,7 +881,7 @@ export default function PodcastDownloadsView() {
                   <button
                     onClick={handleClearAll}
                     disabled={clearing}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2.5 md:py-3 text-[10px] md:text-xs font-bold uppercase tracking-wider text-red-400 bg-red-500/5 hover:bg-red-500/10 border border-red-500/10 hover:border-red-500/30 rounded-xl transition-all active:scale-95 whitespace-nowrap"
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2.5 md:py-3 text-[10px] md:text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 border border-semantic-danger/10 hover:border-semantic-danger/30 rounded-xl transition-all active:scale-95 whitespace-nowrap"
                     title="Clear all downloads"
                   >
                     {clearing ? (
@@ -901,27 +901,27 @@ export default function PodcastDownloadsView() {
         {loading && episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-50">
             <Loader2 className="w-10 h-10 animate-spin text-accent-primary" />
-            <span className="text-xs font-mono uppercase tracking-widest text-white/40">
+            <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
               Loading Downloads...
             </span>
           </div>
         ) : episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-6">
-            <div className="p-6 bg-white/[0.02] border border-white/5 rounded-full">
-              <Music className="w-12 h-12 text-white/20" />
+            <div className="p-6 bg-bg-elevated/60 border border-border/60 rounded-full">
+              <Music className="w-12 h-12 text-text-muted" />
             </div>
             <div className="text-center">
-              <p className="text-lg font-serif text-white/80">
+              <p className="text-lg font-serif text-text-primary">
                 No downloads yet
               </p>
-              <p className="text-sm text-white/40 mt-2 font-light max-w-xs mx-auto">
+              <p className="text-sm text-text-muted mt-2 font-light max-w-xs mx-auto">
                 Download episodes from your subscribed podcasts to listen
                 offline.
               </p>
             </div>
             <button
               onClick={() => navigate("/podcast")}
-              className="px-8 py-3 bg-accent-primary text-black font-bold uppercase tracking-wider text-xs rounded-xl hover:bg-white transition-all shadow-lg shadow-accent-primary/20"
+              className="px-8 py-3 bg-accent-primary text-text-inverse font-bold uppercase tracking-wider text-xs rounded-xl hover:bg-accent-primary/90 transition-all shadow-lg shadow-accent-primary/20"
             >
               Browse Library
             </button>
@@ -929,7 +929,7 @@ export default function PodcastDownloadsView() {
         ) : (
           <div className="grid grid-cols-1 gap-4">
             {showSwipeHint && (
-              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-white/45 bg-white/[0.03] border border-white/10 rounded-xl px-3 py-2">
+              <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-bg-surface/90 border border-border rounded-xl px-3 py-2">
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Swipe left on an episode for quick actions
               </div>
@@ -977,8 +977,8 @@ export default function PodcastDownloadsView() {
                   disabled: favoriteLoading[ep.id],
                   className: `${
                     favoriteEpisodeIds.has(ep.id)
-                      ? "text-red-400 bg-red-500/10 border-red-500/25"
-                      : "text-white/60 bg-white/5 border-white/10"
+                      ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
+                      : "text-text-secondary bg-bg-elevated border-border"
                   } border`,
                   title: favoriteEpisodeIds.has(ep.id)
                     ? "Remove from favorites"
@@ -987,7 +987,8 @@ export default function PodcastDownloadsView() {
                 {
                   icon: <ListPlus className="w-4 h-4" />,
                   onClick: () => setPlaylistDialogEpisode(ep),
-                  className: "text-white/70 bg-white/5 border-white/10 border",
+                  className:
+                    "text-text-secondary bg-bg-elevated border-border border",
                   title: "Add to playlist",
                 },
                 {
@@ -1003,13 +1004,13 @@ export default function PodcastDownloadsView() {
                     isDownloading || mobileTranscriptStatus === "processing",
                   className: `${
                     isDownloading
-                      ? "text-white/20 bg-white/5 border-white/5"
+                      ? "text-text-muted/50 bg-bg-elevated border-border/70"
                       : mobileTranscriptStatus === "completed"
                         ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
                         : mobileTranscriptStatus === "pending" ||
                             mobileTranscriptStatus === "processing"
-                          ? "text-amber-300 bg-amber-500/10 border-amber-500/25"
-                          : "text-white/35 bg-white/5 border-white/10"
+                          ? "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
+                          : "text-text-muted bg-bg-elevated border-border"
                   } border`,
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
@@ -1030,7 +1031,7 @@ export default function PodcastDownloadsView() {
                   onClick: () => void handleDelete(item),
                   disabled: deleting[ep.id],
                   className:
-                    "text-red-300 bg-red-500/10 border-red-500/25 border",
+                    "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25 border",
                   title: isDownloading ? "Cancel download" : "Remove download",
                 },
               ];
@@ -1045,10 +1046,10 @@ export default function PodcastDownloadsView() {
                   showSwipeHint={showSwipeHint}
                   className={`${
                     isFinished
-                      ? "bg-white/[0.01] border-white/5 opacity-60 hover:opacity-100"
+                      ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
                       : isCurrentEpisode
                         ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
-                        : "bg-[#0a0f0d]/40 backdrop-blur-sm border-white/5 hover:border-white/10 hover:bg-white/[0.03]"
+                        : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
                   } border`}
                 >
                   <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
@@ -1067,23 +1068,23 @@ export default function PodcastDownloadsView() {
                       <h3
                         className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
                           isFinished
-                            ? "text-white/40 line-through decoration-accent-success/40"
+                            ? "text-text-muted line-through decoration-semantic-success/40"
                             : isCurrentEpisode
                               ? "text-accent-primary"
-                              : "text-white group-hover:text-accent-primary/80"
+                              : "text-text-primary group-hover:text-accent-primary/80"
                         }`}
                       >
                         {ep.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-white/40 uppercase tracking-wider">
-                        <span className="truncate max-w-[150px] text-white/60 font-bold">
+                      <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
+                        <span className="truncate max-w-[150px] text-text-secondary font-bold">
                           {item.feed.title}
                         </span>
 
                         {ep.duration_seconds && (
                           <span className="flex items-center gap-1.5">
-                            <span className="w-1 h-1 rounded-full bg-white/20" />
+                            <span className="w-1 h-1 rounded-full bg-text-muted/40" />
                             {formatDuration(ep.duration_seconds)}
                           </span>
                         )}
@@ -1095,12 +1096,12 @@ export default function PodcastDownloadsView() {
                             Downloading
                           </span>
                         ) : isError ? (
-                          <span className="flex items-center gap-1 text-red-400 bg-red-500/5 px-2 py-0.5 rounded-md border border-red-500/10">
+                          <span className="flex items-center gap-1 text-semantic-danger bg-semantic-danger/5 px-2 py-0.5 rounded-md border border-semantic-danger/10">
                             <AlertCircle className="w-3 h-3" />
                             Failed
                           </span>
                         ) : (
-                          <span className="flex items-center gap-1.5 text-accent-success bg-accent-success/5 px-2 py-0.5 rounded-md border border-accent-success/10">
+                          <span className="flex items-center gap-1.5 text-semantic-success bg-semantic-success/5 px-2 py-0.5 rounded-md border border-semantic-success/10">
                             <CloudOff className="w-3 h-3" />
                             Offline
                           </span>
@@ -1125,8 +1126,8 @@ export default function PodcastDownloadsView() {
                         disabled={favoriteLoading[ep.id]}
                         className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
                           favoriteEpisodeIds.has(ep.id)
-                            ? "text-red-400 hover:bg-red-500/10 hover:border-red-500/30"
-                            : "text-white/30 hover:text-red-400 hover:bg-red-500/10 hover:border-red-500/20"
+                            ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
+                            : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
                         }`}
                         title={
                           favoriteEpisodeIds.has(ep.id)
@@ -1149,7 +1150,7 @@ export default function PodcastDownloadsView() {
                           e.stopPropagation();
                           setPlaylistDialogEpisode(ep);
                         }}
-                        className="flex-shrink-0 p-3 text-white/30 hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+                        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
                         title="Add to playlist"
                       >
                         <ListPlus className="w-5 h-5" />
@@ -1166,7 +1167,7 @@ export default function PodcastDownloadsView() {
                             e.stopPropagation();
                             void handleExportAudioToDesktop(ep);
                           }}
-                          className="flex-shrink-0 p-3 text-white/30 hover:text-cyan-300 hover:bg-cyan-500/10 rounded-xl transition-colors border border-transparent hover:border-cyan-500/20"
+                          className="flex-shrink-0 p-3 text-text-muted hover:text-semantic-info hover:bg-semantic-info/10 rounded-xl transition-colors border border-transparent hover:border-semantic-info/20"
                           title="Export audio file to desktop folder"
                         >
                           <Download className="w-5 h-5" />
@@ -1180,7 +1181,7 @@ export default function PodcastDownloadsView() {
                           handleDelete(item);
                         }}
                         disabled={deleting[ep.id]}
-                        className="flex-shrink-0 p-3 text-white/20 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-colors relative z-10"
+                        className="flex-shrink-0 p-3 text-text-muted/70 hover:text-semantic-danger hover:bg-semantic-danger/10 rounded-xl transition-colors relative z-10"
                         title={
                           isDownloading ? "Cancel download" : "Remove download"
                         }
@@ -1196,7 +1197,7 @@ export default function PodcastDownloadsView() {
 
                   {/* Progress bar (thin line at the bottom of the card) */}
                   {!isFinished && progressPercent > 0 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/5 rounded-b-2xl overflow-hidden">
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-bg-elevated rounded-b-2xl overflow-hidden">
                       <div
                         className="h-full bg-accent-primary shadow-[0_0_8px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}

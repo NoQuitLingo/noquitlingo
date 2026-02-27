@@ -14,6 +14,7 @@ import {
 import WordInspector from "../reading/WordInspector";
 import MemoizedSentence from "../reading/MemoizedSentence";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { navigateBackOr } from "../../utils/navigation";
 
 /**
  * Proficiency Lab - Calibration Mission
@@ -215,7 +216,7 @@ const LabCalibration = () => {
       <div className="flex flex-col items-center justify-center min-h-screen bg-bg-base text-text-primary p-6">
         {/* Back Button */}
         <button
-          onClick={() => navigate("/nav")}
+          onClick={() => navigateBackOr(navigate)}
           className="absolute top-4 left-4 flex items-center gap-2 text-text-secondary hover:text-accent-primary transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -229,7 +230,7 @@ const LabCalibration = () => {
           <p className="text-text-secondary font-mono text-sm leading-relaxed">
             We need to calibrate your neural interface. Read 5 sentences. Tell
             us if they are <span className="text-accent-primary">Clear</span> or{" "}
-            <span className="text-accent-danger">Confusing</span>.
+            <span className="text-semantic-danger">Confusing</span>.
           </p>
           <button
             onClick={() => setStep("reading")}
@@ -274,18 +275,18 @@ const LabCalibration = () => {
           <div className="grid grid-cols-3 gap-3 w-full max-w-lg">
             <button
               onClick={() => recordAndAdvance("confused")}
-              className="py-6 border border-border hover:border-accent-danger hover:bg-accent-danger/10 hover:text-accent-danger transition-all flex flex-col items-center gap-2 group"
+              className="py-6 border border-border hover:border-semantic-danger hover:bg-semantic-danger/10 hover:text-semantic-danger transition-all flex flex-col items-center gap-2 group"
             >
-              <X className="w-6 h-6 text-text-muted group-hover:text-accent-danger" />
+              <X className="w-6 h-6 text-text-muted group-hover:text-semantic-danger" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
                 Confusing
               </span>
             </button>
             <button
               onClick={() => recordAndAdvance("partial")}
-              className="py-6 border border-border hover:border-accent-warning hover:bg-accent-warning/10 hover:text-accent-warning transition-all flex flex-col items-center gap-2 group"
+              className="py-6 border border-border hover:border-semantic-warning hover:bg-semantic-warning/10 hover:text-semantic-warning transition-all flex flex-col items-center gap-2 group"
             >
-              <HelpCircle className="w-6 h-6 text-text-muted group-hover:text-accent-warning" />
+              <HelpCircle className="w-6 h-6 text-text-muted group-hover:text-semantic-warning" />
               <span className="font-mono text-xs font-bold uppercase tracking-wider">
                 Somewhat
               </span>
@@ -421,13 +422,13 @@ const LabCalibration = () => {
                     {diagnosis.syntax_diagnosis.weaknesses.map((w, i) => (
                       <span
                         key={i}
-                        className="px-2 py-1 bg-accent-danger/10 border border-accent-danger/30 text-accent-danger text-xs font-mono uppercase"
+                        className="px-2 py-1 bg-semantic-danger/10 border border-semantic-danger/30 text-semantic-danger text-xs font-mono uppercase"
                       >
                         {w}
                       </span>
                     ))}
                   </div>
-                  <p className="text-text-muted text-sm italic border-l-2 border-accent-danger pl-4">
+                  <p className="text-text-muted text-sm italic border-l-2 border-semantic-danger pl-4">
                     "{diagnosis.syntax_diagnosis.advice}"
                   </p>
                 </div>

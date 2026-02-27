@@ -141,7 +141,7 @@ export default function EpisodeSwipeCard({
         <button
           type="button"
           onClick={() => setExpanded(null)}
-          className="w-9 h-9 rounded-lg flex items-center justify-center text-white/40 bg-white/5 border border-white/10 hover:text-white hover:bg-white/10 active:scale-95"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-bg-elevated text-text-muted hover:bg-bg-surface hover:text-text-primary active:scale-95"
           title="Close"
         >
           <svg

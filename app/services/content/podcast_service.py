@@ -31,6 +31,7 @@ from app.models.content.podcast_orm import (
     PodcastListeningSession,
     PodcastFavoriteEpisode,
 )
+from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 logger = logging.getLogger(__name__)
 
@@ -1306,6 +1307,19 @@ class PodcastService:
             )
             await db.execute(ep_update_stmt)
 
+        await upsert_progress_cursor(
+            db,
+            user_id=user_id,
+            source_type="podcast",
+            content_id=str(episode_id),
+            track_index=0,
+            position_seconds=float(max(position, 0.0)),
+            duration_seconds=float(duration) if duration else None,
+            is_finished=is_finished,
+            last_mode=None,
+            keep_max_position=not is_finished,
+        )
+
         await db.commit()
 
         # Return the state
@@ -1378,6 +1392,24 @@ class PodcastService:
             listening_mode=listening_mode,
         )
         db.add(session)
+
+        await upsert_progress_cursor(
+            db,
+            user_id=user_id,
+            source_type="podcast",
+            content_id=str(episode_id),
+            track_index=0,
+            position_seconds=None,
+            duration_seconds=None,
+            is_finished=None,
+            last_mode=(
+                "podcast_intensive"
+                if listening_mode == "intensive"
+                else "podcast_normal"
+            ),
+            keep_max_position=True,
+        )
+
         await db.commit()
         await db.refresh(session)
         return session

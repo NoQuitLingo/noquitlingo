@@ -100,7 +100,7 @@ export const Dialog = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop with blur */}
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-md transition-opacity"
+        className="absolute inset-0 bg-accent-primary/70 backdrop-blur-md transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -114,7 +114,7 @@ export const Dialog = ({
         className={`
                     relative w-full ${maxWidth}
                     bg-glass-bg backdrop-blur-xl border border-glass-border rounded-2xl
-                    shadow-2xl shadow-black/50
+                    shadow-2xl shadow-accent-primary/30
                     flex flex-col max-h-[90vh]
                     opacity-100 scale-100 animate-in fade-in zoom-in-95 duration-200
                 `}
@@ -129,7 +129,7 @@ export const Dialog = ({
           </h2>
           <button
             onClick={onClose}
-            className="p-2 text-text-muted hover:text-text-primary hover:bg-white/5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
+            className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -143,7 +143,7 @@ export const Dialog = ({
 
         {/* Footer */}
         {footer && (
-          <div className="p-5 border-t border-glass-border flex justify-end gap-3 bg-white/[0.02] rounded-b-2xl">
+          <div className="flex justify-end gap-3 rounded-b-2xl border-t border-glass-border bg-bg-surface/70 p-5">
             {footer}
           </div>
         )}
@@ -160,13 +160,13 @@ export const DialogButton = ({
   disabled = false,
 }: DialogButtonProps) => {
   const variants: Record<NonNullable<DialogButtonProps["variant"]>, string> = {
-    primary: "bg-accent-primary text-black hover:bg-accent-primary/90",
+    primary: "bg-accent-primary text-text-inverse hover:bg-accent-primary/90",
     danger:
-      "bg-red-500/10 text-red-500 hover:bg-red-500/20 border border-red-500/20",
+      "bg-semantic-danger/10 text-semantic-danger hover:bg-semantic-danger/20 border border-semantic-danger/20",
     secondary:
-      "bg-white/5 text-text-primary hover:bg-white/10 border border-white/10",
+      "border border-border-default bg-bg-elevated text-text-primary hover:bg-bg-surface",
     ghost:
-      "bg-transparent text-text-muted hover:text-text-primary hover:bg-white/5",
+      "bg-transparent text-text-muted hover:text-text-primary hover:bg-bg-elevated",
   };
 
   return (

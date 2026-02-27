@@ -392,7 +392,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleIntensiveListening(episode, true);
           }}
-          className="flex-shrink-0 p-3 text-amber-400 hover:bg-amber-500/10 rounded-xl transition-colors border border-transparent hover:border-amber-500/30"
+          className="flex-shrink-0 p-3 text-semantic-warning hover:bg-semantic-warning/10 rounded-xl transition-colors border border-transparent hover:border-semantic-warning/30"
           title="Generating transcript... click to restart"
         >
           <Loader2 className="w-5 h-5 animate-spin" />
@@ -421,7 +421,7 @@ export default function PodcastFavoritesView() {
           e.stopPropagation();
           void handleIntensiveListening(episode);
         }}
-        className="flex-shrink-0 p-3 text-white/35 hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
         title={withAliyunCostEstimate(
           "Generate transcript",
           episode.duration_seconds,
@@ -460,7 +460,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleDownloadClick(item);
           }}
-          className="flex-shrink-0 p-3 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors border border-transparent hover:border-red-500/30"
+          className="flex-shrink-0 p-3 text-semantic-danger hover:bg-semantic-danger/10 rounded-xl transition-colors border border-transparent hover:border-semantic-danger/30"
           title={state.error || "Download failed. Click to retry."}
         >
           <AlertCircle className="w-5 h-5" />
@@ -475,7 +475,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleDownloadClick(item);
           }}
-          className="flex-shrink-0 p-3 text-accent-success hover:bg-accent-success/10 rounded-xl transition-colors border border-transparent hover:border-accent-success/30"
+          className="flex-shrink-0 p-3 text-semantic-success hover:bg-semantic-success/10 rounded-xl transition-colors border border-transparent hover:border-semantic-success/30"
           title="Downloaded. Click to remove."
         >
           <CheckCircle2 className="w-5 h-5" />
@@ -489,7 +489,7 @@ export default function PodcastFavoritesView() {
           e.stopPropagation();
           void handleDownloadClick(item);
         }}
-        className="flex-shrink-0 p-3 text-white/35 hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
         title="Download for offline"
       >
         <Download className="w-5 h-5" />
@@ -547,7 +547,8 @@ export default function PodcastFavoritesView() {
         icon: <Heart className="w-4 h-4" fill="currentColor" />,
         onClick: () => void handleRemove(episode.id),
         disabled: removing[episode.id],
-        className: "text-red-400 bg-red-500/10 border-red-500/25 border",
+        className:
+          "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25 border",
         title: "Remove favorite",
       },
       {
@@ -556,7 +557,7 @@ export default function PodcastFavoritesView() {
           setPlaylistDialogEpisode(episode);
           setSwipedEpisodeId(null);
         },
-        className: "text-white/70 bg-white/5 border-white/10 border",
+        className: "text-text-secondary bg-bg-elevated border-border border",
         title: "Add to playlist",
       },
       {
@@ -571,13 +572,13 @@ export default function PodcastFavoritesView() {
         disabled: isDownloading || episodeTranscriptStatus === "processing",
         className: `${
           isDownloading
-            ? "text-white/20 bg-white/5 border-white/5"
+            ? "text-text-muted/50 bg-bg-elevated border-border/70"
             : episodeTranscriptStatus === "completed"
               ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
               : episodeTranscriptStatus === "pending" ||
                   episodeTranscriptStatus === "processing"
-                ? "text-amber-300 bg-amber-500/10 border-amber-500/25"
-                : "text-white/35 bg-white/5 border-white/10"
+                ? "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
+                : "text-text-muted bg-bg-elevated border-border"
         } border`,
         title:
           episodeTranscriptStatus === "completed"
@@ -602,10 +603,10 @@ export default function PodcastFavoritesView() {
         disabled: false,
         className: `${
           isError
-            ? "text-red-400 bg-red-500/10 border-red-500/25"
+            ? "text-semantic-danger bg-semantic-danger/10 border-semantic-danger/25"
             : isDownloading || offlineEpisodes.has(episode.id)
               ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-              : "text-white/35 bg-white/5 border-white/10"
+              : "text-text-muted bg-bg-elevated border-border"
         } border`,
         title: offlineEpisodes.has(episode.id)
           ? "Downloaded. Click to remove."
@@ -629,8 +630,8 @@ export default function PodcastFavoritesView() {
           isCurrent
             ? "bg-accent-primary/10 border-accent-primary/30"
             : isFinished
-              ? "bg-white/[0.01] border-white/5 opacity-60 hover:opacity-100"
-              : "bg-[#0a0f0d]/40 backdrop-blur-sm border-white/10"
+              ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
+              : "bg-bg-surface/95 backdrop-blur-sm border-border"
         } border`}
       >
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
@@ -651,18 +652,18 @@ export default function PodcastFavoritesView() {
                 isCurrent
                   ? "text-accent-primary"
                   : isFinished
-                    ? "text-white/40 line-through decoration-accent-success/40"
-                    : "text-white"
+                    ? "text-text-muted line-through decoration-semantic-success/40"
+                    : "text-text-primary"
               }`}
             >
               {episode.title}
             </p>
             {showFeedTitle && (
-              <p className="text-white/50 text-xs truncate mt-0.5">
+              <p className="text-text-secondary text-xs truncate mt-0.5">
                 {item.feed.title}
               </p>
             )}
-            <p className="text-white/40 text-[11px] mt-1 flex items-center gap-2 flex-wrap">
+            <p className="text-text-muted text-[11px] mt-1 flex items-center gap-2 flex-wrap">
               <span>{buildMetaText(item)}</span>
               {!isFinished && position > 0 && (
                 <span className="text-accent-primary font-mono">
@@ -686,7 +687,7 @@ export default function PodcastFavoritesView() {
                 void handleRemove(episode.id);
               }}
               disabled={removing[episode.id]}
-              className="flex-shrink-0 p-3 rounded-xl text-red-400 hover:bg-red-500/10 transition-colors border border-transparent hover:border-red-500/30 disabled:opacity-50"
+              className="flex-shrink-0 p-3 rounded-xl text-semantic-danger hover:bg-semantic-danger/10 transition-colors border border-transparent hover:border-semantic-danger/30 disabled:opacity-50"
               title="Remove favorite"
             >
               {removing[episode.id] ? (
@@ -701,7 +702,7 @@ export default function PodcastFavoritesView() {
                 e.stopPropagation();
                 setPlaylistDialogEpisode(episode);
               }}
-              className="flex-shrink-0 p-3 text-white/30 hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+              className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
               title="Add to playlist"
             >
               <ListPlus className="w-5 h-5" />
@@ -723,14 +724,16 @@ export default function PodcastFavoritesView() {
         </div>
       ) : items.length === 0 ? (
         <div className="text-center py-16 space-y-4">
-          <Heart className="w-12 h-12 text-white/30 mx-auto" />
-          <h3 className="text-lg text-white">No favorite episodes yet</h3>
-          <p className="text-white/50 text-sm">
+          <Heart className="w-12 h-12 text-text-muted mx-auto" />
+          <h3 className="text-lg text-text-primary">
+            No favorite episodes yet
+          </h3>
+          <p className="text-text-secondary text-sm">
             Open a podcast feed and tap the heart icon on episodes.
           </p>
           <button
             onClick={() => navigate("/podcast")}
-            className="px-5 py-2 rounded-lg border border-white/10 text-white/70 hover:text-white hover:bg-white/5"
+            className="px-5 py-2 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
           >
             Go to Library
           </button>
@@ -743,7 +746,7 @@ export default function PodcastFavoritesView() {
               className={`px-3 py-1.5 rounded-lg border text-xs transition ${
                 sortMode === "favorite-time"
                   ? "border-accent-primary/50 text-accent-primary bg-accent-primary/10"
-                  : "border-white/15 text-white/70 hover:text-white hover:bg-white/5"
+                  : "border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
               }`}
             >
               By favorite time
@@ -753,7 +756,7 @@ export default function PodcastFavoritesView() {
               className={`px-3 py-1.5 rounded-lg border text-xs transition ${
                 sortMode === "channel-grouped"
                   ? "border-accent-primary/50 text-accent-primary bg-accent-primary/10"
-                  : "border-white/15 text-white/70 hover:text-white hover:bg-white/5"
+                  : "border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
               }`}
             >
               Group by channel
@@ -769,11 +772,11 @@ export default function PodcastFavoritesView() {
             favoritesGroupedByChannel.map((group) => (
               <div
                 key={group.feed.id}
-                className="rounded-xl border border-white/10 bg-white/[0.02]"
+                className="rounded-xl border border-border bg-bg-surface/90"
               >
-                <div className="px-4 py-3 border-b border-white/10 text-sm text-white/90 flex items-center justify-between gap-3">
+                <div className="px-4 py-3 border-b border-border text-sm text-text-primary flex items-center justify-between gap-3">
                   <span className="truncate">{group.feed.title}</span>
-                  <span className="text-xs text-white/50 shrink-0">
+                  <span className="text-xs text-text-secondary shrink-0">
                     {group.items.length} favorites
                   </span>
                 </div>

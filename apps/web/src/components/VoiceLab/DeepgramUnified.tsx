@@ -285,7 +285,7 @@ const DeepgramUnified = () => {
       case "success":
         return "text-accent-primary";
       case "error":
-        return "text-accent-danger";
+        return "text-semantic-danger";
       case "transcript":
         return "text-text-primary";
       default:
@@ -323,7 +323,7 @@ const DeepgramUnified = () => {
                 disabled={isListening}
                 className={`p-4 border-2 rounded-lg font-mono text-sm transition-all ${
                   model === "flux"
-                    ? "border-accent-info bg-accent-info/10 text-accent-info"
+                    ? "border-semantic-info bg-semantic-info/10 text-semantic-info"
                     : "border-border text-text-muted hover:border-text-secondary"
                 } ${isListening ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
@@ -355,7 +355,7 @@ const DeepgramUnified = () => {
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-accent-danger/10 border border-accent-danger/50 text-accent-danger text-xs rounded flex items-start gap-2">
+              <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -401,12 +401,12 @@ const DeepgramUnified = () => {
             </div>
 
             {interimTranscript && (
-              <div className="p-3 bg-accent-info/5 border border-accent-info/30 rounded">
-                <div className="text-xs font-mono text-accent-info mb-1 flex items-center gap-2">
+              <div className="p-3 bg-semantic-info/5 border border-semantic-info/30 rounded">
+                <div className="text-xs font-mono text-semantic-info mb-1 flex items-center gap-2">
                   <Activity size={12} className="animate-pulse" />
                   INTERIM
                 </div>
-                <div className="font-serif text-base text-accent-info/80 italic">
+                <div className="font-serif text-base text-semantic-info/80 italic">
                   {interimTranscript}
                 </div>
               </div>

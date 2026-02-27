@@ -30,6 +30,7 @@ _epub_cache: Dict[str, Dict[str, Any]] = {}
 _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
 _book_id_cache: Dict[str, Dict[str, Any]] = {}
+_book_cover_cache: Dict[str, Dict[str, Any]] = {}
 
 
 def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
@@ -92,6 +93,56 @@ def _compute_book_id(filepath: Path) -> str:
     return book_id
 
 
+def _compute_book_cover_path(filepath: Path) -> Optional[str]:
+    """Compute best-effort EPUB cover image path (cached by mtime)."""
+    cache_key = str(filepath.resolve())
+    mtime = filepath.stat().st_mtime
+    cached = _book_cover_cache.get(cache_key)
+    if cached and cached.get("mtime") == mtime:
+        return cached.get("cover_path")
+
+    cover_path: Optional[str] = None
+    try:
+        book = epub.read_epub(str(filepath))
+
+        # EPUB3 preferred: image item with cover-image property
+        for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+            item_properties = getattr(item, "properties", []) or []
+            if "cover-image" in item_properties:
+                cover_path = item.get_name()
+                break
+
+        # EPUB2 fallback: metadata meta[name=cover] -> image id
+        if not cover_path:
+            meta_entries = []
+            for ns in ("OPF", "http://www.idpf.org/2007/opf"):
+                meta_entries.extend(book.get_metadata(ns, "meta"))
+
+            cover_id: Optional[str] = None
+            for _, attrs in meta_entries:
+                if attrs.get("name") == "cover" and attrs.get("content"):
+                    cover_id = attrs.get("content")
+                    break
+
+            if cover_id:
+                cover_item = book.get_item_with_id(cover_id)
+                if cover_item is not None:
+                    cover_path = cover_item.get_name()
+
+        # Heuristic fallback
+        if not cover_path:
+            for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+                name = (item.get_name() or "").lower()
+                if any(token in name for token in ("cover", "front", "folder")):
+                    cover_path = item.get_name()
+                    break
+    except Exception:
+        cover_path = None
+
+    _book_cover_cache[cache_key] = {"mtime": mtime, "cover_path": cover_path}
+    return cover_path
+
+
 class EpubProvider(BaseContentProvider):
     """
     Provider for local EPUB files.
@@ -136,6 +187,7 @@ class EpubProvider(BaseContentProvider):
 
         for f in epub_dir.glob("*.epub"):
             book_id = _compute_book_id(f)
+            cover_path = _compute_book_cover_path(f)
             books.append(
                 {
                     "id": book_id,
@@ -145,6 +197,7 @@ class EpubProvider(BaseContentProvider):
                     .replace("-", " ")
                     .title(),
                     "size_bytes": f.stat().st_size,
+                    "cover_path": cover_path,
                 }
             )
 
@@ -278,7 +331,7 @@ class EpubProvider(BaseContentProvider):
         """Extract all images from the EPUB and cache them."""
         images = {}
         for item in book.get_items():
-            if item.get_type() == ebooklib.ITEM_IMAGE:
+            if item.get_type() in {ebooklib.ITEM_IMAGE, ebooklib.ITEM_COVER}:
                 # Store with the item's file name as key
                 images[item.get_name()] = item.get_content()
         return images

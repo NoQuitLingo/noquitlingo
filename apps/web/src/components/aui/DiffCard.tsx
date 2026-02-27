@@ -22,11 +22,11 @@ const DiffCard = ({
 
       <div className="p-4 space-y-4">
         {/* Original (Incorrect) */}
-        <div className="relative pl-3 border-l-2 border-accent-danger/50">
-          <p className="font-mono text-xs text-accent-danger/70 mb-1 uppercase tracking-wider">
+        <div className="relative pl-3 border-l-2 border-semantic-danger/50">
+          <p className="font-mono text-xs text-semantic-danger/70 mb-1 uppercase tracking-wider">
             You said
           </p>
-          <p className="text-text-primary opacity-60 line-through decoration-accent-danger/50 decoration-2">
+          <p className="text-text-primary opacity-60 line-through decoration-semantic-danger/50 decoration-2">
             {original}
           </p>
         </div>

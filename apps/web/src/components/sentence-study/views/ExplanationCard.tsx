@@ -70,12 +70,12 @@ const markdownComponents: Record<
 
 const STAGE_CONFIG: Record<number, StageConfig> = {
   1: {
-    color: "text-accent-success",
-    borderColor: "border-accent-success",
-    bgColor: "bg-accent-success",
+    color: "text-semantic-success",
+    borderColor: "border-semantic-success",
+    bgColor: "bg-semantic-success",
     icon: Sparkles,
     label: "词汇速查",
-    gradient: "from-accent-success/10 to-transparent",
+    gradient: "from-semantic-success/10 to-transparent",
   },
   2: {
     color: "text-category-blue",
@@ -123,7 +123,7 @@ const ExplanationCard = ({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-white/10 shadow-2xl backdrop-blur-md bg-[#0a0f0d]/80`}
+        className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-border shadow-card backdrop-blur-md bg-bg-surface/95`}
       >
         {/* Dynamic Gradient Background */}
         <div
@@ -140,7 +140,7 @@ const ExplanationCard = ({
           <div className="flex items-center justify-between mb-4 md:mb-6">
             <div className="flex items-center gap-3">
               <div
-                className={`p-2 rounded-lg bg-black/40 border border-white/5 ${config.color}`}
+                className={`p-2 rounded-lg bg-bg-elevated border border-border ${config.color}`}
               >
                 <Icon className="w-5 h-5" />
               </div>
@@ -213,7 +213,7 @@ const ExplanationCard = ({
               <div className="flex flex-col items-center justify-center py-6 gap-4">
                 <button
                   onClick={() => onRetry?.()}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-accent-danger/20 hover:bg-accent-danger/30 text-accent-danger border border-accent-danger/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
+                  className="flex items-center gap-2 px-6 py-2.5 bg-semantic-danger/20 hover:bg-semantic-danger/30 text-semantic-danger border border-semantic-danger/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>重试加载</span>
@@ -230,7 +230,7 @@ const ExplanationCard = ({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="mt-4 md:mt-8 flex flex-wrap justify-center gap-4 border-t border-white/5 pt-4 md:pt-6"
+                className="mt-4 md:mt-8 flex flex-wrap justify-center gap-4 border-t border-border pt-4 md:pt-6"
               >
                 <button
                   onClick={() => onSimplifiedResponse(true)}
@@ -246,8 +246,8 @@ const ExplanationCard = ({
                   className={`flex items-center justify-center gap-2 px-8 py-3.5 border-2 transition-all rounded-lg font-bold uppercase text-sm tracking-wide active:scale-95
                                     ${
                                       simplifyStage < 4
-                                        ? `border-white/10 hover:border-${config.color.split("-")[1]}-${config.color.split("-")[2]} text-text-secondary hover:text-text-primary bg-bg-base/20 hover:bg-bg-base/40`
-                                        : "border-white/10 text-text-muted cursor-not-allowed opacity-50"
+                                        ? `border-border hover:border-${config.color.split("-")[1]}-${config.color.split("-")[2]} text-text-secondary hover:text-text-primary bg-bg-surface hover:bg-bg-elevated`
+                                        : "border-border text-text-muted cursor-not-allowed opacity-50"
                                     }`}
                   disabled={simplifyStage >= 4}
                 >

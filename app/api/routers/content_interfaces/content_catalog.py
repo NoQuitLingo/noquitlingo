@@ -1,5 +1,6 @@
 from typing import Optional
 import hashlib
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -83,7 +84,20 @@ def list_epub_books():
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()
-        return {"books": provider.list_books()}
+        books = provider.list_books()
+
+        for book in books:
+            item_id = book.get("id") or book.get("filename")
+            cover_path = book.get("cover_path")
+            if item_id and cover_path:
+                encoded_path = quote(str(cover_path), safe="")
+                book["thumbnail_url"] = (
+                    f"/api/content/asset?source_id=epub:{item_id}:0&path={encoded_path}"
+                )
+            else:
+                book["thumbnail_url"] = None
+
+        return {"books": books}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 

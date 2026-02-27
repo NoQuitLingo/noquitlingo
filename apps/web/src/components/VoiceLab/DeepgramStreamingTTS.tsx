@@ -264,7 +264,7 @@ const DeepgramStreamingTTS = () => {
       <Card title="Streaming Input">
         <div className="flex flex-col h-full space-y-4">
           <textarea
-            className="w-full flex-grow p-3 bg-bg-base border border-border rounded font-serif text-lg focus:border-accent-info outline-none resize-none min-h-[150px]"
+            className="w-full flex-grow p-3 bg-bg-base border border-border rounded font-serif text-lg focus:border-semantic-info outline-none resize-none min-h-[150px]"
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
             placeholder="Type text to stream..."
@@ -285,7 +285,7 @@ const DeepgramStreamingTTS = () => {
           </div>
 
           {error && (
-            <div className="p-2 bg-accent-danger/10 border border-accent-danger/50 text-accent-danger text-xs rounded">
+            <div className="p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded">
               {error}
             </div>
           )}

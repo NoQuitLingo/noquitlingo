@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import AUIStreamHydrator from "../components/aui/AUIStreamHydrator";
 import { apiGet } from "../api/auth";
+import { navigateBackOr } from "../utils/navigation";
 
 interface WordBook {
   code: string;
@@ -183,7 +184,7 @@ const AUIStreamingDemo = () => {
         <header className="mb-4 md:mb-8 border-b border-border pb-4">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate("/nav")}
+              onClick={() => navigateBackOr(navigate)}
               className="text-text-secondary hover:text-accent-primary transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -268,9 +269,9 @@ const AUIStreamingDemo = () => {
             <label className="block text-xs uppercase text-text-muted mb-2">
               Active Stream
             </label>
-            <div className="bg-bg-surface border border-border p-3 rounded space-y-2">
+            <div className="bg-bg-surface border border-border p-3 rounded-xl space-y-2 shadow-soft">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-neon-purple/20 text-neon-purple border border-neon-purple/30">
+                <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-accent-secondary/15 text-accent-secondary border border-accent-secondary/30">
                   🔌 WS
                 </span>
                 <span className="text-[10px] text-text-muted">
@@ -292,12 +293,12 @@ const AUIStreamingDemo = () => {
             Stream Output
           </span>
           <div className="flex items-center gap-3">
-            <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-neon-purple/20 text-neon-purple">
+            <span className="px-2 py-0.5 rounded text-[10px] uppercase bg-accent-secondary/15 text-accent-secondary border border-accent-secondary/20">
               WEBSOCKET
             </span>
             <div className="flex gap-2">
-              <span className="w-2 h-2 rounded-full bg-accent-danger"></span>
-              <span className="w-2 h-2 rounded-full bg-accent-warning"></span>
+              <span className="w-2 h-2 rounded-full bg-semantic-danger"></span>
+              <span className="w-2 h-2 rounded-full bg-semantic-warning"></span>
               <span className="w-2 h-2 rounded-full bg-accent-primary"></span>
             </div>
           </div>

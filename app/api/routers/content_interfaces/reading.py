@@ -6,6 +6,7 @@ Tracks reading behavior with mixed signals for accurate input measurement.
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, model_validator
 from typing import Optional
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import (
     start_reading_session,
@@ -16,6 +17,8 @@ from app.database import (
 )
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
+from app.models.orm import ReadingSession
+from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 router = APIRouter(prefix="/api/reading", tags=["reading"])
 
@@ -96,6 +99,20 @@ async def api_start_reading(
     )
 
     if session_id:
+        if body.source_type == "epub":
+            await upsert_progress_cursor(
+                db,
+                user_id=user_id,
+                source_type="epub",
+                content_id=body.source_id,
+                track_index=0,
+                position_seconds=0.0,
+                duration_seconds=float(max(body.total_sentences, 0)),
+                is_finished=False,
+                last_mode="reading",
+                keep_max_position=True,
+            )
+            await db.commit()
         return {"success": True, "session_id": session_id}
     return {"success": False, "error": "Failed to create session"}
 
@@ -116,6 +133,30 @@ async def api_heartbeat(
         scroll_jump_count=int(body.scroll_jump_count or 0),
         db=db,
     )
+    if success:
+        stmt = select(ReadingSession).where(
+            ReadingSession.id == body.session_id,
+            ReadingSession.user_id == user_id,
+        )
+        res = await db.execute(stmt)
+        rs = res.scalar_one_or_none()
+        if rs and rs.source_type == "epub":
+            await upsert_progress_cursor(
+                db,
+                user_id=user_id,
+                source_type="epub",
+                content_id=rs.source_id,
+                track_index=0,
+                position_seconds=float(max(int(body.max_sentence_reached or 0) + 1, 0)),
+                duration_seconds=float(max(rs.total_sentences, 0)),
+                is_finished=(
+                    rs.total_sentences > 0
+                    and int(body.max_sentence_reached or 0) + 1 >= rs.total_sentences
+                ),
+                last_mode="reading",
+                keep_max_position=True,
+            )
+            await db.commit()
     return {"success": success}
 
 
@@ -148,6 +189,31 @@ async def api_end_reading(
         },
         db=db,
     )
+    stmt = select(ReadingSession).where(
+        ReadingSession.id == body.session_id,
+        ReadingSession.user_id == user_id,
+    )
+    rs_result = await db.execute(stmt)
+    rs = rs_result.scalar_one_or_none()
+    if rs and rs.source_type == "epub":
+        current_index = max(
+            int(body.max_sentence_reached or rs.max_sentence_reached) + 1, 0
+        )
+        await upsert_progress_cursor(
+            db,
+            user_id=user_id,
+            source_type="epub",
+            content_id=rs.source_id,
+            track_index=0,
+            position_seconds=float(current_index),
+            duration_seconds=float(max(rs.total_sentences, 0)),
+            is_finished=(
+                rs.total_sentences > 0 and current_index >= rs.total_sentences
+            ),
+            last_mode="reading",
+            keep_max_position=True,
+        )
+        await db.commit()
     return result
 
 

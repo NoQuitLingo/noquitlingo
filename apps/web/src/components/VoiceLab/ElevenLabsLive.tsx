@@ -226,7 +226,7 @@ const ElevenLabsLive = () => {
       case "success":
         return "text-accent-primary";
       case "error":
-        return "text-accent-danger";
+        return "text-semantic-danger";
       default:
         return "text-text-muted";
     }
@@ -275,7 +275,7 @@ const ElevenLabsLive = () => {
         </div>
 
         {error && (
-          <div className="mb-4 p-2 bg-accent-danger/10 border border-accent-danger/50 text-accent-danger text-xs rounded flex items-start gap-2">
+          <div className="mb-4 p-2 bg-semantic-danger/10 border border-semantic-danger/50 text-semantic-danger text-xs rounded flex items-start gap-2">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -293,7 +293,7 @@ const ElevenLabsLive = () => {
                 </span>
               )}
               {interimTranscript && (
-                <span className="text-accent-info opacity-80 italic ml-1">
+                <span className="text-semantic-info opacity-80 italic ml-1">
                   {interimTranscript}
                 </span>
               )}

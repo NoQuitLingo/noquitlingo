@@ -411,7 +411,7 @@ const AUIStreamHydrator = ({
 
   if (error) {
     return (
-      <div className="bg-accent-danger/20 border border-accent-danger/50 rounded-lg p-4 text-accent-danger">
+      <div className="bg-semantic-danger/20 border border-semantic-danger/50 rounded-lg p-4 text-semantic-danger">
         <strong>Stream Error:</strong> {error}
       </div>
     );
@@ -604,11 +604,11 @@ const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
       <span
         className={`text-sm sm:text-xs px-3 py-1.5 sm:px-2 sm:py-0.5 rounded self-start sm:self-auto ${
           activity.status === "completed"
-            ? "bg-accent-success/20 text-accent-success"
+            ? "bg-semantic-success/20 text-semantic-success"
             : activity.status === "running"
               ? "bg-category-blue/20 text-category-blue"
               : activity.status === "failed"
-                ? "bg-accent-danger/20 text-accent-danger"
+                ? "bg-semantic-danger/20 text-semantic-danger"
                 : "bg-category-gray/20 text-category-gray"
         }`}
       >
@@ -706,7 +706,7 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
       )}
       {runState.type === "aui_run_finished" && (
         <>
-          <span className="text-accent-success text-base sm:text-sm">
+          <span className="text-semantic-success text-base sm:text-sm">
             ✅ Finished
           </span>
           <span className="text-sm sm:text-xs text-ink/60">
@@ -716,10 +716,10 @@ const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
       )}
       {runState.type === "aui_run_error" && (
         <>
-          <span className="text-accent-danger text-base sm:text-sm">
+          <span className="text-semantic-danger text-base sm:text-sm">
             ❌ Error
           </span>
-          <span className="text-sm sm:text-xs text-accent-danger/80">
+          <span className="text-sm sm:text-xs text-semantic-danger/80">
             {runState.error_message}
           </span>
         </>
@@ -784,15 +784,15 @@ const InterruptBanner = ({
     <div
       className={`border rounded-lg p-5 sm:p-4 font-mono transition-all ${
         submitted
-          ? "bg-accent-success/20 border-accent-success/50"
-          : "bg-accent-warning/20 border-accent-warning/50"
+          ? "bg-semantic-success/20 border-semantic-success/50"
+          : "bg-semantic-warning/20 border-semantic-warning/50"
       }`}
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-4">
         <div className="flex items-center gap-2">
           <span className="text-xl sm:text-lg">{submitted ? "✅" : "⚠️"}</span>
           <span
-            className={`font-semibold text-base sm:text-sm ${submitted ? "text-accent-success" : "text-accent-warning"}`}
+            className={`font-semibold text-base sm:text-sm ${submitted ? "text-semantic-success" : "text-semantic-warning"}`}
           >
             {submitted ? "Response Submitted" : "Confirmation Required"}
           </span>
@@ -806,13 +806,13 @@ const InterruptBanner = ({
         <>
           <div className="text-ink mb-3 text-base sm:text-sm">
             <span className="text-ink/60">Reason: </span>
-            <span className="text-accent-warning">{interrupt.reason}</span>
+            <span className="text-semantic-warning">{interrupt.reason}</span>
           </div>
 
           {interrupt.requiredAction && (
             <div className="text-ink mb-4 text-base sm:text-sm">
               <span className="text-ink/60">Action: </span>
-              <span className="text-accent-warning/80">
+              <span className="text-semantic-warning/80">
                 {interrupt.requiredAction}
               </span>
             </div>
@@ -852,7 +852,7 @@ const InterruptBanner = ({
                     {interrupt.payload.focus_areas.map((area, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span
-                          className={`w-2 h-2 rounded-full ${area.priority === "high" ? "bg-accent-danger" : "bg-category-yellow"}`}
+                          className={`w-2 h-2 rounded-full ${area.priority === "high" ? "bg-semantic-danger" : "bg-category-yellow"}`}
                         />
                         <span className="text-ink">{area.skill}</span>
                         <span className="text-ink/50">
@@ -866,7 +866,7 @@ const InterruptBanner = ({
               {interrupt.payload.expected_improvement && (
                 <div>
                   <span className="text-ink/60">Expected Improvement: </span>
-                  <span className="text-accent-success">
+                  <span className="text-semantic-success">
                     {interrupt.payload.expected_improvement}
                   </span>
                 </div>
@@ -884,11 +884,11 @@ const InterruptBanner = ({
                   disabled={isSubmitting}
                   className={`w-full sm:w-auto px-6 py-3 sm:px-4 sm:py-2 rounded border transition-all text-base sm:text-sm active:scale-95 ${
                     isSubmitting && selectedAction?.action === option.action
-                      ? "bg-accent-warning/30 border-accent-warning text-accent-warning animate-pulse"
+                      ? "bg-semantic-warning/30 border-semantic-warning text-semantic-warning animate-pulse"
                       : option.action === "confirm"
-                        ? "bg-accent-success/20 border-accent-success/50 text-accent-success hover:bg-accent-success/30"
+                        ? "bg-semantic-success/20 border-semantic-success/50 text-semantic-success hover:bg-semantic-success/30"
                         : option.action === "cancel"
-                          ? "bg-accent-danger/20 border-accent-danger/50 text-accent-danger hover:bg-accent-danger/30"
+                          ? "bg-semantic-danger/20 border-semantic-danger/50 text-semantic-danger hover:bg-semantic-danger/30"
                           : "bg-ink/10 border-ink/30 text-ink hover:bg-ink/20"
                   } ${isSubmitting ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                 >
@@ -901,7 +901,7 @@ const InterruptBanner = ({
       )}
 
       {submitted && (
-        <div className="text-accent-success text-base sm:text-sm">
+        <div className="text-semantic-success text-base sm:text-sm">
           Selected: <span className="font-bold">{selectedAction?.label}</span>
         </div>
       )}
@@ -945,7 +945,7 @@ const DynamicComponentRenderer = ({
 
   if (error) {
     return (
-      <div className="text-accent-danger font-mono text-sm p-4 border border-accent-danger/50 rounded">
+      <div className="text-semantic-danger font-mono text-sm p-4 border border-semantic-danger/50 rounded">
         Error: {error}
       </div>
     );

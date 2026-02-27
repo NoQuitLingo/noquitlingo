@@ -51,12 +51,12 @@ const DangerousHtml = ({
                     margin: 0; 
                     padding: 0; 
                     overflow: hidden; 
-                    color: #94a3b8; /* slate-400 */
+                    color: var(--color-text-secondary);
                     font-family: ui-sans-serif, system-ui, sans-serif;
                 }
                 /* Basic reset for dictionary content to fit dark mode */
-                b, strong { color: #e2e8f0; } /* slate-200 */
-                a { color: #22d3ee; } /* cyan-400 */
+                b, strong { color: var(--color-text-primary); }
+                a { color: var(--color-semantic-info); }
                 .dict-entry { margin-bottom: 1em; }
             </style>
         </head>

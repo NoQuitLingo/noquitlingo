@@ -20,6 +20,7 @@ import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import { formatDuration, formatWordCount } from "./utils";
 
 import { apiGet } from "../../api/auth";
+import { navigateBackOr } from "../../utils/navigation";
 
 interface StudyTimeSummary {
   total_minutes: number;
@@ -124,7 +125,7 @@ const PerformanceReport = () => {
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-accent-primary/5 blur-[100px] rounded-full pointer-events-none" />
 
         <div className="relative">
-          <div className="w-16 h-16 border-4 border-white/5 border-t-accent-primary rounded-full animate-spin"></div>
+          <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="w-8 h-8 bg-accent-primary/20 rounded-full animate-pulse"></div>
           </div>
@@ -138,8 +139,8 @@ const PerformanceReport = () => {
 
   if (!data) {
     return (
-      <div className="p-8 text-center text-accent-danger font-mono bg-bg-base min-h-screen flex flex-col items-center justify-center">
-        <div className="p-6 border border-accent-danger/30 bg-accent-danger/5 rounded-2xl backdrop-blur-sm">
+      <div className="p-8 text-center text-semantic-danger font-mono bg-bg-base min-h-screen flex flex-col items-center justify-center">
+        <div className="p-6 border border-semantic-danger/30 bg-semantic-danger/5 rounded-2xl backdrop-blur-sm">
           <AlertTriangle className="w-12 h-12 mx-auto mb-4 opacity-50" />
           <div className="text-lg font-bold mb-2">DATA_FETCH_ERROR</div>
           <div className="text-xs opacity-70">
@@ -168,8 +169,8 @@ const PerformanceReport = () => {
         <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="flex items-center gap-6">
             <button
-              onClick={() => navigate("/nav")}
-              className="p-3 rounded-xl bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-all group"
+              onClick={() => navigateBackOr(navigate)}
+              className="group rounded-xl border border-border-default bg-bg-surface p-3 text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
             >
               <ChevronLeft className="w-6 h-6 transition-transform group-hover:-translate-x-1" />
             </button>
@@ -179,7 +180,7 @@ const PerformanceReport = () => {
                   Analytics
                 </span>
               </div>
-              <h2 className="text-4xl md:text-5xl font-serif font-bold text-white tracking-tight drop-shadow-2xl">
+              <h2 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
                 Performance
               </h2>
             </div>
@@ -187,7 +188,7 @@ const PerformanceReport = () => {
 
           {/* Date Range Selector */}
           <div className="flex flex-col items-end gap-4">
-            <div className="flex bg-white/5 p-1 rounded-xl border border-white/5 backdrop-blur-sm">
+            <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
               {[7, 30, 90].map((d) => (
                 <button
                   key={d}
@@ -197,8 +198,8 @@ const PerformanceReport = () => {
                   }}
                   className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                     days === d
-                      ? "bg-accent-primary text-black shadow-lg shadow-accent-primary/20"
-                      : "text-white/40 hover:text-white hover:bg-white/5"
+                      ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
+                      : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
                   }`}
                 >
                   {d}D
@@ -209,14 +210,14 @@ const PerformanceReport = () => {
             <div className="flex gap-3">
               <button
                 onClick={() => navigate("/performance/debug")}
-                className="text-[10px] text-white/20 hover:text-accent-primary uppercase tracking-widest transition-colors flex items-center gap-1"
+                className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
               >
                 <RefreshCw className="w-3 h-3" />
                 Algo
               </button>
               <button
                 onClick={() => navigate("/performance/memory-debug")}
-                className="text-[10px] text-white/20 hover:text-accent-info uppercase tracking-widest transition-colors flex items-center gap-1"
+                className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
               >
                 <Brain className="w-3 h-3" />
                 Curve
@@ -227,15 +228,15 @@ const PerformanceReport = () => {
         {/* KPI Cards Row */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
           {/* Study Time Card */}
-          <div className="relative group bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-sm hover:border-accent-primary/50 transition-all overflow-hidden">
+          <div className="group relative overflow-hidden rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-primary/50">
             <Clock
               className="text-accent-primary mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
             />
-            <div className="text-3xl md:text-4xl font-mono font-bold text-white mb-2 tracking-tighter">
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
               {formatDuration(study_time?.total_minutes || 0)}
             </div>
-            <div className="text-xs font-bold text-white/40 uppercase tracking-widest">
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
               Total Time
             </div>
             <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
@@ -247,48 +248,48 @@ const PerformanceReport = () => {
           </div>
 
           {/* Reading Words Card */}
-          <div className="relative group bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-sm hover:border-accent-secondary/50 transition-all">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-secondary/50">
             <BookOpen
               className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
             />
-            <div className="text-3xl md:text-4xl font-mono font-bold text-white mb-2 tracking-tighter">
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
               {formatWordCount(reading_stats?.total_words || 0)}
             </div>
-            <div className="text-xs font-bold text-white/40 uppercase tracking-widest">
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
               Words Read
             </div>
             <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
 
           {/* Articles Count Card */}
-          <div className="relative group bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-sm hover:border-accent-info/50 transition-all">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-info/50">
             <FileText
-              className="text-accent-info mb-4 w-8 h-8 opacity-80"
+              className="text-semantic-info mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
             />
-            <div className="text-3xl md:text-4xl font-mono font-bold text-white mb-2 tracking-tighter">
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
               {reading_stats?.articles_count || 0}
             </div>
-            <div className="text-xs font-bold text-white/40 uppercase tracking-widest">
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
               Articles
             </div>
-            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
 
           {/* Clear Rate Card */}
-          <div className="relative group bg-white/5 border border-white/10 p-6 rounded-2xl backdrop-blur-sm hover:border-accent-warning/50 transition-all">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-warning/50">
             <Target
-              className="text-accent-warning mb-4 w-8 h-8 opacity-80"
+              className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
             />
-            <div className="text-3xl md:text-4xl font-mono font-bold text-white mb-2 tracking-tighter">
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
               {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
             </div>
-            <div className="text-xs font-bold text-white/40 uppercase tracking-widest">
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
               Clear Rate
             </div>
-            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
         </div>
 
@@ -330,7 +331,7 @@ const PerformanceReport = () => {
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 hover:text-white text-xs font-mono border border-white/10 hover:border-white/20 transition-all"
+                className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export
@@ -356,71 +357,71 @@ const PerformanceReport = () => {
           <Card title="Problem Distribution" icon={AlertTriangle}>
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                <span className="text-xs text-white/60 w-24 uppercase tracking-widest font-mono">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                   Vocabulary
                 </span>
-                <div className="flex-1 bg-white/5 h-2 rounded-full relative overflow-hidden">
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
                   <div
-                    className="absolute inset-y-0 left-0 bg-accent-primary rounded-full shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)]"
+                    className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
                     style={{
                       width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
                     }}
                   />
                 </div>
-                <span className="text-xs text-accent-primary font-mono font-bold w-8 text-right">
+                <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
                   {profile.vocab_gap_count}
                 </span>
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-xs text-white/60 w-24 uppercase tracking-widest font-mono">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                   Grammar
                 </span>
-                <div className="flex-1 bg-white/5 h-2 rounded-full relative overflow-hidden">
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
                   <div
-                    className="absolute inset-y-0 left-0 bg-accent-danger rounded-full shadow-[0_0_10px_rgba(var(--color-accent-danger-rgb),0.5)]"
+                    className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
                     style={{
                       width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
                     }}
                   />
                 </div>
-                <span className="text-xs text-accent-danger font-mono font-bold w-8 text-right">
+                <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
                   {profile.grammar_gap_count}
                 </span>
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-xs text-white/60 w-24 uppercase tracking-widest font-mono">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                   Meaning
                 </span>
-                <div className="flex-1 bg-white/5 h-2 rounded-full relative overflow-hidden">
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
                   <div
-                    className="absolute inset-y-0 left-0 bg-accent-warning rounded-full shadow-[0_0_10px_rgba(var(--color-accent-warning-rgb),0.5)]"
+                    className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
                     style={{
                       width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
                     }}
                   />
                 </div>
-                <span className="text-xs text-accent-warning font-mono font-bold w-8 text-right">
+                <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
                   {profile.meaning_gap_count || 0}
                 </span>
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-xs text-white/60 w-24 uppercase tracking-widest font-mono">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
                   Collocation
                 </span>
-                <div className="flex-1 bg-white/5 h-2 rounded-full relative overflow-hidden">
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
                   <div
-                    className="absolute inset-y-0 left-0 bg-accent-info rounded-full shadow-[0_0_10px_rgba(var(--color-accent-info-rgb),0.5)]"
+                    className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
                     style={{
                       width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
                     }}
                   />
                 </div>
-                <span className="text-xs text-accent-info font-mono font-bold w-8 text-right">
+                <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
                   {profile.collocation_gap_count}
                 </span>
               </div>
             </div>
-            <div className="mt-6 pt-4 border-t border-white/10 text-[10px] text-white/40 font-mono flex justify-between uppercase tracking-wider">
+            <div className="mt-6 flex justify-between border-t border-border-default pt-4 font-mono text-[10px] uppercase tracking-wider text-text-muted">
               <span>Total: {profile.total_sentences_studied} sentences</span>
               <span>
                 {profile.clear_count} cleared / {profile.unclear_count} needs
@@ -435,7 +436,7 @@ const PerformanceReport = () => {
             {memory_curve && memory_curve.total_words_analyzed > 0 ? (
               <MemoryCurveChart data={memory_curve} />
             ) : (
-              <div className="text-center py-12 text-white/20 font-mono">
+              <div className="py-12 text-center font-mono text-text-muted">
                 <Brain className="mx-auto mb-4 opacity-20" size={48} />
                 <div className="text-sm">INSUFFICIENT DATA</div>
                 <div className="text-[10px] mt-2 tracking-wider">

@@ -85,16 +85,16 @@ export const Button = ({
 
   const variants: Record<ButtonVariant, string> = {
     primary:
-      "bg-accent-primary text-bg-base hover:bg-accent-primary/90 hover:shadow-accent shadow-soft",
+      "bg-accent-primary text-text-inverse hover:bg-accent-primary/90 hover:shadow-accent shadow-soft",
     secondary:
       "bg-transparent text-accent-primary border border-accent-primary/30 hover:bg-accent-primary/10 hover:border-accent-primary/50",
     outline:
       "bg-transparent text-text-secondary border border-border hover:border-text-primary hover:text-text-primary",
     ghost:
-      "bg-transparent text-text-secondary hover:text-text-primary hover:bg-white/5",
+      "bg-transparent text-text-secondary hover:text-text-primary hover:bg-bg-elevated",
     danger:
-      "bg-transparent text-accent-danger border border-accent-danger/30 hover:bg-accent-danger/10 hover:border-accent-danger/50",
-    text: "bg-transparent text-accent-primary hover:text-white px-0 border-none",
+      "bg-transparent text-semantic-danger border border-semantic-danger/30 hover:bg-semantic-danger/10 hover:border-semantic-danger/50",
+    text: "bg-transparent text-accent-primary hover:text-text-primary px-0 border-none",
   };
 
   const sizes: Record<ButtonSize, string> = {
@@ -142,7 +142,7 @@ export const Input = ({
       )}
       <input
         type="text"
-        className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all placeholder:text-text-muted/50 ${Icon ? "pl-10" : ""} ${error ? "border-accent-danger/50 focus:border-accent-danger focus:ring-accent-danger/30" : ""}`}
+        className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all placeholder:text-text-muted/50 ${Icon ? "pl-10" : ""} ${error ? "border-semantic-danger/50 focus:border-semantic-danger focus:ring-semantic-danger/30" : ""}`}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
         {...props}
@@ -151,7 +151,7 @@ export const Input = ({
         <span
           id={errorId}
           role="alert"
-          className="absolute -bottom-5 left-0 text-[10px] text-accent-danger"
+          className="absolute -bottom-5 left-0 text-[10px] text-semantic-danger"
         >
           {error}
         </span>
@@ -213,10 +213,11 @@ export const Tag = ({
 }: TagProps) => {
   const colors: Record<NonNullable<TagProps["color"]>, string> = {
     green: "bg-accent-primary/20 text-accent-primary border-accent-primary/30",
-    pink: "bg-accent-danger/20 text-accent-danger border-accent-danger/30",
-    cyan: "bg-accent-info/20 text-accent-info border-accent-info/30",
-    amber: "bg-accent-warning/20 text-accent-warning border-accent-warning/30",
-    gray: "bg-white/5 text-text-muted border-white/10",
+    pink: "bg-semantic-danger/20 text-semantic-danger border-semantic-danger/30",
+    cyan: "bg-semantic-info/20 text-semantic-info border-semantic-info/30",
+    amber:
+      "bg-semantic-warning/20 text-semantic-warning border-semantic-warning/30",
+    gray: "bg-bg-elevated text-text-muted border-border-default",
   };
 
   const base =
@@ -253,7 +254,7 @@ export const Select = ({
       <div className="relative">
         <select
           id={inputId}
-          className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all appearance-none cursor-pointer ${error ? "border-accent-danger/50 focus:border-accent-danger focus:ring-accent-danger/30" : ""}`}
+          className={`w-full bg-glass-bg backdrop-blur-xl border border-glass-border text-text-primary px-4 py-2.5 text-sm rounded-xl focus:outline-none focus:border-accent-primary/50 focus:ring-1 focus:ring-accent-primary/30 transition-all appearance-none cursor-pointer ${error ? "border-semantic-danger/50 focus:border-semantic-danger focus:ring-semantic-danger/30" : ""}`}
           aria-invalid={!!error}
           aria-describedby={error ? errorId : undefined}
           {...props}
@@ -278,7 +279,7 @@ export const Select = ({
         <span
           id={errorId}
           role="alert"
-          className="text-[10px] text-accent-danger"
+          className="text-[10px] text-semantic-danger"
         >
           {error}
         </span>
@@ -297,11 +298,11 @@ export const Badge = ({
     primary:
       "bg-accent-primary/10 border border-accent-primary/20 text-accent-primary",
     success:
-      "bg-accent-success/10 border border-accent-success/20 text-accent-success",
+      "bg-semantic-success/10 border border-semantic-success/20 text-semantic-success",
     warning:
-      "bg-accent-warning/10 border border-accent-warning/20 text-accent-warning",
+      "bg-semantic-warning/10 border border-semantic-warning/20 text-semantic-warning",
     danger:
-      "bg-accent-danger/10 border border-accent-danger/20 text-accent-danger",
+      "bg-semantic-danger/10 border border-semantic-danger/20 text-semantic-danger",
   };
 
   return (

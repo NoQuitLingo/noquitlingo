@@ -98,10 +98,10 @@ const StudyingView = ({
       </div>
 
       {/* Header */}
-      <header className="relative z-[60] flex-shrink-0 h-14 md:h-16 border-b border-white/[0.05] flex items-center justify-between px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl">
+      <header className="relative z-[60] flex-shrink-0 h-14 md:h-16 border-b border-border flex items-center justify-between px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-text-secondary hover:text-white transition-colors group px-3 py-1.5 rounded-lg hover:bg-white/5"
+          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-bg-surface"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
@@ -109,13 +109,13 @@ const StudyingView = ({
           </span>
         </button>
 
-        <div className="text-[10px] font-mono font-bold tracking-widest text-white/30 border border-white/10 px-3 py-1 rounded-full">
+        <div className="text-[10px] font-mono font-bold tracking-widest text-text-muted border border-border px-3 py-1 rounded-full bg-bg-surface">
           {currentIndex + 1} / {totalSentences}
         </div>
       </header>
 
       {/* Progress Bar */}
-      <div className="relative z-10 flex-shrink-0 h-[3px] bg-white/[0.05]">
+      <div className="relative z-10 flex-shrink-0 h-[3px] bg-border/60">
         <div
           className="h-full bg-gradient-to-r from-accent-primary to-accent-secondary transition-all duration-500 ease-out shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)]"
           style={{ width: `${progressPercent}%` }}
@@ -129,9 +129,9 @@ const StudyingView = ({
         >
           {/* Main Sentence Card */}
 
-          <div className="max-w-3xl w-full bg-white/[0.02] backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl shadow-black/20 overflow-hidden ring-1 ring-white/5">
+          <div className="max-w-3xl w-full bg-bg-surface backdrop-blur-xl border border-border rounded-2xl shadow-card overflow-hidden ring-1 ring-border/50">
             {/* Card Header (Review Mode Style) */}
-            <div className="px-4 md:px-6 py-3 md:py-4 border-b border-white/5 flex items-center justify-between bg-white/[0.01] gap-2">
+            <div className="px-4 md:px-6 py-3 md:py-4 border-b border-border flex items-center justify-between bg-bg-surface gap-2">
               {/* Left: Progress/Label */}
               <div className="flex items-center gap-3">
                 <span className="text-[10px] font-bold text-accent-primary uppercase tracking-widest font-mono">
@@ -151,7 +151,7 @@ const StudyingView = ({
                 {currentIndex > 0 && (
                   <button
                     onClick={onUndo}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-white transition-colors rounded-lg hover:bg-white/5 border border-transparent hover:border-white/10 uppercase tracking-wider"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-text-primary transition-colors rounded-lg hover:bg-bg-elevated border border-transparent hover:border-border uppercase tracking-wider"
                     title="Previous Sentence (Undo)"
                   >
                     <RotateCcw className="w-3 h-3" />
@@ -165,8 +165,8 @@ const StudyingView = ({
                     onClick={() => setShowContext(!showContext)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold transition-all rounded-lg border uppercase tracking-wider ${
                       showContext
-                        ? "bg-accent-info/10 text-accent-info border-accent-info/30 shadow-[0_0_10px_rgba(var(--color-accent-info-rgb),0.1)]"
-                        : "text-text-secondary hover:text-white border-transparent hover:bg-white/5 hover:border-white/10"
+                        ? "bg-semantic-info/10 text-semantic-info border-semantic-info/30 shadow-[0_0_10px_rgba(var(--color-semantic-info-rgb),0.1)]"
+                        : "text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-elevated hover:border-border"
                     }`}
                   >
                     <BookOpen className="w-3 h-3" />
@@ -180,11 +180,11 @@ const StudyingView = ({
 
             {/* Expandable Context Panel */}
             {showContext && prevSentence && (
-              <div className="px-6 md:px-8 py-4 md:py-6 bg-black/20 border-b border-white/5 animate-in slide-in-from-top-2 duration-300">
-                <div className="text-[9px] font-bold text-white/30 uppercase tracking-[0.2em] mb-3">
+              <div className="px-6 md:px-8 py-4 md:py-6 bg-bg-elevated border-b border-border animate-in slide-in-from-top-2 duration-300">
+                <div className="text-[9px] font-bold text-text-muted uppercase tracking-[0.2em] mb-3">
                   Previous Sentence
                 </div>
-                <p className="font-serif text-base md:text-lg text-white/60 leading-relaxed italic">
+                <p className="font-serif text-base md:text-lg text-text-secondary leading-relaxed italic">
                   {prevSentence.text}
                 </p>
               </div>
@@ -217,7 +217,7 @@ const StudyingView = ({
                   collocations={visibleCollocations}
                 />
               ) : (
-                <span className="text-white/20 italic">
+                <span className="text-text-muted italic">
                   No sentence available
                 </span>
               )}
@@ -225,9 +225,9 @@ const StudyingView = ({
 
             {/* Word clicks indicator */}
             {wordClicks.length > 0 && (
-              <div className="px-8 pb-6 border-t border-white/5 pt-4">
+              <div className="px-8 pb-6 border-t border-border pt-4">
                 <div className="flex flex-wrap gap-2 items-center justify-center">
-                  <span className="text-[9px] font-bold text-white/20 uppercase tracking-widest mr-2">
+                  <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest mr-2">
                     Inspected:
                   </span>
                   {wordClicks.map((word, idx) => (
@@ -257,21 +257,21 @@ const StudyingView = ({
       {/* Fixed Bottom Action Buttons - hidden when explanation is showing */}
       {!isSimplifying && !simplifiedText && (
         <footer
-          className={`flex-shrink-0 p-6 border-t border-white/[0.05] bg-bg-base/80 backdrop-blur-xl relative z-20 ${currentEpisode ? "pb-32" : ""}`}
+          className={`flex-shrink-0 p-6 border-t border-border bg-bg-base/80 backdrop-blur-xl relative z-20 ${currentEpisode ? "pb-32" : ""}`}
         >
           <div className="max-w-2xl mx-auto flex flex-wrap justify-center gap-4">
             <button
               onClick={onClear}
-              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 bg-accent-primary text-black font-bold uppercase text-sm tracking-widest hover:bg-accent-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)]"
+              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 bg-accent-primary text-text-inverse font-bold uppercase text-sm tracking-widest hover:bg-accent-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)]"
             >
               <CheckCircle className="w-5 h-5" />
               Clear
             </button>
             <button
               onClick={onUnclear}
-              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-white/20 bg-white/5 text-white font-bold uppercase text-sm tracking-widest hover:bg-white/10 hover:border-white/30 active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
+              className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-bg-surface text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-bg-elevated hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
             >
-              <HelpCircle className="w-5 h-5 text-accent-warning" />
+              <HelpCircle className="w-5 h-5 text-semantic-warning" />
               Unclear
             </button>
           </div>

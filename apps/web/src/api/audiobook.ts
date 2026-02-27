@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "./auth";
+import { apiGet, apiPost, apiPut } from "./auth";
 
 /**
  * Transcribe an audiobook track.
@@ -30,4 +30,28 @@ export const getAudiobook = async (bookId: string, track = 0) => {
  */
 export const listAudiobooks = async () => {
   return apiGet("/api/content/audiobook/");
+};
+
+export interface AudiobookProgressPayload {
+  track_index?: number;
+  position_seconds?: number;
+  duration_seconds?: number;
+  is_finished?: boolean;
+  last_mode?: "casual" | "timeline";
+}
+
+export const getAudiobookProgress = async (bookId: string) => {
+  return apiGet(
+    `/api/content/audiobook/${encodeURIComponent(bookId)}/progress`,
+  );
+};
+
+export const saveAudiobookProgress = async (
+  bookId: string,
+  payload: AudiobookProgressPayload,
+) => {
+  return apiPut(
+    `/api/content/audiobook/${encodeURIComponent(bookId)}/progress`,
+    payload,
+  );
 };

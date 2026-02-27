@@ -39,7 +39,7 @@ const TaskDashboard = ({
           <Server
             className={`w-5 h-5 ${
               status === "running"
-                ? "text-accent-info animate-pulse"
+                ? "text-semantic-info animate-pulse"
                 : status === "completed"
                   ? "text-accent-primary"
                   : "text-text-muted"
@@ -52,7 +52,7 @@ const TaskDashboard = ({
         <div
           className={`px-2 py-1 rounded text-[10px] uppercase tracking-widest border ${
             status === "running"
-              ? "bg-accent-info/10 border-accent-info text-accent-info"
+              ? "bg-semantic-info/10 border-semantic-info text-semantic-info"
               : status === "completed"
                 ? "bg-accent-primary/10 border-accent-primary text-accent-primary"
                 : "bg-bg-surface border-border text-text-secondary"
@@ -73,7 +73,7 @@ const TaskDashboard = ({
             </div>
             <div className="h-2 bg-bg-surface rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-accent-info to-neon-purple transition-all duration-300 ease-out"
+                className="h-full bg-gradient-to-r from-semantic-info to-neon-purple transition-all duration-300 ease-out"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -132,7 +132,7 @@ const TaskDashboard = ({
                     task.status === "completed"
                       ? "bg-accent-primary/10 text-accent-primary"
                       : task.status === "running"
-                        ? "bg-accent-warning/10 text-accent-warning"
+                        ? "bg-semantic-warning/10 text-semantic-warning"
                         : "text-border"
                   }`}
                 >
@@ -152,13 +152,13 @@ const TaskDashboard = ({
           </div>
           <div className="flex-1 overflow-y-auto font-mono text-[10px] space-y-1 scrollbar-thin scrollbar-thumb-border">
             {logs.map((log, i) => (
-              <div key={i} className="text-accent-info/80">
+              <div key={i} className="text-semantic-info/80">
                 <span className="text-text-muted mr-2">$</span>
                 {log}
               </div>
             ))}
             {status === "running" && (
-              <div className="animate-pulse text-accent-info">_</div>
+              <div className="animate-pulse text-semantic-info">_</div>
             )}
           </div>
         </div>

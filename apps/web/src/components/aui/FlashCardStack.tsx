@@ -116,7 +116,7 @@ const FlashCardStack = ({
               handleNext();
             }}
             disabled={!isFlipped}
-            className="mt-6 px-4 py-2 bg-bg-elevated hover:bg-zinc-600 rounded text-sm text-text-primary transition disabled:opacity-0"
+            className="mt-6 px-4 py-2 bg-bg-elevated hover:bg-bg-surface rounded text-sm text-text-primary transition disabled:opacity-0"
           >
             Next Word
           </button>

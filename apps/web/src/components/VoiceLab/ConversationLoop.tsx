@@ -269,8 +269,8 @@ const ConversationLoop = () => {
               disabled={isProcessing && !isRecording}
               className={`w-full h-16 text-lg font-bold tracking-widest relative overflow-hidden transition-all duration-300 ${
                 isRecording
-                  ? "bg-accent-danger hover:bg-red-600 text-text-primary shadow-[0_0_20px_rgba(255,0,85,0.4)]"
-                  : "bg-accent-primary hover:bg-green-600 text-text-inverse shadow-[0_0_20px_rgba(0,255,148,0.4)]"
+                  ? "bg-semantic-danger hover:bg-semantic-danger/90 text-text-primary shadow-[0_0_20px_rgba(var(--color-semantic-danger-rgb),0.4)]"
+                  : "bg-accent-primary hover:bg-accent-primary/90 text-text-inverse shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)]"
               }`}
             >
               <div className="flex items-center gap-3 z-10">
@@ -292,9 +292,9 @@ const ConversationLoop = () => {
                 status === "idle"
                   ? "bg-category-gray"
                   : status === "recording"
-                    ? "bg-accent-danger animate-pulse"
+                    ? "bg-semantic-danger animate-pulse"
                     : status === "error"
-                      ? "bg-accent-danger"
+                      ? "bg-semantic-danger"
                       : "bg-accent-primary animate-bounce"
               }`}
             />
@@ -311,7 +311,7 @@ const ConversationLoop = () => {
         {/* Flow Visualizer */}
         <div className="flex items-center justify-between px-4 py-8 border border-border rounded-lg bg-bg-elevated/50 relative overflow-hidden">
           {/* Background Grid */}
-          <div className="absolute inset-0 opacity-5 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px]"></div>
+          <div className="absolute inset-0 opacity-5 bg-[linear-gradient(to_right,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px),linear-gradient(to_bottom,rgba(var(--color-border-default-rgb),0.12)_1px,transparent_1px)] bg-[size:24px_24px]"></div>
 
           <FlowStep icon={Mic} label="Input" active={status === "recording"} />
           <Arrow active={status === "transcribing"} />
@@ -343,13 +343,13 @@ const ConversationLoop = () => {
                 key={i}
                 className={`flex gap-3 fade-in ${
                   log.type === "error"
-                    ? "text-accent-danger"
+                    ? "text-semantic-danger"
                     : log.type === "success"
                       ? "text-accent-primary"
                       : log.type === "process"
-                        ? "text-accent-info"
+                        ? "text-semantic-info"
                         : log.type === "warning"
-                          ? "text-accent-warning"
+                          ? "text-semantic-warning"
                           : "text-text-muted"
                 }`}
               >
@@ -370,8 +370,8 @@ const ConversationLoop = () => {
           {(transcript || response) && (
             <div className="mt-4 pt-4 border-t border-border space-y-4">
               {transcript && (
-                <div className="bg-bg-elevated p-3 rounded border-l-2 border-accent-info">
-                  <div className="text-xs text-accent-info mb-1 font-bold">
+                <div className="bg-bg-elevated p-3 rounded border-l-2 border-semantic-info">
+                  <div className="text-xs text-semantic-info mb-1 font-bold">
                     YOU
                   </div>
                   <p className="text-text-primary">{transcript}</p>
@@ -398,7 +398,7 @@ const FlowStep = ({ icon: Icon, label, active }: FlowStepProps) => (
     className={`flex flex-col items-center gap-2 z-10 transition-all duration-500 ${active ? "scale-110" : "opacity-40"}`}
   >
     <div
-      className={`p-4 rounded-full border-2 ${active ? "border-accent-primary bg-accent-primary/10 text-accent-primary shadow-[0_0_15px_rgba(0,255,148,0.3)]" : "border-text-muted text-text-muted"}`}
+      className={`p-4 rounded-full border-2 ${active ? "border-accent-primary bg-accent-primary/10 text-accent-primary shadow-[0_0_15px_rgb(var(--color-accent-primary-rgb)/0.3)]" : "border-text-muted text-text-muted"}`}
     >
       <Icon size={24} />
     </div>

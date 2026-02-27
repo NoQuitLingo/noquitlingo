@@ -240,14 +240,14 @@ const DictionaryResults = ({
                   <div className="mt-2 p-3 bg-bg-elevated rounded text-sm">
                     <div className="flex flex-wrap gap-3">
                       {entry.etymology.century && (
-                        <span className="px-2 py-1 bg-accent-warning/20 text-accent-warning rounded text-xs">
+                        <span className="px-2 py-1 bg-semantic-warning/20 text-semantic-warning rounded text-xs">
                           {entry.etymology.century}
                         </span>
                       )}
                       {entry.etymology.origin && (
                         <span className="text-text-primary">
                           from{" "}
-                          <span className="font-italic text-accent-info">
+                          <span className="font-italic text-semantic-info">
                             {entry.etymology.origin}
                           </span>
                         </span>
@@ -390,7 +390,7 @@ const DictionaryResults = ({
                                       ? "▼"
                                       : "▶"}
                                   </span>
-                                  <span className="text-accent-info font-medium">
+                                  <span className="text-semantic-info font-medium">
                                     {te.word}
                                   </span>
                                   {te.definition && (
@@ -536,8 +536,8 @@ const DictionaryResults = ({
                           <span
                             className={`text-xs px-1 rounded ${
                               ex.source === "CORPUS"
-                                ? "bg-accent-info/20 text-accent-info"
-                                : "bg-accent-warning/20 text-accent-warning"
+                                ? "bg-semantic-info/20 text-semantic-info"
+                                : "bg-semantic-warning/20 text-semantic-warning"
                             }`}
                           >
                             {ex.source === "CORPUS" ? "C" : "D"}
