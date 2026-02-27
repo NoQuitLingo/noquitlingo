@@ -1444,7 +1444,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   html {
     background: transparent;
     clip-path: inset(0 round var(--nce-shell-radius));
-    overflow: hidden;
+    overflow: clip;
   }
 
   body {
@@ -1454,14 +1454,14 @@ const DESKTOP_SCROLLBAR_CSS = `
     border: 1px solid color-mix(in srgb, var(--color-border-default, #1a1a1a) 84%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14) 16%);
     background: color-mix(in srgb, var(--color-bg-base, #050505) 88%, black 12%);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
-    overflow: hidden;
+    overflow: auto;
+    overscroll-behavior: contain;
     padding-top: var(--nce-titlebar-height);
   }
 
   #root {
     min-height: calc(100vh - var(--nce-titlebar-height));
     border-radius: 0 0 var(--nce-shell-radius) var(--nce-shell-radius);
-    overflow: hidden;
   }
 
   #nce-desktop-shell-titlebar {
