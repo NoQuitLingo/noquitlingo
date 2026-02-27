@@ -607,6 +607,29 @@ function scheduleSmokeExitIfNeeded(): void {
   }, delay);
 }
 
+function logManagedBackendChunk(prefix: string, chunk: Buffer | string): void {
+  const text = chunk.toString().replace(/\r\n/g, "\n").trim();
+  if (!text) {
+    return;
+  }
+
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed) {
+      logDesktop(`${prefix} ${trimmed}`);
+    }
+  }
+}
+
+function attachManagedBackendLogging(processRef: ChildProcess): void {
+  processRef.stdout?.on("data", (chunk: Buffer | string) => {
+    logManagedBackendChunk("[backend:stdout]", chunk);
+  });
+  processRef.stderr?.on("data", (chunk: Buffer | string) => {
+    logManagedBackendChunk("[backend:stderr]", chunk);
+  });
+}
+
 async function waitForBackendReady(retries = 30): Promise<boolean> {
   const healthUrl = getBackendHealthUrl();
   for (let attempt = 1; attempt <= retries; attempt += 1) {
@@ -673,8 +696,9 @@ async function startManagedBackendIfNeeded(): Promise<
     shell: true,
     detached: process.platform !== "win32",
     windowsHide: true,
-    stdio: "inherit",
+    stdio: "pipe",
   });
+  attachManagedBackendLogging(managedBackendProcess);
 
   managedBackendProcess.on("exit", (code, signal) => {
     logDesktop(
