@@ -198,6 +198,10 @@ pnpm dev:desktop         # Start Backend + Web + Desktop shell
 - Desktop tray mode: close-to-tray behavior is enabled by default; set `NCE_DESKTOP_TRAY=false` to disable (quick actions: show/retry/quit).
 - Desktop installer defaults: NSIS config creates desktop/start-menu shortcuts and can auto-run app after install.
 - Desktop icon assets: window/tray icons are sourced from `apps/desktop/assets/icons` and packaged into runtime `resources/icons`.
+- Desktop UI pitfalls (Windows): tray SVG can render as transparent in some environments; prefer rasterized tray image (`nativeImage.toPNG()` round-trip) and keep multi-step icon fallback.
+- Desktop UI pitfalls (Windows): rounded corners are reliable only with native window shaping (`BrowserWindow.setShape`) for frameless windows; CSS-only clip/radius is often visually ignored.
+- Desktop UI pitfalls (scroll): avoid adding `overflow: hidden` / `clip-path` on `html`/`body`/`#root` for shell effects; these frequently break page scrolling in embedded web app routes.
+- Desktop UI pitfalls (custom titlebar): keep explicit drag region + no-drag button area, and route custom controls through preload IPC (`minimizeWindow`, `toggleMaximizeWindow`, `closeWindow`).
 
 ## Deployment Script Notes
 
