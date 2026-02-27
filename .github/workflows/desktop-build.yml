@@ -40,6 +40,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint desktop
+        run: pnpm --filter @nce/desktop lint
+
       - name: Typecheck desktop
         run: pnpm --filter @nce/desktop typecheck
 
@@ -99,6 +102,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Lint desktop
+        run: pnpm --filter @nce/desktop lint
 
       - name: Typecheck desktop
         run: pnpm --filter @nce/desktop typecheck

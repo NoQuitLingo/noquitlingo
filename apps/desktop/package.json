@@ -20,6 +20,7 @@
     "preview": "electron-vite preview",
     "test:smoke": "node scripts/smoke-test.mjs",
     "test:e2e": "pnpm build && node scripts/e2e-runtime.mjs",
+    "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
