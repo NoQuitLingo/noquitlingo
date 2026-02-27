@@ -18,6 +18,7 @@ import {
   type OpenDialogOptions,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
+import { release as osRelease } from "node:os";
 import {
   appendFileSync,
   existsSync,
@@ -99,6 +100,7 @@ let logWriteCount = 0;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
+const WINDOW_CORNER_RADIUS = 8;
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
@@ -1637,7 +1639,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
-    --nce-shell-radius: 10px;
+    --nce-shell-radius: 8px;
     --nce-titlebar-height: env(titlebar-area-height, 0px);
     --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
     --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
@@ -1749,7 +1751,9 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   :root {
-    scrollbar-color: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.24) transparent;
+    scrollbar-color:
+      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.3)
+      color-mix(in srgb, var(--color-bg-elevated, #121212) 90%, black 10%);
     scrollbar-width: thin;
   }
 
@@ -1759,7 +1763,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: color-mix(in srgb, var(--color-bg-elevated, #121212) 90%, black 10%);
     border-radius: 999px;
   }
 
@@ -1947,8 +1951,26 @@ function buildRoundedWindowShape(
   return rows;
 }
 
+function shouldPreferSystemRoundedCorners(): boolean {
+  if (process.platform !== "win32") {
+    return false;
+  }
+
+  const release = osRelease();
+  const build = Number.parseInt(release.split(".")[2] || "0", 10);
+  if (!Number.isFinite(build)) {
+    return false;
+  }
+
+  return build >= 22000;
+}
+
 function applyNativeRoundedShape(win: BrowserWindow): void {
   if (process.platform !== "win32") {
+    return;
+  }
+
+  if (shouldPreferSystemRoundedCorners()) {
     return;
   }
 
@@ -1973,7 +1995,11 @@ function applyNativeRoundedShape(win: BrowserWindow): void {
     return;
   }
 
-  const shape = buildRoundedWindowShape(bounds.width, bounds.height, 10);
+  const shape = buildRoundedWindowShape(
+    bounds.width,
+    bounds.height,
+    WINDOW_CORNER_RADIUS,
+  );
   winWithShape.setShape(shape);
 }
 
