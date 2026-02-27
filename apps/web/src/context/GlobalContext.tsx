@@ -1,5 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useMemo, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+} from "react";
 import type { ReactNode } from "react";
 import { ToastProvider } from "../components/ui/Toast";
 import {
@@ -52,6 +59,9 @@ const DEFAULT_SETTINGS = {
 
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   const desktopRuntime = isDesktopRuntime();
+  const desktopSnapshotSaveTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   // Load settings from localStorage
   const [settings, setSettings] = useState<GlobalSettings>(() => {
@@ -109,9 +119,23 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
-    void saveDesktopSettingsSnapshot(
-      settings as unknown as Record<string, unknown>,
-    );
+    if (desktopSnapshotSaveTimerRef.current) {
+      clearTimeout(desktopSnapshotSaveTimerRef.current);
+    }
+
+    desktopSnapshotSaveTimerRef.current = setTimeout(() => {
+      desktopSnapshotSaveTimerRef.current = null;
+      void saveDesktopSettingsSnapshot(
+        settings as unknown as Record<string, unknown>,
+      );
+    }, 500);
+
+    return () => {
+      if (desktopSnapshotSaveTimerRef.current) {
+        clearTimeout(desktopSnapshotSaveTimerRef.current);
+        desktopSnapshotSaveTimerRef.current = null;
+      }
+    };
   }, [desktopRuntime, settings]);
 
   const updateSetting = <K extends keyof GlobalSettings>(
