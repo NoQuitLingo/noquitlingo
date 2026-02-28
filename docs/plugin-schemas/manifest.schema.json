@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nce.dev/schemas/plugin-manifest-v1.json",
+  "title": "Plugin Manifest v1",
+  "type": "object",
+  "required": [
+    "plugin_key",
+    "name",
+    "version",
+    "api_version",
+    "capabilities",
+    "config_schema",
+    "permissions",
+    "entry"
+  ],
+  "properties": {
+    "plugin_key": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "api_version": { "type": "string", "const": "v1" },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "list_collections",
+          "list_items",
+          "search",
+          "resolve_resource",
+          "fetch_asset",
+          "sync",
+          "healthcheck"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "config_schema": { "type": "object" },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "type": "object",
+          "properties": {
+            "allow_hosts": { "type": "array", "items": { "type": "string" } },
+            "allow_schemes": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "storage": { "type": "object" }
+      }
+    },
+    "compatibility": { "type": "object" },
+    "entry": {
+      "type": "object",
+      "required": ["type", "name"],
+      "properties": {
+        "type": { "const": "connector" },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "additionalProperties": true
+}

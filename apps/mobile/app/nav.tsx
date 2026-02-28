@@ -10,6 +10,7 @@ import {
   Brain,
   Headphones,
   Mic,
+  Plug,
   Radio,
   Settings,
   Target,
@@ -86,6 +87,12 @@ export default function NavScreen() {
         path: "/weak-points",
         description: "Track your problem distribution",
         icon: BookMarked,
+      },
+      {
+        title: "Plugin Sources",
+        path: "/sources",
+        description: "Discover and manage plugin connectors",
+        icon: Plug,
       },
       {
         title: "Settings",

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nce.dev/schemas/source-resolve-v1.json",
+  "title": "Source Resolve API v1",
+  "type": "object",
+  "properties": {
+    "request": {
+      "type": "object",
+      "required": ["item_id"],
+      "properties": {
+        "item_id": { "type": "string", "minLength": 1 },
+        "resource": {
+          "type": "object",
+          "required": ["media_type", "url"],
+          "properties": {
+            "media_type": { "type": "string" },
+            "url": { "type": "string", "minLength": 1 },
+            "mime": { "type": "string" },
+            "size": { "type": "integer", "minimum": 0 },
+            "checksum": { "type": "string" }
+          }
+        },
+        "options": { "type": "object" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["bundle"],
+      "properties": {
+        "bundle": {
+          "type": "object",
+          "required": ["id", "source_type", "title"],
+          "properties": {
+            "id": { "type": "string" },
+            "source_type": { "type": "string" },
+            "title": { "type": "string" },
+            "blocks": { "type": "array", "items": { "type": "object" } },
+            "sentences": { "type": "array", "items": { "type": "object" } },
+            "metadata": { "type": "object" },
+            "assets": { "type": "array", "items": { "type": "object" } }
+          }
+        }
+      }
+    }
+  },
+  "required": ["request", "response"]
+}

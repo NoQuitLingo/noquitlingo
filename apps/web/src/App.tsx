@@ -28,6 +28,8 @@ import ReviewDebug from "./views/ReviewDebug";
 import MemoryCurveDebug from "./views/MemoryCurveDebug";
 import SettingsPage from "./views/SettingsPage";
 import WeakPointsView from "./views/WeakPointsView";
+import SourcePluginsView from "./views/SourcePluginsView";
+import SourceResolvedStudyView from "./views/SourceResolvedStudyView";
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -204,6 +206,22 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <WeakPointsView />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/sources"
+        element={
+          <ProtectedRoute>
+            <SourcePluginsView />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/sources/study"
+        element={
+          <ProtectedRoute>
+            <SourceResolvedStudyView />
           </ProtectedRoute>
         }
       />

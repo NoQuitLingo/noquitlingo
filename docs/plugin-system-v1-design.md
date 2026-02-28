@@ -627,13 +627,41 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ---
 
-## 20. 下一步实施清单
+## 20. 实施状态（2026-02-28）
 
-1. 输出字段级 OpenAPI 文档（plugins/sources/resolve/asset）。
-2. 输出 JSON Schema 文件（manifest/content item/resolve）。
-3. 设计并提交 Alembic 迁移（四张新表 + 索引）。
-4. 实现 Connector Runtime 骨架和内置连接器适配层。
-5. 打通 Web Discover 空态与来源管理 UI。
-6. 接入 `webdav_connector`，再接 `alist/openlist_connector`。
+已落地：
+
+1. 字段级 API 文档：`docs/plugin-openapi-v1.md`。
+2. JSON Schema：`docs/plugin-schemas/manifest.schema.json`、`docs/plugin-schemas/content-item.schema.json`、`docs/plugin-schemas/resolve.schema.json`。
+3. Alembic 迁移：`alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`（四张核心表 + 索引）。
+4. 后端骨架：
+   - ORM：`app/models/content/plugin_orm.py`
+   - Router：`app/api/routers/content_interfaces/source_plugins.py`
+   - Runtime/Registry：`app/services/plugins/*`
+5. 内置连接器：
+   - `builtin-local-epub`
+   - `builtin-github-epub-directory`
+6. 三端接入（v1 MVP）：
+   - Web 来源管理页：`/sources`（`apps/web/src/views/SourcePluginsView.tsx`）
+   - Mobile 来源入口：`/sources`（`apps/mobile/app/sources.tsx`）
+
+当前未完成（下一阶段）：
+
+1. 增强签名校验（生产强制）与撤销列表联动。
+
+已补充实现：
+
+1. `builtin-webdav-filesystem`（`webdav` 连接器）。
+2. `builtin-openlist-filesystem`（`openlist` 连接器，兼容 alist/openlist API）。
+
+## 21. GitHub EPUB 示例源
+
+为便于冷启动，内置 GitHub EPUB 连接器默认示例配置为：
+
+- `https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist`
+
+例如：
+
+- `https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist/te_2026.02.28`
 
 该文档作为插件系统 v1 的基线设计，后续变更应通过 ADR 或版本化附录补充，避免协议漂移。

@@ -5,6 +5,12 @@ from app.models.content.content_orm import (
     WordBook,
     WordBookEntry,
 )
+from app.models.content.plugin_orm import (
+    PluginDefinition,
+    PluginRelease,
+    SourceInstance,
+    SourceSyncState,
+)
 from app.models.learning.learning_orm import (
     VocabLearningLog,
     UserComprehensionProfile,
@@ -30,6 +36,10 @@ __all__ = [
     "ContextLearningRecord",
     "WordBook",
     "WordBookEntry",
+    "PluginDefinition",
+    "PluginRelease",
+    "SourceInstance",
+    "SourceSyncState",
     "VocabLearningLog",
     "UserComprehensionProfile",
     "ReadingSession",
