@@ -90,6 +90,11 @@ class PluginSystemService:
         )
         self._cache[key] = (expire_at, payload)
 
+    def _cache_delete_prefix(self, prefix: str) -> None:
+        keys = [key for key in self._cache if key.startswith(prefix)]
+        for key in keys:
+            self._cache.pop(key, None)
+
     def _is_forbidden_host(self, host: str) -> bool:
         lowered = host.lower().strip()
         if lowered in {"localhost", "127.0.0.1", "::1"}:
@@ -449,6 +454,11 @@ class PluginSystemService:
     async def sync_source(
         self, db: AsyncSession, source: SourceInstance
     ) -> Dict[str, Any]:
+        self._cache_delete_prefix(f"collections:{source.id}")
+        self._cache_delete_prefix(f"items:{source.id}:")
+        self._cache_delete_prefix(f"books:{source.id}")
+        self._cache_delete_prefix(f"resolve:{source.id}:")
+
         connector, _ = await self._get_connector_for_source(db, source)
         config = decrypt_config(source.config_encrypted)
         collections = await connector.list_collections(config)
@@ -492,13 +502,32 @@ class PluginSystemService:
     async def list_books(
         self, db: AsyncSession, source: SourceInstance
     ) -> List[Dict[str, Any]]:
+        cache_key = f"books:{source.id}"
+        cached = self._cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         collections = await self.list_collections(db, source)
+        max_collections = (
+            8 if source.plugin_key == "builtin-github-epub-directory" else 64
+        )
+        collections = sorted(
+            collections,
+            key=lambda item: str(item.get("collection_id") or item.get("title") or ""),
+            reverse=True,
+        )[:max_collections]
+
         books: List[Dict[str, Any]] = []
         for collection in collections:
             collection_id = str(collection.get("collection_id") or "")
             if not collection_id:
                 continue
-            items = await self.list_items(db, source, collection_id=collection_id)
+            try:
+                items = await self.list_items(db, source, collection_id=collection_id)
+            except ValueError as exc:
+                if str(exc) == "UPSTREAM_RATE_LIMITED":
+                    break
+                continue
             for item in items:
                 resource = item.get("resource") or {}
                 media_type = str(resource.get("media_type") or "")
@@ -529,6 +558,7 @@ class PluginSystemService:
                 continue
             seen.add(book_id)
             unique_books.append(book)
+        self._cache_set(cache_key, unique_books, ttl_seconds=300)
         return unique_books
 
     async def list_book_units(

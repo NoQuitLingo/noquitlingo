@@ -38,6 +38,7 @@ def _map_error_to_http(exc: ValueError) -> HTTPException:
         "SOURCE_NOT_FOUND": 404,
         "ASSET_FORBIDDEN": 403,
         "RESOURCE_UNSUPPORTED": 400,
+        "UPSTREAM_RATE_LIMITED": 429,
     }
     status_code = mapping.get(code, 400)
     return HTTPException(status_code=status_code, detail=code)
