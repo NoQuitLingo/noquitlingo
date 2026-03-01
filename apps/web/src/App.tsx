@@ -30,6 +30,7 @@ import SettingsPage from "./views/SettingsPage";
 import WeakPointsView from "./views/WeakPointsView";
 import SourcePluginsView from "./views/SourcePluginsView";
 import SourceResolvedStudyView from "./views/SourceResolvedStudyView";
+import ReadingSourcesView from "./views/ReadingSourcesView";
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -210,13 +211,22 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/sources"
+        path="/discover"
         element={
           <ProtectedRoute>
             <SourcePluginsView />
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/reading-sources"
+        element={
+          <ProtectedRoute>
+            <ReadingSourcesView />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/sources" element={<Navigate to="/discover" replace />} />
       <Route
         path="/sources/study"
         element={

@@ -39,19 +39,19 @@ export default function SourceResolvedStudyView() {
       <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
         <button
           type="button"
-          onClick={() => navigate("/sources")}
+          onClick={() => navigate("/reading-sources")}
           className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Sources
+          Back to Reading Sources
         </button>
         <div className="rounded-3xl border border-border-default bg-bg-elevated p-6">
           <h1 className="text-xl font-bold text-text-primary">
             No resolved content found
           </h1>
           <p className="mt-2 text-sm text-text-muted">
-            Please go back to Sources, choose an item, and click Start Study
-            again.
+            Please go back to Reading Sources, choose a book, and click Start
+            Study again.
           </p>
         </div>
       </main>
@@ -62,11 +62,11 @@ export default function SourceResolvedStudyView() {
     <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
       <button
         type="button"
-        onClick={() => navigate("/sources")}
+        onClick={() => navigate("/reading-sources")}
         className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to Sources
+        Back to Reading Sources
       </button>
 
       <header className="mb-6 rounded-3xl border border-border-default bg-bg-elevated p-6">

@@ -870,10 +870,10 @@ export default function NavDashboard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => navigate("/sources")}
+                        onClick={() => navigate("/discover")}
                         className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
                       >
-                        Manage Sources
+                        Discover Sources
                         <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
