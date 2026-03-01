@@ -265,7 +265,7 @@ const pickReadingSourceCover = (sourceId: string, books: SourceBook[]) => {
 };
 
 const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-surface";
+  "inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-base";
 
 const UserPill = () => {
   const { user } = useAuth() as {
@@ -275,7 +275,7 @@ const UserPill = () => {
   const name = user?.username || user?.email?.split("@")[0] || "Learner";
 
   return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 shadow-sm">
+    <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1.5 shadow-sm">
       <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
         <User className="h-4 w-4" />
       </div>
@@ -1024,10 +1024,8 @@ export default function NavDashboard() {
   );
 
   return (
-    <div
-      className={`min-h-screen pb-24 lg:pb-0 ${view === "source" ? "bg-bg-subtle" : "bg-bg-base"}`}
-    >
-      <nav className="sticky top-0 z-50 border-b border-border-default/80 bg-bg-base/90 px-5 py-4 backdrop-blur-md lg:px-10">
+    <div className="min-h-screen bg-bg-subtle pb-24 lg:pb-0">
+      <nav className="sticky top-0 z-50 border-b border-border-subtle/90 bg-bg-surface/90 px-5 py-4 backdrop-blur-md lg:px-10">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
           <div className="inline-flex items-center gap-2">
             <button
@@ -1045,7 +1043,7 @@ export default function NavDashboard() {
             </button>
           </div>
 
-          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
+          <div className="hidden items-center gap-1 rounded-full border border-border-subtle bg-bg-surface/95 p-1 shadow-sm lg:flex">
             {tabItems.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -1087,7 +1085,7 @@ export default function NavDashboard() {
         </main>
       ) : error ? (
         <main className="mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
-          <div className="rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-center">
+          <div className="rounded-[2rem] border border-border-subtle bg-bg-surface/95 p-6 text-center">
             <p className="text-lg font-semibold text-text-primary">
               Dashboard load failed
             </p>
@@ -1108,7 +1106,7 @@ export default function NavDashboard() {
           <section className="mb-10">
             <div className="mb-5 flex items-center justify-between gap-4">
               <div>
-                <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
                   <Sparkles className="h-3.5 w-3.5" />
                   Continue Learning
                 </p>
@@ -1158,7 +1156,7 @@ export default function NavDashboard() {
                               openCollection("reading");
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                          className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
                         >
                           Source
                           <ChevronRight className="h-3 w-3" />
@@ -1169,7 +1167,7 @@ export default function NavDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-3xl border border-border-default bg-bg-elevated p-6 sm:p-8">
+              <div className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-6 sm:p-8">
                 <div className="flex items-start gap-4">
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
                     <Compass className="h-5 w-5" />
@@ -1227,7 +1225,7 @@ export default function NavDashboard() {
               <h2 className="text-xl font-bold tracking-tight text-text-primary">
                 Explore Collections
               </h2>
-              <span className="rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <span className="rounded-full border border-border-subtle bg-bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 {collections.length} Collections
               </span>
             </div>
@@ -1238,7 +1236,7 @@ export default function NavDashboard() {
                   key={collection.id}
                   type="button"
                   onClick={() => openCollection(collection.id)}
-                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
+                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-subtle bg-bg-surface/95 p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="min-w-0 flex-1">
                     <h3 className="mb-1 text-lg font-bold text-text-primary">
@@ -1294,7 +1292,7 @@ export default function NavDashboard() {
 
             {activeCollectionId === "reading" ? (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-                <section className="rounded-3xl border border-border-default bg-bg-elevated p-4">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-text-primary">
                       Sources
@@ -1340,7 +1338,7 @@ export default function NavDashboard() {
                   </div>
                 </section>
 
-                <section className="rounded-3xl border border-border-default bg-bg-elevated p-5">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-5">
                   {!activeSourceId ? (
                     <p className="text-sm text-text-muted">
                       Select a source to view books.
@@ -1442,7 +1440,7 @@ export default function NavDashboard() {
                           }
                           className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
                         >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
+                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-surface text-text-primary">
                             <TextSelect className="h-4.5 w-4.5" />
                           </div>
                           <p className="font-semibold text-text-primary">
@@ -1468,7 +1466,7 @@ export default function NavDashboard() {
                           }
                           className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
                         >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
+                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-surface text-text-primary">
                             <Target className="h-4.5 w-4.5" />
                           </div>
                           <p className="font-semibold text-text-primary">
@@ -1494,7 +1492,7 @@ export default function NavDashboard() {
                           }
                           className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
                         >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
+                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-surface text-text-primary">
                             {preparingReadingBook ===
                             `${activeSourceId}:${activeReadingBook.book_id}` ? (
                               <Loader2 className="h-4.5 w-4.5 animate-spin" />
@@ -1706,7 +1704,7 @@ export default function NavDashboard() {
                         key={mode.id}
                         type="button"
                         onClick={() => navigate(mode.path)}
-                        className="group rounded-2xl border border-border-default bg-bg-elevated p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md"
+                        className="group rounded-2xl border border-border-subtle bg-bg-surface/95 p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md"
                       >
                         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
                           <ModeIcon className="h-5 w-5" />
@@ -1740,7 +1738,7 @@ export default function NavDashboard() {
             <button
               type="button"
               onClick={() => navigate("/voice-lab")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-3 text-sm font-semibold text-text-primary shadow-lg shadow-accent-primary/10 transition hover:bg-bg-surface"
+              className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-3 text-sm font-semibold text-text-primary shadow-lg shadow-accent-primary/10 transition hover:bg-bg-base"
               aria-label="Open voice lab"
             >
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
@@ -1750,7 +1748,7 @@ export default function NavDashboard() {
             </button>
           </div>
 
-          <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border-default bg-bg-elevated/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
+          <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border-subtle bg-bg-surface/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
             <div className="flex items-center justify-between">
               {tabItems.map((tab) => {
                 const Icon = tab.icon;

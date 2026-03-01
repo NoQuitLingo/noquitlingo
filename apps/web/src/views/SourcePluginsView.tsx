@@ -135,14 +135,14 @@ export default function SourcePluginsView() {
       <button
         type="button"
         onClick={() => navigate("/nav")}
-        className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
+        className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to Dashboard
       </button>
 
       <header className="mb-8">
-        <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
+        <p className="mb-2 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
           <Compass className="h-3.5 w-3.5" />
           Discover
         </p>
@@ -171,12 +171,12 @@ export default function SourcePluginsView() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-[260px] items-center justify-center rounded-3xl border border-border-default bg-bg-elevated">
+        <div className="flex min-h-[260px] items-center justify-center rounded-3xl border border-border-subtle bg-bg-surface/95">
           <Loader2 className="h-6 w-6 animate-spin text-accent-primary" />
         </div>
       ) : (
         <section className="space-y-6">
-          <article className="rounded-2xl border border-border-default bg-bg-elevated p-5">
+          <article className="rounded-2xl border border-border-subtle bg-bg-surface/95 p-5">
             <p className="text-base font-bold text-text-primary">
               Add custom GitHub source
             </p>
@@ -192,7 +192,7 @@ export default function SourcePluginsView() {
               <input
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
+                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
                 placeholder="My Economist Source"
               />
 
@@ -202,7 +202,7 @@ export default function SourcePluginsView() {
               <input
                 value={indexUrl}
                 onChange={(e) => setIndexUrl(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
+                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
                 placeholder="https://raw.githubusercontent.com/<owner>/<repo>/<ref>/github-epub-source-index.json"
               />
 
@@ -212,7 +212,7 @@ export default function SourcePluginsView() {
               <input
                 value={treeUrl}
                 onChange={(e) => setTreeUrl(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
+                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
                 placeholder="https://github.com/<owner>/<repo>/tree/master"
               />
 
@@ -241,7 +241,7 @@ export default function SourcePluginsView() {
             return (
               <article
                 key={item.catalog_source_id}
-                className="rounded-2xl border border-border-default bg-bg-elevated p-5"
+                className="rounded-2xl border border-border-subtle bg-bg-surface/95 p-5"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div>
@@ -259,7 +259,7 @@ export default function SourcePluginsView() {
                         {subscribedSources.map((source) => (
                           <div
                             key={source.source_id}
-                            className="flex items-center justify-between rounded-xl border border-border-default bg-bg-base px-3 py-2"
+                            className="flex items-center justify-between rounded-xl border border-border-subtle bg-bg-base px-3 py-2"
                           >
                             <div>
                               <p className="text-xs font-semibold text-text-primary">
@@ -273,7 +273,7 @@ export default function SourcePluginsView() {
                               type="button"
                               disabled={removeBusyId === source.source_id}
                               onClick={() => void unsubscribe(source.source_id)}
-                              className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary disabled:opacity-60"
+                              className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary disabled:opacity-60"
                             >
                               {removeBusyId === source.source_id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

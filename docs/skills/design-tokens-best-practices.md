@@ -8,6 +8,34 @@ Design Tokens 的核心价值体现在三个层面：首先是**一致性**，�
 
 现代设计系统的实践表明，采用结构化的 Token 管理方式可以显著提升团队协作效率。设计师可以在 Figma、Sketch 等设计工具中定义和管理 Tokens，开发者则通过代码消费这些 Tokens，双方基于同一套设计语言工作，减少沟通成本和设计实现的偏差。
 
+### 1.1 页面层级一致性（Web 实战约束）
+
+在多页面产品中，即使使用同一套 Token，也容易因为页面作者习惯不同出现“背景和卡片对比过强”的漂移。为避免这种问题，建议把**页面层级规则**写成团队硬约束，并在代码评审中强制执行。
+
+针对本项目 Web 端（`apps/web`）的推荐规则：
+
+1. **页面画布优先使用 `bg-subtle`**（仅在特殊页面使用 `bg-base`）。
+2. **大面积容器/卡片优先使用 `bg-surface`（可 `bg-surface/95`）**。
+3. **`bg-elevated` 只用于小面积强调元素**（如激活态控件、chips、浮动按钮、局部 icon 底座），不要作为页面主卡片默认底色。
+4. **边框优先 `border-subtle`，`border-default` 仅用于需要更强分割的局部模块**。
+5. **跨页面统一基线**：以 Settings 页面视觉层级为参考，同步约束 Dashboard / Performance / Source 页面，避免“同站点不同质感”。
+
+Tailwind 示例（推荐）：
+
+```tsx
+<main className="min-h-screen bg-bg-subtle">
+  <section className="rounded-2xl border border-border-subtle bg-bg-surface/95">
+    ...
+  </section>
+  <button className="rounded-full border border-border-subtle bg-bg-surface">
+    Secondary
+  </button>
+  <button className="rounded-full bg-bg-elevated">Active/Floating</button>
+</main>
+```
+
+这条规则的核心不是“禁用 elevated”，而是让 `elevated` 回到“强调层”而不是“默认层”。这样可以显著减少灰底页面上的白卡突兀感，并提升全站观感一致性。
+
 ## 2. DTCG 标准规范
 
 ### 2.1 DTCG 简介与背景

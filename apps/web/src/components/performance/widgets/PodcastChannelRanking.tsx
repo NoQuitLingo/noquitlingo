@@ -48,7 +48,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
 
   return (
     <div className="space-y-3.5">
-      <div className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-4 py-2.5">
+      <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-bg-surface/95 px-4 py-2.5">
         <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
           Top Channels
         </span>
@@ -68,7 +68,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
         return (
           <div
             key={channel.feed_id}
-            className="group relative overflow-hidden rounded-2xl border border-border-default bg-bg-surface px-3.5 py-3 transition-all duration-300 hover:border-chart-6/35 hover:bg-bg-elevated"
+            className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface/95 px-3.5 py-3 transition-all duration-300 hover:border-chart-6/35 hover:bg-bg-surface"
           >
             <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-chart-6/10 blur-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
@@ -80,7 +80,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                   {index + 1}
                 </span>
 
-                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-bg-elevated">
+                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-subtle bg-bg-surface">
                   {channel.image_url ? (
                     <img
                       src={channel.image_url}

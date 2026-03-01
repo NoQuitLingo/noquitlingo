@@ -91,12 +91,12 @@ export default function SourceResolvedStudyView() {
         <button
           type="button"
           onClick={() => navigate("/nav?collection=reading")}
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
+          className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Reading Sources
         </button>
-        <div className="flex min-h-[240px] items-center justify-center rounded-3xl border border-border-default bg-bg-elevated">
+        <div className="flex min-h-[240px] items-center justify-center rounded-3xl border border-border-subtle bg-bg-surface/95">
           <Loader2 className="h-6 w-6 animate-spin text-accent-primary" />
         </div>
       </main>
@@ -109,12 +109,12 @@ export default function SourceResolvedStudyView() {
         <button
           type="button"
           onClick={() => navigate("/nav?collection=reading")}
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
+          className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Reading Sources
         </button>
-        <div className="rounded-3xl border border-border-default bg-bg-elevated p-6">
+        <div className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-6">
           <h1 className="text-xl font-bold text-text-primary">
             No resolved content found
           </h1>
@@ -135,13 +135,13 @@ export default function SourceResolvedStudyView() {
       <button
         type="button"
         onClick={() => navigate("/nav?collection=reading")}
-        className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
+        className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to Reading Sources
       </button>
 
-      <header className="mb-6 rounded-3xl border border-border-default bg-bg-elevated p-6">
+      <header className="mb-6 rounded-3xl border border-border-subtle bg-bg-surface/95 p-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
           Plugin Source Study
         </p>
@@ -157,7 +157,7 @@ export default function SourceResolvedStudyView() {
         {(bundle.blocks || []).map((block, index) => (
           <article
             key={`${index}-${block.type || "block"}`}
-            className="rounded-2xl border border-border-default bg-bg-elevated p-4"
+            className="rounded-2xl border border-border-subtle bg-bg-surface/95 p-4"
           >
             <p className="text-sm leading-7 text-text-primary">
               {block.text || JSON.stringify(block)}
@@ -178,7 +178,7 @@ export default function SourceResolvedStudyView() {
         ))}
 
         {(!bundle.blocks || bundle.blocks.length === 0) && bundle.full_text ? (
-          <article className="rounded-2xl border border-border-default bg-bg-elevated p-4">
+          <article className="rounded-2xl border border-border-subtle bg-bg-surface/95 p-4">
             <pre className="whitespace-pre-wrap text-sm leading-7 text-text-primary">
               {bundle.full_text}
             </pre>
