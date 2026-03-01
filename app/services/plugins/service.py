@@ -525,7 +525,7 @@ class PluginSystemService:
             try:
                 items = await self.list_items(db, source, collection_id=collection_id)
             except ValueError as exc:
-                if str(exc) == "UPSTREAM_RATE_LIMITED":
+                if str(exc).startswith("UPSTREAM_RATE_LIMITED"):
                     break
                 continue
             for item in items:

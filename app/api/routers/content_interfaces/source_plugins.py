@@ -28,6 +28,17 @@ router = APIRouter()
 
 def _map_error_to_http(exc: ValueError) -> HTTPException:
     code = str(exc)
+    if code.startswith("UPSTREAM_RATE_LIMITED"):
+        retry_after = None
+        parts = code.split(":", 1)
+        if len(parts) == 2 and parts[1].strip().isdigit():
+            retry_after = parts[1].strip()
+        return HTTPException(
+            status_code=429,
+            detail="UPSTREAM_RATE_LIMITED",
+            headers={"Retry-After": retry_after} if retry_after else None,
+        )
+
     mapping = {
         "PLUGIN_NOT_INSTALLED": 404,
         "PLUGIN_NOT_WHITELISTED": 403,
@@ -38,7 +49,6 @@ def _map_error_to_http(exc: ValueError) -> HTTPException:
         "SOURCE_NOT_FOUND": 404,
         "ASSET_FORBIDDEN": 403,
         "RESOURCE_UNSUPPORTED": 400,
-        "UPSTREAM_RATE_LIMITED": 429,
     }
     status_code = mapping.get(code, 400)
     return HTTPException(status_code=status_code, detail=code)
