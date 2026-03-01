@@ -357,7 +357,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Surface/Chart Usage Rule**: Nav and general cards should prioritize `bg-surface`/`bg-elevated` layering over pure white on canvas, and performance charts should use `chart-*` tokens (not semantic status colors) to avoid color-meaning collisions.
 - **Web Page Layering Rule**: Keep page canvas on `bg-subtle` (or `bg-base` only when required) and default large cards/panels on `bg-surface` (`/95` allowed); reserve `bg-elevated` for small emphasis elements (active controls, chips, floating buttons) to avoid white-card contrast spikes.
 - **Cross-page Visual Consistency Rule**: Settings visual hierarchy is the reference baseline for dashboard/performance/source pages; when adjusting one page, align others to the same surface+border rhythm (`surface/subtle` first, `elevated` sparingly) to prevent drift.
-- **Main Route Header Rule**: Non-`/nav` web top-level pages that participate in primary navigation (Discover/Stats/Settings and future siblings) should reuse `apps/web/src/components/MainRouteHeader.tsx` so desktop uses the same sticky capsule nav as `/nav` and mobile auto-falls back to the fixed bottom tab bar.
+- **Main Route Header Rule**: Non-`/nav` web top-level pages that participate in primary navigation (Library/Discover/Stats/Settings and future siblings) should reuse `apps/web/src/components/MainRouteHeader.tsx` so desktop uses the same sticky capsule nav as `/nav` and mobile auto-falls back to the fixed bottom tab bar.
 
 ### Vocabulary Context History
 

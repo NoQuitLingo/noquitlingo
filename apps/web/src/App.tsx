@@ -30,6 +30,7 @@ import SettingsPage from "./views/SettingsPage";
 import WeakPointsView from "./views/WeakPointsView";
 import SourcePluginsView from "./views/SourcePluginsView";
 import SourceResolvedStudyView from "./views/SourceResolvedStudyView";
+import LibraryView from "./views/LibraryView";
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -106,6 +107,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <NavDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/library"
+        element={
+          <ProtectedRoute>
+            <LibraryView />
           </ProtectedRoute>
         }
       />

@@ -195,7 +195,7 @@ const COLLECTION_META: Record<
 
 const tabItems = [
   { id: "home", label: "Home", icon: Home, path: null },
-  { id: "library", label: "Library", icon: BookOpen, path: "/reading" },
+  { id: "library", label: "Library", icon: BookOpen, path: "/library" },
   { id: "discover", label: "Discover", icon: Compass, path: "/discover" },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
@@ -530,6 +530,7 @@ export default function NavDashboard() {
       return;
     }
 
+    setActiveTab("library");
     setActiveCollectionId(validCollection);
     if (validCollection === "reading") {
       setView("collection");
@@ -1153,7 +1154,7 @@ export default function NavDashboard() {
                               return;
                             }
                             if (item.sourceCollectionId === "reading") {
-                              openCollection("reading");
+                              navigate("/library?collection=reading");
                             }
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
@@ -1183,7 +1184,7 @@ export default function NavDashboard() {
                     <div className="mt-4 flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => openCollection("reading")}
+                        onClick={() => navigate("/library?collection=reading")}
                         className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
                       >
                         Start Reading
@@ -1191,7 +1192,7 @@ export default function NavDashboard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => openCollection("podcast")}
+                        onClick={() => navigate("/library?collection=podcast")}
                         className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
                       >
                         Start Podcast
@@ -1199,7 +1200,9 @@ export default function NavDashboard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => openCollection("audiobook")}
+                        onClick={() =>
+                          navigate("/library?collection=audiobook")
+                        }
                         className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
                       >
                         Start Audiobook
@@ -1235,7 +1238,11 @@ export default function NavDashboard() {
                 <button
                   key={collection.id}
                   type="button"
-                  onClick={() => openCollection(collection.id)}
+                  onClick={() =>
+                    navigate(
+                      `/library?collection=${encodeURIComponent(collection.id)}`,
+                    )
+                  }
                   className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-subtle bg-bg-surface/95 p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="min-w-0 flex-1">
