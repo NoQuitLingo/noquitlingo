@@ -503,7 +503,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **GitHub EPUB Source**: built-in plugin `builtin-github-epub-directory` supports GitHub tree URLs (e.g. `awesome-english-ebooks/tree/master/01_economist`).
 - **Security Baseline**: source config encryption (`app/services/plugins/crypto.py`), source-scoped signed asset proxy IDs, host allowlist (`PLUGIN_REGISTRY_ALLOW_HOSTS`).
 - **DB Tables**: `plugin_definitions`, `plugin_releases`, `source_instances`, `source_sync_states` (migration: `alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`).
-- **Web UX**: `/sources` provides one-click `Install & Create`, source browse (collections/items), resolve preview, and `Start Study` route (`/sources/study`) for plugin-resolved bundles.
+- **Web UX**: `/sources` provides one-click `Install & Create`, inline per-source collections/items (no extra browse step), and one-click `Start Study` route (`/sources/study`) for plugin-resolved bundles.
 
 ### Content Renderer System
 
