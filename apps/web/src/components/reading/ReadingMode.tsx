@@ -205,18 +205,42 @@ const ReadingMode = () => {
     try {
       const data = await apiGet("/api/content/catalog/epub");
       const items = (data.items || []) as BookItem[];
+
+      if (preferredBookId) {
+        const matched = items.find(
+          (item) =>
+            item.id === preferredBookId || item.filename === preferredBookId,
+        );
+        if (matched) {
+          setBooks(items);
+          setSelectedBookFilename(matched.id || matched.filename);
+          return;
+        }
+
+        const inferredTitle = decodeURIComponent(preferredBookId)
+          .split("/")
+          .pop()
+          ?.replace(/\.epub$/i, "")
+          ?.replace(/[._-]+/g, " ")
+          .trim();
+
+        const virtualPreparedBook: BookItem = {
+          id: preferredBookId,
+          filename: preferredBookId,
+          title:
+            inferredTitle && inferredTitle.length > 0
+              ? inferredTitle
+              : "Prepared Source Book",
+          size_bytes: 0,
+        };
+
+        setBooks([virtualPreparedBook, ...items]);
+        setSelectedBookFilename(preferredBookId);
+        return;
+      }
+
       setBooks(items);
       if (items.length > 0) {
-        if (preferredBookId) {
-          const matched = items.find(
-            (item) =>
-              item.id === preferredBookId || item.filename === preferredBookId,
-          );
-          if (matched) {
-            setSelectedBookFilename(matched.id || matched.filename);
-            return;
-          }
-        }
         setSelectedBookFilename(items[0].id || items[0].filename);
       }
     } catch (e) {

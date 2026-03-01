@@ -33,21 +33,40 @@ def _map_error_to_http(exc: ValueError) -> HTTPException:
         "SOURCE_NOT_FOUND": 404,
         "ASSET_FORBIDDEN": 403,
         "RESOURCE_UNSUPPORTED": 400,
+        "RESOURCE_NOT_PREPARED": 409,
+        "RESOURCE_PREPARE_FAILED": 500,
     }
     status_code = mapping.get(code, 400)
     return HTTPException(status_code=status_code, detail=code)
 
 
 @router.get("/api/discover/sources")
-async def discover_sources(db: AsyncSession = Depends(get_db)):
+async def discover_sources(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     catalog = await plugin_service.discover_sources_catalog()
     installed = {
         item["plugin_key"]: item["version"]
         for item in await plugin_service.list_installed_plugins(db)
     }
+    user_sources = await plugin_service.list_source_instances(db, user_id=user_id)
+    subscribed_map: Dict[str, list[Dict[str, Any]]] = {}
+    for source in user_sources:
+        subscribed_map.setdefault(source.plugin_key, []).append(
+            {
+                "source_id": source.id,
+                "name": source.display_name,
+                "status": source.status,
+            }
+        )
+
     for item in catalog:
         plugin_key = str(item.get("catalog_source_id") or "")
-        item["subscribed"] = plugin_key in installed
+        subscribed_sources = subscribed_map.get(plugin_key) or []
+        item["subscribed_sources"] = subscribed_sources
+        item["subscribed_count"] = len(subscribed_sources)
+        item["subscribed"] = bool(subscribed_sources)
         item["installed_version"] = installed.get(plugin_key)
     return {"items": catalog}
 
@@ -167,6 +186,56 @@ async def list_reading_source_book_units(
         )
         units = await plugin_service.list_book_units(db, source, book_id=book_id)
         return {"source_id": source_id, "book_id": book_id, "items": units}
+    except ValueError as exc:
+        raise _map_error_to_http(exc) from exc
+
+
+@router.get("/api/reading-sources/{source_id}/books/{book_id:path}/prepare")
+async def get_reading_source_book_prepare_status(
+    source_id: str,
+    book_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        source = await plugin_service.get_source_instance(
+            db=db, user_id=user_id, source_id=source_id
+        )
+        status = await plugin_service.get_book_prepare_status(
+            db,
+            source,
+            book_id=book_id,
+        )
+        return {
+            "source_id": source_id,
+            "book_id": book_id,
+            "prepare_status": status,
+        }
+    except ValueError as exc:
+        raise _map_error_to_http(exc) from exc
+
+
+@router.post("/api/reading-sources/{source_id}/books/{book_id:path}/prepare")
+async def prepare_reading_source_book(
+    source_id: str,
+    book_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        source = await plugin_service.get_source_instance(
+            db=db, user_id=user_id, source_id=source_id
+        )
+        status = await plugin_service.prepare_book_bundle(
+            db,
+            source,
+            book_id=book_id,
+        )
+        return {
+            "source_id": source_id,
+            "book_id": book_id,
+            "prepare_status": status,
+        }
     except ValueError as exc:
         raise _map_error_to_http(exc) from exc
 

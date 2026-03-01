@@ -194,6 +194,10 @@ function getDesktopSettingsPath(): string {
   return join(app.getPath("userData"), "desktop-settings.json");
 }
 
+function getDesktopContentCacheDir(): string {
+  return join(app.getPath("userData"), "content-cache");
+}
+
 function getDesktopTasksPath(): string {
   return join(app.getPath("userData"), "desktop-tasks.json");
 }
@@ -694,11 +698,20 @@ async function startManagedBackendIfNeeded(): Promise<
 
   logDesktop(`Starting managed backend process: ${command}`);
 
+  const backendEnv: NodeJS.ProcessEnv = { ...process.env };
+  if (!backendEnv.CONTENT_CACHE_DIR || !backendEnv.CONTENT_CACHE_DIR.trim()) {
+    const cacheDir = getDesktopContentCacheDir();
+    mkdirSync(cacheDir, { recursive: true });
+    backendEnv.CONTENT_CACHE_DIR = cacheDir;
+    logDesktop(`Backend CONTENT_CACHE_DIR: ${cacheDir}`);
+  }
+
   managedBackendProcess = spawn(command, {
     shell: true,
     detached: process.platform !== "win32",
     windowsHide: true,
     stdio: "pipe",
+    env: backendEnv,
   });
   attachManagedBackendLogging(managedBackendProcess);
 

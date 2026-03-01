@@ -164,9 +164,30 @@ def _parse_github_tree_url(url: str) -> Tuple[str, str, str, str]:
     return owner, repo, ref, path
 
 
+def _normalize_github_index_url(url: str) -> str:
+    raw = url.strip()
+    if not raw:
+        return raw
+    parsed = urlparse(raw)
+    if parsed.netloc.lower() != "github.com":
+        return raw
+
+    chunks = [chunk for chunk in parsed.path.split("/") if chunk]
+    # /{owner}/{repo}/blob/{ref}/{path...}
+    if len(chunks) >= 5 and chunks[2] == "blob":
+        owner = chunks[0]
+        repo = chunks[1]
+        ref = chunks[3]
+        rel_path = "/".join(chunks[4:])
+        return f"https://raw.githubusercontent.com/{owner}/{repo}/refs/heads/{ref}/{rel_path}"
+    return raw
+
+
 class GithubEpubConnector(BaseConnector):
     def __init__(self) -> None:
         self._rate_limited_until_epoch: float = 0.0
+        self._index_cache: Dict[str, Dict[str, Any]] = {}
+        self._index_revalidate_interval_seconds: float = 60.0
 
     @property
     def name(self) -> str:
@@ -255,7 +276,189 @@ class GithubEpubConnector(BaseConnector):
 
         return []
 
+    async def _fetch_source_index(self, index_url: str) -> Optional[Dict[str, Any]]:
+        url = _normalize_github_index_url(index_url)
+        if not url:
+            return None
+
+        self._check_cooldown()
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError("SOURCE_CONFIG_INVALID")
+
+        cache = self._index_cache.get(url) or {}
+        cached_payload = cache.get("payload")
+        fetched_at = cache.get("fetched_at")
+        if (
+            isinstance(cached_payload, dict)
+            and isinstance(fetched_at, (int, float))
+            and (time.time() - float(fetched_at))
+            < self._index_revalidate_interval_seconds
+        ):
+            return cached_payload
+
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "nce-english-practices",
+        }
+        etag = str(cache.get("etag") or "").strip()
+        last_modified = str(cache.get("last_modified") or "").strip()
+        if etag:
+            headers["If-None-Match"] = etag
+        if last_modified:
+            headers["If-Modified-Since"] = last_modified
+
+        token = settings.GITHUB_TOKEN.strip()
+        if (
+            parsed.netloc.lower()
+            in {
+                "raw.githubusercontent.com",
+                "api.github.com",
+                "github.com",
+            }
+            and token
+        ):
+            headers["Authorization"] = (
+                token if token.lower().startswith("bearer ") else f"Bearer {token}"
+            )
+
+        async with httpx.AsyncClient(
+            verify=settings.OUTBOUND_SSL_VERIFY, timeout=20.0
+        ) as client:
+            max_retries = 3
+            for attempt in range(max_retries + 1):
+                response = await client.get(url, headers=headers)
+                if response.status_code == 304:
+                    if isinstance(cached_payload, dict):
+                        self._index_cache[url] = {
+                            **cache,
+                            "fetched_at": time.time(),
+                        }
+                        return cached_payload
+                    return None
+                if response.status_code == 404:
+                    return None
+
+                is_rate_limited = response.status_code in {403, 429} and (
+                    "rate limit" in response.text.lower()
+                    or response.headers.get("retry-after") is not None
+                    or response.headers.get("x-ratelimit-remaining") == "0"
+                )
+                if is_rate_limited:
+                    wait_seconds = self._compute_wait_seconds(response, attempt)
+                    self._rate_limited_until_epoch = max(
+                        self._rate_limited_until_epoch, time.time() + wait_seconds
+                    )
+                    if wait_seconds > 30 or attempt >= max_retries:
+                        raise self._rate_limit_error(wait_seconds)
+                    await asyncio.sleep(wait_seconds)
+                    continue
+
+                response.raise_for_status()
+                payload = response.json()
+                if not isinstance(payload, dict):
+                    raise ValueError("SOURCE_CONFIG_INVALID")
+                self._index_cache[url] = {
+                    "etag": response.headers.get("etag"),
+                    "last_modified": response.headers.get("last-modified"),
+                    "fetched_at": time.time(),
+                    "payload": payload,
+                }
+                return payload
+
+        return None
+
+    def _normalize_index_items(self, payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+        books = payload.get("books")
+        if not isinstance(books, list):
+            raise ValueError("SOURCE_CONFIG_INVALID")
+
+        items: List[Dict[str, Any]] = []
+        for raw in books:
+            if not isinstance(raw, dict):
+                continue
+            item_id = str(raw.get("book_id") or "").strip()
+            title = str(raw.get("title") or "").strip()
+            url = str(raw.get("url") or "").strip()
+            if not item_id or not url:
+                continue
+            if not title:
+                title = item_id
+            collection_id = str(raw.get("collection_id") or "index").strip() or "index"
+
+            resource: Dict[str, Any] = {
+                "media_type": "epub",
+                "url": url,
+                "mime": str(raw.get("mime") or "application/epub+zip"),
+            }
+            if raw.get("size_bytes") is not None:
+                resource["size"] = raw.get("size_bytes")
+            if raw.get("checksum_sha256"):
+                resource["checksum"] = f"sha256:{raw.get('checksum_sha256')}"
+
+            metadata: Dict[str, Any] = {}
+            for key in [
+                "published_at",
+                "cover_url",
+                "description",
+                "tags",
+                "lang",
+                "is_latest",
+                "author",
+            ]:
+                if key in raw and raw.get(key) is not None:
+                    metadata[key] = raw.get(key)
+
+            items.append(
+                {
+                    "item_id": item_id,
+                    "title": title,
+                    "kind": "resource",
+                    "collection_id": collection_id,
+                    "resource": resource,
+                    "metadata": metadata,
+                    "hints": {"preferred_mode": "prefer_bundle"},
+                }
+            )
+        return items
+
+    async def _list_items_from_index(
+        self, config: Dict[str, Any], collection_id: Optional[str]
+    ) -> Optional[List[Dict[str, Any]]]:
+        index_url = str(config.get("index_url") or "").strip()
+        if not index_url:
+            return None
+        payload = await self._fetch_source_index(index_url)
+        if payload is None:
+            return None
+        items = self._normalize_index_items(payload)
+        if collection_id:
+            return [
+                item
+                for item in items
+                if str(item.get("collection_id") or "index") == collection_id
+            ]
+        return items
+
     async def list_collections(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
+        indexed_items = await self._list_items_from_index(
+            config=config, collection_id=None
+        )
+        if indexed_items is not None:
+            groups: Dict[str, str] = {}
+            for item in indexed_items:
+                collection_id = str(item.get("collection_id") or "index")
+                if collection_id not in groups:
+                    groups[collection_id] = collection_id
+            return [
+                {
+                    "collection_id": collection_id,
+                    "title": title,
+                    "metadata": {"type": "index"},
+                }
+                for collection_id, title in groups.items()
+            ]
+
         tree_url = str(config.get("tree_url") or "")
         owner, repo, ref, path = _parse_github_tree_url(tree_url)
         entries = await self._list_contents(owner=owner, repo=repo, ref=ref, path=path)
@@ -281,6 +484,12 @@ class GithubEpubConnector(BaseConnector):
     async def list_items(
         self, config: Dict[str, Any], collection_id: Optional[str]
     ) -> List[Dict[str, Any]]:
+        indexed_items = await self._list_items_from_index(
+            config=config, collection_id=collection_id
+        )
+        if indexed_items is not None:
+            return indexed_items
+
         tree_url = str(config.get("tree_url") or "")
         owner, repo, ref, base_path = _parse_github_tree_url(tree_url)
         target_path = collection_id or base_path
@@ -316,6 +525,12 @@ class GithubEpubConnector(BaseConnector):
         return items
 
     async def healthcheck(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        indexed_items = await self._list_items_from_index(
+            config=config, collection_id=None
+        )
+        if indexed_items is not None:
+            return {"ok": True, "mode": "index", "book_count": len(indexed_items)}
+
         tree_url = str(config.get("tree_url") or "")
         owner, repo, ref, path = _parse_github_tree_url(tree_url)
         _ = await self._list_contents(owner=owner, repo=repo, ref=ref, path=path)

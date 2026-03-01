@@ -332,19 +332,38 @@ const SentenceStudy = () => {
           const selected = booksList.find(
             (book) => book.id === urlBookId || book.filename === urlBookId,
           );
-          if (selected) {
-            setSelectedBook(selected);
-            const selectedBookId = selected.id || selected.filename || "";
-            const selectedArticles =
-              await sentenceStudyApi.getArticles(selectedBookId);
-            const filtered = (
-              (selectedArticles.units || []) as ArticleItem[]
-            ).filter((article) => article.sentence_count > 0);
-            const sorted = sortArticlesByActivity(filtered);
-            setArticles(sorted);
-            setView(VIEW_STATES.ARTICLE_LIST);
-            window.history.replaceState({}, "", window.location.pathname);
-          }
+          const inferredTitle = decodeURIComponent(urlBookId)
+            .split("/")
+            .pop()
+            ?.replace(/\.epub$/i, "")
+            ?.replace(/[._-]+/g, " ")
+            .trim();
+          const fallbackBook: BookItem = {
+            id: urlBookId,
+            filename: urlBookId,
+            title:
+              inferredTitle && inferredTitle.length > 0
+                ? inferredTitle
+                : "Prepared Source Book",
+            size_bytes: 0,
+          };
+
+          setSelectedBook(selected || fallbackBook);
+          const selectedBookId = (
+            selected?.id ||
+            selected?.filename ||
+            urlBookId
+          ).trim();
+          const selectedArticles =
+            await sentenceStudyApi.getArticles(selectedBookId);
+          const filtered = (
+            (selectedArticles.units || []) as ArticleItem[]
+          ).filter((article) => article.sentence_count > 0);
+          const sorted = sortArticlesByActivity(filtered);
+          setArticles(sorted);
+          setView(VIEW_STATES.ARTICLE_LIST);
+          window.history.replaceState({}, "", window.location.pathname);
+          return;
         }
 
         // Auto-select first book if available and no URL params

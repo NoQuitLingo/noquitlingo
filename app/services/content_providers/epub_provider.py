@@ -7,6 +7,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
 from ebooklib import epub
 import mimetypes
+from app.config import settings
 
 from app.models.content.content_schemas import (
     ContentBundle,
@@ -33,27 +34,26 @@ _book_id_cache: Dict[str, Dict[str, Any]] = {}
 _book_cover_cache: Dict[str, Dict[str, Any]] = {}
 
 
-def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
+def _get_cached_epub(cache_key: str, filepath: Path) -> Optional[Dict[str, Any]]:
     """Get cached EPUB data if valid (not expired, file not modified)."""
-    if filename not in _epub_cache:
+    if cache_key not in _epub_cache:
         return None
 
-    entry = _epub_cache[filename]
-    filepath = (epub_dir / filename).resolve()
+    entry = _epub_cache[cache_key]
 
     # Check if file still exists and hasn't been modified
     if not filepath.exists():
-        del _epub_cache[filename]
+        del _epub_cache[cache_key]
         return None
 
     current_mtime = filepath.stat().st_mtime
     if entry["mtime"] != current_mtime:
-        del _epub_cache[filename]
+        del _epub_cache[cache_key]
         return None
 
     # Check TTL
     if time.time() - entry["accessed"] > _CACHE_TTL_SECONDS:
-        del _epub_cache[filename]
+        del _epub_cache[cache_key]
         return None
 
     # Update access time
@@ -61,14 +61,14 @@ def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
     return entry["data"]
 
 
-def _set_cached_epub(filename: str, data: Dict[str, Any], mtime: float) -> None:
+def _set_cached_epub(cache_key: str, data: Dict[str, Any], mtime: float) -> None:
     """Store parsed EPUB in module-level cache with LRU eviction."""
     # LRU eviction if at capacity
-    if len(_epub_cache) >= _CACHE_MAX_ENTRIES and filename not in _epub_cache:
+    if len(_epub_cache) >= _CACHE_MAX_ENTRIES and cache_key not in _epub_cache:
         oldest = min(_epub_cache.items(), key=lambda x: x[1]["accessed"])
         del _epub_cache[oldest[0]]
 
-    _epub_cache[filename] = {
+    _epub_cache[cache_key] = {
         "data": data,
         "mtime": mtime,
         "accessed": time.time(),
@@ -171,65 +171,91 @@ class EpubProvider(BaseContentProvider):
             "supports_sentence_study": True,
         }
 
-    def __init__(self):
+    def __init__(self, epub_dir: Optional[Path] = None):
+        self._epub_dir = (epub_dir or self.EPUB_DIR).resolve()
+        self._epub_dir.mkdir(parents=True, exist_ok=True)
+        self._plugin_epub_dir = settings.plugin_epub_cache_dir.resolve()
         self._current_book: Optional[epub.EpubBook] = None
         self._current_filename: Optional[str] = None
+        self._current_epub_dir: Optional[Path] = None
         self._cached_articles: List[Dict] = []
         self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
+
+    def _iter_search_dirs(self) -> List[Path]:
+        dirs = [self._epub_dir]
+        if self._plugin_epub_dir != self._epub_dir:
+            dirs.append(self._plugin_epub_dir)
+        return dirs
+
+    def _resolve_file_ref(
+        self, filename_or_id: str
+    ) -> Optional[Tuple[Path, str, Path]]:
+        token = str(filename_or_id or "").strip()
+        if not token:
+            return None
+
+        for root in self._iter_search_dirs():
+            candidate = (root / token).resolve()
+            try:
+                if candidate.is_relative_to(root) and candidate.exists():
+                    return root, candidate.name, candidate
+            except (ValueError, RuntimeError):
+                continue
+
+        for root in self._iter_search_dirs():
+            if not root.exists():
+                continue
+            for filepath in root.glob("*.epub"):
+                try:
+                    if _compute_book_id(filepath) == token:
+                        return root, filepath.name, filepath
+                except Exception:
+                    continue
+        return None
 
     def list_books(self) -> List[Dict[str, Any]]:
         """List available EPUB files in the resources directory."""
         books: List[Dict[str, Any]] = []
-        epub_dir = self.EPUB_DIR
+        seen_ids: set[str] = set()
 
-        if not epub_dir.exists():
-            return books
+        for epub_dir in self._iter_search_dirs():
+            if not epub_dir.exists():
+                continue
 
-        for f in epub_dir.glob("*.epub"):
-            book_id = _compute_book_id(f)
-            cover_path = _compute_book_cover_path(f)
-            books.append(
-                {
-                    "id": book_id,
-                    "filename": f.name,
-                    "title": f.stem.replace(".", " ")
-                    .replace("_", " ")
-                    .replace("-", " ")
-                    .title(),
-                    "size_bytes": f.stat().st_size,
-                    "cover_path": cover_path,
-                }
-            )
+            for f in epub_dir.glob("*.epub"):
+                book_id = _compute_book_id(f)
+                if book_id in seen_ids:
+                    continue
+                seen_ids.add(book_id)
+
+                cover_path = _compute_book_cover_path(f)
+                stem = re.sub(r"__[0-9a-f]{16,64}$", "", f.stem, flags=re.IGNORECASE)
+                books.append(
+                    {
+                        "id": book_id,
+                        "filename": f.name,
+                        "title": stem.replace(".", " ")
+                        .replace("_", " ")
+                        .replace("-", " ")
+                        .title(),
+                        "size_bytes": f.stat().st_size,
+                        "cover_path": cover_path,
+                    }
+                )
 
         return books
 
     def resolve_filename(self, filename_or_id: str) -> Optional[str]:
         """Resolve file reference (filename or stable id) to filename."""
-        if not filename_or_id:
-            return None
-
-        filepath = (self.EPUB_DIR / filename_or_id).resolve()
-        try:
-            if filepath.is_relative_to(self.EPUB_DIR.resolve()) and filepath.exists():
-                return filename_or_id
-        except (ValueError, RuntimeError):
-            pass
-
-        for book in self.list_books():
-            if book.get("id") == filename_or_id:
-                return book.get("filename")
-
-        return None
+        resolved = self._resolve_file_ref(filename_or_id)
+        return resolved[1] if resolved else None
 
     def get_book_id(self, filename_or_id: str) -> Optional[str]:
         """Resolve file reference to stable EPUB item id."""
-        filename = self.resolve_filename(filename_or_id)
-        if not filename:
+        resolved = self._resolve_file_ref(filename_or_id)
+        if not resolved:
             return None
-
-        filepath = self.EPUB_DIR / filename
-        if not filepath.exists():
-            return None
+        _, _, filepath = resolved
         return _compute_book_id(filepath)
 
     def get_articles(self, filename_or_id: str) -> List[Dict[str, Any]]:
@@ -273,19 +299,22 @@ class EpubProvider(BaseContentProvider):
 
     def _load_epub(self, filename_or_id: str) -> bool:
         """Load EPUB file, using module-level cache if available."""
-        filename = self.resolve_filename(filename_or_id)
-        if not filename:
+        resolved = self._resolve_file_ref(filename_or_id)
+        if not resolved:
             return False
+        resolved_epub_dir, filename, filepath = resolved
 
         # Check if already loaded in this instance
-        if self._current_filename == filename and self._current_book:
+        if (
+            self._current_filename == filename
+            and self._current_book
+            and self._current_epub_dir == resolved_epub_dir
+        ):
             return True
 
         try:
-            filepath = (self.EPUB_DIR / filename).resolve()
-
-            # Security check: Ensure filepath is within EPUB_DIR
-            if not filepath.is_relative_to(self.EPUB_DIR.resolve()):
+            # Security check: Ensure filepath is within resolved root.
+            if not filepath.is_relative_to(resolved_epub_dir):
                 logger.warning("Path traversal attempt detected: %s", filename)
                 return False
         except (ValueError, RuntimeError):
@@ -295,9 +324,11 @@ class EpubProvider(BaseContentProvider):
             return False
 
         # Try module-level cache first
-        cached = _get_cached_epub(filename, self.EPUB_DIR)
+        cache_key = str(filepath)
+        cached = _get_cached_epub(cache_key, filepath)
         if cached:
             self._current_filename = filename
+            self._current_epub_dir = resolved_epub_dir
             self._cached_articles = cached["articles"]
             self._cached_images = cached["images"]
             # Note: _current_book is not cached (large object, rarely needed after parsing)
@@ -308,6 +339,7 @@ class EpubProvider(BaseContentProvider):
             book = epub.read_epub(str(filepath))
             self._current_book = book
             self._current_filename = filename
+            self._current_epub_dir = resolved_epub_dir
 
             # Extract and cache images
             self._cached_images = self._extract_images(book)
@@ -317,7 +349,7 @@ class EpubProvider(BaseContentProvider):
 
             # Store in module-level cache
             _set_cached_epub(
-                filename,
+                cache_key,
                 {"articles": self._cached_articles, "images": self._cached_images},
                 filepath.stat().st_mtime,
             )
