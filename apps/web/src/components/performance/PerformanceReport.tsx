@@ -122,13 +122,13 @@ const PerformanceReport = () => {
   if (loading) {
     return (
       <>
-        <MainRouteHeader />
         <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-          <div className="fixed inset-0 opacity-30 pointer-events-none">
+          <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+          <div className="fixed inset-0 -z-10 opacity-30 pointer-events-none">
             <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
             <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
           </div>
+          <MainRouteHeader />
           <div className="relative z-10 flex min-h-[70vh] w-full flex-col items-center justify-center gap-4 font-mono">
             <div className="relative">
               <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
@@ -148,9 +148,9 @@ const PerformanceReport = () => {
   if (!data) {
     return (
       <>
-        <MainRouteHeader />
         <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+          <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+          <MainRouteHeader />
           <div className="relative z-10 flex min-h-[70vh] items-center justify-center p-8 text-center font-mono text-semantic-danger">
             <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 backdrop-blur-sm">
               <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
@@ -169,22 +169,22 @@ const PerformanceReport = () => {
 
   return (
     <>
-      <MainRouteHeader />
-
       <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 -z-10 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 pointer-events-none opacity-[0.02]"
+          className="fixed inset-0 -z-10 pointer-events-none opacity-[0.02]"
           style={{
             backgroundImage:
               "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
             backgroundSize: "80px 80px",
           }}
         />
+
+        <MainRouteHeader />
 
         <div className="relative z-10 mx-auto max-w-7xl p-6 pb-28 md:p-12 md:pb-12">
           {/* Header */}

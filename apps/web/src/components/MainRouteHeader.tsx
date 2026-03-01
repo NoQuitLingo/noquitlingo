@@ -22,6 +22,14 @@ const tabs = [
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ] as const;
 
+export type MainRouteTabId = (typeof tabs)[number]["id"];
+
+interface MainRouteHeaderProps {
+  activeTabOverride?: MainRouteTabId;
+  onHomeClick?: () => void;
+  onTabClick?: (tabId: MainRouteTabId, path: string) => void;
+}
+
 const resolveActiveTab = (pathname: string) => {
   if (pathname.startsWith("/settings")) return "settings";
   if (pathname.startsWith("/performance")) return "stats";
@@ -36,10 +44,14 @@ const resolveActiveTab = (pathname: string) => {
   return "home";
 };
 
-export default function MainRouteHeader() {
+export default function MainRouteHeader({
+  activeTabOverride,
+  onHomeClick,
+  onTabClick,
+}: MainRouteHeaderProps = {}) {
   const navigate = useNavigate();
   const location = useLocation();
-  const activeTab = resolveActiveTab(location.pathname);
+  const activeTab = activeTabOverride ?? resolveActiveTab(location.pathname);
   const { user, logout } = useAuth() as {
     user?: { username?: string; email?: string } | null;
     logout: () => Promise<void>;
@@ -76,11 +88,17 @@ export default function MainRouteHeader() {
 
   return (
     <>
-      <nav className="sticky top-0 z-50 border-b border-border-subtle/90 bg-bg-surface/90 px-5 py-4 backdrop-blur-md lg:px-10">
+      <nav className="sticky top-0 z-50 border-b border-border/90 bg-bg-surface/88 px-5 py-4 backdrop-blur-xl lg:px-10">
         <div className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => navigate("/nav")}
+            onClick={() => {
+              if (onHomeClick) {
+                onHomeClick();
+                return;
+              }
+              navigate("/nav");
+            }}
             className="inline-flex items-center gap-2"
             aria-label="Go home"
           >
@@ -92,7 +110,7 @@ export default function MainRouteHeader() {
             </span>
           </button>
 
-          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-border-subtle bg-bg-surface/95 p-1 shadow-sm lg:flex">
+          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-bg-surface/95 p-1 shadow-sm backdrop-blur-xl lg:flex">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -100,7 +118,13 @@ export default function MainRouteHeader() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => navigate(tab.path)}
+                  onClick={() => {
+                    if (onTabClick) {
+                      onTabClick(tab.id, tab.path);
+                      return;
+                    }
+                    navigate(tab.path);
+                  }}
                   className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
                     active
                       ? "bg-accent-primary text-text-inverse"
@@ -183,7 +207,13 @@ export default function MainRouteHeader() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => navigate(tab.path)}
+                onClick={() => {
+                  if (onTabClick) {
+                    onTabClick(tab.id, tab.path);
+                    return;
+                  }
+                  navigate(tab.path);
+                }}
                 className={`flex min-w-[56px] flex-col items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors ${
                   active
                     ? "bg-accent-primary/10 text-accent-primary"
