@@ -6,4 +6,3 @@ export * from "./sentence-study";
 export * from "./podcast";
 export * from "./proficiency";
 export * from "./audiobook";
-export * from "./plugins";

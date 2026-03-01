@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://nce.dev/schemas/source-resolve-v1.json",
-  "title": "Source Resolve API v1",
+  "$id": "https://nce.dev/schemas/reading-source-resolve-v1.json",
+  "title": "Reading Source Bundle Resolve Contract v1",
+  "description": "Source-first resolve contract for turning a source item/resource into a unified study bundle.",
   "type": "object",
   "properties": {
     "request": {
       "type": "object",
       "required": ["item_id"],
+      "description": "Logical resolve request payload.",
       "properties": {
         "item_id": { "type": "string", "minLength": 1 },
         "resource": {
@@ -26,6 +28,7 @@
     "response": {
       "type": "object",
       "required": ["bundle"],
+      "description": "Logical resolve response payload.",
       "properties": {
         "bundle": {
           "type": "object",

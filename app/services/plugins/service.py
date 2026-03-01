@@ -457,6 +457,7 @@ class PluginSystemService:
         self._cache_delete_prefix(f"collections:{source.id}")
         self._cache_delete_prefix(f"items:{source.id}:")
         self._cache_delete_prefix(f"books:{source.id}")
+        self._cache_delete_prefix(f"books_resource_map:{source.id}")
         self._cache_delete_prefix(f"resolve:{source.id}:")
 
         connector, _ = await self._get_connector_for_source(db, source)
@@ -518,6 +519,7 @@ class PluginSystemService:
         )[:max_collections]
 
         books: List[Dict[str, Any]] = []
+        resource_map: Dict[str, Dict[str, Any]] = {}
         for collection in collections:
             collection_id = str(collection.get("collection_id") or "")
             if not collection_id:
@@ -539,9 +541,18 @@ class PluginSystemService:
                     "file",
                 }:
                     continue
+                item_id = str(item.get("item_id") or "")
+                if item_id:
+                    resource_map[item_id] = {
+                        "item_id": item_id,
+                        "collection_id": collection_id,
+                        "resource": dict(resource)
+                        if isinstance(resource, dict)
+                        else {},
+                    }
                 books.append(
                     {
-                        "book_id": str(item.get("item_id") or ""),
+                        "book_id": item_id,
                         "title": str(
                             item.get("title") or item.get("item_id") or "Untitled"
                         ),
@@ -558,6 +569,9 @@ class PluginSystemService:
                 continue
             seen.add(book_id)
             unique_books.append(book)
+        self._cache_set(
+            f"books_resource_map:{source.id}", resource_map, ttl_seconds=300
+        )
         self._cache_set(cache_key, unique_books, ttl_seconds=300)
         return unique_books
 
@@ -582,6 +596,42 @@ class PluginSystemService:
         book_id: str,
         unit_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        resource_map = self._cache_get(f"books_resource_map:{source.id}")
+        if isinstance(resource_map, dict):
+            cached = resource_map.get(book_id)
+            if isinstance(cached, dict):
+                resource = cached.get("resource")
+                if isinstance(resource, dict):
+                    return await self.resolve_item(
+                        db,
+                        source,
+                        item_id=str(cached.get("item_id") or book_id),
+                        resource=resource,
+                    )
+
+        if source.plugin_key == "builtin-github-epub-directory" and "/" in book_id:
+            collection_id = book_id.rsplit("/", 1)[0]
+            if collection_id:
+                items = await self.list_items(db, source, collection_id=collection_id)
+                matched_item = next(
+                    (
+                        item
+                        for item in items
+                        if str(item.get("item_id") or "") == book_id
+                    ),
+                    None,
+                )
+                if matched_item is not None:
+                    resource = matched_item.get("resource")
+                    if not isinstance(resource, dict):
+                        raise ValueError("RESOURCE_UNSUPPORTED")
+                    return await self.resolve_item(
+                        db,
+                        source,
+                        item_id=str(matched_item.get("item_id") or book_id),
+                        resource=resource,
+                    )
+
         collections = await self.list_collections(db, source)
         matched_item: Optional[Dict[str, Any]] = None
         for collection in collections:
@@ -643,7 +693,7 @@ class PluginSystemService:
             asset_id = _encode_asset_payload(source.id, upstream)
             copied = dict(asset)
             copied["asset_id"] = asset_id
-            copied["url"] = f"/api/sources/{source.id}/asset/{asset_id}"
+            copied["url"] = f"/api/reading-sources/{source.id}/asset/{asset_id}"
             assets.append(copied)
         bundle["assets"] = assets
         self._cache_set(resolve_cache_key, bundle, ttl_seconds=900)

@@ -1,17 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://nce.dev/schemas/content-item-v1.json",
-  "title": "Content Item v1",
+  "$id": "https://nce.dev/schemas/reading-source-item-v1.json",
+  "title": "Reading Source Content Item v1",
+  "description": "Source-first content item contract used between reading-source runtime and bundle resolver.",
   "type": "object",
   "required": ["item_id", "title", "kind"],
   "properties": {
     "item_id": { "type": "string", "minLength": 1 },
     "title": { "type": "string", "minLength": 1 },
-    "kind": { "enum": ["resource", "bundle"] },
+    "kind": {
+      "enum": ["resource", "bundle"],
+      "description": "Resource means raw media input; bundle means already normalized study payload."
+    },
     "hints": { "type": "object" },
     "resource": {
       "type": "object",
       "required": ["media_type", "url"],
+      "description": "Raw media reference provided by reading source.",
       "properties": {
         "media_type": { "type": "string" },
         "url": { "type": "string", "minLength": 1 },
@@ -24,6 +29,7 @@
     "bundle": {
       "type": "object",
       "required": ["id", "source_type", "title"],
+      "description": "Study-ready payload that can be consumed directly by clients.",
       "properties": {
         "id": { "type": "string" },
         "source_type": { "type": "string" },

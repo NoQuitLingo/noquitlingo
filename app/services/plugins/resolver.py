@@ -1,39 +1,11 @@
-import re
-from io import BytesIO
+import hashlib
+from pathlib import Path
 from typing import Any, Dict, List
 
 import httpx
-from bs4 import BeautifulSoup
-from ebooklib import ITEM_DOCUMENT, epub
 
 from app.config import settings
-
-
-def _split_sentences(text: str) -> List[str]:
-    parts = re.split(r"(?<=[.!?])\s+", text.strip())
-    return [item.strip() for item in parts if item.strip()]
-
-
-def _normalize_paragraphs(text: str) -> List[str]:
-    cleaned = re.sub(r"\s+", " ", text).strip()
-    if not cleaned:
-        return []
-    # try split by sentence groups if content is one long line
-    if len(cleaned) > 1200:
-        chunks = re.split(r"(?<=[.!?])\s+(?=[A-Z\"'])", cleaned)
-        merged: List[str] = []
-        buffer = ""
-        for chunk in chunks:
-            candidate = (buffer + " " + chunk).strip() if buffer else chunk.strip()
-            if len(candidate) < 350:
-                buffer = candidate
-                continue
-            merged.append(candidate)
-            buffer = ""
-        if buffer:
-            merged.append(buffer)
-        return [item for item in merged if item]
-    return [cleaned]
+from app.services.content_providers.epub_provider import EpubProvider
 
 
 async def resolve_epub_resource(
@@ -50,62 +22,59 @@ async def resolve_epub_resource(
         response.raise_for_status()
         raw = response.content
 
-    book = epub.read_epub(BytesIO(raw))
+    digest = hashlib.sha1(raw).hexdigest()[:16]
+    cache_dir = Path("resources/epub")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    local_filename = f"plugin_{digest}.epub"
+    local_path = cache_dir / local_filename
+    if not local_path.exists():
+        local_path.write_bytes(raw)
+
+    provider = EpubProvider()
+    articles = provider.get_articles(local_filename)
+    if not articles:
+        raise ValueError("RESOURCE_UNSUPPORTED")
+
     blocks: List[Dict[str, Any]] = []
     full_text_parts: List[str] = []
-    for doc in book.get_items_of_type(ITEM_DOCUMENT):
-        soup = BeautifulSoup(doc.get_content(), "html.parser")
-        doc_blocks: List[Dict[str, Any]] = []
-        for paragraph in soup.find_all(
-            ["h1", "h2", "h3", "h4", "h5", "h6", "p", "blockquote", "li"]
-        ):
-            text = paragraph.get_text(" ", strip=True)
-            if not text:
-                continue
-            full_text_parts.append(text)
-            tag = paragraph.name.lower()
-            if tag.startswith("h"):
-                doc_blocks.append(
-                    {
-                        "type": "heading",
-                        "text": text,
-                        "sentences": [],
-                        "level": int(tag[1])
-                        if len(tag) > 1 and tag[1].isdigit()
-                        else 1,
-                    }
-                )
-            else:
-                doc_blocks.append(
-                    {
-                        "type": "paragraph",
-                        "text": text,
-                        "sentences": _split_sentences(text),
-                    }
-                )
-
-        if not doc_blocks:
-            fallback_text = soup.get_text("\n", strip=True)
-            for paragraph_text in _normalize_paragraphs(fallback_text):
-                full_text_parts.append(paragraph_text)
-                doc_blocks.append(
-                    {
-                        "type": "paragraph",
-                        "text": paragraph_text,
-                        "sentences": _split_sentences(paragraph_text),
-                    }
-                )
-
-        blocks.extend(doc_blocks)
+    chapter_title = str(resource.get("title") or item_id)
+    for index, article in enumerate(articles):
+        if bool(article.get("is_toc")):
+            continue
+        chapter_bundle = await provider.fetch(
+            filename=local_filename,
+            chapter_index=index,
+        )
+        chapter_title = str(chapter_bundle.title or chapter_title)
+        for block in chapter_bundle.blocks:
+            blocks.append(
+                {
+                    "type": block.type.value,
+                    "text": block.text,
+                    "sentences": block.sentences,
+                    "image_path": block.image_path,
+                    "alt": block.alt,
+                    "caption": block.caption,
+                    "level": block.level,
+                }
+            )
+        if chapter_bundle.full_text:
+            full_text_parts.append(chapter_bundle.full_text)
 
     full_text = "\n\n".join(full_text_parts)
+    local_book_id = provider.get_book_id(local_filename)
     return {
-        "id": f"plugin:epub:{item_id}",
+        "id": f"plugin:epub:{local_book_id or digest}",
         "source_type": "epub",
-        "title": str(resource.get("title") or item_id),
+        "title": chapter_title,
         "blocks": blocks,
         "sentences": [],
-        "metadata": {"resolved_from": "resource", "resource_url": url},
+        "metadata": {
+            "resolved_from": "resource",
+            "resource_url": url,
+            "local_filename": local_filename,
+            "local_book_id": local_book_id,
+        },
         "assets": [],
         "full_text": full_text,
     }

@@ -31,13 +31,29 @@ import { useAuth } from "../context/AuthContext";
 
 type DashboardView = "home" | "collection" | "source";
 type CollectionId = "reading" | "podcast" | "audiobook";
-type SourceType = "epub" | "podcast" | "audiobook";
+type SourceType = "epub" | "podcast" | "audiobook" | "reading_source";
 
-interface CatalogItem {
-  id?: string;
-  filename?: string;
+interface ReadingSource {
+  source_id: string;
+  name: string;
+  source_type?: string;
+  status?: string;
+  last_sync_at?: string | null;
+}
+
+interface SourceBook {
+  book_id: string;
   title: string;
-  thumbnail_url?: string | null;
+  collection_id: string;
+  media_type?: string;
+}
+
+interface ResolvedBundle {
+  id: string;
+  title: string;
+  source_type: string;
+  blocks?: Array<Record<string, unknown>>;
+  full_text?: string;
 }
 
 interface UnitItem {
@@ -305,37 +321,96 @@ export default function NavDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [epubItems, setEpubItems] = useState<CatalogItem[]>([]);
   const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeed[]>([]);
   const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+  const [readingSources, setReadingSources] = useState<ReadingSource[]>([]);
+  const [booksByReadingSource, setBooksByReadingSource] = useState<
+    Record<string, SourceBook[]>
+  >({});
+  const [readingBooksLoading, setReadingBooksLoading] = useState<
+    Record<string, boolean>
+  >({});
+  const [preparingReadingBook, setPreparingReadingBook] = useState<
+    string | null
+  >(null);
 
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
+  );
+
+  const fetchReadingSourceBooks = useCallback(async (sourceId: string) => {
+    setReadingBooksLoading((prev) => ({ ...prev, [sourceId]: true }));
+    try {
+      const payload = (await apiGet(
+        `/api/reading-sources/${encodeURIComponent(sourceId)}/books`,
+      )) as {
+        items?: SourceBook[];
+      };
+      setBooksByReadingSource((prev) => ({
+        ...prev,
+        [sourceId]: Array.isArray(payload.items) ? payload.items : [],
+      }));
+    } finally {
+      setReadingBooksLoading((prev) => ({ ...prev, [sourceId]: false }));
+    }
+  }, []);
+
+  const startReadingSourceStudy = useCallback(
+    async (sourceId: string, bookId: string) => {
+      const token = `${sourceId}:${bookId}`;
+      setPreparingReadingBook(token);
+      setError(null);
+      try {
+        const payload = (await apiGet(
+          `/api/reading-sources/${encodeURIComponent(sourceId)}/bundle?book_id=${encodeURIComponent(bookId)}`,
+        )) as { bundle?: ResolvedBundle };
+        const bundle = payload.bundle;
+        const hasBlocks =
+          Array.isArray(bundle?.blocks) && bundle.blocks.length > 0;
+        const hasText = Boolean((bundle?.full_text || "").trim());
+        if (!bundle || (!hasBlocks && !hasText)) {
+          setError("Prepared content is empty. Please try another book.");
+          return;
+        }
+        const key = `reading-source-study:${sourceId}:${bookId}:${Date.now()}`;
+        sessionStorage.setItem(key, JSON.stringify(bundle));
+        navigate(`/sources/study?key=${encodeURIComponent(key)}`);
+      } catch (e: unknown) {
+        setError(
+          e instanceof Error ? e.message : "Failed to prepare source book",
+        );
+      } finally {
+        setPreparingReadingBook(null);
+      }
+    },
+    [navigate],
   );
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [catalogResp, podcastResp, audiobookResp, continueResp] =
+      const [podcastResp, audiobookResp, continueResp, readingResp] =
         (await Promise.all([
-          apiGet("/api/content/catalog/epub"),
           apiGet("/api/podcast/feeds"),
           apiGet("/api/content/audiobook/"),
           apiGet("/api/content/continue"),
+          apiGet("/api/reading-sources"),
         ])) as [
-          { items?: CatalogItem[] },
           PodcastFeed[],
           AudiobookItem[],
           { items?: ContinueApiItem[] },
+          { items?: ReadingSource[] },
         ];
 
-      setEpubItems(Array.isArray(catalogResp?.items) ? catalogResp.items : []);
       setPodcastFeeds(Array.isArray(podcastResp) ? podcastResp : []);
       setAudiobooks(Array.isArray(audiobookResp) ? audiobookResp : []);
       setContinueRecords(
         Array.isArray(continueResp?.items) ? continueResp.items : [],
+      );
+      setReadingSources(
+        Array.isArray(readingResp?.items) ? readingResp.items : [],
       );
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
@@ -364,6 +439,12 @@ export default function NavDashboard() {
     }
 
     setActiveCollectionId(validCollection);
+    if (validCollection === "reading") {
+      setView("collection");
+      setActiveSourceId(sourceParam || null);
+      return;
+    }
+
     if (sourceParam) {
       setView("source");
       setActiveSourceId(sourceParam);
@@ -372,6 +453,47 @@ export default function NavDashboard() {
       setActiveSourceId(null);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (activeCollectionId !== "reading") {
+      return;
+    }
+    if (readingSources.length === 0) {
+      setActiveSourceId(null);
+      return;
+    }
+
+    const activeExists = readingSources.some(
+      (source) => source.source_id === activeSourceId,
+    );
+    const sourceParamRaw = searchParams.get("source") || "";
+    const sourceParam = sourceParamRaw.startsWith("reading-source:")
+      ? sourceParamRaw.replace("reading-source:", "")
+      : sourceParamRaw;
+    const nextSourceId = activeExists
+      ? activeSourceId
+      : sourceParam || readingSources[0].source_id;
+    if (!nextSourceId) {
+      return;
+    }
+    if (nextSourceId !== activeSourceId) {
+      setActiveSourceId(nextSourceId);
+    }
+    if (
+      !booksByReadingSource[nextSourceId] &&
+      !readingBooksLoading[nextSourceId]
+    ) {
+      void fetchReadingSourceBooks(nextSourceId);
+    }
+  }, [
+    activeCollectionId,
+    activeSourceId,
+    booksByReadingSource,
+    fetchReadingSourceBooks,
+    readingBooksLoading,
+    readingSources,
+    searchParams,
+  ]);
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     setEpubDetails((prev) => {
@@ -433,23 +555,21 @@ export default function NavDashboard() {
   }, []);
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    const readingSources = epubItems.map((book, index) => {
-      const itemId = book.id || book.filename || "";
-      const detail = epubDetails[itemId];
+    const readingSourceCards = readingSources.map((source, index) => {
+      const itemId = source.source_id;
+      const bookCount = booksByReadingSource[itemId]?.length || 0;
       return {
-        id: `epub:${itemId}`,
-        sourceType: "epub" as const,
+        id: `reading-source:${itemId}`,
+        sourceType: "reading_source" as const,
         itemId,
         collectionId: "reading" as const,
-        title: safeTitle(book.title),
-        subtitle: "EPUB source",
-        summary: "可在书内按章节选择文章，支持 Reading 与 Sentence Study。",
-        stat: detail
-          ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-          : "Tap to load chapter stats",
-        coverGlyph: titleGlyph(book.title),
+        title: safeTitle(source.name),
+        subtitle: source.source_type || "Reading source",
+        summary: "切换来源后可查看该来源的书单并直接开始学习。",
+        stat: `${bookCount} books`,
+        coverGlyph: titleGlyph(source.name),
         coverTone: withTone(index),
-        coverImage: book.thumbnail_url || undefined,
+        coverImage: undefined,
       };
     });
 
@@ -482,11 +602,11 @@ export default function NavDashboard() {
     }));
 
     return {
-      reading: readingSources,
+      reading: readingSourceCards,
       podcast: podcastSources,
       audiobook: audiobookSources,
     };
-  }, [audiobooks, epubDetails, epubItems, podcastFeeds]);
+  }, [audiobooks, booksByReadingSource, podcastFeeds, readingSources]);
 
   const collections = useMemo(
     () =>
@@ -537,7 +657,10 @@ export default function NavDashboard() {
   const activeSource =
     activeCollectionId && activeSourceId
       ? collectionSources[activeCollectionId].find(
-          (source) => source.id === activeSourceId,
+          (source) =>
+            source.id === activeSourceId ||
+            (activeCollectionId === "reading" &&
+              source.itemId === activeSourceId),
         ) || null
       : null;
 
@@ -583,9 +706,18 @@ export default function NavDashboard() {
   };
 
   const openSource = (source: SourceCard) => {
-    setSearchParams({ collection: source.collectionId, source: source.id });
+    setSearchParams({
+      collection: source.collectionId,
+      source:
+        source.sourceType === "reading_source" ? source.itemId : source.id,
+    });
     if (source.sourceType === "epub") {
       void ensureEpubDetail(source.itemId);
+    }
+    if (source.sourceType === "reading_source") {
+      if (!booksByReadingSource[source.itemId]) {
+        void fetchReadingSourceBooks(source.itemId);
+      }
     }
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   };
@@ -689,6 +821,11 @@ export default function NavDashboard() {
       },
     ];
   }, [activeSource, epubDetails]);
+
+  const activeReadingBooks =
+    activeCollectionId === "reading" && activeSourceId
+      ? booksByReadingSource[activeSourceId] || []
+      : [];
 
   return (
     <div
@@ -817,7 +954,13 @@ export default function NavDashboard() {
                             ].find(
                               (candidate) => candidate.id === item.sourceId,
                             );
-                            if (source) openSource(source);
+                            if (source) {
+                              openSource(source);
+                              return;
+                            }
+                            if (item.sourceCollectionId === "reading") {
+                              openCollection("reading");
+                            }
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
                         >
@@ -950,26 +1093,132 @@ export default function NavDashboard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-              {collectionSources[activeCollectionId].map((source) => (
-                <button
-                  key={source.id}
-                  type="button"
-                  onClick={() => openSource(source)}
-                  className="group text-left"
-                >
-                  <CoverCard item={source} />
-                  <div className="mt-3 min-h-[44px]">
-                    <p className="truncate text-sm font-bold text-text-primary">
-                      {source.title}
+            {activeCollectionId === "reading" ? (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
+                <section className="rounded-3xl border border-border-default bg-bg-elevated p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-sm font-semibold text-text-primary">
+                      Sources
                     </p>
-                    <p className="truncate text-xs text-text-muted">
-                      {source.subtitle}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/discover")}
+                      className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                    >
+                      Discover
+                    </button>
                   </div>
-                </button>
-              ))}
-            </div>
+
+                  <div className="space-y-2">
+                    {collectionSources.reading.map((source) => {
+                      const active = source.itemId === activeSourceId;
+                      return (
+                        <button
+                          key={source.id}
+                          type="button"
+                          onClick={() => openSource(source)}
+                          className={`w-full rounded-xl border p-3 text-left ${
+                            active
+                              ? "border-accent-primary bg-accent-primary/10"
+                              : "border-border-default bg-bg-base"
+                          }`}
+                        >
+                          <p className="truncate text-sm font-semibold text-text-primary">
+                            {source.title}
+                          </p>
+                          <p className="mt-1 text-[11px] text-text-muted">
+                            {source.stat}
+                          </p>
+                        </button>
+                      );
+                    })}
+                    {collectionSources.reading.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-border-default bg-bg-base p-3 text-xs text-text-muted">
+                        No subscribed reading sources yet. Open Discover to
+                        subscribe.
+                      </div>
+                    ) : null}
+                  </div>
+                </section>
+
+                <section className="rounded-3xl border border-border-default bg-bg-elevated p-5">
+                  {!activeSourceId ? (
+                    <p className="text-sm text-text-muted">
+                      Select a source to view books.
+                    </p>
+                  ) : readingBooksLoading[activeSourceId] ? (
+                    <div className="inline-flex items-center gap-2 text-sm text-text-muted">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading books...
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {activeReadingBooks.map((book) => {
+                        const token = `${activeSourceId}:${book.book_id}`;
+                        const preparing = preparingReadingBook === token;
+                        return (
+                          <article
+                            key={book.book_id}
+                            className="rounded-2xl border border-border-default bg-bg-base p-4"
+                          >
+                            <p className="line-clamp-2 text-sm font-semibold text-text-primary">
+                              {book.title}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-text-muted">
+                              {book.book_id}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={preparing}
+                              onClick={() =>
+                                void startReadingSourceStudy(
+                                  activeSourceId,
+                                  book.book_id,
+                                )
+                              }
+                              className="mt-3 inline-flex items-center gap-1 rounded-full bg-accent-primary px-3 py-1 text-xs font-semibold text-text-inverse disabled:opacity-60"
+                            >
+                              {preparing ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Play className="h-3.5 w-3.5" />
+                              )}
+                              {preparing ? "Preparing..." : "Start Study"}
+                            </button>
+                          </article>
+                        );
+                      })}
+                      {activeReadingBooks.length === 0 ? (
+                        <p className="text-sm text-text-muted">
+                          No books found in this source.
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+                </section>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {collectionSources[activeCollectionId].map((source) => (
+                  <button
+                    key={source.id}
+                    type="button"
+                    onClick={() => openSource(source)}
+                    className="group text-left"
+                  >
+                    <CoverCard item={source} />
+                    <div className="mt-3 min-h-[44px]">
+                      <p className="truncate text-sm font-bold text-text-primary">
+                        {source.title}
+                      </p>
+                      <p className="truncate text-xs text-text-muted">
+                        {source.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </main>
         )}
 

@@ -101,7 +101,7 @@ export default function SourcePluginsView() {
       <div className="mb-6 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => navigate("/reading-sources")}
+          onClick={() => navigate("/nav?collection=reading")}
           className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
         >
           Go to Reading Sources
@@ -137,7 +137,7 @@ export default function SourcePluginsView() {
                   {subscribed ? (
                     <button
                       type="button"
-                      onClick={() => navigate("/reading-sources")}
+                      onClick={() => navigate("/nav?collection=reading")}
                       className="inline-flex items-center gap-1 rounded-full bg-semantic-success px-3 py-1.5 text-xs font-semibold text-white"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
