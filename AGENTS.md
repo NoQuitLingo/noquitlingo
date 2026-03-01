@@ -348,7 +348,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 
 ### Web Home & Theme V2
 
-- **Home IA**: `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is loaded from `/api/content/catalog/epub`, `/api/content/audiobook/`, and `/api/podcast/feeds`, while continue cards use unified mode-aware resume payload from `/api/content/continue`.
+- **Home IA**: `/nav` is implemented as `Continue Learning -> Library -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is loaded source-first via `/api/reading-sources` + source-scoped `/api/reading-sources/{source_id}/books` (for reading/audiobook) and `/api/podcast/feeds` (for podcast), while continue cards use unified mode-aware resume payload from `/api/content/continue`.
 - **Continue Resume Contract**: `/api/content/continue` returns mode-aware entries (`reading`, `sentence_study`, `podcast_normal`, `podcast_intensive`, `audiobook_casual`, `audiobook_timeline`), so nav resume keeps the user in the same learning mode instead of forcing a mode switch.
 - **Unified Progress Cursor Rule**: Continue items use canonical `content_progress_cursors` state (single progress per content with `last_mode` as entry hint) for EPUB/Podcast/Audiobook; mode should choose resume path, not fork progress timelines.
 - **Source-first Entry Rule**: For EPUB sources, nav study-mode entry should route with `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`) so users land on chapter/article list first; only explicit resume uses `source_id` deep link.
@@ -358,6 +358,8 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Web Page Layering Rule**: Keep page canvas on `bg-subtle` (or `bg-base` only when required) and default large cards/panels on `bg-surface` (`/95` allowed); reserve `bg-elevated` for small emphasis elements (active controls, chips, floating buttons) to avoid white-card contrast spikes.
 - **Cross-page Visual Consistency Rule**: Settings visual hierarchy is the reference baseline for dashboard/performance/source pages; when adjusting one page, align others to the same surface+border rhythm (`surface/subtle` first, `elevated` sparingly) to prevent drift.
 - **Main Route Header Rule**: Non-`/nav` web top-level pages that participate in primary navigation (Library/Discover/Stats/Settings and future siblings) should reuse `apps/web/src/components/MainRouteHeader.tsx` so desktop uses the same sticky capsule nav as `/nav` and mobile auto-falls back to the fixed bottom tab bar.
+- **Nav Query Key Rule**: `/nav` should use `library` as the primary search param (`/nav?library=reading|podcast|audiobook`); keep compatibility by accepting legacy `collection` when parsing inbound URLs.
+- **Library Audiobook Source Rule**: `apps/web/src/views/LibraryView.tsx` should render `collection=audiobook` from subscribed source data (`/api/reading-sources` + source-scoped `/books` filtered by `media_type=audio`) instead of directly listing local `/api/content/audiobook/` items; when no subscribed source exists, keep audiobook collection empty-state only.
 
 ### Vocabulary Context History
 

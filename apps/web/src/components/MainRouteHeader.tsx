@@ -2,12 +2,15 @@ import {
   BarChart2,
   BookOpen,
   Compass,
+  ChevronDown,
   Home,
+  LogOut,
   Mic,
   Settings,
   Sparkles,
   User,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
@@ -37,10 +40,39 @@ export default function MainRouteHeader() {
   const navigate = useNavigate();
   const location = useLocation();
   const activeTab = resolveActiveTab(location.pathname);
-  const { user } = useAuth() as {
+  const { user, logout } = useAuth() as {
     user?: { username?: string; email?: string } | null;
+    logout: () => Promise<void>;
   };
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const name = user?.username || user?.email?.split("@")[0] || "Learner";
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!userMenuRef.current) return;
+      if (!userMenuRef.current.contains(event.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setIsUserMenuOpen(false);
+      setIsLoggingOut(false);
+    }
+  };
 
   return (
     <>
@@ -91,14 +123,53 @@ export default function MainRouteHeader() {
               <Mic className="h-4 w-4" />
               <span>Voice Lab</span>
             </button>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1.5 shadow-sm">
+          </div>
+
+          <div ref={userMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsUserMenuOpen((prev) => !prev)}
+              className="hidden items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1.5 shadow-sm transition hover:bg-bg-elevated lg:inline-flex"
+              aria-haspopup="menu"
+              aria-expanded={isUserMenuOpen}
+              aria-label="Open user menu"
+            >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
                 <User className="h-4 w-4" />
               </div>
               <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
                 {name}
               </span>
-            </div>
+              <ChevronDown className="h-4 w-4 text-text-muted" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsUserMenuOpen((prev) => !prev)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-bg-surface text-text-secondary transition hover:bg-bg-elevated lg:hidden"
+              aria-haspopup="menu"
+              aria-expanded={isUserMenuOpen}
+              aria-label="Open user menu"
+            >
+              <User className="h-4 w-4" />
+            </button>
+
+            {isUserMenuOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-2 w-44 rounded-xl border border-border-subtle bg-bg-surface p-1.5 shadow-lg"
+              >
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  disabled={isLoggingOut}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-text-secondary transition hover:bg-bg-elevated disabled:opacity-60"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>{isLoggingOut ? "Signing out..." : "Sign out"}</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       </nav>

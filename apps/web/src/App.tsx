@@ -228,7 +228,7 @@ function AppRoutes() {
       />
       <Route
         path="/reading-sources"
-        element={<Navigate to="/nav?collection=reading" replace />}
+        element={<Navigate to="/nav?library=reading" replace />}
       />
       <Route path="/sources" element={<Navigate to="/discover" replace />} />
       <Route
