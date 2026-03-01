@@ -250,6 +250,7 @@ MODEL_NAME=deepseek-chat
 # Required for Voice feature
 GEMINI_API_KEY=your_key
 DASHSCOPE_API_KEY=your_key # Alibaba Cloud Dashscope (Qwen)
+GITHUB_TOKEN=your_token # Optional, raises GitHub API rate limits for source indexing
 
 # Database (defaults to local postgres)
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice

@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     # If empty, runtime derives key from SECRET_KEY for local/dev usage.
     PLUGIN_CONFIG_ENCRYPTION_KEY: str = ""
     PLUGIN_ASSET_SIGNING_KEY: str = ""
+    GITHUB_TOKEN: str = ""
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!
