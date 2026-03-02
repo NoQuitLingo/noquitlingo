@@ -11,21 +11,22 @@ from urllib.parse import unquote
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import select
 from sqlalchemy import delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models.content.plugin_orm import (
-    PluginDefinition,
-    PluginRelease,
-    SourceInstance,
-    SourceSyncState,
+from app.models.content.source_subscription_orm import (
+    SourceDefinition,
+    SourceDefinitionRelease,
+    SourceSubscription,
+    SourceSubscriptionSyncState,
+    UserSourceRegistry,
 )
-from app.models.content.plugin_schemas import SourceInstanceStatus
-from app.services.plugins.connectors import connector_runtime
-from app.services.plugins.crypto import decrypt_config, encrypt_config
-from app.services.plugins.registry import plugin_registry_service
+from app.models.content.source_subscription_schemas import SourceSubscriptionStatus
+from app.services.source_subscriptions.connectors import connector_runtime
+from app.services.source_subscriptions.crypto import decrypt_config, encrypt_config
+from app.services.source_subscriptions.registry import source_registry_service
 
 
 def _utc_now() -> datetime:
@@ -34,7 +35,7 @@ def _utc_now() -> datetime:
 
 
 def _asset_signing_key() -> bytes:
-    value = settings.PLUGIN_ASSET_SIGNING_KEY.strip() or settings.SECRET_KEY
+    value = settings.SOURCE_ASSET_SIGNING_KEY.strip() or settings.SECRET_KEY
     return value.encode("utf-8")
 
 
@@ -80,7 +81,7 @@ PREPARE_STATUS_FAILED = "failed"
 PREPARE_STATUS_STALE = "stale"
 
 
-class PluginSystemService:
+class SourceSubscriptionService:
     def __init__(self) -> None:
         self._cache: Dict[str, tuple[datetime, Any]] = {}
 
@@ -106,7 +107,7 @@ class PluginSystemService:
             self._cache.pop(key, None)
 
     def _extract_books_snapshot(
-        self, state: Optional[SourceSyncState]
+        self, state: Optional[SourceSubscriptionSyncState]
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
         if state is None or not isinstance(state.stats_json, dict):
             return [], {}
@@ -117,7 +118,7 @@ class PluginSystemService:
         return books, resources
 
     def _extract_books_prepare_state(
-        self, state: Optional[SourceSyncState]
+        self, state: Optional[SourceSubscriptionSyncState]
     ) -> Dict[str, Dict[str, Any]]:
         if state is None or not isinstance(state.stats_json, dict):
             return {}
@@ -156,10 +157,10 @@ class PluginSystemService:
     def _build_github_fallback_resource(
         self,
         *,
-        source: SourceInstance,
+        source: SourceSubscription,
         book_id: str,
     ) -> Optional[Dict[str, Any]]:
-        if source.plugin_key != "builtin-github-epub-directory":
+        if source.source_definition_id != "builtin-github-epub-directory":
             return None
 
         config = decrypt_config(source.config_encrypted)
@@ -226,8 +227,118 @@ class PluginSystemService:
         except ValueError:
             return False
 
-    async def discover_plugins(self) -> Dict[str, Any]:
-        return await plugin_registry_service.load_discover_index()
+    def _normalize_registry_url(self, url: str) -> str:
+        raw = str(url or "").strip()
+        if not raw:
+            raise ValueError("SOURCE_CONFIG_INVALID")
+        try:
+            parsed = httpx.URL(raw)
+        except Exception as exc:
+            raise ValueError("SOURCE_CONFIG_INVALID") from exc
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError("SOURCE_CONFIG_INVALID")
+        if not parsed.host:
+            raise ValueError("SOURCE_CONFIG_INVALID")
+        if self._is_forbidden_host(parsed.host):
+            raise ValueError("SOURCE_CONFIG_INVALID")
+        return str(parsed)
+
+    async def list_user_registry_sources(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+    ) -> List[UserSourceRegistry]:
+        rows = (
+            (
+                await db.execute(
+                    select(UserSourceRegistry)
+                    .where(UserSourceRegistry.user_id == user_id)
+                    .order_by(UserSourceRegistry.updated_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return list(rows)
+
+    async def add_user_registry_source(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        display_name: Optional[str],
+        registry_url: str,
+    ) -> UserSourceRegistry:
+        normalized_url = self._normalize_registry_url(registry_url)
+
+        existing = await db.scalar(
+            select(UserSourceRegistry)
+            .where(UserSourceRegistry.user_id == user_id)
+            .where(UserSourceRegistry.registry_url == normalized_url)
+        )
+        if existing is not None:
+            existing.enabled = True
+            if display_name and str(display_name).strip():
+                existing.display_name = str(display_name).strip()
+            await db.commit()
+            await db.refresh(existing)
+            return existing
+
+        record = UserSourceRegistry(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            display_name=(
+                str(display_name).strip() if display_name else normalized_url
+            ),
+            registry_url=normalized_url,
+            enabled=True,
+        )
+        db.add(record)
+        await db.commit()
+        await db.refresh(record)
+        return record
+
+    async def delete_user_registry_source(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: str,
+        registry_id: str,
+    ) -> None:
+        record = await db.scalar(
+            select(UserSourceRegistry)
+            .where(UserSourceRegistry.user_id == user_id)
+            .where(UserSourceRegistry.id == registry_id)
+        )
+        if record is None:
+            raise ValueError("SOURCE_NOT_FOUND")
+        await db.delete(record)
+        await db.commit()
+
+    async def get_user_registry_urls(
+        self, db: AsyncSession, *, user_id: str
+    ) -> List[str]:
+        items = await self.list_user_registry_sources(db, user_id=user_id)
+        urls = []
+        for item in items:
+            if not item.enabled:
+                continue
+            url = str(item.registry_url or "").strip()
+            if url:
+                urls.append(url)
+        return urls
+
+    async def discover_source_registry(
+        self,
+        *,
+        additional_registry_urls: Optional[List[str]] = None,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        return await source_registry_service.load_source_registry(
+            force_refresh=force_refresh,
+            additional_urls=additional_registry_urls,
+        )
 
     def _manifest_default_config(self, manifest: Dict[str, Any]) -> Dict[str, Any]:
         schema = (
@@ -244,45 +355,82 @@ class PluginSystemService:
                 defaults[key] = value.get("default")
         return defaults
 
-    async def discover_sources_catalog(self) -> List[Dict[str, Any]]:
-        payload = await plugin_registry_service.load_discover_index()
+    async def discover_source_definitions(
+        self,
+        *,
+        additional_registry_urls: Optional[List[str]] = None,
+        force_refresh: bool = False,
+        q: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        payload = await source_registry_service.load_source_registry(
+            force_refresh=force_refresh,
+            additional_urls=additional_registry_urls,
+        )
+        query = str(q or "").strip().lower()
         catalog: List[Dict[str, Any]] = []
-        for plugin in payload.get("plugins", []):
-            plugin_key = str(plugin.get("plugin_key") or "").strip()
-            if not plugin_key:
+        for source_definition in payload.get("sources", []):
+            source_definition_id = str(
+                source_definition.get("source_definition_id") or ""
+            ).strip()
+            if not source_definition_id:
                 continue
-            manifest = plugin.get("manifest") or {}
+            manifest = source_definition.get("manifest") or {}
             defaults = self._manifest_default_config(manifest)
-            catalog.append(
-                {
-                    "catalog_source_id": plugin_key,
-                    "name": plugin.get("name") or plugin_key,
-                    "description": plugin.get("description") or "",
-                    "source_type": str(
-                        (manifest.get("entry") or {}).get("name") or "generic"
-                    ),
-                    "default_config": defaults,
-                }
+            connector_type = str((manifest.get("entry") or {}).get("name") or "generic")
+            resource_domain = str(
+                source_definition.get("resource_domain")
+                or (manifest.get("metadata") or {}).get("resource_domain")
+                or "reading"
             )
+            item = {
+                "source_definition_id": source_definition_id,
+                "name": source_definition.get("name") or source_definition_id,
+                "description": source_definition.get("description") or "",
+                "source_type": connector_type,
+                "connector_type": connector_type,
+                "resource_domain": resource_domain,
+                "default_config": defaults,
+            }
+            if query:
+                haystack = " ".join(
+                    [
+                        str(item.get("source_definition_id") or ""),
+                        str(item.get("name") or ""),
+                        str(item.get("description") or ""),
+                        str(item.get("connector_type") or ""),
+                        str(item.get("resource_domain") or ""),
+                    ]
+                ).lower()
+                if query not in haystack:
+                    continue
+            catalog.append(item)
         return catalog
 
-    async def install_plugin(
-        self, db: AsyncSession, plugin_key: str, version: Optional[str]
+    async def upsert_source_definition(
+        self,
+        db: AsyncSession,
+        source_definition_id: str,
+        version: Optional[str],
+        additional_registry_urls: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        resolved = await plugin_registry_service.resolve_release(
-            plugin_key=plugin_key, version=version
+        resolved = await source_registry_service.resolve_source_release(
+            source_definition_id=source_definition_id,
+            version=version,
+            additional_urls=additional_registry_urls,
         )
         manifest = resolved.manifest
-        if str(manifest.get("plugin_key") or "") != plugin_key:
+        if str(manifest.get("source_definition_id") or "") != source_definition_id:
             raise ValueError("SOURCE_CONFIG_INVALID")
 
         definition = await db.scalar(
-            select(PluginDefinition).where(PluginDefinition.plugin_key == plugin_key)
+            select(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source_definition_id
+            )
         )
         if definition is None:
-            definition = PluginDefinition(
-                plugin_key=plugin_key,
-                name=str(manifest.get("name") or plugin_key),
+            definition = SourceDefinition(
+                source_definition_id=source_definition_id,
+                name=str(manifest.get("name") or source_definition_id),
                 api_version=str(manifest.get("api_version") or "v1"),
                 manifest_json=manifest,
                 is_official=resolved.is_official,
@@ -296,15 +444,15 @@ class PluginSystemService:
             definition.is_official = resolved.is_official
 
         existing_release = await db.scalar(
-            select(PluginRelease)
-            .where(PluginRelease.plugin_key == plugin_key)
-            .where(PluginRelease.version == resolved.version)
+            select(SourceDefinitionRelease)
+            .where(SourceDefinitionRelease.source_definition_id == source_definition_id)
+            .where(SourceDefinitionRelease.version == resolved.version)
         )
         if existing_release is None:
             db.add(
-                PluginRelease(
-                    plugin_definition_id=definition.id,
-                    plugin_key=plugin_key,
+                SourceDefinitionRelease(
+                    source_definition_ref_id=definition.id,
+                    source_definition_id=source_definition_id,
                     version=resolved.version,
                     distribution=resolved.distribution,
                     manifest_url=resolved.release.get("manifest_url"),
@@ -319,16 +467,18 @@ class PluginSystemService:
 
         await db.commit()
         return {
-            "plugin_key": plugin_key,
-            "installed_version": resolved.version,
+            "source_definition_id": source_definition_id,
+            "definition_version": resolved.version,
             "capabilities": list(manifest.get("capabilities") or []),
         }
 
-    async def list_installed_plugins(self, db: AsyncSession) -> List[Dict[str, Any]]:
+    async def list_source_definitions(self, db: AsyncSession) -> List[Dict[str, Any]]:
         definitions = (
             (
                 await db.execute(
-                    select(PluginDefinition).order_by(PluginDefinition.plugin_key)
+                    select(SourceDefinition).order_by(
+                        SourceDefinition.source_definition_id
+                    )
                 )
             )
             .scalars()
@@ -337,114 +487,132 @@ class PluginSystemService:
         items: List[Dict[str, Any]] = []
         for definition in definitions:
             latest_release = await db.scalar(
-                select(PluginRelease)
-                .where(PluginRelease.plugin_key == definition.plugin_key)
-                .order_by(PluginRelease.id.desc())
+                select(SourceDefinitionRelease)
+                .where(
+                    SourceDefinitionRelease.source_definition_id
+                    == definition.source_definition_id
+                )
+                .order_by(SourceDefinitionRelease.id.desc())
             )
             if latest_release is None:
                 continue
             manifest = definition.manifest_json or {}
             items.append(
                 {
-                    "plugin_key": definition.plugin_key,
+                    "source_definition_id": definition.source_definition_id,
                     "name": definition.name,
-                    "version": latest_release.version,
+                    "definition_version": latest_release.version,
                     "capabilities": list(manifest.get("capabilities") or []),
                     "is_official": definition.is_official,
                 }
             )
         return items
 
-    async def uninstall_plugin(self, db: AsyncSession, plugin_key: str) -> None:
+    async def remove_source_definition(
+        self, db: AsyncSession, source_definition_id: str
+    ) -> None:
         in_use = await db.scalar(
-            select(SourceInstance.id)
-            .where(SourceInstance.plugin_key == plugin_key)
+            select(SourceSubscription.id)
+            .where(SourceSubscription.source_definition_id == source_definition_id)
             .limit(1)
         )
         if in_use is not None:
-            raise ValueError("PLUGIN_IN_USE")
+            raise ValueError("SOURCE_DEFINITION_IN_USE")
 
         definition = await db.scalar(
-            select(PluginDefinition).where(PluginDefinition.plugin_key == plugin_key)
+            select(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source_definition_id
+            )
         )
         if definition is None:
-            raise ValueError("PLUGIN_NOT_INSTALLED")
+            raise ValueError("SOURCE_DEFINITION_NOT_FOUND")
 
         await db.execute(
-            delete(PluginRelease).where(PluginRelease.plugin_key == plugin_key)
+            delete(SourceDefinitionRelease).where(
+                SourceDefinitionRelease.source_definition_id == source_definition_id
+            )
         )
         await db.execute(
-            delete(PluginDefinition).where(PluginDefinition.plugin_key == plugin_key)
+            delete(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source_definition_id
+            )
         )
         await db.commit()
 
-    async def create_source_instance(
+    async def create_subscription(
         self,
         db: AsyncSession,
         *,
         user_id: str,
-        plugin_key: str,
+        source_definition_id: str,
         display_name: str,
         config: Dict[str, Any],
-        plugin_version: Optional[str],
+        definition_version: Optional[str],
         sync_policy: Dict[str, Any],
-    ) -> SourceInstance:
+    ) -> SourceSubscription:
         definition = await db.scalar(
-            select(PluginDefinition).where(PluginDefinition.plugin_key == plugin_key)
+            select(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source_definition_id
+            )
         )
         if definition is None:
-            raise ValueError("PLUGIN_NOT_INSTALLED")
+            raise ValueError("SOURCE_DEFINITION_NOT_FOUND")
 
         release_query = (
-            select(PluginRelease)
-            .where(PluginRelease.plugin_key == plugin_key)
-            .order_by(PluginRelease.id.desc())
+            select(SourceDefinitionRelease)
+            .where(SourceDefinitionRelease.source_definition_id == source_definition_id)
+            .order_by(SourceDefinitionRelease.id.desc())
         )
-        if plugin_version:
+        if definition_version:
             release_query = (
-                select(PluginRelease)
-                .where(PluginRelease.plugin_key == plugin_key)
-                .where(PluginRelease.version == plugin_version)
-                .order_by(PluginRelease.id.desc())
+                select(SourceDefinitionRelease)
+                .where(
+                    SourceDefinitionRelease.source_definition_id == source_definition_id
+                )
+                .where(SourceDefinitionRelease.version == definition_version)
+                .order_by(SourceDefinitionRelease.id.desc())
             )
         release = await db.scalar(release_query)
         if release is None:
-            raise ValueError("PLUGIN_VERSION_INCOMPATIBLE")
+            raise ValueError("SOURCE_DEFINITION_VERSION_INCOMPATIBLE")
 
         encrypted = encrypt_config(config)
-        source = SourceInstance(
+        source = SourceSubscription(
             id=str(uuid.uuid4()),
             user_id=user_id,
-            plugin_key=plugin_key,
-            plugin_version_pinned=release.version,
+            source_definition_id=source_definition_id,
+            definition_version=release.version,
             display_name=display_name,
             config_encrypted=encrypted,
-            status=SourceInstanceStatus.DRAFT.value,
+            status=SourceSubscriptionStatus.DRAFT.value,
             health_json={},
             sync_policy_json=sync_policy or {},
         )
         db.add(source)
         await db.flush()
-        db.add(SourceSyncState(source_instance_id=source.id, stats_json={}))
+        db.add(SourceSubscriptionSyncState(subscription_id=source.id, stats_json={}))
         await db.commit()
         await db.refresh(source)
         return source
 
-    async def subscribe_source(
+    async def subscribe_source_definition(
         self,
         db: AsyncSession,
         *,
         user_id: str,
-        catalog_source_id: str,
+        source_definition_id: str,
         display_name: Optional[str],
         config_override: Optional[Dict[str, Any]],
-    ) -> SourceInstance:
-        catalog = await self.discover_sources_catalog()
+        additional_registry_urls: Optional[List[str]] = None,
+    ) -> SourceSubscription:
+        catalog = await self.discover_source_definitions(
+            additional_registry_urls=additional_registry_urls
+        )
         source_meta = next(
             (
                 item
                 for item in catalog
-                if item.get("catalog_source_id") == catalog_source_id
+                if item.get("source_definition_id") == source_definition_id
             ),
             None,
         )
@@ -452,12 +620,17 @@ class PluginSystemService:
             raise ValueError("SOURCE_CONFIG_INVALID")
 
         installed = await db.scalar(
-            select(PluginDefinition).where(
-                PluginDefinition.plugin_key == catalog_source_id
+            select(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source_definition_id
             )
         )
         if installed is None:
-            await self.install_plugin(db, plugin_key=catalog_source_id, version=None)
+            await self.upsert_source_definition(
+                db,
+                source_definition_id=source_definition_id,
+                version=None,
+                additional_registry_urls=additional_registry_urls,
+            )
 
         defaults = (
             source_meta.get("default_config") if isinstance(source_meta, dict) else {}
@@ -466,55 +639,55 @@ class PluginSystemService:
         if isinstance(config_override, dict):
             merged_config.update(config_override)
 
-        source = await self.create_source_instance(
+        source = await self.create_subscription(
             db,
             user_id=user_id,
-            plugin_key=catalog_source_id,
+            source_definition_id=source_definition_id,
             display_name=(
-                display_name or str(source_meta.get("name") or catalog_source_id)
+                display_name or str(source_meta.get("name") or source_definition_id)
             ),
             config=merged_config,
-            plugin_version=None,
+            definition_version=None,
             sync_policy={},
         )
 
-        await self.test_source(db, source)
-        await self.activate_source(db, source)
-        await self.sync_source(db, source)
+        await self.test_subscription(db, source)
+        await self.activate_subscription(db, source)
+        await self.sync_subscription(db, source)
         return source
 
-    async def get_source_instance(
+    async def get_subscription(
         self, db: AsyncSession, *, user_id: str, source_id: str
-    ) -> SourceInstance:
+    ) -> SourceSubscription:
         source = await db.scalar(
-            select(SourceInstance)
-            .where(SourceInstance.id == source_id)
-            .where(SourceInstance.user_id == user_id)
+            select(SourceSubscription)
+            .where(SourceSubscription.id == source_id)
+            .where(SourceSubscription.user_id == user_id)
         )
         if source is None:
             raise ValueError("SOURCE_NOT_FOUND")
         return source
 
-    async def delete_source_instance(
-        self, db: AsyncSession, source: SourceInstance
+    async def delete_subscription(
+        self, db: AsyncSession, source: SourceSubscription
     ) -> None:
         await db.execute(
-            delete(SourceSyncState).where(
-                SourceSyncState.source_instance_id == source.id
+            delete(SourceSubscriptionSyncState).where(
+                SourceSubscriptionSyncState.subscription_id == source.id
             )
         )
         await db.delete(source)
         await db.commit()
 
-    async def list_source_instances(
+    async def list_subscriptions(
         self, db: AsyncSession, *, user_id: str
-    ) -> List[SourceInstance]:
+    ) -> List[SourceSubscription]:
         rows = (
             (
                 await db.execute(
-                    select(SourceInstance)
-                    .where(SourceInstance.user_id == user_id)
-                    .order_by(SourceInstance.updated_at.desc())
+                    select(SourceSubscription)
+                    .where(SourceSubscription.user_id == user_id)
+                    .order_by(SourceSubscription.updated_at.desc())
                 )
             )
             .scalars()
@@ -522,41 +695,43 @@ class PluginSystemService:
         )
         return list(rows)
 
-    async def get_source_sync_state(
+    async def get_subscription_sync_state(
         self, db: AsyncSession, source_id: str
-    ) -> Optional[SourceSyncState]:
+    ) -> Optional[SourceSubscriptionSyncState]:
         return await db.scalar(
-            select(SourceSyncState).where(
-                SourceSyncState.source_instance_id == source_id
+            select(SourceSubscriptionSyncState).where(
+                SourceSubscriptionSyncState.subscription_id == source_id
             )
         )
 
-    async def _get_connector_for_source(self, db: AsyncSession, source: SourceInstance):
+    async def _get_connector_for_subscription(
+        self, db: AsyncSession, source: SourceSubscription
+    ):
         definition = await db.scalar(
-            select(PluginDefinition).where(
-                PluginDefinition.plugin_key == source.plugin_key
+            select(SourceDefinition).where(
+                SourceDefinition.source_definition_id == source.source_definition_id
             )
         )
         if definition is None:
-            raise ValueError("PLUGIN_NOT_INSTALLED")
+            raise ValueError("SOURCE_DEFINITION_NOT_FOUND")
         manifest = definition.manifest_json or {}
         entry = manifest.get("entry") or {}
         connector_name = str(entry.get("name") or "")
         if not connector_name:
-            raise ValueError("PLUGIN_CAPABILITY_MISSING")
+            raise ValueError("SOURCE_DEFINITION_CAPABILITY_MISSING")
         return connector_runtime.get(connector_name), manifest
 
-    async def test_source(
-        self, db: AsyncSession, source: SourceInstance
+    async def test_subscription(
+        self, db: AsyncSession, source: SourceSubscription
     ) -> Dict[str, Any]:
-        source.status = SourceInstanceStatus.TESTING.value
+        source.status = SourceSubscriptionStatus.TESTING.value
         await db.flush()
-        connector, _ = await self._get_connector_for_source(db, source)
+        connector, _ = await self._get_connector_for_subscription(db, source)
         config = decrypt_config(source.config_encrypted)
         health = await connector.healthcheck(config)
         source.health_json = health
-        source.status = SourceInstanceStatus.DRAFT.value
-        state = await self.get_source_sync_state(db, source.id)
+        source.status = SourceSubscriptionStatus.DRAFT.value
+        state = await self.get_subscription_sync_state(db, source.id)
         if state:
             state.last_error_code = None
             state.last_error_message = None
@@ -564,16 +739,20 @@ class PluginSystemService:
         await db.commit()
         return health
 
-    async def activate_source(self, db: AsyncSession, source: SourceInstance) -> None:
-        source.status = SourceInstanceStatus.ACTIVE.value
+    async def activate_subscription(
+        self, db: AsyncSession, source: SourceSubscription
+    ) -> None:
+        source.status = SourceSubscriptionStatus.ACTIVE.value
         await db.commit()
 
-    async def disable_source(self, db: AsyncSession, source: SourceInstance) -> None:
-        source.status = SourceInstanceStatus.DISABLED.value
+    async def disable_subscription(
+        self, db: AsyncSession, source: SourceSubscription
+    ) -> None:
+        source.status = SourceSubscriptionStatus.DISABLED.value
         await db.commit()
 
-    async def sync_source(
-        self, db: AsyncSession, source: SourceInstance
+    async def sync_subscription(
+        self, db: AsyncSession, source: SourceSubscription
     ) -> Dict[str, Any]:
         self._cache_delete_prefix(f"collections:{source.id}")
         self._cache_delete_prefix(f"items:{source.id}:")
@@ -581,11 +760,11 @@ class PluginSystemService:
         self._cache_delete_prefix(f"books_resource_map:{source.id}")
         self._cache_delete_prefix(f"resolve:{source.id}:")
 
-        connector, _ = await self._get_connector_for_source(db, source)
+        connector, _ = await self._get_connector_for_subscription(db, source)
         config = decrypt_config(source.config_encrypted)
         collections = await connector.list_collections(config)
         books, resource_map = await self._collect_books_from_upstream(db, source)
-        state = await self.get_source_sync_state(db, source.id)
+        state = await self.get_subscription_sync_state(db, source.id)
         now = _utc_now()
         if state:
             stats_json = (
@@ -644,33 +823,33 @@ class PluginSystemService:
         return {"collection_count": len(collections), "book_count": len(books)}
 
     async def list_collections(
-        self, db: AsyncSession, source: SourceInstance
+        self, db: AsyncSession, source: SourceSubscription
     ) -> List[Dict[str, Any]]:
         cache_key = f"collections:{source.id}"
         cached = self._cache_get(cache_key)
         if cached is not None:
             return cached
-        connector, _ = await self._get_connector_for_source(db, source)
+        connector, _ = await self._get_connector_for_subscription(db, source)
         config = decrypt_config(source.config_encrypted)
         result = await connector.list_collections(config)
         self._cache_set(cache_key, result, ttl_seconds=300)
         return result
 
     async def list_items(
-        self, db: AsyncSession, source: SourceInstance, collection_id: Optional[str]
+        self, db: AsyncSession, source: SourceSubscription, collection_id: Optional[str]
     ) -> List[Dict[str, Any]]:
         cache_key = f"items:{source.id}:{collection_id or ''}"
         cached = self._cache_get(cache_key)
         if cached is not None:
             return cached
-        connector, _ = await self._get_connector_for_source(db, source)
+        connector, _ = await self._get_connector_for_subscription(db, source)
         config = decrypt_config(source.config_encrypted)
         result = await connector.list_items(config=config, collection_id=collection_id)
         self._cache_set(cache_key, result, ttl_seconds=300)
         return result
 
     async def _collect_books_from_upstream(
-        self, db: AsyncSession, source: SourceInstance
+        self, db: AsyncSession, source: SourceSubscription
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
         books: List[Dict[str, Any]] = []
         resource_map: Dict[str, Dict[str, Any]] = {}
@@ -722,7 +901,7 @@ class PluginSystemService:
                     }
                 )
 
-        if source.plugin_key == "builtin-github-epub-directory":
+        if source.source_definition_id == "builtin-github-epub-directory":
             config = decrypt_config(source.config_encrypted)
             if str(config.get("index_url") or "").strip():
                 try:
@@ -793,18 +972,35 @@ class PluginSystemService:
         return unique_books, resource_map
 
     async def list_books(
-        self, db: AsyncSession, source: SourceInstance
+        self,
+        db: AsyncSession,
+        source: SourceSubscription,
+        *,
+        q: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         cache_key = f"books:{source.id}"
         cached = self._cache_get(cache_key)
         if cached is not None:
-            return cached
+            query = str(q or "").strip().lower()
+            if not query:
+                return cached
+            filtered_cached: List[Dict[str, Any]] = []
+            for item in cached:
+                title = str(item.get("title") or "")
+                book_id = str(item.get("book_id") or "")
+                collection_id = str(item.get("collection_id") or "")
+                haystack = f"{title} {book_id} {collection_id}".lower()
+                if query in haystack:
+                    filtered_cached.append(item)
+            return filtered_cached
 
-        state = await self.get_source_sync_state(db, source.id)
+        state = await self.get_subscription_sync_state(db, source.id)
         if state is None:
-            db.add(SourceSyncState(source_instance_id=source.id, stats_json={}))
+            db.add(
+                SourceSubscriptionSyncState(subscription_id=source.id, stats_json={})
+            )
             await db.commit()
-            state = await self.get_source_sync_state(db, source.id)
+            state = await self.get_subscription_sync_state(db, source.id)
         books, resource_map = self._extract_books_snapshot(state)
         prepare_state = self._extract_books_prepare_state(state)
 
@@ -875,16 +1071,29 @@ class PluginSystemService:
                 f"books_resource_map:{source.id}", resource_map, ttl_seconds=300
             )
         self._cache_set(cache_key, books_with_prepare, ttl_seconds=300)
-        return books_with_prepare
+
+        query = str(q or "").strip().lower()
+        if not query:
+            return books_with_prepare
+
+        filtered: List[Dict[str, Any]] = []
+        for item in books_with_prepare:
+            title = str(item.get("title") or "")
+            book_id = str(item.get("book_id") or "")
+            collection_id = str(item.get("collection_id") or "")
+            haystack = f"{title} {book_id} {collection_id}".lower()
+            if query in haystack:
+                filtered.append(item)
+        return filtered
 
     async def get_book_prepare_status(
         self,
         db: AsyncSession,
-        source: SourceInstance,
+        source: SourceSubscription,
         *,
         book_id: str,
     ) -> Dict[str, Any]:
-        state = await self.get_source_sync_state(db, source.id)
+        state = await self.get_subscription_sync_state(db, source.id)
         _, resource_map = self._extract_books_snapshot(state)
         resource_entry = (
             self._lookup_resource_entry(resource_map, book_id)
@@ -935,11 +1144,11 @@ class PluginSystemService:
     async def prepare_book_bundle(
         self,
         db: AsyncSession,
-        source: SourceInstance,
+        source: SourceSubscription,
         *,
         book_id: str,
     ) -> Dict[str, Any]:
-        state = await self.get_source_sync_state(db, source.id)
+        state = await self.get_subscription_sync_state(db, source.id)
         _, resource_map = self._extract_books_snapshot(state)
         resource_entry = (
             self._lookup_resource_entry(resource_map, book_id)
@@ -1010,7 +1219,7 @@ class PluginSystemService:
                 },
             }
 
-            refresh_state = await self.get_source_sync_state(db, source.id)
+            refresh_state = await self.get_subscription_sync_state(db, source.id)
             if refresh_state is not None and isinstance(refresh_state.stats_json, dict):
                 stats_json = dict(refresh_state.stats_json)
                 current = stats_json.get("books_prepare_state")
@@ -1027,7 +1236,7 @@ class PluginSystemService:
                 str(exc) if isinstance(exc, ValueError) else "RESOURCE_PREPARE_FAILED"
             )
             fail_message = str(exc)
-            refresh_state = await self.get_source_sync_state(db, source.id)
+            refresh_state = await self.get_subscription_sync_state(db, source.id)
             if refresh_state is not None and isinstance(refresh_state.stats_json, dict):
                 stats_json = dict(refresh_state.stats_json)
                 current = stats_json.get("books_prepare_state")
@@ -1050,7 +1259,7 @@ class PluginSystemService:
             raise ValueError("RESOURCE_PREPARE_FAILED") from exc
 
     async def list_book_units(
-        self, db: AsyncSession, source: SourceInstance, book_id: str
+        self, db: AsyncSession, source: SourceSubscription, book_id: str
     ) -> List[Dict[str, Any]]:
         # v1 simplified: each remote book is treated as one study unit.
         title = book_id.rsplit("/", 1)[-1] if "/" in book_id else book_id
@@ -1065,7 +1274,7 @@ class PluginSystemService:
     async def resolve_book_bundle(
         self,
         db: AsyncSession,
-        source: SourceInstance,
+        source: SourceSubscription,
         *,
         book_id: str,
         unit_id: Optional[str] = None,
@@ -1088,7 +1297,7 @@ class PluginSystemService:
 
         resource_map = self._cache_get(f"books_resource_map:{source.id}")
         if not isinstance(resource_map, dict):
-            state = await self.get_source_sync_state(db, source.id)
+            state = await self.get_subscription_sync_state(db, source.id)
             _, snapshot_resource_map = self._extract_books_snapshot(state)
             if snapshot_resource_map:
                 resource_map = snapshot_resource_map
@@ -1123,11 +1332,11 @@ class PluginSystemService:
     async def resolve_item(
         self,
         db: AsyncSession,
-        source: SourceInstance,
+        source: SourceSubscription,
         item_id: str,
         resource: Optional[Dict[str, Any]],
     ) -> Dict[str, Any]:
-        connector, _ = await self._get_connector_for_source(db, source)
+        connector, _ = await self._get_connector_for_subscription(db, source)
         config = decrypt_config(source.config_encrypted)
         if not resource:
             raise ValueError("RESOURCE_UNSUPPORTED")
@@ -1160,7 +1369,7 @@ class PluginSystemService:
         self._cache_set(resolve_cache_key, bundle, ttl_seconds=900)
         return bundle
 
-    async def fetch_asset(self, source: SourceInstance, asset_id: str):
+    async def fetch_asset(self, source: SourceSubscription, asset_id: str):
         payload = _decode_asset_payload(asset_id)
         if payload["source_id"] != source.id:
             raise ValueError("ASSET_FORBIDDEN")
@@ -1187,4 +1396,4 @@ class PluginSystemService:
             }
 
 
-plugin_service = PluginSystemService()
+source_subscription_service = SourceSubscriptionService()

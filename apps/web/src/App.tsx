@@ -28,7 +28,7 @@ import ReviewDebug from "./views/ReviewDebug";
 import MemoryCurveDebug from "./views/MemoryCurveDebug";
 import SettingsPage from "./views/SettingsPage";
 import WeakPointsView from "./views/WeakPointsView";
-import SourcePluginsView from "./views/SourcePluginsView";
+import SourceSubscriptionsView from "./views/SourceSubscriptionsView";
 import SourceResolvedStudyView from "./views/SourceResolvedStudyView";
 import LibraryView from "./views/LibraryView";
 
@@ -222,7 +222,7 @@ function AppRoutes() {
         path="/discover"
         element={
           <ProtectedRoute>
-            <SourcePluginsView />
+            <SourceSubscriptionsView />
           </ProtectedRoute>
         }
       />

@@ -68,8 +68,8 @@
 运行关系：
 
 1. 客户端调用统一 API（discover/reading-sources/content）。
-2. Connector Runtime 根据 `SourceInstance` 与 capability 调用插件。
-3. 插件返回 `resource` 或 `bundle`。
+2. Connector Runtime 根据 `SourceSubscription` 与 capability 调用连接器。
+3. 连接器返回 `resource` 或 `bundle`。
 4. 若是 `resource`，由平台 `resolve` 成学习可用 `bundle`。
 5. 客户端始终消费统一 `bundle/assets` 协议。
 
@@ -77,13 +77,13 @@
 
 ## 5. 核心抽象
 
-### 5.1 PluginDefinition
+### 5.1 SourceDefinition
 
-描述插件是什么、支持什么、需要什么配置。
+描述来源定义是什么、支持什么、需要什么配置。
 
 关键字段：
 
-- `plugin_key`
+- `source_definition_id`
 - `name`
 - `api_version`（协议版本）
 - `capabilities[]`
@@ -91,13 +91,13 @@
 - `permissions`（network/storage）
 - `compatibility`（后端版本范围）
 
-### 5.2 PluginRelease
+### 5.2 SourceDefinitionRelease
 
-描述插件某个可安装版本。
+描述来源定义某个可安装版本。
 
 关键字段：
 
-- `plugin_key`
+- `source_definition_id`
 - `version`
 - `package_url`
 - `checksum_sha256`
@@ -105,16 +105,16 @@
 - `published_at`
 - `is_revoked`
 
-### 5.3 SourceInstance
+### 5.3 SourceSubscription
 
-用户订阅插件并填入配置后形成的实际内容源实例。
+用户订阅来源定义并填入配置后形成的实际内容源实例。
 
 关键字段：
 
 - `id` (uuid)
 - `user_id`
-- `plugin_key`
-- `plugin_version_pinned`
+- `source_definition_id`
+- `definition_version`
 - `display_name`
 - `config_encrypted`
 - `status` (`draft/testing/active/degraded/disabled`)
@@ -222,7 +222,7 @@ v1 采用“双形态分发”，避免过度复杂：
 
 - JSON 负责声明能力、配置、权限和安装元信息。
 - zip/tar 不是强制，仅在需要打包额外文件时启用。
-- 两种形态统一由 `PluginRelease` 管理，运行时语义一致。
+- 两种形态统一由 `SourceDefinitionRelease` 管理，运行时语义一致。
 
 ### 8.1 包结构
 
@@ -240,7 +240,7 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ```json
 {
-  "plugin_key": "webdav-connector",
+  "source_definition_id": "webdav-connector",
   "name": "WebDAV Connector",
   "version": "1.0.0",
   "api_version": "v1",
@@ -280,12 +280,12 @@ v1 采用“双形态分发”，避免过度复杂：
 }
 ```
 
-### 8.3 插件索引仓（Registry Index）
+### 8.3 来源索引仓（Registry Index）
 
 为降低 v1 复杂度，市场侧采用 GitHub 索引仓模型：
 
-- 每个插件可发布在独立 GitHub 仓库。
-- 平台维护一个官方 `plugin-index` 仓库（JSON 清单）。
+- 每个来源定义可发布在独立 GitHub 仓库。
+- 平台维护一个官方 `source-registry-index` 仓库（JSON 清单）。
 - 后端定期拉取 index，前端 Discover 仅消费 index 数据。
 
 索引示例：
@@ -293,9 +293,9 @@ v1 采用“双形态分发”，避免过度复杂：
 ```json
 {
   "version": 1,
-  "plugins": [
+  "sources": [
     {
-      "plugin_key": "webdav-connector",
+      "source_definition_id": "webdav-connector",
       "name": "WebDAV Connector",
       "repo": "https://github.com/example/webdav-connector",
       "releases": [
@@ -308,7 +308,7 @@ v1 采用“双形态分发”，避免过度复杂：
         {
           "version": "1.1.0",
           "distribution": "package",
-          "package_url": "https://github.com/example/webdav-connector/releases/download/v1.1.0/plugin.tar.gz",
+          "package_url": "https://github.com/example/webdav-connector/releases/download/v1.1.0/source-definition.tar.gz",
           "checksum_sha256": "...",
           "signature_url": "https://github.com/example/webdav-connector/releases/download/v1.1.0/signature.sig"
         }
@@ -347,7 +347,7 @@ v1 采用“双形态分发”，避免过度复杂：
 ```json
 {
   "bundle": {
-    "id": "plugin:epub:book-123",
+    "id": "source:epub:book-123",
     "source_type": "epub",
     "title": "The Economist 2026.02.28",
     "blocks": [],
@@ -371,10 +371,9 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ### 10.1 标准错误码
 
-- `PLUGIN_SIGNATURE_INVALID`
-- `PLUGIN_NOT_WHITELISTED`
-- `PLUGIN_CAPABILITY_MISSING`
-- `PLUGIN_VERSION_INCOMPATIBLE`
+- `SOURCE_DEFINITION_SIGNATURE_INVALID`
+- `SOURCE_DEFINITION_CAPABILITY_MISSING`
+- `SOURCE_DEFINITION_VERSION_INCOMPATIBLE`
 - `SOURCE_CONFIG_INVALID`
 - `SOURCE_AUTH_FAILED`
 - `SOURCE_UNREACHABLE`
@@ -384,7 +383,7 @@ v1 采用“双形态分发”，避免过度复杂：
 - `ASSET_FORBIDDEN`
 - `UPSTREAM_RATE_LIMITED`
 
-### 10.2 SourceInstance 状态流
+### 10.2 SourceSubscription 状态流
 
 - `draft -> testing -> active`
 - `active -> degraded`（连续失败达到阈值）
@@ -403,21 +402,21 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ### 11.2 运行时隔离
 
-- 插件运行于受控进程。
+- 连接器运行于受控进程。
 - 强制超时、内存上限、并发上限。
 - 失败隔离，不影响主 API 进程稳定性。
 
 ### 11.3 网络安全
 
 - 所有出站请求经统一网关。
-- 默认 deny，按插件声明开放域名。
+- 默认 deny，按来源定义声明开放域名。
 - SSRF 防护：禁止访问内网段与云 metadata 地址。
 
 ### 11.4 凭据安全
 
 - 凭据仅后端持有与解密。
 - 数据库存储密文，不回传前端明文。
-- 按 `SourceInstance` scope 注入，防越权复用。
+- 按 `SourceSubscription` scope 注入，防越权复用。
 
 ### 11.5 内容安全
 
@@ -428,8 +427,8 @@ v1 采用“双形态分发”，避免过度复杂：
 ### 11.6 审计与可观测
 
 - 记录安装、升级、测试、同步、resolve、asset 访问日志。
-- 记录插件外联目标域、耗时、错误码、重试行为。
-- 支持按 `plugin_key/source_id/user_id` 追踪。
+- 记录连接器外联目标域、耗时、错误码、重试行为。
+- 支持按 `source_definition_id/source_id/user_id` 追踪。
 
 ---
 
@@ -439,18 +438,18 @@ v1 采用“双形态分发”，避免过度复杂：
 
 - Nav 空态加入 Discover 入口。
 - 阅读集合页支持来源切换与来源书单展示（source-first）。
-- 学习页面仍消费统一 bundle，不感知插件细节。
+- 学习页面仍消费统一 bundle，不感知连接器细节。
 
 ### 12.2 Mobile
 
 - 与 Web 同协议。
-- 支持配置同一后端地址，复用同一 SourceInstance 数据。
+- 支持配置同一后端地址，复用同一 SourceSubscription 数据。
 
 ### 12.3 Electron
 
 - 默认与 Web 同路径。
 - 桌面能力仅用于增强本地体验，不改变 source-first 协议。
-- 不在 renderer 执行第三方插件代码。
+- 不在 renderer 执行第三方连接器代码。
 
 ---
 
@@ -458,12 +457,12 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ### 13.1 EPUB / PDF 直链
 
-- 插件返回 `resource(media_type=epub/pdf)`。
+- 连接器返回 `resource(media_type=epub/pdf)`。
 - `resolve` 解析章节文本，生成 bundle。
 
 ### 13.2 MP3 / MP4 直链
 
-- 插件返回 `resource(media_type=audio/video)` + 可选字幕引用。
+- 连接器返回 `resource(media_type=audio/video)` + 可选字幕引用。
 - `resolve` 生成时间轴 bundle；无字幕可触发转写任务。
 
 ### 13.3 WebDAV / alist/openlist
@@ -477,20 +476,20 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ## 14. 数据库模型草案
 
-### 14.1 plugin_definitions
+### 14.1 source_definitions
 
 - `id` (uuid)
-- `plugin_key` (unique)
+- `source_definition_id` (unique)
 - `name`
 - `api_version`
 - `manifest_json`
 - `is_official`
 - `created_at`, `updated_at`
 
-### 14.2 plugin_releases
+### 14.2 source_definition_releases
 
 - `id` (uuid)
-- `plugin_key` (fk)
+- `source_definition_id` (fk)
 - `version`
 - `package_url`
 - `checksum_sha256`
@@ -498,14 +497,14 @@ v1 采用“双形态分发”，避免过度复杂：
 - `published_at`
 - `is_revoked`
 
-索引建议：`(plugin_key, version)` unique。
+索引建议：`(source_definition_id, version)` unique。
 
-### 14.3 source_instances
+### 14.3 source_subscriptions
 
 - `id` (uuid)
 - `user_id`
-- `plugin_key`
-- `plugin_version_pinned`
+- `source_definition_id`
+- `definition_version`
 - `display_name`
 - `config_encrypted`
 - `status`
@@ -515,10 +514,10 @@ v1 采用“双形态分发”，避免过度复杂：
 
 索引建议：`(user_id, updated_at)`、`(user_id, status)`。
 
-### 14.4 source_sync_states
+### 14.4 source_subscription_sync_states
 
 - `id` (uuid)
-- `source_instance_id` (fk)
+- `subscription_id` (fk)
 - `last_sync_at`
 - `last_success_at`
 - `last_error_code`
@@ -544,18 +543,18 @@ v1 采用“双形态分发”，避免过度复杂：
 ### 16.1 总策略
 
 - 先做“内置连接器适配层”，复用现有 provider 逻辑。
-- 对外统一 source-first 路由，插件细节留在后端内部。
+- 对外统一 source-first 路由，连接器细节留在后端内部。
 
 ### 16.2 迁移阶段
 
 1. 协议和模型落地，明确 source-first API。
-2. 将 EPUB/Podcast/Audiobook provider 包装成内置插件。
-3. 前端从固定 source_type 路由迁移到 `SourceInstance` 驱动。
+2. 将 EPUB/Podcast/Audiobook provider 包装成内置来源定义。
+3. 前端从固定 source_type 路由迁移到 `SourceSubscription` 驱动。
 4. 接入 WebDAV，再接 alist/openlist。
 
 ### 16.3 兼容原则
 
-- 旧 `source_id` 字符串规则不再扩散，新增能力优先依赖 `source_instance_id`。
+- 旧 `source_id` 字符串规则不再扩散，新增能力优先依赖 `subscription_id`。
 
 ---
 
@@ -568,7 +567,7 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ### 17.2 功能测试
 
-- 插件安装/升级/回滚。
+- 来源定义安装/升级/回滚。
 - Source 创建/测试/启停/同步。
 - resource -> resolve -> bundle 全链路。
 
@@ -590,10 +589,10 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ## 18. 版本策略与发布策略
 
-- 插件版本默认 pin（手动升级）。
+- 来源定义版本默认 pin（手动升级）。
 - 支持一键回滚到上一稳定版本。
-- v1 不默认自动升级插件。
-- 插件协议版本使用 `api_version` 显式声明。
+- v1 不默认自动升级来源定义。
+- 来源定义协议版本使用 `api_version` 显式声明。
 - v1 允许 manifest-only 与 package 并存，后续可逐步提高签名与审核门槛。
 
 ---
@@ -601,13 +600,13 @@ v1 采用“双形态分发”，避免过度复杂：
 ## 19. 已确认决策（冻结）
 
 - 执行模型：后端统一执行（已定）。
-- 插件分发：manifest-only JSON 与 zip/tar package 双支持（已定）。
+- 来源定义分发：manifest-only JSON 与 zip/tar package 双支持（已定）。
 - 信任模型：官方仓 + 白名单 + 签名（已定）。
 - 双轨协议：`resource` + `bundle` 同时支持（已定）。
 - 资源访问：默认后端代理（已定）。
 - Source 范围：先按用户隔离（已定）。
 - 更新策略：手动升级 + 回滚（已定）。
-- Electron 外网暴露方式：不作为插件 v1 设计前置条件（已定）。
+- Electron 外网暴露方式：不作为 source-subscriptions v1 设计前置条件（已定）。
 
 ---
 
@@ -615,18 +614,18 @@ v1 采用“双形态分发”，避免过度复杂：
 
 已落地：
 
-1. 字段级 API 文档：`docs/plugin-openapi-v1.md`。
-2. JSON Schema：`docs/plugin-schemas/reading-source-manifest.schema.json`、`docs/plugin-schemas/reading-source-item.schema.json`、`docs/plugin-schemas/reading-source-resolve.schema.json`。
-3. Alembic 迁移：`alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`（四张核心表 + 索引）。
+1. 字段级 API 文档：`docs/source-subscriptions-openapi-v1.md`。
+2. JSON Schema：`docs/source-subscription-schemas/reading-source-manifest.schema.json`、`docs/source-subscription-schemas/reading-source-item.schema.json`、`docs/source-subscription-schemas/reading-source-resolve.schema.json`。
+3. Alembic 迁移：历史核心表迁移 + 重命名迁移（revision: `d1f4a9c7e2b3`），完成来源订阅命名统一。
 4. 后端骨架：
-   - ORM：`app/models/content/plugin_orm.py`
-   - Router：`app/api/routers/content_interfaces/source_plugins.py`
-   - Runtime/Registry：`app/services/plugins/*`
+   - ORM：`app/models/content/source_subscription_orm.py`
+   - Router：`app/api/routers/content_interfaces/source_subscriptions.py`
+   - Runtime/Registry：`app/services/source_subscriptions/*`
 5. 内置连接器：
    - `builtin-local-epub`
    - `builtin-github-epub-directory`
 6. 三端接入（v1 MVP）：
-   - Web Discover：`/discover`（`apps/web/src/views/SourcePluginsView.tsx`）
+   - Web Discover：`/discover`（`apps/web/src/views/SourceSubscriptionsView.tsx`）
    - Web Reading collection：`/nav?collection=reading`（`apps/web/src/views/NavDashboard.tsx`）
    - Mobile 来源入口：`/sources`（`apps/mobile/app/sources.tsx`，source-first）
 
@@ -651,4 +650,4 @@ v1 采用“双形态分发”，避免过度复杂：
 
 - `https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist/te_2026.02.28`
 
-该文档作为插件系统 v1 的基线设计，后续变更应通过 ADR 或版本化附录补充，避免协议漂移。
+该文档作为来源订阅系统 v1 的基线设计，后续变更应通过 ADR 或版本化附录补充，避免协议漂移。

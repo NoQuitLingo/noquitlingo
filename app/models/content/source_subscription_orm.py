@@ -18,14 +18,16 @@ from sqlalchemy.sql import func
 from app.core.db import Base
 
 
-class PluginDefinition(Base):
-    """Installed plugin metadata and manifest snapshot."""
+class SourceDefinition(Base):
+    """Installed source definition metadata and manifest snapshot."""
 
-    __tablename__ = "plugin_definitions"
-    __table_args__ = (Index("idx_plugin_definitions_key", "plugin_key", unique=True),)
+    __tablename__ = "source_definitions"
+    __table_args__ = (
+        Index("idx_source_definitions_id", "source_definition_id", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plugin_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    source_definition_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     api_version: Mapped[str] = mapped_column(Text, default="v1")
     manifest_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -36,20 +38,28 @@ class PluginDefinition(Base):
     )
 
 
-class PluginRelease(Base):
-    """Installed plugin release metadata."""
+class SourceDefinitionRelease(Base):
+    """Installed source definition release metadata."""
 
-    __tablename__ = "plugin_releases"
+    __tablename__ = "source_definition_releases"
     __table_args__ = (
-        UniqueConstraint("plugin_key", "version", name="uq_plugin_release_key_version"),
-        Index("idx_plugin_releases_key_version", "plugin_key", "version"),
+        UniqueConstraint(
+            "source_definition_id",
+            "version",
+            name="uq_source_definition_release_id_version",
+        ),
+        Index(
+            "idx_source_definition_releases_id_version",
+            "source_definition_id",
+            "version",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    plugin_definition_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("plugin_definitions.id", ondelete="SET NULL"), nullable=True
+    source_definition_ref_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("source_definitions.id", ondelete="SET NULL"), nullable=True
     )
-    plugin_key: Mapped[str] = mapped_column(Text, nullable=False)
+    source_definition_id: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[str] = mapped_column(Text, nullable=False)
     distribution: Mapped[str] = mapped_column(Text, default="manifest-only")
     manifest_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -61,19 +71,19 @@ class PluginRelease(Base):
     release_meta_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
-class SourceInstance(Base):
-    """User-scoped source instance created from an installed plugin."""
+class SourceSubscription(Base):
+    """User-scoped source subscription bound to a source definition."""
 
-    __tablename__ = "source_instances"
+    __tablename__ = "source_subscriptions"
     __table_args__ = (
-        Index("idx_source_instances_user_updated", "user_id", "updated_at"),
-        Index("idx_source_instances_user_status", "user_id", "status"),
+        Index("idx_source_subscriptions_user_updated", "user_id", "updated_at"),
+        Index("idx_source_subscriptions_user_status", "user_id", "status"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    plugin_key: Mapped[str] = mapped_column(Text, nullable=False)
-    plugin_version_pinned: Mapped[str] = mapped_column(Text, nullable=False)
+    source_definition_id: Mapped[str] = mapped_column(Text, nullable=False)
+    definition_version: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     config_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, default="draft")
@@ -85,17 +95,17 @@ class SourceInstance(Base):
     )
 
 
-class SourceSyncState(Base):
-    """Per-source latest sync/result state."""
+class SourceSubscriptionSyncState(Base):
+    """Per-subscription latest sync/result state."""
 
-    __tablename__ = "source_sync_states"
+    __tablename__ = "source_subscription_sync_states"
     __table_args__ = (
-        UniqueConstraint("source_instance_id", name="uq_source_sync_state_source"),
+        UniqueConstraint("subscription_id", name="uq_source_sync_state_subscription"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    source_instance_id: Mapped[str] = mapped_column(
-        ForeignKey("source_instances.id", ondelete="CASCADE"), nullable=False
+    subscription_id: Mapped[str] = mapped_column(
+        ForeignKey("source_subscriptions.id", ondelete="CASCADE"), nullable=False
     )
     last_sync_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     last_success_at: Mapped[Optional[datetime]] = mapped_column(
@@ -104,3 +114,27 @@ class SourceSyncState(Base):
     last_error_code: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     stats_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class UserSourceRegistry(Base):
+    """User-defined source registry endpoints used to discover subscribable sources."""
+
+    __tablename__ = "user_source_registries"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "registry_url",
+            name="uq_user_source_registry_user_url",
+        ),
+        Index("idx_user_source_registries_user_updated", "user_id", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    registry_url: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )

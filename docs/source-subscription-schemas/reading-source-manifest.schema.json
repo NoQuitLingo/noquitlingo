@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nce.dev/schemas/reading-source-manifest-v1.json",
-  "title": "Reading Source Driver Manifest v1 (Internal)",
-  "description": "Internal backend manifest for reading-source drivers. This schema is not exposed directly to end users.",
+  "title": "Reading Source Definition Manifest v1 (Internal)",
+  "description": "Internal backend manifest for source definitions. This schema is not exposed directly to end users.",
   "type": "object",
   "required": [
-    "plugin_key",
+    "source_definition_id",
     "name",
     "version",
     "api_version",
@@ -15,10 +15,10 @@
     "entry"
   ],
   "properties": {
-    "plugin_key": {
+    "source_definition_id": {
       "type": "string",
       "minLength": 1,
-      "description": "Internal source-driver key used by backend runtime."
+      "description": "Canonical source definition id used by backend runtime."
     },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string", "minLength": 1 },
@@ -59,7 +59,7 @@
       "properties": {
         "type": {
           "const": "connector",
-          "description": "Internal runtime entry type for source driver execution."
+          "description": "Internal runtime entry type for source definition execution."
         },
         "name": { "type": "string", "minLength": 1 }
       }

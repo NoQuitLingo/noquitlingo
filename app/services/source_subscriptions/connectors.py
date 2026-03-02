@@ -14,7 +14,7 @@ from app.config import settings
 from app.models.content.content_schemas import SourceType
 from app.services.content.content_service import content_service
 from app.services.content_providers.epub_provider import EpubProvider
-from app.services.plugins.resolver import resolve_epub_resource
+from app.services.source_subscriptions.resolver import resolve_epub_resource
 
 
 class BaseConnector(ABC):
@@ -792,7 +792,7 @@ class ConnectorRuntime:
         connector = self._connectors.get(entry_name)
         if connector is None:
             raise ValueError(
-                f"PLUGIN_CAPABILITY_MISSING: unknown connector '{entry_name}'"
+                f"SOURCE_DEFINITION_CAPABILITY_MISSING: unknown connector '{entry_name}'"
             )
         return connector
 
