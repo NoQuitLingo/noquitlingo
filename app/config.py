@@ -46,20 +46,6 @@ class Settings(BaseSettings):
             return [k.strip() for k in v.split(",") if k.strip()]
         return v
 
-    @field_validator("PLUGIN_REGISTRY_INDEX_URLS", mode="before", check_fields=False)
-    @classmethod
-    def parse_registry_urls(cls, v):
-        if isinstance(v, str):
-            return [item.strip() for item in v.split(",") if item.strip()]
-        return v
-
-    @field_validator("PLUGIN_REGISTRY_ALLOW_HOSTS", mode="before", check_fields=False)
-    @classmethod
-    def parse_registry_hosts(cls, v):
-        if isinstance(v, str):
-            return [item.strip() for item in v.split(",") if item.strip()]
-        return v
-
     # Database Settings
 
     # Default to local postgres if not set. Users should set this in .env
@@ -107,19 +93,6 @@ class Settings(BaseSettings):
     PROXY_URL: str = ""
     # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
     OUTBOUND_SSL_VERIFY: bool = True
-
-    # Plugin System Settings
-    PLUGIN_REGISTRY_INDEX_URLS: list[str] = []
-    PLUGIN_REGISTRY_ALLOW_HOSTS: list[str] = [
-        "github.com",
-        "raw.githubusercontent.com",
-        "api.github.com",
-    ]
-    PLUGIN_ENFORCE_SIGNATURE: bool = False
-    # Must be a valid Fernet key (urlsafe base64-encoded 32-byte key).
-    # If empty, runtime derives key from SECRET_KEY for local/dev usage.
-    PLUGIN_CONFIG_ENCRYPTION_KEY: str = ""
-    PLUGIN_ASSET_SIGNING_KEY: str = ""
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!
