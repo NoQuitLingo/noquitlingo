@@ -21,7 +21,6 @@ import { formatDuration, formatWordCount } from "./utils";
 
 import { apiGet } from "../../api/auth";
 import { navigateBackOr } from "../../utils/navigation";
-import MainRouteHeader from "../MainRouteHeader";
 
 interface StudyTimeSummary {
   total_minutes: number;
@@ -121,350 +120,334 @@ const PerformanceReport = () => {
 
   if (loading) {
     return (
-      <>
-        <MainRouteHeader />
-        <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-          <div className="fixed inset-0 opacity-30 pointer-events-none">
-            <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-            <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-bg-base font-mono gap-4 relative overflow-hidden">
+        {/* Background Ambient */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-accent-primary/5 blur-[100px] rounded-full pointer-events-none" />
+
+        <div className="relative">
+          <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="w-8 h-8 bg-accent-primary/20 rounded-full animate-pulse"></div>
           </div>
-          <div className="relative z-10 flex min-h-[70vh] w-full flex-col items-center justify-center gap-4 font-mono">
-            <div className="relative">
-              <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="h-8 w-8 animate-pulse rounded-full bg-accent-primary/20"></div>
-              </div>
-            </div>
-            <div className="text-xs font-bold tracking-[0.3em] text-accent-primary animate-pulse">
-              ANALYZING METRICS...
-            </div>
-          </div>
-        </section>
-      </>
+        </div>
+        <div className="text-accent-primary text-xs tracking-[0.3em] animate-pulse font-bold">
+          ANALYZING METRICS...
+        </div>
+      </div>
     );
   }
 
   if (!data) {
     return (
-      <>
-        <MainRouteHeader />
-        <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-          <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-          <div className="relative z-10 flex min-h-[70vh] items-center justify-center p-8 text-center font-mono text-semantic-danger">
-            <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 backdrop-blur-sm">
-              <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
-              <div className="mb-2 text-lg font-bold">DATA_FETCH_ERROR</div>
-              <div className="text-xs opacity-70">
-                Please check your network connection.
-              </div>
-            </div>
+      <div className="p-8 text-center text-semantic-danger font-mono bg-bg-base min-h-screen flex flex-col items-center justify-center">
+        <div className="p-6 border border-semantic-danger/30 bg-semantic-danger/5 rounded-2xl backdrop-blur-sm">
+          <AlertTriangle className="w-12 h-12 mx-auto mb-4 opacity-50" />
+          <div className="text-lg font-bold mb-2">DATA_FETCH_ERROR</div>
+          <div className="text-xs opacity-70">
+            Please check your network connection.
           </div>
-        </section>
-      </>
+        </div>
+      </div>
     );
   }
 
   const { study_time, reading_stats, memory_curve } = data;
 
   return (
-    <>
-      <MainRouteHeader />
+    <section className="min-h-screen w-full bg-bg-subtle overflow-y-auto p-6 md:p-12 pb-24 md:pb-12 relative">
+      {/* GLOBAL NOISE TEXTURE OVERLAY */}
+      <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-0 bg-[url('/noise.svg')]"></div>
 
-      <section className="relative min-h-screen w-full overflow-y-auto bg-bg-base font-sans text-text-primary">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
-        </div>
-        <div
-          className="fixed inset-0 pointer-events-none opacity-[0.02]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
-            backgroundSize: "80px 80px",
-          }}
-        />
+      {/* Background Ambient */}
+      <div className="fixed inset-0 pointer-events-none z-0">
+        <div className="absolute top-[-10%] right-[-10%] w-[600px] h-[600px] bg-accent-primary/5 blur-[120px] rounded-full" />
+        <div className="absolute bottom-[-10%] left-[-10%] w-[600px] h-[600px] bg-accent-secondary/5 blur-[120px] rounded-full" />
+      </div>
 
-        <div className="relative z-10 mx-auto max-w-7xl p-6 pb-28 md:p-12 md:pb-12">
-          {/* Header */}
-          <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="flex items-center gap-6">
-              <button
-                onClick={() => navigateBackOr(navigate)}
-                className="group rounded-xl border border-border-default bg-bg-surface p-3 text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
-              >
-                <ChevronLeft className="w-6 h-6 transition-transform group-hover:-translate-x-1" />
-              </button>
-              <div>
-                <div className="flex items-center gap-3 mb-2">
-                  <span className="px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-bold uppercase tracking-widest">
-                    Analytics
-                  </span>
-                </div>
-                <h2 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-                  Performance
-                </h2>
-              </div>
-            </div>
-
-            {/* Date Range Selector */}
-            <div className="flex flex-col items-end gap-4">
-              <div className="flex rounded-xl border border-border-subtle bg-bg-surface/95 p-1 backdrop-blur-sm">
-                {[7, 30, 90].map((d) => (
-                  <button
-                    key={d}
-                    onClick={() => {
-                      setLoading(true);
-                      setDays(d);
-                    }}
-                    className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
-                      days === d
-                        ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-                        : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
-                    }`}
-                  >
-                    {d}D
-                  </button>
-                ))}
-              </div>
-              {/* Debug Links */}
-              <div className="flex gap-3">
-                <button
-                  onClick={() => navigate("/performance/debug")}
-                  className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  Algo
-                </button>
-                <button
-                  onClick={() => navigate("/performance/memory-debug")}
-                  className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
-                >
-                  <Brain className="w-3 h-3" />
-                  Curve
-                </button>
-              </div>
-            </div>
-          </header>
-          {/* KPI Cards Row */}
-          <div className="mb-12 grid grid-cols-2 gap-6 md:grid-cols-4">
-            {/* Study Time Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/40">
-              <Clock
-                className="text-accent-primary mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {formatDuration(study_time?.total_minutes || 0)}
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Total Time
-              </div>
-              <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
-                Last {days} days
-              </div>
-            </div>
-
-            {/* Reading Words Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/40">
-              <BookOpen
-                className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {formatWordCount(reading_stats?.total_words || 0)}
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Words Read
-              </div>
-            </div>
-
-            {/* Articles Count Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/40">
-              <FileText
-                className="text-semantic-info mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {reading_stats?.articles_count || 0}
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Articles
-              </div>
-            </div>
-
-            {/* Clear Rate Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/40">
-              <Target
-                className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Clear Rate
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-12">
-            <Card
-              title="Daily Trends"
-              icon={BarChart2}
-              action={
-                <button
-                  onClick={() => {
-                    const data = studyTimeDetail?.daily || [];
-                    const headers = [
-                      "Date",
-                      "Total (min)",
-                      "Reading (min)",
-                      "Sentence (min)",
-                      "Voice (min)",
-                      "Review (min)",
-                      "Podcast (min)",
-                    ];
-                    const rows = data.map((d) => [
-                      d.date,
-                      Math.round(d.total / 60),
-                      Math.round(d.reading / 60),
-                      Math.round(d.sentence_study / 60),
-                      Math.round(d.voice / 60),
-                      Math.round((d.review || 0) / 60),
-                      Math.round((d.podcast || 0) / 60),
-                    ]);
-                    const csv = [
-                      headers.join(","),
-                      ...rows.map((r) => r.join(",")),
-                    ].join("\n");
-                    const blob = new Blob([csv], { type: "text/csv" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `daily-trends-${new Date().toISOString().split("T")[0]}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                  className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export
-                </button>
-              }
+      <div className="relative z-10 max-w-7xl mx-auto">
+        {/* Header */}
+        <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="flex items-center gap-6">
+            <button
+              onClick={() => navigateBackOr(navigate)}
+              className="group rounded-xl border border-border-default bg-bg-surface p-3 text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
             >
-              <div className="pt-2">
-                <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
-              </div>
-            </Card>
-          </div>
-
-          <div className="mb-12">
-            <Card title="Podcast Listening Ranking" icon={BarChart2}>
-              <PodcastChannelRanking
-                channels={studyTimeDetail?.podcast_channels || []}
-              />
-            </Card>
-          </div>
-
-          {/* Gap Breakdown Section */}
-          {profile && profile.unclear_count > 0 && (
-            <Card title="Problem Distribution" icon={AlertTriangle}>
-              <div className="space-y-4">
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Vocabulary
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
-                    {profile.vocab_gap_count}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Grammar
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
-                    {profile.grammar_gap_count}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Meaning
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
-                    {profile.meaning_gap_count || 0}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Collocation
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
-                    {profile.collocation_gap_count}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-6 flex justify-between border-t border-border-default pt-4 font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                <span>Total: {profile.total_sentences_studied} sentences</span>
-                <span>
-                  {profile.clear_count} cleared / {profile.unclear_count} needs
-                  work
+              <ChevronLeft className="w-6 h-6 transition-transform group-hover:-translate-x-1" />
+            </button>
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <span className="px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-bold uppercase tracking-widest">
+                  Analytics
                 </span>
               </div>
-            </Card>
-          )}
+              <h2 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
+                Performance
+              </h2>
+            </div>
+          </div>
 
-          <div className="mt-6">
-            <Card title="Memory Curve" icon={Brain}>
-              {memory_curve && memory_curve.total_words_analyzed > 0 ? (
-                <MemoryCurveChart data={memory_curve} />
-              ) : (
-                <div className="py-12 text-center font-mono text-text-muted">
-                  <Brain className="mx-auto mb-4 opacity-20" size={48} />
-                  <div className="text-sm">INSUFFICIENT DATA</div>
-                  <div className="text-[10px] mt-2 tracking-wider">
-                    COMPLETE REVIEWS TO GENERATE CURVE
-                  </div>
-                </div>
-              )}
-            </Card>
+          {/* Date Range Selector */}
+          <div className="flex flex-col items-end gap-4">
+            <div className="flex rounded-xl border border-border-subtle bg-bg-surface/95 p-1 backdrop-blur-sm">
+              {[7, 30, 90].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => {
+                    setLoading(true);
+                    setDays(d);
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
+                    days === d
+                      ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
+                      : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
+                  }`}
+                >
+                  {d}D
+                </button>
+              ))}
+            </div>
+            {/* Debug Links */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => navigate("/performance/debug")}
+                className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Algo
+              </button>
+              <button
+                onClick={() => navigate("/performance/memory-debug")}
+                className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
+              >
+                <Brain className="w-3 h-3" />
+                Curve
+              </button>
+            </div>
+          </div>
+        </header>
+        {/* KPI Cards Row */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
+          {/* Study Time Card */}
+          <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-accent-primary/40">
+            <Clock
+              className="text-accent-primary mb-4 w-8 h-8 opacity-80"
+              strokeWidth={1.5}
+            />
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+              {formatDuration(study_time?.total_minutes || 0)}
+            </div>
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+              Total Time
+            </div>
+            <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
+              Last {days} days
+            </div>
+
+            {/* Background Glow */}
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-primary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
+
+          {/* Reading Words Card */}
+          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-accent-secondary/40">
+            <BookOpen
+              className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
+              strokeWidth={1.5}
+            />
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+              {formatWordCount(reading_stats?.total_words || 0)}
+            </div>
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+              Words Read
+            </div>
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
+
+          {/* Articles Count Card */}
+          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-semantic-info/40">
+            <FileText
+              className="text-semantic-info mb-4 w-8 h-8 opacity-80"
+              strokeWidth={1.5}
+            />
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+              {reading_stats?.articles_count || 0}
+            </div>
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+              Articles
+            </div>
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
+
+          {/* Clear Rate Card */}
+          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-semantic-warning/40">
+            <Target
+              className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
+              strokeWidth={1.5}
+            />
+            <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+              {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+            </div>
+            <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+              Clear Rate
+            </div>
+            <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
         </div>
-      </section>
-    </>
+
+        <div className="mb-12">
+          <Card
+            title="Daily Trends"
+            icon={BarChart2}
+            action={
+              <button
+                onClick={() => {
+                  const data = studyTimeDetail?.daily || [];
+                  const headers = [
+                    "Date",
+                    "Total (min)",
+                    "Reading (min)",
+                    "Sentence (min)",
+                    "Voice (min)",
+                    "Review (min)",
+                    "Podcast (min)",
+                  ];
+                  const rows = data.map((d) => [
+                    d.date,
+                    Math.round(d.total / 60),
+                    Math.round(d.reading / 60),
+                    Math.round(d.sentence_study / 60),
+                    Math.round(d.voice / 60),
+                    Math.round((d.review || 0) / 60),
+                    Math.round((d.podcast || 0) / 60),
+                  ]);
+                  const csv = [
+                    headers.join(","),
+                    ...rows.map((r) => r.join(",")),
+                  ].join("\n");
+                  const blob = new Blob([csv], { type: "text/csv" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `daily-trends-${new Date().toISOString().split("T")[0]}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export
+              </button>
+            }
+          >
+            <div className="pt-2">
+              <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
+            </div>
+          </Card>
+        </div>
+
+        <div className="mb-12">
+          <Card title="Podcast Listening Ranking" icon={BarChart2}>
+            <PodcastChannelRanking
+              channels={studyTimeDetail?.podcast_channels || []}
+            />
+          </Card>
+        </div>
+
+        {/* Gap Breakdown Section */}
+        {profile && profile.unclear_count > 0 && (
+          <Card title="Problem Distribution" icon={AlertTriangle}>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                  Vocabulary
+                </span>
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
+                    style={{
+                      width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
+                  {profile.vocab_gap_count}
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                  Grammar
+                </span>
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
+                    style={{
+                      width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
+                  {profile.grammar_gap_count}
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                  Meaning
+                </span>
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
+                    style={{
+                      width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
+                  {profile.meaning_gap_count || 0}
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                  Collocation
+                </span>
+                <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
+                    style={{
+                      width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
+                  {profile.collocation_gap_count}
+                </span>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-between border-t border-border-default pt-4 font-mono text-[10px] uppercase tracking-wider text-text-muted">
+              <span>Total: {profile.total_sentences_studied} sentences</span>
+              <span>
+                {profile.clear_count} cleared / {profile.unclear_count} needs
+                work
+              </span>
+            </div>
+          </Card>
+        )}
+
+        <div className="mt-6">
+          <Card title="Memory Curve" icon={Brain}>
+            {memory_curve && memory_curve.total_words_analyzed > 0 ? (
+              <MemoryCurveChart data={memory_curve} />
+            ) : (
+              <div className="py-12 text-center font-mono text-text-muted">
+                <Brain className="mx-auto mb-4 opacity-20" size={48} />
+                <div className="text-sm">INSUFFICIENT DATA</div>
+                <div className="text-[10px] mt-2 tracking-wider">
+                  COMPLETE REVIEWS TO GENERATE CURVE
+                </div>
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    </section>
   );
 };
 

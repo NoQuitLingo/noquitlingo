@@ -196,7 +196,7 @@ const COLLECTION_META: Record<
 const tabItems = [
   { id: "home", label: "Home", icon: Home, path: null },
   { id: "library", label: "Library", icon: BookOpen, path: "/reading" },
-  { id: "discover", label: "Discover", icon: Compass, path: "/discover" },
+  { id: "discover", label: "Discover", icon: Compass, path: "/podcast" },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ] as const;
@@ -1026,7 +1026,7 @@ export default function NavDashboard() {
   return (
     <div className="min-h-screen bg-bg-subtle pb-24 lg:pb-0">
       <nav className="sticky top-0 z-50 border-b border-border-subtle/90 bg-bg-surface/90 px-5 py-4 backdrop-blur-md lg:px-10">
-        <div className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
           <div className="inline-flex items-center gap-2">
             <button
               type="button"
@@ -1043,7 +1043,7 @@ export default function NavDashboard() {
             </button>
           </div>
 
-          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-border-subtle bg-bg-surface/95 p-1 shadow-sm lg:flex">
+          <div className="hidden items-center gap-1 rounded-full border border-border-subtle bg-bg-surface/95 p-1 shadow-sm lg:flex">
             {tabItems.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
