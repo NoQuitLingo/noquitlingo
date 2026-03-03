@@ -103,43 +103,6 @@ class PluginSystemService:
     async def discover_plugins(self) -> Dict[str, Any]:
         return await plugin_registry_service.load_discover_index()
 
-    def _manifest_default_config(self, manifest: Dict[str, Any]) -> Dict[str, Any]:
-        schema = (
-            (manifest.get("config_schema") or {}) if isinstance(manifest, dict) else {}
-        )
-        props = schema.get("properties") or {}
-        if not isinstance(props, dict):
-            return {}
-        defaults: Dict[str, Any] = {}
-        for key, value in props.items():
-            if not isinstance(value, dict):
-                continue
-            if "default" in value:
-                defaults[key] = value.get("default")
-        return defaults
-
-    async def discover_sources_catalog(self) -> List[Dict[str, Any]]:
-        payload = await plugin_registry_service.load_discover_index()
-        catalog: List[Dict[str, Any]] = []
-        for plugin in payload.get("plugins", []):
-            plugin_key = str(plugin.get("plugin_key") or "").strip()
-            if not plugin_key:
-                continue
-            manifest = plugin.get("manifest") or {}
-            defaults = self._manifest_default_config(manifest)
-            catalog.append(
-                {
-                    "catalog_source_id": plugin_key,
-                    "name": plugin.get("name") or plugin_key,
-                    "description": plugin.get("description") or "",
-                    "source_type": str(
-                        (manifest.get("entry") or {}).get("name") or "generic"
-                    ),
-                    "default_config": defaults,
-                }
-            )
-        return catalog
-
     async def install_plugin(
         self, db: AsyncSession, plugin_key: str, version: Optional[str]
     ) -> Dict[str, Any]:
@@ -304,59 +267,6 @@ class PluginSystemService:
         await db.refresh(source)
         return source
 
-    async def subscribe_source(
-        self,
-        db: AsyncSession,
-        *,
-        user_id: str,
-        catalog_source_id: str,
-        display_name: Optional[str],
-        config_override: Optional[Dict[str, Any]],
-    ) -> SourceInstance:
-        catalog = await self.discover_sources_catalog()
-        source_meta = next(
-            (
-                item
-                for item in catalog
-                if item.get("catalog_source_id") == catalog_source_id
-            ),
-            None,
-        )
-        if source_meta is None:
-            raise ValueError("SOURCE_CONFIG_INVALID")
-
-        installed = await db.scalar(
-            select(PluginDefinition).where(
-                PluginDefinition.plugin_key == catalog_source_id
-            )
-        )
-        if installed is None:
-            await self.install_plugin(db, plugin_key=catalog_source_id, version=None)
-
-        defaults = (
-            source_meta.get("default_config") if isinstance(source_meta, dict) else {}
-        )
-        merged_config = dict(defaults if isinstance(defaults, dict) else {})
-        if isinstance(config_override, dict):
-            merged_config.update(config_override)
-
-        source = await self.create_source_instance(
-            db,
-            user_id=user_id,
-            plugin_key=catalog_source_id,
-            display_name=(
-                display_name or str(source_meta.get("name") or catalog_source_id)
-            ),
-            config=merged_config,
-            plugin_version=None,
-            sync_policy={},
-        )
-
-        await self.test_source(db, source)
-        await self.activate_source(db, source)
-        await self.sync_source(db, source)
-        return source
-
     async def get_source_instance(
         self, db: AsyncSession, *, user_id: str, source_id: str
     ) -> SourceInstance:
@@ -488,96 +398,6 @@ class PluginSystemService:
         result = await connector.list_items(config=config, collection_id=collection_id)
         self._cache_set(cache_key, result, ttl_seconds=300)
         return result
-
-    async def list_books(
-        self, db: AsyncSession, source: SourceInstance
-    ) -> List[Dict[str, Any]]:
-        collections = await self.list_collections(db, source)
-        books: List[Dict[str, Any]] = []
-        for collection in collections:
-            collection_id = str(collection.get("collection_id") or "")
-            if not collection_id:
-                continue
-            items = await self.list_items(db, source, collection_id=collection_id)
-            for item in items:
-                resource = item.get("resource") or {}
-                media_type = str(resource.get("media_type") or "")
-                if media_type not in {
-                    "epub",
-                    "audio",
-                    "video",
-                    "epub_local_chapter",
-                    "file",
-                }:
-                    continue
-                books.append(
-                    {
-                        "book_id": str(item.get("item_id") or ""),
-                        "title": str(
-                            item.get("title") or item.get("item_id") or "Untitled"
-                        ),
-                        "collection_id": collection_id,
-                        "media_type": media_type,
-                    }
-                )
-        # de-duplicate by book_id while preserving order
-        seen = set()
-        unique_books: List[Dict[str, Any]] = []
-        for book in books:
-            book_id = book.get("book_id")
-            if not book_id or book_id in seen:
-                continue
-            seen.add(book_id)
-            unique_books.append(book)
-        return unique_books
-
-    async def list_book_units(
-        self, db: AsyncSession, source: SourceInstance, book_id: str
-    ) -> List[Dict[str, Any]]:
-        # v1 simplified: each remote book is treated as one study unit.
-        title = book_id.rsplit("/", 1)[-1] if "/" in book_id else book_id
-        return [
-            {
-                "unit_id": "0",
-                "title": f"{title} (Full Book)",
-                "book_id": book_id,
-            }
-        ]
-
-    async def resolve_book_bundle(
-        self,
-        db: AsyncSession,
-        source: SourceInstance,
-        *,
-        book_id: str,
-        unit_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        collections = await self.list_collections(db, source)
-        matched_item: Optional[Dict[str, Any]] = None
-        for collection in collections:
-            collection_id = str(collection.get("collection_id") or "")
-            if not collection_id:
-                continue
-            items = await self.list_items(db, source, collection_id=collection_id)
-            matched_item = next(
-                (item for item in items if str(item.get("item_id") or "") == book_id),
-                None,
-            )
-            if matched_item is not None:
-                break
-
-        if matched_item is None:
-            raise ValueError("RESOURCE_UNSUPPORTED")
-
-        resource = matched_item.get("resource")
-        if not isinstance(resource, dict):
-            raise ValueError("RESOURCE_UNSUPPORTED")
-        return await self.resolve_item(
-            db,
-            source,
-            item_id=str(matched_item.get("item_id") or book_id),
-            resource=resource,
-        )
 
     async def resolve_item(
         self,

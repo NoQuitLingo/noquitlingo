@@ -497,14 +497,13 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 - **Core Router**: `app/api/routers/content_interfaces/source_plugins.py` exposes plugin/source APIs (`/api/plugins/*`, `/api/sources/*`).
 - **Lifecycle API**: plugin/source lifecycle now includes uninstall/delete endpoints (`DELETE /api/plugins/{plugin_key}`, `DELETE /api/sources/{source_id}`) for cleanup and UX closure.
-- **Source-first API**: simplified user-facing routes are available at `/api/discover/sources` and `/api/reading-sources/*` (subscribe/list/books/units/bundle/refresh/unsubscribe).
 - **Core Service**: `app/services/plugins/service.py` handles discover/install/source lifecycle/resolve/asset proxy.
 - **Registry**: `app/services/plugins/registry.py` merges built-in index with optional remote `PLUGIN_REGISTRY_INDEX_URLS`.
 - **Built-in Connectors**: `local_epub` + `github_epub` + `webdav` + `openlist` (`app/services/plugins/connectors.py`).
 - **GitHub EPUB Source**: built-in plugin `builtin-github-epub-directory` supports GitHub tree URLs (e.g. `awesome-english-ebooks/tree/master/01_economist`).
 - **Security Baseline**: source config encryption (`app/services/plugins/crypto.py`), source-scoped signed asset proxy IDs, host allowlist (`PLUGIN_REGISTRY_ALLOW_HOSTS`).
 - **DB Tables**: `plugin_definitions`, `plugin_releases`, `source_instances`, `source_sync_states` (migration: `alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`).
-- **Web UX**: source flow is split into `/discover` (subscribe sources) and `/reading-sources` (switch source -> book list -> one-click `Start Study`), with study preview route at `/sources/study`.
+- **Web UX**: `/sources` provides one-click `Install & Create`, inline per-source collections/items (no extra browse step), and one-click `Start Study` route (`/sources/study`) for plugin-resolved bundles.
 
 ### Content Renderer System
 

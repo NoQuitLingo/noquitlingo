@@ -328,17 +328,6 @@ v1 采用“双形态分发”，避免过度复杂：
 - `POST /api/plugins/install`
 - `GET /api/plugins/installed`
 
-> 生产用户流量建议优先使用 source-first 简化接口：
->
-> - `GET /api/discover/sources`
-> - `POST /api/reading-sources/subscribe`
-> - `GET /api/reading-sources`
-> - `GET /api/reading-sources/{source_id}/books`
-> - `GET /api/reading-sources/{source_id}/books/{book_id}/units`
-> - `GET /api/reading-sources/{source_id}/bundle?book_id=...`
-> - `POST /api/reading-sources/{source_id}/refresh`
-> - `DELETE /api/reading-sources/{source_id}`
-
 ### 9.2 来源实例管理
 
 - `POST /api/sources`
