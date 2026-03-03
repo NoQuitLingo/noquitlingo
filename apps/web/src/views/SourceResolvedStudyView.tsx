@@ -6,7 +6,6 @@ type BundleBlock = {
   type?: string;
   text?: string;
   sentences?: string[];
-  [key: string]: unknown;
 };
 
 type ResolvedBundle = {
@@ -50,7 +49,7 @@ export default function SourceResolvedStudyView() {
             No resolved content found
           </h1>
           <p className="mt-2 text-sm text-text-muted">
-            Please go back to Sources, choose an item, and click Start Study
+            Please go back to Sources, browse items, and click Start Study
             again.
           </p>
         </div>
@@ -88,7 +87,7 @@ export default function SourceResolvedStudyView() {
             className="rounded-2xl border border-border-default bg-bg-elevated p-4"
           >
             <p className="text-sm leading-7 text-text-primary">
-              {block.text || JSON.stringify(block)}
+              {block.text || ""}
             </p>
             {(block.sentences || []).length > 0 ? (
               <div className="mt-3 rounded-xl bg-bg-surface p-3">
