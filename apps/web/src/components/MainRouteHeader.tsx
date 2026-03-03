@@ -13,7 +13,7 @@ import { useAuth } from "../context/AuthContext";
 
 const tabs = [
   { id: "home", label: "Home", icon: Home, path: "/nav" },
-  { id: "library", label: "Library", icon: BookOpen, path: "/library" },
+  { id: "library", label: "Library", icon: BookOpen, path: "/reading" },
   { id: "discover", label: "Discover", icon: Compass, path: "/discover" },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
@@ -24,7 +24,6 @@ const resolveActiveTab = (pathname: string) => {
   if (pathname.startsWith("/performance")) return "stats";
   if (pathname.startsWith("/discover")) return "discover";
   if (
-    pathname.startsWith("/library") ||
     pathname.startsWith("/reading") ||
     pathname.startsWith("/sentence-study")
   ) {
