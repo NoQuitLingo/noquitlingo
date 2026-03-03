@@ -250,9 +250,6 @@ const ReviewQueue = () => {
     null,
   );
   const [isRandomMode, setIsRandomMode] = useState(false);
-  const [isSentenceOverflowing, setIsSentenceOverflowing] = useState(false);
-  const sentenceViewportRef = useRef<HTMLDivElement | null>(null);
-  const sentenceContentRef = useRef<HTMLDivElement | null>(null);
 
   const { getCollocations, loadCollocations } = useCollocationLoader({
     prefetchAhead: 3,
@@ -370,39 +367,6 @@ const ReviewQueue = () => {
       void loadCollocations(contextSentences);
     }
   }, [currentItem?.sentence_text, contextData, loadCollocations]);
-
-  useEffect(() => {
-    const checkSentenceOverflow = () => {
-      const viewport = sentenceViewportRef.current;
-      const content = sentenceContentRef.current;
-      if (!viewport || !content) {
-        setIsSentenceOverflowing(false);
-        return;
-      }
-      setIsSentenceOverflowing(
-        content.offsetHeight > viewport.clientHeight + 1,
-      );
-    };
-
-    checkSentenceOverflow();
-
-    const observer = new ResizeObserver(checkSentenceOverflow);
-    if (sentenceViewportRef.current)
-      observer.observe(sentenceViewportRef.current);
-    if (sentenceContentRef.current)
-      observer.observe(sentenceContentRef.current);
-
-    window.addEventListener("resize", checkSentenceOverflow);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", checkSentenceOverflow);
-    };
-  }, [
-    currentItem?.sentence_text,
-    currentItem?.highlighted_items,
-    showContext,
-    showHelpPanel,
-  ]);
 
   // Play TTS
   const playAudio = useCallback((text: string) => {
@@ -910,17 +874,11 @@ const ReviewQueue = () => {
           </div>
 
           {/* Main Sentence View */}
-          <div
-            ref={sentenceViewportRef}
-            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center p-4 md:p-12 relative group min-h-[25vh] md:min-h-[400px] ${isSentenceOverflowing ? "justify-start" : "justify-center"}`}
-          >
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center p-4 md:p-12 relative group min-h-[25vh] md:min-h-[400px]">
             {/* Background Decoration */}
             <div className="absolute inset-0 bg-gradient-radial from-bg-elevated/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
 
-            <div
-              ref={sentenceContentRef}
-              className="w-full max-w-3xl relative z-10"
-            >
+            <div className="w-full max-w-3xl relative z-10">
               {(currentItem.highlighted_items?.length ?? 0) > 0 && (
                 <div className="flex justify-center mb-6 opacity-0 animate-fade-in">
                   <span className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-mono uppercase tracking-widest flex items-center gap-1.5">
