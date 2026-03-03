@@ -172,19 +172,12 @@ class GithubEpubConnector(BaseConnector):
     ) -> List[Dict[str, Any]]:
         url = f"https://api.github.com/repos/{owner}/{repo}/contents/{quote(path)}"
         params = {"ref": ref} if ref else None
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "nce-english-practices",
-        }
-        token = settings.GITHUB_TOKEN.strip()
-        if token:
-            headers["Authorization"] = (
-                token if token.lower().startswith("bearer ") else f"Bearer {token}"
-            )
         async with httpx.AsyncClient(
             verify=settings.OUTBOUND_SSL_VERIFY, timeout=20.0
         ) as client:
-            response = await client.get(url, params=params, headers=headers)
+            response = await client.get(
+                url, params=params, headers={"Accept": "application/vnd.github+json"}
+            )
             if response.status_code == 404:
                 return []
             if response.status_code == 403 and "rate limit" in response.text.lower():
