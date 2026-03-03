@@ -47,14 +47,14 @@ class Settings(BaseSettings):
             return [k.strip() for k in v.split(",") if k.strip()]
         return v
 
-    @field_validator("SOURCE_REGISTRY_INDEX_URLS", mode="before", check_fields=False)
+    @field_validator("PLUGIN_REGISTRY_INDEX_URLS", mode="before", check_fields=False)
     @classmethod
     def parse_registry_urls(cls, v):
         if isinstance(v, str):
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
-    @field_validator("SOURCE_REGISTRY_ALLOW_HOSTS", mode="before", check_fields=False)
+    @field_validator("PLUGIN_REGISTRY_ALLOW_HOSTS", mode="before", check_fields=False)
     @classmethod
     def parse_registry_hosts(cls, v):
         if isinstance(v, str):
@@ -109,19 +109,18 @@ class Settings(BaseSettings):
     # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
     OUTBOUND_SSL_VERIFY: bool = True
 
-    # Source Registry Settings
-    SOURCE_REGISTRY_INDEX_URLS: list[str] = []
-    SOURCE_REGISTRY_CACHE_TTL_SECONDS: int = 300
-    SOURCE_REGISTRY_ALLOW_HOSTS: list[str] = [
+    # Plugin System Settings
+    PLUGIN_REGISTRY_INDEX_URLS: list[str] = []
+    PLUGIN_REGISTRY_ALLOW_HOSTS: list[str] = [
         "github.com",
         "raw.githubusercontent.com",
         "api.github.com",
     ]
-    SOURCE_REGISTRY_ENFORCE_SIGNATURE: bool = False
+    PLUGIN_ENFORCE_SIGNATURE: bool = False
     # Must be a valid Fernet key (urlsafe base64-encoded 32-byte key).
     # If empty, runtime derives key from SECRET_KEY for local/dev usage.
-    SOURCE_CONFIG_ENCRYPTION_KEY: str = ""
-    SOURCE_ASSET_SIGNING_KEY: str = ""
+    PLUGIN_CONFIG_ENCRYPTION_KEY: str = ""
+    PLUGIN_ASSET_SIGNING_KEY: str = ""
     GITHUB_TOKEN: str = ""
 
     # CORS Settings
@@ -175,7 +174,7 @@ class Settings(BaseSettings):
         return path
 
     @property
-    def source_epub_cache_dir(self) -> Path:
+    def plugin_epub_cache_dir(self) -> Path:
         path = self.content_cache_dir / "epub"
         path.mkdir(parents=True, exist_ok=True)
         return path

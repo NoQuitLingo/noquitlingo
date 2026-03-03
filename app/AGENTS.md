@@ -42,7 +42,7 @@ app/
 |   |   |   |-- podcast_session_routes.py
 |   |   |   |-- podcast_transcription_routes.py
 |   |   |   |-- reading.py
-|   |   |   |-- source_subscriptions.py
+|   |   |   |-- source_plugins.py
 |   |   |   `-- transcription.py
 |   |   |-- core/
 |   |   |   |-- __init__.py
@@ -102,8 +102,8 @@ app/
 |   |   |-- __init__.py
 |   |   |-- content_orm.py
 |   |   |-- content_schemas.py
-|   |   |-- source_subscription_orm.py
-|   |   |-- source_subscription_schemas.py
+|   |   |-- plugin_orm.py
+|   |   |-- plugin_schemas.py
 |   |   |-- podcast_orm.py
 |   |   |-- podcast_schemas.py
 |   |   `-- word_example_schemas.py
@@ -181,7 +181,7 @@ app/
 |   |   |-- sentence_study_service.py
 |   |   |-- vocabulary_service.py
 |   |   `-- word_list_service.py
-|   |-- source_subscriptions/
+|   |-- plugins/
 |   |   |-- __init__.py
 |   |   |-- builtin_index.py
 |   |   |-- connectors.py
@@ -245,7 +245,7 @@ app/
 - `app/api/routers/content_interfaces/podcast_session_routes.py`: 处理播客进度与会话接口。
 - `app/api/routers/content_interfaces/podcast_transcription_routes.py`: 处理播客转写任务接口。
 - `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
-- `app/api/routers/content_interfaces/source_subscriptions.py`: 处理 source-first 阅读来源接口（discover、subscribe、书单、bundle、asset 代理）。
+- `app/api/routers/content_interfaces/source_plugins.py`: 处理 source-first 阅读来源接口（discover、subscribe、书单、bundle、asset 代理）。
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
@@ -294,8 +294,8 @@ app/
 - `app/models/content/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/content/content_orm.py`: 定义内容数据库实体。
 - `app/models/content/content_schemas.py`: 定义该子域数据模型。
-- `app/models/content/source_subscription_orm.py`: 定义来源订阅系统数据库实体。
-- `app/models/content/source_subscription_schemas.py`: 定义来源订阅系统 API 数据模型。
+- `app/models/content/plugin_orm.py`: 定义插件系统数据库实体。
+- `app/models/content/plugin_schemas.py`: 定义插件系统 API 数据模型。
 - `app/models/content/podcast_orm.py`: 定义播客数据库实体。
 - `app/models/content/podcast_schemas.py`: 定义该子域数据模型。
 - `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
@@ -360,13 +360,13 @@ app/
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
 - `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。
 - `app/services/learning/word_list_service.py`: 实现词单管理逻辑。
-- `app/services/source_subscriptions/__init__.py`: 声明来源订阅服务包入口。
-- `app/services/source_subscriptions/builtin_index.py`: 维护内置来源注册表与默认连接器清单。
-- `app/services/source_subscriptions/connectors.py`: 定义连接器运行时与内置连接器实现。
-- `app/services/source_subscriptions/crypto.py`: 提供来源配置加解密能力。
-- `app/services/source_subscriptions/registry.py`: 处理来源注册表拉取与发行版本解析。
-- `app/services/source_subscriptions/resolver.py`: 提供资源到统一 bundle 的解析逻辑。
-- `app/services/source_subscriptions/service.py`: 编排来源定义安装、订阅生命周期与资产代理。
+- `app/services/plugins/__init__.py`: 声明插件服务包入口。
+- `app/services/plugins/builtin_index.py`: 维护内置插件索引与默认连接器清单。
+- `app/services/plugins/connectors.py`: 定义连接器运行时与内置连接器实现。
+- `app/services/plugins/crypto.py`: 提供来源配置加解密能力。
+- `app/services/plugins/registry.py`: 处理插件索引拉取与发行版本解析。
+- `app/services/plugins/resolver.py`: 提供资源到统一 bundle 的解析逻辑。
+- `app/services/plugins/service.py`: 编排插件安装、来源生命周期与资产代理。
 - `app/services/transcription/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/transcription/base.py`: 定义该子域基础抽象。
 - `app/services/transcription/remote.py`: 对接远程转写服务。

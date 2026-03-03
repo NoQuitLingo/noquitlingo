@@ -19,13 +19,13 @@ def _resource_fingerprint(resource: Dict[str, Any], url: str) -> str:
 def _safe_epub_stem(value: str) -> str:
     raw = unquote(str(value or "")).strip()
     if not raw:
-        return "source_book"
+        return "plugin_book"
     basename = raw.replace("\\", "/").split("/")[-1]
     if basename.lower().endswith(".epub"):
         basename = basename[:-5]
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", basename).strip("._-")
     if not cleaned:
-        return "source_book"
+        return "plugin_book"
     return cleaned[:80]
 
 
@@ -33,7 +33,7 @@ def _derive_local_filename(
     resource: Dict[str, Any], item_id: str, fingerprint: str
 ) -> str:
     candidate = _safe_epub_stem(item_id)
-    if candidate == "source_book":
+    if candidate == "plugin_book":
         url = str(resource.get("url") or "").strip()
         if url:
             parsed = urlparse(url)
@@ -48,7 +48,7 @@ async def resolve_epub_resource(
     if not url:
         raise ValueError("RESOURCE_UNSUPPORTED")
 
-    cache_dir = settings.source_epub_cache_dir
+    cache_dir = settings.plugin_epub_cache_dir
     cache_dir.mkdir(parents=True, exist_ok=True)
     fingerprint = _resource_fingerprint(resource, url)
     local_filename = _derive_local_filename(resource, item_id, fingerprint)
@@ -96,7 +96,7 @@ async def resolve_epub_resource(
     full_text = "\n\n".join(full_text_parts)
     local_book_id = provider.get_book_id(local_filename)
     return {
-        "id": f"source:epub:{local_book_id or fingerprint}",
+        "id": f"plugin:epub:{local_book_id or fingerprint}",
         "source_type": "epub",
         "title": chapter_title,
         "blocks": blocks,

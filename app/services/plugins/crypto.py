@@ -9,7 +9,7 @@ from app.config import settings
 
 
 def _get_fernet() -> Fernet:
-    raw = settings.SOURCE_CONFIG_ENCRYPTION_KEY.strip()
+    raw = settings.PLUGIN_CONFIG_ENCRYPTION_KEY.strip()
     if not raw:
         digest = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest()
         key = base64.urlsafe_b64encode(digest)

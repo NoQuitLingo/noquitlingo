@@ -1,17 +1,17 @@
 from typing import Any, Dict
 
 
-BUILTIN_SOURCE_REGISTRY: Dict[str, Any] = {
+BUILTIN_PLUGIN_INDEX: Dict[str, Any] = {
     "version": 1,
-    "sources": [
+    "plugins": [
         {
-            "source_definition_id": "builtin-local-epub",
+            "plugin_key": "builtin-local-epub",
             "name": "Built-in Local EPUB",
             "description": "Read EPUB books from local resources directory.",
             "is_official": True,
             "repo": "builtin://local",
             "manifest": {
-                "source_definition_id": "builtin-local-epub",
+                "plugin_key": "builtin-local-epub",
                 "name": "Built-in Local EPUB",
                 "version": "1.0.0",
                 "api_version": "v1",
@@ -37,13 +37,13 @@ BUILTIN_SOURCE_REGISTRY: Dict[str, Any] = {
             ],
         },
         {
-            "source_definition_id": "builtin-github-epub-directory",
+            "plugin_key": "builtin-github-epub-directory",
             "name": "Built-in GitHub EPUB Directory",
             "description": "Load EPUB books from GitHub using index JSON (preferred) or directory scan fallback.",
             "is_official": True,
             "repo": "https://github.com/hehonghui/awesome-english-ebooks",
             "manifest": {
-                "source_definition_id": "builtin-github-epub-directory",
+                "plugin_key": "builtin-github-epub-directory",
                 "name": "Built-in GitHub EPUB Directory",
                 "version": "1.0.0",
                 "api_version": "v1",
@@ -89,13 +89,13 @@ BUILTIN_SOURCE_REGISTRY: Dict[str, Any] = {
             ],
         },
         {
-            "source_definition_id": "builtin-webdav-filesystem",
+            "plugin_key": "builtin-webdav-filesystem",
             "name": "Built-in WebDAV Filesystem",
             "description": "Browse remote files via WebDAV.",
             "is_official": True,
             "repo": "builtin://webdav",
             "manifest": {
-                "source_definition_id": "builtin-webdav-filesystem",
+                "plugin_key": "builtin-webdav-filesystem",
                 "name": "Built-in WebDAV Filesystem",
                 "version": "1.0.0",
                 "api_version": "v1",
@@ -124,13 +124,13 @@ BUILTIN_SOURCE_REGISTRY: Dict[str, Any] = {
             "releases": [{"version": "1.0.0", "distribution": "manifest-only"}],
         },
         {
-            "source_definition_id": "builtin-openlist-filesystem",
+            "plugin_key": "builtin-openlist-filesystem",
             "name": "Built-in alist/openlist Filesystem",
             "description": "Browse remote files via alist/openlist API.",
             "is_official": True,
             "repo": "builtin://openlist",
             "manifest": {
-                "source_definition_id": "builtin-openlist-filesystem",
+                "plugin_key": "builtin-openlist-filesystem",
                 "name": "Built-in alist/openlist Filesystem",
                 "version": "1.0.0",
                 "api_version": "v1",

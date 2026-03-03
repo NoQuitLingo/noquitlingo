@@ -174,7 +174,7 @@ class EpubProvider(BaseContentProvider):
     def __init__(self, epub_dir: Optional[Path] = None):
         self._epub_dir = (epub_dir or self.EPUB_DIR).resolve()
         self._epub_dir.mkdir(parents=True, exist_ok=True)
-        self._source_cache_epub_dir = settings.source_epub_cache_dir.resolve()
+        self._plugin_epub_dir = settings.plugin_epub_cache_dir.resolve()
         self._current_book: Optional[epub.EpubBook] = None
         self._current_filename: Optional[str] = None
         self._current_epub_dir: Optional[Path] = None
@@ -183,8 +183,8 @@ class EpubProvider(BaseContentProvider):
 
     def _iter_search_dirs(self) -> List[Path]:
         dirs = [self._epub_dir]
-        if self._source_cache_epub_dir != self._epub_dir:
-            dirs.append(self._source_cache_epub_dir)
+        if self._plugin_epub_dir != self._epub_dir:
+            dirs.append(self._plugin_epub_dir)
         return dirs
 
     def _resolve_file_ref(

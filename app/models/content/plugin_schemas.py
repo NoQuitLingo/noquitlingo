@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
-class SourceSubscriptionStatus(str, Enum):
+class SourceInstanceStatus(str, Enum):
     DRAFT = "draft"
     TESTING = "testing"
     ACTIVE = "active"
@@ -13,7 +13,7 @@ class SourceSubscriptionStatus(str, Enum):
     DISABLED = "disabled"
 
 
-class SourceCapability(str, Enum):
+class PluginCapability(str, Enum):
     LIST_COLLECTIONS = "list_collections"
     LIST_ITEMS = "list_items"
     SEARCH = "search"
@@ -53,7 +53,7 @@ class ContentItem(BaseModel):
     bundle: Optional[UnifiedBundle] = None
 
 
-class SourceDefinitionReleaseRef(BaseModel):
+class PluginReleaseRef(BaseModel):
     version: str
     distribution: str = "manifest-only"
     manifest_url: Optional[str] = None
@@ -65,50 +65,50 @@ class SourceDefinitionReleaseRef(BaseModel):
     is_revoked: bool = False
 
 
-class SourceDefinitionDiscoverItem(BaseModel):
-    source_definition_id: str
+class PluginDiscoverItem(BaseModel):
+    plugin_key: str
     name: str
     description: Optional[str] = None
     repo: Optional[str] = None
     is_official: bool = False
     capabilities: List[str] = Field(default_factory=list)
-    latest_release: Optional[SourceDefinitionReleaseRef] = None
-    definition_version: Optional[str] = None
+    latest_release: Optional[PluginReleaseRef] = None
+    installed_version: Optional[str] = None
 
 
-class SourceDefinitionDiscoverResponse(BaseModel):
+class PluginDiscoverResponse(BaseModel):
     version: int = 1
-    sources: List[SourceDefinitionDiscoverItem] = Field(default_factory=list)
+    plugins: List[PluginDiscoverItem] = Field(default_factory=list)
 
 
-class UpsertSourceDefinitionRequest(BaseModel):
-    source_definition_id: str
+class InstallPluginRequest(BaseModel):
+    plugin_key: str
     version: Optional[str] = None
 
 
-class UpsertSourceDefinitionResponse(BaseModel):
-    source_definition_id: str
-    definition_version: str
+class InstallPluginResponse(BaseModel):
+    plugin_key: str
+    installed_version: str
     capabilities: List[str] = Field(default_factory=list)
 
 
-class SourceDefinitionItem(BaseModel):
-    source_definition_id: str
+class InstalledPluginItem(BaseModel):
+    plugin_key: str
     name: str
     version: str
     capabilities: List[str] = Field(default_factory=list)
     is_official: bool = False
 
 
-class SourceDefinitionListResponse(BaseModel):
-    items: List[SourceDefinitionItem] = Field(default_factory=list)
+class InstalledPluginListResponse(BaseModel):
+    items: List[InstalledPluginItem] = Field(default_factory=list)
 
 
 class CreateSourceRequest(BaseModel):
-    source_definition_id: str
+    plugin_key: str
     display_name: str
     config: Dict[str, Any] = Field(default_factory=dict)
-    definition_version: Optional[str] = None
+    plugin_version: Optional[str] = None
     sync_policy: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -120,12 +120,12 @@ class SourceSyncStateView(BaseModel):
     stats: Dict[str, Any] = Field(default_factory=dict)
 
 
-class SourceSubscriptionView(BaseModel):
+class SourceInstanceView(BaseModel):
     id: str
-    source_definition_id: str
-    definition_version: str
+    plugin_key: str
+    plugin_version_pinned: str
     display_name: str
-    status: SourceSubscriptionStatus
+    status: SourceInstanceStatus
     health: Dict[str, Any] = Field(default_factory=dict)
     sync_policy: Dict[str, Any] = Field(default_factory=dict)
     created_at: Optional[datetime] = None
@@ -134,12 +134,12 @@ class SourceSubscriptionView(BaseModel):
 
 
 class SourceListResponse(BaseModel):
-    items: List[SourceSubscriptionView] = Field(default_factory=list)
+    items: List[SourceInstanceView] = Field(default_factory=list)
 
 
 class SourceActionResponse(BaseModel):
     source_id: str
-    status: SourceSubscriptionStatus
+    status: SourceInstanceStatus
     detail: str
 
 
