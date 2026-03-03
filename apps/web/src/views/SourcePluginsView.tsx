@@ -115,7 +115,10 @@ export default function SourcePluginsView() {
       try {
         const collections = await fetchSourceCollections(sourceId);
         const selected =
-          forceCollectionId ?? collections[0]?.collection_id ?? null;
+          forceCollectionId ??
+          selectedCollectionBySource[sourceId] ??
+          collections[0]?.collection_id ??
+          null;
 
         const items = await fetchSourceItems(sourceId, selected);
 
@@ -136,7 +139,7 @@ export default function SourcePluginsView() {
         setLoadingBySource((prev) => ({ ...prev, [sourceId]: false }));
       }
     },
-    [fetchSourceCollections, fetchSourceItems],
+    [fetchSourceCollections, fetchSourceItems, selectedCollectionBySource],
   );
 
   const loadData = useCallback(async () => {
