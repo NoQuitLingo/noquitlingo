@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 from abc import ABC, abstractmethod
 import os
-import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlparse
 import xml.etree.ElementTree as ET
@@ -165,50 +163,13 @@ def _parse_github_tree_url(url: str) -> Tuple[str, str, str, str]:
 
 
 class GithubEpubConnector(BaseConnector):
-    def __init__(self) -> None:
-        self._rate_limited_until_epoch: float = 0.0
-
     @property
     def name(self) -> str:
         return "github_epub"
 
-    def _rate_limit_error(self, wait_seconds: float) -> ValueError:
-        wait = max(1, int(wait_seconds))
-        return ValueError(f"UPSTREAM_RATE_LIMITED:{wait}")
-
-    def _check_cooldown(self) -> None:
-        now = time.time()
-        if now < self._rate_limited_until_epoch:
-            raise self._rate_limit_error(self._rate_limited_until_epoch - now)
-
-    def _compute_wait_seconds(self, response: httpx.Response, attempt: int) -> float:
-        retry_after = response.headers.get("retry-after")
-        if retry_after:
-            try:
-                return max(float(retry_after), 1.0)
-            except ValueError:
-                pass
-
-        remaining = (response.headers.get("x-ratelimit-remaining") or "").strip()
-        reset_epoch_raw = (response.headers.get("x-ratelimit-reset") or "").strip()
-        if remaining == "0" and reset_epoch_raw:
-            try:
-                reset_epoch = float(reset_epoch_raw)
-                return max(reset_epoch - time.time(), 1.0)
-            except ValueError:
-                pass
-
-        response_text = response.text.lower()
-        is_secondary = "secondary rate limit" in response_text
-        # Fallback: wait at least one minute; secondary rate limit uses exponential backoff.
-        if is_secondary:
-            return float(min(60 * (2**attempt), 15 * 60))
-        return 60.0
-
     async def _list_contents(
         self, owner: str, repo: str, ref: str, path: str
     ) -> List[Dict[str, Any]]:
-        self._check_cooldown()
         url = f"https://api.github.com/repos/{owner}/{repo}/contents/{quote(path)}"
         params = {"ref": ref} if ref else None
         headers = {
@@ -223,37 +184,16 @@ class GithubEpubConnector(BaseConnector):
         async with httpx.AsyncClient(
             verify=settings.OUTBOUND_SSL_VERIFY, timeout=20.0
         ) as client:
-            max_retries = 3
-            for attempt in range(max_retries + 1):
-                response = await client.get(url, params=params, headers=headers)
-                if response.status_code == 404:
-                    return []
-
-                is_rate_limited = response.status_code in {403, 429} and (
-                    "rate limit" in response.text.lower()
-                    or response.headers.get("retry-after") is not None
-                    or response.headers.get("x-ratelimit-remaining") == "0"
-                )
-                if is_rate_limited:
-                    wait_seconds = self._compute_wait_seconds(response, attempt)
-                    self._rate_limited_until_epoch = max(
-                        self._rate_limited_until_epoch, time.time() + wait_seconds
-                    )
-
-                    # If wait is long, fail fast and let callers retry later.
-                    if wait_seconds > 30 or attempt >= max_retries:
-                        raise self._rate_limit_error(wait_seconds)
-
-                    await asyncio.sleep(wait_seconds)
-                    continue
-
-                response.raise_for_status()
-                payload = response.json()
-                if isinstance(payload, list):
-                    return payload
-                return [payload]
-
-        return []
+            response = await client.get(url, params=params, headers=headers)
+            if response.status_code == 404:
+                return []
+            if response.status_code == 403 and "rate limit" in response.text.lower():
+                raise ValueError("UPSTREAM_RATE_LIMITED")
+            response.raise_for_status()
+            payload = response.json()
+            if isinstance(payload, list):
+                return payload
+            return [payload]
 
     async def list_collections(self, config: Dict[str, Any]) -> List[Dict[str, Any]]:
         tree_url = str(config.get("tree_url") or "")

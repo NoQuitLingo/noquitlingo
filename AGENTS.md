@@ -503,7 +503,6 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Registry**: `app/services/plugins/registry.py` merges built-in index with optional remote `PLUGIN_REGISTRY_INDEX_URLS`.
 - **Built-in Connectors**: `local_epub` + `github_epub` + `webdav` + `openlist` (`app/services/plugins/connectors.py`).
 - **GitHub EPUB Source**: built-in plugin `builtin-github-epub-directory` supports GitHub tree URLs (e.g. `awesome-english-ebooks/tree/master/01_economist`).
-- **GitHub API Guardrail**: GitHub connector now enforces rate-limit cooldowns using `Retry-After` / `x-ratelimit-reset` semantics and returns `429` with optional `Retry-After` to callers.
 - **Security Baseline**: source config encryption (`app/services/plugins/crypto.py`), source-scoped signed asset proxy IDs, host allowlist (`PLUGIN_REGISTRY_ALLOW_HOSTS`).
 - **DB Tables**: `plugin_definitions`, `plugin_releases`, `source_instances`, `source_sync_states` (migration: `alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`).
 - **Web UX**: source flow is split into `/discover` (subscribe sources) and `/reading-sources` (switch source -> book list -> one-click `Start Study`), with study preview route at `/sources/study`.
