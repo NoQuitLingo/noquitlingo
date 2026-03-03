@@ -182,7 +182,7 @@ export default function SourcePluginsView() {
           <div className="mb-6 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => navigate("/nav?library=reading")}
+              onClick={() => navigate("/nav?collection=reading")}
               className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
             >
               Go to Reading Sources

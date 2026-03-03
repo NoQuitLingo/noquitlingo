@@ -18,7 +18,6 @@ interface SourceBook {
   book_id: string;
   title: string;
   cover_url?: string | null;
-  media_type?: string | null;
 }
 
 interface PodcastFeed {
@@ -27,6 +26,14 @@ interface PodcastFeed {
   author?: string;
   episode_count?: number;
   image_url?: string;
+}
+
+interface AudiobookItem {
+  id: string;
+  title: string;
+  author?: string;
+  track_count?: number;
+  cover_image_url?: string | null;
 }
 
 interface DisplaySource {
@@ -67,7 +74,7 @@ const collectionMeta: Record<
   audiobook: {
     label: "Audiobook Sources",
     icon: Headphones,
-    helper: "Browse audiobook resources from your subscribed sources.",
+    helper: "Jump into your audiobook library in one click.",
   },
 };
 
@@ -108,10 +115,8 @@ export default function LibraryView() {
 
   const [readingSources, setReadingSources] = useState<ReadingSource[]>([]);
   const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeed[]>([]);
+  const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
   const [activeReadingSourceId, setActiveReadingSourceId] = useState<
-    string | null
-  >(null);
-  const [activeAudiobookSourceId, setActiveAudiobookSourceId] = useState<
     string | null
   >(null);
   const [readingBooksBySource, setReadingBooksBySource] = useState<
@@ -145,33 +150,21 @@ export default function LibraryView() {
   }, [activeCollection, readingSources, searchParams]);
 
   useEffect(() => {
-    if (activeCollection !== "audiobook") {
-      return;
-    }
-    const sourceParam = searchParams.get("source");
-    if (sourceParam) {
-      setActiveAudiobookSourceId(sourceParam);
-      return;
-    }
-    if (readingSources.length > 0) {
-      setActiveAudiobookSourceId(readingSources[0].source_id);
-    }
-  }, [activeCollection, readingSources, searchParams]);
-
-  useEffect(() => {
     const load = async () => {
       setLoading(true);
       setError(null);
       try {
-        const [readingResp, podcastResp] = (await Promise.all([
+        const [readingResp, podcastResp, audiobookResp] = (await Promise.all([
           apiGet("/api/reading-sources"),
           apiGet("/api/podcast/feeds"),
-        ])) as [{ items?: ReadingSource[] }, PodcastFeed[]];
+          apiGet("/api/content/audiobook/"),
+        ])) as [{ items?: ReadingSource[] }, PodcastFeed[], AudiobookItem[]];
 
         setReadingSources(
           Array.isArray(readingResp?.items) ? readingResp.items : [],
         );
         setPodcastFeeds(Array.isArray(podcastResp) ? podcastResp : []);
+        setAudiobooks(Array.isArray(audiobookResp) ? audiobookResp : []);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Failed to load library");
       } finally {
@@ -183,17 +176,10 @@ export default function LibraryView() {
   }, []);
 
   useEffect(() => {
-    const activeSourceIdForBooks =
-      activeCollection === "reading"
-        ? activeReadingSourceId
-        : activeCollection === "audiobook"
-          ? activeAudiobookSourceId
-          : null;
-
-    if (!activeSourceIdForBooks) {
+    if (!activeReadingSourceId) {
       return;
     }
-    if (readingBooksBySource[activeSourceIdForBooks]) {
+    if (readingBooksBySource[activeReadingSourceId]) {
       return;
     }
 
@@ -201,18 +187,18 @@ export default function LibraryView() {
     const loadBooks = async () => {
       setReadingBooksLoading((prev) => ({
         ...prev,
-        [activeSourceIdForBooks]: true,
+        [activeReadingSourceId]: true,
       }));
       try {
         const payload = (await apiGet(
-          `/api/reading-sources/${encodeURIComponent(activeSourceIdForBooks)}/books`,
+          `/api/reading-sources/${encodeURIComponent(activeReadingSourceId)}/books`,
         )) as { items?: SourceBook[] };
         if (cancelled) {
           return;
         }
         setReadingBooksBySource((prev) => ({
           ...prev,
-          [activeSourceIdForBooks]: Array.isArray(payload.items)
+          [activeReadingSourceId]: Array.isArray(payload.items)
             ? payload.items
             : [],
         }));
@@ -220,7 +206,7 @@ export default function LibraryView() {
         if (!cancelled) {
           setReadingBooksLoading((prev) => ({
             ...prev,
-            [activeSourceIdForBooks]: false,
+            [activeReadingSourceId]: false,
           }));
         }
       }
@@ -231,20 +217,15 @@ export default function LibraryView() {
     return () => {
       cancelled = true;
     };
-  }, [
-    activeAudiobookSourceId,
-    activeCollection,
-    activeReadingSourceId,
-    readingBooksBySource,
-  ]);
+  }, [activeReadingSourceId, readingBooksBySource]);
 
   const sourceCount = useMemo(
     () => ({
       reading: readingSources.length,
       podcast: podcastFeeds.length,
-      audiobook: readingSources.length,
+      audiobook: audiobooks.length,
     }),
-    [podcastFeeds.length, readingSources.length],
+    [audiobooks.length, podcastFeeds.length, readingSources.length],
   );
 
   const switchCollection = (next: CollectionId) => {
@@ -252,20 +233,12 @@ export default function LibraryView() {
     if (next === "reading" && activeReadingSourceId) {
       nextParams.source = activeReadingSourceId;
     }
-    if (next === "audiobook" && activeAudiobookSourceId) {
-      nextParams.source = activeAudiobookSourceId;
-    }
     setSearchParams(nextParams);
   };
 
   const switchReadingSource = (sourceId: string) => {
     setActiveReadingSourceId(sourceId);
     setSearchParams({ collection: "reading", source: sourceId });
-  };
-
-  const switchAudiobookSource = (sourceId: string) => {
-    setActiveAudiobookSourceId(sourceId);
-    setSearchParams({ collection: "audiobook", source: sourceId });
   };
 
   const activeSources = useMemo<DisplaySource[]>(() => {
@@ -282,8 +255,21 @@ export default function LibraryView() {
       }));
     }
 
+    if (activeCollection === "audiobook") {
+      return audiobooks.map((book, index) => ({
+        id: book.id,
+        label: "AUDIOBOOK",
+        title: safeTitle(book.title),
+        subtitle: `${book.author || "audiobook"}${typeof book.track_count === "number" ? ` · ${book.track_count} tracks` : ""}`,
+        coverGlyph: titleGlyph(book.title),
+        coverTone: withTone(index + 1),
+        coverImage: book.cover_image_url || undefined,
+        path: `/audiobook/${encodeURIComponent(book.id)}`,
+      }));
+    }
+
     return [];
-  }, [activeCollection, podcastFeeds]);
+  }, [activeCollection, audiobooks, podcastFeeds]);
 
   const activeReadingBooks =
     activeReadingSourceId && readingBooksBySource[activeReadingSourceId]
@@ -301,31 +287,9 @@ export default function LibraryView() {
       coverGlyph: titleGlyph(book.title),
       coverTone: withTone(index + 1),
       coverImage: book.cover_url || undefined,
-      path: `/nav?library=reading&source=${encodeURIComponent(activeReadingSourceId)}&book=${encodeURIComponent(book.book_id)}`,
+      path: `/nav?collection=reading&source=${encodeURIComponent(activeReadingSourceId)}&book=${encodeURIComponent(book.book_id)}`,
     }));
   }, [activeReadingBooks, activeReadingSourceId]);
-
-  const activeAudiobookBooks =
-    activeAudiobookSourceId && readingBooksBySource[activeAudiobookSourceId]
-      ? readingBooksBySource[activeAudiobookSourceId].filter(
-          (book) => String(book.media_type || "").toLowerCase() === "audio",
-        )
-      : [];
-
-  const audiobookBookCards = useMemo<DisplayBook[]>(() => {
-    if (!activeAudiobookSourceId) {
-      return [];
-    }
-    return activeAudiobookBooks.map((book, index) => ({
-      id: book.book_id,
-      title: safeTitle(book.title),
-      subtitle: "Audio resource",
-      coverGlyph: titleGlyph(book.title),
-      coverTone: withTone(index + 1),
-      coverImage: book.cover_url || undefined,
-      path: `/sources/study?source=${encodeURIComponent(activeAudiobookSourceId)}&book=${encodeURIComponent(book.book_id)}`,
-    }));
-  }, [activeAudiobookBooks, activeAudiobookSourceId]);
 
   return (
     <>
@@ -416,25 +380,16 @@ export default function LibraryView() {
                 </span>
               </div>
 
-              {activeCollection === "reading" ||
-              activeCollection === "audiobook" ? (
+              {activeCollection === "reading" ? (
                 <>
                   <div className="mb-4 flex flex-wrap gap-2">
                     {readingSources.map((source) => {
-                      const currentSourceId =
-                        activeCollection === "reading"
-                          ? activeReadingSourceId
-                          : activeAudiobookSourceId;
-                      const active = source.source_id === currentSourceId;
+                      const active = source.source_id === activeReadingSourceId;
                       return (
                         <button
                           key={source.source_id}
                           type="button"
-                          onClick={() =>
-                            activeCollection === "reading"
-                              ? switchReadingSource(source.source_id)
-                              : switchAudiobookSource(source.source_id)
-                          }
+                          onClick={() => switchReadingSource(source.source_id)}
                           className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                             active
                               ? "border-accent-primary/40 bg-bg-elevated text-text-primary"
@@ -449,29 +404,16 @@ export default function LibraryView() {
                     })}
                   </div>
 
-                  {readingBooksLoading[
-                    activeCollection === "reading"
-                      ? activeReadingSourceId || ""
-                      : activeAudiobookSourceId || ""
-                  ] ? (
+                  {readingBooksLoading[activeReadingSourceId || ""] ? (
                     <div className="flex min-h-[180px] items-center justify-center rounded-xl border border-border bg-bg-elevated/80">
                       <Loader2 className="h-5 w-5 animate-spin text-accent-primary" />
                     </div>
                   ) : null}
 
-                  {!readingBooksLoading[
-                    activeCollection === "reading"
-                      ? activeReadingSourceId || ""
-                      : activeAudiobookSourceId || ""
-                  ] &&
-                  (activeCollection === "reading"
-                    ? readingBookCards.length > 0
-                    : audiobookBookCards.length > 0) ? (
+                  {!readingBooksLoading[activeReadingSourceId || ""] &&
+                  readingBookCards.length > 0 ? (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                      {(activeCollection === "reading"
-                        ? readingBookCards
-                        : audiobookBookCards
-                      ).map((book) => (
+                      {readingBookCards.map((book) => (
                         <button
                           key={book.id}
                           type="button"
@@ -504,9 +446,7 @@ export default function LibraryView() {
 
                             <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/35" />
                             <div className="absolute left-2 top-2 inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
-                              {activeCollection === "reading"
-                                ? "BOOK"
-                                : "AUDIO"}
+                              BOOK
                             </div>
                             <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
                               <span className="text-2xl font-bold tracking-tight">
@@ -585,11 +525,9 @@ export default function LibraryView() {
                 </div>
               ) : null}
 
-              {(activeCollection === "reading" ||
-                activeCollection === "audiobook") &&
-              readingSources.length === 0 ? (
+              {activeCollection === "reading" && readingSources.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border-default bg-bg-elevated/80 p-5 text-sm text-text-muted">
-                  No subscribed sources yet. Go to Discover and subscribe first.
+                  No reading sources yet. Go to Discover and subscribe first.
                 </p>
               ) : null}
 
@@ -602,18 +540,16 @@ export default function LibraryView() {
                 </p>
               ) : null}
 
-              {activeCollection === "audiobook" &&
-              readingSources.length > 0 &&
-              !readingBooksLoading[activeAudiobookSourceId || ""] &&
-              audiobookBookCards.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border-default bg-bg-elevated/80 p-5 text-sm text-text-muted">
-                  No audiobook resources found for the selected source.
-                </p>
-              ) : null}
-
               {activeCollection === "podcast" && activeSources.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border-default bg-bg-elevated/80 p-5 text-sm text-text-muted">
                   No podcast feeds found.
+                </p>
+              ) : null}
+
+              {activeCollection === "audiobook" &&
+              activeSources.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border-default bg-bg-elevated/80 p-5 text-sm text-text-muted">
+                  No audiobooks found.
                 </p>
               ) : null}
             </section>

@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentType,
 } from "react";
@@ -11,7 +10,6 @@ import {
   BarChart2,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -19,7 +17,6 @@ import {
   Headphones,
   Home,
   Loader2,
-  LogOut,
   Mic,
   Play,
   Radio,
@@ -79,6 +76,16 @@ interface UnitItem {
   status?: "new" | "read" | "in_progress" | "completed";
   last_read?: string;
   last_studied_at?: string;
+}
+
+interface AudiobookItem {
+  id: string;
+  title: string;
+  author?: string;
+  has_subtitles?: boolean;
+  track_count?: number;
+  transcript_status?: string;
+  cover_image_url?: string | null;
 }
 
 interface PodcastFeed {
@@ -261,87 +268,20 @@ const backButtonClass =
   "inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-base";
 
 const UserPill = () => {
-  const { user, logout } = useAuth() as {
+  const { user } = useAuth() as {
     user?: { username?: string; email?: string } | null;
-    logout: () => Promise<void>;
   };
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const name = user?.username || user?.email?.split("@")[0] || "Learner";
 
-  useEffect(() => {
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!menuRef.current) return;
-      if (!menuRef.current.contains(event.target as Node)) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-    };
-  }, []);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-    try {
-      await logout();
-    } finally {
-      setIsMenuOpen(false);
-      setIsLoggingOut(false);
-    }
-  };
-
   return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setIsMenuOpen((prev) => !prev)}
-        className="hidden items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1.5 shadow-sm transition hover:bg-bg-elevated lg:inline-flex"
-        aria-haspopup="menu"
-        aria-expanded={isMenuOpen}
-        aria-label="Open user menu"
-      >
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
-          <User className="h-4 w-4" />
-        </div>
-        <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
-          {name}
-        </span>
-        <ChevronDown className="h-4 w-4 text-text-muted" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setIsMenuOpen((prev) => !prev)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-bg-surface text-text-secondary transition hover:bg-bg-elevated lg:hidden"
-        aria-haspopup="menu"
-        aria-expanded={isMenuOpen}
-        aria-label="Open user menu"
-      >
+    <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-3 py-1.5 shadow-sm">
+      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
         <User className="h-4 w-4" />
-      </button>
-
-      {isMenuOpen ? (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-50 mt-2 w-44 rounded-xl border border-border-subtle bg-bg-surface p-1.5 shadow-lg"
-        >
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            disabled={isLoggingOut}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-text-secondary transition hover:bg-bg-elevated disabled:opacity-60"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{isLoggingOut ? "Signing out..." : "Sign out"}</span>
-          </button>
-        </div>
-      ) : null}
+      </div>
+      <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
+        {name}
+      </span>
     </div>
   );
 };
@@ -431,6 +371,7 @@ export default function NavDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeed[]>([]);
+  const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
   const [readingSources, setReadingSources] = useState<ReadingSource[]>([]);
   const [booksByReadingSource, setBooksByReadingSource] = useState<
@@ -541,17 +482,21 @@ export default function NavDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [podcastResp, continueResp, readingResp] = (await Promise.all([
-        apiGet("/api/podcast/feeds"),
-        apiGet("/api/content/continue"),
-        apiGet("/api/reading-sources"),
-      ])) as [
-        PodcastFeed[],
-        { items?: ContinueApiItem[] },
-        { items?: ReadingSource[] },
-      ];
+      const [podcastResp, audiobookResp, continueResp, readingResp] =
+        (await Promise.all([
+          apiGet("/api/podcast/feeds"),
+          apiGet("/api/content/audiobook/"),
+          apiGet("/api/content/continue"),
+          apiGet("/api/reading-sources"),
+        ])) as [
+          PodcastFeed[],
+          AudiobookItem[],
+          { items?: ContinueApiItem[] },
+          { items?: ReadingSource[] },
+        ];
 
       setPodcastFeeds(Array.isArray(podcastResp) ? podcastResp : []);
+      setAudiobooks(Array.isArray(audiobookResp) ? audiobookResp : []);
       setContinueRecords(
         Array.isArray(continueResp?.items) ? continueResp.items : [],
       );
@@ -570,8 +515,7 @@ export default function NavDashboard() {
   }, [loadDashboard]);
 
   useEffect(() => {
-    const collectionParam =
-      searchParams.get("library") || searchParams.get("collection");
+    const collectionParam = searchParams.get("collection");
     const sourceParam = searchParams.get("source");
     const bookParam = searchParams.get("book");
     const validCollection = (
@@ -588,12 +532,10 @@ export default function NavDashboard() {
 
     setActiveTab("library");
     setActiveCollectionId(validCollection);
-    if (validCollection === "reading" || validCollection === "audiobook") {
+    if (validCollection === "reading") {
       setView("collection");
       setActiveSourceId(sourceParam || null);
-      setActiveReadingBookId(
-        validCollection === "reading" ? bookParam || null : null,
-      );
+      setActiveReadingBookId(bookParam || null);
       return;
     }
 
@@ -609,10 +551,7 @@ export default function NavDashboard() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (
-      activeCollectionId !== "reading" &&
-      activeCollectionId !== "audiobook"
-    ) {
+    if (activeCollectionId !== "reading") {
       return;
     }
     if (readingSources.length === 0) {
@@ -636,11 +575,7 @@ export default function NavDashboard() {
     if (nextSourceId !== activeSourceId) {
       setActiveSourceId(nextSourceId);
     }
-    if (
-      activeCollectionId === "reading" &&
-      nextSourceId !== activeSourceId &&
-      searchParams.get("book")
-    ) {
+    if (nextSourceId !== activeSourceId && searchParams.get("book")) {
       setActiveReadingBookId(null);
     }
     if (
@@ -777,36 +712,26 @@ export default function NavDashboard() {
       coverImage: feed.image_url,
     }));
 
-    const audiobookSources = readingSources.map((source, index) => {
-      const sourceBooks = booksByReadingSource[source.source_id] || [];
-      const audiobookBooks = sourceBooks.filter(
-        (book) => String(book.media_type || "").toLowerCase() === "audio",
-      );
-      const coverImage = pickReadingSourceCover(
-        source.source_id,
-        audiobookBooks,
-      );
-      return {
-        id: `audiobook-source:${source.source_id}`,
-        sourceType: "audiobook" as const,
-        itemId: source.source_id,
-        collectionId: "audiobook" as const,
-        title: safeTitle(source.name),
-        subtitle: source.source_type || "Subscribed source",
-        summary: "从该订阅来源浏览音频资源并进入学习。",
-        stat: `${audiobookBooks.length} audio items`,
-        coverGlyph: titleGlyph(source.name),
-        coverTone: withTone(index + 2),
-        coverImage,
-      };
-    });
+    const audiobookSources = audiobooks.map((book, index) => ({
+      id: `audiobook:${book.id}`,
+      sourceType: "audiobook" as const,
+      itemId: book.id,
+      collectionId: "audiobook" as const,
+      title: safeTitle(book.title),
+      subtitle: book.author || "Audiobook",
+      summary: "有字幕可直接时间轴精听，缺字幕可补生成。",
+      stat: `${book.track_count || 1} tracks`,
+      coverGlyph: titleGlyph(book.title),
+      coverTone: withTone(index + 2),
+      coverImage: book.cover_image_url || undefined,
+    }));
 
     return {
       reading: readingSourceCards,
       podcast: podcastSources,
       audiobook: audiobookSources,
     };
-  }, [booksByReadingSource, podcastFeeds, readingSources]);
+  }, [audiobooks, booksByReadingSource, podcastFeeds, readingSources]);
 
   const collections = useMemo(
     () =>
@@ -948,18 +873,15 @@ export default function NavDashboard() {
   }, [continueRecords]);
 
   const openCollection = (collectionId: CollectionId) => {
-    setSearchParams({ library: collectionId });
+    setSearchParams({ collection: collectionId });
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   };
 
   const openSource = (source: SourceCard) => {
     const nextParams: Record<string, string> = {
-      library: source.collectionId,
+      collection: source.collectionId,
       source:
-        source.sourceType === "reading_source" ||
-        source.collectionId === "audiobook"
-          ? source.itemId
-          : source.id,
+        source.sourceType === "reading_source" ? source.itemId : source.id,
     };
     if (source.sourceType !== "reading_source") {
       delete nextParams.book;
@@ -968,10 +890,7 @@ export default function NavDashboard() {
     if (source.sourceType === "epub") {
       void ensureEpubDetail(source.itemId);
     }
-    if (
-      source.sourceType === "reading_source" ||
-      source.collectionId === "audiobook"
-    ) {
+    if (source.sourceType === "reading_source") {
       if (!booksByReadingSource[source.itemId]) {
         void fetchReadingSourceBooks(source.itemId);
       }
@@ -982,7 +901,7 @@ export default function NavDashboard() {
   const openReadingBook = (sourceId: string, bookId: string) => {
     setActiveReadingBookId(bookId);
     setSearchParams({
-      library: "reading",
+      collection: "reading",
       source: sourceId,
       book: bookId,
     });
@@ -997,7 +916,7 @@ export default function NavDashboard() {
   const goBack = () => {
     if (view === "source") {
       if (activeCollectionId) {
-        setSearchParams({ library: activeCollectionId });
+        setSearchParams({ collection: activeCollectionId });
       } else {
         setSearchParams({});
       }
@@ -1089,18 +1008,9 @@ export default function NavDashboard() {
     ];
   }, [activeSource, epubDetails]);
 
-  const activeSourceBooks =
-    (activeCollectionId === "reading" || activeCollectionId === "audiobook") &&
-    activeSourceId
-      ? booksByReadingSource[activeSourceId] || []
-      : [];
   const activeReadingBooks =
-    activeCollectionId === "reading" ? activeSourceBooks : [];
-  const activeAudiobookBooks =
-    activeCollectionId === "audiobook"
-      ? activeSourceBooks.filter(
-          (book) => String(book.media_type || "").toLowerCase() === "audio",
-        )
+    activeCollectionId === "reading" && activeSourceId
+      ? booksByReadingSource[activeSourceId] || []
       : [];
   const activeReadingBook =
     activeCollectionId === "reading" && activeReadingBookId
@@ -1156,11 +1066,11 @@ export default function NavDashboard() {
             })}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="hidden items-center gap-3 lg:flex">
             <button
               type="button"
               onClick={() => navigate("/voice-lab")}
-              className="hidden items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-accent-primary/90 active:scale-95 lg:inline-flex"
+              className="inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-accent-primary/90 active:scale-95"
             >
               <Mic className="h-4 w-4" />
               <span>Voice Lab</span>
@@ -1237,9 +1147,7 @@ export default function NavDashboard() {
                             const source = collectionSources[
                               item.sourceCollectionId || "reading"
                             ].find(
-                              (candidate) =>
-                                candidate.id === item.sourceId ||
-                                candidate.itemId === item.sourceId,
+                              (candidate) => candidate.id === item.sourceId,
                             );
                             if (source) {
                               openSource(source);
@@ -1247,10 +1155,6 @@ export default function NavDashboard() {
                             }
                             if (item.sourceCollectionId === "reading") {
                               navigate("/library?collection=reading");
-                            } else if (
-                              item.sourceCollectionId === "audiobook"
-                            ) {
-                              navigate("/library?collection=audiobook");
                             }
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
@@ -1322,10 +1226,10 @@ export default function NavDashboard() {
           <section>
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-xl font-bold tracking-tight text-text-primary">
-                Explore Library
+                Explore Collections
               </h2>
               <span className="rounded-full border border-border-subtle bg-bg-surface px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                {collections.length} Library
+                {collections.length} Collections
               </span>
             </div>
 
@@ -1381,7 +1285,7 @@ export default function NavDashboard() {
               className={`${backButtonClass} mb-6`}
             >
               <ChevronLeft className="h-4 w-4" />
-              <span>Back to Library</span>
+              <span>Back to Collections</span>
             </button>
 
             <div className="mb-8">
@@ -1476,7 +1380,7 @@ export default function NavDashboard() {
                             onClick={() => {
                               setActiveReadingBookId(null);
                               setSearchParams({
-                                library: "reading",
+                                collection: "reading",
                                 source: activeSourceId,
                               });
                             }}
@@ -1728,123 +1632,6 @@ export default function NavDashboard() {
                       {activeReadingBooks.length === 0 ? (
                         <p className="text-sm text-text-muted">
                           No books found in this source.
-                        </p>
-                      ) : null}
-                    </div>
-                  )}
-                </section>
-              </div>
-            ) : activeCollectionId === "audiobook" ? (
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-semibold text-text-primary">
-                      Sources
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => navigate("/discover")}
-                      className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
-                    >
-                      Discover
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {collectionSources.audiobook.map((source) => {
-                      const active = source.itemId === activeSourceId;
-                      return (
-                        <button
-                          key={source.id}
-                          type="button"
-                          onClick={() => openSource(source)}
-                          className={`w-full rounded-xl border p-3 text-left ${
-                            active
-                              ? "border-accent-primary bg-accent-primary/10"
-                              : "border-border-default bg-bg-base"
-                          }`}
-                        >
-                          <p className="truncate text-sm font-semibold text-text-primary">
-                            {source.title}
-                          </p>
-                          <p className="mt-1 text-[11px] text-text-muted">
-                            {source.stat}
-                          </p>
-                        </button>
-                      );
-                    })}
-                    {collectionSources.audiobook.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-border-default bg-bg-base p-3 text-xs text-text-muted">
-                        No subscribed sources yet. Open Discover to subscribe.
-                      </div>
-                    ) : null}
-                  </div>
-                </section>
-
-                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-5">
-                  {!activeSourceId ? (
-                    <p className="text-sm text-text-muted">
-                      Select a source to view audiobook resources.
-                    </p>
-                  ) : readingBooksLoading[activeSourceId] ? (
-                    <div className="inline-flex items-center gap-2 text-sm text-text-muted">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Loading audiobook resources...
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                      {activeAudiobookBooks.map((book, index) => {
-                        const bookCard: SourceCard = {
-                          id: `audiobook-book:${activeSourceId}:${book.book_id}`,
-                          sourceType: "audiobook",
-                          itemId: book.book_id,
-                          collectionId: "audiobook",
-                          title: safeTitle(book.title),
-                          subtitle: "Audio resource",
-                          summary: "",
-                          stat: "Source item",
-                          coverGlyph: titleGlyph(book.title),
-                          coverTone: withTone(index + 1),
-                          coverImage:
-                            typeof book.cover_url === "string" &&
-                            book.cover_url.trim()
-                              ? book.cover_url
-                              : undefined,
-                        };
-
-                        return (
-                          <article
-                            key={book.book_id}
-                            className="group text-left"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  `/sources/study?source=${encodeURIComponent(activeSourceId)}&book=${encodeURIComponent(book.book_id)}`,
-                                )
-                              }
-                              className="w-full text-left"
-                            >
-                              <CoverCard
-                                item={bookCard}
-                                forceAspectClass="aspect-[2/3]"
-                              />
-                              <div className="mt-3 min-h-[56px]">
-                                <p className="line-clamp-2 text-sm font-bold text-text-primary">
-                                  {book.title}
-                                </p>
-                                <p className="mt-1 truncate text-xs text-text-muted">
-                                  {book.book_id}
-                                </p>
-                              </div>
-                            </button>
-                          </article>
-                        );
-                      })}
-                      {activeAudiobookBooks.length === 0 ? (
-                        <p className="text-sm text-text-muted">
-                          No audiobook resources found in this source.
                         </p>
                       ) : null}
                     </div>

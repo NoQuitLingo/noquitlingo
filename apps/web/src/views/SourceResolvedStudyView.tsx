@@ -90,7 +90,7 @@ export default function SourceResolvedStudyView() {
       <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
         <button
           type="button"
-          onClick={() => navigate("/nav?library=reading")}
+          onClick={() => navigate("/nav?collection=reading")}
           className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -108,7 +108,7 @@ export default function SourceResolvedStudyView() {
       <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
         <button
           type="button"
-          onClick={() => navigate("/nav?library=reading")}
+          onClick={() => navigate("/nav?collection=reading")}
           className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -134,7 +134,7 @@ export default function SourceResolvedStudyView() {
     <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
       <button
         type="button"
-        onClick={() => navigate("/nav?library=reading")}
+        onClick={() => navigate("/nav?collection=reading")}
         className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary"
       >
         <ArrowLeft className="h-4 w-4" />
