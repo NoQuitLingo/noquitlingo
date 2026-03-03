@@ -178,10 +178,6 @@ class GithubEpubConnector(BaseConnector):
             response = await client.get(
                 url, params=params, headers={"Accept": "application/vnd.github+json"}
             )
-            if response.status_code == 404:
-                return []
-            if response.status_code == 403 and "rate limit" in response.text.lower():
-                raise ValueError("UPSTREAM_RATE_LIMITED")
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, list):

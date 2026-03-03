@@ -76,9 +76,8 @@ export default function ReadingSourcesView() {
         list[0]?.source_id ||
         null;
       setActiveSourceId(nextActive);
-      if (nextActive) {
-        await fetchBooks(nextActive);
-      }
+
+      await Promise.all(list.map((item) => fetchBooks(item.source_id)));
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Failed to load reading sources",
@@ -215,12 +214,7 @@ export default function ReadingSourcesView() {
                   <button
                     key={source.source_id}
                     type="button"
-                    onClick={() => {
-                      setActiveSourceId(source.source_id);
-                      if (!booksBySource[source.source_id]) {
-                        void fetchBooks(source.source_id);
-                      }
-                    }}
+                    onClick={() => setActiveSourceId(source.source_id)}
                     className={`w-full rounded-xl border p-3 text-left ${
                       active
                         ? "border-accent-primary bg-accent-primary/10"
