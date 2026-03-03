@@ -496,8 +496,9 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Plugin Connector Runtime (v1)
 
-- **Core Router**: `app/api/routers/content_interfaces/source_plugins.py` now exposes source-first APIs only (`/api/discover/sources`, `/api/reading-sources/*`) and hides plugin/connector lifecycle endpoints from clients.
-- **Source-first API**: user-facing routes include subscribe/list/books/units/bundle/refresh/unsubscribe plus source-scoped asset proxy (`GET /api/reading-sources/{source_id}/asset/{asset_id}`).
+- **Core Router**: `app/api/routers/content_interfaces/source_plugins.py` exposes plugin/source APIs (`/api/plugins/*`, `/api/sources/*`).
+- **Lifecycle API**: plugin/source lifecycle now includes uninstall/delete endpoints (`DELETE /api/plugins/{plugin_key}`, `DELETE /api/sources/{source_id}`) for cleanup and UX closure.
+- **Source-first API**: simplified user-facing routes are available at `/api/discover/sources` and `/api/reading-sources/*` (subscribe/list/books/units/bundle/refresh/unsubscribe).
 - **Core Service**: `app/services/plugins/service.py` handles discover/install/source lifecycle/resolve/asset proxy.
 - **Registry**: `app/services/plugins/registry.py` merges built-in index with optional remote `PLUGIN_REGISTRY_INDEX_URLS`.
 - **Built-in Connectors**: `local_epub` + `github_epub` + `webdav` + `openlist` (`app/services/plugins/connectors.py`).
@@ -505,8 +506,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **GitHub API Guardrail**: GitHub connector now enforces rate-limit cooldowns using `Retry-After` / `x-ratelimit-reset` semantics and returns `429` with optional `Retry-After` to callers.
 - **Security Baseline**: source config encryption (`app/services/plugins/crypto.py`), source-scoped signed asset proxy IDs, host allowlist (`PLUGIN_REGISTRY_ALLOW_HOSTS`).
 - **DB Tables**: `plugin_definitions`, `plugin_releases`, `source_instances`, `source_sync_states` (migration: `alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`).
-- **Web UX**: source flow uses `/discover` for subscription and the nav Reading collection (`/nav?collection=reading`) for source switching + per-source book list + one-click `Start Study`; legacy `/reading-sources` now redirects to nav Reading collection, and study preview route remains `/sources/study`.
-- **Source EPUB Resolve Path**: remote EPUB resources are cached into `resources/epub/plugin_*.epub` and resolved through `EpubProvider` chapter/block parsing so source-study output follows the same backend EPUB parsing pipeline as local resources.
+- **Web UX**: source flow is split into `/discover` (subscribe sources) and `/reading-sources` (switch source -> book list -> one-click `Start Study`), with study preview route at `/sources/study`.
 
 ### Content Renderer System
 

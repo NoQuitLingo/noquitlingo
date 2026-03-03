@@ -67,7 +67,7 @@
 
 运行关系：
 
-1. 客户端调用统一 API（discover/reading-sources/content）。
+1. 客户端调用统一 API（plugins/sources/content）。
 2. Connector Runtime 根据 `SourceInstance` 与 capability 调用插件。
 3. 插件返回 `resource` 或 `bundle`。
 4. 若是 `resource`，由平台 `resolve` 成学习可用 `bundle`。
@@ -322,45 +322,71 @@ v1 采用“双形态分发”，避免过度复杂：
 
 ## 9. API 设计草案（v1）
 
-对外统一采用 source-first 接口，不再暴露插件/连接器生命周期接口。
+### 9.1 插件市场与安装
 
-### 9.1 Discover 与订阅
+- `GET /api/plugins/discover`
+- `POST /api/plugins/install`
+- `GET /api/plugins/installed`
 
-- `GET /api/discover/sources`
-- `POST /api/reading-sources/subscribe`
+> 生产用户流量建议优先使用 source-first 简化接口：
+>
+> - `GET /api/discover/sources`
+> - `POST /api/reading-sources/subscribe`
+> - `GET /api/reading-sources`
+> - `GET /api/reading-sources/{source_id}/books`
+> - `GET /api/reading-sources/{source_id}/books/{book_id}/units`
+> - `GET /api/reading-sources/{source_id}/bundle?book_id=...`
+> - `POST /api/reading-sources/{source_id}/refresh`
+> - `DELETE /api/reading-sources/{source_id}`
 
-### 9.2 阅读来源管理
+### 9.2 来源实例管理
 
-- `GET /api/reading-sources`
-- `POST /api/reading-sources/{source_id}/refresh`
-- `DELETE /api/reading-sources/{source_id}`
+- `POST /api/sources`
+- `GET /api/sources`
+- `GET /api/sources/{source_id}`
+- `POST /api/sources/{source_id}/test`
+- `POST /api/sources/{source_id}/activate`
+- `POST /api/sources/{source_id}/disable`
+- `POST /api/sources/{source_id}/sync`
 
-### 9.3 书单与学习内容
+### 9.3 内容访问
 
-- `GET /api/reading-sources/{source_id}/books`
-- `GET /api/reading-sources/{source_id}/books/{book_id}/units`
-- `GET /api/reading-sources/{source_id}/bundle?book_id=...&unit_id=...`
-- `GET /api/reading-sources/{source_id}/asset/{asset_id}`
+- `GET /api/sources/{source_id}/collections`
+- `GET /api/sources/{source_id}/items`
+- `POST /api/sources/{source_id}/resolve`
+- `GET /api/sources/{source_id}/asset/{asset_id}`
 
-### 9.4 bundle 响应示例
+### 9.4 resolve 请求示例
+
+```json
+{
+  "item_id": "item-123",
+  "resource": {
+    "media_type": "audio",
+    "url": "https://cdn.example.com/a.mp3"
+  },
+  "options": {
+    "prefer_cached": true,
+    "generate_transcript_if_missing": true
+  }
+}
+```
+
+### 9.5 resolve 响应示例
 
 ```json
 {
   "bundle": {
-    "id": "plugin:epub:book-123",
-    "source_type": "epub",
-    "title": "The Economist 2026.02.28",
+    "id": "podcast:ep-123",
+    "source_type": "podcast",
+    "title": "Episode 123",
+    "audio_url": "/api/sources/uuid/asset/audio-1",
     "blocks": [],
     "metadata": {
       "resolved_from": "resource",
       "cached": true
     },
-    "assets": [
-      {
-        "asset_id": "signed-asset-id",
-        "url": "/api/reading-sources/uuid/asset/signed-asset-id"
-      }
-    ]
+    "assets": []
   }
 }
 ```
@@ -438,7 +464,7 @@ v1 采用“双形态分发”，避免过度复杂：
 ### 12.1 Web
 
 - Nav 空态加入 Discover 入口。
-- 阅读集合页支持来源切换与来源书单展示（source-first）。
+- 新增来源管理页（创建、测试、启停、同步、删除）。
 - 学习页面仍消费统一 bundle，不感知插件细节。
 
 ### 12.2 Mobile
@@ -449,7 +475,7 @@ v1 采用“双形态分发”，避免过度复杂：
 ### 12.3 Electron
 
 - 默认与 Web 同路径。
-- 桌面能力仅用于增强本地体验，不改变 source-first 协议。
+- 可使用桌面文件能力辅助选本地目录/文件创建 SourceInstance。
 - 不在 renderer 执行第三方插件代码。
 
 ---
@@ -544,17 +570,18 @@ v1 采用“双形态分发”，避免过度复杂：
 ### 16.1 总策略
 
 - 先做“内置连接器适配层”，复用现有 provider 逻辑。
-- 对外统一 source-first 路由，插件细节留在后端内部。
+- 新旧路由并行，避免一次性切换风险。
 
 ### 16.2 迁移阶段
 
-1. 协议和模型落地，明确 source-first API。
+1. 协议和模型落地，提供新 API（并行）。
 2. 将 EPUB/Podcast/Audiobook provider 包装成内置插件。
-3. 前端从固定 source_type 路由迁移到 `SourceInstance` 驱动。
+3. 前端逐步从固定 source_type 路由迁移到 `SourceInstance` 驱动。
 4. 接入 WebDAV，再接 alist/openlist。
 
 ### 16.3 兼容原则
 
+- 旧接口保持可用直到三端完成迁移。
 - 旧 `source_id` 字符串规则不再扩散，新增能力优先依赖 `source_instance_id`。
 
 ---
@@ -616,7 +643,7 @@ v1 采用“双形态分发”，避免过度复杂：
 已落地：
 
 1. 字段级 API 文档：`docs/plugin-openapi-v1.md`。
-2. JSON Schema：`docs/plugin-schemas/reading-source-manifest.schema.json`、`docs/plugin-schemas/reading-source-item.schema.json`、`docs/plugin-schemas/reading-source-resolve.schema.json`。
+2. JSON Schema：`docs/plugin-schemas/manifest.schema.json`、`docs/plugin-schemas/content-item.schema.json`、`docs/plugin-schemas/resolve.schema.json`。
 3. Alembic 迁移：`alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`（四张核心表 + 索引）。
 4. 后端骨架：
    - ORM：`app/models/content/plugin_orm.py`
@@ -626,9 +653,8 @@ v1 采用“双形态分发”，避免过度复杂：
    - `builtin-local-epub`
    - `builtin-github-epub-directory`
 6. 三端接入（v1 MVP）：
-   - Web Discover：`/discover`（`apps/web/src/views/SourcePluginsView.tsx`）
-   - Web Reading collection：`/nav?collection=reading`（`apps/web/src/views/NavDashboard.tsx`）
-   - Mobile 来源入口：`/sources`（`apps/mobile/app/sources.tsx`，source-first）
+   - Web 来源管理页：`/sources`（`apps/web/src/views/SourcePluginsView.tsx`）
+   - Mobile 来源入口：`/sources`（`apps/mobile/app/sources.tsx`）
 
 当前未完成（下一阶段）：
 

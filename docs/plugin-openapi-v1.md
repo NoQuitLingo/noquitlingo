@@ -1,82 +1,97 @@
-# Source-First API v1 (Field-Level)
+# Plugin/Sources API v1 (Field-Level)
 
-## Discover
+## Plugins
 
-### `GET /api/discover/sources`
+### `GET /api/plugins/discover`
 
-- Response:
-  - `items[]`
-    - `catalog_source_id` (string)
-    - `name` (string)
-    - `description` (string, optional)
-    - `source_type` (string, optional)
-    - `default_config` (object, optional)
-    - `subscribed` (boolean)
-    - `installed_version` (string, optional)
+- `version` (int): discover payload version.
+- `plugins[]`:
+  - `plugin_key` (string)
+  - `name` (string)
+  - `description` (string, optional)
+  - `repo` (string, optional)
+  - `is_official` (boolean)
+  - `capabilities[]` (string)
+  - `latest_release` (object, optional)
+    - `version` (string)
+    - `distribution` (`manifest-only|package`)
+  - `installed_version` (string, optional)
 
-## Reading Sources
-
-### `POST /api/reading-sources/subscribe`
+### `POST /api/plugins/install`
 
 - Request:
-  - `catalog_source_id` (string, required)
-  - `display_name` (string, optional)
-  - `config_override` (object, optional)
+  - `plugin_key` (string, required)
+  - `version` (string, optional; defaults to latest)
 - Response:
-  - `source_id` (string)
+  - `plugin_key` (string)
+  - `installed_version` (string)
+  - `capabilities[]` (string)
+
+### `GET /api/plugins/installed`
+
+- `items[]`:
+  - `plugin_key` (string)
   - `name` (string)
-  - `status` (string)
+  - `version` (string)
+  - `capabilities[]` (string)
+  - `is_official` (boolean)
 
-### `GET /api/reading-sources`
+## Sources
 
-- Response:
-  - `items[]`
-    - `source_id` (string)
-    - `name` (string)
-    - `source_type` (string)
-    - `status` (string)
-    - `last_sync_at` (string | null)
+### `POST /api/sources`
 
-### `POST /api/reading-sources/{source_id}/refresh`
+- Request:
+  - `plugin_key` (string)
+  - `display_name` (string)
+  - `config` (object)
+  - `plugin_version` (string, optional)
+  - `sync_policy` (object, optional)
+- Response: `SourceInstanceView`
+
+### `GET /api/sources`
+
+- Response: `items[]: SourceInstanceView`
+
+### `GET /api/sources/{source_id}`
+
+- Response: `SourceInstanceView`
+
+### Source Actions
+
+- `POST /api/sources/{source_id}/test`
+- `POST /api/sources/{source_id}/activate`
+- `POST /api/sources/{source_id}/disable`
+- `POST /api/sources/{source_id}/sync`
+
+All action responses:
+
+- `source_id` (string)
+- `status` (`draft|testing|active|degraded|disabled`)
+- `detail` (string)
+
+### `GET /api/sources/{source_id}/collections`
 
 - Response:
   - `source_id` (string)
-  - `detail` (string)
-  - `stats` (object)
+  - `collections[]` (connector-defined objects)
 
-### `DELETE /api/reading-sources/{source_id}`
-
-- Response:
-  - `source_id` (string)
-  - `detail` (string)
-
-## Books and Bundle
-
-### `GET /api/reading-sources/{source_id}/books`
+### `GET /api/sources/{source_id}/items?collection_id=...`
 
 - Response:
   - `source_id` (string)
-  - `items[]`
-    - `book_id` (string)
-    - `title` (string)
-    - `collection_id` (string)
-    - `media_type` (string)
+  - `collection_id` (string | null)
+  - `items[]` (`ContentItem`)
 
-### `GET /api/reading-sources/{source_id}/books/{book_id}/units`
+### `POST /api/sources/{source_id}/resolve`
 
-- Response:
-  - `source_id` (string)
-  - `book_id` (string)
-  - `items[]`
-    - `unit_id` (string)
-    - `title` (string)
-
-### `GET /api/reading-sources/{source_id}/bundle?book_id=...&unit_id=...`
-
+- Request:
+  - `item_id` (string)
+  - `resource` (object, optional; required in current implementation)
+  - `options` (object, optional)
 - Response:
   - `bundle` (`UnifiedBundle`)
 
-### `GET /api/reading-sources/{source_id}/asset/{asset_id}`
+### `GET /api/sources/{source_id}/asset/{asset_id}`
 
 - Response: proxied binary stream
 - Security: `asset_id` contains HMAC signature bound to `source_id`

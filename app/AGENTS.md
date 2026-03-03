@@ -245,7 +245,7 @@ app/
 - `app/api/routers/content_interfaces/podcast_session_routes.py`: 处理播客进度与会话接口。
 - `app/api/routers/content_interfaces/podcast_transcription_routes.py`: 处理播客转写任务接口。
 - `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
-- `app/api/routers/content_interfaces/source_plugins.py`: 处理 source-first 阅读来源接口（discover、subscribe、书单、bundle、asset 代理）。
+- `app/api/routers/content_interfaces/source_plugins.py`: 处理插件发现、安装与来源实例管理接口。
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
