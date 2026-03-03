@@ -355,8 +355,6 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Back Navigation Rule**: Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback) instead of hardcoded `navigate("/nav")`, so back behavior respects user path context.
 - **Web Color Token Contract**: Web tokens are defined in `apps/web/src/index.css` and `apps/web/tailwind.config.js` with a role split: `bg` surface layering (`base/subtle/surface/elevated`), `semantic` status colors (`info/success/warning/danger` + `*-container`), and `chart` categorical palette (`chart-1..6`) for analytics widgets.
 - **Surface/Chart Usage Rule**: Nav and general cards should prioritize `bg-surface`/`bg-elevated` layering over pure white on canvas, and performance charts should use `chart-*` tokens (not semantic status colors) to avoid color-meaning collisions.
-- **Web Page Layering Rule**: Keep page canvas on `bg-subtle` (or `bg-base` only when required) and default large cards/panels on `bg-surface` (`/95` allowed); reserve `bg-elevated` for small emphasis elements (active controls, chips, floating buttons) to avoid white-card contrast spikes.
-- **Cross-page Visual Consistency Rule**: Settings visual hierarchy is the reference baseline for dashboard/performance/source pages; when adjusting one page, align others to the same surface+border rhythm (`surface/subtle` first, `elevated` sparingly) to prevent drift.
 
 ### Vocabulary Context History
 

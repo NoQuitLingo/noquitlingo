@@ -154,7 +154,7 @@ const PerformanceReport = () => {
   const { study_time, reading_stats, memory_curve } = data;
 
   return (
-    <section className="min-h-screen w-full bg-bg-subtle overflow-y-auto p-6 md:p-12 pb-24 md:pb-12 relative">
+    <section className="min-h-screen w-full bg-bg-base overflow-y-auto p-6 md:p-12 pb-24 md:pb-12 relative">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-0 bg-[url('/noise.svg')]"></div>
 
@@ -188,7 +188,7 @@ const PerformanceReport = () => {
 
           {/* Date Range Selector */}
           <div className="flex flex-col items-end gap-4">
-            <div className="flex rounded-xl border border-border-subtle bg-bg-surface/95 p-1 backdrop-blur-sm">
+            <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
               {[7, 30, 90].map((d) => (
                 <button
                   key={d}
@@ -228,7 +228,7 @@ const PerformanceReport = () => {
         {/* KPI Cards Row */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
           {/* Study Time Card */}
-          <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-accent-primary/40">
+          <div className="group relative overflow-hidden rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-primary/50">
             <Clock
               className="text-accent-primary mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
@@ -248,7 +248,7 @@ const PerformanceReport = () => {
           </div>
 
           {/* Reading Words Card */}
-          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-accent-secondary/40">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-secondary/50">
             <BookOpen
               className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
@@ -263,7 +263,7 @@ const PerformanceReport = () => {
           </div>
 
           {/* Articles Count Card */}
-          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-semantic-info/40">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-info/50">
             <FileText
               className="text-semantic-info mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
@@ -278,7 +278,7 @@ const PerformanceReport = () => {
           </div>
 
           {/* Clear Rate Card */}
-          <div className="group relative rounded-2xl border border-border-subtle bg-bg-surface/95 p-6 backdrop-blur-sm transition-all hover:border-semantic-warning/40">
+          <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-warning/50">
             <Target
               className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
               strokeWidth={1.5}
