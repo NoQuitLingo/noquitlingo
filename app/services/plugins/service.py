@@ -5,10 +5,7 @@ import ipaddress
 import json
 import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import unquote
-from urllib.parse import quote
+from typing import Any, Dict, List, Optional
 
 import httpx
 from sqlalchemy import select
@@ -73,13 +70,6 @@ def _decode_asset_payload(asset_id: str) -> Dict[str, str]:
     }
 
 
-PREPARE_STATUS_NOT_PREPARED = "not_prepared"
-PREPARE_STATUS_PREPARING = "preparing"
-PREPARE_STATUS_READY = "ready"
-PREPARE_STATUS_FAILED = "failed"
-PREPARE_STATUS_STALE = "stale"
-
-
 class PluginSystemService:
     def __init__(self) -> None:
         self._cache: Dict[str, tuple[datetime, Any]] = {}
@@ -104,117 +94,6 @@ class PluginSystemService:
         keys = [key for key in self._cache if key.startswith(prefix)]
         for key in keys:
             self._cache.pop(key, None)
-
-    def _extract_books_snapshot(
-        self, state: Optional[SourceSyncState]
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
-        if state is None or not isinstance(state.stats_json, dict):
-            return [], {}
-        books_snapshot = state.stats_json.get("books_snapshot")
-        resource_map = state.stats_json.get("books_resource_map")
-        books = books_snapshot if isinstance(books_snapshot, list) else []
-        resources = resource_map if isinstance(resource_map, dict) else {}
-        return books, resources
-
-    def _extract_books_prepare_state(
-        self, state: Optional[SourceSyncState]
-    ) -> Dict[str, Dict[str, Any]]:
-        if state is None or not isinstance(state.stats_json, dict):
-            return {}
-        prepare_state = state.stats_json.get("books_prepare_state")
-        return prepare_state if isinstance(prepare_state, dict) else {}
-
-    def _resource_fingerprint(self, resource: Optional[Dict[str, Any]]) -> str:
-        if not isinstance(resource, dict):
-            return ""
-        checksum = str(resource.get("checksum") or "").strip()
-        if checksum:
-            return checksum[:128]
-        url = str(resource.get("url") or "").strip()
-        if not url:
-            return ""
-        return hashlib.sha1(url.encode("utf-8")).hexdigest()
-
-    def _normalize_book_key(self, value: str) -> str:
-        return unquote(str(value or "")).strip().strip("/")
-
-    def _lookup_resource_entry(
-        self, resource_map: Dict[str, Dict[str, Any]], book_id: str
-    ) -> Optional[Dict[str, Any]]:
-        direct = resource_map.get(book_id)
-        if isinstance(direct, dict):
-            return direct
-
-        target = self._normalize_book_key(book_id)
-        for key, value in resource_map.items():
-            if not isinstance(value, dict):
-                continue
-            if self._normalize_book_key(key) == target:
-                return value
-        return None
-
-    def _build_github_fallback_resource(
-        self,
-        *,
-        source: SourceInstance,
-        book_id: str,
-    ) -> Optional[Dict[str, Any]]:
-        if source.plugin_key != "builtin-github-epub-directory":
-            return None
-
-        config = decrypt_config(source.config_encrypted)
-        tree_url = str(config.get("tree_url") or "").strip()
-        if not tree_url:
-            return None
-        try:
-            parsed = httpx.URL(tree_url)
-            if (parsed.host or "").lower() != "github.com":
-                return None
-            chunks = [chunk for chunk in (parsed.path or "").split("/") if chunk]
-            if len(chunks) < 4 or chunks[2] != "tree":
-                return None
-            owner, repo, ref = chunks[0], chunks[1], chunks[3]
-            base_path = "/".join(chunks[4:]).strip("/")
-            normalized_book_id = self._normalize_book_key(book_id)
-            if not normalized_book_id:
-                return None
-            if base_path and not normalized_book_id.startswith(base_path + "/"):
-                full_path = f"{base_path}/{normalized_book_id}"
-            else:
-                full_path = normalized_book_id
-            raw_url = (
-                f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{full_path}"
-            )
-            return {
-                "item_id": normalized_book_id,
-                "collection_id": normalized_book_id.rsplit("/", 1)[0]
-                if "/" in normalized_book_id
-                else "index",
-                "resource": {
-                    "media_type": "epub",
-                    "url": raw_url,
-                    "mime": "application/epub+zip",
-                },
-            }
-        except Exception:
-            return None
-
-    def _build_prepare_status_snapshot(
-        self,
-        *,
-        entry: Optional[Dict[str, Any]],
-        resource: Optional[Dict[str, Any]],
-    ) -> Dict[str, Any]:
-        payload = dict(entry) if isinstance(entry, dict) else {}
-        status = str(payload.get("status") or PREPARE_STATUS_NOT_PREPARED)
-        payload["status"] = status
-        payload["resource_fingerprint"] = self._resource_fingerprint(resource)
-        payload.setdefault("last_error_code", None)
-        payload.setdefault("last_error_message", None)
-        payload.setdefault("updated_at", None)
-        metadata = payload.get("metadata")
-        payload["metadata"] = metadata if isinstance(metadata, dict) else {}
-        return payload
 
     def _is_forbidden_host(self, host: str) -> bool:
         lowered = host.lower().strip()
@@ -584,64 +463,16 @@ class PluginSystemService:
         connector, _ = await self._get_connector_for_source(db, source)
         config = decrypt_config(source.config_encrypted)
         collections = await connector.list_collections(config)
-        books, resource_map = await self._collect_books_from_upstream(db, source)
         state = await self.get_source_sync_state(db, source.id)
         now = _utc_now()
         if state:
-            stats_json = (
-                dict(state.stats_json) if isinstance(state.stats_json, dict) else {}
-            )
-            existing_prepare_state = stats_json.get("books_prepare_state")
-            prepare_state = (
-                existing_prepare_state
-                if isinstance(existing_prepare_state, dict)
-                else {}
-            )
-            normalized_prepare_state: Dict[str, Dict[str, Any]] = {}
-            for book in books:
-                book_id = str(book.get("book_id") or "")
-                if not book_id:
-                    continue
-                resource_entry = resource_map.get(book_id)
-                resource_payload = (
-                    resource_entry.get("resource")
-                    if isinstance(resource_entry, dict)
-                    else None
-                )
-                fingerprint = self._resource_fingerprint(resource_payload)
-                previous = prepare_state.get(book_id)
-                normalized = self._build_prepare_status_snapshot(
-                    entry=previous,
-                    resource=resource_payload,
-                )
-                if (
-                    normalized.get("status") == PREPARE_STATUS_READY
-                    and str(normalized.get("resource_fingerprint") or "") != fingerprint
-                ):
-                    normalized["status"] = PREPARE_STATUS_STALE
-                normalized["resource_fingerprint"] = fingerprint
-                normalized_prepare_state[book_id] = normalized
-
-            stats_json.update(
-                {
-                    "collection_count": len(collections),
-                    "book_count": len(books),
-                    "books_snapshot": books,
-                    "books_resource_map": resource_map,
-                    "books_prepare_state": normalized_prepare_state,
-                }
-            )
             state.last_sync_at = now
             state.last_success_at = now
             state.last_error_code = None
             state.last_error_message = None
-            state.stats_json = stats_json
-        self._cache_set(
-            f"books_resource_map:{source.id}", resource_map, ttl_seconds=300
-        )
-        self._cache_set(f"books:{source.id}", books, ttl_seconds=300)
+            state.stats_json = {"collection_count": len(collections)}
         await db.commit()
-        return {"collection_count": len(collections), "book_count": len(books)}
+        return {"collection_count": len(collections)}
 
     async def list_collections(
         self, db: AsyncSession, source: SourceInstance
@@ -669,18 +500,38 @@ class PluginSystemService:
         self._cache_set(cache_key, result, ttl_seconds=300)
         return result
 
-    async def _collect_books_from_upstream(
+    async def list_books(
         self, db: AsyncSession, source: SourceInstance
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    ) -> List[Dict[str, Any]]:
+        cache_key = f"books:{source.id}"
+        cached = self._cache_get(cache_key)
+        if cached is not None:
+            return cached
+
+        collections = await self.list_collections(db, source)
+        max_collections = (
+            8 if source.plugin_key == "builtin-github-epub-directory" else 64
+        )
+        collections = sorted(
+            collections,
+            key=lambda item: str(item.get("collection_id") or item.get("title") or ""),
+            reverse=True,
+        )[:max_collections]
+
         books: List[Dict[str, Any]] = []
         resource_map: Dict[str, Dict[str, Any]] = {}
-
-        def push_items(
-            items: List[Dict[str, Any]], fallback_collection_id: str = ""
-        ) -> None:
+        for collection in collections:
+            collection_id = str(collection.get("collection_id") or "")
+            if not collection_id:
+                continue
+            try:
+                items = await self.list_items(db, source, collection_id=collection_id)
+            except ValueError as exc:
+                if str(exc).startswith("UPSTREAM_RATE_LIMITED"):
+                    break
+                continue
             for item in items:
                 resource = item.get("resource") or {}
-                metadata = item.get("metadata") or {}
                 media_type = str(resource.get("media_type") or "")
                 if media_type not in {
                     "epub",
@@ -691,9 +542,6 @@ class PluginSystemService:
                 }:
                     continue
                 item_id = str(item.get("item_id") or "")
-                collection_id = str(
-                    item.get("collection_id") or fallback_collection_id or "index"
-                )
                 if item_id:
                     resource_map[item_id] = {
                         "item_id": item_id,
@@ -710,77 +558,8 @@ class PluginSystemService:
                         ),
                         "collection_id": collection_id,
                         "media_type": media_type,
-                        "cover_url": metadata.get("cover_url")
-                        if isinstance(metadata, dict)
-                        else None,
-                        "published_at": metadata.get("published_at")
-                        if isinstance(metadata, dict)
-                        else None,
-                        "is_latest": metadata.get("is_latest")
-                        if isinstance(metadata, dict)
-                        else None,
                     }
                 )
-
-        if source.plugin_key == "builtin-github-epub-directory":
-            config = decrypt_config(source.config_encrypted)
-            if str(config.get("index_url") or "").strip():
-                try:
-                    index_items = await self.list_items(db, source, collection_id=None)
-                    push_items(index_items)
-                except ValueError as exc:
-                    if str(exc).startswith("UPSTREAM_RATE_LIMITED"):
-                        pass
-                    else:
-                        raise
-            else:
-                collections = await self.list_collections(db, source)
-                max_collections = 8
-                collections = sorted(
-                    collections,
-                    key=lambda item: str(
-                        item.get("collection_id") or item.get("title") or ""
-                    ),
-                    reverse=True,
-                )[:max_collections]
-
-                for collection in collections:
-                    collection_id = str(collection.get("collection_id") or "")
-                    if not collection_id:
-                        continue
-                    try:
-                        items = await self.list_items(
-                            db, source, collection_id=collection_id
-                        )
-                    except ValueError as exc:
-                        if str(exc).startswith("UPSTREAM_RATE_LIMITED"):
-                            break
-                        continue
-                    push_items(items, fallback_collection_id=collection_id)
-        else:
-            collections = await self.list_collections(db, source)
-            max_collections = 64
-            collections = sorted(
-                collections,
-                key=lambda item: str(
-                    item.get("collection_id") or item.get("title") or ""
-                ),
-                reverse=True,
-            )[:max_collections]
-
-            for collection in collections:
-                collection_id = str(collection.get("collection_id") or "")
-                if not collection_id:
-                    continue
-                try:
-                    items = await self.list_items(
-                        db, source, collection_id=collection_id
-                    )
-                except ValueError as exc:
-                    if str(exc).startswith("UPSTREAM_RATE_LIMITED"):
-                        break
-                    continue
-                push_items(items, fallback_collection_id=collection_id)
         # de-duplicate by book_id while preserving order
         seen = set()
         unique_books: List[Dict[str, Any]] = []
@@ -790,264 +569,11 @@ class PluginSystemService:
                 continue
             seen.add(book_id)
             unique_books.append(book)
-        return unique_books, resource_map
-
-    async def list_books(
-        self, db: AsyncSession, source: SourceInstance
-    ) -> List[Dict[str, Any]]:
-        cache_key = f"books:{source.id}"
-        cached = self._cache_get(cache_key)
-        if cached is not None:
-            return cached
-
-        state = await self.get_source_sync_state(db, source.id)
-        if state is None:
-            db.add(SourceSyncState(source_instance_id=source.id, stats_json={}))
-            await db.commit()
-            state = await self.get_source_sync_state(db, source.id)
-        books, resource_map = self._extract_books_snapshot(state)
-        prepare_state = self._extract_books_prepare_state(state)
-
-        local_cover_url_by_book_id: Dict[str, str] = {}
-        needs_local_cover_lookup = False
-        for book in books:
-            if not isinstance(book, dict):
-                continue
-            if str(book.get("cover_url") or "").strip():
-                continue
-            book_id = str(book.get("book_id") or "")
-            if not book_id:
-                continue
-            entry = prepare_state.get(book_id)
-            if isinstance(entry, dict) and entry.get("status") == PREPARE_STATUS_READY:
-                needs_local_cover_lookup = True
-                break
-
-        if needs_local_cover_lookup:
-            try:
-                from app.services.content_providers.epub_provider import EpubProvider
-
-                provider = EpubProvider()
-                for entry in provider.list_books():
-                    item_id = str(entry.get("id") or "").strip()
-                    cover_path = str(entry.get("cover_path") or "").strip()
-                    if not item_id or not cover_path:
-                        continue
-                    encoded_path = quote(cover_path, safe="")
-                    local_cover_url_by_book_id[item_id] = (
-                        f"/api/content/asset?source_id=epub:{item_id}:0&path={encoded_path}"
-                    )
-            except Exception:
-                local_cover_url_by_book_id = {}
-
-        books_with_prepare: List[Dict[str, Any]] = []
-        for book in books:
-            copied = dict(book) if isinstance(book, dict) else {}
-            book_id = str(copied.get("book_id") or "")
-            resource_entry = resource_map.get(book_id)
-            resource_payload = (
-                resource_entry.get("resource")
-                if isinstance(resource_entry, dict)
-                else None
-            )
-            prepare_snapshot = self._build_prepare_status_snapshot(
-                entry=prepare_state.get(book_id) if book_id else None,
-                resource=resource_payload,
-            )
-            copied["prepare_status"] = prepare_snapshot
-
-            if (
-                not str(copied.get("cover_url") or "").strip()
-                and prepare_snapshot.get("status") == PREPARE_STATUS_READY
-            ):
-                metadata: Dict[str, Any] = {}
-                metadata_value = prepare_snapshot.get("metadata")
-                if isinstance(metadata_value, dict):
-                    metadata = metadata_value
-                local_book_id = str(metadata.get("local_book_id") or "").strip()
-                if local_book_id and local_book_id in local_cover_url_by_book_id:
-                    copied["cover_url"] = local_cover_url_by_book_id[local_book_id]
-
-            books_with_prepare.append(copied)
-
-        if resource_map:
-            self._cache_set(
-                f"books_resource_map:{source.id}", resource_map, ttl_seconds=300
-            )
-        self._cache_set(cache_key, books_with_prepare, ttl_seconds=300)
-        return books_with_prepare
-
-    async def get_book_prepare_status(
-        self,
-        db: AsyncSession,
-        source: SourceInstance,
-        *,
-        book_id: str,
-    ) -> Dict[str, Any]:
-        state = await self.get_source_sync_state(db, source.id)
-        _, resource_map = self._extract_books_snapshot(state)
-        resource_entry = (
-            self._lookup_resource_entry(resource_map, book_id)
-            if isinstance(resource_map, dict)
-            else None
+        self._cache_set(
+            f"books_resource_map:{source.id}", resource_map, ttl_seconds=300
         )
-        if not isinstance(resource_entry, dict):
-            resource_entry = self._build_github_fallback_resource(
-                source=source,
-                book_id=book_id,
-            )
-        resource_payload = (
-            resource_entry.get("resource") if isinstance(resource_entry, dict) else None
-        )
-        if not isinstance(resource_payload, dict):
-            raise ValueError("RESOURCE_UNSUPPORTED")
-
-        prepare_state = self._extract_books_prepare_state(state)
-        entry = self._build_prepare_status_snapshot(
-            entry=prepare_state.get(book_id),
-            resource=resource_payload,
-        )
-
-        changed = False
-        metadata: Dict[str, Any] = {}
-        if isinstance(entry.get("metadata"), dict):
-            metadata = entry["metadata"]
-        local_path = str(metadata.get("local_path") or "").strip()
-        if entry.get("status") == PREPARE_STATUS_READY and local_path:
-            if not Path(local_path).exists():
-                entry["status"] = PREPARE_STATUS_STALE
-                entry["last_error_code"] = "CACHE_MISSING"
-                entry["last_error_message"] = "Prepared local EPUB cache is missing"
-                entry["updated_at"] = _utc_now().isoformat()
-                changed = True
-
-        if changed and state is not None and isinstance(state.stats_json, dict):
-            stats_json = dict(state.stats_json)
-            current = stats_json.get("books_prepare_state")
-            current_map = dict(current) if isinstance(current, dict) else {}
-            current_map[book_id] = entry
-            stats_json["books_prepare_state"] = current_map
-            state.stats_json = stats_json
-            await db.commit()
-
-        return entry
-
-    async def prepare_book_bundle(
-        self,
-        db: AsyncSession,
-        source: SourceInstance,
-        *,
-        book_id: str,
-    ) -> Dict[str, Any]:
-        state = await self.get_source_sync_state(db, source.id)
-        _, resource_map = self._extract_books_snapshot(state)
-        resource_entry = (
-            self._lookup_resource_entry(resource_map, book_id)
-            if isinstance(resource_map, dict)
-            else None
-        )
-        if not isinstance(resource_entry, dict):
-            resource_entry = self._build_github_fallback_resource(
-                source=source,
-                book_id=book_id,
-            )
-        if not isinstance(resource_entry, dict):
-            raise ValueError("RESOURCE_UNSUPPORTED")
-
-        item_id = str(resource_entry.get("item_id") or book_id)
-        resource_payload = resource_entry.get("resource")
-        if not isinstance(resource_payload, dict):
-            raise ValueError("RESOURCE_UNSUPPORTED")
-
-        now_iso = _utc_now().isoformat()
-        fingerprint = self._resource_fingerprint(resource_payload)
-
-        if state is not None and isinstance(state.stats_json, dict):
-            stats_json = dict(state.stats_json)
-            current = stats_json.get("books_prepare_state")
-            prepare_map = dict(current) if isinstance(current, dict) else {}
-            preparing = self._build_prepare_status_snapshot(
-                entry=prepare_map.get(book_id),
-                resource=resource_payload,
-            )
-            preparing["status"] = PREPARE_STATUS_PREPARING
-            preparing["resource_fingerprint"] = fingerprint
-            preparing["last_error_code"] = None
-            preparing["last_error_message"] = None
-            preparing["updated_at"] = now_iso
-            prepare_map[book_id] = preparing
-            stats_json["books_prepare_state"] = prepare_map
-            state.stats_json = stats_json
-            await db.commit()
-
-        try:
-            bundle = await self.resolve_item(
-                db,
-                source,
-                item_id=item_id,
-                resource=resource_payload,
-            )
-            metadata = bundle.get("metadata") if isinstance(bundle, dict) else {}
-            meta_payload = metadata if isinstance(metadata, dict) else {}
-            local_path = str(meta_payload.get("local_path") or "").strip()
-            if local_path and not Path(local_path).exists():
-                raise ValueError("RESOURCE_PREPARE_FAILED")
-
-            ready_payload = {
-                "status": PREPARE_STATUS_READY,
-                "resource_fingerprint": fingerprint,
-                "updated_at": _utc_now().isoformat(),
-                "last_error_code": None,
-                "last_error_message": None,
-                "metadata": {
-                    "local_path": local_path or None,
-                    "local_book_id": str(meta_payload.get("local_book_id") or "")
-                    or None,
-                    "resource_fingerprint": str(
-                        meta_payload.get("resource_fingerprint") or ""
-                    )
-                    or None,
-                },
-            }
-
-            refresh_state = await self.get_source_sync_state(db, source.id)
-            if refresh_state is not None and isinstance(refresh_state.stats_json, dict):
-                stats_json = dict(refresh_state.stats_json)
-                current = stats_json.get("books_prepare_state")
-                prepare_map = dict(current) if isinstance(current, dict) else {}
-                prepare_map[book_id] = ready_payload
-                stats_json["books_prepare_state"] = prepare_map
-                refresh_state.stats_json = stats_json
-                await db.commit()
-
-            self._cache_delete_prefix(f"books:{source.id}")
-            return ready_payload
-        except Exception as exc:
-            fail_code = (
-                str(exc) if isinstance(exc, ValueError) else "RESOURCE_PREPARE_FAILED"
-            )
-            fail_message = str(exc)
-            refresh_state = await self.get_source_sync_state(db, source.id)
-            if refresh_state is not None and isinstance(refresh_state.stats_json, dict):
-                stats_json = dict(refresh_state.stats_json)
-                current = stats_json.get("books_prepare_state")
-                prepare_map = dict(current) if isinstance(current, dict) else {}
-                failed = self._build_prepare_status_snapshot(
-                    entry=prepare_map.get(book_id),
-                    resource=resource_payload,
-                )
-                failed["status"] = PREPARE_STATUS_FAILED
-                failed["last_error_code"] = fail_code
-                failed["last_error_message"] = fail_message
-                failed["updated_at"] = _utc_now().isoformat()
-                prepare_map[book_id] = failed
-                stats_json["books_prepare_state"] = prepare_map
-                refresh_state.stats_json = stats_json
-                await db.commit()
-            self._cache_delete_prefix(f"books:{source.id}")
-            if isinstance(exc, ValueError):
-                raise
-            raise ValueError("RESOURCE_PREPARE_FAILED") from exc
+        self._cache_set(cache_key, unique_books, ttl_seconds=300)
+        return unique_books
 
     async def list_book_units(
         self, db: AsyncSession, source: SourceInstance, book_id: str
@@ -1070,35 +596,9 @@ class PluginSystemService:
         book_id: str,
         unit_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        _ = unit_id
-        status = await self.get_book_prepare_status(
-            db,
-            source,
-            book_id=book_id,
-        )
-        if status.get("status") != PREPARE_STATUS_READY:
-            raise ValueError("RESOURCE_NOT_PREPARED")
-
-        metadata: Dict[str, Any] = {}
-        if isinstance(status.get("metadata"), dict):
-            metadata = status["metadata"]
-        local_path = str(metadata.get("local_path") or "").strip()
-        if local_path and not Path(local_path).exists():
-            raise ValueError("RESOURCE_NOT_PREPARED")
-
         resource_map = self._cache_get(f"books_resource_map:{source.id}")
-        if not isinstance(resource_map, dict):
-            state = await self.get_source_sync_state(db, source.id)
-            _, snapshot_resource_map = self._extract_books_snapshot(state)
-            if snapshot_resource_map:
-                resource_map = snapshot_resource_map
-                self._cache_set(
-                    f"books_resource_map:{source.id}",
-                    snapshot_resource_map,
-                    ttl_seconds=300,
-                )
         if isinstance(resource_map, dict):
-            cached = self._lookup_resource_entry(resource_map, book_id)
+            cached = resource_map.get(book_id)
             if isinstance(cached, dict):
                 resource = cached.get("resource")
                 if isinstance(resource, dict):
@@ -1108,17 +608,56 @@ class PluginSystemService:
                         item_id=str(cached.get("item_id") or book_id),
                         resource=resource,
                     )
-        fallback = self._build_github_fallback_resource(source=source, book_id=book_id)
-        if isinstance(fallback, dict):
-            resource = fallback.get("resource")
-            if isinstance(resource, dict):
-                return await self.resolve_item(
-                    db,
-                    source,
-                    item_id=str(fallback.get("item_id") or book_id),
-                    resource=resource,
+
+        if source.plugin_key == "builtin-github-epub-directory" and "/" in book_id:
+            collection_id = book_id.rsplit("/", 1)[0]
+            if collection_id:
+                items = await self.list_items(db, source, collection_id=collection_id)
+                matched_item = next(
+                    (
+                        item
+                        for item in items
+                        if str(item.get("item_id") or "") == book_id
+                    ),
+                    None,
                 )
-        raise ValueError("RESOURCE_UNSUPPORTED")
+                if matched_item is not None:
+                    resource = matched_item.get("resource")
+                    if not isinstance(resource, dict):
+                        raise ValueError("RESOURCE_UNSUPPORTED")
+                    return await self.resolve_item(
+                        db,
+                        source,
+                        item_id=str(matched_item.get("item_id") or book_id),
+                        resource=resource,
+                    )
+
+        collections = await self.list_collections(db, source)
+        matched_item: Optional[Dict[str, Any]] = None
+        for collection in collections:
+            collection_id = str(collection.get("collection_id") or "")
+            if not collection_id:
+                continue
+            items = await self.list_items(db, source, collection_id=collection_id)
+            matched_item = next(
+                (item for item in items if str(item.get("item_id") or "") == book_id),
+                None,
+            )
+            if matched_item is not None:
+                break
+
+        if matched_item is None:
+            raise ValueError("RESOURCE_UNSUPPORTED")
+
+        resource = matched_item.get("resource")
+        if not isinstance(resource, dict):
+            raise ValueError("RESOURCE_UNSUPPORTED")
+        return await self.resolve_item(
+            db,
+            source,
+            item_id=str(matched_item.get("item_id") or book_id),
+            resource=resource,
+        )
 
     async def resolve_item(
         self,

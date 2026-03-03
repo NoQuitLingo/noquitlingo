@@ -7,7 +7,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Path(os.path.expanduser("~/.english_tense_practice"))
-    CONTENT_CACHE_DIR: Path | None = None
 
     # LLM Settings
     DEEPSEEK_API_KEY: str = ""
@@ -159,23 +158,6 @@ class Settings(BaseSettings):
     def podcast_cache_dir(self) -> Path:
         """Directory for caching podcast assets (images, audio)."""
         path = self.home_dir / "cache" / "podcasts"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def content_cache_dir(self) -> Path:
-        configured = self.CONTENT_CACHE_DIR
-        path = (
-            configured
-            if isinstance(configured, Path)
-            else (self.home_dir / "cache" / "content")
-        )
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    @property
-    def plugin_epub_cache_dir(self) -> Path:
-        path = self.content_cache_dir / "epub"
         path.mkdir(parents=True, exist_ok=True)
         return path
 

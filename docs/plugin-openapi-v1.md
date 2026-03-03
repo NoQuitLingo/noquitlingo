@@ -22,7 +22,6 @@
   - `catalog_source_id` (string, required)
   - `display_name` (string, optional)
   - `config_override` (object, optional)
-    - GitHub source supports optional `index_url` in `config_override` for JSON-index-based listing/update.
 - Response:
   - `source_id` (string)
   - `name` (string)

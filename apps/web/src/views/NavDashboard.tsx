@@ -9,11 +9,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BarChart2,
   BookOpen,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
-  Download,
   Headphones,
   Home,
   Loader2,
@@ -28,7 +26,7 @@ import {
   User,
 } from "lucide-react";
 
-import { apiGet, apiPost } from "../api/auth";
+import { apiGet } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
 
 type DashboardView = "home" | "collection" | "source";
@@ -43,23 +41,11 @@ interface ReadingSource {
   last_sync_at?: string | null;
 }
 
-interface BookPrepareStatus {
-  status?: "not_prepared" | "preparing" | "ready" | "failed" | "stale" | string;
-  last_error_code?: string | null;
-  last_error_message?: string | null;
-  updated_at?: string | null;
-  metadata?: Record<string, unknown>;
-}
-
 interface SourceBook {
   book_id: string;
   title: string;
   collection_id: string;
   media_type?: string;
-  cover_url?: string | null;
-  published_at?: string | null;
-  is_latest?: boolean | null;
-  prepare_status?: BookPrepareStatus | null;
 }
 
 interface ResolvedBundle {
@@ -68,7 +54,6 @@ interface ResolvedBundle {
   source_type: string;
   blocks?: Array<Record<string, unknown>>;
   full_text?: string;
-  metadata?: Record<string, unknown>;
 }
 
 interface UnitItem {
@@ -221,22 +206,6 @@ const safeTitle = (value: unknown, fallback = "Untitled") => {
   return trimmed || fallback;
 };
 
-const getPrepareStatusLabel = (status?: string) => {
-  if (status === "ready") {
-    return { text: "Ready", className: "text-semantic-success" };
-  }
-  if (status === "preparing") {
-    return { text: "Preparing", className: "text-semantic-info" };
-  }
-  if (status === "failed") {
-    return { text: "Failed", className: "text-semantic-danger" };
-  }
-  if (status === "stale") {
-    return { text: "Stale", className: "text-semantic-warning" };
-  }
-  return { text: "Not ready", className: "text-text-muted" };
-};
-
 const titleGlyph = (value: unknown) => {
   const trimmed = safeTitle(value, "EN");
   if (!trimmed) return "EN";
@@ -248,21 +217,6 @@ const titleGlyph = (value: unknown) => {
 };
 
 const withTone = (index: number) => colorTones[index % colorTones.length];
-
-const pickReadingSourceCover = (sourceId: string, books: SourceBook[]) => {
-  const candidates = books
-    .map((book) =>
-      typeof book.cover_url === "string" ? book.cover_url.trim() : "",
-    )
-    .filter((url): url is string => url.length > 0);
-  if (candidates.length === 0) {
-    return undefined;
-  }
-  const hash = sourceId
-    .split("")
-    .reduce((acc, char) => (acc * 33 + char.charCodeAt(0)) >>> 0, 5381);
-  return candidates[hash % candidates.length];
-};
 
 const backButtonClass =
   "inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-surface";
@@ -363,9 +317,6 @@ export default function NavDashboard() {
   const [activeCollectionId, setActiveCollectionId] =
     useState<CollectionId | null>(null);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
-  const [activeReadingBookId, setActiveReadingBookId] = useState<string | null>(
-    null,
-  );
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -405,36 +356,12 @@ export default function NavDashboard() {
     }
   }, []);
 
-  const prepareReadingSourceBook = useCallback(
-    async (sourceId: string, bookId: string) => {
-      await apiPost(
-        `/api/reading-sources/${encodeURIComponent(sourceId)}/books/${encodeURIComponent(bookId)}/prepare`,
-        {},
-      );
-      await fetchReadingSourceBooks(sourceId);
-    },
-    [fetchReadingSourceBooks],
-  );
-
   const startReadingSourceStudy = useCallback(
-    async (
-      sourceId: string,
-      bookId: string,
-      mode: "reading" | "sentence-study" | "source-study" = "source-study",
-    ) => {
+    async (sourceId: string, bookId: string) => {
       const token = `${sourceId}:${bookId}`;
       setPreparingReadingBook(token);
       setError(null);
       try {
-        const statusPayload = (await apiGet(
-          `/api/reading-sources/${encodeURIComponent(sourceId)}/books/${encodeURIComponent(bookId)}/prepare`,
-        )) as { prepare_status?: BookPrepareStatus };
-        const currentStatus =
-          statusPayload.prepare_status?.status || "not_prepared";
-        if (currentStatus !== "ready") {
-          await prepareReadingSourceBook(sourceId, bookId);
-        }
-
         const payload = (await apiGet(
           `/api/reading-sources/${encodeURIComponent(sourceId)}/bundle?book_id=${encodeURIComponent(bookId)}`,
         )) as { bundle?: ResolvedBundle };
@@ -446,27 +373,9 @@ export default function NavDashboard() {
           setError("Prepared content is empty. Please try another book.");
           return;
         }
-
-        const localBookId =
-          typeof bundle?.metadata?.local_book_id === "string"
-            ? bundle.metadata.local_book_id.trim()
-            : "";
-        if (localBookId) {
-          if (mode === "reading") {
-            navigate(`/reading?book_id=${encodeURIComponent(localBookId)}`);
-            return;
-          }
-          if (mode === "sentence-study") {
-            navigate(
-              `/sentence-study?book_id=${encodeURIComponent(localBookId)}`,
-            );
-            return;
-          }
-        }
-
-        navigate(
-          `/sources/study?source=${encodeURIComponent(sourceId)}&book=${encodeURIComponent(bookId)}`,
-        );
+        const key = `reading-source-study:${sourceId}:${bookId}:${Date.now()}`;
+        sessionStorage.setItem(key, JSON.stringify(bundle));
+        navigate(`/sources/study?key=${encodeURIComponent(key)}`);
       } catch (e: unknown) {
         setError(
           e instanceof Error ? e.message : "Failed to prepare source book",
@@ -475,7 +384,7 @@ export default function NavDashboard() {
         setPreparingReadingBook(null);
       }
     },
-    [navigate, prepareReadingSourceBook],
+    [navigate],
   );
 
   const loadDashboard = useCallback(async () => {
@@ -517,7 +426,6 @@ export default function NavDashboard() {
   useEffect(() => {
     const collectionParam = searchParams.get("collection");
     const sourceParam = searchParams.get("source");
-    const bookParam = searchParams.get("book");
     const validCollection = (
       Object.keys(COLLECTION_META) as CollectionId[]
     ).find((id) => id === collectionParam);
@@ -534,18 +442,15 @@ export default function NavDashboard() {
     if (validCollection === "reading") {
       setView("collection");
       setActiveSourceId(sourceParam || null);
-      setActiveReadingBookId(bookParam || null);
       return;
     }
 
     if (sourceParam) {
       setView("source");
       setActiveSourceId(sourceParam);
-      setActiveReadingBookId(null);
     } else {
       setView("collection");
       setActiveSourceId(null);
-      setActiveReadingBookId(null);
     }
   }, [searchParams]);
 
@@ -574,9 +479,6 @@ export default function NavDashboard() {
     if (nextSourceId !== activeSourceId) {
       setActiveSourceId(nextSourceId);
     }
-    if (nextSourceId !== activeSourceId && searchParams.get("book")) {
-      setActiveReadingBookId(null);
-    }
     if (
       !booksByReadingSource[nextSourceId] &&
       !readingBooksLoading[nextSourceId]
@@ -591,30 +493,6 @@ export default function NavDashboard() {
     readingBooksLoading,
     readingSources,
     searchParams,
-  ]);
-
-  useEffect(() => {
-    if (readingSources.length === 0) {
-      return;
-    }
-    const missingSourceIds = readingSources
-      .map((source) => source.source_id)
-      .filter(
-        (sourceId) =>
-          !(sourceId in booksByReadingSource) && !readingBooksLoading[sourceId],
-      )
-      .slice(0, 8);
-    if (missingSourceIds.length === 0) {
-      return;
-    }
-    void Promise.allSettled(
-      missingSourceIds.map((sourceId) => fetchReadingSourceBooks(sourceId)),
-    );
-  }, [
-    booksByReadingSource,
-    fetchReadingSourceBooks,
-    readingBooksLoading,
-    readingSources,
   ]);
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
@@ -679,9 +557,7 @@ export default function NavDashboard() {
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     const readingSourceCards = readingSources.map((source, index) => {
       const itemId = source.source_id;
-      const sourceBooks = booksByReadingSource[itemId] || [];
-      const bookCount = sourceBooks.length;
-      const coverImage = pickReadingSourceCover(itemId, sourceBooks);
+      const bookCount = booksByReadingSource[itemId]?.length || 0;
       return {
         id: `reading-source:${itemId}`,
         sourceType: "reading_source" as const,
@@ -693,7 +569,7 @@ export default function NavDashboard() {
         stat: `${bookCount} books`,
         coverGlyph: titleGlyph(source.name),
         coverTone: withTone(index),
-        coverImage,
+        coverImage: undefined,
       };
     });
 
@@ -741,53 +617,6 @@ export default function NavDashboard() {
       })),
     [collectionSources],
   );
-
-  const readingCollectionPreviewSources = useMemo<SourceCard[]>(() => {
-    const previewCards: SourceCard[] = [];
-    let toneIndex = 0;
-
-    for (const source of readingSources) {
-      const sourceBooks = booksByReadingSource[source.source_id] || [];
-      const coveredBooks = sourceBooks
-        .filter(
-          (book) =>
-            typeof book.cover_url === "string" &&
-            book.cover_url.trim().length > 0,
-        )
-        .sort(
-          (a, b) =>
-            safeDate(b.published_at || undefined) -
-            safeDate(a.published_at || undefined),
-        );
-
-      for (const book of coveredBooks) {
-        const coverImage =
-          typeof book.cover_url === "string" ? book.cover_url.trim() : "";
-        if (!coverImage) {
-          continue;
-        }
-        previewCards.push({
-          id: `reading-preview:${source.source_id}:${book.book_id}`,
-          sourceType: "reading_source",
-          itemId: source.source_id,
-          collectionId: "reading",
-          title: safeTitle(book.title),
-          subtitle: safeTitle(source.name, "Reading source"),
-          summary: "Prepared source EPUB cover preview",
-          stat: "",
-          coverGlyph: titleGlyph(book.title),
-          coverTone: withTone(toneIndex),
-          coverImage,
-        });
-        toneIndex += 1;
-        if (previewCards.length >= 8) {
-          return previewCards;
-        }
-      }
-    }
-
-    return previewCards.length > 0 ? previewCards : collectionSources.reading;
-  }, [booksByReadingSource, collectionSources.reading, readingSources]);
 
   const activeCollection =
     activeCollectionId === null
@@ -877,15 +706,11 @@ export default function NavDashboard() {
   };
 
   const openSource = (source: SourceCard) => {
-    const nextParams: Record<string, string> = {
+    setSearchParams({
       collection: source.collectionId,
       source:
         source.sourceType === "reading_source" ? source.itemId : source.id,
-    };
-    if (source.sourceType !== "reading_source") {
-      delete nextParams.book;
-    }
-    setSearchParams(nextParams);
+    });
     if (source.sourceType === "epub") {
       void ensureEpubDetail(source.itemId);
     }
@@ -894,16 +719,6 @@ export default function NavDashboard() {
         void fetchReadingSourceBooks(source.itemId);
       }
     }
-    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-  };
-
-  const openReadingBook = (sourceId: string, bookId: string) => {
-    setActiveReadingBookId(bookId);
-    setSearchParams({
-      collection: "reading",
-      source: sourceId,
-      book: bookId,
-    });
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   };
 
@@ -1011,17 +826,6 @@ export default function NavDashboard() {
     activeCollectionId === "reading" && activeSourceId
       ? booksByReadingSource[activeSourceId] || []
       : [];
-  const activeReadingBook =
-    activeCollectionId === "reading" && activeReadingBookId
-      ? activeReadingBooks.find(
-          (book) => book.book_id === activeReadingBookId,
-        ) || null
-      : null;
-  const activeReadingBookPrepareStatus =
-    activeReadingBook?.prepare_status?.status || "not_prepared";
-  const activeReadingBookPrepareLabel = getPrepareStatusLabel(
-    activeReadingBookPrepareStatus,
-  );
 
   return (
     <div
@@ -1254,10 +1058,7 @@ export default function NavDashboard() {
                   </div>
 
                   <div className="flex w-[108px] shrink-0 -space-x-7 justify-end">
-                    {(collection.id === "reading"
-                      ? readingCollectionPreviewSources
-                      : collectionSources[collection.id]
-                    )
+                    {collectionSources[collection.id]
                       .slice(0, 3)
                       .map((source, index) => renderMiniCover(source, index))}
                   </div>
@@ -1350,277 +1151,40 @@ export default function NavDashboard() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Loading books...
                     </div>
-                  ) : activeReadingBook ? (
-                    <div className="space-y-4">
-                      <div className="rounded-2xl border border-border-default bg-bg-base p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                              Selected Book
-                            </p>
-                            <p className="mt-1 line-clamp-2 text-base font-bold text-text-primary">
-                              {activeReadingBook.title}
-                            </p>
-                            <p className="mt-1 truncate text-xs text-text-muted">
-                              {activeReadingBook.book_id}
-                            </p>
-                            <p
-                              className={`mt-2 text-xs font-semibold ${activeReadingBookPrepareLabel.className}`}
-                            >
-                              {activeReadingBookPrepareLabel.text}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveReadingBookId(null);
-                              setSearchParams({
-                                collection: "reading",
-                                source: activeSourceId,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1 text-xs font-semibold text-text-secondary"
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                            Back to books
-                          </button>
-                        </div>
-                        {(activeReadingBookPrepareStatus === "not_prepared" ||
-                          activeReadingBookPrepareStatus === "failed" ||
-                          activeReadingBookPrepareStatus === "stale") && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void (async () => {
-                                const token = `${activeSourceId}:${activeReadingBook.book_id}`;
-                                setPreparingReadingBook(token);
-                                setError(null);
-                                try {
-                                  await prepareReadingSourceBook(
-                                    activeSourceId,
-                                    activeReadingBook.book_id,
-                                  );
-                                } catch (e: unknown) {
-                                  setError(
-                                    e instanceof Error
-                                      ? e.message
-                                      : "Failed to prepare source book",
-                                  );
-                                } finally {
-                                  setPreparingReadingBook(null);
-                                }
-                              })()
-                            }
-                            disabled={
-                              preparingReadingBook ===
-                              `${activeSourceId}:${activeReadingBook.book_id}`
-                            }
-                            className="mt-3 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary disabled:opacity-60"
-                          >
-                            {preparingReadingBook ===
-                            `${activeSourceId}:${activeReadingBook.book_id}` ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : null}
-                            Prepare this book now
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <button
-                          type="button"
-                          disabled={
-                            preparingReadingBook ===
-                            `${activeSourceId}:${activeReadingBook.book_id}`
-                          }
-                          onClick={() =>
-                            void startReadingSourceStudy(
-                              activeSourceId,
-                              activeReadingBook.book_id,
-                              "reading",
-                            )
-                          }
-                          className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
-                        >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
-                            <TextSelect className="h-4.5 w-4.5" />
-                          </div>
-                          <p className="font-semibold text-text-primary">
-                            Reading
-                          </p>
-                          <p className="mt-1 text-xs text-text-muted">
-                            Open chapter-based reading mode for this book.
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            preparingReadingBook ===
-                            `${activeSourceId}:${activeReadingBook.book_id}`
-                          }
-                          onClick={() =>
-                            void startReadingSourceStudy(
-                              activeSourceId,
-                              activeReadingBook.book_id,
-                              "sentence-study",
-                            )
-                          }
-                          className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
-                        >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
-                            <Target className="h-4.5 w-4.5" />
-                          </div>
-                          <p className="font-semibold text-text-primary">
-                            Sentence Study
-                          </p>
-                          <p className="mt-1 text-xs text-text-muted">
-                            Open sentence-level study mode for this book.
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            preparingReadingBook ===
-                            `${activeSourceId}:${activeReadingBook.book_id}`
-                          }
-                          onClick={() =>
-                            void startReadingSourceStudy(
-                              activeSourceId,
-                              activeReadingBook.book_id,
-                              "source-study",
-                            )
-                          }
-                          className="group rounded-2xl border border-border-default bg-bg-base p-4 text-left transition hover:border-border-hover"
-                        >
-                          <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-bg-elevated text-text-primary">
-                            {preparingReadingBook ===
-                            `${activeSourceId}:${activeReadingBook.book_id}` ? (
-                              <Loader2 className="h-4.5 w-4.5 animate-spin" />
-                            ) : (
-                              <Play className="h-4.5 w-4.5" />
-                            )}
-                          </div>
-                          <p className="font-semibold text-text-primary">
-                            Source Preview
-                          </p>
-                          <p className="mt-1 text-xs text-text-muted">
-                            Open source-resolved preview as fallback mode.
-                          </p>
-                        </button>
-                      </div>
-                    </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                      {activeReadingBooks.map((book, index) => {
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {activeReadingBooks.map((book) => {
                         const token = `${activeSourceId}:${book.book_id}`;
-                        const publishedLabel = book.published_at
-                          ? new Date(book.published_at).toLocaleDateString()
-                          : null;
-                        const prepareStatus =
-                          book.prepare_status?.status || "not_prepared";
-                        const prepareLabel =
-                          getPrepareStatusLabel(prepareStatus);
-                        const bookCard: SourceCard = {
-                          id: `reading-book:${token}`,
-                          sourceType: "reading_source",
-                          itemId: book.book_id,
-                          collectionId: "reading",
-                          title: safeTitle(book.title),
-                          subtitle: book.media_type?.toUpperCase() || "Book",
-                          summary: "",
-                          stat: publishedLabel || "Source book",
-                          coverGlyph: titleGlyph(book.title),
-                          coverTone: withTone(index + 1),
-                          coverImage:
-                            typeof book.cover_url === "string" &&
-                            book.cover_url.trim()
-                              ? book.cover_url
-                              : undefined,
-                        };
+                        const preparing = preparingReadingBook === token;
                         return (
                           <article
                             key={book.book_id}
-                            className="group text-left"
+                            className="rounded-2xl border border-border-default bg-bg-base p-4"
                           >
+                            <p className="line-clamp-2 text-sm font-semibold text-text-primary">
+                              {book.title}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-text-muted">
+                              {book.book_id}
+                            </p>
                             <button
                               type="button"
+                              disabled={preparing}
                               onClick={() =>
-                                openReadingBook(activeSourceId, book.book_id)
+                                void startReadingSourceStudy(
+                                  activeSourceId,
+                                  book.book_id,
+                                )
                               }
-                              className="w-full text-left"
+                              className="mt-3 inline-flex items-center gap-1 rounded-full bg-accent-primary px-3 py-1 text-xs font-semibold text-text-inverse disabled:opacity-60"
                             >
-                              <CoverCard
-                                item={bookCard}
-                                forceAspectClass="aspect-[2/3]"
-                              />
-                              <div className="mt-3 min-h-[56px]">
-                                <p className="line-clamp-2 text-sm font-bold text-text-primary">
-                                  {book.title}
-                                </p>
-                                <p className="mt-1 truncate text-xs text-text-muted">
-                                  {publishedLabel || book.book_id}
-                                </p>
-                              </div>
+                              {preparing ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Play className="h-3.5 w-3.5" />
+                              )}
+                              {preparing ? "Preparing..." : "Start Study"}
                             </button>
-                            <div className="mt-2 flex items-center justify-between gap-2">
-                              {book.is_latest ? (
-                                <span className="inline-flex items-center rounded-full border border-border-default bg-bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
-                                  Latest
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-text-muted">
-                                  {book.media_type || "epub"}
-                                </span>
-                              )}
-                              <span
-                                className={`shrink-0 whitespace-nowrap text-[10px] font-semibold ${prepareLabel.className}`}
-                              >
-                                {prepareLabel.text}
-                              </span>
-                              {prepareStatus === "ready" ? (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-semantic-success/40 bg-semantic-success/10 px-2.5 py-1 text-[11px] font-semibold text-semantic-success">
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Downloaded
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={preparingReadingBook === token}
-                                  onClick={() =>
-                                    void (async () => {
-                                      setPreparingReadingBook(token);
-                                      setError(null);
-                                      try {
-                                        await prepareReadingSourceBook(
-                                          activeSourceId,
-                                          book.book_id,
-                                        );
-                                      } catch (e: unknown) {
-                                        setError(
-                                          e instanceof Error
-                                            ? e.message
-                                            : "Failed to prepare source book",
-                                        );
-                                      } finally {
-                                        setPreparingReadingBook(null);
-                                      }
-                                    })()
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-secondary disabled:opacity-60"
-                                >
-                                  {preparingReadingBook === token ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                  ) : (
-                                    <Download className="h-3.5 w-3.5" />
-                                  )}
-                                  {preparingReadingBook === token
-                                    ? "Downloading"
-                                    : "Download"}
-                                </button>
-                              )}
-                            </div>
                           </article>
                         );
                       })}

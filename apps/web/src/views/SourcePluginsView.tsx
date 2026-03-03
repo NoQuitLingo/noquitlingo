@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Compass, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, Compass, Loader2, Sparkles } from "lucide-react";
 
-import { apiDelete, apiGet, apiPost } from "../api/auth";
-
-type SubscribedSource = {
-  source_id: string;
-  name: string;
-  status?: string;
-};
+import { apiGet, apiPost } from "../api/auth";
 
 type DiscoverSource = {
   catalog_source_id: string;
@@ -17,23 +11,16 @@ type DiscoverSource = {
   source_type?: string;
   default_config?: Record<string, unknown>;
   subscribed?: boolean;
-  subscribed_count?: number;
-  subscribed_sources?: SubscribedSource[];
 };
 
 const defaultName = "Economist EPUBs (GitHub)";
-const githubCatalogId = "builtin-github-epub-directory";
 
 export default function SourcePluginsView() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [removeBusyId, setRemoveBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<DiscoverSource[]>([]);
-  const [customName, setCustomName] = useState(defaultName);
-  const [indexUrl, setIndexUrl] = useState("");
-  const [treeUrl, setTreeUrl] = useState("");
 
   const loadDiscover = useCallback(async () => {
     setLoading(true);
@@ -59,11 +46,6 @@ export default function SourcePluginsView() {
     [items],
   );
 
-  const featuredItems = useMemo(
-    () => items.filter((item) => item.catalog_source_id === githubCatalogId),
-    [items],
-  );
-
   const subscribe = useCallback(
     async (source: DiscoverSource) => {
       setBusyId(source.catalog_source_id);
@@ -85,50 +67,6 @@ export default function SourcePluginsView() {
     },
     [loadDiscover],
   );
-
-  const unsubscribe = useCallback(
-    async (sourceId: string) => {
-      setRemoveBusyId(sourceId);
-      setError(null);
-      try {
-        await apiDelete(`/api/reading-sources/${encodeURIComponent(sourceId)}`);
-        await loadDiscover();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Unsubscribe failed");
-      } finally {
-        setRemoveBusyId(null);
-      }
-    },
-    [loadDiscover],
-  );
-
-  const subscribeCustomGithub = useCallback(async () => {
-    setBusyId("custom-github");
-    setError(null);
-    try {
-      const trimmedIndexUrl = indexUrl.trim();
-      if (!trimmedIndexUrl) {
-        setError("Index URL is required.");
-        return;
-      }
-      await apiPost("/api/reading-sources/subscribe", {
-        catalog_source_id: githubCatalogId,
-        display_name: customName.trim() || defaultName,
-        config_override: {
-          tree_url:
-            treeUrl.trim() ||
-            "https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist",
-          index_url: trimmedIndexUrl,
-        },
-      });
-      await loadDiscover();
-      setIndexUrl("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Custom subscribe failed");
-    } finally {
-      setBusyId(null);
-    }
-  }, [customName, indexUrl, loadDiscover, treeUrl]);
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 pb-16 pt-8 lg:px-10">
@@ -175,69 +113,10 @@ export default function SourcePluginsView() {
           <Loader2 className="h-6 w-6 animate-spin text-accent-primary" />
         </div>
       ) : (
-        <section className="space-y-6">
-          <article className="rounded-2xl border border-border-default bg-bg-elevated p-5">
-            <p className="text-base font-bold text-text-primary">
-              Add custom GitHub source
-            </p>
-            <p className="mt-1 text-sm text-text-muted">
-              Configure your own `github-epub-source-index.json` and subscribe
-              directly.
-            </p>
-
-            <div className="mt-4 grid gap-3">
-              <label className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                Display Name
-              </label>
-              <input
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
-                placeholder="My Economist Source"
-              />
-
-              <label className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                Index URL (Required)
-              </label>
-              <input
-                value={indexUrl}
-                onChange={(e) => setIndexUrl(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
-                placeholder="https://raw.githubusercontent.com/<owner>/<repo>/<ref>/github-epub-source-index.json"
-              />
-
-              <label className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                Tree URL (Optional Fallback)
-              </label>
-              <input
-                value={treeUrl}
-                onChange={(e) => setTreeUrl(e.target.value)}
-                className="rounded-xl border border-border-default bg-bg-base px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
-                placeholder="https://github.com/<owner>/<repo>/tree/master"
-              />
-
-              <div>
-                <button
-                  type="button"
-                  disabled={busyId === "custom-github"}
-                  onClick={() => void subscribeCustomGithub()}
-                  className="inline-flex items-center gap-1 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse disabled:opacity-60"
-                >
-                  {busyId === "custom-github" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : null}
-                  Subscribe Custom Source
-                </button>
-              </div>
-            </div>
-          </article>
-
-          {featuredItems.map((item) => {
+        <section className="space-y-3">
+          {items.map((item) => {
             const busy = busyId === item.catalog_source_id;
             const subscribed = Boolean(item.subscribed);
-            const subscribedSources = Array.isArray(item.subscribed_sources)
-              ? item.subscribed_sources
-              : [];
             return (
               <article
                 key={item.catalog_source_id}
@@ -254,38 +133,6 @@ export default function SourcePluginsView() {
                     <p className="mt-1 text-[11px] uppercase tracking-wide text-text-muted">
                       {item.source_type || "source"}
                     </p>
-                    {subscribedSources.length > 0 ? (
-                      <div className="mt-3 space-y-2">
-                        {subscribedSources.map((source) => (
-                          <div
-                            key={source.source_id}
-                            className="flex items-center justify-between rounded-xl border border-border-default bg-bg-base px-3 py-2"
-                          >
-                            <div>
-                              <p className="text-xs font-semibold text-text-primary">
-                                {source.name}
-                              </p>
-                              <p className="text-[11px] uppercase tracking-wide text-text-muted">
-                                {source.status || "active"}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={removeBusyId === source.source_id}
-                              onClick={() => void unsubscribe(source.source_id)}
-                              className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary disabled:opacity-60"
-                            >
-                              {removeBusyId === source.source_id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
-                              )}
-                              Unsubscribe
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
                   </div>
                   {subscribed ? (
                     <button
@@ -314,9 +161,9 @@ export default function SourcePluginsView() {
             );
           })}
 
-          {featuredItems.length === 0 ? (
+          {items.length === 0 ? (
             <p className="text-sm text-text-muted">
-              No featured source templates configured yet.
+              No discover sources configured.
             </p>
           ) : null}
 

@@ -39,7 +39,7 @@ BUILTIN_PLUGIN_INDEX: Dict[str, Any] = {
         {
             "plugin_key": "builtin-github-epub-directory",
             "name": "Built-in GitHub EPUB Directory",
-            "description": "Load EPUB books from GitHub using index JSON (preferred) or directory scan fallback.",
+            "description": "Browse EPUB files from a GitHub tree path.",
             "is_official": True,
             "repo": "https://github.com/hehonghui/awesome-english-ebooks",
             "manifest": {
@@ -61,22 +61,11 @@ BUILTIN_PLUGIN_INDEX: Dict[str, Any] = {
                             "type": "string",
                             "format": "uri",
                             "default": "https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist",
-                        },
-                        "index_url": {
-                            "type": "string",
-                            "format": "uri",
-                            "description": "Optional source index JSON URL. When provided, listing uses this index instead of scanning directories.",
-                        },
+                        }
                     },
                 },
                 "permissions": {
-                    "network": {
-                        "allow_hosts": [
-                            "github.com",
-                            "api.github.com",
-                            "raw.githubusercontent.com",
-                        ]
-                    },
+                    "network": {"allow_hosts": ["github.com", "api.github.com"]},
                     "storage": {"cache_mb": 256},
                 },
                 "entry": {"type": "connector", "name": "github_epub"},

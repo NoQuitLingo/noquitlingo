@@ -498,22 +498,15 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 - **Core Router**: `app/api/routers/content_interfaces/source_plugins.py` now exposes source-first APIs only (`/api/discover/sources`, `/api/reading-sources/*`) and hides plugin/connector lifecycle endpoints from clients.
 - **Source-first API**: user-facing routes include subscribe/list/books/units/bundle/refresh/unsubscribe plus source-scoped asset proxy (`GET /api/reading-sources/{source_id}/asset/{asset_id}`).
-- **Books Snapshot Read Rule**: `GET /api/reading-sources/{source_id}/books` reads only backend snapshot from `source_sync_states.stats_json` (`books_snapshot` / `books_resource_map`); upstream fetch is done during subscribe/refresh sync, not per-page request.
-- **Book Prepare State Rule**: source books now include `prepare_status` backed by `source_sync_states.stats_json.books_prepare_state`; explicit prepare APIs are `GET/POST /api/reading-sources/{source_id}/books/{book_id}/prepare`.
-- **Prepared Bundle Rule**: `GET /api/reading-sources/{source_id}/bundle?book_id=...` is prepared-only and returns `RESOURCE_NOT_PREPARED` until the corresponding book prepare state is `ready`.
-- **Prepared Cover Enrichment Rule**: `GET /api/reading-sources/{source_id}/books` enriches prepared books with local EPUB cover proxy URLs (`/api/content/asset?source_id=epub:{local_book_id}:0&path=...`) when source `cover_url` is absent and cover extraction succeeds.
 - **Core Service**: `app/services/plugins/service.py` handles discover/install/source lifecycle/resolve/asset proxy.
 - **Registry**: `app/services/plugins/registry.py` merges built-in index with optional remote `PLUGIN_REGISTRY_INDEX_URLS`.
 - **Built-in Connectors**: `local_epub` + `github_epub` + `webdav` + `openlist` (`app/services/plugins/connectors.py`).
 - **GitHub EPUB Source**: built-in plugin `builtin-github-epub-directory` supports GitHub tree URLs (e.g. `awesome-english-ebooks/tree/master/01_economist`).
-- **GitHub EPUB Source Index Mode**: `builtin-github-epub-directory` supports optional `index_url` (JSON index with `books[]`) for fast book listing/updates; when unavailable, connector falls back to GitHub directory scan.
 - **GitHub API Guardrail**: GitHub connector now enforces rate-limit cooldowns using `Retry-After` / `x-ratelimit-reset` semantics and returns `429` with optional `Retry-After` to callers.
 - **Security Baseline**: source config encryption (`app/services/plugins/crypto.py`), source-scoped signed asset proxy IDs, host allowlist (`PLUGIN_REGISTRY_ALLOW_HOSTS`).
 - **DB Tables**: `plugin_definitions`, `plugin_releases`, `source_instances`, `source_sync_states` (migration: `alembic/versions/c3f8b9e1a2d4_add_plugin_system_core_tables.py`).
 - **Web UX**: source flow uses `/discover` for subscription and the nav Reading collection (`/nav?collection=reading`) for source switching + per-source book list + one-click `Start Study`; legacy `/reading-sources` now redirects to nav Reading collection, and study preview route remains `/sources/study`.
-- **Source EPUB Resolve Path**: remote EPUB resources are cached under runtime content cache (`CONTENT_CACHE_DIR` -> `.../epub/plugin_*.epub`) and resolved through `EpubProvider` chapter/block parsing so source-study output follows the same backend EPUB parsing pipeline as local resources.
-- **Prepared EPUB Read Compatibility**: `EpubProvider` now resolves by `book_id` across both primary EPUB directory and runtime plugin EPUB cache, so prepared source EPUBs can open directly in existing `/reading` and `/sentence-study` flows.
-- **Prepared EPUB Catalog Compatibility**: `/api/content/catalog/epub` now includes runtime plugin EPUB cache books (deduped by `book_id`), so Reading/Sentence Study book pickers show prepared source books with real title/size metadata.
+- **Source EPUB Resolve Path**: remote EPUB resources are cached into `resources/epub/plugin_*.epub` and resolved through `EpubProvider` chapter/block parsing so source-study output follows the same backend EPUB parsing pipeline as local resources.
 
 ### Content Renderer System
 

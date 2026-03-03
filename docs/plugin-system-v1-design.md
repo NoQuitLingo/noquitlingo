@@ -645,8 +645,6 @@ v1 采用“双形态分发”，避免过度复杂：
 
 - `https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist`
 
-推荐在生产源中提供 `index_url`（JSON 索引，包含 `books[]` 的 `book_id/title/url` 等字段），连接器会优先使用索引进行列表与更新；索引不可用时再回退目录扫描。
-
 例如：
 
 - `https://github.com/hehonghui/awesome-english-ebooks/tree/master/01_economist/te_2026.02.28`

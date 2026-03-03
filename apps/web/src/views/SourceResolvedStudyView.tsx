@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
-
-import { apiGet } from "../api/auth";
+import { ArrowLeft } from "lucide-react";
 
 type BundleBlock = {
   type?: string;
@@ -24,16 +22,8 @@ export default function SourceResolvedStudyView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const key = searchParams.get("key") || "";
-  const sourceId = searchParams.get("source") || "";
-  const bookId = searchParams.get("book") || "";
 
-  const [fetchedBundle, setFetchedBundle] = useState<ResolvedBundle | null>(
-    null,
-  );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const legacyBundle = useMemo<ResolvedBundle | null>(() => {
+  const bundle = useMemo<ResolvedBundle | null>(() => {
     if (!key) return null;
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
@@ -43,65 +33,6 @@ export default function SourceResolvedStudyView() {
       return null;
     }
   }, [key]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!sourceId || !bookId) {
-      setFetchedBundle(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    const run = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const payload = (await apiGet(
-          `/api/reading-sources/${encodeURIComponent(sourceId)}/bundle?book_id=${encodeURIComponent(bookId)}`,
-        )) as { bundle?: ResolvedBundle };
-        if (!cancelled) {
-          setFetchedBundle(payload.bundle || null);
-        }
-      } catch (e: unknown) {
-        if (!cancelled) {
-          setFetchedBundle(null);
-          setError(
-            e instanceof Error ? e.message : "Failed to load resolved content",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, sourceId]);
-
-  const bundle = fetchedBundle || legacyBundle;
-
-  if (loading && !bundle) {
-    return (
-      <main className="mx-auto w-full max-w-4xl px-5 py-10 lg:px-10">
-        <button
-          type="button"
-          onClick={() => navigate("/nav?collection=reading")}
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Reading Sources
-        </button>
-        <div className="flex min-h-[240px] items-center justify-center rounded-3xl border border-border-default bg-bg-elevated">
-          <Loader2 className="h-6 w-6 animate-spin text-accent-primary" />
-        </div>
-      </main>
-    );
-  }
 
   if (!bundle) {
     return (
@@ -122,9 +53,6 @@ export default function SourceResolvedStudyView() {
             Please go back to Reading Sources, choose a book, and click Start
             Study again.
           </p>
-          {error ? (
-            <p className="mt-2 text-sm text-semantic-danger">{error}</p>
-          ) : null}
         </div>
       </main>
     );
