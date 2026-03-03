@@ -1115,22 +1115,8 @@ export default function NavDashboard() {
   );
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base pb-24 lg:pb-0">
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-      <div className="pointer-events-none fixed inset-0 -z-10 opacity-30">
-        <div className="absolute left-1/4 top-0 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
-      </div>
-      <div
-        className="pointer-events-none fixed inset-0 -z-10 opacity-[0.02]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
-          backgroundSize: "80px 80px",
-        }}
-      />
-
-      <nav className="sticky top-0 z-50 border-b border-border/90 bg-bg-surface/88 px-5 py-4 backdrop-blur-xl lg:px-10">
+    <div className="min-h-screen bg-bg-subtle pb-24 lg:pb-0">
+      <nav className="sticky top-0 z-50 border-b border-border-subtle/90 bg-bg-surface/90 px-5 py-4 backdrop-blur-md lg:px-10">
         <div className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
           <div className="inline-flex items-center gap-2">
             <button
@@ -1148,7 +1134,7 @@ export default function NavDashboard() {
             </button>
           </div>
 
-          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-bg-surface/95 p-1 shadow-sm backdrop-blur-xl lg:flex">
+          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-border-subtle bg-bg-surface/95 p-1 shadow-sm lg:flex">
             {tabItems.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -1190,7 +1176,7 @@ export default function NavDashboard() {
         </main>
       ) : error ? (
         <main className="mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
-          <div className="rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-center shadow-xl backdrop-blur-xl">
+          <div className="rounded-[2rem] border border-border-subtle bg-bg-surface/95 p-6 text-center">
             <p className="text-lg font-semibold text-text-primary">
               Dashboard load failed
             </p>
@@ -1278,7 +1264,7 @@ export default function NavDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-3xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl sm:p-8">
+              <div className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-6 sm:p-8">
                 <div className="flex items-start gap-4">
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
                     <Compass className="h-5 w-5" />
@@ -1353,7 +1339,7 @@ export default function NavDashboard() {
                       `/library?collection=${encodeURIComponent(collection.id)}`,
                     )
                   }
-                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-2xl"
+                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-subtle bg-bg-surface/95 p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="min-w-0 flex-1">
                     <h3 className="mb-1 text-lg font-bold text-text-primary">
@@ -1409,7 +1395,7 @@ export default function NavDashboard() {
 
             {activeCollectionId === "reading" ? (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-                <section className="rounded-3xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-text-primary">
                       Sources
@@ -1455,7 +1441,7 @@ export default function NavDashboard() {
                   </div>
                 </section>
 
-                <section className="rounded-3xl border border-border bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-5">
                   {!activeSourceId ? (
                     <p className="text-sm text-text-muted">
                       Select a source to view books.
@@ -1750,7 +1736,7 @@ export default function NavDashboard() {
               </div>
             ) : activeCollectionId === "audiobook" ? (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-                <section className="rounded-3xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-text-primary">
                       Sources
@@ -1795,7 +1781,7 @@ export default function NavDashboard() {
                   </div>
                 </section>
 
-                <section className="rounded-3xl border border-border bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
+                <section className="rounded-3xl border border-border-subtle bg-bg-surface/95 p-5">
                   {!activeSourceId ? (
                     <p className="text-sm text-text-muted">
                       Select a source to view audiobook resources.
@@ -1938,7 +1924,7 @@ export default function NavDashboard() {
                         key={mode.id}
                         type="button"
                         onClick={() => navigate(mode.path)}
-                        className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-lg backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-xl"
+                        className="group rounded-2xl border border-border-subtle bg-bg-surface/95 p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md"
                       >
                         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
                           <ModeIcon className="h-5 w-5" />
@@ -2007,6 +1993,14 @@ export default function NavDashboard() {
           </nav>
         </>
       )}
+
+      <div
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 15% 20%, rgb(var(--color-accent-secondary-rgb) / 0.1) 0%, transparent 45%), radial-gradient(circle at 85% 10%, rgb(var(--color-accent-primary-rgb) / 0.08) 0%, transparent 40%)",
+        }}
+      />
     </div>
   );
 }
