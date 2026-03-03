@@ -249,22 +249,22 @@ const SettingsPage = () => {
 
   return (
     <>
+      <MainRouteHeader />
+
       <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
         {/* Background Ambience */}
-        <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="fixed inset-0 -z-10 opacity-30 pointer-events-none">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
           <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
         </div>
         <div
-          className="fixed inset-0 -z-10 opacity-[0.02] pointer-events-none"
+          className="fixed inset-0 opacity-[0.02] pointer-events-none"
           style={{
             backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
             backgroundSize: "80px 80px",
           }}
         />
-
-        <MainRouteHeader />
 
         <div className="relative z-10 max-w-3xl mx-auto p-6 md:p-12 pb-28">
           {/* Header */}
