@@ -13,21 +13,17 @@ import {
   ChevronRight,
   Compass,
   Headphones,
-  Home,
   Loader2,
-  Mic,
   Play,
   Radio,
-  Settings,
   Sparkles,
   Subtitles,
   Target,
   TextSelect,
-  User,
 } from "lucide-react";
 
 import { apiGet } from "../api/auth";
-import { useAuth } from "../context/AuthContext";
+import AppTopNav, { APP_TOP_NAV_TABS } from "../components/layout/AppTopNav";
 
 type DashboardView = "home" | "collection" | "source";
 type CollectionId = "reading" | "podcast" | "audiobook";
@@ -162,14 +158,6 @@ const COLLECTION_META: Record<
   },
 };
 
-const tabItems = [
-  { id: "home", label: "Home", icon: Home, path: null },
-  { id: "library", label: "Library", icon: BookOpen, path: "/sources" },
-  { id: "discover", label: "Discover", icon: Compass, path: "/podcast" },
-  { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
-  { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
-] as const;
-
 const colorTones = [
   "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
   "from-semantic-warning/25 via-accent-primary/12 to-semantic-info/20",
@@ -204,25 +192,6 @@ const withTone = (index: number) => colorTones[index % colorTones.length];
 
 const backButtonClass =
   "inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-surface";
-
-const UserPill = () => {
-  const { user } = useAuth() as {
-    user?: { username?: string; email?: string } | null;
-  };
-
-  const name = user?.username || user?.email?.split("@")[0] || "Learner";
-
-  return (
-    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 shadow-sm">
-      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
-        <User className="h-4 w-4" />
-      </div>
-      <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
-        {name}
-      </span>
-    </div>
-  );
-};
 
 const CoverCard = ({
   item,
@@ -296,7 +265,7 @@ export default function NavDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] =
-    useState<(typeof tabItems)[number]["id"]>("home");
+    useState<(typeof APP_TOP_NAV_TABS)[number]["id"]>("home");
   const [view, setView] = useState<DashboardView>("home");
   const [activeCollectionId, setActiveCollectionId] =
     useState<CollectionId | null>(null);
@@ -608,7 +577,7 @@ export default function NavDashboard() {
   };
 
   const handleTabClick = (
-    tabId: (typeof tabItems)[number]["id"],
+    tabId: (typeof APP_TOP_NAV_TABS)[number]["id"],
     path: string | null,
   ) => {
     setActiveTab(tabId);
@@ -694,59 +663,11 @@ export default function NavDashboard() {
     <div
       className={`min-h-screen pb-24 lg:pb-0 ${view === "source" ? "bg-bg-subtle" : "bg-bg-base"}`}
     >
-      <nav className="sticky top-0 z-50 border-b border-border-default/80 bg-bg-base/90 px-5 py-4 backdrop-blur-md lg:px-10">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2">
-            <button
-              type="button"
-              onClick={goHome}
-              className="inline-flex items-center gap-2"
-              aria-label="Go home"
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-primary text-text-inverse shadow-sm">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <span className="hidden text-lg font-bold tracking-tight text-text-primary sm:inline">
-                English101
-              </span>
-            </button>
-          </div>
-
-          <div className="hidden items-center gap-1 rounded-full border border-border-default bg-bg-elevated/90 p-1 shadow-sm lg:flex">
-            {tabItems.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleTabClick(tab.id, tab.path)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
-                    active
-                      ? "bg-accent-primary text-text-inverse"
-                      : "text-text-muted hover:bg-bg-elevated hover:text-text-primary"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="hidden items-center gap-3 lg:flex">
-            <button
-              type="button"
-              onClick={() => navigate("/voice-lab")}
-              className="inline-flex items-center gap-2 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse transition hover:bg-accent-primary/90 active:scale-95"
-            >
-              <Mic className="h-4 w-4" />
-              <span>Voice Lab</span>
-            </button>
-            <UserPill />
-          </div>
-        </div>
-      </nav>
+      <AppTopNav
+        activeTab={activeTab}
+        onHomeClick={goHome}
+        onTabClick={handleTabClick}
+      />
 
       {loading ? (
         <main className="mx-auto flex min-h-[50vh] w-full max-w-6xl items-center justify-center px-5 lg:px-10">
@@ -1059,7 +980,7 @@ export default function NavDashboard() {
 
           <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border-default bg-bg-elevated/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
             <div className="flex items-center justify-between">
-              {tabItems.map((tab) => {
+              {APP_TOP_NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
                 return (
