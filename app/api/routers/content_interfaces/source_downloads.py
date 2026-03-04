@@ -43,6 +43,7 @@ async def get_download(
 )
 async def verify_download(
     download_id: int,
+    strict: bool = False,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> DownloadVerifyResponse:
@@ -51,6 +52,7 @@ async def verify_download(
             db,
             user_id=user_id,
             download_id=download_id,
+            strict=strict,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

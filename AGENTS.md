@@ -500,6 +500,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Shelf APIs**: `GET /api/subscriptions/{subscription_id}/shelf`, `POST /api/subscriptions/{subscription_id}/refresh`, `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, and `POST /api/shelf/items/{item_db_id}/open` use `source_items` cache with mode capability tri-state (`native|derivable|unsupported`).
 - **Download APIs**: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, and `DELETE /api/downloads/{download_id}` use `download_records` as status source of truth.
 - **Server download behavior (v1)**: native podcast downloads stream to `settings.podcast_cache_dir/source_downloads/{user_id}/...`; `/api/downloads` and `/api/downloads/{id}` perform fast file presence/size checks and auto-flip status to `missing` when local files are removed.
+- **Verify API behavior (v1)**: `POST /api/downloads/{download_id}/verify?strict=true` performs checksum verification (sha256) in addition to fast existence/size checks.
 - **Web entry**: `apps/web/src/views/SourceSubscriptionsView.tsx` exposes `/sources` for source switch, discover subscribe fallback, shelf refresh, and mode-open orchestration.
 - **Current v1 provider scope**: orchestration is enabled for podcast sources first (refresh maps source shelf items from `podcast_feeds`/`podcast_episodes`), while preserving compatibility with existing content/player routes.
 

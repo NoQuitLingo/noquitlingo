@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import re
 from datetime import datetime
 from pathlib import Path
@@ -606,6 +607,17 @@ def _resolve_download_path(
     return base_dir / f"{item.id}_{stem}_{mode_value}{ext}"
 
 
+def _compute_sha256(file_path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as file_obj:
+        while True:
+            chunk = file_obj.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return f"sha256:{digest.hexdigest()}"
+
+
 async def _download_native_resource(
     url: str,
     target_path: Path,
@@ -707,6 +719,7 @@ async def start_native_download(
             if downloaded_total is not None:
                 record.total_bytes = downloaded_total
             record.etag = etag
+            record.checksum = _compute_sha256(target_path)
             record.last_error = None
         except Exception as exc:
             record.status = "failed"
@@ -779,6 +792,7 @@ async def verify_download_record(
     db: AsyncSession,
     user_id: str,
     download_id: int,
+    strict: bool = False,
 ) -> DownloadVerifyResponse:
     stmt = select(DownloadRecord).where(
         DownloadRecord.id == download_id,
@@ -811,6 +825,18 @@ async def verify_download_record(
                 status=record.status,
                 message="File size mismatch.",
             )
+
+        if strict and record.checksum:
+            actual_checksum = _compute_sha256(path)
+            if actual_checksum != record.checksum:
+                record.status = "missing"
+                record.last_error = "Checksum mismatch"
+                await db.commit()
+                return DownloadVerifyResponse(
+                    download_id=record.id,
+                    status=record.status,
+                    message="Checksum mismatch.",
+                )
 
     record.last_verified_at = datetime.utcnow()
     if record.status == "missing":

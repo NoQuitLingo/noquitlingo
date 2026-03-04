@@ -91,8 +91,23 @@ async def test_download_records_flow(client, db_session, monkeypatch):
     assert verify_resp.status_code == 200
     assert verify_resp.json()["status"] == "completed"
 
+    strict_verify = await client.post(
+        f"/api/downloads/{download_id}/verify",
+        params={"strict": "true"},
+    )
+    assert strict_verify.status_code == 200
+    assert strict_verify.json()["status"] == "completed"
+
     assert isinstance(local_path, str)
     from pathlib import Path
+
+    Path(local_path).write_bytes(b"tampered")
+    strict_after_tamper = await client.post(
+        f"/api/downloads/{download_id}/verify",
+        params={"strict": "true"},
+    )
+    assert strict_after_tamper.status_code == 200
+    assert strict_after_tamper.json()["status"] == "missing"
 
     Path(local_path).unlink(missing_ok=True)
     list_after_remove = await client.get("/api/downloads")
