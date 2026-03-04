@@ -493,6 +493,14 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_interfaces/content_player.py` (podcast + audiobook bundle for intensive player)
 - **Capabilities Contract**: providers expose `get_capabilities()` and include flags under `ContentBundle.metadata.capabilities`
 
+### Content Source Subscription v1
+
+- **Discover APIs**: `GET /api/discover/sources` and `GET /api/discover/sources/{source_id}` are implemented in `app/api/routers/content_interfaces/source_subscriptions.py` with built-in podcast discover (`source_id=podcast:rss:<base64url(rss_url)>`).
+- **Subscription APIs**: `POST /api/subscriptions`, `GET /api/subscriptions`, and `DELETE /api/subscriptions/{subscription_id}` persist to `content_sources` + `user_source_subscriptions` via `app/services/content/source_subscription_service.py`.
+- **Shelf APIs**: `GET /api/subscriptions/{subscription_id}/shelf`, `POST /api/subscriptions/{subscription_id}/refresh`, `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, and `POST /api/shelf/items/{item_db_id}/open` use `source_items` cache with mode capability tri-state (`native|derivable|unsupported`).
+- **Download APIs**: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, and `DELETE /api/downloads/{download_id}` use `download_records` as status source of truth.
+- **Current v1 provider scope**: orchestration is enabled for podcast sources first (refresh maps source shelf items from `podcast_feeds`/`podcast_episodes`), while preserving compatibility with existing content/player routes.
+
 ### Content Renderer System
 
 Unified rendering system for different content types (epub, podcast, audiobook). See: [Content Renderer Skill](docs/skills/content-renderer.md)
