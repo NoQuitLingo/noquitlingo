@@ -1,0 +1,145 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.content.source_subscription_schemas import (
+    LearningMode,
+    ModeCapabilitiesResponse,
+    OpenItemRequest,
+    OpenItemResponse,
+    PrepareModeRequest,
+    PrepareModeResponse,
+    ShelfResponse,
+)
+from app.services.content import source_subscription_service
+
+router = APIRouter()
+
+
+@router.get("/api/subscriptions/{subscription_id}/shelf", response_model=ShelfResponse)
+async def get_subscription_shelf(
+    subscription_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ShelfResponse:
+    try:
+        items = await source_subscription_service.list_shelf_items(
+            db,
+            user_id=user_id,
+            subscription_id=subscription_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ShelfResponse(items=items)
+
+
+@router.post("/api/subscriptions/{subscription_id}/refresh")
+async def refresh_subscription_shelf(
+    subscription_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    try:
+        changed = (
+            await source_subscription_service.refresh_source_items_for_subscription(
+                db,
+                user_id=user_id,
+                subscription_id=subscription_id,
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"success": True, "changed": changed}
+
+
+@router.get(
+    "/api/shelf/items/{item_db_id}/modes", response_model=ModeCapabilitiesResponse
+)
+async def get_item_modes(
+    item_db_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ModeCapabilitiesResponse:
+    _ = user_id
+    try:
+        item = await source_subscription_service.get_source_item_or_raise(
+            db, item_db_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return ModeCapabilitiesResponse(
+        item_db_id=item.id,
+        mode_capabilities=source_subscription_service.parse_mode_capabilities(
+            item.capabilities_json
+        ),
+    )
+
+
+@router.post(
+    "/api/shelf/items/{item_db_id}/prepare-mode", response_model=PrepareModeResponse
+)
+async def prepare_mode(
+    item_db_id: int,
+    req: PrepareModeRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> PrepareModeResponse:
+    _ = user_id
+    try:
+        item = await source_subscription_service.get_source_item_or_raise(
+            db, item_db_id
+        )
+        response = await source_subscription_service.prepare_mode_for_item(
+            db, item, req.mode
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return response
+
+
+@router.post("/api/shelf/items/{item_db_id}/open", response_model=OpenItemResponse)
+async def open_item(
+    item_db_id: int,
+    req: OpenItemRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> OpenItemResponse:
+    _ = user_id
+    try:
+        item = await source_subscription_service.get_source_item_or_raise(
+            db, item_db_id
+        )
+        capabilities = source_subscription_service.parse_mode_capabilities(
+            item.capabilities_json
+        )
+        mode_state = capabilities.get(req.mode)
+        if mode_state not in {
+            source_subscription_service.ModeCapabilityState.NATIVE,
+            source_subscription_service.ModeCapabilityState.DERIVABLE,
+        }:
+            raise ValueError("Unsupported mode")
+
+        if mode_state == source_subscription_service.ModeCapabilityState.DERIVABLE:
+            _ = await source_subscription_service.prepare_mode_for_item(
+                db, item, req.mode
+            )
+
+        return source_subscription_service.build_open_payload(item, req.mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/shelf/items/{item_db_id}/download")
+async def download_native_item(
+    item_db_id: int,
+    mode: LearningMode = LearningMode.PODCAST_NORMAL,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    _ = (item_db_id, mode, user_id, db)
+    return {
+        "success": False,
+        "message": "Download execution will be handled by download_records flow.",
+    }

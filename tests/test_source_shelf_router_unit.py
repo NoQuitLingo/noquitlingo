@@ -1,0 +1,99 @@
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import select
+
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.orm import SourceItem
+from app.services.content import source_subscription_service as subscription_service
+
+
+@pytest.mark.asyncio
+async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
+    async def fake_preview(db, rss_url):
+        _ = db
+        return SimpleNamespace(
+            title="Source Feed",
+            image_url="https://example.com/feed.jpg",
+            description="Feed summary",
+            rss_url=rss_url,
+            author="Host",
+            category="News",
+            website_url="https://example.com",
+        )
+
+    monkeypatch.setattr(
+        subscription_service.podcast_service, "preview_feed", fake_preview
+    )
+
+    source_id = subscription_service.build_podcast_source_id(
+        "https://example.com/source-feed.rss"
+    )
+    create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
+    assert create_resp.status_code == 200
+    subscription_id = create_resp.json()["subscription"]["subscription_id"]
+
+    feed = PodcastFeed(
+        rss_url="https://example.com/source-feed.rss",
+        title="Source Feed",
+        description="Feed summary",
+        author="Host",
+        image_url="https://example.com/feed.jpg",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="guid-1",
+        title="Episode One",
+        description="Episode summary",
+        audio_url="https://example.com/audio.mp3",
+        file_size=123,
+        transcript_status="none",
+    )
+    db_session.add(episode)
+    await db_session.commit()
+
+    async def fake_get_or_create_feed(db, rss_url):
+        _ = (db, rss_url)
+        return feed
+
+    monkeypatch.setattr(
+        subscription_service.podcast_service,
+        "get_or_create_feed",
+        fake_get_or_create_feed,
+    )
+
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
+    assert refresh_resp.json()["success"] is True
+
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert shelf_resp.status_code == 200
+    shelf_payload = shelf_resp.json()
+    assert len(shelf_payload["items"]) == 1
+    item_db_id = shelf_payload["items"][0]["item_db_id"]
+
+    modes_resp = await client.get(f"/api/shelf/items/{item_db_id}/modes")
+    assert modes_resp.status_code == 200
+    assert modes_resp.json()["mode_capabilities"]["podcast_normal"] == "native"
+
+    prepare_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/prepare-mode",
+        json={"mode": "podcast_intensive"},
+    )
+    assert prepare_resp.status_code == 200
+    assert prepare_resp.json()["status"] == "pending"
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/open",
+        json={"mode": "podcast_normal"},
+    )
+    assert open_resp.status_code == 200
+    assert open_resp.json()["path"] == f"/podcast/feed/{feed.id}"
+
+    item_stmt = select(SourceItem).where(SourceItem.id == item_db_id)
+    item_result = await db_session.execute(item_stmt)
+    item = item_result.scalar_one()
+    assert item.item_id == "guid-1"

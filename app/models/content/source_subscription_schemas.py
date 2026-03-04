@@ -73,3 +73,66 @@ class SubscriptionListItem(SubscriptionInfo):
 class SubscriptionListResponse(BaseModel):
     schema_version: str = "1.0"
     items: List[SubscriptionListItem] = Field(default_factory=list)
+
+
+class ModeCapabilityState(str, Enum):
+    NATIVE = "native"
+    DERIVABLE = "derivable"
+    UNSUPPORTED = "unsupported"
+
+
+class ShelfResourceItem(BaseModel):
+    resource_id: str
+    kind: str
+    mime: Optional[str] = None
+    size_bytes: Optional[int] = None
+    checksum: Optional[str] = None
+    download_url: Optional[str] = None
+
+
+class ShelfItem(BaseModel):
+    item_db_id: int
+    item_id: str
+    title: str
+    cover_url: Optional[str] = None
+    summary: Optional[str] = None
+    item_type: str
+    mode_capabilities: Dict[LearningMode, ModeCapabilityState] = Field(
+        default_factory=dict
+    )
+    resources: Dict[str, List[ShelfResourceItem]] = Field(default_factory=dict)
+
+
+class ShelfResponse(BaseModel):
+    schema_version: str = "1.0"
+    items: List[ShelfItem] = Field(default_factory=list)
+
+
+class ModeCapabilitiesResponse(BaseModel):
+    schema_version: str = "1.0"
+    item_db_id: int
+    mode_capabilities: Dict[LearningMode, ModeCapabilityState] = Field(
+        default_factory=dict
+    )
+
+
+class PrepareModeRequest(BaseModel):
+    mode: LearningMode
+
+
+class PrepareModeResponse(BaseModel):
+    schema_version: str = "1.0"
+    item_db_id: int
+    mode: LearningMode
+    status: str
+    message: str
+
+
+class OpenItemRequest(BaseModel):
+    mode: LearningMode
+
+
+class OpenItemResponse(BaseModel):
+    schema_version: str = "1.0"
+    path: str
+    query: Dict[str, str] = Field(default_factory=dict)
