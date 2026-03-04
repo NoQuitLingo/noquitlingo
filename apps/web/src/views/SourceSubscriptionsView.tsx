@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   type SourceDiscoverItem,
+  type SourceDownloadItem,
   type SourceShelfItem,
   type SourceSubscriptionItem,
   sourcesApi,
@@ -15,6 +16,7 @@ export default function SourceSubscriptionsView() {
   const [discoverItems, setDiscoverItems] = useState<SourceDiscoverItem[]>([]);
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
   const [shelfItems, setShelfItems] = useState<SourceShelfItem[]>([]);
+  const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -46,12 +48,18 @@ export default function SourceSubscriptionsView() {
     setShelfItems(Array.isArray(data.items) ? data.items : []);
   };
 
+  const loadDownloads = async () => {
+    const data = await sourcesApi.listDownloads();
+    setDownloads(Array.isArray(data.items) ? data.items : []);
+  };
+
   useEffect(() => {
     void (async () => {
       setLoading(true);
       setMessage(null);
       try {
         await loadSubscriptions();
+        await loadDownloads();
       } catch (error) {
         setMessage(
           error instanceof Error ? error.message : "Failed to load sources.",
@@ -81,6 +89,7 @@ export default function SourceSubscriptionsView() {
     try {
       await sourcesApi.createSubscription(sourceId);
       await loadSubscriptions();
+      await loadDownloads();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Subscribe failed.");
     } finally {
@@ -95,6 +104,7 @@ export default function SourceSubscriptionsView() {
     try {
       await sourcesApi.refreshShelf(activeSubId);
       await loadShelf(activeSubId);
+      await loadDownloads();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Refresh failed.");
     } finally {
@@ -114,6 +124,17 @@ export default function SourceSubscriptionsView() {
     }
   };
 
+  const handleDownload = async (itemDbId: number, mode: string) => {
+    try {
+      await sourcesApi.startDownload(itemDbId, mode);
+      await loadDownloads();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Failed to start download.",
+      );
+    }
+  };
+
   const handleUnsubscribe = async () => {
     if (!activeSubId) return;
     setLoading(true);
@@ -121,12 +142,33 @@ export default function SourceSubscriptionsView() {
     try {
       await sourcesApi.deleteSubscription(activeSubId);
       await loadSubscriptions();
+      await loadDownloads();
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Unsubscribe failed.",
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyDownload = async (downloadId: number) => {
+    try {
+      await sourcesApi.verifyDownload(downloadId, true);
+      await loadDownloads();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Verify failed.");
+    }
+  };
+
+  const handleDeleteDownload = async (downloadId: number) => {
+    try {
+      await sourcesApi.deleteDownload(downloadId);
+      await loadDownloads();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Delete download failed.",
+      );
     }
   };
 
@@ -228,9 +270,91 @@ export default function SourceSubscriptionsView() {
                       </button>
                     ))}
                   </div>
+
+                  {entries.some(([, capability]) => capability === "native") ? (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleDownload(item.item_db_id, "podcast_normal")
+                        }
+                        className="rounded-full border border-accent-primary px-3 py-1 text-xs font-semibold text-accent-primary"
+                      >
+                        Download Native
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
+          </div>
+
+          <div className="mt-8 rounded-2xl border border-border-default bg-bg-elevated p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-text-primary">
+                Downloads
+              </h2>
+              <button
+                type="button"
+                onClick={() => void loadDownloads()}
+                className="rounded-full border border-border-default px-3 py-1 text-xs font-semibold text-text-secondary"
+              >
+                Refresh
+              </button>
+            </div>
+            {downloads.length === 0 ? (
+              <p className="text-sm text-text-muted">
+                No download records yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {downloads.map((download) => (
+                  <div
+                    key={download.download_id}
+                    className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-text-primary">
+                          {download.title}
+                        </p>
+                        <p className="text-xs text-text-muted">
+                          {download.status} • {download.progress_bytes}
+                          {download.total_bytes
+                            ? ` / ${download.total_bytes}`
+                            : ""}
+                        </p>
+                        {download.last_error ? (
+                          <p className="text-xs text-semantic-warning">
+                            {download.last_error}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleVerifyDownload(download.download_id)
+                          }
+                          className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                        >
+                          Verify
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeleteDownload(download.download_id)
+                          }
+                          className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </>
       ) : (

@@ -36,6 +36,21 @@ export interface SourceOpenResponse {
   query?: Record<string, string>;
 }
 
+export interface SourceDownloadItem {
+  download_id: number;
+  source_id: string;
+  item_db_id: number;
+  item_id: string;
+  title: string;
+  mode?: string | null;
+  storage_backend: string;
+  local_path?: string | null;
+  status: string;
+  progress_bytes: number;
+  total_bytes?: number | null;
+  last_error?: string | null;
+}
+
 export const sourcesApi = {
   async discoverSources(query?: string, limit = 20) {
     const params = new URLSearchParams();
@@ -93,5 +108,41 @@ export const sourcesApi = {
     return apiPost(`/api/shelf/items/${itemDbId}/open`, {
       mode,
     }) as Promise<SourceOpenResponse>;
+  },
+
+  async startDownload(itemDbId: number, mode: string) {
+    const query = new URLSearchParams({ mode }).toString();
+    return apiPost(
+      `/api/shelf/items/${itemDbId}/download?${query}`,
+      {},
+    ) as Promise<{
+      schema_version: string;
+      download: SourceDownloadItem;
+    }>;
+  },
+
+  async listDownloads() {
+    return apiGet("/api/downloads") as Promise<{
+      schema_version: string;
+      items: SourceDownloadItem[];
+    }>;
+  },
+
+  async verifyDownload(downloadId: number, strict = false) {
+    return apiPost(
+      `/api/downloads/${downloadId}/verify${strict ? "?strict=true" : ""}`,
+      {},
+    ) as Promise<{
+      schema_version: string;
+      download_id: number;
+      status: string;
+      message: string;
+    }>;
+  },
+
+  async deleteDownload(downloadId: number) {
+    return apiDelete(`/api/downloads/${downloadId}`) as Promise<{
+      success: boolean;
+    }>;
   },
 };
