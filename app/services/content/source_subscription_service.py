@@ -555,6 +555,38 @@ def _to_download_item(
     )
 
 
+def _apply_fast_file_check(record: DownloadRecord) -> bool:
+    """Return True when record state changed."""
+    if record.status not in {"completed", "missing"}:
+        return False
+    if not record.local_path:
+        return False
+
+    path = Path(record.local_path)
+    if not path.exists():
+        if record.status != "missing" or record.last_error != "Local file not found":
+            record.status = "missing"
+            record.last_error = "Local file not found"
+            return True
+        return False
+
+    if record.total_bytes is not None:
+        size = path.stat().st_size
+        if size != record.total_bytes:
+            if record.status != "missing" or record.last_error != "File size mismatch":
+                record.status = "missing"
+                record.last_error = "File size mismatch"
+                return True
+            return False
+
+    if record.status == "missing":
+        record.status = "completed"
+        record.last_error = None
+        return True
+
+    return False
+
+
 def _safe_file_stem(value: str) -> str:
     stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", value).strip("._-")
     return stem or "item"
@@ -702,6 +734,14 @@ async def list_download_records(
     )
     result = await db.execute(stmt)
     rows = result.all()
+    changed = False
+    for record, _, _ in rows:
+        if _apply_fast_file_check(record):
+            changed = True
+    if changed:
+        await db.commit()
+        result = await db.execute(stmt)
+        rows = result.all()
     return [
         _to_download_item(record, source.source_id, item)
         for record, item, source in rows
@@ -725,6 +765,13 @@ async def get_download_record(
     if row is None:
         raise ValueError("Download record not found")
     record, item, source = row
+    if _apply_fast_file_check(record):
+        await db.commit()
+        result = await db.execute(stmt)
+        row = result.first()
+        if row is None:
+            raise ValueError("Download record not found")
+        record, item, source = row
     return _to_download_item(record, source.source_id, item)
 
 

@@ -77,6 +77,7 @@ async def test_download_records_flow(client, db_session, monkeypatch):
     )
     assert download_resp.status_code == 200
     download_id = download_resp.json()["download"]["download_id"]
+    local_path = download_resp.json()["download"]["local_path"]
 
     list_resp = await client.get("/api/downloads")
     assert list_resp.status_code == 200
@@ -89,6 +90,14 @@ async def test_download_records_flow(client, db_session, monkeypatch):
     verify_resp = await client.post(f"/api/downloads/{download_id}/verify")
     assert verify_resp.status_code == 200
     assert verify_resp.json()["status"] == "completed"
+
+    assert isinstance(local_path, str)
+    from pathlib import Path
+
+    Path(local_path).unlink(missing_ok=True)
+    list_after_remove = await client.get("/api/downloads")
+    assert list_after_remove.status_code == 200
+    assert list_after_remove.json()["items"][0]["status"] == "missing"
 
     delete_resp = await client.delete(f"/api/downloads/{download_id}")
     assert delete_resp.status_code == 200
