@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from sqlalchemy import case, select, update
@@ -9,6 +10,8 @@ from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
     LearningMode,
     ModeCapabilityState,
+    DownloadRecordItem,
+    DownloadVerifyResponse,
     OpenItemResponse,
     PrepareModeResponse,
     ShelfItem,
@@ -17,7 +20,12 @@ from app.models.content.source_subscription_schemas import (
     SourceSummary,
 )
 from app.models.content.podcast_orm import PodcastEpisode
-from app.models.orm import ContentSource, SourceItem, UserSourceSubscription
+from app.models.orm import (
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    UserSourceSubscription,
+)
 from app.services.content.podcast_service import podcast_service
 
 
@@ -482,3 +490,200 @@ async def prepare_mode_for_item(
         status="pending",
         message="Prepare task queued. Retry manually if it fails.",
     )
+
+
+def _extract_native_resource_size(item: SourceItem) -> Optional[int]:
+    resources = item.resources_json if isinstance(item.resources_json, dict) else {}
+    native = resources.get("native")
+    if not isinstance(native, list) or not native:
+        return None
+    first = native[0]
+    if not isinstance(first, dict):
+        return None
+    size = first.get("size_bytes")
+    return int(size) if isinstance(size, int) else None
+
+
+def _to_download_item(
+    record: DownloadRecord, source_id: str, item: SourceItem
+) -> DownloadRecordItem:
+    mode = None
+    if record.mode:
+        try:
+            mode = LearningMode(record.mode)
+        except ValueError:
+            mode = None
+    return DownloadRecordItem(
+        download_id=record.id,
+        source_id=source_id,
+        item_db_id=item.id,
+        item_id=item.item_id,
+        title=item.title,
+        mode=mode,
+        storage_backend=record.storage_backend,
+        local_path=record.local_path,
+        status=record.status,
+        progress_bytes=record.progress_bytes,
+        total_bytes=record.total_bytes,
+        last_verified_at=record.last_verified_at,
+        last_error=record.last_error,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+async def start_native_download(
+    db: AsyncSession,
+    user_id: str,
+    item_db_id: int,
+    mode: Optional[LearningMode],
+) -> DownloadRecord:
+    item = await db.get(SourceItem, item_db_id)
+    if item is None:
+        raise ValueError("Shelf item not found")
+
+    capabilities = parse_mode_capabilities(item.capabilities_json)
+    target_mode = mode or LearningMode.PODCAST_NORMAL
+    if capabilities.get(target_mode) != ModeCapabilityState.NATIVE:
+        raise ValueError("Download is only available for native modes")
+
+    mode_value = target_mode.value
+    stmt = select(DownloadRecord).where(
+        DownloadRecord.user_id == user_id,
+        DownloadRecord.item_db_id == item.id,
+        DownloadRecord.storage_backend == "server_fs",
+        DownloadRecord.mode == mode_value,
+    )
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+
+    if record is None:
+        total_size = _extract_native_resource_size(item)
+        status = "completed" if total_size is not None else "queued"
+        progress = total_size or 0
+        record = DownloadRecord(
+            user_id=user_id,
+            source_db_id=item.source_db_id,
+            item_db_id=item.id,
+            mode=mode_value,
+            storage_backend="server_fs",
+            status=status,
+            progress_bytes=progress,
+            total_bytes=total_size,
+        )
+        db.add(record)
+    else:
+        if record.status in {"failed", "missing", "deleted"}:
+            record.status = "completed"
+            record.last_error = None
+
+    await db.commit()
+    await db.refresh(record)
+    return record
+
+
+async def list_download_records(
+    db: AsyncSession,
+    user_id: str,
+) -> List[DownloadRecordItem]:
+    stmt = (
+        select(DownloadRecord, SourceItem, ContentSource)
+        .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
+        .join(ContentSource, ContentSource.id == DownloadRecord.source_db_id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.status != "deleted")
+        .order_by(DownloadRecord.updated_at.desc())
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+    return [
+        _to_download_item(record, source.source_id, item)
+        for record, item, source in rows
+    ]
+
+
+async def get_download_record(
+    db: AsyncSession,
+    user_id: str,
+    download_id: int,
+) -> DownloadRecordItem:
+    stmt = (
+        select(DownloadRecord, SourceItem, ContentSource)
+        .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
+        .join(ContentSource, ContentSource.id == DownloadRecord.source_db_id)
+        .where(DownloadRecord.id == download_id)
+        .where(DownloadRecord.user_id == user_id)
+    )
+    result = await db.execute(stmt)
+    row = result.first()
+    if row is None:
+        raise ValueError("Download record not found")
+    record, item, source = row
+    return _to_download_item(record, source.source_id, item)
+
+
+async def verify_download_record(
+    db: AsyncSession,
+    user_id: str,
+    download_id: int,
+) -> DownloadVerifyResponse:
+    stmt = select(DownloadRecord).where(
+        DownloadRecord.id == download_id,
+        DownloadRecord.user_id == user_id,
+    )
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+    if record is None:
+        raise ValueError("Download record not found")
+
+    if record.local_path:
+        path = Path(record.local_path)
+        if not path.exists():
+            record.status = "missing"
+            record.last_error = "Local file not found"
+            await db.commit()
+            return DownloadVerifyResponse(
+                download_id=record.id,
+                status=record.status,
+                message="File missing.",
+            )
+
+        size = path.stat().st_size
+        if record.total_bytes is not None and size != record.total_bytes:
+            record.status = "missing"
+            record.last_error = "File size mismatch"
+            await db.commit()
+            return DownloadVerifyResponse(
+                download_id=record.id,
+                status=record.status,
+                message="File size mismatch.",
+            )
+
+    record.last_verified_at = datetime.utcnow()
+    if record.status == "missing":
+        record.status = "completed"
+        record.last_error = None
+    await db.commit()
+    return DownloadVerifyResponse(
+        download_id=record.id,
+        status=record.status,
+        message="Verification completed.",
+    )
+
+
+async def delete_download_record(
+    db: AsyncSession,
+    user_id: str,
+    download_id: int,
+) -> bool:
+    stmt = select(DownloadRecord).where(
+        DownloadRecord.id == download_id,
+        DownloadRecord.user_id == user_id,
+    )
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+    if record is None:
+        return False
+    record.status = "deleted"
+    await db.commit()
+    return True

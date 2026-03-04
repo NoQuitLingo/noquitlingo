@@ -6,6 +6,7 @@ from .content import router as content_router
 from .content_player import router as content_player_router
 from .podcast import router as podcast_router
 from .reading import router as reading_router
+from .source_downloads import router as source_downloads_router
 from .source_shelf import router as source_shelf_router
 from .source_subscriptions import router as source_subscriptions_router
 from .transcription import router as transcription_router
@@ -19,6 +20,7 @@ router.include_router(audiobook_router)
 router.include_router(podcast_router)
 router.include_router(source_subscriptions_router)
 router.include_router(source_shelf_router)
+router.include_router(source_downloads_router)
 router.include_router(transcription_router)
 
 __all__ = ["router"]

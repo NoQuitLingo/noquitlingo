@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.source_subscription_schemas import (
+    DownloadCreateResponse,
     LearningMode,
     ModeCapabilitiesResponse,
     OpenItemRequest,
@@ -137,9 +138,19 @@ async def download_native_item(
     mode: LearningMode = LearningMode.PODCAST_NORMAL,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> dict:
-    _ = (item_db_id, mode, user_id, db)
-    return {
-        "success": False,
-        "message": "Download execution will be handled by download_records flow.",
-    }
+) -> DownloadCreateResponse:
+    try:
+        record = await source_subscription_service.start_native_download(
+            db,
+            user_id=user_id,
+            item_db_id=item_db_id,
+            mode=mode,
+        )
+        item = await source_subscription_service.get_download_record(
+            db,
+            user_id=user_id,
+            download_id=record.id,
+        )
+        return DownloadCreateResponse(download=item)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
