@@ -1,6 +1,17 @@
 from datetime import datetime
-from typing import List, Optional
-from sqlalchemy import String, Integer, Text, TIMESTAMP, ForeignKey, Index
+from typing import Any, Dict, List, Optional
+from sqlalchemy import (
+    String,
+    Integer,
+    Text,
+    TIMESTAMP,
+    ForeignKey,
+    Index,
+    BigInteger,
+    Boolean,
+    JSON,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from app.core.db import Base
@@ -109,3 +120,122 @@ class WordBookEntry(Base):
     sequence: Mapped[int] = mapped_column(Integer, default=0)  # Priority/Frequency rank
 
     book: Mapped["WordBook"] = relationship("WordBook", back_populates="entries")
+
+
+class ContentSource(Base):
+    """Global content source details (one row per source_id)."""
+
+    __tablename__ = "content_sources"
+    __table_args__ = (
+        UniqueConstraint("source_id", name="uq_content_sources_source_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    cover_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class UserSourceSubscription(Base):
+    """User subscription mapping for content sources."""
+
+    __tablename__ = "user_source_subscriptions"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_db_id",
+            name="uq_user_source_subscriptions_user_source",
+        ),
+        Index("idx_user_source_subscriptions_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    status: Mapped[str] = mapped_column(Text, default="active")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_opened_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
+class SourceItem(Base):
+    """Source shelf item metadata."""
+
+    __tablename__ = "source_items"
+    __table_args__ = (
+        UniqueConstraint("source_db_id", "item_id", name="uq_source_items_scope_item"),
+        Index("idx_source_items_source_status", "source_db_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    item_id: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    cover_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    item_type: Mapped[str] = mapped_column(Text, default="unknown")
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
+class DownloadRecord(Base):
+    """Unified download and derived artifact records."""
+
+    __tablename__ = "download_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "item_db_id",
+            "storage_backend",
+            "mode",
+            name="uq_download_records_scope",
+        ),
+        Index("idx_download_records_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    item_db_id: Mapped[int] = mapped_column(ForeignKey("source_items.id"))
+    mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    storage_backend: Mapped[str] = mapped_column(Text, nullable=False)
+    local_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    progress_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    total_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    etag: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP, nullable=True
+    )
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+    item: Mapped["SourceItem"] = relationship("SourceItem")

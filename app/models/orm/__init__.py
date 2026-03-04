@@ -4,6 +4,10 @@ from app.models.content.content_orm import (
     ContextLearningRecord,
     WordBook,
     WordBookEntry,
+    ContentSource,
+    UserSourceSubscription,
+    SourceItem,
+    DownloadRecord,
 )
 from app.models.learning.learning_orm import (
     VocabLearningLog,
@@ -30,6 +34,10 @@ __all__ = [
     "ContextLearningRecord",
     "WordBook",
     "WordBookEntry",
+    "ContentSource",
+    "UserSourceSubscription",
+    "SourceItem",
+    "DownloadRecord",
     "VocabLearningLog",
     "UserComprehensionProfile",
     "ReadingSession",
