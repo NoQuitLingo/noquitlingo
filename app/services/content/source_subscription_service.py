@@ -220,7 +220,7 @@ async def list_user_subscriptions(
         )
     )
     result = await db.execute(stmt)
-    return result.all()
+    return [(row[0], row[1]) for row in result.all()]
 
 
 async def disable_subscription(
@@ -256,7 +256,7 @@ def _podcast_mode_capabilities() -> Dict[str, str]:
 
 def _build_podcast_item_resources(
     episode: PodcastEpisode,
-) -> Dict[str, List[Dict[str, Optional[str]]]]:
+) -> Dict[str, List[Dict[str, object]]]:
     return {
         "native": [
             {
@@ -482,8 +482,26 @@ async def prepare_mode_for_item(
             message="Transcript already prepared.",
         )
 
-    episode.transcript_status = "pending"
-    await db.commit()
+    if episode.transcript_status in {"pending", "processing"}:
+        return PrepareModeResponse(
+            item_db_id=item.id,
+            mode=mode,
+            status=episode.transcript_status,
+            message="Prepare task already running.",
+        )
+
+    from app.api.routers.content_interfaces.podcast_transcription_routes import (
+        transcribe_episode,
+    )
+
+    _ = await transcribe_episode(
+        episode_id=episode_id,
+        req=None,
+        force=False,
+        user_id="source_subscription",
+        db=db,
+    )
+
     return PrepareModeResponse(
         item_db_id=item.id,
         mode=mode,
