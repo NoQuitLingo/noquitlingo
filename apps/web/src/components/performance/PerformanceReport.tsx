@@ -121,18 +121,29 @@ const PerformanceReport = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-bg-base font-mono gap-4 relative overflow-hidden">
-        {/* Background Ambient */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-accent-primary/5 blur-[100px] rounded-full pointer-events-none" />
+      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none">
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+        </div>
+        <div
+          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+            backgroundSize: "80px 80px",
+          }}
+        />
 
-        <div className="relative">
+        <div className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-4">
           <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="w-8 h-8 bg-accent-primary/20 rounded-full animate-pulse"></div>
           </div>
-        </div>
-        <div className="text-accent-primary text-xs tracking-[0.3em] animate-pulse font-bold">
-          ANALYZING METRICS...
+          <div className="text-accent-primary text-xs tracking-[0.3em] animate-pulse font-bold">
+            ANALYZING METRICS...
+          </div>
         </div>
       </div>
     );
@@ -140,12 +151,15 @@ const PerformanceReport = () => {
 
   if (!data) {
     return (
-      <div className="p-8 text-center text-semantic-danger font-mono bg-bg-base min-h-screen flex flex-col items-center justify-center">
-        <div className="p-6 border border-semantic-danger/30 bg-semantic-danger/5 rounded-2xl backdrop-blur-sm">
-          <AlertTriangle className="w-12 h-12 mx-auto mb-4 opacity-50" />
-          <div className="text-lg font-bold mb-2">DATA_FETCH_ERROR</div>
-          <div className="text-xs opacity-70">
-            Please check your network connection.
+      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-8 text-center text-semantic-danger">
+          <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 shadow-xl backdrop-blur-xl">
+            <AlertTriangle className="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <div className="text-lg font-bold mb-2">DATA_FETCH_ERROR</div>
+            <div className="text-xs opacity-70">
+              Please check your network connection.
+            </div>
           </div>
         </div>
       </div>
@@ -157,23 +171,28 @@ const PerformanceReport = () => {
   return (
     <div>
       <AppTopNav activeTab="stats" />
-      <section className="min-h-screen w-full bg-bg-base overflow-y-auto p-6 md:p-12 pb-24 md:pb-12 relative">
-        {/* GLOBAL NOISE TEXTURE OVERLAY */}
-        <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-0 bg-[url('/noise.svg')]"></div>
-
-        {/* Background Ambient */}
-        <div className="fixed inset-0 pointer-events-none z-0">
-          <div className="absolute top-[-10%] right-[-10%] w-[600px] h-[600px] bg-accent-primary/5 blur-[120px] rounded-full" />
-          <div className="absolute bottom-[-10%] left-[-10%] w-[600px] h-[600px] bg-accent-secondary/5 blur-[120px] rounded-full" />
+      <section className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="fixed inset-0 opacity-30 pointer-events-none">
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
         </div>
+        <div
+          className="fixed inset-0 opacity-[0.02] pointer-events-none"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+            backgroundSize: "80px 80px",
+          }}
+        />
 
-        <div className="relative z-10 max-w-7xl mx-auto">
+        <div className="relative z-10 mx-auto max-w-7xl p-6 pb-24 md:p-12 md:pb-12">
           {/* Header */}
           <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex items-center gap-6">
               <button
                 onClick={() => navigateBackOr(navigate)}
-                className="group rounded-xl border border-border-default bg-bg-surface p-3 text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
+                className="group flex h-12 w-12 items-center justify-center rounded-full border border-border bg-bg-surface text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
               >
                 <ChevronLeft className="w-6 h-6 transition-transform group-hover:-translate-x-1" />
               </button>
@@ -231,7 +250,7 @@ const PerformanceReport = () => {
           {/* KPI Cards Row */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
             {/* Study Time Card */}
-            <div className="group relative overflow-hidden rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-primary/50">
+            <div className="group relative overflow-hidden rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50">
               <Clock
                 className="text-accent-primary mb-4 w-8 h-8 opacity-80"
                 strokeWidth={1.5}
@@ -251,7 +270,7 @@ const PerformanceReport = () => {
             </div>
 
             {/* Reading Words Card */}
-            <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-accent-secondary/50">
+            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50">
               <BookOpen
                 className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
                 strokeWidth={1.5}
@@ -266,7 +285,7 @@ const PerformanceReport = () => {
             </div>
 
             {/* Articles Count Card */}
-            <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-info/50">
+            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50">
               <FileText
                 className="text-semantic-info mb-4 w-8 h-8 opacity-80"
                 strokeWidth={1.5}
@@ -281,7 +300,7 @@ const PerformanceReport = () => {
             </div>
 
             {/* Clear Rate Card */}
-            <div className="group relative rounded-2xl border border-border-default bg-bg-elevated p-6 backdrop-blur-sm transition-all hover:border-semantic-warning/50">
+            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50">
               <Target
                 className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
                 strokeWidth={1.5}
