@@ -164,7 +164,7 @@ const COLLECTION_META: Record<
 
 const tabItems = [
   { id: "home", label: "Home", icon: Home, path: null },
-  { id: "library", label: "Library", icon: BookOpen, path: "/reading" },
+  { id: "library", label: "Library", icon: BookOpen, path: "/sources" },
   { id: "discover", label: "Discover", icon: Compass, path: "/podcast" },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },

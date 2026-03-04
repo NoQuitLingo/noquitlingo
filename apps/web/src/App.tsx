@@ -28,6 +28,7 @@ import ReviewDebug from "./views/ReviewDebug";
 import MemoryCurveDebug from "./views/MemoryCurveDebug";
 import SettingsPage from "./views/SettingsPage";
 import WeakPointsView from "./views/WeakPointsView";
+import SourceSubscriptionsView from "./views/SourceSubscriptionsView";
 
 // Podcast
 import { PodcastProvider } from "./context/PodcastContext";
@@ -208,6 +209,14 @@ function AppRoutes() {
         }
       />
 
+      <Route
+        path="/sources"
+        element={
+          <ProtectedRoute>
+            <SourceSubscriptionsView />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/podcast"
         element={
