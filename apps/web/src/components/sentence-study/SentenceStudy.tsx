@@ -346,6 +346,7 @@ const SentenceStudy = () => {
           setArticles(sorted);
           setView(VIEW_STATES.ARTICLE_LIST);
           window.history.replaceState({}, "", window.location.pathname);
+          return;
         }
 
         // Auto-select first book if available and no URL params

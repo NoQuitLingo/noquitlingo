@@ -177,3 +177,10 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
     )
     assert open_resp.status_code == 200
     assert open_resp.json()["path"] == "/reading"
+
+    sentence_study_open_resp = await client.post(
+        f"/api/shelf/items/{items[0]['item_db_id']}/open",
+        json={"mode": "sentence_study"},
+    )
+    assert sentence_study_open_resp.status_code == 200
+    assert sentence_study_open_resp.json()["path"] == "/sentence-study"

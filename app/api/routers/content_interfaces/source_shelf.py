@@ -121,7 +121,10 @@ async def open_item(
         }:
             raise ValueError("Unsupported mode")
 
-        if mode_state == source_subscription_service.ModeCapabilityState.DERIVABLE:
+        if (
+            mode_state == source_subscription_service.ModeCapabilityState.DERIVABLE
+            and req.mode == LearningMode.PODCAST_INTENSIVE
+        ):
             _ = await source_subscription_service.prepare_mode_for_item(
                 db, user_id, item, req.mode
             )

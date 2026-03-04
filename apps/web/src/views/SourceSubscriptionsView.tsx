@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import {
   type SourceDiscoverItem,
   type SourceDownloadItem,
@@ -18,6 +19,9 @@ export default function SourceSubscriptionsView() {
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
   const [shelfItems, setShelfItems] = useState<SourceShelfItem[]>([]);
   const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
+  const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
+    Set<number>
+  >(new Set());
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -187,15 +191,34 @@ export default function SourceSubscriptionsView() {
     }
   };
 
-  const handleDownload = async (itemDbId: number) => {
-    try {
-      await sourcesApi.startDownload(itemDbId);
-      await loadDownloads();
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Failed to start download.",
-      );
-    }
+  const handleDownload = (itemDbId: number) => {
+    if (startingDownloadItemIds.has(itemDbId)) return;
+
+    setStartingDownloadItemIds((prev) => new Set(prev).add(itemDbId));
+    setMessage(null);
+
+    const pollTimer = window.setInterval(() => {
+      void loadDownloads();
+    }, 1200);
+
+    void sourcesApi
+      .startDownload(itemDbId)
+      .then(async () => {
+        await loadDownloads();
+      })
+      .catch((error: unknown) => {
+        setMessage(
+          error instanceof Error ? error.message : "Failed to start download.",
+        );
+      })
+      .finally(() => {
+        window.clearInterval(pollTimer);
+        setStartingDownloadItemIds((prev) => {
+          const next = new Set(prev);
+          next.delete(itemDbId);
+          return next;
+        });
+      });
   };
 
   const handleUnsubscribe = async () => {
@@ -312,6 +335,11 @@ export default function SourceSubscriptionsView() {
                   .map(([mode]) => mode);
                 const primaryNativeMode = nativeModes[0] ?? null;
                 const download = downloadByItemId.get(item.item_db_id) ?? null;
+                const isStarting = startingDownloadItemIds.has(item.item_db_id);
+                const isDownloading =
+                  isStarting ||
+                  download?.status === "downloading" ||
+                  download?.status === "queued";
                 return (
                   <div
                     key={item.item_db_id}
@@ -398,13 +426,15 @@ export default function SourceSubscriptionsView() {
                         ) : null}
 
                         <p className="mt-2 text-xs text-text-muted">
-                          {download
-                            ? `${download.status} • ${download.progress_bytes}${
-                                download.total_bytes
-                                  ? ` / ${download.total_bytes}`
-                                  : ""
-                              }`
-                            : "Not downloaded yet."}
+                          {isStarting
+                            ? "starting download..."
+                            : download
+                              ? `${download.status} • ${download.progress_bytes}${
+                                  download.total_bytes
+                                    ? ` / ${download.total_bytes}`
+                                    : ""
+                                }`
+                              : "Not downloaded yet."}
                         </p>
                         {download?.last_error ? (
                           <p className="mt-1 text-xs text-semantic-warning">
@@ -418,11 +448,19 @@ export default function SourceSubscriptionsView() {
                           <button
                             type="button"
                             onClick={() => void handleDownload(item.item_db_id)}
+                            disabled={isDownloading}
                             className="rounded-full border border-accent-primary/50 bg-accent-primary/10 px-3 py-1 text-xs font-semibold text-accent-primary"
                           >
-                            {download?.status === "completed"
-                              ? "Re-download"
-                              : "Download"}
+                            {isDownloading ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Downloading...
+                              </span>
+                            ) : download?.status === "completed" ? (
+                              "Re-download"
+                            ) : (
+                              "Download"
+                            )}
                           </button>
                         ) : null}
                         {download ? (
