@@ -55,6 +55,18 @@ async def test_download_records_flow(client, db_session, monkeypatch):
         fake_get_or_create_feed,
     )
 
+    async def fake_download_native_resource(url, target_path):
+        _ = url
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_bytes(b"a" * 456)
+        return 456, 456, "etag-test"
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_download_native_resource",
+        fake_download_native_resource,
+    )
+
     await client.post(f"/api/subscriptions/{subscription_id}/refresh")
     shelf = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
     item_db_id = shelf.json()["items"][0]["item_db_id"]

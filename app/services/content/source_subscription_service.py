@@ -1,11 +1,16 @@
 import base64
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
+
+import httpx
 
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
     LearningMode,
@@ -550,6 +555,57 @@ def _to_download_item(
     )
 
 
+def _safe_file_stem(value: str) -> str:
+    stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", value).strip("._-")
+    return stem or "item"
+
+
+def _resolve_download_path(
+    user_id: str,
+    item: SourceItem,
+    mode_value: str,
+    audio_url: str,
+) -> Path:
+    parsed = urlparse(audio_url)
+    ext = Path(parsed.path).suffix or ".mp3"
+    base_dir = settings.podcast_cache_dir / "source_downloads" / user_id
+    base_dir.mkdir(parents=True, exist_ok=True)
+    stem = _safe_file_stem(item.item_id)[:64]
+    return base_dir / f"{item.id}_{stem}_{mode_value}{ext}"
+
+
+async def _download_native_resource(
+    url: str,
+    target_path: Path,
+) -> tuple[int, Optional[int], Optional[str]]:
+    proxies = settings.PROXY_URL if settings.PROXY_URL else None
+    downloaded = 0
+    total_bytes: Optional[int] = None
+    etag: Optional[str] = None
+
+    async with httpx.AsyncClient(
+        timeout=300.0,
+        follow_redirects=True,
+        proxy=proxies,
+        verify=settings.OUTBOUND_SSL_VERIFY,
+    ) as client:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            etag = response.headers.get("etag")
+            content_length = response.headers.get("content-length")
+            if content_length and content_length.isdigit():
+                total_bytes = int(content_length)
+
+            with open(target_path, "wb") as file_obj:
+                async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    file_obj.write(chunk)
+                    downloaded += len(chunk)
+
+    return downloaded, total_bytes, etag
+
+
 async def start_native_download(
     db: AsyncSession,
     user_id: str,
@@ -565,7 +621,13 @@ async def start_native_download(
     if capabilities.get(target_mode) != ModeCapabilityState.NATIVE:
         raise ValueError("Download is only available for native modes")
 
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    audio_url = detail.get("audio_url")
+    if not isinstance(audio_url, str) or not audio_url.strip():
+        raise ValueError("Shelf item has no downloadable audio_url")
+
     mode_value = target_mode.value
+    target_path = _resolve_download_path(user_id, item, mode_value, audio_url)
     stmt = select(DownloadRecord).where(
         DownloadRecord.user_id == user_id,
         DownloadRecord.item_db_id == item.id,
@@ -575,25 +637,51 @@ async def start_native_download(
     result = await db.execute(stmt)
     record = result.scalar_one_or_none()
 
+    should_download = True
+
     if record is None:
         total_size = _extract_native_resource_size(item)
-        status = "completed" if total_size is not None else "queued"
-        progress = total_size or 0
         record = DownloadRecord(
             user_id=user_id,
             source_db_id=item.source_db_id,
             item_db_id=item.id,
             mode=mode_value,
             storage_backend="server_fs",
-            status=status,
-            progress_bytes=progress,
+            local_path=str(target_path),
+            status="queued",
+            progress_bytes=0,
             total_bytes=total_size,
         )
         db.add(record)
     else:
+        record.local_path = str(target_path)
+        if record.status == "completed" and target_path.exists():
+            should_download = False
         if record.status in {"failed", "missing", "deleted"}:
-            record.status = "completed"
             record.last_error = None
+
+    if should_download:
+        record.status = "downloading"
+        record.progress_bytes = 0
+        await db.commit()
+
+        try:
+            downloaded, downloaded_total, etag = await _download_native_resource(
+                audio_url,
+                target_path,
+            )
+            record.status = "completed"
+            record.progress_bytes = downloaded
+            if downloaded_total is not None:
+                record.total_bytes = downloaded_total
+            record.etag = etag
+            record.last_error = None
+        except Exception as exc:
+            record.status = "failed"
+            record.last_error = str(exc)
+            await db.commit()
+            await db.refresh(record)
+            return record
 
     await db.commit()
     await db.refresh(record)
