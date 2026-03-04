@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Path(os.path.expanduser("~/.english_tense_practice"))
+    # Unified content download root (used by source-subscription downloads)
+    CONTENT_DOWNLOAD_DIR: str = ""
+    EPUB_LIBRARY_DIR: str = ""
 
     # LLM Settings
     DEEPSEEK_API_KEY: str = ""
@@ -93,6 +96,12 @@ class Settings(BaseSettings):
     PROXY_URL: str = ""
     # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
     OUTBOUND_SSL_VERIFY: bool = True
+    # Optional token for GitHub raw/API requests used by discover/shelf fetchers
+    GITHUB_TOKEN: str = ""
+    # In-memory cache TTL(seconds) for remote discover/items JSON fetches
+    DISCOVER_REMOTE_CACHE_TTL_SECONDS: int = 300
+    # Builtin discover index for content-source subscriptions (v1)
+    DISCOVER_SOURCES_INDEX_URL: str = "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/github-discover-sources.json"
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!
@@ -117,6 +126,28 @@ class Settings(BaseSettings):
             return fallback
 
     @property
+    def content_download_dir(self) -> Path:
+        raw = self.CONTENT_DOWNLOAD_DIR.strip()
+        if raw:
+            path = Path(raw).expanduser()
+        else:
+            path = self.home_dir / "downloads"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def epub_library_dir(self) -> Path:
+        override = self.EPUB_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+            path.mkdir(parents=True, exist_ok=True)
+            return path
+
+        path = self.content_download_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
     def themes_dir(self) -> Path:
         path = self.home_dir / "themes"
         path.mkdir(parents=True, exist_ok=True)
@@ -129,7 +160,7 @@ class Settings(BaseSettings):
     @property
     def podcast_cache_dir(self) -> Path:
         """Directory for caching podcast assets (images, audio)."""
-        path = self.home_dir / "cache" / "podcasts"
+        path = self.content_download_dir / "podcasts"
         path.mkdir(parents=True, exist_ok=True)
         return path
 

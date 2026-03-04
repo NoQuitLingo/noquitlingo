@@ -7,6 +7,10 @@ from app.services.content import source_subscription_service as subscription_ser
 
 @pytest.mark.asyncio
 async def test_discover_sources_and_detail(client, monkeypatch):
+    async def fake_builtin_list(q=None):
+        _ = q
+        return []
+
     async def fake_trending(db, user_id=None, limit=20):
         _ = (db, user_id, limit)
         return [
@@ -30,6 +34,11 @@ async def test_discover_sources_and_detail(client, monkeypatch):
             website_url="https://example.com",
         )
 
+    monkeypatch.setattr(
+        subscription_service,
+        "_list_builtin_discover_sources",
+        fake_builtin_list,
+    )
     monkeypatch.setattr(
         subscription_service.podcast_service, "get_trending_podcasts", fake_trending
     )
@@ -56,6 +65,15 @@ async def test_discover_sources_and_detail(client, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_create_list_and_delete_subscription(client, monkeypatch):
+    async def fake_builtin_detail(source_id):
+        raise ValueError("Unsupported source_id")
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_get_builtin_discover_source_detail",
+        fake_builtin_detail,
+    )
+
     async def fake_preview(db, rss_url):
         _ = db
         return SimpleNamespace(
@@ -103,3 +121,35 @@ async def test_create_list_and_delete_subscription(client, monkeypatch):
 async def test_discover_invalid_source_id_returns_400(client):
     response = await client.get("/api/discover/sources/not-supported")
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_discover_prefers_builtin_index(client, monkeypatch):
+    async def fake_builtin_list(q=None):
+        _ = q
+        return [
+            subscription_service.SourceSummary(
+                source_id="awesome-english-ebooks-01_economist",
+                source_type=subscription_service.DiscoverSourceType.READING,
+                title="Economist",
+                cover_url=None,
+                summary="Weekly EPUB",
+                supports=[
+                    subscription_service.LearningMode.READING,
+                    subscription_service.LearningMode.SENTENCE_STUDY,
+                ],
+            )
+        ]
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_list_builtin_discover_sources",
+        fake_builtin_list,
+    )
+
+    response = await client.get("/api/discover/sources")
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["source_id"] == "awesome-english-ebooks-01_economist"
+    assert payload["items"][0]["source_type"] == "reading"

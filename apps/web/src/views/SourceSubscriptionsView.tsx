@@ -27,6 +27,68 @@ export default function SourceSubscriptionsView() {
     [activeSubId, subscriptions],
   );
 
+  const downloadByItemId = useMemo(() => {
+    const rank = (status: string) => {
+      switch (status) {
+        case "downloading":
+          return 6;
+        case "queued":
+          return 5;
+        case "completed":
+          return 4;
+        case "missing":
+          return 3;
+        case "failed":
+          return 2;
+        case "deleted":
+          return 1;
+        default:
+          return 0;
+      }
+    };
+
+    const map = new Map<number, SourceDownloadItem>();
+    for (const item of downloads) {
+      const existing = map.get(item.item_db_id);
+      if (!existing || rank(item.status) > rank(existing.status)) {
+        map.set(item.item_db_id, item);
+      }
+    }
+    return map;
+  }, [downloads]);
+
+  const getStatusTone = (status: string) => {
+    if (status === "completed") {
+      return "border-semantic-success/40 bg-semantic-success/10 text-semantic-success";
+    }
+    if (status === "downloading" || status === "queued") {
+      return "border-accent-primary/40 bg-accent-primary/10 text-accent-primary";
+    }
+    if (status === "failed" || status === "missing") {
+      return "border-semantic-warning/40 bg-semantic-warning/10 text-semantic-warning";
+    }
+    return "border-border-default bg-bg-surface text-text-secondary";
+  };
+
+  const getBookAccent = (seed: string) => {
+    const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const variants = [
+      "from-amber-700 to-orange-500",
+      "from-sky-700 to-cyan-500",
+      "from-emerald-700 to-teal-500",
+      "from-rose-700 to-red-500",
+      "from-indigo-700 to-blue-500",
+    ];
+    return variants[n % variants.length];
+  };
+
+  const getBookMonogram = (title: string) => {
+    const words = title.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return "BK";
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
+  };
+
   const loadSubscriptions = async () => {
     const data = await sourcesApi.listSubscriptions();
     const items = Array.isArray(data.items) ? data.items : [];
@@ -124,9 +186,9 @@ export default function SourceSubscriptionsView() {
     }
   };
 
-  const handleDownload = async (itemDbId: number, mode: string) => {
+  const handleDownload = async (itemDbId: number) => {
     try {
-      await sourcesApi.startDownload(itemDbId, mode);
+      await sourcesApi.startDownload(itemDbId);
       await loadDownloads();
     } catch (error) {
       setMessage(
@@ -186,6 +248,11 @@ export default function SourceSubscriptionsView() {
           <p className="text-sm text-text-muted">
             Switch source, refresh shelf, and open learning modes.
           </p>
+          {activeSub ? (
+            <p className="mt-1 text-xs text-text-muted">
+              {shelfItems.length} items in current source
+            </p>
+          ) : null}
         </div>
         {activeSub ? (
           <div className="flex items-center gap-2">
@@ -234,127 +301,154 @@ export default function SourceSubscriptionsView() {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {shelfItems.map((item) => {
               const entries = Object.entries(item.mode_capabilities ?? {});
+              const nativeModes = entries
+                .filter(([, capability]) => capability === "native")
+                .map(([mode]) => mode);
+              const primaryNativeMode = nativeModes[0] ?? null;
+              const download = downloadByItemId.get(item.item_db_id) ?? null;
               return (
                 <div
                   key={item.item_db_id}
-                  className="rounded-2xl border border-border-default bg-bg-elevated p-4"
+                  className="flex h-full flex-col rounded-2xl border border-border-default bg-gradient-to-r from-bg-elevated to-bg-surface p-4 shadow-sm transition-all hover:shadow-md"
                 >
-                  <h3 className="text-base font-semibold text-text-primary">
-                    {item.title}
-                  </h3>
-                  {item.summary ? (
-                    <p className="mt-1 line-clamp-2 text-sm text-text-muted">
-                      {item.summary}
-                    </p>
-                  ) : null}
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {entries.map(([mode, capability]) => (
-                      <button
-                        key={`${item.item_db_id}-${mode}`}
-                        type="button"
-                        disabled={capability === "unsupported"}
-                        onClick={() => void handleOpen(item.item_db_id, mode)}
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                          capability === "unsupported"
-                            ? "cursor-not-allowed border-border-default text-text-muted"
-                            : capability === "derivable"
-                              ? "border-semantic-warning text-semantic-warning"
-                              : "border-accent-primary text-accent-primary"
-                        }`}
+                  <div className="flex flex-col gap-4">
+                    <div className="shrink-0">
+                      <div
+                        className={`relative h-32 w-24 overflow-hidden rounded-md border border-border-default bg-gradient-to-br ${getBookAccent(
+                          item.title,
+                        )} p-2 text-text-inverse shadow-sm`}
                       >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
-
-                  {entries.some(([, capability]) => capability === "native") ? (
-                    <div className="mt-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void handleDownload(item.item_db_id, "podcast_normal")
-                        }
-                        className="rounded-full border border-accent-primary px-3 py-1 text-xs font-semibold text-accent-primary"
-                      >
-                        Download Native
-                      </button>
+                        <div className="absolute inset-y-0 left-0 w-2 bg-black/25" />
+                        <div className="mt-2 flex h-full flex-col justify-between pl-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/80">
+                            Book
+                          </span>
+                          <span className="pb-1 text-lg font-bold leading-none text-white">
+                            {getBookMonogram(item.title)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  ) : null}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-2">
+                        <h3 className="truncate text-base font-semibold text-text-primary">
+                          {item.title}
+                        </h3>
+                        {download ? (
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${getStatusTone(download.status)}`}
+                          >
+                            {download.status}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {item.summary ? (
+                        <p className="mt-1 line-clamp-2 text-sm text-text-muted">
+                          {item.summary}
+                        </p>
+                      ) : null}
+
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {entries.map(([mode, capability]) => (
+                          <button
+                            key={`${item.item_db_id}-${mode}`}
+                            type="button"
+                            disabled={capability === "unsupported"}
+                            onClick={() =>
+                              void handleOpen(item.item_db_id, mode)
+                            }
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                              capability === "unsupported"
+                                ? "cursor-not-allowed border-border-default text-text-muted"
+                                : capability === "derivable"
+                                  ? "border-semantic-warning/50 bg-semantic-warning/10 text-semantic-warning"
+                                  : "border-accent-primary/50 bg-accent-primary/10 text-accent-primary"
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+
+                      {download?.total_bytes && download.total_bytes > 0 ? (
+                        <div className="mt-2 h-1.5 w-full max-w-xl overflow-hidden rounded-full bg-bg-base">
+                          <div
+                            className="h-full rounded-full bg-accent-primary transition-all"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(
+                                  0,
+                                  (download.progress_bytes /
+                                    download.total_bytes) *
+                                    100,
+                                ),
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      ) : null}
+
+                      <p className="mt-2 text-xs text-text-muted">
+                        {download
+                          ? `${download.status} • ${download.progress_bytes}${
+                              download.total_bytes
+                                ? ` / ${download.total_bytes}`
+                                : ""
+                            }`
+                          : "Not downloaded yet."}
+                      </p>
+                      {download?.last_error ? (
+                        <p className="mt-1 text-xs text-semantic-warning">
+                          {download.last_error}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-auto flex flex-wrap items-center gap-2">
+                      {primaryNativeMode ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownload(item.item_db_id)}
+                          className="rounded-full border border-accent-primary/50 bg-accent-primary/10 px-3 py-1 text-xs font-semibold text-accent-primary"
+                        >
+                          {download?.status === "completed"
+                            ? "Re-download"
+                            : "Download"}
+                        </button>
+                      ) : null}
+                      {download ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleVerifyDownload(download.download_id)
+                            }
+                            className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                          >
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleDeleteDownload(download.download_id)
+                            }
+                            className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                          >
+                            Remove
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
               );
             })}
-          </div>
-
-          <div className="mt-8 rounded-2xl border border-border-default bg-bg-elevated p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-semibold text-text-primary">
-                Downloads
-              </h2>
-              <button
-                type="button"
-                onClick={() => void loadDownloads()}
-                className="rounded-full border border-border-default px-3 py-1 text-xs font-semibold text-text-secondary"
-              >
-                Refresh
-              </button>
-            </div>
-            {downloads.length === 0 ? (
-              <p className="text-sm text-text-muted">
-                No download records yet.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {downloads.map((download) => (
-                  <div
-                    key={download.download_id}
-                    className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold text-text-primary">
-                          {download.title}
-                        </p>
-                        <p className="text-xs text-text-muted">
-                          {download.status} • {download.progress_bytes}
-                          {download.total_bytes
-                            ? ` / ${download.total_bytes}`
-                            : ""}
-                        </p>
-                        {download.last_error ? (
-                          <p className="text-xs text-semantic-warning">
-                            {download.last_error}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleVerifyDownload(download.download_id)
-                          }
-                          className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
-                        >
-                          Verify
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleDeleteDownload(download.download_id)
-                          }
-                          className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </>
       ) : (

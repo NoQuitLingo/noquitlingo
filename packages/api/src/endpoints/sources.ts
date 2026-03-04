@@ -110,10 +110,19 @@ export const sourcesApi = {
     }) as Promise<SourceOpenResponse>;
   },
 
-  async startDownload(itemDbId: number, mode: string) {
-    const query = new URLSearchParams({ mode }).toString();
+  async startDownload(itemDbId: number, mode?: string) {
+    const query = new URLSearchParams();
+    const normalizedMode = mode?.trim();
+    if (
+      normalizedMode &&
+      normalizedMode !== "undefined" &&
+      normalizedMode !== "null"
+    ) {
+      query.set("mode", normalizedMode);
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
     return apiPost(
-      `/api/shelf/items/${itemDbId}/download?${query}`,
+      `/api/shelf/items/${itemDbId}/download${suffix}`,
       {},
     ) as Promise<{
       schema_version: string;

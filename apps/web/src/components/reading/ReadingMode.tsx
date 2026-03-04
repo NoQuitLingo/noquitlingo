@@ -216,8 +216,14 @@ const ReadingMode = () => {
             setSelectedBookFilename(matched.id || matched.filename);
             return;
           }
+          // Allow opening a directly provided book_id even if not in catalog yet
+          setSelectedBookFilename(preferredBookId);
+          return;
         }
         setSelectedBookFilename(items[0].id || items[0].filename);
+      } else if (preferredBookId) {
+        // Catalog may be empty for source-subscription books; still try direct open.
+        setSelectedBookFilename(preferredBookId);
       }
     } catch (e) {
       console.error("Failed to fetch books:", e);

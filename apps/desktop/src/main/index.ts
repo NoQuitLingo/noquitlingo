@@ -194,6 +194,40 @@ function getDesktopSettingsPath(): string {
   return join(app.getPath("userData"), "desktop-settings.json");
 }
 
+function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
+  try {
+    const settingsPath = getDesktopSettingsPath();
+    if (!existsSync(settingsPath)) {
+      return null;
+    }
+
+    const raw = readFileSync(settingsPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!isRecord(parsed)) {
+      return null;
+    }
+    return parsed;
+  } catch (error) {
+    logDesktop(
+      `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
+function getManagedBackendEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  const snapshot = readDesktopSettingsSnapshot();
+  const rawDownloadDir = snapshot?.desktopContentDownloadDir;
+  if (typeof rawDownloadDir === "string") {
+    const normalized = rawDownloadDir.trim();
+    if (normalized) {
+      env.CONTENT_DOWNLOAD_DIR = normalized;
+    }
+  }
+  return env;
+}
+
 function getDesktopTasksPath(): string {
   return join(app.getPath("userData"), "desktop-tasks.json");
 }
@@ -699,6 +733,7 @@ async function startManagedBackendIfNeeded(): Promise<
     detached: process.platform !== "win32",
     windowsHide: true,
     stdio: "pipe",
+    env: getManagedBackendEnv(),
   });
   attachManagedBackendLogging(managedBackendProcess);
 
@@ -2192,24 +2227,7 @@ ipcMain.handle(IPC_CHANNELS.clearTasks, (event) => {
 
 ipcMain.handle(IPC_CHANNELS.getSettingsSnapshot, (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.getSettingsSnapshot);
-  try {
-    const settingsPath = getDesktopSettingsPath();
-    if (!existsSync(settingsPath)) {
-      return null;
-    }
-
-    const raw = readFileSync(settingsPath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!isRecord(parsed)) {
-      return null;
-    }
-    return parsed;
-  } catch (error) {
-    logDesktop(
-      `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return null;
-  }
+  return readDesktopSettingsSnapshot();
 });
 
 ipcMain.handle(

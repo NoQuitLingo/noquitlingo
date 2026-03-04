@@ -97,3 +97,83 @@ async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
     item_result = await db_session.execute(item_stmt)
     item = item_result.scalar_one()
     assert item.item_id == "guid-1"
+
+
+@pytest.mark.asyncio
+async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
+    source_id = "awesome-english-ebooks-01_economist"
+
+    async def fake_builtin_detail(requested_source_id):
+        assert requested_source_id == source_id
+        return subscription_service.SourceDetail(
+            source_id=source_id,
+            source_type=subscription_service.DiscoverSourceType.READING,
+            title="Economist",
+            cover_url=None,
+            summary="Weekly index",
+            supports=[
+                subscription_service.LearningMode.READING,
+                subscription_service.LearningMode.SENTENCE_STUDY,
+            ],
+            detail_json={
+                "provider": "builtin",
+                "items_url": "https://example.com/source-items.json",
+                "supports": ["reading", "sentence_study"],
+            },
+        )
+
+    async def fake_fetch_json(url):
+        assert url == "https://example.com/source-items.json"
+        return {
+            "version": 1,
+            "source_id": source_id,
+            "items": [
+                {
+                    "item_id": "econ-2026-03-01",
+                    "item_type": "book",
+                    "title": "The Economist 2026-03-01",
+                    "resources": {
+                        "native": [
+                            {
+                                "resource_id": "res_epub_main",
+                                "kind": "document",
+                                "mime": "application/epub+zip",
+                                "download_url": "https://example.com/economist-2026-03-01.epub",
+                            }
+                        ]
+                    },
+                    "mode_capabilities": {
+                        "reading": "native",
+                        "sentence_study": "derivable",
+                    },
+                }
+            ],
+        }
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_get_builtin_discover_source_detail",
+        fake_builtin_detail,
+    )
+    monkeypatch.setattr(subscription_service, "_fetch_json", fake_fetch_json)
+
+    create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
+    assert create_resp.status_code == 200
+    subscription_id = create_resp.json()["subscription"]["subscription_id"]
+
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
+
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert shelf_resp.status_code == 200
+    items = shelf_resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["title"] == "The Economist 2026-03-01"
+    assert items[0]["mode_capabilities"]["reading"] == "native"
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{items[0]['item_db_id']}/open",
+        json={"mode": "reading"},
+    )
+    assert open_resp.status_code == 200
+    assert open_resp.json()["path"] == "/reading"

@@ -27,6 +27,7 @@ export interface GlobalSettings {
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
   desktopPodcastDownloadDir?: string;
+  desktopContentDownloadDir?: string;
 }
 
 interface GlobalContextValue {
@@ -55,6 +56,7 @@ const DEFAULT_SETTINGS = {
   transcriptionRemoteAliyunApiKey: "",
   transcriptionRemoteModel: "fun-asr",
   desktopPodcastDownloadDir: "",
+  desktopContentDownloadDir: "",
 };
 
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {

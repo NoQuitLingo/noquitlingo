@@ -495,16 +495,22 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Content Source Subscription v1
 
-- **Discover APIs**: `GET /api/discover/sources` and `GET /api/discover/sources/{source_id}` are implemented in `app/api/routers/content_interfaces/source_subscriptions.py` with built-in podcast discover (`source_id=podcast:rss:<base64url(rss_url)>`).
+- **Discover APIs**: `GET /api/discover/sources` and `GET /api/discover/sources/{source_id}` are implemented in `app/api/routers/content_interfaces/source_subscriptions.py`; v1 prefers a built-in remote discover index (`settings.DISCOVER_SOURCES_INDEX_URL`, defaulting to GitHub raw JSON), with podcast discover (`source_id=podcast:rss:<base64url(rss_url)>`) as fallback.
 - **Subscription APIs**: `POST /api/subscriptions`, `GET /api/subscriptions`, and `DELETE /api/subscriptions/{subscription_id}` persist to `content_sources` + `user_source_subscriptions` via `app/services/content/source_subscription_service.py`.
 - **Shelf APIs**: `GET /api/subscriptions/{subscription_id}/shelf`, `POST /api/subscriptions/{subscription_id}/refresh`, `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, and `POST /api/shelf/items/{item_db_id}/open` use `source_items` cache with mode capability tri-state (`native|derivable|unsupported`).
 - **Download APIs**: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, and `DELETE /api/downloads/{download_id}` use `download_records` as status source of truth.
 - **Server download behavior (v1)**: native podcast downloads stream to `settings.podcast_cache_dir/source_downloads/{user_id}/...`; `/api/downloads` and `/api/downloads/{id}` perform fast file presence/size checks and auto-flip status to `missing` when local files are removed.
 - **Verify API behavior (v1)**: `POST /api/downloads/{download_id}/verify?strict=true` performs checksum verification (sha256) in addition to fast existence/size checks.
 - **Prepare-mode tracking (v1)**: derivable `podcast_intensive` preparation also writes mode-scoped `download_records` (`queued/downloading/completed/failed`) so derived artifacts share the same download status pipeline.
+- **Reading download path (v1)**: native `book` downloads are persisted under the unified content root `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` (guarded relative path), enabling `/reading?book_id=...` and `/sentence-study?book_id=...` direct open even when the source item is not part of local catalog list.
+- **EPUB library root (v1)**: EPUB provider catalog scans recursively under `settings.epub_library_dir` (default `<CONTENT_DOWNLOAD_DIR>/epub`; optional override via `EPUB_LIBRARY_DIR`).
+- **Unified content download root (v1)**: `CONTENT_DOWNLOAD_DIR` (default `~/.english_tense_practice/downloads`) is the shared base for source-subscription downloads; native reading files are stored under `<root>/epub/{item_id}` and podcast source downloads under `<root>/podcasts/{user_id}/...`; when `CONTENT_DOWNLOAD_DIR` is set, EPUB provider catalog root switches to `<root>/epub`.
+- **Desktop runtime -> backend download root**: Desktop Settings `desktopContentDownloadDir` is persisted in desktop snapshot and injected into managed backend env as `CONTENT_DOWNLOAD_DIR` on backend start (restart backend/app to apply new path).
 - **Web entry**: `apps/web/src/views/SourceSubscriptionsView.tsx` exposes `/sources` for source switch, discover subscribe fallback, shelf refresh, and mode-open orchestration.
 - **Web entry**: `SourceSubscriptionsView` also includes native download trigger plus download record verify/remove actions against `/api/downloads*`.
-- **Current v1 provider scope**: orchestration is enabled for podcast sources first (refresh maps source shelf items from `podcast_feeds`/`podcast_episodes`), while preserving compatibility with existing content/player routes.
+- **Current v1 provider scope**: orchestration supports podcast sources plus built-in reading JSON sources (`items_url` payload with `items[]`; legacy `books[]` is tolerated and normalized during refresh), while preserving compatibility with existing content/player routes.
+- **GitHub source auth (v1)**: discover index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` automatically for GitHub hosts (`raw.githubusercontent.com` / `api.github.com` / `github.com`) when `GITHUB_TOKEN` is configured.
+- **Discover fetch cache (v1)**: remote discover index / `items_url` JSON fetches use backend in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and fall back to stale cached payload on transient fetch failures.
 
 ### Content Renderer System
 

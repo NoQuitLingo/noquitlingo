@@ -134,16 +134,23 @@ async def open_item(
 @router.post("/api/shelf/items/{item_db_id}/download")
 async def download_native_item(
     item_db_id: int,
-    mode: LearningMode = LearningMode.PODCAST_NORMAL,
+    mode: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> DownloadCreateResponse:
     try:
+        parsed_mode: LearningMode | None
+        mode_value = (mode or "").strip().lower()
+        if mode_value in {"", "undefined", "null"}:
+            parsed_mode = None
+        else:
+            parsed_mode = LearningMode(mode_value)
+
         record = await source_subscription_service.start_native_download(
             db,
             user_id=user_id,
             item_db_id=item_db_id,
-            mode=mode,
+            mode=parsed_mode,
         )
         item = await source_subscription_service.get_download_record(
             db,

@@ -332,19 +332,20 @@ const SentenceStudy = () => {
           const selected = booksList.find(
             (book) => book.id === urlBookId || book.filename === urlBookId,
           );
-          if (selected) {
-            setSelectedBook(selected);
-            const selectedBookId = selected.id || selected.filename || "";
-            const selectedArticles =
-              await sentenceStudyApi.getArticles(selectedBookId);
-            const filtered = (
-              (selectedArticles.units || []) as ArticleItem[]
-            ).filter((article) => article.sentence_count > 0);
-            const sorted = sortArticlesByActivity(filtered);
-            setArticles(sorted);
-            setView(VIEW_STATES.ARTICLE_LIST);
-            window.history.replaceState({}, "", window.location.pathname);
-          }
+          setSelectedBook(
+            selected || { id: urlBookId, title: urlBookId, size_bytes: 0 },
+          );
+          const selectedBookId =
+            selected?.id || selected?.filename || urlBookId;
+          const selectedArticles =
+            await sentenceStudyApi.getArticles(selectedBookId);
+          const filtered = (
+            (selectedArticles.units || []) as ArticleItem[]
+          ).filter((article) => article.sentence_count > 0);
+          const sorted = sortArticlesByActivity(filtered);
+          setArticles(sorted);
+          setView(VIEW_STATES.ARTICLE_LIST);
+          window.history.replaceState({}, "", window.location.pathname);
         }
 
         // Auto-select first book if available and no URL params

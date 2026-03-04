@@ -14,6 +14,7 @@ from app.models.content.content_schemas import (
     BlockType,
     SourceType,
 )
+from app.config import settings
 from app.services.content_providers.base import BaseContentProvider
 import logging
 
@@ -172,6 +173,7 @@ class EpubProvider(BaseContentProvider):
         }
 
     def __init__(self):
+        self.EPUB_DIR = Path(settings.epub_library_dir)
         self._current_book: Optional[epub.EpubBook] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
@@ -185,13 +187,14 @@ class EpubProvider(BaseContentProvider):
         if not epub_dir.exists():
             return books
 
-        for f in epub_dir.glob("*.epub"):
+        for f in epub_dir.rglob("*.epub"):
+            relative_filename = str(f.relative_to(epub_dir)).replace("\\", "/")
             book_id = _compute_book_id(f)
             cover_path = _compute_book_cover_path(f)
             books.append(
                 {
                     "id": book_id,
-                    "filename": f.name,
+                    "filename": relative_filename,
                     "title": f.stem.replace(".", " ")
                     .replace("_", " ")
                     .replace("-", " ")
