@@ -119,54 +119,9 @@ const PerformanceReport = () => {
       });
   }, [days, userTimezone]);
 
-  if (loading) {
-    return (
-      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="fixed inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
-        </div>
-        <div
-          className="fixed inset-0 opacity-[0.02] pointer-events-none"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
-            backgroundSize: "80px 80px",
-          }}
-        />
-
-        <div className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-4">
-          <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary"></div>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-8 h-8 bg-accent-primary/20 rounded-full animate-pulse"></div>
-          </div>
-          <div className="text-accent-primary text-xs tracking-[0.3em] animate-pulse font-bold">
-            ANALYZING METRICS...
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-        <div className="relative z-10 flex min-h-screen flex-col items-center justify-center p-8 text-center text-semantic-danger">
-          <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 shadow-xl backdrop-blur-xl">
-            <AlertTriangle className="w-12 h-12 mx-auto mb-4 opacity-50" />
-            <div className="text-lg font-bold mb-2">DATA_FETCH_ERROR</div>
-            <div className="text-xs opacity-70">
-              Please check your network connection.
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const { study_time, reading_stats, memory_curve } = data;
+  const study_time = data?.study_time;
+  const reading_stats = data?.reading_stats;
+  const memory_curve = data?.memory_curve;
 
   return (
     <div>
@@ -247,227 +202,250 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {/* KPI Cards Row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
-            {/* Study Time Card */}
-            <div className="group relative overflow-hidden rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50">
-              <Clock
-                className="text-accent-primary mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {formatDuration(study_time?.total_minutes || 0)}
+          {loading ? (
+            <div className="flex min-h-[45vh] flex-col items-center justify-center gap-4">
+              <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-accent-primary" />
+              <div className="text-accent-primary text-xs font-bold tracking-[0.3em] animate-pulse">
+                ANALYZING METRICS...
               </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Total Time
-              </div>
-              <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
-                Last {days} days
-              </div>
-
-              {/* Background Glow */}
-              <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-primary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
-
-            {/* Reading Words Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50">
-              <BookOpen
-                className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {formatWordCount(reading_stats?.total_words || 0)}
+          ) : !data ? (
+            <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-semantic-danger">
+              <div className="rounded-2xl border border-semantic-danger/30 bg-semantic-danger/5 p-6 shadow-xl backdrop-blur-xl">
+                <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
+                <div className="mb-2 text-lg font-bold">DATA_FETCH_ERROR</div>
+                <div className="text-xs opacity-70">
+                  Please check your network connection.
+                </div>
               </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Words Read
-              </div>
-              <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
+          ) : (
+            <>
+              {/* KPI Cards Row */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
+                {/* Study Time Card */}
+                <div className="group relative overflow-hidden rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50">
+                  <Clock
+                    className="text-accent-primary mb-4 w-8 h-8 opacity-80"
+                    strokeWidth={1.5}
+                  />
+                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                    {formatDuration(study_time?.total_minutes || 0)}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                    Total Time
+                  </div>
+                  <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
+                    Last {days} days
+                  </div>
 
-            {/* Articles Count Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50">
-              <FileText
-                className="text-semantic-info mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {reading_stats?.articles_count || 0}
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Articles
-              </div>
-              <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
+                  {/* Background Glow */}
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-primary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
 
-            {/* Clear Rate Card */}
-            <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50">
-              <Target
-                className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
-                strokeWidth={1.5}
-              />
-              <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
-                {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
-              </div>
-              <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                Clear Rate
-              </div>
-              <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-          </div>
+                {/* Reading Words Card */}
+                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50">
+                  <BookOpen
+                    className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
+                    strokeWidth={1.5}
+                  />
+                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                    {formatWordCount(reading_stats?.total_words || 0)}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                    Words Read
+                  </div>
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
 
-          <div className="mb-12">
-            <Card
-              title="Daily Trends"
-              icon={BarChart2}
-              action={
-                <button
-                  onClick={() => {
-                    const data = studyTimeDetail?.daily || [];
-                    const headers = [
-                      "Date",
-                      "Total (min)",
-                      "Reading (min)",
-                      "Sentence (min)",
-                      "Voice (min)",
-                      "Review (min)",
-                      "Podcast (min)",
-                    ];
-                    const rows = data.map((d) => [
-                      d.date,
-                      Math.round(d.total / 60),
-                      Math.round(d.reading / 60),
-                      Math.round(d.sentence_study / 60),
-                      Math.round(d.voice / 60),
-                      Math.round((d.review || 0) / 60),
-                      Math.round((d.podcast || 0) / 60),
-                    ]);
-                    const csv = [
-                      headers.join(","),
-                      ...rows.map((r) => r.join(",")),
-                    ].join("\n");
-                    const blob = new Blob([csv], { type: "text/csv" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `daily-trends-${new Date().toISOString().split("T")[0]}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                  className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
+                {/* Articles Count Card */}
+                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50">
+                  <FileText
+                    className="text-semantic-info mb-4 w-8 h-8 opacity-80"
+                    strokeWidth={1.5}
+                  />
+                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                    {reading_stats?.articles_count || 0}
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                    Articles
+                  </div>
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+
+                {/* Clear Rate Card */}
+                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50">
+                  <Target
+                    className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
+                    strokeWidth={1.5}
+                  />
+                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                    {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                  </div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                    Clear Rate
+                  </div>
+                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+              </div>
+
+              <div className="mb-12">
+                <Card
+                  title="Daily Trends"
+                  icon={BarChart2}
+                  action={
+                    <button
+                      onClick={() => {
+                        const data = studyTimeDetail?.daily || [];
+                        const headers = [
+                          "Date",
+                          "Total (min)",
+                          "Reading (min)",
+                          "Sentence (min)",
+                          "Voice (min)",
+                          "Review (min)",
+                          "Podcast (min)",
+                        ];
+                        const rows = data.map((d) => [
+                          d.date,
+                          Math.round(d.total / 60),
+                          Math.round(d.reading / 60),
+                          Math.round(d.sentence_study / 60),
+                          Math.round(d.voice / 60),
+                          Math.round((d.review || 0) / 60),
+                          Math.round((d.podcast || 0) / 60),
+                        ]);
+                        const csv = [
+                          headers.join(","),
+                          ...rows.map((r) => r.join(",")),
+                        ].join("\n");
+                        const blob = new Blob([csv], { type: "text/csv" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `daily-trends-${new Date().toISOString().split("T")[0]}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="flex items-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export
+                    </button>
+                  }
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Export
-                </button>
-              }
-            >
-              <div className="pt-2">
-                <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
+                  <div className="pt-2">
+                    <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
+                  </div>
+                </Card>
               </div>
-            </Card>
-          </div>
 
-          <div className="mb-12">
-            <Card title="Podcast Listening Ranking" icon={BarChart2}>
-              <PodcastChannelRanking
-                channels={studyTimeDetail?.podcast_channels || []}
-              />
-            </Card>
-          </div>
-
-          {/* Gap Breakdown Section */}
-          {profile && profile.unclear_count > 0 && (
-            <Card title="Problem Distribution" icon={AlertTriangle}>
-              <div className="space-y-4">
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Vocabulary
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
-                    {profile.vocab_gap_count}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Grammar
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
-                    {profile.grammar_gap_count}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Meaning
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
-                    {profile.meaning_gap_count || 0}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
-                    Collocation
-                  </span>
-                  <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
-                      style={{
-                        width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
-                    {profile.collocation_gap_count}
-                  </span>
-                </div>
+              <div className="mb-12">
+                <Card title="Podcast Listening Ranking" icon={BarChart2}>
+                  <PodcastChannelRanking
+                    channels={studyTimeDetail?.podcast_channels || []}
+                  />
+                </Card>
               </div>
-              <div className="mt-6 flex justify-between border-t border-border-default pt-4 font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                <span>Total: {profile.total_sentences_studied} sentences</span>
-                <span>
-                  {profile.clear_count} cleared / {profile.unclear_count} needs
-                  work
-                </span>
-              </div>
-            </Card>
-          )}
 
-          <div className="mt-6">
-            <Card title="Memory Curve" icon={Brain}>
-              {memory_curve && memory_curve.total_words_analyzed > 0 ? (
-                <MemoryCurveChart data={memory_curve} />
-              ) : (
-                <div className="py-12 text-center font-mono text-text-muted">
-                  <Brain className="mx-auto mb-4 opacity-20" size={48} />
-                  <div className="text-sm">INSUFFICIENT DATA</div>
-                  <div className="text-[10px] mt-2 tracking-wider">
-                    COMPLETE REVIEWS TO GENERATE CURVE
+              {/* Gap Breakdown Section */}
+              {profile && profile.unclear_count > 0 && (
+                <Card title="Problem Distribution" icon={AlertTriangle}>
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-4">
+                      <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                        Vocabulary
+                      </span>
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-chart-1 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-1-rgb),0.45)]"
+                          style={{
+                            width: `${Math.min((profile.vocab_gap_count / profile.unclear_count) * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs text-chart-1 font-mono font-bold w-8 text-right">
+                        {profile.vocab_gap_count}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                        Grammar
+                      </span>
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-chart-4 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-4-rgb),0.45)]"
+                          style={{
+                            width: `${Math.min((profile.grammar_gap_count / profile.unclear_count) * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs text-chart-4 font-mono font-bold w-8 text-right">
+                        {profile.grammar_gap_count}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                        Meaning
+                      </span>
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-chart-2 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-2-rgb),0.45)]"
+                          style={{
+                            width: `${Math.min(((profile.meaning_gap_count || 0) / profile.unclear_count) * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs text-chart-2 font-mono font-bold w-8 text-right">
+                        {profile.meaning_gap_count || 0}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                        Collocation
+                      </span>
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-chart-6 rounded-full shadow-[0_0_10px_rgba(var(--color-chart-6-rgb),0.45)]"
+                          style={{
+                            width: `${Math.min((profile.collocation_gap_count / profile.unclear_count) * 100, 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs text-chart-6 font-mono font-bold w-8 text-right">
+                        {profile.collocation_gap_count}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                  <div className="mt-6 flex justify-between border-t border-border-default pt-4 font-mono text-[10px] uppercase tracking-wider text-text-muted">
+                    <span>
+                      Total: {profile.total_sentences_studied} sentences
+                    </span>
+                    <span>
+                      {profile.clear_count} cleared / {profile.unclear_count}{" "}
+                      needs work
+                    </span>
+                  </div>
+                </Card>
               )}
-            </Card>
-          </div>
+
+              <div className="mt-6">
+                <Card title="Memory Curve" icon={Brain}>
+                  {memory_curve && memory_curve.total_words_analyzed > 0 ? (
+                    <MemoryCurveChart data={memory_curve} />
+                  ) : (
+                    <div className="py-12 text-center font-mono text-text-muted">
+                      <Brain className="mx-auto mb-4 opacity-20" size={48} />
+                      <div className="text-sm">INSUFFICIENT DATA</div>
+                      <div className="text-[10px] mt-2 tracking-wider">
+                        COMPLETE REVIEWS TO GENERATE CURVE
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </>
+          )}
         </div>
       </section>
     </div>

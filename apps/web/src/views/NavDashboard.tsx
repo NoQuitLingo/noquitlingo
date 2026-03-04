@@ -191,7 +191,10 @@ const titleGlyph = (value: unknown) => {
 const withTone = (index: number) => colorTones[index % colorTones.length];
 
 const backButtonClass =
-  "inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition hover:bg-bg-surface";
+  "inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated";
+
+const elevatedCardClass =
+  "rounded-2xl border border-border bg-bg-surface/95 shadow-xl backdrop-blur-xl";
 
 const CoverCard = ({
   item,
@@ -660,22 +663,36 @@ export default function NavDashboard() {
   }, [activeSource, epubDetails]);
 
   return (
-    <div
-      className={`min-h-screen pb-24 lg:pb-0 ${view === "source" ? "bg-bg-subtle" : "bg-bg-base"}`}
-    >
+    <div className="relative min-h-screen overflow-hidden bg-bg-base pb-24 font-sans text-text-primary lg:pb-0">
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
         onTabClick={handleTabClick}
       />
 
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="absolute top-0 left-1/4 h-[600px] w-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+      </div>
+      <div
+        className="fixed inset-0 opacity-[0.02] pointer-events-none"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
+          backgroundSize: "80px 80px",
+        }}
+      />
+
       {loading ? (
-        <main className="mx-auto flex min-h-[50vh] w-full max-w-6xl items-center justify-center px-5 lg:px-10">
+        <main className="relative z-10 mx-auto flex min-h-[50vh] w-full max-w-6xl items-center justify-center px-5 lg:px-10">
           <Loader2 className="h-8 w-8 animate-spin text-accent-primary" />
         </main>
       ) : error ? (
-        <main className="mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
-          <div className="rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-center">
+        <main className="relative z-10 mx-auto w-full max-w-6xl px-5 py-12 lg:px-10">
+          <div
+            className={`${elevatedCardClass} rounded-[2rem] p-6 text-center`}
+          >
             <p className="text-lg font-semibold text-text-primary">
               Dashboard load failed
             </p>
@@ -692,7 +709,7 @@ export default function NavDashboard() {
       ) : null}
 
       {!loading && !error && view === "home" && (
-        <main className="mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+        <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
           <section className="mb-10">
             <div className="mb-5 flex items-center justify-between gap-4">
               <div>
@@ -751,7 +768,7 @@ export default function NavDashboard() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-3xl border border-border-default bg-bg-elevated p-6 sm:p-8">
+              <div className={`${elevatedCardClass} rounded-3xl p-6 sm:p-8`}>
                 <div className="flex items-start gap-4">
                   <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
                     <Compass className="h-5 w-5" />
@@ -812,7 +829,7 @@ export default function NavDashboard() {
                   key={collection.id}
                   type="button"
                   onClick={() => openCollection(collection.id)}
-                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border-default bg-bg-elevated p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
+                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
                 >
                   <div className="min-w-0 flex-1">
                     <h3 className="mb-1 text-lg font-bold text-text-primary">
@@ -844,7 +861,7 @@ export default function NavDashboard() {
         view === "collection" &&
         activeCollectionId &&
         activeCollection && (
-          <main className="mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
+          <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
             <button
               type="button"
               onClick={goBack}
@@ -891,7 +908,7 @@ export default function NavDashboard() {
         view === "source" &&
         activeSource &&
         activeCollectionId && (
-          <main className="mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
+          <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
             <button
               type="button"
               onClick={goBack}
@@ -934,7 +951,7 @@ export default function NavDashboard() {
                         key={mode.id}
                         type="button"
                         onClick={() => navigate(mode.path)}
-                        className="group rounded-2xl border border-border-default bg-bg-elevated p-4 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md"
+                        className="group rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
                       >
                         <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-bg-base text-text-primary transition group-hover:bg-accent-primary group-hover:text-text-inverse">
                           <ModeIcon className="h-5 w-5" />
@@ -968,7 +985,7 @@ export default function NavDashboard() {
             <button
               type="button"
               onClick={() => navigate("/voice-lab")}
-              className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-4 py-3 text-sm font-semibold text-text-primary shadow-lg shadow-accent-primary/10 transition hover:bg-bg-surface"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface/95 px-4 py-3 text-sm font-semibold text-text-primary shadow-xl backdrop-blur-xl transition hover:bg-bg-elevated"
               aria-label="Open voice lab"
             >
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
@@ -978,7 +995,7 @@ export default function NavDashboard() {
             </button>
           </div>
 
-          <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border-default bg-bg-elevated/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
+          <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-bg-surface/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
             <div className="flex items-center justify-between">
               {APP_TOP_NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -1003,14 +1020,6 @@ export default function NavDashboard() {
           </nav>
         </>
       )}
-
-      <div
-        className="pointer-events-none fixed inset-0 -z-10"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 15% 20%, rgb(var(--color-accent-secondary-rgb) / 0.1) 0%, transparent 45%), radial-gradient(circle at 85% 10%, rgb(var(--color-accent-primary-rgb) / 0.08) 0%, transparent 40%)",
-        }}
-      />
     </div>
   );
 }
