@@ -1,0 +1,97 @@
+import { apiDelete, apiGet, apiPost } from "../auth";
+
+export type SourceType = "reading" | "podcast" | "audiobook";
+export type ModeCapability = "native" | "derivable" | "unsupported";
+
+export interface SourceDiscoverItem {
+  source_id: string;
+  source_type: SourceType;
+  title: string;
+  cover_url?: string | null;
+  summary?: string | null;
+  supports: string[];
+}
+
+export interface SourceSubscriptionItem {
+  subscription_id: number;
+  source_id: string;
+  source_type: SourceType;
+  title: string;
+  cover_url?: string | null;
+  summary?: string | null;
+  supports: string[];
+}
+
+export interface SourceShelfItem {
+  item_db_id: number;
+  item_id: string;
+  title: string;
+  summary?: string | null;
+  item_type: string;
+  mode_capabilities: Record<string, ModeCapability>;
+}
+
+export interface SourceOpenResponse {
+  path: string;
+  query?: Record<string, string>;
+}
+
+export const sourcesApi = {
+  async discoverSources(query?: string, limit = 20) {
+    const params = new URLSearchParams();
+    if (query && query.trim()) params.set("q", query.trim());
+    params.set("limit", String(limit));
+    const suffix = params.toString() ? `?${params.toString()}` : "";
+    return apiGet(`/api/discover/sources${suffix}`) as Promise<{
+      schema_version: string;
+      items: SourceDiscoverItem[];
+    }>;
+  },
+
+  async createSubscription(sourceId: string) {
+    return apiPost("/api/subscriptions", {
+      source_id: sourceId,
+    }) as Promise<{
+      schema_version: string;
+      subscription: {
+        subscription_id: number;
+      };
+    }>;
+  },
+
+  async listSubscriptions() {
+    return apiGet("/api/subscriptions") as Promise<{
+      schema_version: string;
+      items: SourceSubscriptionItem[];
+    }>;
+  },
+
+  async deleteSubscription(subscriptionId: number) {
+    return apiDelete(`/api/subscriptions/${subscriptionId}`) as Promise<{
+      success: boolean;
+    }>;
+  },
+
+  async refreshShelf(subscriptionId: number) {
+    return apiPost(
+      `/api/subscriptions/${subscriptionId}/refresh`,
+      {},
+    ) as Promise<{
+      success: boolean;
+      changed: number;
+    }>;
+  },
+
+  async getShelf(subscriptionId: number) {
+    return apiGet(`/api/subscriptions/${subscriptionId}/shelf`) as Promise<{
+      schema_version: string;
+      items: SourceShelfItem[];
+    }>;
+  },
+
+  async openItem(itemDbId: number, mode: string) {
+    return apiPost(`/api/shelf/items/${itemDbId}/open`, {
+      mode,
+    }) as Promise<SourceOpenResponse>;
+  },
+};

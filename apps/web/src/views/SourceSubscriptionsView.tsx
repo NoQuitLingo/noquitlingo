@@ -1,36 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiGet, apiPost } from "../api/auth";
-
-type ModeCapability = "native" | "derivable" | "unsupported";
-
-interface SubscriptionItem {
-  subscription_id: number;
-  source_id: string;
-  source_type: "reading" | "podcast" | "audiobook";
-  title: string;
-  cover_url?: string | null;
-}
-
-interface ShelfItem {
-  item_db_id: number;
-  title: string;
-  summary?: string | null;
-  mode_capabilities: Record<string, ModeCapability>;
-}
-
-interface DiscoverItem {
-  source_id: string;
-  title: string;
-  summary?: string | null;
-}
+import {
+  type SourceDiscoverItem,
+  type SourceShelfItem,
+  type SourceSubscriptionItem,
+  sourcesApi,
+} from "@nce/api";
 
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
-  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
-  const [discoverItems, setDiscoverItems] = useState<DiscoverItem[]>([]);
+  const [subscriptions, setSubscriptions] = useState<SourceSubscriptionItem[]>(
+    [],
+  );
+  const [discoverItems, setDiscoverItems] = useState<SourceDiscoverItem[]>([]);
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
-  const [shelfItems, setShelfItems] = useState<ShelfItem[]>([]);
+  const [shelfItems, setShelfItems] = useState<SourceShelfItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -42,9 +26,7 @@ export default function SourceSubscriptionsView() {
   );
 
   const loadSubscriptions = async () => {
-    const data = (await apiGet("/api/subscriptions")) as {
-      items?: SubscriptionItem[];
-    };
+    const data = await sourcesApi.listSubscriptions();
     const items = Array.isArray(data.items) ? data.items : [];
     setSubscriptions(items);
     if (items.length > 0) {
@@ -53,18 +35,14 @@ export default function SourceSubscriptionsView() {
       return;
     }
 
-    const discover = (await apiGet("/api/discover/sources")) as {
-      items?: DiscoverItem[];
-    };
+    const discover = await sourcesApi.discoverSources();
     setDiscoverItems(Array.isArray(discover.items) ? discover.items : []);
     setActiveSubId(null);
     setShelfItems([]);
   };
 
   const loadShelf = async (subscriptionId: number) => {
-    const data = (await apiGet(
-      `/api/subscriptions/${subscriptionId}/shelf`,
-    )) as { items?: ShelfItem[] };
+    const data = await sourcesApi.getShelf(subscriptionId);
     setShelfItems(Array.isArray(data.items) ? data.items : []);
   };
 
@@ -101,7 +79,7 @@ export default function SourceSubscriptionsView() {
     setLoading(true);
     setMessage(null);
     try {
-      await apiPost("/api/subscriptions", { source_id: sourceId });
+      await sourcesApi.createSubscription(sourceId);
       await loadSubscriptions();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Subscribe failed.");
@@ -115,7 +93,7 @@ export default function SourceSubscriptionsView() {
     setLoading(true);
     setMessage(null);
     try {
-      await apiPost(`/api/subscriptions/${activeSubId}/refresh`, {});
+      await sourcesApi.refreshShelf(activeSubId);
       await loadShelf(activeSubId);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Refresh failed.");
@@ -126,15 +104,29 @@ export default function SourceSubscriptionsView() {
 
   const handleOpen = async (itemDbId: number, mode: string) => {
     try {
-      const data = (await apiPost(`/api/shelf/items/${itemDbId}/open`, {
-        mode,
-      })) as { path: string; query?: Record<string, string> };
+      const data = await sourcesApi.openItem(itemDbId, mode);
       const query = new URLSearchParams(data.query ?? {}).toString();
       navigate(query ? `${data.path}?${query}` : data.path);
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Failed to open mode.",
       );
+    }
+  };
+
+  const handleUnsubscribe = async () => {
+    if (!activeSubId) return;
+    setLoading(true);
+    setMessage(null);
+    try {
+      await sourcesApi.deleteSubscription(activeSubId);
+      await loadSubscriptions();
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Unsubscribe failed.",
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -154,14 +146,24 @@ export default function SourceSubscriptionsView() {
           </p>
         </div>
         {activeSub ? (
-          <button
-            type="button"
-            onClick={() => void handleRefresh()}
-            className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
-            disabled={loading}
-          >
-            Refresh Shelf
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleUnsubscribe()}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-secondary"
+              disabled={loading}
+            >
+              Unsubscribe
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              className="rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
+              disabled={loading}
+            >
+              Refresh Shelf
+            </button>
+          </div>
         ) : null}
       </div>
 
