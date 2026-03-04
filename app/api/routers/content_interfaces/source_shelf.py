@@ -87,13 +87,12 @@ async def prepare_mode(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> PrepareModeResponse:
-    _ = user_id
     try:
         item = await source_subscription_service.get_source_item_or_raise(
             db, item_db_id
         )
         response = await source_subscription_service.prepare_mode_for_item(
-            db, item, req.mode
+            db, user_id, item, req.mode
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -124,7 +123,7 @@ async def open_item(
 
         if mode_state == source_subscription_service.ModeCapabilityState.DERIVABLE:
             _ = await source_subscription_service.prepare_mode_for_item(
-                db, item, req.mode
+                db, user_id, item, req.mode
             )
 
         return source_subscription_service.build_open_payload(item, req.mode)

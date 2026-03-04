@@ -465,6 +465,7 @@ def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse
 
 async def prepare_mode_for_item(
     db: AsyncSession,
+    user_id: str,
     item: SourceItem,
     mode: LearningMode,
 ) -> PrepareModeResponse:
@@ -481,6 +482,13 @@ async def prepare_mode_for_item(
         raise ValueError("Episode not found")
 
     if episode.transcript_status == "completed":
+        await _upsert_derived_download_record(
+            db,
+            user_id=user_id,
+            item=item,
+            mode=mode,
+            status="completed",
+        )
         return PrepareModeResponse(
             item_db_id=item.id,
             mode=mode,
@@ -489,6 +497,13 @@ async def prepare_mode_for_item(
         )
 
     if episode.transcript_status in {"pending", "processing"}:
+        await _upsert_derived_download_record(
+            db,
+            user_id=user_id,
+            item=item,
+            mode=mode,
+            status="downloading",
+        )
         return PrepareModeResponse(
             item_db_id=item.id,
             mode=mode,
@@ -500,13 +515,32 @@ async def prepare_mode_for_item(
         transcribe_episode,
     )
 
-    _ = await transcribe_episode(
-        episode_id=episode_id,
-        req=None,
-        force=False,
-        user_id="source_subscription",
-        db=db,
+    await _upsert_derived_download_record(
+        db,
+        user_id=user_id,
+        item=item,
+        mode=mode,
+        status="queued",
     )
+
+    try:
+        _ = await transcribe_episode(
+            episode_id=episode_id,
+            req=None,
+            force=False,
+            user_id="source_subscription",
+            db=db,
+        )
+    except Exception as exc:
+        await _upsert_derived_download_record(
+            db,
+            user_id=user_id,
+            item=item,
+            mode=mode,
+            status="failed",
+            last_error=str(exc),
+        )
+        raise
 
     return PrepareModeResponse(
         item_db_id=item.id,
@@ -514,6 +548,44 @@ async def prepare_mode_for_item(
         status="pending",
         message="Prepare task queued. Retry manually if it fails.",
     )
+
+
+async def _upsert_derived_download_record(
+    db: AsyncSession,
+    user_id: str,
+    item: SourceItem,
+    mode: LearningMode,
+    status: str,
+    last_error: Optional[str] = None,
+) -> None:
+    stmt = select(DownloadRecord).where(
+        DownloadRecord.user_id == user_id,
+        DownloadRecord.item_db_id == item.id,
+        DownloadRecord.storage_backend == "server_fs",
+        DownloadRecord.mode == mode.value,
+    )
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+
+    if record is None:
+        record = DownloadRecord(
+            user_id=user_id,
+            source_db_id=item.source_db_id,
+            item_db_id=item.id,
+            mode=mode.value,
+            storage_backend="server_fs",
+            status=status,
+            progress_bytes=0,
+            total_bytes=None,
+            local_path=None,
+            last_error=last_error,
+        )
+        db.add(record)
+    else:
+        record.status = status
+        record.last_error = last_error
+
+    await db.commit()
 
 
 def _extract_native_resource_size(item: SourceItem) -> Optional[int]:
