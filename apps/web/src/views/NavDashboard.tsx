@@ -129,6 +129,8 @@ interface EpubDetail {
   studiedCount: number;
 }
 
+const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
+
 const COLLECTION_META: Record<
   CollectionId,
   {
@@ -350,7 +352,7 @@ export default function NavDashboard() {
       (view === "collection" || view === "source") &&
       activeCollectionId === "podcast"
     ) {
-      navigate("/podcast");
+      navigate(PODCAST_SOURCE_ENTRY_PATH);
     }
   }, [activeCollectionId, navigate, view]);
 
@@ -560,7 +562,7 @@ export default function NavDashboard() {
 
   const openCollection = (collectionId: CollectionId) => {
     if (collectionId === "podcast") {
-      navigate("/podcast");
+      navigate(PODCAST_SOURCE_ENTRY_PATH);
       return;
     }
     setSearchParams({ collection: collectionId });
@@ -569,7 +571,7 @@ export default function NavDashboard() {
 
   const openSource = (source: SourceCard) => {
     if (source.sourceType === "podcast") {
-      navigate("/podcast");
+      navigate(PODCAST_SOURCE_ENTRY_PATH);
       return;
     }
     setSearchParams({ collection: source.collectionId, source: source.id });
@@ -904,7 +906,7 @@ export default function NavDashboard() {
               <div className="grid grid-cols-1 gap-4 sm:max-w-sm">
                 <button
                   type="button"
-                  onClick={() => navigate("/podcast")}
+                  onClick={() => navigate(PODCAST_SOURCE_ENTRY_PATH)}
                   className="group text-left"
                 >
                   <CoverCard
