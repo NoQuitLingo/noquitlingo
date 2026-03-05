@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Loader2, Search } from "lucide-react";
 import {
@@ -31,8 +31,10 @@ export default function SourceSubscriptionsView() {
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
     "all" | "reading" | "podcast" | "audiobook"
   >("all");
+  const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveSubscriptions = useMemo<SourceSubscriptionItem[]>(() => {
     const hasPodcastSource = subscriptions.some(
@@ -62,6 +64,28 @@ export default function SourceSubscriptionsView() {
       ) ?? null,
     [activeSubId, effectiveSubscriptions],
   );
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!sourceMenuRef.current) return;
+      if (!sourceMenuRef.current.contains(event.target as Node)) {
+        setIsSourceMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsSourceMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
 
   const isDiscoverMode = searchParams.get("tab") === "discover";
   const activeTab = isDiscoverMode ? "discover" : "library";
@@ -580,28 +604,69 @@ export default function SourceSubscriptionsView() {
             </div>
           ) : effectiveSubscriptions.length > 0 ? (
             <>
-              <div className="mb-5 rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
+              <div className="relative z-40 mb-5 rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
                 <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
                   Active Source
                 </label>
-                <div className="relative">
-                  <select
-                    value={activeSubId ?? ""}
-                    onChange={(event) =>
-                      setActiveSubId(Number(event.target.value))
-                    }
-                    className="w-full appearance-none rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-sm font-medium text-text-primary shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+                <div ref={sourceMenuRef} className="relative z-40">
+                  <button
+                    type="button"
+                    onClick={() => setIsSourceMenuOpen((prev) => !prev)}
+                    className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
                   >
-                    {effectiveSubscriptions.map((sub) => (
-                      <option
-                        key={sub.subscription_id}
-                        value={sub.subscription_id}
-                      >
-                        {sub.title}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+                    <p className="truncate text-sm font-semibold text-text-primary">
+                      {activeSub?.title ?? "Select source"}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-text-muted">
+                      {activeSub?.summary ||
+                        activeSub?.source_type ||
+                        "No source selected"}
+                    </p>
+                  </button>
+                  <ChevronDown
+                    className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
+                      isSourceMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+
+                  {isSourceMenuOpen ? (
+                    <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
+                      <div className="max-h-72 overflow-y-auto p-1.5">
+                        {effectiveSubscriptions.map((sub) => {
+                          const active = sub.subscription_id === activeSubId;
+                          return (
+                            <button
+                              key={sub.subscription_id}
+                              type="button"
+                              onClick={() => {
+                                setActiveSubId(sub.subscription_id);
+                                setIsSourceMenuOpen(false);
+                              }}
+                              className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
+                                active
+                                  ? "border-accent-primary/40 bg-accent-primary/10"
+                                  : "border-transparent hover:border-border hover:bg-bg-elevated"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-sm font-semibold text-text-primary">
+                                  {sub.title}
+                                </p>
+                                <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
+                                  {sub.source_type}
+                                </span>
+                              </div>
+                              {sub.summary ? (
+                                <p className="mt-0.5 truncate text-xs text-text-muted">
+                                  {sub.summary}
+                                </p>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 
