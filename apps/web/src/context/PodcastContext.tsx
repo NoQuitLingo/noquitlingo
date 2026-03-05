@@ -147,7 +147,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Session tracking
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [listenedSeconds, setListenedSeconds] = useState(0);
-  const lastUpdateRef = useRef(0);
+  const activeListeningSinceRef = useRef<number | null>(null);
 
   // Refs for use in ended event (avoids stale closures)
   const sessionIdRef = useRef<number | null>(null);
@@ -197,6 +197,50 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     listenedSecondsRef.current = listenedSeconds;
   }, [listenedSeconds]);
 
+  const commitActiveListeningElapsed = useCallback(() => {
+    const startedAt = activeListeningSinceRef.current;
+    if (startedAt === null) return;
+
+    const now = performance.now();
+    const elapsedSeconds = Math.max(0, (now - startedAt) / 1000);
+    activeListeningSinceRef.current = now;
+
+    if (elapsedSeconds <= 0) return;
+    setListenedSeconds((prev) => {
+      const next = prev + elapsedSeconds;
+      listenedSecondsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const getReportedActiveSeconds = useCallback(() => {
+    const baseSeconds = listenedSecondsRef.current;
+    const startedAt = activeListeningSinceRef.current;
+    if (startedAt === null) return baseSeconds;
+
+    const pendingSeconds = Math.max(0, (performance.now() - startedAt) / 1000);
+    return baseSeconds + pendingSeconds;
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      commitActiveListeningElapsed();
+      activeListeningSinceRef.current = null;
+      return;
+    }
+
+    activeListeningSinceRef.current = performance.now();
+    const timer = window.setInterval(() => {
+      commitActiveListeningElapsed();
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+      commitActiveListeningElapsed();
+      activeListeningSinceRef.current = null;
+    };
+  }, [isPlaying, commitActiveListeningElapsed]);
+
   useEffect(() => {
     playbackRateRef.current = playbackRate;
   }, [playbackRate]);
@@ -237,10 +281,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Best-effort server updates (may fail offline)
       const activeSessionId = sessionIdRef.current;
       if (activeSessionId) {
+        const reportActiveSeconds = getReportedActiveSeconds();
         podcastApi
           .endListeningSession(
             activeSessionId,
-            listenedSecondsRef.current,
+            reportActiveSeconds,
             finalPosition,
             true,
           )
@@ -293,11 +338,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           const time = audio.currentTime;
           const dur = audio.duration;
           setCurrentTime(time);
-
-          if (time - lastUpdateRef.current >= 5) {
-            setListenedSeconds((prev) => prev + 5);
-            lastUpdateRef.current = time;
-          }
 
           // Fallback completion detection:
           // Some browsers/devices can miss 'ended' in edge cases.
@@ -363,11 +403,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (isPlaying && sessionId) {
         // 1. Sync Analytics (Time Spent)
         // We use refs to get latest values without restarting the interval
-        if (listenedSecondsRef.current > 0) {
+        const reportActiveSeconds = getReportedActiveSeconds();
+        if (reportActiveSeconds > 0) {
           podcastApi
             .updateListeningSession(
               sessionId,
-              listenedSecondsRef.current,
+              reportActiveSeconds,
               audioRef.current?.currentTime || 0,
             )
             .catch((e) => console.warn("[Podcast] Session update failed:", e));
@@ -431,7 +472,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         // Legacy session update
         const data = JSON.stringify({
           session_id: sessionId,
-          active_seconds: listenedSeconds,
+          active_seconds: getReportedActiveSeconds(),
           position_seconds: finalPos,
           is_finished: isFinishing,
         });
@@ -452,7 +493,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       audioRef.current?.removeEventListener("pause", handlePause);
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-  }, [currentEpisode, isPlaying, sessionId, playbackRate]); // Removed listenedSeconds to avoid restarting interval
+  }, [
+    currentEpisode,
+    isPlaying,
+    sessionId,
+    playbackRate,
+    getReportedActiveSeconds,
+  ]); // Removed listenedSeconds to avoid restarting interval
 
   // Load offline episodes and storage info on mount
   useEffect(() => {
@@ -757,10 +804,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       // End previous session if exists
       if (sessionId && currentEpisode) {
+        const reportActiveSeconds = getReportedActiveSeconds();
         try {
           await podcastApi.endListeningSession(
             sessionId,
-            listenedSeconds,
+            reportActiveSeconds,
             audioRef.current?.currentTime || 0,
           );
         } catch (e) {
@@ -772,7 +820,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       setCurrentEpisode(episode);
       setCurrentFeed(feed);
       setListenedSeconds(0);
-      lastUpdateRef.current = 0;
+      listenedSecondsRef.current = 0;
+      activeListeningSinceRef.current = null;
       finalizedEpisodeIdRef.current = null;
 
       if (queue && queue.length > 0) {
@@ -897,7 +946,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         resumePosition,
       );
     },
-    [sessionId, currentEpisode, listenedSeconds, desktopRuntime],
+    [sessionId, currentEpisode, desktopRuntime, getReportedActiveSeconds],
   );
 
   const playNextInQueue = useCallback(async () => {
@@ -972,10 +1021,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Stop and cleanup
   const stop = useCallback(async () => {
     if (sessionId) {
+      const reportActiveSeconds = getReportedActiveSeconds();
       try {
         await podcastApi.endListeningSession(
           sessionId,
-          listenedSeconds,
+          reportActiveSeconds,
           audioRef.current?.currentTime || 0,
         );
       } catch (e) {
@@ -993,9 +1043,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setSessionId(null);
     setListenedSeconds(0);
+    listenedSecondsRef.current = 0;
+    activeListeningSinceRef.current = null;
     playbackQueueRef.current = null;
     queueIndexRef.current = -1;
-  }, [sessionId, listenedSeconds]);
+  }, [sessionId, getReportedActiveSeconds]);
 
   const value: PodcastContextValue = {
     // Playback State
