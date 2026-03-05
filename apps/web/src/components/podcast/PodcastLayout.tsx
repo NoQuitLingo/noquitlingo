@@ -17,13 +17,16 @@ import {
   Heart,
   ListMusic,
 } from "lucide-react";
-import { getStorageEstimate, getOfflineEpisodeIds } from "../../utils/offline";
+import AppTopNav from "../layout/AppTopNav";
+import { usePodcast } from "../../context/PodcastContext";
+import { getStorageEstimate } from "../../utils/offline";
 import { navigateBackOr } from "../../utils/navigation";
 
 interface PodcastLayoutProps {
   children: ReactNode;
   title?: string;
   showBackButton?: boolean;
+  showHeaderDetails?: boolean;
 }
 
 interface StorageInfo {
@@ -37,12 +40,13 @@ export default function PodcastLayout({
   children,
   title,
   showBackButton = true,
+  showHeaderDetails = false,
 }: PodcastLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { offlineEpisodes } = usePodcast();
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
-  const [offlineCount] = useState(() => getOfflineEpisodeIds().length);
   const navRef = useRef<HTMLElement | null>(null);
   const libraryTabRef = useRef<HTMLButtonElement | null>(null);
   const searchTabRef = useRef<HTMLButtonElement | null>(null);
@@ -144,160 +148,165 @@ export default function PodcastLayout({
   }, [location.pathname, activeTabRef]);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
-      <div
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 10% 10%, rgb(var(--color-accent-secondary-rgb) / 0.08), transparent 40%), radial-gradient(circle at 90% 0%, rgb(var(--color-accent-primary-rgb) / 0.08), transparent 35%)",
-        }}
-      />
-      <div
-        className="fixed inset-0 opacity-[0.04] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px)`,
-          backgroundSize: "80px 80px",
-        }}
-      />
+    <>
+      <AppTopNav activeTab="discover" />
+      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+        <div
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 10% 10%, rgb(var(--color-accent-secondary-rgb) / 0.08), transparent 40%), radial-gradient(circle at 90% 0%, rgb(var(--color-accent-primary-rgb) / 0.08), transparent 35%)",
+          }}
+        />
+        <div
+          className="fixed inset-0 opacity-[0.04] pointer-events-none"
+          style={{
+            backgroundImage: `linear-gradient(rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px)`,
+            backgroundSize: "80px 80px",
+          }}
+        />
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-border-default bg-bg-base/95 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-0">
-          <div className="flex items-center justify-between mb-2 sm:mb-4">
-            <div className="flex items-center gap-4">
-              {showBackButton && (
-                <button
-                  onClick={() => navigateBackOr(navigate)}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all group"
-                >
-                  <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
-                </button>
-              )}
+        {/* Header */}
+        <header className="sticky top-0 z-40 border-b border-border-default bg-bg-base/95 backdrop-blur-xl">
+          <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-0">
+            {showHeaderDetails && (
+              <div className="flex items-center justify-between mb-2 sm:mb-4">
+                <div className="flex items-center gap-4">
+                  {showBackButton && (
+                    <button
+                      onClick={() => navigateBackOr(navigate)}
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-all group"
+                    >
+                      <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
+                    </button>
+                  )}
 
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-accent-primary/25 bg-accent-primary p-2 shadow-sm">
-                  <Headphones className="w-5 h-5 text-text-inverse" />
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-xl border border-accent-primary/25 bg-accent-primary p-2 shadow-sm">
+                      <Headphones className="w-5 h-5 text-text-inverse" />
+                    </div>
+                    <div>
+                      <h1 className="text-lg font-serif font-bold leading-tight tracking-wide text-text-primary sm:text-xl">
+                        {title || "Podcast"}
+                      </h1>
+                      <p className="mt-0.5 hidden text-[10px] font-mono uppercase tracking-widest text-text-muted sm:block">
+                        Audio Learning
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h1 className="text-lg font-serif font-bold leading-tight tracking-wide text-text-primary sm:text-xl">
-                    {title || "Podcast"}
-                  </h1>
-                  <p className="mt-0.5 hidden text-[10px] font-mono uppercase tracking-widest text-text-muted sm:block">
-                    Audio Learning
-                  </p>
-                </div>
-              </div>
-            </div>
 
-            {/* Storage indicator */}
-            {storageInfo && (
-              <div className="hidden md:flex items-center gap-2 text-[10px] text-text-muted px-3 py-1.5 bg-bg-surface rounded-lg border border-border font-mono uppercase tracking-wider">
-                <HardDrive className="w-3 h-3" />
-                <span>{storageInfo.usedMB} MB</span>
-                <span className="opacity-30">/</span>
-                <span>{storageInfo.quotaMB} MB</span>
-              </div>
-            )}
-          </div>
-
-          {/* Nav tabs */}
-          <div className="relative">
-            <nav
-              ref={navRef}
-              className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto w-full no-scrollbar pb-0"
-            >
-              <button
-                ref={libraryTabRef}
-                onClick={() => navigate("/podcast")}
-                className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isLibrary
-                    ? "border-accent-primary text-accent-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
-                }`}
-              >
-                <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Library</span>
-              </button>
-
-              <button
-                ref={searchTabRef}
-                onClick={() => navigate("/podcast/search")}
-                className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isSearch
-                    ? "border-accent-primary text-accent-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
-                }`}
-              >
-                <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Search</span>
-              </button>
-
-              <button
-                ref={downloadsTabRef}
-                onClick={() => navigate("/podcast/downloads")}
-                className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isDownloads
-                    ? "border-accent-primary text-accent-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
-                }`}
-              >
-                <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Downloads</span>
-                {offlineCount > 0 && (
-                  <span
-                    className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-accent-primary/20 bg-accent-primary/15 text-accent-primary" : "border border-border-default bg-bg-base text-text-muted"}`}
-                  >
-                    {offlineCount}
-                  </span>
+                {/* Storage indicator */}
+                {storageInfo && (
+                  <div className="hidden md:flex items-center gap-2 text-[10px] text-text-muted px-3 py-1.5 bg-bg-surface rounded-lg border border-border font-mono uppercase tracking-wider">
+                    <HardDrive className="w-3 h-3" />
+                    <span>{storageInfo.usedMB} MB</span>
+                    <span className="opacity-30">/</span>
+                    <span>{storageInfo.quotaMB} MB</span>
+                  </div>
                 )}
-              </button>
-
-              <button
-                ref={favoritesTabRef}
-                onClick={() => navigate("/podcast/favorites")}
-                className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isFavorites
-                    ? "border-accent-primary text-accent-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
-                }`}
-              >
-                <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Favorites</span>
-              </button>
-
-              <button
-                ref={playlistsTabRef}
-                onClick={() => navigate("/podcast/playlists")}
-                className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
-                  isPlaylists
-                    ? "border-accent-primary text-accent-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
-                }`}
-              >
-                <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Playlists</span>
-              </button>
-            </nav>
-
-            {canScrollLeft && (
-              <div className="pointer-events-none absolute left-0 top-0 h-full w-7 bg-gradient-to-r from-bg-base via-bg-base/85 to-transparent sm:hidden" />
-            )}
-            {canScrollRight && (
-              <div className="pointer-events-none absolute right-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-bg-base via-bg-base/90 to-transparent pr-1.5 sm:hidden">
-                <div className="flex items-center gap-1 text-text-muted">
-                  <span className="h-1 w-1 rounded-full bg-text-muted" />
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </div>
               </div>
             )}
-          </div>
-        </div>
-      </header>
 
-      {/* Main content */}
-      <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-6 sm:py-8 pb-32 relative z-10">
-        {children}
-      </main>
-    </div>
+            {/* Nav tabs */}
+            <div className="relative">
+              <nav
+                ref={navRef}
+                className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto w-full no-scrollbar pb-0"
+              >
+                <button
+                  ref={libraryTabRef}
+                  onClick={() => navigate("/podcast")}
+                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                    isLibrary
+                      ? "border-accent-primary text-accent-primary"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                  }`}
+                >
+                  <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Library</span>
+                </button>
+
+                <button
+                  ref={searchTabRef}
+                  onClick={() => navigate("/podcast/search")}
+                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                    isSearch
+                      ? "border-accent-primary text-accent-primary"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Search</span>
+                </button>
+
+                <button
+                  ref={downloadsTabRef}
+                  onClick={() => navigate("/podcast/downloads")}
+                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                    isDownloads
+                      ? "border-accent-primary text-accent-primary"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                  }`}
+                >
+                  <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Downloads</span>
+                  {offlineEpisodes.size > 0 && (
+                    <span
+                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-accent-primary/20 bg-accent-primary/15 text-accent-primary" : "border border-border-default bg-bg-base text-text-muted"}`}
+                    >
+                      {offlineEpisodes.size}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  ref={favoritesTabRef}
+                  onClick={() => navigate("/podcast/favorites")}
+                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                    isFavorites
+                      ? "border-accent-primary text-accent-primary"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                  }`}
+                >
+                  <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Favorites</span>
+                </button>
+
+                <button
+                  ref={playlistsTabRef}
+                  onClick={() => navigate("/podcast/playlists")}
+                  className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
+                    isPlaylists
+                      ? "border-accent-primary text-accent-primary"
+                      : "border-transparent text-text-muted hover:text-text-primary hover:bg-bg-surface rounded-t-lg"
+                  }`}
+                >
+                  <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Playlists</span>
+                </button>
+              </nav>
+
+              {canScrollLeft && (
+                <div className="pointer-events-none absolute left-0 top-0 h-full w-7 bg-gradient-to-r from-bg-base via-bg-base/85 to-transparent sm:hidden" />
+              )}
+              {canScrollRight && (
+                <div className="pointer-events-none absolute right-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-bg-base via-bg-base/90 to-transparent pr-1.5 sm:hidden">
+                  <div className="flex items-center gap-1 text-text-muted">
+                    <span className="h-1 w-1 rounded-full bg-text-muted" />
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Main content */}
+        <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-6 sm:py-8 pb-32 relative z-10">
+          {children}
+        </main>
+      </div>
+    </>
   );
 }

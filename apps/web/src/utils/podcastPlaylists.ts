@@ -150,3 +150,26 @@ export function moveEpisodeInPlaylist(
   saveRaw(playlists);
   return target;
 }
+
+export function pruneMissingEpisodesFromPlaylist(
+  playlistId: string,
+  existingEpisodeIds: number[],
+): { playlist: PodcastPlaylist; removedCount: number } {
+  const playlists = loadRaw();
+  const target = playlists.find((p) => p.id === playlistId);
+  if (!target) {
+    throw new Error("Playlist not found");
+  }
+
+  const existingSet = new Set(existingEpisodeIds);
+  const beforeCount = target.items.length;
+  target.items = target.items.filter((item) => existingSet.has(item.episodeId));
+  const removedCount = beforeCount - target.items.length;
+
+  if (removedCount > 0) {
+    target.updatedAt = new Date().toISOString();
+    saveRaw(playlists);
+  }
+
+  return { playlist: target, removedCount };
+}

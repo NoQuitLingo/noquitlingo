@@ -345,6 +345,15 @@ export default function NavDashboard() {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    if (
+      (view === "collection" || view === "source") &&
+      activeCollectionId === "podcast"
+    ) {
+      navigate("/podcast");
+    }
+  }, [activeCollectionId, navigate, view]);
+
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     setEpubDetails((prev) => {
       if (prev[bookId]) return prev;
@@ -550,11 +559,19 @@ export default function NavDashboard() {
   }, [continueRecords]);
 
   const openCollection = (collectionId: CollectionId) => {
+    if (collectionId === "podcast") {
+      navigate("/podcast");
+      return;
+    }
     setSearchParams({ collection: collectionId });
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   };
 
   const openSource = (source: SourceCard) => {
+    if (source.sourceType === "podcast") {
+      navigate("/podcast");
+      return;
+    }
     setSearchParams({ collection: source.collectionId, source: source.id });
     if (source.sourceType === "epub") {
       void ensureEpubDetail(source.itemId);
@@ -661,6 +678,9 @@ export default function NavDashboard() {
       },
     ];
   }, [activeSource, epubDetails]);
+
+  const isPodcastCollectionView =
+    view === "collection" && activeCollectionId === "podcast";
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-bg-base pb-24 font-sans text-text-primary lg:pb-0">
@@ -880,26 +900,61 @@ export default function NavDashboard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-              {collectionSources[activeCollectionId].map((source) => (
+            {isPodcastCollectionView ? (
+              <div className="grid grid-cols-1 gap-4 sm:max-w-sm">
                 <button
-                  key={source.id}
                   type="button"
-                  onClick={() => openSource(source)}
+                  onClick={() => navigate("/podcast")}
                   className="group text-left"
                 >
-                  <CoverCard item={source} />
+                  <CoverCard
+                    item={{
+                      id: "podcast:hub",
+                      sourceType: "podcast",
+                      itemId: "hub",
+                      collectionId: "podcast",
+                      title: "Podcast Hub",
+                      subtitle: "Library / Discover / Downloads",
+                      summary:
+                        "Enter the full podcast workspace with all features.",
+                      stat: `${podcastFeeds.length} subscribed channels`,
+                      coverGlyph: "PH",
+                      coverTone: withTone(0),
+                    }}
+                    forceAspectClass="aspect-square"
+                  />
                   <div className="mt-3 min-h-[44px]">
                     <p className="truncate text-sm font-bold text-text-primary">
-                      {source.title}
+                      Podcast Hub
                     </p>
                     <p className="truncate text-xs text-text-muted">
-                      {source.subtitle}
+                      Open all podcast features
                     </p>
                   </div>
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {collectionSources[activeCollectionId].map((source) => (
+                  <button
+                    key={source.id}
+                    type="button"
+                    onClick={() => openSource(source)}
+                    className="group text-left"
+                  >
+                    <CoverCard item={source} />
+                    <div className="mt-3 min-h-[44px]">
+                      <p className="truncate text-sm font-bold text-text-primary">
+                        {source.title}
+                      </p>
+                      <p className="truncate text-xs text-text-muted">
+                        {source.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </main>
         )}
 

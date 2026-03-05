@@ -348,6 +348,8 @@ The application supports loading multiple MDX dictionaries simultaneously.
 ### Web Home & Theme V2
 
 - **Home IA**: `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is loaded from `/api/content/catalog/epub`, `/api/content/audiobook/`, and `/api/podcast/feeds`, while continue cards use unified mode-aware resume payload from `/api/content/continue`.
+- **Podcast Collection Entry (Web)**: `/nav?collection=podcast` should present a dedicated `Podcast Hub` source card; opening that source should jump into the full `/podcast` workspace (Library/Search/Downloads/Favorites/Playlists) instead of generic source-detail mode cards.
+- **Podcast Collection Direct Jump (Web)**: entering `/nav?collection=podcast` (or podcast source-detail state) should auto-route to `/podcast` directly so users do not need an extra click before reaching podcast workspace.
 - **Continue Resume Contract**: `/api/content/continue` returns mode-aware entries (`reading`, `sentence_study`, `podcast_normal`, `podcast_intensive`, `audiobook_casual`, `audiobook_timeline`), so nav resume keeps the user in the same learning mode instead of forcing a mode switch.
 - **Unified Progress Cursor Rule**: Continue items use canonical `content_progress_cursors` state (single progress per content with `last_mode` as entry hint) for EPUB/Podcast/Audiobook; mode should choose resume path, not fork progress timelines.
 - **Source-first Entry Rule**: For EPUB sources, nav study-mode entry should route with `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`) so users land on chapter/article list first; only explicit resume uses `source_id` deep link.
@@ -414,6 +416,12 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Web routes: `/podcast/playlists` and `/podcast/playlist/:playlistId`
   - Add-to-playlist action available per episode in feed detail view
   - Web playlist detail playback now seeds a queue in `apps/web/src/context/PodcastContext.tsx` so when an episode ends it auto-continues to the next item in that playlist
+  - Playlist detail should prune stale episode IDs (items missing from `/api/podcast/episodes/batch`) from local playlist storage, so list counts and detail contents stay consistent when upstream podcast episodes are removed.
+- **Downloads Count Source Rule (Web)**:
+  - Podcast top-nav `Downloads` badge should use `PodcastContext.offlineEpisodes` as the single source of truth (not direct `localStorage.offline_episodes` reads), so tab count and downloads list stay consistent across web/desktop runtime paths.
+- **Podcast Layout Nav Reuse Rule (Web)**:
+  - `apps/web/src/components/podcast/PodcastLayout.tsx` is the shared wrapper for podcast routes and should include global `AppTopNav` + podcast sub-tabs, so `/podcast` and `/podcast/*` pages keep consistent top navigation.
+  - Top-level podcast tabs (`/podcast`, `/podcast/search`, `/podcast/downloads`, `/podcast/favorites`, `/podcast/playlists`) should hide the extra local title/header row by default to avoid double headers with `AppTopNav`.
 
 #### AI Transcription (Intensive Listening Mode)
 
@@ -512,9 +520,6 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Web entry**: `apps/web/src/views/SourceSubscriptionsView.tsx` exposes `/sources` for source switch, discover subscribe fallback, shelf refresh, and mode-open orchestration.
 - **Podcast-in-Library Rule (Web)**: when the active source in `SourceSubscriptionsView` is a subscribed `podcast` source, the detail panel should render podcast channel discovery/search (same data source as `/podcast/search`) and allow channel subscribe actions in-place, instead of shelf item cards.
 - **Podcast Discovery UI Reuse (Web)**: podcast channel search/trending/category/subscribe UI is centralized in `apps/web/src/components/podcast/PodcastChannelDiscovery.tsx` and reused by both `/podcast/search` and `/sources?tab=library` (podcast source mode) to avoid behavior drift.
-- **Built-in Podcast Source Fallback (Web)**: `SourceSubscriptionsView` should always include a default `Built-in Podcast Source` option in the library source selector when the user has no explicit `podcast` source subscription, so podcast channel discovery remains available from `/sources?tab=library`.
-- **Built-in Podcast Default Subscription (Web)**: treat the built-in podcast source as pre-subscribed in source UX: Library should not show a dedicated subscribe CTA in the header, and Discover should present podcast-source entries as already subscribed.
-- **Built-in Podcast Discover Visibility (Web)**: even when remote discover index has no podcast entry, `SourceSubscriptionsView` should inject a visible built-in podcast discover card so users can always see podcast as a default subscribed source in Discover.
 - **Web entry**: `SourceSubscriptionsView` also includes native download trigger plus download record verify/remove actions against `/api/downloads*`.
 - **Current v1 provider scope**: orchestration supports podcast sources plus built-in reading JSON sources (`items_url` payload with `items[]`; legacy `books[]` is tolerated and normalized during refresh), while preserving compatibility with existing content/player routes.
 - **GitHub source auth (v1)**: discover index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` automatically for GitHub hosts (`raw.githubusercontent.com` / `api.github.com` / `github.com`) when `GITHUB_TOKEN` is configured.

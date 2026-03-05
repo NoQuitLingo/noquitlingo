@@ -16,6 +16,7 @@ import { usePodcast } from "../../context/PodcastContext";
 import {
   getPlaylistById,
   moveEpisodeInPlaylist,
+  pruneMissingEpisodesFromPlaylist,
   removeEpisodeFromPlaylist,
   renamePlaylist,
   type PodcastPlaylist,
@@ -81,6 +82,21 @@ export default function PodcastPlaylistDetailView() {
         const data = (await podcastApi.getEpisodesBatch(
           episodeIds,
         )) as EpisodeBatchItem[];
+
+        const existingIds = data.map((item) => item.episode.id);
+        const { removedCount } = pruneMissingEpisodesFromPlaylist(
+          playlist.id,
+          existingIds,
+        );
+
+        if (removedCount > 0) {
+          setPlaylist(getPlaylistById(playlistId));
+          addToast(
+            `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
+            "info",
+          );
+        }
+
         const indexMap = new Map<number, number>();
         episodeIds.forEach((id, index) => indexMap.set(id, index));
         const sorted = [...data].sort(

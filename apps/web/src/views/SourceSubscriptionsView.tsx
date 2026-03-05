@@ -11,9 +11,6 @@ import {
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
 
-const BUILTIN_PODCAST_SUBSCRIPTION_ID = -1;
-const BUILTIN_PODCAST_SOURCE_ID = "builtin:podcast";
-
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -36,26 +33,7 @@ export default function SourceSubscriptionsView() {
   const [message, setMessage] = useState<string | null>(null);
   const sourceMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const effectiveSubscriptions = useMemo<SourceSubscriptionItem[]>(() => {
-    const hasPodcastSource = subscriptions.some(
-      (item) => item.source_type === "podcast",
-    );
-    if (hasPodcastSource) {
-      return subscriptions;
-    }
-
-    const builtinPodcastSource: SourceSubscriptionItem = {
-      subscription_id: BUILTIN_PODCAST_SUBSCRIPTION_ID,
-      source_id: BUILTIN_PODCAST_SOURCE_ID,
-      source_type: "podcast",
-      title: "Built-in Podcast Source",
-      summary: "Search and subscribe podcast channels from Apple directory.",
-      supports: ["podcast_normal", "podcast_intensive"],
-      cover_url: null,
-    };
-
-    return [builtinPodcastSource, ...subscriptions];
-  }, [subscriptions]);
+  const effectiveSubscriptions = subscriptions;
 
   const activeSub = useMemo(
     () =>
@@ -92,9 +70,7 @@ export default function SourceSubscriptionsView() {
   const isPodcastSourceActive =
     !isDiscoverMode && activeSub?.source_type === "podcast";
   const subscribedSourceIds = useMemo(() => {
-    const ids = new Set(subscriptions.map((sub) => sub.source_id));
-    ids.add(BUILTIN_PODCAST_SOURCE_ID);
-    return ids;
+    return new Set(subscriptions.map((sub) => sub.source_id));
   }, [subscriptions]);
   const subscriptionBySourceId = useMemo(() => {
     const map = new Map<string, SourceSubscriptionItem>();
@@ -103,27 +79,7 @@ export default function SourceSubscriptionsView() {
     }
     return map;
   }, [subscriptions]);
-  const effectiveDiscoverItems = useMemo<SourceDiscoverItem[]>(() => {
-    const hasPodcastSource = discoverItems.some(
-      (item) => item.source_type === "podcast",
-    );
-    if (hasPodcastSource) {
-      return discoverItems;
-    }
-
-    return [
-      {
-        source_id: BUILTIN_PODCAST_SOURCE_ID,
-        source_type: "podcast",
-        title: "Built-in Podcast Source",
-        summary:
-          "Apple podcast directory source. Subscribe channels in Library.",
-        supports: ["podcast_normal", "podcast_intensive"],
-        cover_url: null,
-      },
-      ...discoverItems,
-    ];
-  }, [discoverItems]);
+  const effectiveDiscoverItems = discoverItems;
   const filteredDiscoverItems = useMemo(() => {
     if (discoverSourceTypeFilter === "all") {
       return effectiveDiscoverItems;
@@ -203,7 +159,7 @@ export default function SourceSubscriptionsView() {
       setActiveSubId((prev) => prev ?? items[0].subscription_id);
       return;
     }
-    setActiveSubId(BUILTIN_PODCAST_SUBSCRIPTION_ID);
+    setActiveSubId(null);
     setShelfItems([]);
   };
 
@@ -354,7 +310,7 @@ export default function SourceSubscriptionsView() {
   };
 
   const handleUnsubscribe = async (subscriptionId: number) => {
-    if (!subscriptionId || subscriptionId === BUILTIN_PODCAST_SUBSCRIPTION_ID) {
+    if (!subscriptionId) {
       return;
     }
     setLoading(true);
@@ -495,8 +451,7 @@ export default function SourceSubscriptionsView() {
               </form>
 
               <p className="mt-1 text-sm text-text-muted">
-                Discover handles subscribe/unsubscribe. Podcast is built-in and
-                always subscribed.
+                Discover handles subscribe/unsubscribe for each source.
               </p>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -528,12 +483,8 @@ export default function SourceSubscriptionsView() {
                   const linkedSubscription = subscriptionBySourceId.get(
                     item.source_id,
                   );
-                  const subscribed =
-                    subscribedSourceIds.has(item.source_id) ||
-                    item.source_type === "podcast";
-                  const canUnsubscribe =
-                    Boolean(linkedSubscription) &&
-                    item.source_type !== "podcast";
+                  const subscribed = subscribedSourceIds.has(item.source_id);
+                  const canUnsubscribe = Boolean(linkedSubscription);
                   return (
                     <div
                       key={item.source_id}
