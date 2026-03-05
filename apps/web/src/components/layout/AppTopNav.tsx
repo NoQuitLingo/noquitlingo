@@ -29,8 +29,18 @@ interface TopNavTab {
 
 export const APP_TOP_NAV_TABS: TopNavTab[] = [
   { id: "home", label: "Home", icon: Home, path: null },
-  { id: "library", label: "Library", icon: BookOpen, path: "/sources" },
-  { id: "discover", label: "Discover", icon: Compass, path: "/podcast" },
+  {
+    id: "library",
+    label: "Library",
+    icon: BookOpen,
+    path: "/sources?tab=library",
+  },
+  {
+    id: "discover",
+    label: "Discover",
+    icon: Compass,
+    path: "/sources?tab=discover",
+  },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];
