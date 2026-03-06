@@ -29,6 +29,16 @@ export interface SourceShelfItem {
   summary?: string | null;
   item_type: string;
   mode_capabilities: Record<string, ModeCapability>;
+  resources?: {
+    native?: Array<{
+      resource_id: string;
+      kind: string;
+      mime?: string | null;
+      size_bytes?: number | null;
+      checksum?: string | null;
+      download_url?: string | null;
+    }>;
+  };
 }
 
 export interface SourceOpenResponse {

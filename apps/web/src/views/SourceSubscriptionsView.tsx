@@ -640,6 +640,12 @@ export default function SourceSubscriptionsView() {
                       .filter(([, capability]) => capability === "native")
                       .map(([mode]) => mode);
                     const primaryNativeMode = nativeModes[0] ?? null;
+                    const hasDownloadableNative = Boolean(
+                      (item.resources?.native || []).some((resource) => {
+                        const url = resource?.download_url;
+                        return typeof url === "string" && url.trim().length > 0;
+                      }),
+                    );
                     const download =
                       downloadByItemId.get(item.item_db_id) ?? null;
                     const isStarting = startingDownloadItemIds.has(
@@ -755,7 +761,7 @@ export default function SourceSubscriptionsView() {
                           </div>
 
                           <div className="mt-auto flex flex-wrap items-center gap-2">
-                            {primaryNativeMode ? (
+                            {primaryNativeMode && hasDownloadableNative ? (
                               <button
                                 type="button"
                                 onClick={() =>
