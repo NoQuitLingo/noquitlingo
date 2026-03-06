@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     # Unified content download root (used by source-subscription downloads)
     CONTENT_DOWNLOAD_DIR: str = ""
     EPUB_LIBRARY_DIR: str = ""
+    LOCAL_RESOURCES_DIR: str = ""
+    LOCAL_EPUB_LIBRARY_DIR: str = ""
+    LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
 
     # LLM Settings
     DEEPSEEK_API_KEY: str = ""
@@ -144,6 +147,36 @@ class Settings(BaseSettings):
             return path
 
         path = self.content_download_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_resources_dir(self) -> Path:
+        raw = self.LOCAL_RESOURCES_DIR.strip()
+        if raw:
+            path = Path(raw).expanduser()
+        else:
+            path = self.home_dir / "local-resources"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_epub_library_dir(self) -> Path:
+        override = self.LOCAL_EPUB_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.local_resources_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_audiobook_library_dir(self) -> Path:
+        override = self.LOCAL_AUDIOBOOK_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.local_resources_dir / "audiobooks"
         path.mkdir(parents=True, exist_ok=True)
         return path
 

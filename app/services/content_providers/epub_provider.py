@@ -174,35 +174,61 @@ class EpubProvider(BaseContentProvider):
 
     def __init__(self):
         self.EPUB_DIR = Path(settings.epub_library_dir)
+        self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
         self._current_book: Optional[epub.EpubBook] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
         self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
 
+    def _iter_epub_roots(self) -> List[tuple[Path, str]]:
+        roots: List[tuple[Path, str]] = []
+        roots.append((self.EPUB_DIR, ""))
+        if self.LOCAL_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
+            roots.append((self.LOCAL_EPUB_DIR, "local/"))
+        return roots
+
+    def _resolve_scoped_filepath(
+        self, filename: str
+    ) -> Optional[tuple[Path, Path, str]]:
+        if filename.startswith("local/"):
+            relative = filename[len("local/") :]
+            base = self.LOCAL_EPUB_DIR
+            prefix = "local/"
+        else:
+            relative = filename
+            base = self.EPUB_DIR
+            prefix = ""
+
+        filepath = (base / relative).resolve()
+        try:
+            if filepath.is_relative_to(base.resolve()) and filepath.exists():
+                return base, filepath, prefix
+        except (ValueError, RuntimeError):
+            return None
+        return None
+
     def list_books(self) -> List[Dict[str, Any]]:
         """List available EPUB files in the resources directory."""
         books: List[Dict[str, Any]] = []
-        epub_dir = self.EPUB_DIR
-
-        if not epub_dir.exists():
-            return books
-
-        for f in epub_dir.rglob("*.epub"):
-            relative_filename = str(f.relative_to(epub_dir)).replace("\\", "/")
-            book_id = _compute_book_id(f)
-            cover_path = _compute_book_cover_path(f)
-            books.append(
-                {
-                    "id": book_id,
-                    "filename": relative_filename,
-                    "title": f.stem.replace(".", " ")
-                    .replace("_", " ")
-                    .replace("-", " ")
-                    .title(),
-                    "size_bytes": f.stat().st_size,
-                    "cover_path": cover_path,
-                }
-            )
+        for root, prefix in self._iter_epub_roots():
+            if not root.exists():
+                continue
+            for f in root.rglob("*.epub"):
+                relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
+                book_id = _compute_book_id(f)
+                cover_path = _compute_book_cover_path(f)
+                books.append(
+                    {
+                        "id": book_id,
+                        "filename": relative_filename,
+                        "title": f.stem.replace(".", " ")
+                        .replace("_", " ")
+                        .replace("-", " ")
+                        .title(),
+                        "size_bytes": f.stat().st_size,
+                        "cover_path": cover_path,
+                    }
+                )
 
         return books
 
@@ -211,12 +237,9 @@ class EpubProvider(BaseContentProvider):
         if not filename_or_id:
             return None
 
-        filepath = (self.EPUB_DIR / filename_or_id).resolve()
-        try:
-            if filepath.is_relative_to(self.EPUB_DIR.resolve()) and filepath.exists():
-                return filename_or_id
-        except (ValueError, RuntimeError):
-            pass
+        scoped = self._resolve_scoped_filepath(filename_or_id)
+        if scoped:
+            return filename_or_id
 
         for book in self.list_books():
             if book.get("id") == filename_or_id:
@@ -230,9 +253,10 @@ class EpubProvider(BaseContentProvider):
         if not filename:
             return None
 
-        filepath = self.EPUB_DIR / filename
-        if not filepath.exists():
+        scoped = self._resolve_scoped_filepath(filename)
+        if not scoped:
             return None
+        _, filepath, _ = scoped
         return _compute_book_id(filepath)
 
     def get_articles(self, filename_or_id: str) -> List[Dict[str, Any]]:
@@ -284,21 +308,13 @@ class EpubProvider(BaseContentProvider):
         if self._current_filename == filename and self._current_book:
             return True
 
-        try:
-            filepath = (self.EPUB_DIR / filename).resolve()
-
-            # Security check: Ensure filepath is within EPUB_DIR
-            if not filepath.is_relative_to(self.EPUB_DIR.resolve()):
-                logger.warning("Path traversal attempt detected: %s", filename)
-                return False
-        except (ValueError, RuntimeError):
+        scoped = self._resolve_scoped_filepath(filename)
+        if not scoped:
             return False
-
-        if not filepath.exists():
-            return False
+        base_dir, filepath, _ = scoped
 
         # Try module-level cache first
-        cached = _get_cached_epub(filename, self.EPUB_DIR)
+        cached = _get_cached_epub(filename, base_dir)
         if cached:
             self._current_filename = filename
             self._cached_articles = cached["articles"]

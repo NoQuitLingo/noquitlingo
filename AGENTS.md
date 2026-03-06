@@ -347,7 +347,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 
 ### Web Home & Theme V2
 
-- **Home IA**: `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is loaded from `/api/content/catalog/epub`, `/api/content/audiobook/`, and `/api/podcast/feeds`, while continue cards use unified mode-aware resume payload from `/api/content/continue`.
+- **Home IA**: `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`; source-grid data is sourced from subscription+shelf APIs (`/api/subscriptions` + `/api/subscriptions/{id}/shelf`) for reading/audiobook/podcast source governance, while continue cards use unified mode-aware resume payload from `/api/content/continue`.
 - **Podcast Collection Entry (Web)**: `/nav?collection=podcast` should present a dedicated `Podcast Hub` source card; opening that source should jump into the full `/podcast` workspace (Library/Search/Downloads/Favorites/Playlists) instead of generic source-detail mode cards.
 - **Podcast Collection Direct Jump (Web)**: entering `/nav?collection=podcast` (or podcast source-detail state) should auto-route to `/podcast` directly so users do not need an extra click before reaching podcast workspace.
 - **Podcast Source Return Rule (Web)**: when entering podcast workspace from `/nav`, preserve `?from=nav&collection=podcast` on podcast top tabs and show a `Back to Podcast Source` action that routes to `/nav`.
@@ -524,6 +524,9 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Podcast Discovery UI Reuse (Web)**: podcast channel search/trending/category/subscribe UI is centralized in `apps/web/src/components/podcast/PodcastChannelDiscovery.tsx` and reused by both `/podcast/search` and `/sources?tab=library` (podcast source mode) to avoid behavior drift.
 - **Web entry**: `SourceSubscriptionsView` also includes native download trigger plus download record verify/remove actions against `/api/downloads*`.
 - **Current v1 provider scope**: orchestration supports podcast sources plus built-in reading JSON sources (`items_url` payload with `items[]`; legacy `books[]` is tolerated and normalized during refresh), while preserving compatibility with existing content/player routes.
+- **Built-in local sources (v1)**: backend auto-provisions per-user built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) and auto-refreshes their shelf on list/open so files dropped into configured local directories are recognized without manual subscribe.
+- **Built-in unsubscribe policy (v1)**: built-in local subscriptions are always active and cannot be unsubscribed (`DELETE /api/subscriptions/{id}` returns 400 for built-in entries).
+- **Local-vs-Download storage split (v1)**: remote source downloads stay under `CONTENT_DOWNLOAD_DIR` (`epub/` for reading downloads, `podcasts/` for podcast downloads), while built-in local subscriptions scan manual library directories (`LOCAL_EPUB_LIBRARY_DIR` / `LOCAL_AUDIOBOOK_LIBRARY_DIR`, defaulting to `<home>/.english_tense_practice/local-resources/{epub|audiobooks}`) so "manual local files" are isolated from subscription download artifacts.
 - **GitHub source auth (v1)**: discover index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` automatically for GitHub hosts (`raw.githubusercontent.com` / `api.github.com` / `github.com`) when `GITHUB_TOKEN` is configured.
 - **Discover fetch cache (v1)**: remote discover index / `items_url` JSON fetches use backend in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and fall back to stale cached payload on transient fetch failures.
 

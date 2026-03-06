@@ -120,9 +120,12 @@ async def delete_subscription(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    ok = await disable_subscription(
-        db, user_id=user_id, subscription_id=subscription_id
-    )
+    try:
+        ok = await disable_subscription(
+            db, user_id=user_id, subscription_id=subscription_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not ok:
         raise HTTPException(status_code=404, detail="Subscription not found")
     return {"success": True}

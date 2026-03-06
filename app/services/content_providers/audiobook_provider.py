@@ -27,6 +27,7 @@ from typing import List, Optional, Any, Tuple, Dict
 import mutagen
 from mutagen.mp4 import MP4, MP4StreamInfoError
 
+from app.config import settings
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
@@ -53,6 +54,9 @@ class AudiobookProvider(BaseContentProvider):
     @property
     def source_type(self) -> SourceType:
         return SourceType.AUDIOBOOK
+
+    def __init__(self):
+        self.AUDIOBOOK_DIR = Path(settings.local_audiobook_library_dir)
 
     def get_capabilities(self) -> dict[str, bool]:
         return {
