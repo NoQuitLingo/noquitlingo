@@ -82,43 +82,55 @@ async def get_continue_items(
             book = books_by_id.get(parsed.item_id) or books_by_filename.get(
                 parsed.item_id
             )
-            mode = (
-                "sentence_study"
-                if epub_cursor.last_mode == "sentence_study"
-                else "reading"
-            )
-            progress_percent: int | None = None
-            if epub_cursor.duration_seconds > 0:
-                ratio = epub_cursor.position_seconds / max(
-                    epub_cursor.duration_seconds, 1.0
-                )
-                progress_percent = int(max(0, min(100, round(ratio * 100))))
+            if not book:
+                book = books_by_filename.get(str(epub_cursor.content_id))
+            if not book:
+                book = books_by_id.get(str(epub_cursor.content_id))
+            if not book:
+                book = books_by_filename.get(f"local/{parsed.item_id}")
+            if not book:
+                book = books_by_id.get(f"local/{parsed.item_id}")
 
-            items.append(
-                {
-                    "id": f"epub:{epub_cursor.content_id}:{mode}",
-                    "source_type": "epub",
-                    "content_id": parsed.item_id,
-                    "source_id": epub_cursor.content_id,
-                    "mode": mode,
-                    "title": (book or {}).get("title") or f"EPUB {parsed.item_id}",
-                    "subtitle": (
-                        "Continue in Sentence Study"
-                        if mode == "sentence_study"
-                        else "Continue in Reading"
-                    ),
-                    "cover_image_url": (book or {}).get("thumbnail_url"),
-                    "progress_percent": progress_percent,
-                    "updated_at": _iso(epub_cursor.updated_at),
-                    "path": (
-                        f"/sentence-study?source_id={quote(epub_cursor.content_id, safe='')}"
-                        if mode == "sentence_study"
-                        else f"/reading?source_id={quote(epub_cursor.content_id, safe='')}"
-                    ),
-                    "source_collection_id": "reading",
-                    "source_card_id": f"epub:{parsed.item_id}",
-                }
-            )
+            if not book:
+                book = books_by_filename.get(parsed.item_id.removeprefix("local/"))
+            if book:
+                mode = (
+                    "sentence_study"
+                    if epub_cursor.last_mode == "sentence_study"
+                    else "reading"
+                )
+                progress_percent: int | None = None
+                if epub_cursor.duration_seconds > 0:
+                    ratio = epub_cursor.position_seconds / max(
+                        epub_cursor.duration_seconds, 1.0
+                    )
+                    progress_percent = int(max(0, min(100, round(ratio * 100))))
+
+                items.append(
+                    {
+                        "id": f"epub:{epub_cursor.content_id}:{mode}",
+                        "source_type": "epub",
+                        "content_id": parsed.item_id,
+                        "source_id": epub_cursor.content_id,
+                        "mode": mode,
+                        "title": (book or {}).get("title") or f"EPUB {parsed.item_id}",
+                        "subtitle": (
+                            "Continue in Sentence Study"
+                            if mode == "sentence_study"
+                            else "Continue in Reading"
+                        ),
+                        "cover_image_url": (book or {}).get("thumbnail_url"),
+                        "progress_percent": progress_percent,
+                        "updated_at": _iso(epub_cursor.updated_at),
+                        "path": (
+                            f"/sentence-study?source_id={quote(epub_cursor.content_id, safe='')}"
+                            if mode == "sentence_study"
+                            else f"/reading?source_id={quote(epub_cursor.content_id, safe='')}"
+                        ),
+                        "source_collection_id": "reading",
+                        "source_card_id": f"epub:{parsed.item_id}",
+                    }
+                )
 
     # Podcast cursor (single unified position per episode)
     podcast_result = await db.execute(
@@ -219,48 +231,48 @@ async def get_continue_items(
             ),
             None,
         )
-
-        mode = (
-            "audiobook_timeline"
-            if audiobook_cursor.last_mode == "timeline"
-            else "audiobook_casual"
-        )
-        path = (
-            f"/player/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
-            if mode == "audiobook_timeline"
-            else f"/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
-        )
-
-        progress_percent: int | None = None
-        if audiobook_cursor.duration_seconds > 0:
-            ratio = audiobook_cursor.position_seconds / max(
-                audiobook_cursor.duration_seconds,
-                1.0,
+        if audiobook_meta:
+            mode = (
+                "audiobook_timeline"
+                if audiobook_cursor.last_mode == "timeline"
+                else "audiobook_casual"
             )
-            progress_percent = int(max(0, min(100, round(ratio * 100))))
+            path = (
+                f"/player/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
+                if mode == "audiobook_timeline"
+                else f"/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
+            )
 
-        items.append(
-            {
-                "id": f"audiobook:{audiobook_cursor.content_id}",
-                "source_type": "audiobook",
-                "content_id": audiobook_cursor.content_id,
-                "source_id": f"audiobook:{audiobook_cursor.content_id}",
-                "mode": mode,
-                "title": (audiobook_meta or {}).get("title")
-                or f"Audiobook {audiobook_cursor.content_id}",
-                "subtitle": (
-                    "Resume in timeline player"
-                    if mode == "audiobook_timeline"
-                    else "Resume in audiobook"
-                ),
-                "cover_image_url": (audiobook_meta or {}).get("cover_image_url"),
-                "progress_percent": progress_percent,
-                "updated_at": _iso(audiobook_cursor.updated_at),
-                "path": path,
-                "source_collection_id": "audiobook",
-                "source_card_id": f"audiobook:{audiobook_cursor.content_id}",
-            }
-        )
+            progress_percent: int | None = None
+            if audiobook_cursor.duration_seconds > 0:
+                ratio = audiobook_cursor.position_seconds / max(
+                    audiobook_cursor.duration_seconds,
+                    1.0,
+                )
+                progress_percent = int(max(0, min(100, round(ratio * 100))))
+
+            items.append(
+                {
+                    "id": f"audiobook:{audiobook_cursor.content_id}",
+                    "source_type": "audiobook",
+                    "content_id": audiobook_cursor.content_id,
+                    "source_id": f"audiobook:{audiobook_cursor.content_id}",
+                    "mode": mode,
+                    "title": (audiobook_meta or {}).get("title")
+                    or f"Audiobook {audiobook_cursor.content_id}",
+                    "subtitle": (
+                        "Resume in timeline player"
+                        if mode == "audiobook_timeline"
+                        else "Resume in audiobook"
+                    ),
+                    "cover_image_url": (audiobook_meta or {}).get("cover_image_url"),
+                    "progress_percent": progress_percent,
+                    "updated_at": _iso(audiobook_cursor.updated_at),
+                    "path": path,
+                    "source_collection_id": "audiobook",
+                    "source_card_id": f"audiobook:{audiobook_cursor.content_id}",
+                }
+            )
 
     def _sort_key(item: dict[str, Any]) -> float:
         value = item.get("updated_at")
