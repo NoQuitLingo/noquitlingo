@@ -4,21 +4,7 @@
  */
 
 import { useState, useRef, useCallback, type ReactNode } from "react";
-
-export interface SwipeAction {
-  /** 按钮图标 */
-  icon: ReactNode;
-  /** 点击回调 */
-  onClick: () => void;
-  /** 是否禁用 */
-  disabled?: boolean;
-  /** 自定义样式类名 */
-  className?: string;
-  /** 提示文字 */
-  title?: string;
-  /** 条件显示（默认 true） */
-  show?: boolean;
-}
+import { SWIPE_HINT_KEY, type SwipeAction } from "./episodeSwipeShared";
 
 interface EpisodeSwipeCardProps {
   /** 卡片唯一ID */
@@ -46,8 +32,6 @@ interface EpisodeSwipeCardProps {
   /** 设置展开卡片ID（受控模式） */
   onExpandedChange?: (id: number | string | null) => void;
 }
-
-const SWIPE_HINT_KEY = "example-test-token-c6ef0c78d772";
 
 export default function EpisodeSwipeCard({
   episodeId,
@@ -189,12 +173,4 @@ export default function EpisodeSwipeCard({
       </div>
     </div>
   );
-}
-
-/**
- * 检查是否应该显示滑动提示（首次访问用户）
- */
-export function shouldShowSwipeHint(): boolean {
-  if (typeof window === "undefined") return false;
-  return !localStorage.getItem(SWIPE_HINT_KEY);
 }

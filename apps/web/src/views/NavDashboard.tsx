@@ -29,7 +29,8 @@ import {
   getSubscriptionShelf,
   getSubscriptions,
 } from "../api/navDashboard";
-import AppTopNav, { APP_TOP_NAV_TABS } from "../components/layout/AppTopNav";
+import AppTopNav from "../components/layout/AppTopNav";
+import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
 
 type DashboardView = "home" | "collection" | "source";
 type CollectionId = "reading" | "podcast" | "audiobook";

@@ -14,10 +14,11 @@ import {
 } from "lucide-react";
 import { listAudiobooks } from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
-import EpisodeSwipeCard, {
+import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import {
   shouldShowSwipeHint,
   type SwipeAction,
-} from "../../components/podcast/EpisodeSwipeCard";
+} from "../../components/podcast/episodeSwipeShared";
 
 interface AudiobookItem {
   id: string;

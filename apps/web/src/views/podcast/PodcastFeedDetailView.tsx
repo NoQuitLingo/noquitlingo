@@ -33,10 +33,11 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
-import EpisodeSwipeCard, {
+import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import {
   shouldShowSwipeHint,
   type SwipeAction,
-} from "../../components/podcast/EpisodeSwipeCard";
+} from "../../components/podcast/episodeSwipeShared";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";

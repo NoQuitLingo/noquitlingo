@@ -22,10 +22,11 @@ import {
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
-import EpisodeSwipeCard, {
+import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import {
   shouldShowSwipeHint,
   type SwipeAction,
-} from "../../components/podcast/EpisodeSwipeCard";
+} from "../../components/podcast/episodeSwipeShared";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";

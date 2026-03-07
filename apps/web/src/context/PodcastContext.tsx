@@ -3,6 +3,8 @@
  * Manages global audio playback state and background downloads.
  */
 
+/* eslint-disable react-refresh/only-export-components */
+
 import {
   type ReactNode,
   createContext,
