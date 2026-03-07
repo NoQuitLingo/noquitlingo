@@ -7,22 +7,30 @@ import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
 
 const BASE_URL = "";
 
+type JsonRecord = Record<string, unknown>;
+
+interface StudyHighlightsResponse {
+  word_clicks: string[];
+  phrase_clicks: string[];
+  is_complete?: boolean;
+}
+
 export const sentenceStudyApi = {
-  async getProgress(sourceId) {
+  async getProgress(sourceId: string) {
     return apiGet(
       `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
     );
   },
 
-  async recordLearning(data) {
+  async recordLearning(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
   },
 
-  async simplify(data) {
+  async simplify(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
   },
 
-  async simplifyStreaming(data) {
+  async simplifyStreaming(data: JsonRecord) {
     return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -34,20 +42,21 @@ export const sentenceStudyApi = {
     return apiGet(`${BASE_URL}/api/content/catalog/epub`);
   },
 
-  async getArticles(itemId) {
+  async getArticles(itemId?: string) {
     const targetId = itemId || "";
     return apiGet(
       `${BASE_URL}/api/content/units/epub/${encodeURIComponent(targetId)}/with-status`,
     );
   },
 
-  async getArticle(sourceId, optionIndex) {
+  async getArticle(sourceId: string, optionIndex: number) {
     const opt = HIGHLIGHT_OPTIONS[optionIndex] || HIGHLIGHT_OPTIONS[0];
+    const [minSeq, maxSeq] = opt.range ?? [0, 99999];
     const params = new URLSearchParams({
       source_id: sourceId,
-      book_code: opt.bookCode || "",
-      min_sequence: opt.minSeq || 0,
-      max_sequence: opt.maxSeq || 99999,
+      book_code: String(opt.value || ""),
+      min_sequence: String(minSeq),
+      max_sequence: String(maxSeq),
     });
     return apiGet(`${BASE_URL}/api/content/bundle?${params}`);
   },
@@ -60,18 +69,21 @@ export const sentenceStudyApi = {
     }
   },
 
-  async getOverview(title, fullText, totalSentences) {
+  async getOverview(
+    title: string,
+    fullText: string | undefined,
+    totalSentences: number,
+  ) {
     // Return raw response for streaming support
-    const res = await authFetch(`${BASE_URL}/api/sentence-study/overview`, {
+    return authFetch(`${BASE_URL}/api/sentence-study/overview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title,
-        full_text: fullText,
+        full_text: fullText || "",
         total_sentences: totalSentences,
       }),
     });
-    return res;
   },
 
   async getLastSession() {
@@ -83,7 +95,7 @@ export const sentenceStudyApi = {
   },
 
   // Prefetch collocations for upcoming sentences (fire-and-forget)
-  prefetchCollocations(sentences) {
+  prefetchCollocations(sentences: string[]) {
     if (!sentences || sentences.length === 0) return;
     apiPost(`${BASE_URL}/api/sentence-study/prefetch-collocations`, {
       sentences: sentences.slice(0, 5),
@@ -91,7 +103,10 @@ export const sentenceStudyApi = {
   },
 
   // Get all words/phrases looked up during study (for COMPLETED view)
-  async getStudyHighlights(sourceId, totalSentences) {
+  async getStudyHighlights(
+    sourceId: string,
+    totalSentences: number,
+  ): Promise<StudyHighlightsResponse> {
     try {
       return await apiGet(
         `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
@@ -102,11 +117,13 @@ export const sentenceStudyApi = {
   },
 
   // Fetch collocations for a sentence
-  async detectCollocations(sentence) {
+  async detectCollocations(sentence: string) {
     try {
       return await apiPost(
         `${BASE_URL}/api/sentence-study/detect-collocations`,
-        { sentence },
+        {
+          sentence,
+        },
       );
     } catch {
       return { collocations: [] };
@@ -114,18 +131,17 @@ export const sentenceStudyApi = {
   },
 
   // Stream word explanation
-  async streamExplainWord(data) {
+  async streamExplainWord(data: JsonRecord) {
     // Return raw response for streaming
-    const res = await authFetch(`${BASE_URL}/api/sentence-study/explain-word`, {
+    return authFetch(`${BASE_URL}/api/sentence-study/explain-word`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    return res;
   },
 
   // Fetch dictionary entry
-  async getDictionary(word) {
+  async getDictionary(word: string) {
     try {
       return await apiGet(
         `${BASE_URL}/api/dictionary/ldoce/${encodeURIComponent(word)}`,
@@ -135,7 +151,7 @@ export const sentenceStudyApi = {
     }
   },
 
-  async markWordAsMastered(word) {
+  async markWordAsMastered(word: string) {
     return apiPut(`${BASE_URL}/api/proficiency/word`, {
       word,
       status: "mastered",

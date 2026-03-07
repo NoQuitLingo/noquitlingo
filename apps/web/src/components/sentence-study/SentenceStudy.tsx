@@ -2,7 +2,7 @@
  * SentenceStudy - Adaptive Sentence Learning Mode (ASL)
  *
  * Refactored: Orchestrates view components and manages shared state.
- * Views are in ./views/, API calls in ./api.js, constants in ./constants.js
+ * Views are in ./views/, API calls in ./api.ts, constants in ./constants.js
  */
 import React, {
   useState,
