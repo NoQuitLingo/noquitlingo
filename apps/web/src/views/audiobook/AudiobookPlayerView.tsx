@@ -12,7 +12,6 @@ import {
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, Loader2, List, PanelRight, X } from "lucide-react";
-import { apiGet } from "../../api/auth";
 import {
   rendererRegistry,
   initializeRenderers,
@@ -21,6 +20,7 @@ import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "@nce/shared";
 import { useToast } from "../../components/ui/Toast";
 import {
+  getAudiobook,
   getAudiobookProgress,
   saveAudiobookProgress,
   transcribeAudiobook,
@@ -92,12 +92,11 @@ export default function AudiobookPlayerView() {
   // Fetch audiobook content
   useEffect(() => {
     const fetchAudiobook = async () => {
+      if (!bookId) return;
       setIsLoading(true);
       setError(null);
       try {
-        const data = await apiGet(
-          `/api/content/audiobook/${bookId}?track=${currentTrack}`,
-        );
+        const data = await getAudiobook(bookId, currentTrack);
         setBundle(data);
       } catch (err: unknown) {
         if (err instanceof Error) {

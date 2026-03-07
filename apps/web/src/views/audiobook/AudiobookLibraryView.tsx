@@ -13,7 +13,7 @@ import {
   Heart,
   ListPlus,
 } from "lucide-react";
-import { apiGet } from "../../api/auth";
+import { listAudiobooks } from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
 import EpisodeSwipeCard, {
   shouldShowSwipeHint,
@@ -50,8 +50,8 @@ export default function AudiobookLibraryView() {
   useEffect(() => {
     const fetchAudiobooks = async () => {
       try {
-        const data = await apiGet("/api/content/audiobook/");
-        setAudiobooks(data);
+        const data = await listAudiobooks();
+        setAudiobooks(data as AudiobookItem[]);
       } catch (err: unknown) {
         if (err instanceof Error) {
           setError(err.message);
