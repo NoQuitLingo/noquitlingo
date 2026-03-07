@@ -540,7 +540,7 @@ export function AudioPlayerUI({
         actions.play();
       }
     },
-    [actions, state.isPlaying],
+    [actions, state.activeSegmentIndex, state.isPlaying],
   );
 
   const handlePrevSegment = useCallback(() => {
@@ -589,7 +589,7 @@ export function AudioPlayerUI({
     if (!state.isPlaying) {
       actions.play();
     }
-  }, [actions, segments.length, state.activeSegmentIndex, state.isPlaying]);
+  }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
 
   return (
     <div className="flex flex-col h-full">

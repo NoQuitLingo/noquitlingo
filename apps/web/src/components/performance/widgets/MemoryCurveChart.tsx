@@ -30,6 +30,8 @@ interface MemoryCurveChartProps {
   data?: MemoryCurveData;
 }
 
+const EMPTY_CURVE: CurvePoint[] = [];
+
 // Register Chart.js components
 ChartJS.register(
   CategoryScale,
@@ -47,8 +49,8 @@ ChartJS.register(
  * Compares user's actual retention vs Ebbinghaus forgetting curve
  */
 const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
-  const actual = data?.actual || [];
-  const ebbinghaus = data?.ebbinghaus || [];
+  const actual = data?.actual ?? EMPTY_CURVE;
+  const ebbinghaus = data?.ebbinghaus ?? EMPTY_CURVE;
   const validActual = actual.filter((p) => p.retention !== null) as Array<{
     day: number;
     retention: number;

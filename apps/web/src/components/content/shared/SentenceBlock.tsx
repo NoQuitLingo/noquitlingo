@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useCallback, useMemo } from "react";
 import type { SentenceBlockProps, Collocation } from "../types";
 
 interface RenderCollocation extends Collocation {
@@ -118,22 +118,25 @@ export const SentenceBlock = memo(function SentenceBlock({
     [studyPhraseSet],
   );
 
-  const isStudiedCollocation = (collocationText: string): boolean => {
-    if (!showHighlights || !studiedPhraseMeta.length) return false;
+  const isStudiedCollocation = useCallback(
+    (collocationText: string): boolean => {
+      if (!showHighlights || !studiedPhraseMeta.length) return false;
 
-    const normalized = normalizePhrase(collocationText);
-    const tokens = tokenizePhrase(collocationText);
-    if (!normalized || tokens.length < 2) return false;
+      const normalized = normalizePhrase(collocationText);
+      const tokens = tokenizePhrase(collocationText);
+      if (!normalized || tokens.length < 2) return false;
 
-    for (const studied of studiedPhraseMeta) {
-      if (studied.normalized === normalized) return true;
-      if (areTokenArraysEqual(studied.tokens, tokens)) return true;
-      if (isContiguousSubsequence(tokens, studied.tokens)) return true;
-      if (isContiguousSubsequence(studied.tokens, tokens)) return true;
-    }
+      for (const studied of studiedPhraseMeta) {
+        if (studied.normalized === normalized) return true;
+        if (areTokenArraysEqual(studied.tokens, tokens)) return true;
+        if (isContiguousSubsequence(tokens, studied.tokens)) return true;
+        if (isContiguousSubsequence(studied.tokens, tokens)) return true;
+      }
 
-    return false;
-  };
+      return false;
+    },
+    [showHighlights, studiedPhraseMeta],
+  );
 
   // 解析 tokens
   const tokens = useMemo(() => sentenceText.split(/(\s+)/), [sentenceText]);
@@ -197,7 +200,7 @@ export const SentenceBlock = memo(function SentenceBlock({
     }
 
     return result;
-  }, [collocations, showHighlights, studiedPhraseMeta]);
+  }, [collocations, isStudiedCollocation]);
 
   // 构建词汇到搭配的映射
   const wordToCollocation = useMemo(() => {
@@ -339,7 +342,6 @@ export const SentenceBlock = memo(function SentenceBlock({
     showHighlights,
     highlightSet,
     studyWordSet,
-    studyPhraseSet,
     knownWords,
     sentenceText,
   ]);
