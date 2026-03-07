@@ -11,7 +11,6 @@ import {
   Play,
   BookOpen,
   Heart,
-  ListPlus,
 } from "lucide-react";
 import { listAudiobooks } from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
@@ -149,15 +148,6 @@ export default function AudiobookLibraryView() {
                     title: favoriteBookIds.has(book.id)
                       ? "Remove from favorites"
                       : "Add to favorites",
-                  },
-                  {
-                    icon: <ListPlus className="w-4 h-4" />,
-                    onClick: () => {
-                      // TODO: Implement playlist
-                    },
-                    className:
-                      "text-text-secondary bg-bg-elevated border-border border",
-                    title: "Add to playlist",
                   },
                   {
                     icon: (
