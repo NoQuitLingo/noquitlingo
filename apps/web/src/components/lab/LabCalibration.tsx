@@ -444,7 +444,7 @@ const LabCalibration = () => {
           </div>
 
           <button
-            onClick={() => (window.location.href = "/reading")}
+            onClick={() => navigate("/reading")}
             className="w-full bg-accent-primary text-text-inverse py-4 font-mono font-bold uppercase tracking-widest hover:bg-accent-primary/90 transition-all flex items-center justify-center gap-2"
           >
             <BookOpen className="w-4 h-4" />
@@ -452,7 +452,7 @@ const LabCalibration = () => {
           </button>
 
           <button
-            onClick={() => (window.location.href = "/")}
+            onClick={() => navigate("/")}
             className="w-full border border-border text-text-primary py-4 font-mono font-bold uppercase tracking-widest hover:border-text-primary transition-all"
           >
             Return to Library

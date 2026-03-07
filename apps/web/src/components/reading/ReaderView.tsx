@@ -1,5 +1,6 @@
 import { useRef, useEffect, useCallback } from "react";
 import type { Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ChevronLeft,
   Zap,
@@ -72,6 +73,7 @@ const ReaderView = ({
   loadCollocations,
   prefetchCollocations,
 }: ReaderViewProps) => {
+  const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -440,7 +442,9 @@ const ReaderView = ({
           {/* Deep Study Button */}
           <button
             onClick={() => {
-              window.location.href = `/sentence-study?source_id=${encodeURIComponent(article.id)}`;
+              navigate(
+                `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
+              );
             }}
             className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-text-inverse font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
             title="Study this article sentence by sentence"

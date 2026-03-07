@@ -4,6 +4,7 @@
  * Clicking unclear sentences opens SentenceInspector for explanations
  */
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronLeft, CheckCircle, BookMarked, Trophy } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
@@ -107,6 +108,7 @@ const CompletedView = ({
   onBack,
   onWordClick,
 }: CompletedViewProps) => {
+  const navigate = useNavigate();
   const { currentEpisode } = usePodcast();
   // Sentence Inspector state
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
@@ -288,7 +290,9 @@ const CompletedView = ({
           <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
             <button
               onClick={() => {
-                window.location.href = `/reading?source_id=${encodeURIComponent(article?.id || "")}`;
+                navigate(
+                  `/reading?source_id=${encodeURIComponent(article?.id || "")}`,
+                );
               }}
               className="flex items-center justify-center gap-3 px-8 py-4 bg-accent-primary text-text-inverse font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-accent-primary/90 transition-all shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)] active:scale-95"
             >
