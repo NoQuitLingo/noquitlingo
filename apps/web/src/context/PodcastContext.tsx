@@ -15,30 +15,23 @@ import {
 import { useGlobalState } from "./GlobalContext";
 import * as podcastApi from "../api/podcast";
 import { useToast } from "../components/ui";
-import { getCachedAudioUrl, getStorageEstimate } from "../utils/offline";
+import { getCachedAudioUrl } from "../utils/offline";
 import {
   savePositionLocal,
   getLocalPosition,
   getLatestPosition,
 } from "../utils/localProgress";
-import {
-  getDesktopSystemPath,
-  isDesktopRuntime,
-  listDesktopTasks,
-  removeDesktopTask,
-  upsertDesktopTask,
-} from "../utils/desktopBridge";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 import {
   getValidatedDesktopExportedAudioPath,
   removeDesktopExportedAudioPath,
   toDesktopFileUrl,
 } from "../utils/desktopAudioLibrary";
 import {
-  clearOfflineForRuntime,
-  downloadEpisodeForRuntime,
-  loadOfflineEpisodeIds,
-  removeOfflineEpisodeForRuntime,
-} from "../utils/podcastOfflineStorage";
+  usePodcastDownloadManager,
+  type DownloadItemState,
+  type StorageInfo,
+} from "./podcast/usePodcastDownloadManager";
 
 interface PodcastEpisode {
   id: number;
@@ -52,19 +45,6 @@ interface PodcastFeed {
   id: number;
   title: string;
   image_url?: string | null;
-}
-
-interface DownloadItemState {
-  status: "idle" | "downloading" | "done" | "error";
-  progress: number;
-  error?: string;
-}
-
-interface StorageInfo {
-  used: number;
-  quota: number;
-  usedMB: string;
-  quotaMB: string;
 }
 
 interface PlaybackQueueItem {
@@ -163,21 +143,22 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const queueIndexRef = useRef(-1);
   const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
 
-  // Download state
-  // { [episodeId]: { status: 'idle'|'downloading'|'done'|'error', progress: 0-100, error?: string } }
-  const [downloadState, setDownloadState] = useState<
-    Record<number, DownloadItemState>
-  >({});
-  const downloadTaskTitlesRef = useRef<Record<number, string>>({});
-  const desktopDownloadTaskSyncReadyRef = useRef(false);
-  const syncedDesktopDownloadTaskSignaturesRef = useRef<Map<string, string>>(
-    new Map(),
-  );
-  const [offlineEpisodes, setOfflineEpisodes] = useState<Set<number>>(
-    new Set(),
-  );
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
-  const abortControllersRef = useRef<Record<number, AbortController>>({});
+  const {
+    downloadState,
+    offlineEpisodes,
+    storageInfo,
+    startDownload,
+    cancelDownload,
+    removeDownload,
+    clearAllDownloads,
+  } = usePodcastDownloadManager({
+    desktopRuntime,
+    desktopPodcastDownloadDir: settings.desktopPodcastDownloadDir,
+    updateDesktopPodcastDownloadDir: (path) => {
+      updateSetting("desktopPodcastDownloadDir", path);
+    },
+    addToast,
+  });
 
   // Track finished episodes (for real-time UI updates without page refresh)
   const [finishedEpisodes, setFinishedEpisodes] = useState<Set<number>>(
@@ -500,292 +481,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     playbackRate,
     getReportedActiveSeconds,
   ]); // Removed listenedSeconds to avoid restarting interval
-
-  // Load offline episodes and storage info on mount
-  useEffect(() => {
-    void (async () => {
-      const ids = await loadOfflineEpisodeIds(desktopRuntime);
-      setOfflineEpisodes(new Set(ids));
-    })();
-    getStorageEstimate().then(setStorageInfo);
-
-    // Cleanup abort controllers on unmount (context rarely unmounts, but good practice)
-    return () => {
-      Object.values(abortControllersRef.current).forEach((controller) =>
-        controller.abort(),
-      );
-    };
-  }, [desktopRuntime]);
-
-  useEffect(() => {
-    if (!desktopRuntime) {
-      return;
-    }
-
-    let cancelled = false;
-    const syncTimer = setTimeout(() => {
-      void (async () => {
-        const desiredTasks = new Map<
-          string,
-          {
-            title: string;
-            category: "download";
-            status: "in_progress" | "error";
-            detail?: string;
-          }
-        >();
-
-        for (const [episodeIdRaw, state] of Object.entries(downloadState)) {
-          const episodeId = Number.parseInt(episodeIdRaw, 10);
-          if (!Number.isFinite(episodeId) || episodeId <= 0) {
-            continue;
-          }
-
-          const title =
-            downloadTaskTitlesRef.current[episodeId] || `Episode ${episodeId}`;
-
-          if (state.status === "downloading") {
-            desiredTasks.set(`podcast:dl-${episodeId}`, {
-              title,
-              category: "download",
-              status: "in_progress",
-              detail: `${state.progress}%`,
-            });
-            continue;
-          }
-
-          if (state.status === "error") {
-            desiredTasks.set(`podcast:dl-err-${episodeId}`, {
-              title,
-              category: "download",
-              status: "error",
-              detail: state.error || "failed",
-            });
-          }
-        }
-
-        if (!desktopDownloadTaskSyncReadyRef.current) {
-          const existing = await listDesktopTasks();
-          if (cancelled) {
-            return;
-          }
-
-          for (const existingTask of existing) {
-            if (
-              !existingTask.id.startsWith("podcast:dl-") &&
-              !existingTask.id.startsWith("podcast:dl-err-")
-            ) {
-              continue;
-            }
-            if (desiredTasks.has(existingTask.id)) {
-              continue;
-            }
-            await removeDesktopTask(existingTask.id);
-          }
-
-          if (cancelled) {
-            return;
-          }
-
-          syncedDesktopDownloadTaskSignaturesRef.current.clear();
-          desktopDownloadTaskSyncReadyRef.current = true;
-        }
-
-        const nextSignatures = new Map<string, string>();
-
-        for (const [taskId, task] of desiredTasks) {
-          if (cancelled) {
-            return;
-          }
-
-          const signature = `${task.title}|${task.category}|${task.status}|${task.detail || ""}`;
-          nextSignatures.set(taskId, signature);
-
-          if (
-            syncedDesktopDownloadTaskSignaturesRef.current.get(taskId) ===
-            signature
-          ) {
-            continue;
-          }
-
-          await upsertDesktopTask({
-            id: taskId,
-            title: task.title,
-            category: task.category,
-            status: task.status,
-            detail: task.detail,
-          });
-        }
-
-        for (const taskId of syncedDesktopDownloadTaskSignaturesRef.current.keys()) {
-          if (cancelled) {
-            return;
-          }
-          if (nextSignatures.has(taskId)) {
-            continue;
-          }
-          await removeDesktopTask(taskId);
-        }
-
-        if (!cancelled) {
-          syncedDesktopDownloadTaskSignaturesRef.current = nextSignatures;
-        }
-      })();
-    }, 220);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(syncTimer);
-    };
-  }, [desktopRuntime, downloadState]);
-
-  const resolveDesktopDownloadDir = useCallback(async (): Promise<string> => {
-    const configured = settings.desktopPodcastDownloadDir?.trim();
-    if (configured) {
-      return configured;
-    }
-
-    const downloadsPath = await getDesktopSystemPath("downloads");
-    if (!downloadsPath) {
-      throw new Error("Desktop download directory is not available.");
-    }
-
-    updateSetting("desktopPodcastDownloadDir", downloadsPath);
-    return downloadsPath;
-  }, [settings.desktopPodcastDownloadDir, updateSetting]);
-
-  // --- Download Actions ---
-
-  const cancelDownload = useCallback((episodeId: number) => {
-    const controller = abortControllersRef.current[episodeId];
-    if (controller) {
-      controller.abort();
-      delete abortControllersRef.current[episodeId];
-      setDownloadState((prev) => {
-        const next = { ...prev };
-        delete next[episodeId];
-        return next;
-      });
-    }
-  }, []);
-
-  const startDownload = useCallback(
-    async (episode: PodcastEpisode) => {
-      const episodeId = episode.id;
-
-      // Check if already downloaded (should be handled by UI, but safety check)
-      if (offlineEpisodes.has(episodeId)) {
-        console.warn("[Podcast] Episode already downloaded:", episodeId);
-        return;
-      }
-
-      // Setup controller
-      const controller = new AbortController();
-      abortControllersRef.current[episodeId] = controller;
-      downloadTaskTitlesRef.current[episodeId] = episode.title;
-
-      setDownloadState((prev) => ({
-        ...prev,
-        [episodeId]: { status: "downloading", progress: 0 },
-      }));
-      addToast("Downloading in background...", "info");
-
-      try {
-        const desktopDirectoryPath = desktopRuntime
-          ? await resolveDesktopDownloadDir()
-          : null;
-
-        await downloadEpisodeForRuntime(
-          desktopRuntime,
-          episode,
-          desktopDirectoryPath,
-          (received: number, total: number) => {
-            const progress = Math.round((received / total) * 100);
-            setDownloadState((prev) => ({
-              ...prev,
-              [episodeId]: { status: "downloading", progress },
-            }));
-          },
-          controller.signal,
-        );
-
-        setDownloadState((prev) => {
-          const next = { ...prev };
-          delete next[episodeId];
-          return next;
-        });
-        setOfflineEpisodes((prev) => new Set([...prev, episodeId]));
-        getStorageEstimate().then(setStorageInfo);
-        addToast(`Downloaded "${episode.title}"`, "success");
-      } catch (error) {
-        if (controller.signal.aborted) {
-          // Aborted by user - handled by cancelDownload usually, but ensure state is clean
-          setDownloadState((prev) => {
-            const next = { ...prev };
-            delete next[episodeId];
-            return next;
-          });
-          return;
-        }
-
-        let errorMsg = getErrorMessage(error);
-        // Handle quota exceeded error
-        if (
-          error instanceof Error &&
-          (error.name === "QuotaExceededError" ||
-            errorMsg.toLowerCase().includes("quota"))
-        ) {
-          errorMsg = "Storage full. Please free up space.";
-        }
-
-        setDownloadState((prev) => ({
-          ...prev,
-          [episodeId]: { status: "error", progress: 0, error: errorMsg },
-        }));
-        addToast(`Download failed: ${errorMsg}`, "error");
-        console.error("[Download] Failed:", error);
-      } finally {
-        delete abortControllersRef.current[episodeId];
-      }
-    },
-    [offlineEpisodes, addToast, desktopRuntime, resolveDesktopDownloadDir],
-  );
-
-  const removeDownload = useCallback(
-    async (episodeId: number, audioUrl: string) => {
-      const success = await removeOfflineEpisodeForRuntime(
-        desktopRuntime,
-        episodeId,
-        audioUrl,
-      );
-
-      if (success) {
-        setOfflineEpisodes((prev) => {
-          const next = new Set(prev);
-          next.delete(episodeId);
-          return next;
-        });
-        setDownloadState((prev) => {
-          const next = { ...prev };
-          delete next[episodeId];
-          return next;
-        });
-        getStorageEstimate().then(setStorageInfo);
-      }
-      return success;
-    },
-    [desktopRuntime],
-  );
-
-  const clearAllDownloads = useCallback(async () => {
-    const success = await clearOfflineForRuntime(desktopRuntime);
-    if (success) {
-      setOfflineEpisodes(new Set());
-      setDownloadState({});
-      getStorageEstimate().then(setStorageInfo);
-    }
-    return success;
-  }, [desktopRuntime]);
 
   // Play an episode
   // startPosition: optional position in seconds to start from (for resume)
