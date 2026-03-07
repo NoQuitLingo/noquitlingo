@@ -157,6 +157,7 @@ const ReadingMode = () => {
 
   // Track inspected words for Sweep
   const inspectedWordsRef = useRef<Set<string>>(new Set());
+  const initializedRef = useRef(false);
 
   // Calibration banner state
   const [calibrationBanner, setCalibrationBanner] = useState<string | null>(
@@ -181,33 +182,8 @@ const ReadingMode = () => {
     state: { settings },
   } = useGlobalState();
 
-  // --- Effects ---
-
-  useEffect(() => {
-    // Check URL params for cross-mode navigation
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlSourceId = urlParams.get("source_id");
-    const urlBookId = urlParams.get("book_id");
-
-    if (urlSourceId) {
-      // Direct article load from URL parameter
-      console.log("Cross-mode navigation to:", urlSourceId);
-      loadArticle(urlSourceId, selectedOptionIndex);
-      // Clear URL params to avoid re-triggering on refresh
-      window.history.replaceState({}, "", window.location.pathname);
-      // Still fetch calibration level in parallel
-      fetchCalibrationLevel();
-    } else {
-      // Parallel fetch for both books and calibration
-      Promise.all([
-        fetchBooks(urlBookId || undefined),
-        fetchCalibrationLevel(),
-      ]);
-    }
-  }, []);
-
   // Fetch available books
-  const fetchBooks = async (preferredBookId?: string) => {
+  const fetchBooks = useCallback(async (preferredBookId?: string) => {
     try {
       const data = await getEpubCatalog();
       const items = (data.items || []) as BookItem[];
@@ -234,7 +210,7 @@ const ReadingMode = () => {
     } catch (e) {
       console.error("Failed to fetch books:", e);
     }
-  };
+  }, []);
 
   // Fetch articles when book changes
   useEffect(() => {
@@ -244,7 +220,7 @@ const ReadingMode = () => {
   }, [selectedBookFilename]);
 
   // Fetch user's calibration level and auto-select highlight option
-  const fetchCalibrationLevel = async () => {
+  const fetchCalibrationLevel = useCallback(async () => {
     try {
       const data = await getCalibrationLevel();
       if (data.level !== null && data.level !== undefined) {
@@ -257,15 +233,7 @@ const ReadingMode = () => {
     } catch (e) {
       console.error("Failed to fetch calibration level:", e);
     }
-  };
-
-  // Re-fetch article if option changes
-  useEffect(() => {
-    if (selectedArticle && showHighlights) {
-      loadArticle(selectedArticle.id, selectedOptionIndex);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedOptionIndex]);
+  }, []);
 
   // --- Actions ---
   const fetchArticleList = async (filename: string) => {
@@ -295,78 +263,115 @@ const ReadingMode = () => {
     setIsLoading(false);
   };
 
-  const loadArticle = async (
-    sourceId: string,
-    optIndex: number | null = null,
-  ) => {
-    setIsLoading(true);
-    try {
-      const idx = optIndex !== null ? optIndex : selectedOptionIndex;
-      const option = HIGHLIGHT_OPTIONS[idx];
+  const loadArticle = useCallback(
+    async (sourceId: string, optIndex: number | null = null) => {
+      setIsLoading(true);
+      try {
+        const idx = optIndex !== null ? optIndex : selectedOptionIndex;
+        const option = HIGHLIGHT_OPTIONS[idx];
 
-      let query = "";
+        let query = "";
 
-      if (option) {
-        query += `&book_code=${option.value}`;
-        if (option.range) {
-          query += `&min_sequence=${option.range[0]}&max_sequence=${option.range[1]}`;
+        if (option) {
+          query += `&book_code=${option.value}`;
+          if (option.range) {
+            query += `&min_sequence=${option.range[0]}&max_sequence=${option.range[1]}`;
+          }
         }
-      }
 
-      const data = (await getReadingBundle(
-        sourceId,
-        query,
-      )) as ReadingArticleData;
-      // Vocabulary highlights (COCA, CET-4, etc.)
-      data.highlightSet = new Set(
-        (data.highlights || []).map((w: string) => w.toLowerCase()),
-      );
-      // Study highlights - separate words and phrases for different rendering
-      // Words: single words looked up → amber underline
-      // Phrases: multi-word phrases → matched via collocation detection → amber background
-      const studyWordSet = new Set<string>();
-      const studyPhraseSet = new Set<string>();
-      (data.study_highlights || []).forEach((item: string) => {
-        const lower = item.toLowerCase().trim();
-        if (lower.includes(" ")) {
-          studyPhraseSet.add(lower);
-        } else if (lower.length > 1) {
-          studyWordSet.add(lower);
+        const data = (await getReadingBundle(
+          sourceId,
+          query,
+        )) as ReadingArticleData;
+        // Vocabulary highlights (COCA, CET-4, etc.)
+        data.highlightSet = new Set(
+          (data.highlights || []).map((w: string) => w.toLowerCase()),
+        );
+        // Study highlights - separate words and phrases for different rendering
+        // Words: single words looked up → amber underline
+        // Phrases: multi-word phrases → matched via collocation detection → amber background
+        const studyWordSet = new Set<string>();
+        const studyPhraseSet = new Set<string>();
+        (data.study_highlights || []).forEach((item: string) => {
+          const lower = item.toLowerCase().trim();
+          if (lower.includes(" ")) {
+            studyPhraseSet.add(lower);
+          } else if (lower.length > 1) {
+            studyWordSet.add(lower);
+          }
+        });
+        data.studyWordSet = studyWordSet;
+        data.studyPhraseSet = studyPhraseSet;
+        // Unclear sentence map (sentence_index -> unclear info)
+        const unclearSentenceMap: Record<number, UnclearSentenceInfo> = {};
+        (data.unclear_sentences || []).forEach((info) => {
+          unclearSentenceMap[info.sentence_index] = info;
+        });
+        data.unclearSentenceMap = unclearSentenceMap;
+        setSelectedArticle(data);
+        setVisibleCount(BATCH_SIZE);
+
+        // Start reading session tracking
+        if (trackerRef.current) {
+          await trackerRef.current.end();
         }
-      });
-      data.studyWordSet = studyWordSet;
-      data.studyPhraseSet = studyPhraseSet;
-      // Unclear sentence map (sentence_index -> unclear info)
-      const unclearSentenceMap: Record<number, UnclearSentenceInfo> = {};
-      (data.unclear_sentences || []).forEach((info) => {
-        unclearSentenceMap[info.sentence_index] = info;
-      });
-      data.unclearSentenceMap = unclearSentenceMap;
-      setSelectedArticle(data);
-      setVisibleCount(BATCH_SIZE);
-
-      // Start reading session tracking
-      if (trackerRef.current) {
-        await trackerRef.current.end();
+        trackerRef.current = new ReadingTracker(
+          {
+            id: sourceId,
+            source_type: data.source_type,
+            title: data.title,
+            sentences:
+              data.sentences?.map((sentence) =>
+                typeof sentence === "string" ? sentence : sentence.text || "",
+              ) || [],
+          },
+          api,
+        );
+        await trackerRef.current.start();
+      } catch (e) {
+        console.error(e);
       }
-      trackerRef.current = new ReadingTracker(
-        {
-          id: sourceId,
-          source_type: data.source_type,
-          title: data.title,
-          sentences:
-            data.sentences?.map((sentence) =>
-              typeof sentence === "string" ? sentence : sentence.text || "",
-            ) || [],
-        },
-        api,
-      );
-      await trackerRef.current.start();
-    } catch (e) {
-      console.error(e);
+      setIsLoading(false);
+    },
+    [selectedOptionIndex],
+  );
+
+  // Re-fetch article if option changes
+  useEffect(() => {
+    if (selectedArticle && showHighlights) {
+      void loadArticle(selectedArticle.id, selectedOptionIndex);
     }
-    setIsLoading(false);
-  };
+  }, [selectedArticle, showHighlights, selectedOptionIndex, loadArticle]);
+
+  // --- Effects ---
+
+  useEffect(() => {
+    if (initializedRef.current) {
+      return;
+    }
+    initializedRef.current = true;
+
+    // Check URL params for cross-mode navigation
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlSourceId = urlParams.get("source_id");
+    const urlBookId = urlParams.get("book_id");
+
+    if (urlSourceId) {
+      // Direct article load from URL parameter
+      console.log("Cross-mode navigation to:", urlSourceId);
+      void loadArticle(urlSourceId, selectedOptionIndex);
+      // Clear URL params to avoid re-triggering on refresh
+      window.history.replaceState({}, "", window.location.pathname);
+      // Still fetch calibration level in parallel
+      void fetchCalibrationLevel();
+    } else {
+      // Parallel fetch for both books and calibration
+      void Promise.all([
+        fetchBooks(urlBookId || undefined),
+        fetchCalibrationLevel(),
+      ]);
+    }
+  }, [loadArticle, selectedOptionIndex, fetchBooks, fetchCalibrationLevel]);
 
   const playTtsAudio = useCallback((text: string) => {
     if (!text) return;
@@ -433,6 +438,53 @@ const ReadingMode = () => {
     [selectedArticle, closeInspector, addToast],
   );
 
+  const executeSweep = useCallback(
+    async (sweptWords: string[], inspected: string[]) => {
+      // Optimistic clear
+      setSelectedArticle((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          highlightSet: new Set(),
+        };
+      });
+
+      try {
+        const res = (await api.post("/api/proficiency/sweep", {
+          swept_words: sweptWords,
+          inspected_words: inspected,
+        })) as SweepResponse;
+
+        addToast(`Marked ${sweptWords.length} words as known`, "success");
+
+        // Show recommendation if any
+        if (res.recommendation) {
+          const { bands } = res.recommendation;
+          if (bands && bands.length > 0) {
+            // Determine range labels
+            const ranges = bands.map((b) => `${b}-${b + 1000}`).join(", ");
+
+            setConfirmAction({
+              isOpen: true,
+              title: "Expert Detected!",
+              message: `You swept most words in the ${ranges} frequency bands. Mark ALL words in these bands as Mastered?`,
+              confirmText: "Master Bands",
+              onConfirm: () => {
+                setConfirmAction(null);
+                addToast("Global mastery update coming in next phase!", "info");
+              },
+            });
+          }
+        }
+      } catch (e) {
+        console.error("Sweep failed", e);
+        const message = e instanceof Error ? e.message : String(e);
+        addToast("Sweep failed: " + message, "error");
+      }
+    },
+    [addToast],
+  );
+
   const handleSweep = useCallback(async () => {
     if (!selectedArticle || !selectedArticle.highlightSet) return;
 
@@ -457,51 +509,7 @@ const ReadingMode = () => {
         await executeSweep(sweptWords, inspected);
       },
     });
-  }, [selectedArticle, addToast]); // executeSweep closure handled by defining it inside or via another useCallback
-
-  const executeSweep = async (sweptWords: string[], inspected: string[]) => {
-    // Optimistic clear
-    setSelectedArticle((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        highlightSet: new Set(),
-      };
-    });
-
-    try {
-      const res = (await api.post("/api/proficiency/sweep", {
-        swept_words: sweptWords,
-        inspected_words: inspected,
-      })) as SweepResponse;
-
-      addToast(`Marked ${sweptWords.length} words as known`, "success");
-
-      // Show recommendation if any
-      if (res.recommendation) {
-        const { bands } = res.recommendation;
-        if (bands && bands.length > 0) {
-          // Determine range labels
-          const ranges = bands.map((b) => `${b}-${b + 1000}`).join(", ");
-
-          setConfirmAction({
-            isOpen: true,
-            title: "Expert Detected!",
-            message: `You swept most words in the ${ranges} frequency bands. Mark ALL words in these bands as Mastered?`,
-            confirmText: "Master Bands",
-            onConfirm: () => {
-              setConfirmAction(null);
-              addToast("Global mastery update coming in next phase!", "info");
-            },
-          });
-        }
-      }
-    } catch (e) {
-      console.error("Sweep failed", e);
-      const message = e instanceof Error ? e.message : String(e);
-      addToast("Sweep failed: " + message, "error");
-    }
-  };
+  }, [selectedArticle, addToast, executeSweep]);
 
   const handleBackToLibrary = useCallback(async () => {
     if (trackerRef.current) {
@@ -511,7 +519,7 @@ const ReadingMode = () => {
     }
     setSelectedArticle(null);
     closeInspector();
-  }, []);
+  }, [closeInspector]);
 
   const handleImageClick = useCallback(
     (src: string, alt?: string, caption?: string) => {

@@ -235,6 +235,13 @@ const SentenceStudy = () => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
+  const initialLoadDoneRef = useRef(false);
+  const startStudyingRef = useRef<(sourceId: string) => Promise<void>>(
+    async () => {},
+  );
+  const advanceToNextRef = useRef<
+    (result: "clear" | "unclear") => Promise<void>
+  >(async () => {});
 
   // Highlight settings
   const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
@@ -246,7 +253,7 @@ const SentenceStudy = () => {
   }, [currentArticle]);
 
   // === Helper: Sort articles by recent activity (status already in API response) ===
-  const sortArticlesByActivity = (articlesList: ArticleItem[]) => {
+  const sortArticlesByActivity = useCallback((articlesList: ArticleItem[]) => {
     return [...articlesList].sort((a, b) => {
       const timeA = Math.max(
         new Date(a.last_read || 0).getTime(),
@@ -258,15 +265,18 @@ const SentenceStudy = () => {
       );
       return timeB - timeA;
     });
-  };
+  }, []);
 
-  const fetchStatusAndSort = async (bookId: string) => {
-    const data = await sentenceStudyApi.getArticles(bookId);
-    const refreshed = ((data.units || []) as ArticleItem[]).filter(
-      (article) => article.sentence_count > 0,
-    );
-    return sortArticlesByActivity(refreshed);
-  };
+  const fetchStatusAndSort = useCallback(
+    async (bookId: string) => {
+      const data = await sentenceStudyApi.getArticles(bookId);
+      const refreshed = ((data.units || []) as ArticleItem[]).filter(
+        (article) => article.sentence_count > 0,
+      );
+      return sortArticlesByActivity(refreshed);
+    },
+    [sortArticlesByActivity],
+  );
 
   // === Book Selection ===
   const selectBook = async (bookId: string) => {
@@ -297,6 +307,11 @@ const SentenceStudy = () => {
 
   // === Initial Load ===
   useEffect(() => {
+    if (initialLoadDoneRef.current) {
+      return;
+    }
+    initialLoadDoneRef.current = true;
+
     const load = async () => {
       try {
         const urlParams = new URLSearchParams(window.location.search);
@@ -395,7 +410,7 @@ const SentenceStudy = () => {
             const sorted = sortArticlesByActivity(filtered);
             setArticles(sorted);
 
-            await startStudying(urlSourceId);
+            await startStudyingRef.current(urlSourceId);
 
             if (urlSentence) {
               const sentenceIdx = parseInt(urlSentence, 10);
@@ -427,7 +442,7 @@ const SentenceStudy = () => {
             setArticles(sorted);
 
             if (sorted.find((a) => a.source_id === lastSession.source_id)) {
-              await startStudying(lastSession.source_id);
+              await startStudyingRef.current(lastSession.source_id);
             } else {
               setView(VIEW_STATES.ARTICLE_LIST);
             }
@@ -439,8 +454,8 @@ const SentenceStudy = () => {
         setLoading(false);
       }
     };
-    load();
-  }, []);
+    void load();
+  }, [sortArticlesByActivity]);
 
   // Update extra context for explain-word API when sentence changes
   useEffect(() => {
@@ -499,71 +514,119 @@ const SentenceStudy = () => {
     audio.play().catch(console.error);
   }, []);
 
-  const startStudying = useCallback(
-    async (sourceId: string) => {
-      setLoading(true);
+  async function startStudying(sourceId: string) {
+    setLoading(true);
 
-      try {
-        const [article, progressData] = (await Promise.all([
-          sentenceStudyApi.getArticle(sourceId, highlightOptionIndex),
-          sentenceStudyApi.getProgress(sourceId),
-        ])) as [CurrentArticle, ProgressState];
+    try {
+      const [article, progressData] = (await Promise.all([
+        sentenceStudyApi.getArticle(sourceId, highlightOptionIndex),
+        sentenceStudyApi.getProgress(sourceId),
+      ])) as [CurrentArticle, ProgressState];
 
-        setCurrentArticle(article);
-        setProgress({
-          studied_count: progressData.studied_count ?? 0,
-          clear_count: progressData.clear_count ?? 0,
-          unclear_count: progressData.unclear_count ?? 0,
-          current_index: progressData.current_index ?? 0,
-        });
-        setWordClicks([]);
-        // setSimplifiedText(null);
-        setOverviewStreamContent("");
-        setOverview(null);
+      setCurrentArticle(article);
+      setProgress({
+        studied_count: progressData.studied_count ?? 0,
+        clear_count: progressData.clear_count ?? 0,
+        unclear_count: progressData.unclear_count ?? 0,
+        current_index: progressData.current_index ?? 0,
+      });
+      setWordClicks([]);
+      // setSimplifiedText(null);
+      setOverviewStreamContent("");
+      setOverview(null);
 
-        const totalSentences =
-          article.sentence_count || article.sentences?.length || 0;
-        if (
-          (progressData.current_index ?? 0) >= totalSentences &&
-          totalSentences > 0
-        ) {
-          const highlights = (await sentenceStudyApi.getStudyHighlights(
-            sourceId,
-            totalSentences,
-          )) as StudyHighlights;
-          setStudyHighlights(highlights);
-          setCurrentIndex(0);
-          setView(VIEW_STATES.COMPLETED);
-          return;
+      const totalSentences =
+        article.sentence_count || article.sentences?.length || 0;
+      if (
+        (progressData.current_index ?? 0) >= totalSentences &&
+        totalSentences > 0
+      ) {
+        const highlights = (await sentenceStudyApi.getStudyHighlights(
+          sourceId,
+          totalSentences,
+        )) as StudyHighlights;
+        setStudyHighlights(highlights);
+        setCurrentIndex(0);
+        setView(VIEW_STATES.COMPLETED);
+        return;
+      }
+
+      setCurrentIndex(progressData.current_index || 0);
+      setView(VIEW_STATES.OVERVIEW);
+
+      // Stream overview
+      const res = await sentenceStudyApi.getOverview(
+        article.title,
+        article.full_text,
+        totalSentences,
+      );
+
+      if (!res.ok && !isSSEResponse(res)) {
+        let errorMessage = "";
+        try {
+          const errorData = await res.json();
+          errorMessage =
+            errorData?.error?.message ||
+            errorData?.detail ||
+            errorData?.message ||
+            "";
+        } catch {
+          try {
+            errorMessage = await res.text();
+          } catch {
+            errorMessage = "";
+          }
         }
 
-        setCurrentIndex(progressData.current_index || 0);
-        setView(VIEW_STATES.OVERVIEW);
-
-        // Stream overview
-        const res = await sentenceStudyApi.getOverview(
-          article.title,
-          article.full_text,
-          totalSentences,
+        setOverview(buildOverviewFallback(errorMessage));
+        addToast(
+          /content exists risk/i.test(errorMessage)
+            ? "Article overview blocked by content risk. You can start study directly."
+            : "Failed to generate article overview. You can start study directly.",
+          "warning",
         );
+        return;
+      }
 
-        if (!res.ok && !isSSEResponse(res)) {
-          let errorMessage = "";
-          try {
-            const errorData = await res.json();
-            errorMessage =
-              errorData?.error?.message ||
-              errorData?.detail ||
-              errorData?.message ||
-              "";
-          } catch {
-            try {
-              errorMessage = await res.text();
-            } catch {
-              errorMessage = "";
+      if (isSSEResponse(res)) {
+        let streamContent = "";
+        let hasDoneOverview = false;
+        let streamErrorMessage = "";
+
+        await parseJSONSSEStream(res, {
+          onChunk: (content) => {
+            streamContent += content;
+            setOverviewStreamContent((prev) => prev + content);
+          },
+          onDone: (data) => {
+            if (data?.overview) {
+              hasDoneOverview = true;
+              setOverview((data.overview || null) as OverviewData);
             }
-          }
+          },
+          onError: (error) => {
+            streamErrorMessage = error.message || "";
+            setOverview(buildOverviewFallback(streamErrorMessage));
+            addToast(
+              /content exists risk/i.test(streamErrorMessage)
+                ? "Article overview blocked by content risk. You can start study directly."
+                : "Failed to generate article overview. You can start study directly.",
+              "warning",
+            );
+          },
+        });
 
+        if (!hasDoneOverview && !streamErrorMessage) {
+          const parsedOverview = tryParseOverviewJSON(streamContent);
+          setOverview(parsedOverview || buildOverviewFallback());
+        }
+      } else {
+        const data = await res.json();
+        if (data?.summary_en || data?.summary_zh) {
+          setOverview(data as OverviewData);
+        } else {
+          const errorMessage =
+            data?.error?.message || data?.detail || data?.message || "";
           setOverview(buildOverviewFallback(errorMessage));
           addToast(
             /content exists risk/i.test(errorMessage)
@@ -571,66 +634,17 @@ const SentenceStudy = () => {
               : "Failed to generate article overview. You can start study directly.",
             "warning",
           );
-          return;
         }
-
-        if (isSSEResponse(res)) {
-          let streamContent = "";
-          let hasDoneOverview = false;
-          let streamErrorMessage = "";
-
-          await parseJSONSSEStream(res, {
-            onChunk: (content) => {
-              streamContent += content;
-              setOverviewStreamContent((prev) => prev + content);
-            },
-            onDone: (data) => {
-              if (data?.overview) {
-                hasDoneOverview = true;
-                setOverview((data.overview || null) as OverviewData);
-              }
-            },
-            onError: (error) => {
-              streamErrorMessage = error.message || "";
-              setOverview(buildOverviewFallback(streamErrorMessage));
-              addToast(
-                /content exists risk/i.test(streamErrorMessage)
-                  ? "Article overview blocked by content risk. You can start study directly."
-                  : "Failed to generate article overview. You can start study directly.",
-                "warning",
-              );
-            },
-          });
-
-          if (!hasDoneOverview && !streamErrorMessage) {
-            const parsedOverview = tryParseOverviewJSON(streamContent);
-            setOverview(parsedOverview || buildOverviewFallback());
-          }
-        } else {
-          const data = await res.json();
-          if (data?.summary_en || data?.summary_zh) {
-            setOverview(data as OverviewData);
-          } else {
-            const errorMessage =
-              data?.error?.message || data?.detail || data?.message || "";
-            setOverview(buildOverviewFallback(errorMessage));
-            addToast(
-              /content exists risk/i.test(errorMessage)
-                ? "Article overview blocked by content risk. You can start study directly."
-                : "Failed to generate article overview. You can start study directly.",
-              "warning",
-            );
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load article:", e);
-        setOverview(buildOverviewFallback(String(e)));
-      } finally {
-        setLoading(false);
       }
-    },
-    [highlightOptionIndex, addToast],
-  );
+    } catch (e) {
+      console.error("Failed to load article:", e);
+      setOverview(buildOverviewFallback(String(e)));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  startStudyingRef.current = startStudying;
 
   const startSentenceStudy = useCallback(() => {
     setStartTime(Date.now());
@@ -705,7 +719,7 @@ const SentenceStudy = () => {
       word_count: wordCount,
     });
 
-    advanceToNext("clear");
+    await advanceToNextRef.current("clear");
   }, [
     currentArticle,
     currentIndex,
@@ -791,14 +805,14 @@ const SentenceStudy = () => {
       });
 
       if (gotIt) {
-        advanceToNext("unclear");
+        await advanceToNextRef.current("unclear");
       } else if (simplifyStage < 4) {
         // Move to next stage
         setSimplifiedText(null);
         handleDifficultyChoice(simplifyingType || "meaning", simplifyStage + 1);
       } else {
         // Max stage reached
-        advanceToNext("unclear");
+        await advanceToNextRef.current("unclear");
       }
     },
     [
@@ -814,50 +828,49 @@ const SentenceStudy = () => {
     ],
   );
 
-  const advanceToNext = useCallback(
-    async (result: "clear" | "unclear") => {
-      if (!currentArticle) return;
+  async function advanceToNext(result: "clear" | "unclear") {
+    if (!currentArticle) return;
 
-      const updateProgress = (prev: ProgressState): ProgressState => ({
+    const updateProgress = (prev: ProgressState): ProgressState => ({
+      ...prev,
+      studied_count: prev.studied_count + 1,
+      current_index: (prev.current_index || 0) + 1,
+      clear_count:
+        result === "clear" ? (prev.clear_count || 0) + 1 : prev.clear_count,
+      unclear_count:
+        result === "unclear"
+          ? (prev.unclear_count || 0) + 1
+          : prev.unclear_count,
+    });
+
+    if (currentIndex < flatSentences.length - 1) {
+      setCurrentIndex((prev) => prev + 1);
+      setWordClicks([]);
+      setPhraseClicks([]);
+      setStartTime(Date.now());
+      setSimplifiedText(null);
+      setSimplifyingType(null);
+      setSimplifyStage(1);
+      setProgress(updateProgress);
+    } else {
+      // Use backend API values for accurate progress when completing article
+      const highlights = (await sentenceStudyApi.getStudyHighlights(
+        currentArticle.id,
+        flatSentences.length,
+      )) as StudyHighlights;
+      setStudyHighlights(highlights);
+      // Use API response values to ensure accuracy (fixes clear rate display issue)
+      setProgress((prev) => ({
         ...prev,
-        studied_count: prev.studied_count + 1,
-        current_index: (prev.current_index || 0) + 1,
-        clear_count:
-          result === "clear" ? (prev.clear_count || 0) + 1 : prev.clear_count,
-        unclear_count:
-          result === "unclear"
-            ? (prev.unclear_count || 0) + 1
-            : prev.unclear_count,
-      });
+        studied_count: highlights.studied_count ?? prev.studied_count,
+        clear_count: highlights.clear_count ?? prev.clear_count,
+        current_index: highlights.studied_count ?? prev.studied_count, // All sentences completed
+      }));
+      setView(VIEW_STATES.COMPLETED);
+    }
+  }
 
-      if (currentIndex < flatSentences.length - 1) {
-        setCurrentIndex((prev) => prev + 1);
-        setWordClicks([]);
-        setPhraseClicks([]);
-        setStartTime(Date.now());
-        setSimplifiedText(null);
-        setSimplifyingType(null);
-        setSimplifyStage(1);
-        setProgress(updateProgress);
-      } else {
-        // Use backend API values for accurate progress when completing article
-        const highlights = (await sentenceStudyApi.getStudyHighlights(
-          currentArticle.id,
-          flatSentences.length,
-        )) as StudyHighlights;
-        setStudyHighlights(highlights);
-        // Use API response values to ensure accuracy (fixes clear rate display issue)
-        setProgress((prev) => ({
-          ...prev,
-          studied_count: highlights.studied_count ?? prev.studied_count,
-          clear_count: highlights.clear_count ?? prev.clear_count,
-          current_index: highlights.studied_count ?? prev.studied_count, // All sentences completed
-        }));
-        setView(VIEW_STATES.COMPLETED);
-      }
-    },
-    [currentArticle, currentIndex, flatSentences],
-  );
+  advanceToNextRef.current = advanceToNext;
 
   const handleBack = useCallback(async () => {
     if (
@@ -884,7 +897,7 @@ const SentenceStudy = () => {
     } else {
       navigateBackOr(navigate);
     }
-  }, [view, navigate, selectedBook]);
+  }, [view, navigate, selectedBook, fetchStatusAndSort]);
 
   const handleUndo = useCallback(() => {
     if (currentIndex > 0) {

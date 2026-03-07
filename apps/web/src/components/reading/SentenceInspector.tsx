@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { X, Loader2, Sparkles, ChevronRight, AlertCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -80,73 +80,82 @@ const SentenceInspector = ({
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Fetch explanation for current stage
-  const fetchExplanation = async (stage: number) => {
-    if (explanations[stage]) return;
+  const fetchExplanation = useCallback(
+    async (stage: number) => {
+      if (explanations[stage]) return;
 
-    setIsLoading(true);
-    setError(null);
+      setIsLoading(true);
+      setError(null);
 
-    // Abort previous request if any
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
+      // Abort previous request if any
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      abortControllerRef.current = new AbortController();
 
-    try {
-      const response = await authFetch("/api/sentence-study/simplify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sentence,
-          simplify_type: unclearInfo?.unclear_choice || "both",
-          stage,
-        }),
-        signal: abortControllerRef.current.signal,
-      });
+      try {
+        const response = await authFetch("/api/sentence-study/simplify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sentence,
+            simplify_type: unclearInfo?.unclear_choice || "both",
+            stage,
+          }),
+          signal: abortControllerRef.current.signal,
+        });
 
-      if (!response.ok) throw new Error("Failed to fetch explanation");
-      if (!response.body) throw new Error("Streaming body not available");
+        if (!response.ok) throw new Error("Failed to fetch explanation");
+        if (!response.body) throw new Error("Streaming body not available");
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let accumulated = "";
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let accumulated = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value) continue;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split("\n");
 
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6)) as SimplifyStreamChunk;
-              if (data.type === "chunk") {
-                accumulated += data.content || "";
-                setExplanations((prev) => ({ ...prev, [stage]: accumulated }));
-              } else if (data.type === "error") {
-                setError(data.message || "Failed to generate explanation");
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.slice(6)) as SimplifyStreamChunk;
+                if (data.type === "chunk") {
+                  accumulated += data.content || "";
+                  setExplanations((prev) => ({
+                    ...prev,
+                    [stage]: accumulated,
+                  }));
+                } else if (data.type === "error") {
+                  setError(data.message || "Failed to generate explanation");
+                }
+              } catch {
+                // Ignore parse errors for incomplete chunks
               }
-            } catch {
-              // Ignore parse errors for incomplete chunks
             }
           }
         }
+      } catch (errorValue: unknown) {
+        if (
+          !(errorValue instanceof Error) ||
+          errorValue.name !== "AbortError"
+        ) {
+          setError(
+            errorValue instanceof Error
+              ? errorValue.message
+              : "Failed to fetch explanation",
+          );
+        }
+      } finally {
+        setIsLoading(false);
       }
-    } catch (errorValue: unknown) {
-      if (!(errorValue instanceof Error) || errorValue.name !== "AbortError") {
-        setError(
-          errorValue instanceof Error
-            ? errorValue.message
-            : "Failed to fetch explanation",
-        );
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    [explanations, sentence, unclearInfo?.unclear_choice],
+  );
 
   // Fetch explanation when opened or stage changes
   useEffect(() => {
@@ -158,7 +167,7 @@ const SentenceInspector = ({
         abortControllerRef.current.abort();
       }
     };
-  }, [isOpen, sentence, currentStage]);
+  }, [isOpen, sentence, currentStage, fetchExplanation]);
 
   // Reset when sentence changes
   useEffect(() => {

@@ -235,7 +235,7 @@ const WordInspector = ({
     if (activeTab === "Collins" && typedInspectorData?.collins?.found)
       return "Collins";
     return defaultTab;
-  }, [activeTab, typedInspectorData, defaultTab, history]);
+  }, [activeTab, typedInspectorData, defaultTab]);
 
   if (!selectedWord) return null;
 
