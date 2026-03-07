@@ -920,9 +920,9 @@ const DynamicComponentRenderer = ({
   onAction,
   onStatusChange,
 }: DynamicComponentRendererProps) => {
-  const [Component, setComponent] = useState<React.ComponentType<any> | null>(
-    null,
-  );
+  const [Component, setComponent] = useState<React.ComponentType<
+    Record<string, unknown>
+  > | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

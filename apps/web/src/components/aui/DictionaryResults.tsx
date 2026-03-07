@@ -22,7 +22,80 @@ interface RevealableTranslationProps {
 interface DictionaryResultsProps {
   word: string;
   source: string;
-  entries?: any[];
+  entries?: DictionaryEntry[];
+}
+
+interface DictionaryInflection {
+  form?: string;
+  label?: string;
+}
+
+interface DictionaryExample {
+  text?: string;
+  translation?: string;
+  source?: string;
+}
+
+interface DictionarySense {
+  index?: number | string;
+  grammar?: string;
+  definition?: string;
+  definition_cn?: string;
+  examples?: DictionaryExample[];
+}
+
+interface DictionaryPhrasalVerb {
+  phrase?: string;
+  definition?: string;
+  definition_cn?: string;
+}
+
+interface DictionaryVerbForm {
+  tense?: string;
+  auxiliary?: string;
+  form?: string;
+}
+
+interface DictionaryThesaurusEntry {
+  word?: string;
+  definition?: string;
+  examples?: string[];
+}
+
+interface DictionaryCollocation {
+  pattern?: string;
+  part_of_speech?: string;
+  examples?: DictionaryExample[];
+}
+
+interface DictionaryEntry {
+  headword?: string;
+  homnum?: string | number;
+  part_of_speech?: string;
+  pronunciation?: string;
+  pronunciation_uk?: string;
+  pronunciation_us?: string;
+  inflections?: DictionaryInflection[] | string;
+  senses?: DictionarySense[];
+  phrasal_verbs?: DictionaryPhrasalVerb[];
+  etymology?: {
+    century?: string;
+    origin?: string;
+    meaning?: string;
+    note?: string;
+  };
+  verb_table?: {
+    lemma?: string;
+    simple_forms?: DictionaryVerbForm[];
+    continuous_forms?: DictionaryVerbForm[];
+  };
+  thesaurus?: {
+    topic?: string;
+    entries?: DictionaryThesaurusEntry[];
+    word_sets?: string[];
+  };
+  collocations?: DictionaryCollocation[];
+  extra_examples?: DictionaryExample[];
 }
 
 const RevealableTranslation = ({ text }: RevealableTranslationProps) => {
@@ -106,7 +179,7 @@ const DictionaryResults = ({
       </div>
 
       {/* Entries */}
-      {entries.map((entry: any, idx: number) => (
+      {entries.map((entry, idx: number) => (
         <div
           key={idx}
           className="bg-bg-surface border border-border rounded-lg overflow-hidden"
@@ -145,17 +218,19 @@ const DictionaryResults = ({
             {entry.inflections && (
               <span className="text-sm text-text-muted italic font-serif">
                 {Array.isArray(entry.inflections)
-                  ? entry.inflections.map((inf: any, i: number) => (
-                      <span key={i} className="mr-2">
-                        {inf.form}
-                        {inf.label && (
-                          <span className="ml-1 text-xs not-italic text-text-secondary">
-                            ({inf.label})
-                          </span>
-                        )}
-                        {i < entry.inflections.length - 1 ? "," : ""}
-                      </span>
-                    ))
+                  ? entry.inflections.map(
+                      (inf: DictionaryInflection, i: number) => (
+                        <span key={i} className="mr-2">
+                          {inf.form}
+                          {inf.label && (
+                            <span className="ml-1 text-xs not-italic text-text-secondary">
+                              ({inf.label})
+                            </span>
+                          )}
+                          {i < (entry.inflections?.length || 0) - 1 ? "," : ""}
+                        </span>
+                      ),
+                    )
                   : entry.inflections}
               </span>
             )}
@@ -163,7 +238,7 @@ const DictionaryResults = ({
 
           {/* Senses */}
           <div className="p-4 space-y-4">
-            {entry.senses?.map((sense: any, sIdx: number) => (
+            {entry.senses?.map((sense: DictionarySense, sIdx: number) => (
               <div key={sIdx} className="space-y-2">
                 {/* Sense Header */}
                 <div className="flex items-start gap-2">
@@ -184,42 +259,46 @@ const DictionaryResults = ({
                 </div>
 
                 {/* Examples */}
-                {sense.examples?.length > 0 && (
+                {(sense.examples?.length || 0) > 0 && (
                   <div className="ml-8 space-y-2">
-                    {sense.examples.map((ex: any, exIdx: number) => (
-                      <div
-                        key={exIdx}
-                        className="pl-3 border-l-2 border-border"
-                      >
-                        <p className="text-text-primary italic text-sm">
-                          {ex.text}
-                        </p>
-                        <RevealableTranslation text={ex.translation} />
-                      </div>
-                    ))}
+                    {(sense.examples || []).map(
+                      (ex: DictionaryExample, exIdx: number) => (
+                        <div
+                          key={exIdx}
+                          className="pl-3 border-l-2 border-border"
+                        >
+                          <p className="text-text-primary italic text-sm">
+                            {ex.text}
+                          </p>
+                          <RevealableTranslation text={ex.translation} />
+                        </div>
+                      ),
+                    )}
                   </div>
                 )}
               </div>
             ))}
 
             {/* Phrasal Verbs */}
-            {entry.phrasal_verbs?.length > 0 && (
+            {(entry.phrasal_verbs?.length || 0) > 0 && (
               <div className="mt-4 pt-4 border-t border-border">
                 <span className="text-xs uppercase text-text-muted tracking-wider">
                   Phrasal Verbs
                 </span>
                 <div className="mt-2 space-y-2">
-                  {entry.phrasal_verbs.map((pv: any, pvIdx: number) => (
-                    <div key={pvIdx} className="p-2 bg-bg-elevated rounded">
-                      <span className="font-bold text-accent-primary">
-                        {pv.phrase}
-                      </span>
-                      <span className="ml-2 text-text-primary">
-                        {pv.definition}
-                      </span>
-                      <RevealableTranslation text={pv.definition_cn} />
-                    </div>
-                  ))}
+                  {(entry.phrasal_verbs || []).map(
+                    (pv: DictionaryPhrasalVerb, pvIdx: number) => (
+                      <div key={pvIdx} className="p-2 bg-bg-elevated rounded">
+                        <span className="font-bold text-accent-primary">
+                          {pv.phrase}
+                        </span>
+                        <span className="ml-2 text-text-primary">
+                          {pv.definition}
+                        </span>
+                        <RevealableTranslation text={pv.definition_cn} />
+                      </div>
+                    ),
+                  )}
                 </div>
               </div>
             )}
@@ -291,15 +370,15 @@ const DictionaryResults = ({
                       </span>
                     </div>
                     <div className="text-xs font-mono">
-                      {entry.verb_table.simple_forms?.length > 0 && (
+                      {(entry.verb_table.simple_forms?.length || 0) > 0 && (
                         <div className="mb-3">
                           <span className="text-text-secondary block mb-1">
                             Simple Forms
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {entry.verb_table.simple_forms
+                            {(entry.verb_table.simple_forms || [])
                               .slice(0, 6)
-                              .map((f: any, fIdx: number) => (
+                              .map((f: DictionaryVerbForm, fIdx: number) => (
                                 <div key={fIdx} className="flex gap-2">
                                   <span className="text-text-muted w-20 truncate">
                                     {f.tense}
@@ -317,15 +396,15 @@ const DictionaryResults = ({
                           </div>
                         </div>
                       )}
-                      {entry.verb_table.continuous_forms?.length > 0 && (
+                      {(entry.verb_table.continuous_forms?.length || 0) > 0 && (
                         <div>
                           <span className="text-text-secondary block mb-1">
                             Continuous Forms
                           </span>
                           <div className="grid grid-cols-2 gap-1">
-                            {entry.verb_table.continuous_forms
+                            {(entry.verb_table.continuous_forms || [])
                               .slice(0, 4)
-                              .map((f: any, fIdx: number) => (
+                              .map((f: DictionaryVerbForm, fIdx: number) => (
                                 <div key={fIdx} className="flex gap-2">
                                   <span className="text-text-muted w-20 truncate">
                                     {f.tense}
@@ -351,8 +430,8 @@ const DictionaryResults = ({
 
             {/* Thesaurus */}
             {entry.thesaurus &&
-              (entry.thesaurus.entries?.length > 0 ||
-                entry.thesaurus.word_sets?.length > 0) && (
+              ((entry.thesaurus.entries?.length || 0) > 0 ||
+                (entry.thesaurus.word_sets?.length || 0) > 0) && (
                 <div className="mt-4 pt-4 border-t border-border">
                   <button
                     onClick={() => toggleSection(idx, "thesaurus")}
@@ -370,63 +449,65 @@ const DictionaryResults = ({
                   </button>
                   {isSectionExpanded(idx, "thesaurus") && (
                     <div className="mt-2 p-3 bg-bg-elevated rounded space-y-3">
-                      {entry.thesaurus.entries?.length > 0 && (
+                      {(entry.thesaurus.entries?.length || 0) > 0 && (
                         <div className="space-y-2">
-                          {entry.thesaurus.entries
+                          {(entry.thesaurus.entries || [])
                             .slice(0, 8)
-                            .map((te: any, teIdx: number) => (
-                              <div
-                                key={teIdx}
-                                className="border-l-2 border-border pl-3"
-                              >
-                                <button
-                                  onClick={() =>
-                                    toggleSection(idx, `thes_${teIdx}`)
-                                  }
-                                  className="flex items-start gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                            .map(
+                              (te: DictionaryThesaurusEntry, teIdx: number) => (
+                                <div
+                                  key={teIdx}
+                                  className="border-l-2 border-border pl-3"
                                 >
-                                  <span className="text-text-muted text-xs mt-0.5">
-                                    {isSectionExpanded(idx, `thes_${teIdx}`)
-                                      ? "▼"
-                                      : "▶"}
-                                  </span>
-                                  <span className="text-semantic-info font-medium">
-                                    {te.word}
-                                  </span>
-                                  {te.definition && (
-                                    <span className="text-text-secondary text-sm">
-                                      - {te.definition}
+                                  <button
+                                    onClick={() =>
+                                      toggleSection(idx, `thes_${teIdx}`)
+                                    }
+                                    className="flex items-start gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                                  >
+                                    <span className="text-text-muted text-xs mt-0.5">
+                                      {isSectionExpanded(idx, `thes_${teIdx}`)
+                                        ? "▼"
+                                        : "▶"}
                                     </span>
-                                  )}
-                                </button>
-                                {isSectionExpanded(idx, `thes_${teIdx}`) &&
-                                  te.examples?.length > 0 && (
-                                    <div className="ml-6 mt-1 space-y-1">
-                                      {te.examples.map(
-                                        (ex: any, exIdx: number) => (
-                                          <p
-                                            key={exIdx}
-                                            className="text-text-secondary text-sm italic"
-                                          >
-                                            • {ex}
-                                          </p>
-                                        ),
-                                      )}
-                                    </div>
-                                  )}
-                              </div>
-                            ))}
+                                    <span className="text-semantic-info font-medium">
+                                      {te.word}
+                                    </span>
+                                    {te.definition && (
+                                      <span className="text-text-secondary text-sm">
+                                        - {te.definition}
+                                      </span>
+                                    )}
+                                  </button>
+                                  {isSectionExpanded(idx, `thes_${teIdx}`) &&
+                                    (te.examples?.length || 0) > 0 && (
+                                      <div className="ml-6 mt-1 space-y-1">
+                                        {(te.examples || []).map(
+                                          (ex: string, exIdx: number) => (
+                                            <p
+                                              key={exIdx}
+                                              className="text-text-secondary text-sm italic"
+                                            >
+                                              • {ex}
+                                            </p>
+                                          ),
+                                        )}
+                                      </div>
+                                    )}
+                                </div>
+                              ),
+                            )}
                         </div>
                       )}
-                      {entry.thesaurus.word_sets?.length > 0 && (
+                      {(entry.thesaurus.word_sets?.length || 0) > 0 && (
                         <div>
                           <span className="text-text-muted text-xs block mb-2">
                             Word Sets:
                           </span>
                           <div className="flex flex-wrap gap-1">
-                            {entry.thesaurus.word_sets
+                            {(entry.thesaurus.word_sets || [])
                               .slice(0, 20)
-                              .map((ws: any, wsIdx: number) => (
+                              .map((ws: string, wsIdx: number) => (
                                 <span
                                   key={wsIdx}
                                   className="px-2 py-0.5 text-xs bg-bg-surface text-text-secondary rounded hover:text-text-primary transition-colors"
@@ -443,7 +524,7 @@ const DictionaryResults = ({
               )}
 
             {/* Collocations */}
-            {entry.collocations?.length > 0 && (
+            {(entry.collocations?.length || 0) > 0 && (
               <div className="mt-4 pt-4 border-t border-border">
                 <button
                   onClick={() => toggleSection(idx, "collocations")}
@@ -454,66 +535,70 @@ const DictionaryResults = ({
                   </span>
                   <span>🔗 Collocations</span>
                   <span className="text-text-secondary">
-                    ({entry.collocations.length})
+                    ({entry.collocations?.length || 0})
                   </span>
                 </button>
                 {isSectionExpanded(idx, "collocations") && (
                   <div className="mt-2 p-3 bg-bg-elevated rounded space-y-2">
-                    {entry.collocations.map((col: any, colIdx: number) => (
-                      <div
-                        key={colIdx}
-                        className="border-l-2 border-accent-primary/30 pl-3"
-                      >
-                        <button
-                          onClick={() => toggleSection(idx, `col_${colIdx}`)}
-                          className="flex items-center gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                    {(entry.collocations || []).map(
+                      (col: DictionaryCollocation, colIdx: number) => (
+                        <div
+                          key={colIdx}
+                          className="border-l-2 border-accent-primary/30 pl-3"
                         >
-                          <span className="text-text-muted text-xs">
-                            {isSectionExpanded(idx, `col_${colIdx}`)
-                              ? "▼"
-                              : "▶"}
-                          </span>
-                          <span className="px-2 py-0.5 bg-accent-primary/20 text-accent-primary rounded text-sm">
-                            {col.pattern}
-                          </span>
-                          {col.part_of_speech && (
+                          <button
+                            onClick={() => toggleSection(idx, `col_${colIdx}`)}
+                            className="flex items-center gap-2 w-full text-left hover:bg-bg-elevated_hover p-1 -ml-1 rounded transition-colors"
+                          >
                             <span className="text-text-muted text-xs">
-                              {col.part_of_speech}
+                              {isSectionExpanded(idx, `col_${colIdx}`)
+                                ? "▼"
+                                : "▶"}
                             </span>
-                          )}
-                          {col.examples?.length > 0 && (
-                            <span className="text-text-secondary text-xs">
-                              ({col.examples.length} examples)
+                            <span className="px-2 py-0.5 bg-accent-primary/20 text-accent-primary rounded text-sm">
+                              {col.pattern}
                             </span>
-                          )}
-                        </button>
-                        {isSectionExpanded(idx, `col_${colIdx}`) &&
-                          col.examples?.length > 0 && (
-                            <div className="ml-6 mt-2 space-y-2">
-                              {col.examples.map((ex: any, exIdx: number) => (
-                                <div
-                                  key={exIdx}
-                                  className="pl-3 border-l-2 border-border"
-                                >
-                                  <p className="text-text-primary text-sm italic">
-                                    {ex.text}
-                                  </p>
-                                  <RevealableTranslation
-                                    text={ex.translation}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                      </div>
-                    ))}
+                            {col.part_of_speech && (
+                              <span className="text-text-muted text-xs">
+                                {col.part_of_speech}
+                              </span>
+                            )}
+                            {(col.examples?.length || 0) > 0 && (
+                              <span className="text-text-secondary text-xs">
+                                ({col.examples?.length || 0} examples)
+                              </span>
+                            )}
+                          </button>
+                          {isSectionExpanded(idx, `col_${colIdx}`) &&
+                            (col.examples?.length || 0) > 0 && (
+                              <div className="ml-6 mt-2 space-y-2">
+                                {(col.examples || []).map(
+                                  (ex: DictionaryExample, exIdx: number) => (
+                                    <div
+                                      key={exIdx}
+                                      className="pl-3 border-l-2 border-border"
+                                    >
+                                      <p className="text-text-primary text-sm italic">
+                                        {ex.text}
+                                      </p>
+                                      <RevealableTranslation
+                                        text={ex.translation}
+                                      />
+                                    </div>
+                                  ),
+                                )}
+                              </div>
+                            )}
+                        </div>
+                      ),
+                    )}
                   </div>
                 )}
               </div>
             )}
 
             {/* Extra Examples */}
-            {entry.extra_examples?.length > 0 && (
+            {(entry.extra_examples?.length || 0) > 0 && (
               <div className="mt-4 pt-4 border-t border-border">
                 <button
                   onClick={() => toggleSection(idx, "extra_examples")}
@@ -524,14 +609,14 @@ const DictionaryResults = ({
                   </span>
                   <span>💬 Extra Examples</span>
                   <span className="text-text-secondary">
-                    ({entry.extra_examples.length})
+                    ({entry.extra_examples?.length || 0})
                   </span>
                 </button>
                 {isSectionExpanded(idx, "extra_examples") && (
                   <div className="mt-2 p-3 bg-bg-elevated rounded space-y-2">
-                    {entry.extra_examples
+                    {(entry.extra_examples || [])
                       .slice(0, 8)
-                      .map((ex: any, exIdx: number) => (
+                      .map((ex: DictionaryExample, exIdx: number) => (
                         <div key={exIdx} className="flex items-start gap-2">
                           <span
                             className={`text-xs px-1 rounded ${
