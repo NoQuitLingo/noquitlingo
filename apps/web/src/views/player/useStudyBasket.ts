@@ -1,0 +1,366 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { apiGet, apiPost, apiPut } from "../../api/auth";
+
+export interface LookupItem {
+  key: string;
+  kind: "word" | "phrase";
+  text: string;
+  sentence: string;
+  sentenceIndex: number;
+  sourceId: string;
+  count: number;
+}
+
+export interface BookmarkedSentence {
+  key: string;
+  sentence: string;
+  sentenceIndex: number;
+  sourceId: string;
+}
+
+interface StudyBasketApiResponse {
+  lookup_items: StudyBasketLookupItemWire[];
+  bookmarked_sentences: StudyBasketSentenceWire[];
+}
+
+interface StudyBasketLookupItemWire {
+  key: string;
+  kind: "word" | "phrase";
+  text: string;
+  sentence?: string;
+  sentence_index: number;
+  source_id: string;
+  count?: number;
+}
+
+interface StudyBasketSentenceWire {
+  key: string;
+  sentence: string;
+  sentence_index: number;
+  source_id: string;
+}
+
+interface UseStudyBasketParams {
+  sourceType: string | undefined;
+  contentId: string | undefined;
+  addToast: (
+    message: string,
+    type?: "success" | "error" | "warning" | "info",
+  ) => void;
+}
+
+export const useStudyBasket = ({
+  sourceType,
+  contentId,
+  addToast,
+}: UseStudyBasketParams) => {
+  const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
+  const [bookmarkedSentences, setBookmarkedSentences] = useState<
+    BookmarkedSentence[]
+  >([]);
+  const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
+  const [isAddingToReview, setIsAddingToReview] = useState(false);
+
+  const studyBasketScope = useMemo(() => {
+    if (!sourceType || !contentId) return null;
+    if (sourceType !== "podcast" && sourceType !== "audiobook") return null;
+    return {
+      sourceType,
+      contentId: String(contentId),
+    };
+  }, [sourceType, contentId]);
+
+  const fromWireLookupItem = useCallback(
+    (item: StudyBasketLookupItemWire): LookupItem => ({
+      key: item.key,
+      kind: item.kind,
+      text: item.text,
+      sentence: item.sentence || "",
+      sentenceIndex: item.sentence_index,
+      sourceId: item.source_id,
+      count: item.count || 1,
+    }),
+    [],
+  );
+
+  const fromWireSentenceItem = useCallback(
+    (item: StudyBasketSentenceWire): BookmarkedSentence => ({
+      key: item.key,
+      sentence: item.sentence,
+      sentenceIndex: item.sentence_index,
+      sourceId: item.source_id,
+    }),
+    [],
+  );
+
+  const toWireLookupItem = useCallback(
+    (item: LookupItem): StudyBasketLookupItemWire => ({
+      key: item.key,
+      kind: item.kind,
+      text: item.text,
+      sentence: item.sentence,
+      sentence_index: item.sentenceIndex,
+      source_id: item.sourceId,
+      count: item.count,
+    }),
+    [],
+  );
+
+  const toWireSentenceItem = useCallback(
+    (item: BookmarkedSentence): StudyBasketSentenceWire => ({
+      key: item.key,
+      sentence: item.sentence,
+      sentence_index: item.sentenceIndex,
+      source_id: item.sourceId,
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!studyBasketScope) {
+      setStudyBasketHydrated(false);
+      setLookupItems([]);
+      setBookmarkedSentences([]);
+      return;
+    }
+
+    let cancelled = false;
+    setStudyBasketHydrated(false);
+
+    const loadStudyBasket = async () => {
+      try {
+        const data = (await apiGet(
+          `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
+        )) as Partial<StudyBasketApiResponse>;
+
+        if (cancelled) return;
+
+        setLookupItems(
+          Array.isArray(data.lookup_items)
+            ? data.lookup_items.map(fromWireLookupItem)
+            : [],
+        );
+        setBookmarkedSentences(
+          Array.isArray(data.bookmarked_sentences)
+            ? data.bookmarked_sentences.map(fromWireSentenceItem)
+            : [],
+        );
+      } catch (error) {
+        if (cancelled) return;
+        console.warn(
+          "[UnifiedPlayer] Failed to load study basket from server:",
+          error,
+        );
+        setLookupItems([]);
+        setBookmarkedSentences([]);
+      } finally {
+        if (cancelled) return;
+        setStudyBasketHydrated(true);
+      }
+    };
+
+    void loadStudyBasket();
+    return () => {
+      cancelled = true;
+    };
+  }, [studyBasketScope, fromWireLookupItem, fromWireSentenceItem]);
+
+  useEffect(() => {
+    if (!studyBasketScope || !studyBasketHydrated) return;
+
+    const timer = window.setTimeout(() => {
+      void apiPut(
+        `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
+        {
+          lookup_items: lookupItems.map(toWireLookupItem),
+          bookmarked_sentences: bookmarkedSentences.map(toWireSentenceItem),
+        },
+      ).catch((error) => {
+        console.warn(
+          "[UnifiedPlayer] Failed to sync study basket to server:",
+          error,
+        );
+      });
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    studyBasketScope,
+    studyBasketHydrated,
+    lookupItems,
+    bookmarkedSentences,
+    toWireLookupItem,
+    toWireSentenceItem,
+  ]);
+
+  const trackLookup = useCallback(
+    (params: {
+      word: string;
+      sentence: string;
+      sentenceIndex: number;
+      sourceId: string;
+    }) => {
+      const cleanWord = params.word.toLowerCase().trim();
+      if (!cleanWord) return;
+
+      const kind: "word" | "phrase" = cleanWord.includes(" ")
+        ? "phrase"
+        : "word";
+      const key = `${kind}:${cleanWord}`;
+
+      setLookupItems((prev) => {
+        const idx = prev.findIndex((item) => item.key === key);
+        if (idx >= 0) {
+          const next = [...prev];
+          const target = next[idx];
+          next[idx] = {
+            ...target,
+            sentence: params.sentence || target.sentence,
+            sentenceIndex: params.sentenceIndex,
+            sourceId: params.sourceId,
+            count: target.count + 1,
+          };
+          return next;
+        }
+
+        return [
+          {
+            key,
+            kind,
+            text: cleanWord,
+            sentence: params.sentence || "",
+            sentenceIndex: params.sentenceIndex,
+            sourceId: params.sourceId,
+            count: 1,
+          },
+          ...prev,
+        ];
+      });
+    },
+    [],
+  );
+
+  const toggleSentenceBookmark = useCallback(
+    (params: {
+      key: string;
+      sentence: string;
+      sentenceIndex: number;
+      sourceId: string;
+    }) => {
+      setBookmarkedSentences((prev) => {
+        const exists = prev.some((item) => item.key === params.key);
+        if (exists) {
+          return prev.filter((item) => item.key !== params.key);
+        }
+        return [
+          {
+            key: params.key,
+            sentence: params.sentence,
+            sentenceIndex: params.sentenceIndex,
+            sourceId: params.sourceId,
+          },
+          ...prev,
+        ];
+      });
+    },
+    [],
+  );
+
+  const removeLookupItem = useCallback((key: string) => {
+    setLookupItems((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  const removeBookmarkedSentence = useCallback((key: string) => {
+    setBookmarkedSentences((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  const clearAll = useCallback(() => {
+    setLookupItems([]);
+    setBookmarkedSentences([]);
+  }, []);
+
+  const addAllToReviewQueue = useCallback(async () => {
+    if (isAddingToReview) return false;
+
+    const bucket = new Map<
+      string,
+      {
+        sourceId: string;
+        sentenceIndex: number;
+        sentenceText: string;
+        highlightedItems: Set<string>;
+      }
+    >();
+
+    for (const item of bookmarkedSentences) {
+      bucket.set(item.key, {
+        sourceId: item.sourceId,
+        sentenceIndex: item.sentenceIndex,
+        sentenceText: item.sentence,
+        highlightedItems: new Set<string>(),
+      });
+    }
+
+    for (const item of lookupItems) {
+      const sentenceText = item.sentence || item.text;
+      const groupKey = `${item.sourceId}:${item.sentenceIndex}:${sentenceText}`;
+      const existing = bucket.get(groupKey);
+      if (existing) {
+        existing.highlightedItems.add(item.text);
+      } else {
+        bucket.set(groupKey, {
+          sourceId: item.sourceId,
+          sentenceIndex: item.sentenceIndex,
+          sentenceText,
+          highlightedItems: new Set([item.text]),
+        });
+      }
+    }
+
+    if (bucket.size === 0) {
+      addToast("No words/collocations or saved sentences yet.", "warning");
+      return false;
+    }
+
+    setIsAddingToReview(true);
+    try {
+      for (const payload of bucket.values()) {
+        await apiPost("/api/review/create", {
+          source_id: payload.sourceId,
+          sentence_index: payload.sentenceIndex,
+          sentence_text: payload.sentenceText,
+          highlighted_items: Array.from(payload.highlightedItems),
+          difficulty_type: "vocabulary",
+        });
+      }
+
+      addToast(`Added ${bucket.size} item(s) to review queue.`, "success");
+      setLookupItems([]);
+      setBookmarkedSentences([]);
+      return true;
+    } catch (error) {
+      console.error(
+        "Failed to add podcast intensive items to review queue:",
+        error,
+      );
+      addToast("Failed to add items to review queue", "error");
+      return false;
+    } finally {
+      setIsAddingToReview(false);
+    }
+  }, [addToast, bookmarkedSentences, isAddingToReview, lookupItems]);
+
+  return {
+    lookupItems,
+    bookmarkedSentences,
+    isAddingToReview,
+    trackLookup,
+    toggleSentenceBookmark,
+    removeLookupItem,
+    removeBookmarkedSentence,
+    addAllToReviewQueue,
+    clearAll,
+  };
+};

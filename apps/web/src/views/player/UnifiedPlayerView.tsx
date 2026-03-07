@@ -23,7 +23,7 @@ import {
   Trash2,
   Plus,
 } from "lucide-react";
-import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { apiGet } from "../../api/auth";
 import * as podcastApi from "../../api/podcast";
 import {
   getAudiobookProgress,
@@ -52,6 +52,12 @@ import type {
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
 import WordInspector from "../../components/reading/WordInspector";
 import { useToast } from "../../components/ui/Toast";
+import { useStudyBasket } from "./useStudyBasket";
+import {
+  formatSubtitleOffset,
+  SUBTITLE_OFFSET_STEP_SECONDS,
+  useSubtitleOffset,
+} from "./useSubtitleOffset";
 
 interface AudioSegment {
   index: number;
@@ -59,45 +65,6 @@ interface AudioSegment {
   sentences: string[];
   startTime: number;
   endTime: number;
-}
-
-interface LookupItem {
-  key: string;
-  kind: "word" | "phrase";
-  text: string;
-  sentence: string;
-  sentenceIndex: number;
-  sourceId: string;
-  count: number;
-}
-
-interface BookmarkedSentence {
-  key: string;
-  sentence: string;
-  sentenceIndex: number;
-  sourceId: string;
-}
-
-interface StudyBasketApiResponse {
-  lookup_items: StudyBasketLookupItemWire[];
-  bookmarked_sentences: StudyBasketSentenceWire[];
-}
-
-interface StudyBasketLookupItemWire {
-  key: string;
-  kind: "word" | "phrase";
-  text: string;
-  sentence?: string;
-  sentence_index: number;
-  source_id: string;
-  count?: number;
-}
-
-interface StudyBasketSentenceWire {
-  key: string;
-  sentence: string;
-  sentence_index: number;
-  source_id: string;
 }
 
 interface QuickJumpTarget {
@@ -121,30 +88,6 @@ interface QuickJumpBadge {
 // Exclude "k" to avoid visual/mental conflict with Shift+K lookup shortcut.
 const QUICK_JUMP_CHARS = "asdfghjlqwertyuiopzxcvbnm";
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
-const SUBTITLE_OFFSET_STEP_SECONDS = 0.5;
-const SUBTITLE_OFFSET_MAX_SECONDS = 30;
-
-const getSubtitleOffsetStorageKey = (
-  sourceType: string | undefined,
-  contentId: string | undefined,
-) => {
-  if (!sourceType || !contentId) return null;
-  if (sourceType !== "podcast" && sourceType !== "audiobook") return null;
-  return `subtitle-offset:${sourceType}:${contentId}`;
-};
-
-const clampSubtitleOffset = (seconds: number): number => {
-  const clamped = Math.max(
-    -SUBTITLE_OFFSET_MAX_SECONDS,
-    Math.min(SUBTITLE_OFFSET_MAX_SECONDS, seconds),
-  );
-  return Math.round(clamped * 10) / 10;
-};
-
-const formatSubtitleOffset = (seconds: number): string => {
-  const sign = seconds >= 0 ? "+" : "-";
-  return `${sign}${Math.abs(seconds).toFixed(1)}s`;
-};
 
 const buildQuickJumpLabels = (count: number): string[] => {
   if (count <= 0) return [];
@@ -245,18 +188,26 @@ export default function UnifiedPlayerView() {
     generateImage,
   } = useWordExplainer();
   const { addToast } = useToast();
-  const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
-  const [bookmarkedSentences, setBookmarkedSentences] = useState<
-    BookmarkedSentence[]
-  >([]);
+  const {
+    lookupItems,
+    bookmarkedSentences,
+    isAddingToReview,
+    trackLookup,
+    toggleSentenceBookmark,
+    removeLookupItem,
+    removeBookmarkedSentence,
+    addAllToReviewQueue,
+  } = useStudyBasket({
+    sourceType,
+    contentId,
+    addToast,
+  });
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
   const wasPlayingBeforeBasketRef = useRef(false);
-  const [isAddingToReview, setIsAddingToReview] = useState(false);
   const [lastJumpPosition, setLastJumpPosition] = useState<{
     time: number;
     segmentIndex: number;
   } | null>(null);
-  const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
   const [quickJumpActive, setQuickJumpActive] = useState(false);
   const [quickJumpTargets, setQuickJumpTargets] = useState<QuickJumpTarget[]>(
     [],
@@ -265,7 +216,11 @@ export default function UnifiedPlayerView() {
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
-  const [subtitleOffsetSeconds, setSubtitleOffsetSeconds] = useState(0);
+  const { subtitleOffsetSeconds, adjustSubtitleOffset, resetSubtitleOffset } =
+    useSubtitleOffset({
+      sourceType,
+      contentId,
+    });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
   const quickJumpResumePlaybackRef = useRef(false);
@@ -303,175 +258,10 @@ export default function UnifiedPlayerView() {
   }, [quickJumpInput]);
 
   useEffect(() => {
-    const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
-    if (!storageKey) {
-      setSubtitleOffsetSeconds(0);
-      return;
-    }
-
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) {
-        setSubtitleOffsetSeconds(0);
-        return;
-      }
-      const parsed = Number(raw);
-      if (!Number.isFinite(parsed)) {
-        setSubtitleOffsetSeconds(0);
-        return;
-      }
-      setSubtitleOffsetSeconds(clampSubtitleOffset(parsed));
-    } catch {
-      setSubtitleOffsetSeconds(0);
-    }
+    setShowStudySidebarMobile(false);
+    wasPlayingBeforeBasketRef.current = false;
+    setLastJumpPosition(null);
   }, [sourceType, contentId]);
-
-  useEffect(() => {
-    const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
-    if (!storageKey) return;
-    try {
-      localStorage.setItem(storageKey, String(subtitleOffsetSeconds));
-    } catch {
-      // Ignore storage write failures.
-    }
-  }, [sourceType, contentId, subtitleOffsetSeconds]);
-
-  const studyBasketScope = useMemo(() => {
-    if (!sourceType || !contentId) return null;
-    if (sourceType !== "podcast" && sourceType !== "audiobook") return null;
-    return {
-      sourceType,
-      contentId: String(contentId),
-    };
-  }, [sourceType, contentId]);
-
-  const fromWireLookupItem = useCallback(
-    (item: StudyBasketLookupItemWire): LookupItem => ({
-      key: item.key,
-      kind: item.kind,
-      text: item.text,
-      sentence: item.sentence || "",
-      sentenceIndex: item.sentence_index,
-      sourceId: item.source_id,
-      count: item.count || 1,
-    }),
-    [],
-  );
-
-  const fromWireSentenceItem = useCallback(
-    (item: StudyBasketSentenceWire): BookmarkedSentence => ({
-      key: item.key,
-      sentence: item.sentence,
-      sentenceIndex: item.sentence_index,
-      sourceId: item.source_id,
-    }),
-    [],
-  );
-
-  const toWireLookupItem = useCallback(
-    (item: LookupItem): StudyBasketLookupItemWire => ({
-      key: item.key,
-      kind: item.kind,
-      text: item.text,
-      sentence: item.sentence,
-      sentence_index: item.sentenceIndex,
-      source_id: item.sourceId,
-      count: item.count,
-    }),
-    [],
-  );
-
-  const toWireSentenceItem = useCallback(
-    (item: BookmarkedSentence): StudyBasketSentenceWire => ({
-      key: item.key,
-      sentence: item.sentence,
-      sentence_index: item.sentenceIndex,
-      source_id: item.sourceId,
-    }),
-    [],
-  );
-
-  useEffect(() => {
-    if (!studyBasketScope) {
-      setStudyBasketHydrated(false);
-      setLookupItems([]);
-      setBookmarkedSentences([]);
-      return;
-    }
-
-    let cancelled = false;
-    setStudyBasketHydrated(false);
-
-    const loadStudyBasket = async () => {
-      try {
-        const data = (await apiGet(
-          `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
-        )) as Partial<StudyBasketApiResponse>;
-
-        if (cancelled) return;
-
-        setLookupItems(
-          Array.isArray(data.lookup_items)
-            ? data.lookup_items.map(fromWireLookupItem)
-            : [],
-        );
-        setBookmarkedSentences(
-          Array.isArray(data.bookmarked_sentences)
-            ? data.bookmarked_sentences.map(fromWireSentenceItem)
-            : [],
-        );
-      } catch (e) {
-        if (cancelled) return;
-        console.warn(
-          "[UnifiedPlayer] Failed to load study basket from server:",
-          e,
-        );
-        setLookupItems([]);
-        setBookmarkedSentences([]);
-      } finally {
-        if (cancelled) return;
-        setShowStudySidebarMobile(false);
-        wasPlayingBeforeBasketRef.current = false;
-        setLastJumpPosition(null);
-        setStudyBasketHydrated(true);
-      }
-    };
-
-    void loadStudyBasket();
-    return () => {
-      cancelled = true;
-    };
-  }, [studyBasketScope, fromWireLookupItem, fromWireSentenceItem]);
-
-  useEffect(() => {
-    if (!studyBasketScope || !studyBasketHydrated) return;
-
-    const timer = window.setTimeout(() => {
-      void apiPut(
-        `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
-        {
-          lookup_items: lookupItems.map(toWireLookupItem),
-          bookmarked_sentences: bookmarkedSentences.map(toWireSentenceItem),
-        },
-      ).catch((e) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to sync study basket to server:",
-          e,
-        );
-      });
-    }, 450);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [
-    studyBasketScope,
-    studyBasketHydrated,
-    lookupItems,
-    bookmarkedSentences,
-    toWireLookupItem,
-    toWireSentenceItem,
-  ]);
 
   const getSentenceText = useCallback((segment: AudioSegment) => {
     return segment.sentences[0] || segment.text || "";
@@ -526,26 +316,20 @@ export default function UnifiedPlayerView() {
       const sentence = getSentenceText(segment).trim();
       if (!sentence) return;
 
-      const key = getSentenceKey(segment);
-      const sourceId = buildSourceId(segment.index);
-
-      setBookmarkedSentences((prev) => {
-        const exists = prev.some((item) => item.key === key);
-        if (exists) {
-          return prev.filter((item) => item.key !== key);
-        }
-        return [
-          {
-            key,
-            sentence,
-            sentenceIndex: segment.index,
-            sourceId,
-          },
-          ...prev,
-        ];
+      toggleSentenceBookmark({
+        key: getSentenceKey(segment),
+        sentence,
+        sentenceIndex: segment.index,
+        sourceId: buildSourceId(segment.index),
       });
     },
-    [buildSourceId, getSentenceKey, getSentenceText, markPodcastInteraction],
+    [
+      buildSourceId,
+      getSentenceKey,
+      getSentenceText,
+      markPodcastInteraction,
+      toggleSentenceBookmark,
+    ],
   );
 
   async function loadContent() {
@@ -642,84 +426,13 @@ export default function UnifiedPlayerView() {
     }
   }
 
-  const removeLookupItem = useCallback((key: string) => {
-    setLookupItems((prev) => prev.filter((item) => item.key !== key));
-  }, []);
-
-  const removeBookmarkedSentence = useCallback((key: string) => {
-    setBookmarkedSentences((prev) => prev.filter((item) => item.key !== key));
-  }, []);
-
-  const addAllToReviewQueue = useCallback(async () => {
-    if (isAddingToReview) return;
-
-    const bucket = new Map<
-      string,
-      {
-        sourceId: string;
-        sentenceIndex: number;
-        sentenceText: string;
-        highlightedItems: Set<string>;
-      }
-    >();
-
-    for (const item of bookmarkedSentences) {
-      bucket.set(item.key, {
-        sourceId: item.sourceId,
-        sentenceIndex: item.sentenceIndex,
-        sentenceText: item.sentence,
-        highlightedItems: new Set<string>(),
-      });
-    }
-
-    for (const item of lookupItems) {
-      const sentenceText = item.sentence || item.text;
-      const groupKey = `${item.sourceId}:${item.sentenceIndex}:${sentenceText}`;
-      const existing = bucket.get(groupKey);
-      if (existing) {
-        existing.highlightedItems.add(item.text);
-      } else {
-        bucket.set(groupKey, {
-          sourceId: item.sourceId,
-          sentenceIndex: item.sentenceIndex,
-          sentenceText,
-          highlightedItems: new Set([item.text]),
-        });
-      }
-    }
-
-    if (bucket.size === 0) {
-      addToast("No words/collocations or saved sentences yet.", "warning");
-      return;
-    }
-
-    setIsAddingToReview(true);
-    try {
-      for (const payload of bucket.values()) {
-        await apiPost("/api/review/create", {
-          source_id: payload.sourceId,
-          sentence_index: payload.sentenceIndex,
-          sentence_text: payload.sentenceText,
-          highlighted_items: Array.from(payload.highlightedItems),
-          difficulty_type: "vocabulary",
-        });
-      }
-
-      addToast(`Added ${bucket.size} item(s) to review queue.`, "success");
-      setLookupItems([]);
-      setBookmarkedSentences([]);
-      setShowStudySidebarMobile(false);
-      wasPlayingBeforeBasketRef.current = false;
-    } catch (e) {
-      console.error(
-        "Failed to add podcast intensive items to review queue:",
-        e,
-      );
-      addToast("Failed to add items to review queue", "error");
-    } finally {
-      setIsAddingToReview(false);
-    }
-  }, [addToast, bookmarkedSentences, isAddingToReview, lookupItems]);
+  const handleAddAllToReviewQueue = useCallback(async () => {
+    const success = await addAllToReviewQueue();
+    if (!success) return;
+    setShowStudySidebarMobile(false);
+    wasPlayingBeforeBasketRef.current = false;
+    setLastJumpPosition(null);
+  }, [addAllToReviewQueue]);
 
   // Convert ContentBlocks to AudioSegments
   const segments = useMemo(() => {
@@ -814,16 +527,6 @@ export default function UnifiedPlayerView() {
     audioState.duration,
   ]);
 
-  const adjustSubtitleOffset = useCallback((deltaSeconds: number) => {
-    setSubtitleOffsetSeconds((prev) =>
-      clampSubtitleOffset(prev + deltaSeconds),
-    );
-  }, []);
-
-  const resetSubtitleOffset = useCallback(() => {
-    setSubtitleOffsetSeconds(0);
-  }, []);
-
   // Handle word click
   const handleWordClick = useCallback(
     (word: string, sentence: string) => {
@@ -835,37 +538,11 @@ export default function UnifiedPlayerView() {
         segments[Math.max(0, audioState.activeSegmentIndex)] || null;
       const sentenceIndex = activeSegment?.index ?? 0;
       const sourceId = buildSourceId(sentenceIndex);
-      const kind: "word" | "phrase" = cleanWord.includes(" ")
-        ? "phrase"
-        : "word";
-      const key = `${kind}:${cleanWord}`;
-
-      setLookupItems((prev) => {
-        const idx = prev.findIndex((item) => item.key === key);
-        if (idx >= 0) {
-          const next = [...prev];
-          const target = next[idx];
-          next[idx] = {
-            ...target,
-            sentence: sentence || target.sentence,
-            sentenceIndex,
-            sourceId,
-            count: target.count + 1,
-          };
-          return next;
-        }
-        return [
-          {
-            key,
-            kind,
-            text: cleanWord,
-            sentence: sentence || "",
-            sentenceIndex,
-            sourceId,
-            count: 1,
-          },
-          ...prev,
-        ];
+      trackLookup({
+        word: cleanWord,
+        sentence,
+        sentenceIndex,
+        sourceId,
       });
 
       hookHandleWordClick(cleanWord, sentence, undefined, {
@@ -880,6 +557,7 @@ export default function UnifiedPlayerView() {
       audioState.activeSegmentIndex,
       buildSourceId,
       markPodcastInteraction,
+      trackLookup,
     ],
   );
 
@@ -2002,7 +1680,7 @@ export default function UnifiedPlayerView() {
               Study Basket
             </div>
             <button
-              onClick={addAllToReviewQueue}
+              onClick={handleAddAllToReviewQueue}
               disabled={isAddingToReview}
               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-accent-primary/40 bg-accent-primary/15 text-accent-primary text-[11px] disabled:opacity-60"
             >
@@ -2140,7 +1818,7 @@ export default function UnifiedPlayerView() {
           </div>
           <div className="p-3 space-y-3">
             <button
-              onClick={addAllToReviewQueue}
+              onClick={handleAddAllToReviewQueue}
               disabled={isAddingToReview}
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded border border-accent-primary/40 bg-accent-primary/15 text-accent-primary text-xs disabled:opacity-60"
             >
