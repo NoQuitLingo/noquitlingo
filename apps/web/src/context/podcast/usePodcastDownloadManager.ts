@@ -69,6 +69,8 @@ export const usePodcastDownloadManager = ({
   const abortControllersRef = useRef<Record<number, AbortController>>({});
 
   useEffect(() => {
+    const abortControllers = abortControllersRef.current;
+
     void (async () => {
       const ids = await loadOfflineEpisodeIds(desktopRuntime);
       setOfflineEpisodes(new Set(ids));
@@ -76,7 +78,7 @@ export const usePodcastDownloadManager = ({
     getStorageEstimate().then(setStorageInfo);
 
     return () => {
-      Object.values(abortControllersRef.current).forEach((controller) =>
+      Object.values(abortControllers).forEach((controller) =>
         controller.abort(),
       );
     };

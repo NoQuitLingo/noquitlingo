@@ -618,7 +618,7 @@ const ReviewQueue = () => {
         }
       }
     },
-    [currentItem, contextData, helpStage],
+    [currentItem, contextData],
   );
 
   // Auto-scroll help content
@@ -745,7 +745,7 @@ const ReviewQueue = () => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [loading, isSubmitting, undoState]);
+  }, [loading, isSubmitting, undoState, addToast]);
 
   // Render empty state
   const renderEmptyState = () => (

@@ -238,6 +238,13 @@ export default function PodcastFeedDetailView() {
   const checkedSizeIdsRef = useRef(new Set()); // Track episodes checked for file size
   const episodeQueryRef = useRef("");
   const autoResumedEpisodeRef = useRef<number | null>(null);
+  const loadFeedRef = useRef<
+    (reset?: boolean, query?: string) => Promise<void>
+  >(async () => {});
+  const handleRefreshRef = useRef<(silent?: boolean) => Promise<void>>(
+    async () => {},
+  );
+  const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
 
   // Update refs on every render
   lastTimeRef.current = currentTime;
@@ -283,7 +290,7 @@ export default function PodcastFeedDetailView() {
   useEffect(() => {
     setSearchInput("");
     setEpisodeQuery("");
-    void loadFeed(true, "");
+    void loadFeedRef.current(true, "");
     void loadFavoriteIds();
     checkedSizeIdsRef.current.clear();
     hasAutoRefreshedRef.current = false; // Reset for new feed
@@ -291,8 +298,8 @@ export default function PodcastFeedDetailView() {
 
   useEffect(() => {
     if (!feedId) return;
-    void loadFeed(false, episodeQuery);
-  }, [episodeQuery]);
+    void loadFeedRef.current(false, episodeQuery);
+  }, [episodeQuery, feedId]);
 
   useEffect(() => {
     episodeQueryRef.current = episodeQuery;
@@ -326,7 +333,7 @@ export default function PodcastFeedDetailView() {
   useEffect(() => {
     if (!loading && isSubscribed && !hasAutoRefreshedRef.current) {
       hasAutoRefreshedRef.current = true;
-      handleRefresh(true); // Silent refresh
+      void handleRefreshRef.current(true); // Silent refresh
     }
   }, [loading, isSubscribed, feedId]);
 
@@ -396,6 +403,8 @@ export default function PodcastFeedDetailView() {
       if (reset) setLoading(false);
     }
   }
+
+  loadFeedRef.current = loadFeed;
 
   async function loadFavoriteIds() {
     try {
@@ -469,6 +478,8 @@ export default function PodcastFeedDetailView() {
       }
     }
   }
+
+  handleRefreshRef.current = handleRefresh;
 
   async function handleSubscribe() {
     try {
@@ -617,7 +628,7 @@ export default function PodcastFeedDetailView() {
         addToast(result.message || "Transcription started", "success");
 
         // Start polling for status
-        pollTranscriptStatus(episode.id);
+        pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         addToast(
@@ -686,6 +697,8 @@ export default function PodcastFeedDetailView() {
     },
     [addToast],
   );
+
+  pollTranscriptStatusRef.current = pollTranscriptStatus;
 
   // Render intensive listening button
   const renderIntensiveListeningButton = (

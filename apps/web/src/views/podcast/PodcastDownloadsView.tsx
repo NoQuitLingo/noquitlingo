@@ -3,7 +3,7 @@
  * Includes storage management and episode list with playback controls.
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -183,7 +183,12 @@ export default function PodcastDownloadsView() {
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
   const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
   const desktopTaskSyncReadyRef = useRef(false);
+  const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const desktopRuntime = isDesktopRuntime();
+  const downloadStateCount = useMemo(
+    () => Object.keys(downloadState).length,
+    [downloadState],
+  );
 
   const loadFavoriteIds = useCallback(async () => {
     try {
@@ -258,8 +263,8 @@ export default function PodcastDownloadsView() {
     // For now, let's trust that users don't have 100s of active downloads.
     // We can optimize by only fetching NEW ids.
 
-    loadEpisodes();
-  }, [offlineEpisodes.size, Object.keys(downloadState).length]); // Only reload when counts change
+    void loadEpisodes();
+  }, [offlineEpisodes.size, downloadStateCount, loadEpisodes]); // Only reload when counts change
 
   useEffect(() => {
     void loadFavoriteIds();
@@ -614,7 +619,7 @@ export default function PodcastDownloadsView() {
         addToast(result.message || "Transcription started", "success");
 
         // Start polling for status
-        pollTranscriptStatus(episode.id);
+        pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         addToast(
@@ -633,6 +638,8 @@ export default function PodcastDownloadsView() {
       settings?.transcriptionRemoteApiKey,
       settings?.transcriptionRemoteAliyunApiKey,
       settings?.transcriptionRemoteModel,
+      desktopRuntime,
+      pollTranscriptStatusRef,
     ],
   );
 
@@ -680,6 +687,8 @@ export default function PodcastDownloadsView() {
     },
     [addToast],
   );
+
+  pollTranscriptStatusRef.current = pollTranscriptStatus;
 
   // Render intensive listening button
   const renderIntensiveListeningButton = (

@@ -117,7 +117,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         audioRef.current.playbackRate = settings.podcastSpeed;
       }
     }
-  }, [settings.podcastSpeed]);
+  }, [settings.podcastSpeed, playbackRate]);
 
   // Session tracking
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -285,7 +285,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           );
       }
     },
-    [],
+    [getReportedActiveSeconds],
   );
 
   useEffect(() => {
@@ -636,7 +636,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         resumePosition,
       );
     },
-    [sessionId, currentEpisode, desktopRuntime, getReportedActiveSeconds],
+    [
+      sessionId,
+      currentEpisode,
+      desktopRuntime,
+      getReportedActiveSeconds,
+      playbackRate,
+    ],
   );
 
   const playNextInQueue = useCallback(async () => {

@@ -116,7 +116,7 @@ export default function PodcastPlaylistDetailView() {
     }
 
     void loadItems();
-  }, [playlistId, playlist, episodeIdsKey]);
+  }, [playlistId, playlist, episodeIdsKey, episodeIds, addToast]);
 
   function refreshPlaylist() {
     setPlaylist(getPlaylistById(playlistId));

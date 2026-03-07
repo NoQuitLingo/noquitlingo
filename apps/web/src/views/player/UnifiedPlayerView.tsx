@@ -228,6 +228,7 @@ export default function UnifiedPlayerView() {
   const sentenceNavIndexRef = useRef<number | null>(null);
   const lastSentenceNavAtRef = useRef(0);
   const quickJumpInputRef = useRef("");
+  const loadContentRef = useRef<() => Promise<void>>(async () => {});
 
   const audiobookTrackIndex = useMemo(() => {
     if (sourceType !== "audiobook") return 0;
@@ -236,7 +237,7 @@ export default function UnifiedPlayerView() {
   }, [sourceType, searchParams]);
 
   useEffect(() => {
-    loadContent();
+    void loadContentRef.current();
   }, [sourceType, contentId, audiobookTrackIndex]);
 
   // Lock document scroll – prevents mobile browser address bar
@@ -429,6 +430,8 @@ export default function UnifiedPlayerView() {
       setLoading(false);
     }
   }
+
+  loadContentRef.current = loadContent;
 
   const handleAddAllToReviewQueue = useCallback(async () => {
     const success = await addAllToReviewQueue();
