@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { applyPatch } from "fast-json-patch";
+import { applyPatch, type Operation } from "fast-json-patch";
 import { useAUITransport } from "../../hooks/useAUITransport";
 import { AUIProvider } from "./AUIContext";
 import { authFetch } from "../../api/auth";
@@ -44,7 +44,42 @@ interface InterruptState {
 
 interface AUIEvent {
   type: string;
-  [key: string]: any;
+  ui: {
+    component: string;
+    props: JsonObject;
+  };
+  state: {
+    component: string;
+    props: JsonObject;
+    intention?: string;
+    target_level?: number;
+  };
+  intention?: string;
+  target_level?: number;
+  message_id: string;
+  delta: string | JsonObject[];
+  field_path: string;
+  message: string;
+  role: string;
+  metadata: StreamMessage["metadata"];
+  final_content: string;
+  messages: StreamMessage[];
+  activity_id: string;
+  name: string;
+  status: string;
+  progress: number;
+  current_step: string;
+  interrupt_id: string;
+  reason: string;
+  required_action: string;
+  payload: InterruptPayload;
+  tool_call_id: string | number;
+  tool_name: string;
+  duration_ms: number;
+  result: unknown;
+  task_description: string;
+  error_message: string;
+  [key: string]: unknown;
 }
 
 interface AUIStreamHydratorProps {
@@ -156,17 +191,30 @@ const AUIStreamHydrator = ({
               const pathParts = path.split(".");
 
               // Navigate to the nested property
-              let current = newProps as Record<string, any>;
+              let current: JsonObject = newProps;
               for (let i = 0; i < pathParts.length - 1; i++) {
-                if (!current[pathParts[i]]) {
-                  current[pathParts[i]] = {};
+                const key = pathParts[i];
+                const nextValue = current[key];
+                if (
+                  typeof nextValue !== "object" ||
+                  nextValue === null ||
+                  Array.isArray(nextValue)
+                ) {
+                  const nested: JsonObject = {};
+                  current[key] = nested;
+                  current = nested;
+                } else {
+                  current = nextValue as JsonObject;
                 }
-                current = current[pathParts[i]];
               }
 
               // Append the delta text
               const lastKey = pathParts[pathParts.length - 1];
-              current[lastKey] = (current[lastKey] || "") + auiEvent.delta;
+              const currentText =
+                typeof current[lastKey] === "string" ? current[lastKey] : "";
+              const deltaText =
+                typeof auiEvent.delta === "string" ? auiEvent.delta : "";
+              current[lastKey] = currentText + deltaText;
 
               return {
                 ...prev,
@@ -195,7 +243,10 @@ const AUIStreamHydrator = ({
             };
 
             try {
-              const result = applyPatch(doc, auiEvent.delta);
+              const patches = Array.isArray(auiEvent.delta)
+                ? (auiEvent.delta as unknown as Operation[])
+                : [];
+              const result = applyPatch(doc, patches);
               const newDoc = result.newDocument || doc;
 
               return {
@@ -282,7 +333,10 @@ const AUIStreamHydrator = ({
             try {
               // Apply JSON Patch to activity
               const activityDoc = structuredClone(activity);
-              const result = applyPatch(activityDoc, auiEvent.delta);
+              const patches = Array.isArray(auiEvent.delta)
+                ? (auiEvent.delta as unknown as Operation[])
+                : [];
+              const result = applyPatch(activityDoc, patches);
               const newActivity = result.newDocument || activityDoc;
 
               return {
@@ -676,7 +730,7 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
                   ms)
                 </div>
               )}
-              {resultEvent && resultEvent.result && (
+              {resultEvent && Boolean(resultEvent.result) && (
                 <div className="text-sm sm:text-xs text-neon-cyan mt-1 truncate sm:whitespace-normal">
                   Result: {JSON.stringify(resultEvent.result).substring(0, 50)}
                   ...
