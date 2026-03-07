@@ -126,6 +126,7 @@ const areBadgeRectsOverlapping = (
 const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName.toLowerCase();
+
   return (
     tag === "input" ||
     tag === "textarea" ||
@@ -1542,6 +1543,11 @@ export default function UnifiedPlayerView() {
     );
   }
 
+  const feedTitle =
+    typeof bundle?.metadata?.feed_title === "string"
+      ? bundle.metadata.feed_title
+      : null;
+
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg-base">
       {/* Header */}
@@ -1559,9 +1565,9 @@ export default function UnifiedPlayerView() {
               <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
                 {bundle?.title || "Audio Player"}
               </h1>
-              {bundle?.metadata?.feed_title && (
+              {feedTitle && (
                 <p className="text-[11px] sm:text-xs text-text-muted truncate">
-                  {bundle.metadata.feed_title}
+                  {feedTitle}
                 </p>
               )}
             </div>

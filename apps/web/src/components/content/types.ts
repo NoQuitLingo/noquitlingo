@@ -77,7 +77,7 @@ export interface ContentBundle {
   published_at?: string;
   full_text?: string;
   source_url?: string;
-  metadata?: Record<string, any> & { capabilities?: ContentCapabilities };
+  metadata?: Record<string, unknown> & { capabilities?: ContentCapabilities };
 
   // Frontend-enriched fields (added by hooks)
   highlightSet?: Set<string>;
@@ -140,7 +140,7 @@ export interface ContentRendererProps {
   onWordClick?: (word: string, sentence: string) => void;
 
   /** 句子点击回调 */
-  onSentenceClick?: (sentence: string, meta?: any) => void;
+  onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
 
   /** 图片点击回调 */
   onImageClick?: (src: string, alt?: string, caption?: string) => void;
@@ -158,7 +158,7 @@ export interface ContentRendererProps {
   visibleCount?: number;
 
   /** 文章元数据（用于构建图片 URL 等） */
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 // ============================================================
