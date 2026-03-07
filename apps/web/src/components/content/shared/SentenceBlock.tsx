@@ -105,7 +105,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   collocations = [],
   unclearInfo,
 }: SentenceBlockProps) {
-  if (!text) return null;
+  const sentenceText = text || "";
 
   const studiedPhraseMeta = useMemo(
     () =>
@@ -136,21 +136,21 @@ export const SentenceBlock = memo(function SentenceBlock({
   };
 
   // 解析 tokens
-  const tokens = text.split(/(\s+)/);
+  const tokens = useMemo(() => sentenceText.split(/(\s+)/), [sentenceText]);
 
   // 构建词汇索引映射
-  const { words, wordIndexMap } = useMemo(() => {
-    const words: string[] = [];
+  const { wordIndexMap } = useMemo(() => {
+    let wordCount = 0;
     const wordIndexMap: Record<number, number> = {};
 
     tokens.forEach((token, tokenIdx) => {
       if (/\S/.test(token)) {
-        wordIndexMap[words.length] = tokenIdx;
-        words.push(token);
+        wordIndexMap[wordCount] = tokenIdx;
+        wordCount += 1;
       }
     });
 
-    return { words, wordIndexMap };
+    return { wordIndexMap };
   }, [tokens]);
 
   // 过滤重叠的搭配词组
@@ -261,7 +261,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             key={`coll-${collocInfo.start_word_idx}`}
             data-word={phraseText}
             data-key-word={collocInfo.key_word}
-            data-sentence={text}
+            data-sentence={sentenceText}
             data-collocation="true"
             className={phraseClassName}
             title={
@@ -314,7 +314,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           <span
             key={`word-${i}`}
             data-word={clean}
-            data-sentence={text}
+            data-sentence={sentenceText}
             className={className}
             title={
               isStudyWordHighlighted
@@ -341,8 +341,10 @@ export const SentenceBlock = memo(function SentenceBlock({
     studyWordSet,
     studyPhraseSet,
     knownWords,
-    text,
+    sentenceText,
   ]);
+
+  if (!text) return null;
 
   // 句子容器样式
   const sentenceClass = unclearInfo
@@ -358,7 +360,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           : undefined
       }
       data-unclear-sentence={unclearInfo ? "true" : undefined}
-      data-sentence-text={unclearInfo ? text : undefined}
+      data-sentence-text={unclearInfo ? sentenceText : undefined}
       data-unclear-choice={unclearInfo?.unclear_choice}
     >
       {rendered}

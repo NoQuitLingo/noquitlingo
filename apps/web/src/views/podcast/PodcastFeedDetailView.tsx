@@ -130,15 +130,6 @@ const getErrorMessage = (error: unknown): string => {
 
 const PODCAST_ACCESS_COUNT_KEY = "podcast_access_count";
 
-function getPodcastAccessCount(feedId: number): number {
-  try {
-    const data = localStorage.getItem(PODCAST_ACCESS_COUNT_KEY);
-    return data ? JSON.parse(data)[feedId] || 0 : 0;
-  } catch {
-    return 0;
-  }
-}
-
 function incrementPodcastAccess(feedId: number): void {
   try {
     const data = localStorage.getItem(PODCAST_ACCESS_COUNT_KEY);
@@ -287,7 +278,7 @@ export default function PodcastFeedDetailView() {
   const [swipedEpisodeId, setSwipedEpisodeId] = useState<
     number | string | null
   >(null);
-  const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
+  const [showSwipeHint] = useState(shouldShowSwipeHint);
 
   useEffect(() => {
     setSearchInput("");

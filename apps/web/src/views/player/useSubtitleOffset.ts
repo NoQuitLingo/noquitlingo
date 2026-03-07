@@ -34,30 +34,29 @@ export const useSubtitleOffset = ({
   sourceType,
   contentId,
 }: UseSubtitleOffsetParams) => {
-  const [subtitleOffsetSeconds, setSubtitleOffsetSeconds] = useState(0);
+  const [subtitleOffsetSeconds, setSubtitleOffsetSeconds] = useState(() => {
+    const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
+    if (!storageKey) return 0;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? clampSubtitleOffset(parsed) : 0;
+    } catch {
+      return 0;
+    }
+  });
 
   useEffect(() => {
     const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
-    if (!storageKey) {
-      setSubtitleOffsetSeconds(0);
-      return;
-    }
+    if (!storageKey) return;
 
     try {
       const raw = localStorage.getItem(storageKey);
-      if (!raw) {
-        setSubtitleOffsetSeconds(0);
-        return;
-      }
+      if (!raw) return;
       const parsed = Number(raw);
-      if (!Number.isFinite(parsed)) {
-        setSubtitleOffsetSeconds(0);
-        return;
-      }
+      if (!Number.isFinite(parsed)) return;
       setSubtitleOffsetSeconds(clampSubtitleOffset(parsed));
-    } catch {
-      setSubtitleOffsetSeconds(0);
-    }
+    } catch {}
   }, [sourceType, contentId]);
 
   useEffect(() => {

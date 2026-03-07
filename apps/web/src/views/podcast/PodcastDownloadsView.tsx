@@ -181,7 +181,6 @@ export default function PodcastDownloadsView() {
     number | string | null
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
-  const touchStartXRef = useRef<number | null>(null);
   const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
   const desktopTaskSyncReadyRef = useRef(false);
   const desktopRuntime = isDesktopRuntime();
@@ -538,27 +537,6 @@ export default function PodcastDownloadsView() {
 
   const handleClearAll = () => {
     setShowClearConfirm(true);
-  };
-
-  const handleCardTouchStart = (clientX: number) => {
-    touchStartXRef.current = clientX;
-  };
-
-  const handleCardTouchEnd = (episodeId: number, clientX: number) => {
-    if (touchStartXRef.current === null) return;
-    const deltaX = clientX - touchStartXRef.current;
-    touchStartXRef.current = null;
-
-    if (deltaX < -36) {
-      setSwipedEpisodeId(episodeId);
-      setShowSwipeHint(false);
-      localStorage.setItem("podcast_downloads_swipe_hint_seen_v1", "1");
-      return;
-    }
-
-    if (deltaX > 28 && swipedEpisodeId === episodeId) {
-      setSwipedEpisodeId(null);
-    }
   };
 
   const performClearAll = async () => {

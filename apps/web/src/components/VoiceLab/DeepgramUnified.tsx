@@ -1,13 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
-import {
-  Mic,
-  MicOff,
-  AlertCircle,
-  Settings,
-  Zap,
-  Activity,
-} from "lucide-react";
+import { Mic, MicOff, AlertCircle, Zap, Activity } from "lucide-react";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type ModelType = "nova-3" | "flux";

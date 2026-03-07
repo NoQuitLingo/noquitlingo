@@ -75,6 +75,11 @@ export default defineConfig([
       "@typescript-eslint/explicit-function-return-type": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       ...reactHooks.configs.recommended.rules,
+      // React Compiler-oriented rules are too aggressive for current codebase.
+      // Keep classic hooks safety rules enabled and phase these in later.
+      "react-hooks/immutability": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/preserve-manual-memoization": "off",
       "react-refresh/only-export-components": "warn",
     },
   },

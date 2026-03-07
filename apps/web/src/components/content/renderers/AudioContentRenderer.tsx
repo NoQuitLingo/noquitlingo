@@ -17,8 +17,6 @@ import {
   type AudioPlayerState,
   type AudioPlayerActions,
 } from "@nce/shared";
-import { useToast } from "../../../components/ui/Toast";
-import { transcribeAudiobook } from "../../../api/audiobook";
 import type {
   ContentRenderer,
   ContentRendererProps,

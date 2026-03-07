@@ -56,7 +56,7 @@ export default function EpisodeSwipeCard({
   children,
   className = "",
   showSwipeHint = false,
-  swipeHintText = "Swipe left for quick actions",
+  swipeHintText: _swipeHintText = "Swipe left for quick actions",
   swipeThreshold = 36,
   onTouchStart: externalTouchStart,
   onTouchEnd: externalTouchEnd,

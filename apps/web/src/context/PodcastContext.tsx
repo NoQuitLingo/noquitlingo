@@ -82,11 +82,6 @@ interface PodcastContextValue {
   clearAllDownloads: () => Promise<boolean>;
 }
 
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
-
 const PodcastContext = createContext<PodcastContextValue | undefined>(
   undefined,
 );

@@ -10,6 +10,8 @@ import {
   Tooltip,
   Legend,
   Filler,
+  type ScriptableContext,
+  type TooltipItem,
 } from "chart.js";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 
@@ -83,44 +85,6 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
     return { diff: avgDiff, status: "neutral" };
   }, [validActual, ebbinghaus]);
 
-  if (!data || !data.actual || data.actual.length === 0) {
-    return (
-      <div className="text-text-muted font-mono text-sm italic">
-        {">>"} 数据不足，继续学习后查看
-      </div>
-    );
-  }
-
-  const latestPoint =
-    validActual.length > 0 ? validActual[validActual.length - 1] : null;
-
-  // Prepare chart data - use days as labels
-  const maxDay = Math.max(
-    ...actual.map((p) => p.day),
-    ...ebbinghaus.map((p) => p.day),
-  );
-
-  // Create unified day labels
-  const dayLabels = [];
-  for (let d = 0; d <= maxDay; d++) {
-    dayLabels.push(d);
-  }
-
-  // Map data to labels
-  const actualData = dayLabels.map((day) => {
-    const point = actual.find((p) => p.day === day);
-    return point && typeof point.retention === "number"
-      ? point.retention * 100
-      : null;
-  });
-
-  const ebbinghausData = dayLabels.map((day) => {
-    const point = ebbinghaus.find((p) => p.day === day);
-    return point && typeof point.retention === "number"
-      ? point.retention * 100
-      : null;
-  });
-
   const chartColors = useMemo(() => {
     const rootStyle =
       typeof window !== "undefined"
@@ -161,6 +125,44 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
     };
   }, []);
 
+  if (!data || !data.actual || data.actual.length === 0) {
+    return (
+      <div className="text-text-muted font-mono text-sm italic">
+        {">>"} 数据不足，继续学习后查看
+      </div>
+    );
+  }
+
+  const latestPoint =
+    validActual.length > 0 ? validActual[validActual.length - 1] : null;
+
+  // Prepare chart data - use days as labels
+  const maxDay = Math.max(
+    ...actual.map((p) => p.day),
+    ...ebbinghaus.map((p) => p.day),
+  );
+
+  // Create unified day labels
+  const dayLabels = [];
+  for (let d = 0; d <= maxDay; d++) {
+    dayLabels.push(d);
+  }
+
+  // Map data to labels
+  const actualData = dayLabels.map((day) => {
+    const point = actual.find((p) => p.day === day);
+    return point && typeof point.retention === "number"
+      ? point.retention * 100
+      : null;
+  });
+
+  const ebbinghausData = dayLabels.map((day) => {
+    const point = ebbinghaus.find((p) => p.day === day);
+    return point && typeof point.retention === "number"
+      ? point.retention * 100
+      : null;
+  });
+
   const chartData = {
     labels: dayLabels,
     datasets: [
@@ -168,7 +170,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         label: "你的记忆曲线",
         data: actualData,
         borderColor: chartColors.actual,
-        backgroundColor: (context: any) => {
+        backgroundColor: (context: ScriptableContext<"line">) => {
           const chart = context.chart;
           const { ctx, chartArea } = chart;
           if (!chartArea) return chartColors.actualSoft;
@@ -186,7 +188,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         borderWidth: 2.5,
         fill: true,
         tension: 0.4, // Smooth curve
-        pointRadius: (context: any) => {
+        pointRadius: (context: ScriptableContext<"line">) => {
           // Larger point for latest data
           const index = context.dataIndex;
           const value = context.dataset.data[index];
@@ -239,8 +241,8 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         padding: 10,
         displayColors: true,
         callbacks: {
-          title: (items: any[]) => `第 ${items[0].label} 天`,
-          label: (item: any) => {
+          title: (items: TooltipItem<"line">[]) => `第 ${items[0].label} 天`,
+          label: (item: TooltipItem<"line">) => {
             const value = item.parsed.y;
             if (value === null) return undefined;
             return `${item.dataset.label}: ${value.toFixed(0)}%`;

@@ -7,7 +7,6 @@ import {
   Brain,
   BarChart2,
   ChevronLeft,
-  Lightbulb,
   AlertTriangle,
   RefreshCw,
   Target,

@@ -4,7 +4,6 @@ import {
   HelpCircle,
   ArrowRight,
   Eye,
-  EyeOff,
   Play,
   BookOpen,
   Languages,

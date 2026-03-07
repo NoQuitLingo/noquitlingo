@@ -7,7 +7,6 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  BarChart2,
   BookOpen,
   ChevronLeft,
   ChevronRight,

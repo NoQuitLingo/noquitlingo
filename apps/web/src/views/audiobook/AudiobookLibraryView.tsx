@@ -1,7 +1,7 @@
 /**
  * AudiobookLibraryView - List all available audiobooks
  */
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronLeft,
@@ -40,7 +40,7 @@ export default function AudiobookLibraryView() {
   const [swipedBookId, setSwipedBookId] = useState<number | string | null>(
     null,
   );
-  const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
+  const [showSwipeHint] = useState(shouldShowSwipeHint);
 
   // Favorite state (simplified - just UI state for now)
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(
