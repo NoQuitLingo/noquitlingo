@@ -23,8 +23,8 @@ import {
   Trash2,
   Plus,
 } from "lucide-react";
-import { apiGet } from "../../api/auth";
 import * as podcastApi from "../../api/podcast";
+import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
   saveAudiobookProgress,
@@ -349,8 +349,11 @@ export default function UnifiedPlayerView() {
         params.set("track", String(audiobookTrackIndex));
       }
 
-      const url = `/api/content/player/${sourceType}/${contentId}${params.toString() ? "?" + params.toString() : ""}`;
-      const data = (await apiGet(url)) as ContentBundle;
+      const data = (await getContentPlayerBundle(
+        sourceType,
+        contentId,
+        params,
+      )) as ContentBundle;
 
       if (sourceType === "podcast") {
         const episodeId = Number(contentId);

@@ -26,8 +26,6 @@ import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 
-import { apiPut, authFetch } from "../../api/auth";
-
 // View components
 import {
   BookShelfView,
@@ -735,16 +733,12 @@ const SentenceStudy = () => {
           : null;
 
       try {
-        const res = await authFetch("/api/sentence-study/simplify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sentence: currentSentence,
-            simplify_type: type,
-            stage,
-            prev_sentence: prevSentence,
-            next_sentence: nextSentence,
-          }),
+        const res = await sentenceStudyApi.simplifyStreaming({
+          sentence: currentSentence,
+          simplify_type: type,
+          stage,
+          prev_sentence: prevSentence,
+          next_sentence: nextSentence,
         });
 
         if (!res.ok) throw new Error("Simplify request failed");
@@ -927,7 +921,7 @@ const SentenceStudy = () => {
 
       // 2. Perform API call in background
       try {
-        await apiPut("/api/proficiency/word", { word, status: "mastered" });
+        await sentenceStudyApi.markWordAsMastered(word);
         addToast(`Marked "${word}" as known`, "success");
       } catch (e) {
         console.error("Failed to mark word as known:", e);

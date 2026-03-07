@@ -3,7 +3,7 @@
  * Unified API calls for the SentenceStudy module
  */
 import { HIGHLIGHT_OPTIONS } from "../reading/constants";
-import { authFetch, apiGet, apiPost } from "../../api/auth";
+import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
 
 const BASE_URL = "";
 
@@ -20,6 +20,14 @@ export const sentenceStudyApi = {
 
   async simplify(data) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
+  },
+
+  async simplifyStreaming(data) {
+    return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
   },
 
   async getBooks() {
@@ -125,6 +133,13 @@ export const sentenceStudyApi = {
     } catch {
       return null;
     }
+  },
+
+  async markWordAsMastered(word) {
+    return apiPut(`${BASE_URL}/api/proficiency/word`, {
+      word,
+      status: "mastered",
+    });
   },
 };
 

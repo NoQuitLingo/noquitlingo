@@ -17,7 +17,13 @@ import {
   mapLevelToOptionIndex,
 } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
-import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { apiPost, apiPut } from "../../api/auth";
+import {
+  getCalibrationLevel,
+  getEpubCatalog,
+  getEpubUnitsWithStatus,
+  getReadingBundle,
+} from "../../api/reading";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 
@@ -203,7 +209,7 @@ const ReadingMode = () => {
   // Fetch available books
   const fetchBooks = async (preferredBookId?: string) => {
     try {
-      const data = await apiGet("/api/content/catalog/epub");
+      const data = await getEpubCatalog();
       const items = (data.items || []) as BookItem[];
       setBooks(items);
       if (items.length > 0) {
@@ -240,7 +246,7 @@ const ReadingMode = () => {
   // Fetch user's calibration level and auto-select highlight option
   const fetchCalibrationLevel = async () => {
     try {
-      const data = await apiGet("/api/proficiency/calibration/level");
+      const data = await getCalibrationLevel();
       if (data.level !== null && data.level !== undefined) {
         const optionIndex = mapLevelToOptionIndex(data.level);
         setSelectedOptionIndex(optionIndex);
@@ -267,9 +273,7 @@ const ReadingMode = () => {
     setIsLoading(true);
     try {
       // Use merged endpoint for better performance (single request instead of two)
-      const data = await apiGet(
-        `/api/content/units/epub/${encodeURIComponent(filename)}/with-status`,
-      );
+      const data = await getEpubUnitsWithStatus(filename);
       const articlesData = (data.units || []) as ArticleListItem[];
 
       setArticles(
@@ -300,16 +304,19 @@ const ReadingMode = () => {
       const idx = optIndex !== null ? optIndex : selectedOptionIndex;
       const option = HIGHLIGHT_OPTIONS[idx];
 
-      let url = `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}`;
+      let query = "";
 
       if (option) {
-        url += `&book_code=${option.value}`;
+        query += `&book_code=${option.value}`;
         if (option.range) {
-          url += `&min_sequence=${option.range[0]}&max_sequence=${option.range[1]}`;
+          query += `&min_sequence=${option.range[0]}&max_sequence=${option.range[1]}`;
         }
       }
 
-      const data = (await apiGet(url)) as ReadingArticleData;
+      const data = (await getReadingBundle(
+        sourceId,
+        query,
+      )) as ReadingArticleData;
       // Vocabulary highlights (COCA, CET-4, etc.)
       data.highlightSet = new Set(
         (data.highlights || []).map((w: string) => w.toLowerCase()),
