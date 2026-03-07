@@ -21,7 +21,14 @@ import {
   TextSelect,
 } from "lucide-react";
 
-import { apiGet } from "../api/auth";
+import {
+  getContinueItems,
+  getDownloads,
+  getEpubCatalog,
+  getEpubUnitsWithStatus,
+  getSubscriptionShelf,
+  getSubscriptions,
+} from "../api/navDashboard";
 import AppTopNav, { APP_TOP_NAV_TABS } from "../components/layout/AppTopNav";
 
 type DashboardView = "home" | "collection" | "source";
@@ -302,10 +309,10 @@ export default function NavDashboard() {
     try {
       const [subscriptionResp, downloadResp, catalogResp, continueResp] =
         (await Promise.all([
-          apiGet("/api/subscriptions"),
-          apiGet("/api/downloads"),
-          apiGet("/api/content/catalog/epub"),
-          apiGet("/api/content/continue"),
+          getSubscriptions(),
+          getDownloads(),
+          getEpubCatalog(),
+          getContinueItems(),
         ])) as [
           { items?: SubscriptionItem[] },
           { items?: DownloadItem[] },
@@ -346,9 +353,11 @@ export default function NavDashboard() {
       const shelfEntries = await Promise.all(
         subItems.map(async (sub) => {
           try {
-            const shelfResp = (await apiGet(
-              `/api/subscriptions/${sub.subscription_id}/shelf`,
-            )) as { items?: ShelfItem[] };
+            const shelfResp = (await getSubscriptionShelf(
+              sub.subscription_id,
+            )) as {
+              items?: ShelfItem[];
+            };
             return [
               sub.subscription_id,
               Array.isArray(shelfResp?.items) ? shelfResp.items : [],
@@ -423,9 +432,9 @@ export default function NavDashboard() {
     });
 
     try {
-      const data = (await apiGet(
-        `/api/content/units/epub/${encodeURIComponent(bookId)}/with-status`,
-      )) as { units?: UnitItem[] };
+      const data = (await getEpubUnitsWithStatus(bookId)) as {
+        units?: UnitItem[];
+      };
 
       const units = Array.isArray(data.units) ? data.units : [];
       const withActivity = [...units].sort((a, b) => {
