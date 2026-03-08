@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice"
     )
+    # When true, SQLAlchemy logs executed SQL and bound parameters
+    SQL_ECHO: bool = False
 
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""

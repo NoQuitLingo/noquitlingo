@@ -9,9 +9,13 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 # Create Async Engine
-# echo=False in production, can be set to True for debugging
+# SQL logging is controlled by SQL_ECHO env var
 
-engine = create_async_engine(settings.DATABASE_URL, echo=False, future=True)
+engine = create_async_engine(
+    settings.DATABASE_URL,
+    echo=settings.SQL_ECHO,
+    future=True,
+)
 
 # Create Session Factory
 AsyncSessionLocal = async_sessionmaker(
