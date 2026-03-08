@@ -46,11 +46,11 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
           return (
             <div
               key={i}
-              className="flex-1 group/bar relative flex flex-col justify-end hover:z-50"
+              className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50"
               style={{ height: "100%" }}
             >
               {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-50">
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
                 <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
                   <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
                     {d.date}
@@ -82,14 +82,12 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                       <span>{Math.round((d.podcast || 0) / 60)}m</span>
                     </div>
                   </div>
-                  {/* Triangle arrow */}
-                  <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-bg-surface border-r border-b border-border transform rotate-45"></div>
                 </div>
               </div>
 
               {/* Stacked Bar */}
               <div
-                className="w-full flex flex-col justify-end overflow-hidden rounded-t-sm"
+                className="relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm"
                 style={{ height: `${(d.total / maxTime) * 100}%` }}
               >
                 <div
@@ -115,7 +113,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               </div>
 
               {/* Hover Highlight Overlay */}
-              <div className="absolute inset-0 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
+              <div className="absolute inset-0 z-20 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
             </div>
           );
         })}
