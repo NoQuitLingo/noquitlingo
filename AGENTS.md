@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Coding agent when working with this repository.
+This file provides guidance to Coding agent when working with this repository. Whenever corrected, after making a mistake or misinterpreting, add a section in here to instruct future sessions, avoiding the mistake again.
 
 ## Project Overview
 
