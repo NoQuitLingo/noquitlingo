@@ -26,6 +26,7 @@ import {
   getDownloads,
   getEpubCatalog,
   getEpubUnitsWithStatus,
+  getPodcastFeeds,
   getSubscriptionShelf,
   getSubscriptions,
 } from "../api/navDashboard";
@@ -71,6 +72,14 @@ interface UnitItem {
   status?: "new" | "read" | "in_progress" | "completed";
   last_read?: string;
   last_studied_at?: string;
+}
+
+interface PodcastFeedItem {
+  id: number;
+  title?: string;
+  image_url?: string | null;
+  description?: string | null;
+  episode_count?: number;
 }
 
 interface ContinueApiItem {
@@ -291,6 +300,7 @@ export default function NavDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
+  const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeedItem[]>([]);
   const [shelfBySubscription, setShelfBySubscription] = useState<
     Record<number, ShelfItem[]>
   >({});
@@ -308,18 +318,25 @@ export default function NavDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [subscriptionResp, downloadResp, catalogResp, continueResp] =
-        (await Promise.all([
-          getSubscriptions(),
-          getDownloads(),
-          getEpubCatalog(),
-          getContinueItems(),
-        ])) as [
-          { items?: SubscriptionItem[] },
-          { items?: DownloadItem[] },
-          { items?: EpubCatalogItem[] },
-          { items?: ContinueApiItem[] },
-        ];
+      const [
+        subscriptionResp,
+        downloadResp,
+        catalogResp,
+        continueResp,
+        podcastFeedResp,
+      ] = (await Promise.all([
+        getSubscriptions(),
+        getDownloads(),
+        getEpubCatalog(),
+        getContinueItems(),
+        getPodcastFeeds().catch(() => ({ items: [] })),
+      ])) as [
+        { items?: SubscriptionItem[] },
+        { items?: DownloadItem[] },
+        { items?: EpubCatalogItem[] },
+        { items?: ContinueApiItem[] },
+        PodcastFeedItem[] | { items?: PodcastFeedItem[] },
+      ];
 
       const subItems = Array.isArray(subscriptionResp?.items)
         ? subscriptionResp.items
@@ -373,6 +390,12 @@ export default function NavDashboard() {
       setContinueRecords(
         Array.isArray(continueResp?.items) ? continueResp.items : [],
       );
+      const podcastItems = Array.isArray(podcastFeedResp)
+        ? podcastFeedResp
+        : Array.isArray(podcastFeedResp?.items)
+          ? podcastFeedResp.items
+          : [];
+      setPodcastFeeds(podcastItems);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
@@ -548,21 +571,25 @@ export default function NavDashboard() {
       ({ isBuiltinLocal: _isBuiltinLocal, ...source }) => source,
     );
 
-    const podcastSources = subscriptions
-      .filter((sub) => sub.source_type === "podcast")
-      .map((sub, index) => ({
-        id: `podcast:${sub.source_id}`,
-        sourceType: "podcast" as const,
-        itemId: sub.source_id,
-        collectionId: "podcast" as const,
-        title: safeTitle(sub.title),
-        subtitle: "Podcast channel",
-        summary: sub.summary || "进入来源后选择剧集，精听模式支持转录字幕。",
-        stat: "Subscribed",
-        coverGlyph: titleGlyph(sub.title),
-        coverTone: withTone(index + 1),
-        coverImage: sub.cover_url || undefined,
-      }));
+    const podcastSources = podcastFeeds.map((feed, index) => ({
+      id: `podcast:feed:${feed.id}`,
+      sourceType: "podcast" as const,
+      itemId: String(feed.id),
+      collectionId: "podcast" as const,
+      title: safeTitle(feed.title, "Podcast"),
+      subtitle: "Podcast channel",
+      summary: feed.description || "进入来源后选择剧集，精听模式支持转录字幕。",
+      stat:
+        typeof feed.episode_count === "number"
+          ? `${feed.episode_count} episodes`
+          : "Subscribed",
+      coverGlyph: titleGlyph(feed.title),
+      coverTone: withTone(index + 1),
+      coverImage:
+        typeof feed.image_url === "string" && feed.image_url.trim()
+          ? feed.image_url
+          : undefined,
+    }));
 
     const audiobookSources = subscriptions
       .filter((sub) => sub.source_type === "audiobook")
@@ -592,8 +619,8 @@ export default function NavDashboard() {
     downloads,
     epubCoverByItemId,
     epubDetails,
+    podcastFeeds,
     shelfBySubscription,
-    subscriptions,
   ]);
 
   const collections = useMemo(

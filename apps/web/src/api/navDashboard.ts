@@ -16,6 +16,10 @@ export const getContinueItems = async () => {
   return apiGet("/api/content/continue");
 };
 
+export const getPodcastFeeds = async () => {
+  return apiGet("/api/podcast/feeds");
+};
+
 export const getSubscriptionShelf = async (subscriptionId: number) => {
   return apiGet(`/api/subscriptions/${subscriptionId}/shelf`);
 };
