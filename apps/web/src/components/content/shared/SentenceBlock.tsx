@@ -256,8 +256,8 @@ export const SentenceBlock = memo(function SentenceBlock({
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
-          ? "reading-word cursor-pointer px-1 py-0.5 rounded text-category-amber bg-category-amber/15 border border-category-amber/50 border-b-2 border-dashed border-neon-gold"
-          : "reading-word cursor-pointer px-0.5 border-b-2 border-dashed border-neon-gold hover:bg-neon-gold/10 hover:text-neon-gold";
+          ? "reading-word study-highlight study-highlight-warm cursor-pointer px-1 py-0.5 rounded text-text-primary hover:text-text-primary"
+          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-black/70 hover:bg-accent-primary/5 hover:text-text-primary";
 
         result.push(
           <span
@@ -305,8 +305,9 @@ export const SentenceBlock = memo(function SentenceBlock({
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
         let className = "reading-word cursor-pointer px-0.5 ";
         if (isStudyWordHighlighted) {
-          // Amber underline for single words looked up during Sentence Study
-          className += "text-category-amber border-b-2 border-category-amber";
+          // Study-highlight words use the same visual language as studied phrases
+          className +=
+            "study-highlight study-highlight-warm text-text-primary rounded hover:text-text-primary";
         } else if (isVocabHighlighted) {
           className += "text-accent-primary border-b border-accent-primary/50";
         } else {

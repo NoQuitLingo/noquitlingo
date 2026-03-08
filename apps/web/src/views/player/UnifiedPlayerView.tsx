@@ -1309,12 +1309,12 @@ export default function UnifiedPlayerView() {
       const selected = i === quickJumpIndex;
       target.element.style.outline = selected
         ? "2px solid rgb(var(--color-semantic-warning-rgb) / 0.95)"
-        : "1px dashed rgb(var(--color-semantic-warning-rgb) / 0.55)";
+        : "2px dashed rgb(var(--color-semantic-warning-rgb) / 0.85)";
       target.element.style.outlineOffset = "2px";
       target.element.style.borderRadius = "0.25rem";
       target.element.style.backgroundColor = target.isCollocation
-        ? "rgb(var(--color-semantic-warning-rgb) / 0.12)"
-        : "rgb(var(--color-semantic-warning-rgb) / 0.07)";
+        ? "rgb(var(--color-semantic-warning-rgb) / 0.16)"
+        : "rgb(var(--color-semantic-warning-rgb) / 0.1)";
     }
 
     syncQuickJumpBadges(quickJumpTargets, quickJumpIndex);

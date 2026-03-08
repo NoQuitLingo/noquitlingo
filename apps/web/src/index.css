@@ -86,6 +86,10 @@
   --color-category-indigo: #6366f1;
   --color-category-yellow: #eab308;
 
+  /* Study Highlight Tokens */
+  --color-study-highlight-bg-rgb: 255 192 0;
+  --color-study-highlight-border: #e6a817;
+
   /* Semantic Colors - Background */
   --color-bg-base: #f4f5f7;
   --color-bg-subtle: #eef1f5;
@@ -258,10 +262,20 @@
     cursor: pointer;
   }
 
-  .reading-word:hover {
+  .reading-word:hover:not(.study-highlight) {
     color: rgb(var(--color-accent-primary-rgb));
     background-color: rgb(var(--color-accent-primary-rgb) / 0.15);
     border-radius: 2px;
+  }
+
+  .study-highlight-warm {
+    background-color: rgb(var(--color-study-highlight-bg-rgb) / 10%);
+    border-bottom: 1.5px solid var(--color-study-highlight-border);
+  }
+
+  .study-highlight-warm:hover {
+    background-color: #ffeab3;
+    border-bottom-color: var(--color-study-highlight-border);
   }
 
   /* Gradient Text */
