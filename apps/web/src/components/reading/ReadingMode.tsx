@@ -154,6 +154,8 @@ const ReadingMode = () => {
 
   // Reading session tracking
   const trackerRef = useRef<ReadingTracker | null>(null);
+  const articleLoadEpochRef = useRef(0);
+  const isUnmountedRef = useRef(false);
 
   // Track inspected words for Sweep
   const inspectedWordsRef = useRef<Set<string>>(new Set());
@@ -263,8 +265,20 @@ const ReadingMode = () => {
     setIsLoading(false);
   };
 
+  const shutdownTracker = useCallback(async () => {
+    const tracker = trackerRef.current;
+    trackerRef.current = null;
+    if (!tracker) return;
+    try {
+      await tracker.end();
+    } catch (error) {
+      console.error("[ReadingMode] Failed to end tracker:", error);
+    }
+  }, []);
+
   const loadArticle = useCallback(
     async (sourceId: string, optIndex: number | null = null) => {
+      const loadEpoch = ++articleLoadEpochRef.current;
       setIsLoading(true);
       try {
         const idx = optIndex !== null ? optIndex : selectedOptionIndex;
@@ -283,6 +297,14 @@ const ReadingMode = () => {
           sourceId,
           query,
         )) as ReadingArticleData;
+
+        if (
+          isUnmountedRef.current ||
+          loadEpoch !== articleLoadEpochRef.current
+        ) {
+          return;
+        }
+
         // Vocabulary highlights (COCA, CET-4, etc.)
         data.highlightSet = new Set(
           (data.highlights || []).map((w: string) => w.toLowerCase()),
@@ -312,10 +334,16 @@ const ReadingMode = () => {
         setVisibleCount(BATCH_SIZE);
 
         // Start reading session tracking
-        if (trackerRef.current) {
-          await trackerRef.current.end();
+        await shutdownTracker();
+
+        if (
+          isUnmountedRef.current ||
+          loadEpoch !== articleLoadEpochRef.current
+        ) {
+          return;
         }
-        trackerRef.current = new ReadingTracker(
+
+        const tracker = new ReadingTracker(
           {
             id: sourceId,
             source_type: data.source_type,
@@ -327,21 +355,36 @@ const ReadingMode = () => {
           },
           api,
         );
-        await trackerRef.current.start();
+
+        trackerRef.current = tracker;
+        await tracker.start();
+
+        if (
+          isUnmountedRef.current ||
+          loadEpoch !== articleLoadEpochRef.current
+        ) {
+          await tracker.end();
+          if (trackerRef.current === tracker) {
+            trackerRef.current = null;
+          }
+        }
       } catch (e) {
         console.error(e);
+      } finally {
+        if (loadEpoch === articleLoadEpochRef.current) {
+          setIsLoading(false);
+        }
       }
-      setIsLoading(false);
     },
-    [selectedOptionIndex],
+    [selectedOptionIndex, shutdownTracker],
   );
 
   // Re-fetch article if option changes
   useEffect(() => {
-    if (selectedArticle && showHighlights) {
+    if (selectedArticle?.id && showHighlights) {
       void loadArticle(selectedArticle.id, selectedOptionIndex);
     }
-  }, [selectedArticle, showHighlights, selectedOptionIndex, loadArticle]);
+  }, [selectedArticle?.id, showHighlights, selectedOptionIndex, loadArticle]);
 
   // --- Effects ---
 
@@ -372,6 +415,15 @@ const ReadingMode = () => {
       ]);
     }
   }, [loadArticle, selectedOptionIndex, fetchBooks, fetchCalibrationLevel]);
+
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+      articleLoadEpochRef.current += 1;
+      void shutdownTracker();
+    };
+  }, [shutdownTracker]);
 
   const playTtsAudio = useCallback((text: string) => {
     if (!text) return;
@@ -512,14 +564,12 @@ const ReadingMode = () => {
   }, [selectedArticle, addToast, executeSweep]);
 
   const handleBackToLibrary = useCallback(async () => {
-    if (trackerRef.current) {
-      const result = await trackerRef.current.end();
-      console.log("[ReadingMode] Session ended:", result);
-      trackerRef.current = null;
-    }
+    articleLoadEpochRef.current += 1;
+    await shutdownTracker();
+    setIsLoading(false);
     setSelectedArticle(null);
     closeInspector();
-  }, [closeInspector]);
+  }, [closeInspector, shutdownTracker]);
 
   const handleImageClick = useCallback(
     (src: string, alt?: string, caption?: string) => {

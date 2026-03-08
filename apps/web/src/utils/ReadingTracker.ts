@@ -44,6 +44,8 @@ export default class ReadingTracker {
   private jumpCount = 0;
   private wordClickCount = 0;
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private disposed = false;
+  private startNonce = 0;
 
   constructor(article: ReadingArticle, api: ReadingApiClient) {
     this.api = api;
@@ -52,6 +54,8 @@ export default class ReadingTracker {
   }
 
   async start() {
+    const startNonce = ++this.startNonce;
+    this.disposed = false;
     try {
       let sentences: string[] = [];
       if (this.article.blocks && this.article.blocks.length > 0) {
@@ -80,6 +84,9 @@ export default class ReadingTracker {
       })) as StartResponse;
 
       if (response.success && response.session_id) {
+        if (this.disposed || startNonce !== this.startNonce) {
+          return null;
+        }
         this.sessionId = response.session_id;
         this.startHeartbeat();
         document.addEventListener(
@@ -195,6 +202,9 @@ export default class ReadingTracker {
   }
 
   async end() {
+    this.disposed = true;
+    this.startNonce += 1;
+
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;

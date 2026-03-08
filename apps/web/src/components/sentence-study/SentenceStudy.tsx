@@ -236,6 +236,12 @@ const SentenceStudy = () => {
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
   const initialLoadDoneRef = useRef(false);
+  const isUnmountedRef = useRef(false);
+  const sessionEpochRef = useRef(0);
+  const simplifyEpochRef = useRef(0);
+  const collocationEpochRef = useRef(0);
+  const overviewAbortRef = useRef<AbortController | null>(null);
+  const simplifyAbortRef = useRef<AbortController | null>(null);
   const startStudyingRef = useRef<(sourceId: string) => Promise<void>>(
     async () => {},
   );
@@ -245,6 +251,28 @@ const SentenceStudy = () => {
 
   // Highlight settings
   const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
+
+  const cancelOverviewRequest = useCallback(() => {
+    overviewAbortRef.current?.abort();
+    overviewAbortRef.current = null;
+  }, []);
+
+  const cancelSimplifyRequest = useCallback(() => {
+    simplifyAbortRef.current?.abort();
+    simplifyAbortRef.current = null;
+  }, []);
+
+  const nextSessionEpoch = useCallback(() => {
+    sessionEpochRef.current += 1;
+    cancelOverviewRequest();
+    return sessionEpochRef.current;
+  }, [cancelOverviewRequest]);
+
+  const nextSimplifyEpoch = useCallback(() => {
+    simplifyEpochRef.current += 1;
+    cancelSimplifyRequest();
+    return simplifyEpochRef.current;
+  }, [cancelSimplifyRequest]);
 
   // Compute flat sentence list from blocks
   const flatSentences = useMemo(() => {
@@ -470,13 +498,25 @@ const SentenceStudy = () => {
 
   // === Collocations Effect ===
   useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+      sessionEpochRef.current += 1;
+      simplifyEpochRef.current += 1;
+      collocationEpochRef.current += 1;
+      cancelOverviewRequest();
+      cancelSimplifyRequest();
+    };
+  }, [cancelOverviewRequest, cancelSimplifyRequest]);
+
+  useEffect(() => {
     const currentSentenceText = flatSentences[currentIndex]?.text;
     if (!currentSentenceText || view !== VIEW_STATES.STUDYING) {
       setCollocations([]);
       return;
     }
 
-    let cancelled = false;
+    const collocationEpoch = ++collocationEpochRef.current;
 
     setCollocations([]);
 
@@ -485,10 +525,20 @@ const SentenceStudy = () => {
         const data = (await sentenceStudyApi.detectCollocations(
           currentSentenceText,
         )) as CollocationResponse;
-        if (!cancelled) setCollocations(data.collocations || []);
+        if (
+          !isUnmountedRef.current &&
+          collocationEpoch === collocationEpochRef.current
+        ) {
+          setCollocations(data.collocations || []);
+        }
       } catch (e) {
         console.error("Failed to detect collocations:", e);
-        if (!cancelled) setCollocations([]);
+        if (
+          !isUnmountedRef.current &&
+          collocationEpoch === collocationEpochRef.current
+        ) {
+          setCollocations([]);
+        }
       }
     };
 
@@ -502,7 +552,9 @@ const SentenceStudy = () => {
     if (upcoming.length > 0) sentenceStudyApi.prefetchCollocations(upcoming);
 
     return () => {
-      cancelled = true;
+      if (collocationEpoch === collocationEpochRef.current) {
+        collocationEpochRef.current += 1;
+      }
     };
   }, [currentIndex, view, flatSentences]);
 
@@ -515,6 +567,7 @@ const SentenceStudy = () => {
   }, []);
 
   async function startStudying(sourceId: string) {
+    const sessionEpoch = nextSessionEpoch();
     setLoading(true);
 
     try {
@@ -522,6 +575,10 @@ const SentenceStudy = () => {
         sentenceStudyApi.getArticle(sourceId, highlightOptionIndex),
         sentenceStudyApi.getProgress(sourceId),
       ])) as [CurrentArticle, ProgressState];
+
+      if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
+        return;
+      }
 
       setCurrentArticle(article);
       setProgress({
@@ -555,11 +612,18 @@ const SentenceStudy = () => {
       setView(VIEW_STATES.OVERVIEW);
 
       // Stream overview
+      const overviewController = new AbortController();
+      overviewAbortRef.current = overviewController;
       const res = await sentenceStudyApi.getOverview(
         article.title,
         article.full_text,
         totalSentences,
+        overviewController.signal,
       );
+
+      if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
+        return;
+      }
 
       if (!res.ok && !isSSEResponse(res)) {
         let errorMessage = "";
@@ -599,12 +663,24 @@ const SentenceStudy = () => {
             setOverviewStreamContent((prev) => prev + content);
           },
           onDone: (data) => {
+            if (
+              isUnmountedRef.current ||
+              sessionEpoch !== sessionEpochRef.current
+            ) {
+              return;
+            }
             if (data?.overview) {
               hasDoneOverview = true;
               setOverview((data.overview || null) as OverviewData);
             }
           },
           onError: (error) => {
+            if (
+              isUnmountedRef.current ||
+              sessionEpoch !== sessionEpochRef.current
+            ) {
+              return;
+            }
             streamErrorMessage = error.message || "";
             setOverview(buildOverviewFallback(streamErrorMessage));
             addToast(
@@ -617,11 +693,23 @@ const SentenceStudy = () => {
         });
 
         if (!hasDoneOverview && !streamErrorMessage) {
+          if (
+            isUnmountedRef.current ||
+            sessionEpoch !== sessionEpochRef.current
+          ) {
+            return;
+          }
           const parsedOverview = tryParseOverviewJSON(streamContent);
           setOverview(parsedOverview || buildOverviewFallback());
         }
       } else {
         const data = await res.json();
+        if (
+          isUnmountedRef.current ||
+          sessionEpoch !== sessionEpochRef.current
+        ) {
+          return;
+        }
         if (data?.summary_en || data?.summary_zh) {
           setOverview(data as OverviewData);
         } else {
@@ -637,10 +725,19 @@ const SentenceStudy = () => {
         }
       }
     } catch (e) {
+      if (
+        e instanceof Error &&
+        e.name === "AbortError" &&
+        sessionEpoch !== sessionEpochRef.current
+      ) {
+        return;
+      }
       console.error("Failed to load article:", e);
       setOverview(buildOverviewFallback(String(e)));
     } finally {
-      setLoading(false);
+      if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -731,6 +828,9 @@ const SentenceStudy = () => {
 
   const handleDifficultyChoice = useCallback(
     async (choice: string, stage = 1) => {
+      const simplifyEpoch = nextSimplifyEpoch();
+      const controller = new AbortController();
+      simplifyAbortRef.current = controller;
       setIsSimplifying(true);
       // Default to 'meaning' if not specified, though backend mainly uses stage now
       const type = choice || "meaning";
@@ -747,32 +847,64 @@ const SentenceStudy = () => {
           : null;
 
       try {
-        const res = await sentenceStudyApi.simplifyStreaming({
-          sentence: currentSentence,
-          simplify_type: type,
-          stage,
-          prev_sentence: prevSentence,
-          next_sentence: nextSentence,
-        });
+        const res = await sentenceStudyApi.simplifyStreaming(
+          {
+            sentence: currentSentence,
+            simplify_type: type,
+            stage,
+            prev_sentence: prevSentence,
+            next_sentence: nextSentence,
+          },
+          controller.signal,
+        );
+
+        if (
+          isUnmountedRef.current ||
+          simplifyEpoch !== simplifyEpochRef.current
+        ) {
+          return;
+        }
 
         if (!res.ok) throw new Error("Simplify request failed");
 
         let streamedText = "";
         await parseJSONSSEStream(res, {
           onChunk: (content) => {
+            if (
+              isUnmountedRef.current ||
+              simplifyEpoch !== simplifyEpochRef.current
+            ) {
+              return;
+            }
             streamedText += content;
             setSimplifiedText(streamedText);
           },
-          onDone: (data) => setSimplifyStage(data.stage),
+          onDone: (data) => {
+            if (
+              isUnmountedRef.current ||
+              simplifyEpoch !== simplifyEpochRef.current
+            ) {
+              return;
+            }
+            setSimplifyStage(data.stage);
+          },
         });
       } catch (e) {
+        if (e instanceof Error && e.name === "AbortError") {
+          return;
+        }
         console.error("Simplify failed:", e);
         setSimplifiedText("Failed to generate. Please try again.");
       } finally {
-        setIsSimplifying(false);
+        if (
+          simplifyEpoch === simplifyEpochRef.current &&
+          !isUnmountedRef.current
+        ) {
+          setIsSimplifying(false);
+        }
       }
     },
-    [currentIndex, flatSentences],
+    [currentIndex, flatSentences, nextSimplifyEpoch],
   );
 
   const handleUnclear = useCallback(() => {
@@ -873,6 +1005,8 @@ const SentenceStudy = () => {
   advanceToNextRef.current = advanceToNext;
 
   const handleBack = useCallback(async () => {
+    nextSessionEpoch();
+    nextSimplifyEpoch();
     if (
       view === VIEW_STATES.STUDYING ||
       view === VIEW_STATES.OVERVIEW ||
@@ -897,7 +1031,14 @@ const SentenceStudy = () => {
     } else {
       navigateBackOr(navigate);
     }
-  }, [view, navigate, selectedBook, fetchStatusAndSort]);
+  }, [
+    view,
+    navigate,
+    selectedBook,
+    fetchStatusAndSort,
+    nextSessionEpoch,
+    nextSimplifyEpoch,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (currentIndex > 0) {

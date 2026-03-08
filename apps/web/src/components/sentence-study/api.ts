@@ -30,11 +30,12 @@ export const sentenceStudyApi = {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
   },
 
-  async simplifyStreaming(data: JsonRecord) {
+  async simplifyStreaming(data: JsonRecord, signal?: AbortSignal) {
     return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
+      signal,
     });
   },
 
@@ -73,6 +74,7 @@ export const sentenceStudyApi = {
     title: string,
     fullText: string | undefined,
     totalSentences: number,
+    signal?: AbortSignal,
   ) {
     // Return raw response for streaming support
     return authFetch(`${BASE_URL}/api/sentence-study/overview`, {
@@ -83,6 +85,7 @@ export const sentenceStudyApi = {
         full_text: fullText || "",
         total_sentences: totalSentences,
       }),
+      signal,
     });
   },
 
