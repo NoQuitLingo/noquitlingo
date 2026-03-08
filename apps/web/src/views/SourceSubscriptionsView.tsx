@@ -11,6 +11,9 @@ import {
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
 
+const isBuiltinLocalSource = (sourceId: string) =>
+  sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
+
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -31,9 +34,22 @@ export default function SourceSubscriptionsView() {
   const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [localShelfItemCounts, setLocalShelfItemCounts] = useState<
+    Record<number, number | null>
+  >({});
   const sourceMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const effectiveSubscriptions = subscriptions;
+  const effectiveSubscriptions = useMemo(
+    () =>
+      subscriptions.filter((sub) => {
+        if (!isBuiltinLocalSource(sub.source_id)) {
+          return true;
+        }
+        const itemCount = localShelfItemCounts[sub.subscription_id];
+        return itemCount === undefined || itemCount === null || itemCount > 0;
+      }),
+    [localShelfItemCounts, subscriptions],
+  );
 
   const activeSub = useMemo(
     () =>
@@ -162,6 +178,53 @@ export default function SourceSubscriptionsView() {
     setActiveSubId(null);
     setShelfItems([]);
   };
+
+  useEffect(() => {
+    const localSubs = subscriptions.filter((sub) =>
+      isBuiltinLocalSource(sub.source_id),
+    );
+    if (localSubs.length === 0) {
+      setLocalShelfItemCounts({});
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const entries = await Promise.all(
+        localSubs.map(async (sub) => {
+          try {
+            const data = await sourcesApi.getShelf(sub.subscription_id);
+            const count = Array.isArray(data.items) ? data.items.length : 0;
+            return [sub.subscription_id, count] as const;
+          } catch {
+            return [sub.subscription_id, null] as const;
+          }
+        }),
+      );
+
+      if (cancelled) return;
+      setLocalShelfItemCounts(Object.fromEntries(entries));
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [subscriptions]);
+
+  useEffect(() => {
+    if (effectiveSubscriptions.length === 0) {
+      setActiveSubId(null);
+      setShelfItems([]);
+      return;
+    }
+
+    const currentIsVisible = effectiveSubscriptions.some(
+      (sub) => sub.subscription_id === activeSubId,
+    );
+    if (!currentIsVisible) {
+      setActiveSubId(effectiveSubscriptions[0].subscription_id);
+    }
+  }, [activeSubId, effectiveSubscriptions]);
 
   const loadDiscover = async (query?: string) => {
     const discover = await sourcesApi.discoverSources(query);
