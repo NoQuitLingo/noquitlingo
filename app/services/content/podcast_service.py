@@ -1213,13 +1213,23 @@ class PodcastService:
 
         body = ET.SubElement(root, "body")
         for feed in feeds:
+            feed_title = (
+                feed.get("title", "")
+                if isinstance(feed, dict)
+                else getattr(feed, "title", "")
+            )
+            feed_rss_url = (
+                feed.get("rss_url", "")
+                if isinstance(feed, dict)
+                else getattr(feed, "rss_url", "")
+            )
             ET.SubElement(
                 body,
                 "outline",
                 type="rss",
-                text=feed.title,
-                title=feed.title,
-                xmlUrl=feed.rss_url,
+                text=feed_title,
+                title=feed_title,
+                xmlUrl=feed_rss_url,
             )
 
         return ET.tostring(root, encoding="unicode", xml_declaration=True)
