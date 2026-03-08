@@ -1027,17 +1027,25 @@ async def list_shelf_items(
         raise ValueError("Subscription not found")
 
     source = await db.get(ContentSource, sub.source_db_id)
-    if source is not None and _is_builtin_local_source(source):
+    should_auto_refresh = source is not None and _is_builtin_local_source(source)
+
+    if should_auto_refresh:
         await refresh_source_items_for_subscription(db, user_id, subscription_id)
 
-    items_stmt = (
-        select(SourceItem)
-        .where(SourceItem.source_db_id == sub.source_db_id)
-        .where(SourceItem.status == "active")
-        .order_by(SourceItem.updated_at.desc())
-    )
-    items_result = await db.execute(items_stmt)
-    items = items_result.scalars().all()
+    async def _query_items() -> List[SourceItem]:
+        items_stmt = (
+            select(SourceItem)
+            .where(SourceItem.source_db_id == sub.source_db_id)
+            .where(SourceItem.status == "active")
+            .order_by(SourceItem.updated_at.desc())
+        )
+        items_result = await db.execute(items_stmt)
+        return list(items_result.scalars().all())
+
+    items = await _query_items()
+    if not items and source is not None and not _is_builtin_local_source(source):
+        await refresh_source_items_for_subscription(db, user_id, subscription_id)
+        items = await _query_items()
 
     sub.last_opened_at = datetime.utcnow()
     await db.commit()

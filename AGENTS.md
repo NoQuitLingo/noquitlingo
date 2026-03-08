@@ -175,6 +175,11 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
 
+test environment account:
+
+- username: `admin@test.com`
+- password: `111admin@test.com`
+
 - Desktop backend modes: `NCE_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default is `sidecar`, runtime files loaded from `apps/desktop/resources/backend`).
 - Desktop sidecar build pipeline: desktop `dist:*` scripts now auto-run `pnpm --filter @nce/desktop build:sidecar:backend`, which compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/nce-backend(.exe)`.
 - Desktop startup diagnostics: when backend/web boot fails, Electron opens a local diagnostics page with retry + open-log-folder actions (main log file: `desktop-main.log` under app userData logs directory).
@@ -253,6 +258,7 @@ DASHSCOPE_API_KEY=your_key # Alibaba Cloud Dashscope (Qwen)
 
 # Database (defaults to local postgres)
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice
+SQL_ECHO=false  # Set true to log SQL statements and parameters
 
 # Network / TLS
 OUTBOUND_SSL_VERIFY=true  # Keep true in production; set false only for trusted local proxy debugging
@@ -355,6 +361,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Unified Progress Cursor Rule**: Continue items use canonical `content_progress_cursors` state (single progress per content with `last_mode` as entry hint) for EPUB/Podcast/Audiobook; mode should choose resume path, not fork progress timelines.
 - **Source-first Entry Rule**: For EPUB sources, nav study-mode entry should route with `book_id` (`/reading?book_id=...`, `/sentence-study?book_id=...`) so users land on chapter/article list first; only explicit resume uses `source_id` deep link.
 - **Back Navigation Rule**: Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback) instead of hardcoded `navigate("/nav")`, so back behavior respects user path context.
+- **Learning Session Lifecycle Rule (Web)**: Reading and Sentence Study async flows must use per-session stale guards (epoch/token checks) and explicit cleanup on unmount/back-navigation (tracker end, abort controllers, and interval teardown) so outdated requests cannot restart heartbeats or overwrite current article/session state.
 - **Top Nav Reuse Rule (Web)**: Global top header/tabs are centralized in `apps/web/src/components/layout/AppTopNav.tsx`; `/nav` and top-level `/sources`, `/podcast`, `/performance`, `/settings` should reuse this component to avoid navigation drift.
 - **Top Nav Account Menu Rule (Web)**: `AppTopNav` account area (desktop top-right and mobile top-right) uses a user dropdown menu (not static pill) and must expose a direct `Log out` action with loading/disabled state, outside-click dismiss, and `Escape` key close behavior.
 - **Top Nav Source Tabs Rule (Web)**: `Library` routes to `/sources?tab=library` (subscribed sources + shelf detail only), and `Discover` routes to `/sources?tab=discover` (discover + subscribe flow); keep this split so subscription discovery and subscribed-library management stay separate.
@@ -682,24 +689,25 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 
 以下技能模块包含详细操作指南，需要时按需加载：
 
-| Skill                        | 路径                                                                                       | 何时使用                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| **Enhanced API Client**      | [docs/skills/api-client.md](docs/skills/api-client.md)                                     | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制           |
-| **Content Renderer**         | [docs/skills/content-renderer.md](docs/skills/content-renderer.md)                         | **内容渲染** - SentenceBlock、Collocation、Renderer 架构         |
-| **Mobile Architecture**      | [docs/MOBILE_ARCHITECTURE_PLAN.md](docs/MOBILE_ARCHITECTURE_PLAN.md)                       | **移动端开发** - 跨端复用架构与迁移计划                          |
-| **Mobile Dev Pitfalls**      | [docs/skills/mobile-dev-pitfalls.md](docs/skills/mobile-dev-pitfalls.md)                   | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className |
-| Mobile Viewport Pitfalls     | [docs/skills/mobile-viewport-pitfalls.md](docs/skills/mobile-viewport-pitfalls.md)         | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化           |
-| Mobile Quick Reference       | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                           | **移动端开发** - 快速参考与代码模板                              |
-| Transcription Service        | [docs/transcription-service.md](docs/transcription-service.md)                             | **远程转写服务** - Client/Server 配置指南                        |
-| User Administration          | [docs/skills/user-administration.md](docs/skills/user-administration.md)                   | **管理用户** - 创建、迁移数据、重置密码                          |
-| Database Management          | [docs/skills/database-management.md](docs/skills/database-management.md)                   | **数据库维护** - Alembic 迁移命令                                |
-| Dictionary Maintenance       | [docs/skills/dictionary-maintenance.md](docs/skills/dictionary-maintenance.md)             | **词典维护** - Parser Golden Standard 测试                       |
-| Mobile Voice Debugging       | [docs/skills/mobile-voice-debugging.md](docs/skills/mobile-voice-debugging.md)             | **移动端调试** - HTTPS 证书与远程调试                            |
-| Post-Change Verification     | [docs/skills/post-change-verification.md](docs/skills/post-change-verification.md)         | **代码变更后、通知用户前** - 自动验证变更是否有问题              |
-| Local Deployment             | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                         | Docker 本地/内网部署                                             |
-| Voice Integrations           | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                     | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API               |
-| AUI Streaming Protocol       | [docs/skills/aui-streaming-protocol.md](docs/skills/aui-streaming-protocol.md)             | 实现或调试 Agent 实时流式 UI 更新                                |
-| Podcast Architecture         | [docs/skills/podcast-architecture.md](docs/skills/podcast-architecture.md)                 | **Podcast 开发** - Apple API 策略与缓存机制                      |
-| SDK Debugging                | [docs/skills/sdk-debugging.md](docs/skills/sdk-debugging.md)                               | 第三方 SDK 调用失败的诊断方法                                    |
-| API Docs Query               | [docs/skills/api-docs-query.md](docs/skills/api-docs-query.md)                             | 查询 ElevenLabs/Deepgram 离线 API 文档                           |
-| Design Tokens Best Practices | [docs/skills/design-tokens-best-practices.md](docs/skills/design-tokens-best-practices.md) | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出       |
+| Skill                        | 路径                                                                                                           | 何时使用                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **Enhanced API Client**      | [docs/skills/api-client.md](docs/skills/api-client.md)                                                         | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制              |
+| **Content Renderer**         | [docs/skills/content-renderer.md](docs/skills/content-renderer.md)                                             | **内容渲染** - SentenceBlock、Collocation、Renderer 架构            |
+| **Mobile Architecture**      | [docs/MOBILE_ARCHITECTURE_PLAN.md](docs/MOBILE_ARCHITECTURE_PLAN.md)                                           | **移动端开发** - 跨端复用架构与迁移计划                             |
+| **Mobile Dev Pitfalls**      | [docs/skills/mobile-dev-pitfalls.md](docs/skills/mobile-dev-pitfalls.md)                                       | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className    |
+| Mobile Viewport Pitfalls     | [docs/skills/mobile-viewport-pitfalls.md](docs/skills/mobile-viewport-pitfalls.md)                             | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化              |
+| Mobile Quick Reference       | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                                               | **移动端开发** - 快速参考与代码模板                                 |
+| Transcription Service        | [docs/transcription-service.md](docs/transcription-service.md)                                                 | **远程转写服务** - Client/Server 配置指南                           |
+| User Administration          | [docs/skills/user-administration.md](docs/skills/user-administration.md)                                       | **管理用户** - 创建、迁移数据、重置密码                             |
+| Database Management          | [docs/skills/database-management.md](docs/skills/database-management.md)                                       | **数据库维护** - Alembic 迁移命令                                   |
+| Dictionary Maintenance       | [docs/skills/dictionary-maintenance.md](docs/skills/dictionary-maintenance.md)                                 | **词典维护** - Parser Golden Standard 测试                          |
+| Mobile Voice Debugging       | [docs/skills/mobile-voice-debugging.md](docs/skills/mobile-voice-debugging.md)                                 | **移动端调试** - HTTPS 证书与远程调试                               |
+| Post-Change Verification     | [docs/skills/post-change-verification.md](docs/skills/post-change-verification.md)                             | **代码变更后、通知用户前** - 自动验证变更是否有问题                 |
+| Local Deployment             | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                                             | Docker 本地/内网部署                                                |
+| Voice Integrations           | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                                         | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                  |
+| AUI Streaming Protocol       | [docs/skills/aui-streaming-protocol.md](docs/skills/aui-streaming-protocol.md)                                 | 实现或调试 Agent 实时流式 UI 更新                                   |
+| Podcast Architecture         | [docs/skills/podcast-architecture.md](docs/skills/podcast-architecture.md)                                     | **Podcast 开发** - Apple API 策略与缓存机制                         |
+| SDK Debugging                | [docs/skills/sdk-debugging.md](docs/skills/sdk-debugging.md)                                                   | 第三方 SDK 调用失败的诊断方法                                       |
+| API Docs Query               | [docs/skills/api-docs-query.md](docs/skills/api-docs-query.md)                                                 | 查询 ElevenLabs/Deepgram 离线 API 文档                              |
+| Design Tokens Best Practices | [docs/skills/design-tokens-best-practices.md](docs/skills/design-tokens-best-practices.md)                     | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出          |
+| Content Sources JSON Update  | [.opencode/skills/update-content-sources-json/SKILL.md](.opencode/skills/update-content-sources-json/SKILL.md) | 自动更新 Economist/New Yorker/Atlantic/Wired 内容源与 discover JSON |

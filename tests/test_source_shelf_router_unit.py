@@ -184,3 +184,74 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
     )
     assert sentence_study_open_resp.status_code == 200
     assert sentence_study_open_resp.json()["path"] == "/sentence-study"
+
+
+@pytest.mark.asyncio
+async def test_shelf_auto_refreshes_remote_reading_source_when_empty(
+    client, monkeypatch
+):
+    source_id = "awesome-english-ebooks-02_new_yorker"
+
+    async def fake_builtin_detail(requested_source_id):
+        assert requested_source_id == source_id
+        return subscription_service.SourceDetail(
+            source_id=source_id,
+            source_type=subscription_service.DiscoverSourceType.READING,
+            title="New Yorker",
+            cover_url=None,
+            summary="Weekly index",
+            supports=[
+                subscription_service.LearningMode.READING,
+                subscription_service.LearningMode.SENTENCE_STUDY,
+            ],
+            detail_json={
+                "provider": "builtin",
+                "items_url": "https://example.com/new-yorker-items.json",
+                "supports": ["reading", "sentence_study"],
+            },
+        )
+
+    async def fake_fetch_json(url):
+        assert url == "https://example.com/new-yorker-items.json"
+        return {
+            "version": 1,
+            "source_id": source_id,
+            "items": [
+                {
+                    "item_id": "02_new_yorker/2025.01.06/new_yorker.2025.01.06.epub",
+                    "item_type": "book",
+                    "title": "The New Yorker 2025-01-06",
+                    "resources": {
+                        "native": [
+                            {
+                                "resource_id": "res_epub_main",
+                                "kind": "document",
+                                "mime": "application/epub+zip",
+                                "download_url": "https://example.com/new-yorker.2025.01.06.epub",
+                            }
+                        ]
+                    },
+                    "mode_capabilities": {
+                        "reading": "native",
+                        "sentence_study": "derivable",
+                    },
+                }
+            ],
+        }
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_get_builtin_discover_source_detail",
+        fake_builtin_detail,
+    )
+    monkeypatch.setattr(subscription_service, "_fetch_json", fake_fetch_json)
+
+    create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
+    assert create_resp.status_code == 200
+    subscription_id = create_resp.json()["subscription"]["subscription_id"]
+
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert shelf_resp.status_code == 200
+    items = shelf_resp.json()["items"]
+    assert len(items) == 1
+    assert items[0]["title"] == "The New Yorker 2025-01-06"
