@@ -53,12 +53,13 @@ describe("analyticsApi", () => {
       limit: 25,
       offset: 50,
       module: "podcast",
+      event_name: "podcast_play_pause",
       start_at: "2026-03-01T00:00:00.000Z",
       end_at: "2026-03-09T00:00:00.000Z",
     });
 
     expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/analytics/events?limit=25&offset=50&module=podcast&start_at=2026-03-01T00%3A00%3A00.000Z&end_at=2026-03-09T00%3A00%3A00.000Z",
+      "/api/analytics/events?limit=25&offset=50&module=podcast&event_name=podcast_play_pause&start_at=2026-03-01T00%3A00%3A00.000Z&end_at=2026-03-09T00%3A00%3A00.000Z",
     );
   });
 

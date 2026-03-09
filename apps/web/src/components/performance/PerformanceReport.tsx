@@ -183,22 +183,24 @@ const PerformanceReport = () => {
                 ))}
               </div>
               {/* Debug Links */}
-              <div className="flex gap-3">
-                <button
-                  onClick={() => navigate("/performance/debug")}
-                  className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  Algo
-                </button>
-                <button
-                  onClick={() => navigate("/performance/memory-debug")}
-                  className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
-                >
-                  <Brain className="w-3 h-3" />
-                  Curve
-                </button>
-              </div>
+              {import.meta.env.DEV ? (
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => navigate("/debug/review-schedule")}
+                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-accent-primary"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Algo
+                  </button>
+                  <button
+                    onClick={() => navigate("/debug/memory-curve")}
+                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-semantic-info"
+                  >
+                    <Brain className="w-3 h-3" />
+                    Curve
+                  </button>
+                </div>
+              ) : null}
             </div>
           </header>
           {loading ? (

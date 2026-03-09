@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -169,3 +169,25 @@ async def test_ingest_events_counts_db_conflicts_as_deduped():
     assert result.deduped == 1
     assert result.rejected == 0
     assert db.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_ingest_events_normalizes_timezone_aware_occurred_at():
+    db = _FakeDB()
+    service = UserActivityService()
+    aware_now = datetime(2026, 3, 9, 13, 25, 19, tzinfo=UTC)
+
+    event = AnalyticsEventInput(
+        event_name="reading_session_start",
+        module="reading",
+        action="start",
+        source="web",
+        dedupe_key="aware-1",
+        occurred_at=aware_now,
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+
+    assert result.accepted == 1
+    assert db._rows[0].occurred_at.tzinfo is None
+    assert db._rows[0].occurred_at == aware_now.astimezone(UTC).replace(tzinfo=None)

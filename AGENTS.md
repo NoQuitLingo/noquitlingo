@@ -617,8 +617,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 ### 4. Review Algorithm Debugging
 
-- **Debug Dashboard**: `/performance/debug`
-- **Curve Debug**: `/performance/memory-debug`
+- **Debug Route Namespace (Web)**: web debug tools live under `/debug/*`; current routes are `/debug/review-schedule`, `/debug/memory-curve`, and `/debug/analytics-tracker` (frontend analytics queue/flush inspector). Legacy `/performance/debug` and `/performance/memory-debug` remain as redirects for compatibility.
 - **Endpoints**:
   - `GET /api/review/debug/schedule` - Logic trace for upcoming 14 days
   - `GET /api/review/debug/memory-curve` - Interval histograms and bucket stats

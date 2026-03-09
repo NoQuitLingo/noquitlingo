@@ -31,6 +31,10 @@ const SentenceStudy = lazy(() => import("./components/sentence-study"));
 const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
 const ReviewDebug = lazy(() => import("./views/ReviewDebug"));
 const MemoryCurveDebug = lazy(() => import("./views/MemoryCurveDebug"));
+const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
+const AnalyticsTrackerDebugView = lazy(
+  () => import("./views/debug/AnalyticsTrackerDebugView"),
+);
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
 const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 const SourceSubscriptionsView = lazy(
@@ -216,7 +220,15 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/performance/debug"
+          path="/debug"
+          element={
+            <ProtectedRoute>
+              <DebugIndexView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/debug/review-schedule"
           element={
             <ProtectedRoute>
               <ReviewDebug />
@@ -224,12 +236,28 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/performance/memory-debug"
+          path="/debug/memory-curve"
           element={
             <ProtectedRoute>
               <MemoryCurveDebug />
             </ProtectedRoute>
           }
+        />
+        <Route
+          path="/debug/analytics-tracker"
+          element={
+            <ProtectedRoute>
+              <AnalyticsTrackerDebugView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/performance/debug"
+          element={<Navigate to="/debug/review-schedule" replace />}
+        />
+        <Route
+          path="/performance/memory-debug"
+          element={<Navigate to="/debug/memory-curve" replace />}
         />
         <Route
           path="/settings"

@@ -36,6 +36,13 @@ export interface AnalyticsEventRecord extends AnalyticsEventInput {
   received_at: string;
 }
 
+export interface AnalyticsEventsListResponse {
+  items: AnalyticsEventRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface UserActivityBasicStats {
   total_events: number;
   module_counts: Record<string, number>;
@@ -53,9 +60,10 @@ export const analyticsApi = {
     limit?: number;
     offset?: number;
     module?: string;
+    event_name?: string;
     start_at?: string;
     end_at?: string;
-  }): Promise<AnalyticsEventRecord[]> {
+  }): Promise<AnalyticsEventsListResponse> {
     const query = new URLSearchParams();
     if (typeof params?.limit === "number") {
       query.set("limit", String(params.limit));
@@ -65,6 +73,9 @@ export const analyticsApi = {
     }
     if (params?.module) {
       query.set("module", params.module);
+    }
+    if (params?.event_name) {
+      query.set("event_name", params.event_name);
     }
     if (params?.start_at) {
       query.set("start_at", params.start_at);
