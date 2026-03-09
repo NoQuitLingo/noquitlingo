@@ -7,3 +7,4 @@ export * from "./podcast";
 export * from "./proficiency";
 export * from "./audiobook";
 export * from "./sources";
+export * from "./analytics";

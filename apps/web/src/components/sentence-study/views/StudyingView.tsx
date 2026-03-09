@@ -18,6 +18,8 @@ import { useGlobalState } from "../../../context/GlobalContext";
 import CollocationDifficultySwitch from "../../content/shared/CollocationDifficultySwitch";
 import { filterCollocationsByLevel } from "../../content/shared/collocationDifficulty";
 import type { Collocation } from "../../content/types";
+import { trackEvent } from "../../../utils/analyticsTracker";
+import { buildSentenceStudyAnalyticsContext } from "../../../utils/sentenceStudyAnalytics";
 
 interface SentenceItem {
   text: string;
@@ -28,6 +30,7 @@ interface StudyingViewProps {
   prevSentence: SentenceItem | null;
   currentIndex: number;
   totalSentences: number;
+  analyticsSourceId?: string;
   highlightSet?: Set<string>;
   globalDifficultWords?: Set<string>;
   knownWords?: Set<string>;
@@ -51,6 +54,7 @@ const StudyingView = ({
   prevSentence,
   currentIndex,
   totalSentences,
+  analyticsSourceId,
   highlightSet,
   globalDifficultWords = new Set(), // New prop
   knownWords = new Set(), // Words marked known in this session
@@ -87,6 +91,10 @@ const StudyingView = ({
 
   const progressPercent =
     totalSentences > 0 ? (currentIndex / totalSentences) * 100 : 0;
+  const analyticsContext = useMemo(
+    () => buildSentenceStudyAnalyticsContext(analyticsSourceId),
+    [analyticsSourceId],
+  );
 
   return (
     <div className="fixed inset-0 flex flex-col bg-bg-base text-text-primary font-mono overflow-hidden">
@@ -150,7 +158,15 @@ const StudyingView = ({
                 {/* Undo Button */}
                 {currentIndex > 0 && (
                   <button
-                    onClick={onUndo}
+                    onClick={() => {
+                      trackEvent({
+                        event_name: "sentence_study_undo",
+                        module: "sentence_study",
+                        action: "undo",
+                        ...analyticsContext,
+                      });
+                      onUndo();
+                    }}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-text-primary transition-colors rounded-lg hover:bg-bg-elevated border border-transparent hover:border-border uppercase tracking-wider"
                     title="Previous Sentence (Undo)"
                   >
@@ -198,12 +214,20 @@ const StudyingView = ({
                 const target = e.target as HTMLElement;
                 const word = target.dataset?.word;
                 const keyWord = target.dataset?.keyWord;
-                if (word)
+                if (word) {
+                  trackEvent({
+                    event_name: "sentence_study_word_click",
+                    module: "sentence_study",
+                    action: "click",
+                    ...analyticsContext,
+                    attributes: { word: word.toLowerCase(), key_word: keyWord },
+                  });
                   onWordClick(
                     word.toLowerCase(),
                     currentSentence?.text || "",
                     keyWord,
                   );
+                }
               }}
             >
               {currentSentence ? (
@@ -261,14 +285,30 @@ const StudyingView = ({
         >
           <div className="max-w-2xl mx-auto flex flex-wrap justify-center gap-4">
             <button
-              onClick={onClear}
+              onClick={() => {
+                trackEvent({
+                  event_name: "sentence_study_response",
+                  module: "sentence_study",
+                  action: "clear",
+                  ...analyticsContext,
+                });
+                onClear();
+              }}
               className="flex-1 flex items-center justify-center gap-3 px-8 py-4 bg-accent-primary text-text-inverse font-bold uppercase text-sm tracking-widest hover:bg-accent-primary/90 hover:scale-[1.02] active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.5)]"
             >
               <CheckCircle className="w-5 h-5" />
               Clear
             </button>
             <button
-              onClick={onUnclear}
+              onClick={() => {
+                trackEvent({
+                  event_name: "sentence_study_response",
+                  module: "sentence_study",
+                  action: "unclear",
+                  ...analyticsContext,
+                });
+                onUnclear();
+              }}
               className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-bg-surface text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-bg-elevated hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
             >
               <HelpCircle className="w-5 h-5 text-semantic-warning" />

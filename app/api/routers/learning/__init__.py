@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from .dictionary import router as dictionary_router
+from .analytics import router as analytics_router
 from .proficiency import router as proficiency_router
 from .review import router as review_router
 from .sentence_study import router as sentence_study_router
@@ -8,6 +9,7 @@ from .study_basket import router as study_basket_router
 from .vocabulary import router as vocabulary_router
 
 router = APIRouter()
+router.include_router(analytics_router)
 router.include_router(dictionary_router)
 router.include_router(sentence_study_router)
 router.include_router(proficiency_router)

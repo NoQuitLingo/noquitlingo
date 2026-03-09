@@ -599,6 +599,16 @@ A centralized logging system that collects both frontend and backend logs.
 Get-Content logs/unified.log -Tail 50   # Last 50 lines
 ```
 
+### 2.5 User Action Tracking (Analytics)
+
+- **Purpose**: Persist key learning behavior as structured events for factual timeline queries and future recommendation systems.
+- **Storage**: `user_action_events` table (ORM: `app/models/learning/learning_orm.py::UserActionEvent`; migration: `alembic/versions/f2a7b3c1d9e8_add_user_action_events_table.py`).
+- **API**: `POST /api/analytics/events/batch`, `GET /api/analytics/events`, `GET /api/analytics/stats/basic` (router: `app/api/routers/learning/analytics.py`).
+- **Service Boundary**: ingestion/query logic in `app/services/learning/user_activity_service.py`; voice-agent factual timeline query in `app/services/learning/user_activity_query_service.py` and exposed via `get_user_activity_timeline` in `app/services/ai_tools/agent_functions.py`.
+- **Web SDK**: `apps/web/src/utils/analyticsTracker.ts` with batched flush and page-hide flush; key reading/sentence-study/podcast/review flows emit structured events.
+- **Boundary Rule**: keep analytics separate from debug log bridge (`/api/logs`); do not mix behavior analytics with console/debug logs.
+- **Current scope**: factual behavior tracking only (no recommendation/ranking algorithm in current implementation).
+
 ### 3. Multi-Dictionary Isolation
 
 - **No Global Base URL**: We do _not_ use `<base>` tags in the frontend.

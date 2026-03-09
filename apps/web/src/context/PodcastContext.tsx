@@ -34,6 +34,8 @@ import {
   type DownloadItemState,
   type StorageInfo,
 } from "./podcast/usePodcastDownloadManager";
+import { trackEvent } from "../utils/analyticsTracker";
+import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
 
 interface PodcastEpisode {
   id: number;
@@ -584,6 +586,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         try {
           await audio.play();
           setIsPlaying(true);
+          trackEvent(buildPodcastPlayPauseEvent(episode.id, "play"));
           console.log(
             "[Podcast] Playing from:",
             audio.currentTime,
@@ -675,21 +678,36 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     if (isPlaying) {
       audioRef.current.pause();
       setIsPlaying(false);
+      trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "pause"));
     } else {
       audioRef.current
         .play()
-        .then(() => setIsPlaying(true))
+        .then(() => {
+          setIsPlaying(true);
+          trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "play"));
+        })
         .catch(console.error);
     }
-  }, [isPlaying]);
+  }, [currentEpisode, isPlaying]);
 
   // Seek to position
-  const seek = useCallback((seconds: number) => {
-    if (audioRef.current) {
-      audioRef.current.currentTime = seconds;
-      setCurrentTime(seconds);
-    }
-  }, []);
+  const seek = useCallback(
+    (seconds: number) => {
+      if (audioRef.current) {
+        audioRef.current.currentTime = seconds;
+        setCurrentTime(seconds);
+        trackEvent({
+          event_name: "podcast_seek",
+          module: "podcast",
+          action: "seek",
+          source_type: "podcast",
+          content_id: currentEpisode ? String(currentEpisode.id) : undefined,
+          position_seconds: seconds,
+        });
+      }
+    },
+    [currentEpisode],
+  );
 
   // Skip forward/backward
   const skip = useCallback((seconds: number) => {
@@ -712,8 +730,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
       setPlaybackRateState(rate);
       updateSetting("podcastSpeed", rate);
+      trackEvent({
+        event_name: "podcast_speed_change",
+        module: "podcast",
+        action: "rate_change",
+        source_type: "podcast",
+        content_id: currentEpisode ? String(currentEpisode.id) : undefined,
+        attributes: { rate },
+      });
     },
-    [updateSetting],
+    [currentEpisode, updateSetting],
   );
 
   // Stop and cleanup

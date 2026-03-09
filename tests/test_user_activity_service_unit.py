@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from sqlalchemy.dialects.postgresql import Insert
+from sqlalchemy.sql import Select
+
+from app.models.learning.analytics_schemas import AnalyticsEventInput
+from app.services.learning.user_activity_service import UserActivityService
+
+
+class _ScalarList:
+    def __init__(self, values):
+        self._values = values
+
+    def all(self):
+        return self._values
+
+
+class _ExecResult:
+    def __init__(self, *, scalars_all=None):
+        self._scalars_all = scalars_all or []
+
+    def scalars(self):
+        return _ScalarList(self._scalars_all)
+
+
+class _FakeDB:
+    def __init__(self):
+        self.added = []
+        self.commits = 0
+        self._rows = []
+        self.duplicate_keys_to_skip = set()
+
+    async def execute(self, stmt: Any):
+        if isinstance(stmt, Select):
+            return _ExecResult(scalars_all=list(self._rows))
+
+        if isinstance(stmt, Insert):
+            raw_values = getattr(stmt, "_multi_values", None) or []
+            values = cast(list[dict[Any, Any]], raw_values[0] if raw_values else [])
+            inserted = 0
+            for value in values:
+                normalized = {
+                    (key.key if hasattr(key, "key") else str(key)): val
+                    for key, val in value.items()
+                }
+                dedupe_key = normalized.get("dedupe_key")
+                if dedupe_key in self.duplicate_keys_to_skip:
+                    continue
+                self._rows.append(SimpleNamespace(**normalized))
+                inserted += 1
+
+            return type("InsertResult", (), {"rowcount": inserted})()
+
+        raise AssertionError(f"Unexpected statement type: {type(stmt)!r}")
+
+    def add(self, obj):
+        self.added.append(obj)
+        self._rows.append(obj)
+
+    async def commit(self):
+        self.commits += 1
+
+
+@pytest.mark.asyncio
+async def test_ingest_events_dedupes_same_dedupe_key():
+    db = _FakeDB()
+    service = UserActivityService()
+
+    now = datetime.utcnow()
+    event = AnalyticsEventInput(
+        event_name="reading_word_click",
+        module="reading",
+        action="click",
+        source="web",
+        dedupe_key="dup-1",
+        occurred_at=now,
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event, event])
+
+    assert result.accepted == 1
+    assert result.deduped == 1
+    assert result.rejected == 0
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_ingest_events_rejects_invalid_event_name():
+    db = _FakeDB()
+    service = UserActivityService()
+
+    now = datetime.utcnow()
+    invalid = AnalyticsEventInput(
+        event_name="",
+        module="reading",
+        action="click",
+        source="web",
+        dedupe_key="bad-1",
+        occurred_at=now,
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [invalid])
+
+    assert result.accepted == 0
+    assert result.rejected == 1
+    assert result.deduped == 0
+
+
+@pytest.mark.asyncio
+async def test_list_events_and_basic_stats_returns_user_scoped_data():
+    db = _FakeDB()
+    service = UserActivityService()
+    now = datetime.utcnow()
+
+    events = [
+        AnalyticsEventInput(
+            event_name="reading_session_start",
+            module="reading",
+            action="start",
+            source="web",
+            dedupe_key="r-1",
+            occurred_at=now - timedelta(hours=2),
+        ),
+        AnalyticsEventInput(
+            event_name="podcast_seek",
+            module="podcast",
+            action="seek",
+            source="web",
+            dedupe_key="p-1",
+            occurred_at=now - timedelta(hours=1),
+        ),
+    ]
+
+    await service.ingest_events(cast(Any, db), "u1", events)
+
+    listed = await service.list_events(cast(Any, db), "u1", limit=20, offset=0)
+    assert len(listed) == 2
+
+    stats = await service.get_basic_stats(cast(Any, db), "u1", days=7)
+    assert stats.total_events == 2
+    assert stats.module_counts["reading"] == 1
+    assert stats.module_counts["podcast"] == 1
+
+
+@pytest.mark.asyncio
+async def test_ingest_events_counts_db_conflicts_as_deduped():
+    db = _FakeDB()
+    db.duplicate_keys_to_skip.add("dup-existing")
+    service = UserActivityService()
+    now = datetime.utcnow()
+
+    event = AnalyticsEventInput(
+        event_name="reading_word_click",
+        module="reading",
+        action="click",
+        source="web",
+        dedupe_key="dup-existing",
+        occurred_at=now,
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+
+    assert result.accepted == 0
+    assert result.deduped == 1
+    assert result.rejected == 0
+    assert db.commits == 0

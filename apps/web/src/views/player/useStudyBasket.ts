@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { trackEvent } from "../../utils/analyticsTracker";
 
 export interface LookupItem {
   key: string;
@@ -238,8 +239,22 @@ export const useStudyBasket = ({
           ...prev,
         ];
       });
+
+      trackEvent({
+        event_name: "study_lookup_add",
+        module: "player",
+        action: "add",
+        source_type: sourceType,
+        content_id: contentId,
+        attributes: {
+          kind,
+          text: cleanWord,
+          sentence_index: params.sentenceIndex,
+          source_id: params.sourceId,
+        },
+      });
     },
-    [],
+    [contentId, sourceType],
   );
 
   const toggleSentenceBookmark = useCallback(
@@ -249,6 +264,9 @@ export const useStudyBasket = ({
       sentenceIndex: number;
       sourceId: string;
     }) => {
+      const existed = bookmarkedSentences.some(
+        (item) => item.key === params.key,
+      );
       setBookmarkedSentences((prev) => {
         const exists = prev.some((item) => item.key === params.key);
         if (exists) {
@@ -264,8 +282,20 @@ export const useStudyBasket = ({
           ...prev,
         ];
       });
+
+      trackEvent({
+        event_name: "study_bookmark_toggle",
+        module: "player",
+        action: existed ? "remove" : "add",
+        source_type: sourceType,
+        content_id: contentId,
+        attributes: {
+          sentence_index: params.sentenceIndex,
+          source_id: params.sourceId,
+        },
+      });
     },
-    [],
+    [bookmarkedSentences, contentId, sourceType],
   );
 
   const removeLookupItem = useCallback((key: string) => {
@@ -337,6 +367,14 @@ export const useStudyBasket = ({
       }
 
       addToast(`Added ${bucket.size} item(s) to review queue.`, "success");
+      trackEvent({
+        event_name: "study_add_to_review",
+        module: "player",
+        action: "submit",
+        source_type: sourceType,
+        content_id: contentId,
+        count: bucket.size,
+      });
       setLookupItems([]);
       setBookmarkedSentences([]);
       return true;
@@ -350,7 +388,14 @@ export const useStudyBasket = ({
     } finally {
       setIsAddingToReview(false);
     }
-  }, [addToast, bookmarkedSentences, isAddingToReview, lookupItems]);
+  }, [
+    addToast,
+    bookmarkedSentences,
+    contentId,
+    isAddingToReview,
+    lookupItems,
+    sourceType,
+  ]);
 
   return {
     lookupItems,

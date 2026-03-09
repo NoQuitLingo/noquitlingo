@@ -1,3 +1,5 @@
+import { trackEvent } from "./analyticsTracker";
+
 const IDLE_THRESHOLD_MS = 30000;
 const JUMP_THRESHOLD = 5;
 const HEARTBEAT_INTERVAL_MS = 10000;
@@ -94,6 +96,19 @@ export default class ReadingTracker {
           this.handleVisibilityChange,
         );
         this.resetIdleTimer();
+        trackEvent({
+          event_name: "reading_session_start",
+          module: "reading",
+          action: "start",
+          source_type: this.article.source_type || "epub",
+          content_id: String(this.article.id || this.article.source_id || ""),
+          session_id: String(this.sessionId),
+          attributes: {
+            article_title: this.article.title || "",
+            total_words: totalWords,
+            total_sentences: sentences.length,
+          },
+        });
         console.log("[ReadingTracker] Session started:", this.sessionId);
       }
 
@@ -111,6 +126,19 @@ export default class ReadingTracker {
     const delta = Math.abs(parsedIdx - this.lastSentenceIdx);
     if (delta > JUMP_THRESHOLD) {
       this.jumpCount += 1;
+      trackEvent({
+        event_name: "reading_sentence_jump",
+        module: "reading",
+        action: "jump",
+        source_type: this.article.source_type || "epub",
+        content_id: String(this.article.id || this.article.source_id || ""),
+        session_id: this.sessionId ? String(this.sessionId) : undefined,
+        attributes: {
+          from_index: this.lastSentenceIdx,
+          to_index: parsedIdx,
+          delta,
+        },
+      });
       console.log(
         "[ReadingTracker] Jump detected:",
         this.lastSentenceIdx,
@@ -136,6 +164,14 @@ export default class ReadingTracker {
     this.resetIdleTimer();
 
     if (this.sessionId) {
+      trackEvent({
+        event_name: "reading_word_click",
+        module: "reading",
+        action: "click",
+        source_type: this.article.source_type || "epub",
+        content_id: String(this.article.id || this.article.source_id || ""),
+        session_id: String(this.sessionId),
+      });
       void this.api
         .post("/api/reading/word-click", { session_id: this.sessionId })
         .catch((error) => {
@@ -233,6 +269,23 @@ export default class ReadingTracker {
         total_active_seconds: Math.round(this.totalActiveMs / 1000),
         total_idle_seconds: Math.round(this.totalIdleMs / 1000),
         scroll_jump_count: this.jumpCount,
+      });
+
+      trackEvent({
+        event_name: "reading_session_end",
+        module: "reading",
+        action: "end",
+        source_type: this.article.source_type || "epub",
+        content_id: String(this.article.id || this.article.source_id || ""),
+        session_id: String(this.sessionId),
+        duration_ms: this.totalActiveMs,
+        attributes: {
+          max_sentence_reached: this.maxSentenceReached,
+          total_active_seconds: Math.round(this.totalActiveMs / 1000),
+          total_idle_seconds: Math.round(this.totalIdleMs / 1000),
+          scroll_jump_count: this.jumpCount,
+          word_click_count: this.wordClickCount,
+        },
       });
 
       console.log("[ReadingTracker] Session ended:", response);

@@ -6,6 +6,7 @@ import { initLogBridge } from "./utils/logBridge";
 import { ToastProvider } from "./components/ui";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeRenderers } from "./components/content";
+import { initAnalyticsTracker } from "./utils/analyticsTracker";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
@@ -14,6 +15,9 @@ if (import.meta.env.DEV) {
 
 // Initialize content renderers
 initializeRenderers();
+
+// Initialize analytics tracker
+initAnalyticsTracker();
 
 const rootElement = document.getElementById("root");
 

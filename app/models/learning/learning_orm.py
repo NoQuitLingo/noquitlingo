@@ -271,3 +271,52 @@ class ContentProgressCursor(Base):
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), onupdate=func.now()
     )
+
+
+class UserActionEvent(Base):
+    """Structured key-learning action event for user behavior timeline."""
+
+    __tablename__ = "user_action_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "dedupe_key",
+            name="uq_user_action_events_user_dedupe",
+        ),
+        Index("idx_user_action_events_user_time", "user_id", "occurred_at"),
+        Index(
+            "idx_user_action_events_user_module_time",
+            "user_id",
+            "module",
+            "occurred_at",
+        ),
+        Index("idx_user_action_events_name_time", "event_name", "occurred_at"),
+        Index("idx_user_action_events_content_time", "content_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+
+    event_name: Mapped[str] = mapped_column(Text)
+    module: Mapped[str] = mapped_column(Text)
+    action: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+
+    source_type: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    content_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    session_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    position_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    success: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    error_code: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    event_version: Mapped[int] = mapped_column(Integer, default=1)
+    client_event_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dedupe_key: Mapped[str] = mapped_column(Text)
+
+    attributes: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP)
+    received_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())

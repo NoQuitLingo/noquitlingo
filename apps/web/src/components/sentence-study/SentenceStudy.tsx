@@ -1139,6 +1139,7 @@ const SentenceStudy = () => {
             }
             currentIndex={currentIndex}
             totalSentences={flatSentences.length}
+            analyticsSourceId={currentArticle?.id}
             highlightSet={currentArticle?.highlightSet}
             globalDifficultWords={globalDifficultWords}
             knownWords={sessionKnownWords}

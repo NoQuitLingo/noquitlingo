@@ -13,6 +13,9 @@ from bs4 import BeautifulSoup
 
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.llm import llm_service
+from app.services.learning.user_activity_query_service import (
+    user_activity_query_service,
+)
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -231,6 +234,34 @@ Example format:
         }
 
 
+async def get_user_activity_timeline(
+    params: Dict[str, Any], websocket=None
+) -> Dict[str, Any]:
+    """Return factual user activity timeline summary without recommendations."""
+
+    user_id = str(params.get("user_id", "")).strip()
+    if not user_id:
+        return {"status": "error", "message": "user_id is required"}
+
+    days = int(params.get("days", 14) or 14)
+    module = params.get("module")
+
+    try:
+        timeline = await user_activity_query_service.get_timeline_summary(
+            user_id=user_id,
+            days=days,
+            module=module,
+        )
+        return {"status": "ok", "timeline": timeline}
+    except Exception as e:
+        logger.error(f"Error querying user activity timeline for '{user_id}': {e}")
+        return {
+            "status": "error",
+            "message": "Failed to query user activity timeline",
+            "error": str(e),
+        }
+
+
 # =============================================================================
 # Function Definitions (sent to Deepgram API)
 # =============================================================================
@@ -330,6 +361,32 @@ FUNCTION_DEFINITIONS = [
             "required": ["farewell_type"],
         },
     },
+    {
+        "name": "get_user_activity_timeline",
+        "description": """Get factual user activity timeline summary for a given user.
+        This function returns observed behavior data only (event counts, module distribution, recent events)
+        and does NOT produce recommendations.
+        """,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "The user id whose activity timeline should be queried.",
+                },
+                "days": {
+                    "type": "integer",
+                    "description": "Number of lookback days (1-365). Default is 14.",
+                    "default": 14,
+                },
+                "module": {
+                    "type": "string",
+                    "description": "Optional module filter (e.g., reading, podcast, sentence_study, review).",
+                },
+            },
+            "required": ["user_id"],
+        },
+    },
 ]
 
 
@@ -345,6 +402,7 @@ FUNCTION_MAP: Dict[
     "agent_filler": agent_filler,
     "lookup_word": lookup_word,
     "get_example_sentences": get_example_sentences,
+    "get_user_activity_timeline": get_user_activity_timeline,
 }
 
 # Functions that need special handling (injection messages)

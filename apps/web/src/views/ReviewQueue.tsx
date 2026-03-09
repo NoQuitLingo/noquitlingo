@@ -28,6 +28,7 @@ import { useToast } from "../components/ui";
 import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
 import { navigateBackOr } from "../utils/navigation";
+import { trackEvent } from "../utils/analyticsTracker";
 
 interface ReviewQueueItem {
   id: number;
@@ -488,6 +489,15 @@ const ReviewQueue = () => {
 
         const duration = Date.now() - startTime;
         const result = await api.complete(currentItem.id, quality, duration);
+        trackEvent({
+          event_name: "review_submit",
+          module: "review",
+          action: "rate",
+          source_type: "review",
+          content_id: String(currentItem.id),
+          duration_ms: duration,
+          attributes: { quality },
+        });
         setLastResult(result);
 
         setUndoState({
@@ -707,6 +717,12 @@ const ReviewQueue = () => {
       if (undoState.mode === "undo") {
         try {
           const restoredItem = await apiPost("/api/review/undo");
+          trackEvent({
+            event_name: "review_undo",
+            module: "review",
+            action: "undo",
+            source_type: "review",
+          });
           setQueue((prev) => [restoredItem, ...prev]);
           setCurrentIndex(0);
           setLastResult(null);
