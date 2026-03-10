@@ -27,7 +27,7 @@ async def test_get_user_activity_timeline_returns_factual_payload(monkeypatch):
     monkeypatch.setattr(agent_functions, "user_activity_query_service", fake_service)
 
     result = await agent_functions.get_user_activity_timeline(
-        {"user_id": "u1", "days": 7},
+        {"current_user_id": "u1", "user_id": "u1", "days": 7},
         websocket=None,
     )
 

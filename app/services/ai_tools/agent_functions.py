@@ -239,9 +239,15 @@ async def get_user_activity_timeline(
 ) -> Dict[str, Any]:
     """Return factual user activity timeline summary without recommendations."""
 
-    user_id = str(params.get("user_id", "")).strip()
-    if not user_id:
-        return {"status": "error", "message": "user_id is required"}
+    current_user_id = str(params.get("current_user_id", "")).strip()
+    if not current_user_id:
+        return {"status": "error", "message": "current_user_id is required"}
+
+    requested_user_id = str(params.get("user_id", "")).strip()
+    if requested_user_id and requested_user_id != current_user_id:
+        return {"status": "error", "message": "user_id mismatch"}
+
+    user_id = current_user_id
 
     days = int(params.get("days", 14) or 14)
     module = params.get("module")
@@ -370,6 +376,10 @@ FUNCTION_DEFINITIONS = [
         "parameters": {
             "type": "object",
             "properties": {
+                "current_user_id": {
+                    "type": "string",
+                    "description": "Injected current user id for access control.",
+                },
                 "user_id": {
                     "type": "string",
                     "description": "The user id whose activity timeline should be queried.",
@@ -384,7 +394,7 @@ FUNCTION_DEFINITIONS = [
                     "description": "Optional module filter (e.g., reading, podcast, sentence_study, review).",
                 },
             },
-            "required": ["user_id"],
+            "required": ["current_user_id"],
         },
     },
 ]

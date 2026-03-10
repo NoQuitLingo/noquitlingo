@@ -88,7 +88,14 @@ let debugSnapshot: AnalyticsTrackerDebugSnapshot = {
 
 const debugListeners = new Set<() => void>();
 
+function isDevMode(): boolean {
+  return typeof import.meta !== "undefined" && !!import.meta.env?.DEV;
+}
+
 function getDebugStorage(): Storage | null {
+  if (!isDevMode()) {
+    return null;
+  }
   if (typeof localStorage === "undefined") {
     return null;
   }

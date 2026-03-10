@@ -110,6 +110,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
 
 function AppRoutes() {
   const { pathname } = useLocation();
+  const isDev = import.meta.env.DEV;
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -222,42 +223,70 @@ function AppRoutes() {
         <Route
           path="/debug"
           element={
-            <ProtectedRoute>
-              <DebugIndexView />
-            </ProtectedRoute>
+            isDev ? (
+              <ProtectedRoute>
+                <DebugIndexView />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
           }
         />
         <Route
           path="/debug/review-schedule"
           element={
-            <ProtectedRoute>
-              <ReviewDebug />
-            </ProtectedRoute>
+            isDev ? (
+              <ProtectedRoute>
+                <ReviewDebug />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
           }
         />
         <Route
           path="/debug/memory-curve"
           element={
-            <ProtectedRoute>
-              <MemoryCurveDebug />
-            </ProtectedRoute>
+            isDev ? (
+              <ProtectedRoute>
+                <MemoryCurveDebug />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
           }
         />
         <Route
           path="/debug/analytics-tracker"
           element={
-            <ProtectedRoute>
-              <AnalyticsTrackerDebugView />
-            </ProtectedRoute>
+            isDev ? (
+              <ProtectedRoute>
+                <AnalyticsTrackerDebugView />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
           }
         />
         <Route
           path="/performance/debug"
-          element={<Navigate to="/debug/review-schedule" replace />}
+          element={
+            isDev ? (
+              <Navigate to="/debug/review-schedule" replace />
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
         />
         <Route
           path="/performance/memory-debug"
-          element={<Navigate to="/debug/memory-curve" replace />}
+          element={
+            isDev ? (
+              <Navigate to="/debug/memory-curve" replace />
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
         />
         <Route
           path="/settings"
