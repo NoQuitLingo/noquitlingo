@@ -344,8 +344,11 @@ export default function NavDashboard() {
     {},
   );
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [
@@ -429,7 +432,9 @@ export default function NavDashboard() {
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load dashboard");
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -651,7 +656,21 @@ export default function NavDashboard() {
     epubDetails,
     podcastFeeds,
     shelfBySubscription,
+    subscriptions,
   ]);
+
+  const subscribedDiscoverSourceIds = useMemo(
+    () =>
+      new Set(
+        subscriptions
+          .map((item) => item.source_id)
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && id.trim().length > 0,
+          ),
+      ),
+    [subscriptions],
+  );
 
   const collections = useMemo(
     () =>
@@ -914,7 +933,7 @@ export default function NavDashboard() {
       } else {
         await podcastApi.subscribeToPodcast(payload.rssUrl);
       }
-      await loadDashboard();
+      await loadDashboard({ silent: true });
     },
     [loadDashboard],
   );
@@ -1060,6 +1079,7 @@ export default function NavDashboard() {
                   readingSources={readingDiscoverSources}
                   audiobookSources={audiobookDiscoverSources}
                   podcastSources={trendingPodcastSources}
+                  subscribedDiscoverSourceIds={subscribedDiscoverSourceIds}
                   loading={discoverLoading}
                   errorMessage={discoverError}
                   maxHeightPx={emptyRailHeight ?? undefined}

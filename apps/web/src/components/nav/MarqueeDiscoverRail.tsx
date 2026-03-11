@@ -126,6 +126,11 @@ function AutoScrollRow({
   const dragStartXRef = useRef(0);
   const dragStartScrollLeftRef = useRef(0);
 
+  const shouldSkipDrag = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false;
+    return target.closest('[data-stop-row-drag="true"]') !== null;
+  };
+
   const step = useCallback(
     (ts: number) => {
       const track = trackRef.current;
@@ -163,7 +168,7 @@ function AutoScrollRow({
   return (
     <div
       ref={trackRef}
-      className="no-scrollbar overflow-x-auto"
+      className="no-scrollbar overflow-x-auto select-none"
       onMouseEnter={() => {
         hoverPausedRef.current = true;
       }}
@@ -171,6 +176,9 @@ function AutoScrollRow({
         hoverPausedRef.current = false;
       }}
       onPointerDown={(event) => {
+        if (shouldSkipDrag(event.target)) {
+          return;
+        }
         draggingRef.current = true;
         dragStartXRef.current = event.clientX;
         dragStartScrollLeftRef.current = trackRef.current?.scrollLeft || 0;
@@ -180,14 +188,17 @@ function AutoScrollRow({
         if (!draggingRef.current) return;
         const track = trackRef.current;
         if (!track) return;
+        event.preventDefault();
         const delta = event.clientX - dragStartXRef.current;
         track.scrollLeft = dragStartScrollLeftRef.current - delta;
       }}
       onPointerUp={(event) => {
+        if (!draggingRef.current) return;
         draggingRef.current = false;
         event.currentTarget.releasePointerCapture(event.pointerId);
       }}
       onPointerCancel={(event) => {
+        if (!draggingRef.current) return;
         draggingRef.current = false;
         event.currentTarget.releasePointerCapture(event.pointerId);
       }}
@@ -204,6 +215,7 @@ export default function MarqueeDiscoverRail({
   readingSources,
   audiobookSources,
   podcastSources,
+  subscribedDiscoverSourceIds,
   onSubscribe,
   loading = false,
   errorMessage,
@@ -212,6 +224,7 @@ export default function MarqueeDiscoverRail({
   readingSources: SourceDiscoverItem[];
   audiobookSources: SourceDiscoverItem[];
   podcastSources: MarqueePodcastItem[];
+  subscribedDiscoverSourceIds?: Set<string>;
   onSubscribe: (payload: MarqueeSubscribePayload) => Promise<void>;
   loading?: boolean;
   errorMessage?: string | null;
@@ -275,7 +288,7 @@ export default function MarqueeDiscoverRail({
         sourceType: "reading" as const,
         title: safeTitle(item.title),
       },
-      isSubscribed: false,
+      isSubscribed: subscribedDiscoverSourceIds?.has(item.source_id) || false,
     }));
 
     const audiobook: MarqueeItem[] = audiobookSources.map((item) => ({
@@ -295,7 +308,7 @@ export default function MarqueeDiscoverRail({
         sourceType: "audiobook" as const,
         title: safeTitle(item.title),
       },
-      isSubscribed: false,
+      isSubscribed: subscribedDiscoverSourceIds?.has(item.source_id) || false,
     }));
 
     const podcasts: MarqueeItem[] = podcastSources.map((item) => ({
@@ -320,7 +333,12 @@ export default function MarqueeDiscoverRail({
     }));
 
     return interleave([reading, podcasts, audiobook]);
-  }, [audiobookSources, podcastSources, readingSources]);
+  }, [
+    audiobookSources,
+    podcastSources,
+    readingSources,
+    subscribedDiscoverSourceIds,
+  ]);
 
   const rows = useMemo(() => {
     if (items.length === 0) return [] as MarqueeItem[][];
@@ -525,6 +543,7 @@ export default function MarqueeDiscoverRail({
 
                           <button
                             type="button"
+                            data-stop-row-drag="true"
                             onClick={(event) =>
                               void handleSubscribe(event, item)
                             }
