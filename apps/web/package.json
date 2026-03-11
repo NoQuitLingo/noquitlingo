@@ -32,11 +32,11 @@
     "@eslint/js": "^9.39.1",
     "@nce/api": "workspace:*",
     "@nce/shared": "workspace:*",
-    "@typescript-eslint/eslint-plugin": "^8.46.1",
-    "@typescript-eslint/parser": "^8.46.1",
     "@types/node": "^25.0.10",
     "@types/react": "^19.2.9",
     "@types/react-dom": "^19.2.3",
+    "@typescript-eslint/eslint-plugin": "^8.46.1",
+    "@typescript-eslint/parser": "^8.46.1",
     "@vitejs/plugin-basic-ssl": "^2.1.0",
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.22",
@@ -49,9 +49,9 @@
     "tailwind-scrollbar": "3.1.0",
     "tailwindcss": "3.4",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4",
     "vite": "^7.2.4",
     "vite-plugin-pwa": "^1.2.0",
+    "vitest": "^3.2.4",
     "workbox-window": "^7.4.0"
   }
 }

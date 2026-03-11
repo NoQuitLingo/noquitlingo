@@ -2,10 +2,12 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { sourcesApi, type SourceDiscoverItem } from "@nce/api";
 import {
   BookOpen,
   ChevronLeft,
@@ -23,6 +25,7 @@ import {
 
 import {
   getContinueItems,
+  getDiscoverSources,
   getDownloads,
   getEpubCatalog,
   getEpubUnitsWithStatus,
@@ -30,8 +33,14 @@ import {
   getSubscriptionShelf,
   getSubscriptions,
 } from "../api/navDashboard";
+import * as podcastApi from "../api/podcast";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
+import MarqueeDiscoverRail, {
+  type MarqueePodcastItem,
+  type MarqueeSubscribePayload,
+} from "../components/nav/MarqueeDiscoverRail";
+import { isNavFullyEmpty } from "../utils/navEmptyState";
 
 type DashboardView = "home" | "collection" | "source";
 type CollectionId = "reading" | "podcast" | "audiobook";
@@ -80,6 +89,17 @@ interface PodcastFeedItem {
   image_url?: string | null;
   description?: string | null;
   episode_count?: number;
+}
+
+interface PodcastTrendingRaw {
+  itunes_id: number;
+  title?: string;
+  author?: string;
+  genre?: string;
+  episode_count: number;
+  rss_url?: string;
+  artwork_url?: string;
+  is_subscribed?: boolean;
 }
 
 interface ContinueApiItem {
@@ -309,6 +329,16 @@ export default function NavDashboard() {
     Record<string, string>
   >({});
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+  const [discoverSources, setDiscoverSources] = useState<SourceDiscoverItem[]>(
+    [],
+  );
+  const [trendingPodcasts, setTrendingPodcasts] = useState<
+    MarqueePodcastItem[]
+  >([]);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [emptyRailHeight, setEmptyRailHeight] = useState<number | null>(null);
+  const emptyRailHostRef = useRef<HTMLElement | null>(null);
 
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
@@ -712,6 +742,121 @@ export default function NavDashboard() {
     });
   }, [continueRecords]);
 
+  const isHomeFullyEmpty = isNavFullyEmpty({
+    continueItemsCount: continueItems.length,
+    collectionCounts: {
+      reading: collectionSources.reading.length,
+      podcast: collectionSources.podcast.length,
+      audiobook: collectionSources.audiobook.length,
+    },
+  });
+
+  useEffect(() => {
+    if (loading || error || view !== "home" || !isHomeFullyEmpty) {
+      setEmptyRailHeight(null);
+      return;
+    }
+
+    const updateHeight = () => {
+      const host = emptyRailHostRef.current;
+      if (!host) return;
+      const top = host.getBoundingClientRect().top;
+      const viewportHeight = window.innerHeight;
+      const bottomUiReserve = window.innerWidth < 1024 ? 88 : 20;
+      const headingReserve = 86;
+      const available = viewportHeight - top - bottomUiReserve - headingReserve;
+      setEmptyRailHeight(Math.max(180, Math.floor(available)));
+    };
+
+    const frame = window.requestAnimationFrame(updateHeight);
+    window.addEventListener("resize", updateHeight);
+    window.addEventListener("orientationchange", updateHeight);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateHeight);
+      window.removeEventListener("orientationchange", updateHeight);
+    };
+  }, [error, isHomeFullyEmpty, loading, view]);
+
+  useEffect(() => {
+    if (loading || error || view !== "home" || !isHomeFullyEmpty) {
+      setDiscoverSources([]);
+      setTrendingPodcasts([]);
+      setDiscoverError(null);
+      setDiscoverLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDiscoverLoading(true);
+    setDiscoverError(null);
+
+    void (async () => {
+      const [discoverResult, podcastResult] = await Promise.allSettled([
+        getDiscoverSources(),
+        podcastApi.getTrendingPodcasts({ limit: 40 }),
+      ]);
+
+      if (cancelled) return;
+
+      const errors: string[] = [];
+
+      if (discoverResult.status === "fulfilled") {
+        const items = Array.isArray(discoverResult.value?.items)
+          ? discoverResult.value.items
+          : [];
+        setDiscoverSources(items);
+      } else {
+        setDiscoverSources([]);
+        errors.push("Discover sources unavailable");
+      }
+
+      if (podcastResult.status === "fulfilled") {
+        const items = Array.isArray(podcastResult.value)
+          ? (podcastResult.value as PodcastTrendingRaw[])
+          : Array.isArray(podcastResult.value?.items)
+            ? (podcastResult.value.items as PodcastTrendingRaw[])
+            : [];
+        const normalized = items.map((item) => ({
+          ...item,
+          title: safeTitle(item.title, "Podcast"),
+        }));
+        setTrendingPodcasts(normalized);
+      } else {
+        setTrendingPodcasts([]);
+        errors.push("Podcast trending unavailable");
+      }
+
+      setDiscoverError(errors.length > 0 ? errors.join(" · ") : null);
+      setDiscoverLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [error, isHomeFullyEmpty, loading, view]);
+
+  const readingDiscoverSources = useMemo(
+    () =>
+      discoverSources
+        .filter((item) => item.source_type === "reading")
+        .slice(0, 16),
+    [discoverSources],
+  );
+
+  const audiobookDiscoverSources = useMemo(
+    () =>
+      discoverSources
+        .filter((item) => item.source_type === "audiobook")
+        .slice(0, 16),
+    [discoverSources],
+  );
+
+  const trendingPodcastSources = useMemo(
+    () => trendingPodcasts.slice(0, 24),
+    [trendingPodcasts],
+  );
+
   const openCollection = (collectionId: CollectionId) => {
     if (collectionId === "podcast") {
       navigate(PODCAST_SOURCE_ENTRY_PATH);
@@ -761,6 +906,18 @@ export default function NavDashboard() {
     }
     navigate(path);
   };
+
+  const handleMarqueeSubscribe = useCallback(
+    async (payload: MarqueeSubscribePayload) => {
+      if (payload.kind === "discover") {
+        await sourcesApi.createSubscription(payload.sourceId);
+      } else {
+        await podcastApi.subscribeToPodcast(payload.rssUrl);
+      }
+      await loadDashboard();
+    },
+    [loadDashboard],
+  );
 
   const sourceModes = useMemo<LearningMode[]>(() => {
     if (!activeSource) return [];
@@ -837,7 +994,11 @@ export default function NavDashboard() {
     view === "collection" && activeCollectionId === "podcast";
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base pb-24 font-sans text-text-primary lg:pb-0">
+    <div
+      className={`relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary lg:pb-0 ${
+        view === "home" && isHomeFullyEmpty ? "pb-0" : "pb-24"
+      }`}
+    >
       <AppTopNav
         activeTab={activeTab}
         onHomeClick={goHome}
@@ -850,7 +1011,11 @@ export default function NavDashboard() {
         <div className="absolute bottom-0 right-1/4 h-[800px] w-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
       </div>
       <div
-        className="fixed inset-0 opacity-[0.02] pointer-events-none"
+        className={`fixed inset-0 pointer-events-none ${
+          view === "home" && isHomeFullyEmpty
+            ? "opacity-[0.008]"
+            : "opacity-[0.02]"
+        }`}
         style={{
           backgroundImage:
             "linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)",
@@ -883,177 +1048,209 @@ export default function NavDashboard() {
       ) : null}
 
       {!loading && !error && view === "home" && (
-        <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
-          <section className="mb-10">
-            <div className="mb-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Continue Learning
-                </p>
-                <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-4xl">
-                  Pick up where you left off.
-                </h1>
+        <main
+          className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
+            isHomeFullyEmpty ? "pb-2" : "pb-12"
+          }`}
+        >
+          {isHomeFullyEmpty ? (
+            <section ref={emptyRailHostRef} className="pb-1">
+              <div className="relative left-1/2 right-1/2 w-screen -ml-[50vw] -mr-[50vw] px-1 sm:px-3 lg:px-6">
+                <MarqueeDiscoverRail
+                  readingSources={readingDiscoverSources}
+                  audiobookSources={audiobookDiscoverSources}
+                  podcastSources={trendingPodcastSources}
+                  loading={discoverLoading}
+                  errorMessage={discoverError}
+                  maxHeightPx={emptyRailHeight ?? undefined}
+                  onSubscribe={handleMarqueeSubscribe}
+                />
               </div>
-            </div>
-
-            {continueItems.length > 0 ? (
-              <div className="-mx-1 flex items-stretch gap-4 overflow-x-auto px-1 pb-2 no-scrollbar">
-                {continueItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="group flex min-w-[170px] max-w-[170px] flex-col"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => navigate(item.path)}
-                      className="flex w-full flex-1 flex-col text-left"
-                    >
-                      <CoverCard item={item} forceAspectClass="aspect-[2/3]" />
-                      <div className="mt-3 min-h-[44px]">
-                        <p className="truncate text-sm font-bold text-text-primary">
-                          {item.title}
-                        </p>
-                        <p className="truncate text-xs text-text-muted">
-                          {item.subtitle}
-                        </p>
-                      </div>
-                    </button>
-                    <div className="mt-2 h-7">
-                      {item.sourceCollectionId && item.sourceId ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const sourceCardId = item.sourceId;
-                            if (!sourceCardId) return;
-                            const sourceList =
-                              collectionSources[
-                                item.sourceCollectionId || "reading"
-                              ];
-                            let source = sourceList.find(
-                              (candidate) => candidate.id === sourceCardId,
-                            );
-                            if (!source && sourceCardId.startsWith("epub:")) {
-                              const legacyItemId = sourceCardId.slice(
-                                "epub:".length,
-                              );
-                              source = sourceList.find(
-                                (candidate) =>
-                                  candidate.sourceType === "epub" &&
-                                  candidate.itemId === legacyItemId,
-                              );
-                            }
-                            if (
-                              !source &&
-                              sourceCardId.startsWith("audiobook:")
-                            ) {
-                              const legacyItemId = sourceCardId.slice(
-                                "audiobook:".length,
-                              );
-                              source = sourceList.find(
-                                (candidate) =>
-                                  candidate.sourceType === "audiobook" &&
-                                  candidate.itemId === legacyItemId,
-                              );
-                            }
-                            if (source) openSource(source);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
-                        >
-                          Source
-                          <ChevronRight className="h-3 w-3" />
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={`${elevatedCardClass} rounded-3xl p-6 sm:p-8`}>
-                <div className="flex items-start gap-4">
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
-                    <Compass className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-base font-bold text-text-primary">
-                      No recent learning activity yet
+            </section>
+          ) : (
+            <>
+              <section className="mb-10">
+                <div className="mb-5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Continue Learning
                     </p>
-                    <p className="mt-1 text-sm text-text-muted">
-                      Start one source first, then this area will show
-                      mode-aware resume cards.
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openCollection("reading")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                      >
-                        Start Reading
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openCollection("podcast")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                      >
-                        Start Podcast
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openCollection("audiobook")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                      >
-                        Start Audiobook
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-4xl">
+                      Pick up where you left off.
+                    </h1>
                   </div>
                 </div>
-              </div>
-            )}
-          </section>
 
-          <section>
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-xl font-bold tracking-tight text-text-primary">
-                Explore Collections
-              </h2>
-              <span className="rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                {collections.length} Collections
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {collections.map((collection) => (
-                <button
-                  key={collection.id}
-                  type="button"
-                  onClick={() => openCollection(collection.id)}
-                  className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
-                >
-                  <div className="min-w-0 flex-1">
-                    <h3 className="mb-1 text-lg font-bold text-text-primary">
-                      {collection.title}
-                    </h3>
-                    <p className="line-clamp-2 text-sm text-text-muted">
-                      {collection.description}
-                    </p>
-                    <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      <span>{collection.count} sources</span>
-                      <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                {continueItems.length > 0 ? (
+                  <div className="-mx-1 flex items-stretch gap-4 overflow-x-auto px-1 pb-2 no-scrollbar">
+                    {continueItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="group flex min-w-[170px] max-w-[170px] flex-col"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => navigate(item.path)}
+                          className="flex w-full flex-1 flex-col text-left"
+                        >
+                          <CoverCard
+                            item={item}
+                            forceAspectClass="aspect-[2/3]"
+                          />
+                          <div className="mt-3 min-h-[44px]">
+                            <p className="truncate text-sm font-bold text-text-primary">
+                              {item.title}
+                            </p>
+                            <p className="truncate text-xs text-text-muted">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                        <div className="mt-2 h-7">
+                          {item.sourceCollectionId && item.sourceId ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const sourceCardId = item.sourceId;
+                                if (!sourceCardId) return;
+                                const sourceList =
+                                  collectionSources[
+                                    item.sourceCollectionId || "reading"
+                                  ];
+                                let source = sourceList.find(
+                                  (candidate) => candidate.id === sourceCardId,
+                                );
+                                if (
+                                  !source &&
+                                  sourceCardId.startsWith("epub:")
+                                ) {
+                                  const legacyItemId = sourceCardId.slice(
+                                    "epub:".length,
+                                  );
+                                  source = sourceList.find(
+                                    (candidate) =>
+                                      candidate.sourceType === "epub" &&
+                                      candidate.itemId === legacyItemId,
+                                  );
+                                }
+                                if (
+                                  !source &&
+                                  sourceCardId.startsWith("audiobook:")
+                                ) {
+                                  const legacyItemId = sourceCardId.slice(
+                                    "audiobook:".length,
+                                  );
+                                  source = sourceList.find(
+                                    (candidate) =>
+                                      candidate.sourceType === "audiobook" &&
+                                      candidate.itemId === legacyItemId,
+                                  );
+                                }
+                                if (source) openSource(source);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                            >
+                              Source
+                              <ChevronRight className="h-3 w-3" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    className={`${elevatedCardClass} rounded-3xl p-6 sm:p-8`}
+                  >
+                    <div className="flex items-start gap-4">
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
+                        <Compass className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-text-primary">
+                          No recent learning activity yet
+                        </p>
+                        <p className="mt-1 text-sm text-text-muted">
+                          Start one source first, then this area will show
+                          mode-aware resume cards.
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openCollection("reading")}
+                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                          >
+                            Start Reading
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCollection("podcast")}
+                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                          >
+                            Start Podcast
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCollection("audiobook")}
+                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                          >
+                            Start Audiobook
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
+                )}
+              </section>
 
-                  <div className="flex w-[108px] shrink-0 -space-x-7 justify-end">
-                    {collectionSources[collection.id]
-                      .slice(0, 3)
-                      .map((source, index) => renderMiniCover(source, index))}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
+              <section>
+                <div className="mb-5 flex items-center justify-between">
+                  <h2 className="text-xl font-bold tracking-tight text-text-primary">
+                    Explore Collections
+                  </h2>
+                  <span className="rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    {collections.length} Collections
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {collections.map((collection) => (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      onClick={() => openCollection(collection.id)}
+                      className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <h3 className="mb-1 text-lg font-bold text-text-primary">
+                          {collection.title}
+                        </h3>
+                        <p className="line-clamp-2 text-sm text-text-muted">
+                          {collection.description}
+                        </p>
+                        <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                          <span>{collection.count} sources</span>
+                          <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                        </div>
+                      </div>
+
+                      <div className="flex w-[108px] shrink-0 -space-x-7 justify-end">
+                        {collectionSources[collection.id]
+                          .slice(0, 3)
+                          .map((source, index) =>
+                            renderMiniCover(source, index),
+                          )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
         </main>
       )}
 

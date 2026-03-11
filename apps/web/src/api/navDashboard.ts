@@ -16,6 +16,10 @@ export const getContinueItems = async () => {
   return apiGet("/api/content/continue");
 };
 
+export const getDiscoverSources = async () => {
+  return apiGet("/api/discover/sources");
+};
+
 export const getPodcastFeeds = async () => {
   return apiGet("/api/podcast/feeds");
 };
