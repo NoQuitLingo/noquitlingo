@@ -537,6 +537,8 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Local-vs-Download storage split (v1)**: remote source downloads stay under `CONTENT_DOWNLOAD_DIR` (`epub/` for reading downloads, `podcasts/` for podcast downloads), while built-in local subscriptions scan manual library directories (`LOCAL_EPUB_LIBRARY_DIR` / `LOCAL_AUDIOBOOK_LIBRARY_DIR`, defaulting to `<home>/.english_tense_practice/local-resources/{epub|audiobooks}`) so "manual local files" are isolated from subscription download artifacts.
 - **GitHub source auth (v1)**: discover index and `items_url` fetchers attach `Authorization: Bearer <GITHUB_TOKEN>` automatically for GitHub hosts (`raw.githubusercontent.com` / `api.github.com` / `github.com`) when `GITHUB_TOKEN` is configured.
 - **Discover fetch cache (v1)**: remote discover index / `items_url` JSON fetches use backend in-memory TTL cache (`DISCOVER_REMOTE_CACHE_TTL_SECONDS`, default 300s) and fall back to stale cached payload on transient fetch failures.
+- **Discover stale-while-refresh rule (v1)**: when discover cache is stale but exists, backend returns stale payload immediately and refreshes in background with per-URL single-flight dedupe (avoids blocking `/api/discover/sources` on GitHub raw latency spikes).
+- **Discover page load rule (Web)**: `/sources?tab=discover` should avoid duplicate discover fetches on initial entry; bootstrap calls run in parallel (`subscriptions`, `downloads`, `discover`) and search-triggered discover fetch should run only on explicit submit, not every keystroke.
 
 ### Content Renderer System
 

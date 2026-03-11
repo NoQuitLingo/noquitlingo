@@ -1,5 +1,7 @@
+import asyncio
 import base64
 import hashlib
+import logging
 import re
 import time
 from datetime import datetime
@@ -44,10 +46,13 @@ DISCOVER_SCHEMA_VERSION = "1.0"
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
 DISCOVER_FETCH_TIMEOUT_SECONDS = 20.0
 _REMOTE_JSON_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_REMOTE_JSON_REFRESH_TASKS: Dict[str, asyncio.Task[None]] = {}
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
+
+logger = logging.getLogger(__name__)
 
 
 def _builtin_source_definitions() -> List[Dict[str, Any]]:
@@ -186,6 +191,38 @@ def _http_client(headers: Optional[Dict[str, str]] = None) -> httpx.AsyncClient:
     )
 
 
+async def _fetch_json_uncached(url: str) -> Dict[str, Any]:
+    async with _http_client(headers=_headers_for_url(url)) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid discover JSON payload")
+    _REMOTE_JSON_CACHE[url] = (time.time(), payload)
+    return payload
+
+
+def _ensure_background_refresh(url: str) -> None:
+    existing = _REMOTE_JSON_REFRESH_TASKS.get(url)
+    if existing and not existing.done():
+        return
+
+    async def _refresh() -> None:
+        try:
+            await _fetch_json_uncached(url)
+        except Exception:
+            logger.warning(
+                "Background discover refresh failed for %s", url, exc_info=True
+            )
+        finally:
+            current = _REMOTE_JSON_REFRESH_TASKS.get(url)
+            if current is task:
+                _REMOTE_JSON_REFRESH_TASKS.pop(url, None)
+
+    task = asyncio.create_task(_refresh())
+    _REMOTE_JSON_REFRESH_TASKS[url] = task
+
+
 async def _fetch_json(url: str) -> Dict[str, Any]:
     ttl_seconds = max(int(settings.DISCOVER_REMOTE_CACHE_TTL_SECONDS), 0)
     now = time.time()
@@ -195,19 +232,11 @@ async def _fetch_json(url: str) -> Dict[str, Any]:
         if now - cached_at <= ttl_seconds:
             return payload
 
-    async with _http_client(headers=_headers_for_url(url)) as client:
-        try:
-            response = await client.get(url)
-            response.raise_for_status()
-            payload = response.json()
-        except Exception:
-            if cached is not None:
-                return cached[1]
-            raise
-    if not isinstance(payload, dict):
-        raise ValueError("Invalid discover JSON payload")
-    _REMOTE_JSON_CACHE[url] = (time.time(), payload)
-    return payload
+    if cached is not None:
+        _ensure_background_refresh(url)
+        return cached[1]
+
+    return await _fetch_json_uncached(url)
 
 
 def _supports_for_source_type(source_type: DiscoverSourceType) -> List[LearningMode]:

@@ -246,10 +246,14 @@ export default function SourceSubscriptionsView() {
       setLoading(true);
       setMessage(null);
       try {
-        await loadSubscriptions();
-        await loadDownloads();
         if (isDiscoverMode) {
-          await loadDiscover(discoverQuery);
+          await Promise.all([
+            loadSubscriptions(),
+            loadDownloads(),
+            loadDiscover(discoverQuery),
+          ]);
+        } else {
+          await Promise.all([loadSubscriptions(), loadDownloads()]);
         }
       } catch (error) {
         setMessage(
@@ -259,20 +263,7 @@ export default function SourceSubscriptionsView() {
         setLoading(false);
       }
     })();
-  }, [isDiscoverMode, discoverQuery]);
-
-  useEffect(() => {
-    if (!isDiscoverMode) return;
-    void (async () => {
-      try {
-        await loadDiscover(discoverQuery);
-      } catch (error) {
-        setMessage(
-          error instanceof Error ? error.message : "Failed to load discover.",
-        );
-      }
-    })();
-  }, [isDiscoverMode, discoverQuery]);
+  }, [isDiscoverMode]);
 
   useEffect(() => {
     if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) return;
@@ -312,7 +303,9 @@ export default function SourceSubscriptionsView() {
 
   const handleDiscoverSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await loadDiscover(discoverQuery.trim());
+    const nextQuery = discoverQuery.trim();
+    setDiscoverQuery(nextQuery);
+    await loadDiscover(nextQuery);
   };
 
   const handleRefresh = async () => {
