@@ -933,9 +933,8 @@ export default function NavDashboard() {
       } else {
         await podcastApi.subscribeToPodcast(payload.rssUrl);
       }
-      await loadDashboard({ silent: true });
     },
-    [loadDashboard],
+    [],
   );
 
   const sourceModes = useMemo<LearningMode[]>(() => {
