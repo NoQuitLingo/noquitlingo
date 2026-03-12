@@ -266,7 +266,12 @@ export default function AppTopNav({
       </nav>
 
       <nav className="fixed inset-x-0 bottom-0 z-[70] border-t border-border-default/80 bg-bg-base/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md lg:hidden">
-        <div className="mx-auto grid w-full max-w-2xl grid-cols-5 gap-1">
+        <div
+          className="mx-auto grid w-full max-w-2xl gap-1"
+          style={{
+            gridTemplateColumns: `repeat(${APP_TOP_NAV_TABS.length}, minmax(0, 1fr))`,
+          }}
+        >
           {APP_TOP_NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;

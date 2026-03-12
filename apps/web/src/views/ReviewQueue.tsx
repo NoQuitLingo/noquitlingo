@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ChevronLeft,
+  ArrowLeft,
   RotateCcw,
   CheckCircle,
   Zap,
@@ -25,6 +25,7 @@ import CollocationDifficultySwitch from "../components/content/shared/Collocatio
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
 import { authFetch, apiGet, apiPost, ApiError } from "../api/auth";
 import { useToast } from "../components/ui";
+import AppTopNav from "../components/layout/AppTopNav";
 import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
 import { navigateBackOr } from "../utils/navigation";
@@ -1110,53 +1111,58 @@ const ReviewQueue = () => {
   };
 
   return (
-    <div className="relative flex h-[100svh] max-h-[100svh] w-full flex-col overflow-hidden bg-bg-base text-text-primary font-sans md:h-[100dvh] md:max-h-[100dvh]">
-      {/* Background Ambience */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
-      <div className="absolute inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
-      </div>
-      <div
-        className="absolute inset-0 opacity-[0.02] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
-          backgroundSize: "80px 80px",
-        }}
-      />
+    <div className="relative min-h-screen overflow-hidden bg-bg-base text-text-primary font-sans">
+      <AppTopNav activeTab="review" />
 
-      {/* Header */}
-      <header
-        className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-bg-base/90 px-4 py-3 backdrop-blur-md"
-        style={{
-          paddingTop: "env(safe-area-inset-top)",
-          minHeight: "calc(3.5rem + env(safe-area-inset-top))",
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigateBackOr(navigate)}
-            className="w-8 h-8 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
-          >
-            <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-          </button>
-          <div className="flex flex-col">
-            <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
-              <Brain className="w-3 h-3 text-accent-primary" />
-              Queue
-            </h1>
-          </div>
+      <div className="relative flex h-[100svh] max-h-[100svh] w-full flex-col overflow-hidden md:h-[100dvh] md:max-h-[100dvh]">
+        {/* Background Ambience */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+        <div className="absolute inset-0 opacity-30 pointer-events-none">
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
         </div>
+        <div
+          className="absolute inset-0 opacity-[0.02] pointer-events-none"
+          style={{
+            backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+            backgroundSize: "80px 80px",
+          }}
+        />
 
-        <div className="flex items-center gap-2">
-          <div>
-            <CollocationDifficultySwitch compact />
-          </div>
-          {!isRandomMode && undoState && (
+        {/* Header */}
+        <header
+          className="relative z-20 flex shrink-0 items-center justify-between border-b border-border-default bg-bg-base/90 px-4 pb-3 backdrop-blur-md"
+          style={{
+            paddingTop: "calc(env(safe-area-inset-top) + 0.75rem)",
+            minHeight: "calc(3.5rem + env(safe-area-inset-top))",
+          }}
+        >
+          <div className="flex items-center gap-3">
             <button
-              onClick={handleUndoRedo}
-              disabled={isSubmitting}
-              className={`
+              type="button"
+              onClick={() => navigateBackOr(navigate)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back</span>
+            </button>
+            <div className="flex flex-col">
+              <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
+                <Brain className="w-3 h-3 text-accent-primary" />
+                Review Queue
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div>
+              <CollocationDifficultySwitch compact />
+            </div>
+            {!isRandomMode && undoState && (
+              <button
+                onClick={handleUndoRedo}
+                disabled={isSubmitting}
+                className={`
                 h-8 px-2.5 rounded-lg flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider transition-all border
                 ${
                   undoState.mode === "redo"
@@ -1164,69 +1170,70 @@ const ReviewQueue = () => {
                     : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
                 }
               `}
-              title={undoState.mode === "undo" ? "Undo" : "Redo"}
+                title={undoState.mode === "undo" ? "Undo" : "Redo"}
+              >
+                <RotateCcw
+                  className={`w-3 h-3 ${undoState.mode === "redo" ? "scale-x-[-1]" : ""}`}
+                />
+              </button>
+            )}
+
+            <button
+              onClick={refreshQueue}
+              className="w-8 h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
+              title="Reload Queue"
             >
-              <RotateCcw
-                className={`w-3 h-3 ${undoState.mode === "redo" ? "scale-x-[-1]" : ""}`}
-              />
+              <RefreshCw className="w-3.5 h-3.5" />
             </button>
-          )}
-
-          <button
-            onClick={refreshQueue}
-            className="w-8 h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
-            title="Reload Queue"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main
-        className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${currentEpisode ? "pb-24" : "pb-2 md:pb-4"}`}
-        style={{
-          WebkitOverflowScrolling: "touch",
-        }}
-      >
-        {loading ? (
-          <div className="flex-1 flex flex-col items-center justify-center">
-            <div className="relative">
-              <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
-              <Loader2 className="w-10 h-10 animate-spin text-accent-primary relative z-10" />
-            </div>
-            <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
-              Loading Queue...
-            </span>
           </div>
-        ) : queue.length === 0 ? (
-          renderEmptyState()
-        ) : (
-          renderReviewCard()
-        )}
-      </main>
+        </header>
 
-      {/* WordInspector */}
-      {inspectedWord && (
-        <WordInspector
-          selectedWord={inspectedWord}
-          inspectorData={inspectorData}
-          isInspecting={isInspecting}
-          onClose={closeInspector}
-          onPlayAudio={playAudio}
-          onMarkAsKnown={() => {}}
-          currentSentenceContext={currentItem?.sentence_text ?? ""}
-          contextExplanation={wordExplanation}
-          isExplaining={isExplainingWord}
-          isPhrase={isPhrase}
-          onExplainStyle={changeExplainStyle as unknown as () => void}
-          currentStyle={explainStyle}
-          generatedImage={generatedImage as null | undefined}
-          isGeneratingImage={isGeneratingImage}
-          canGenerateImage={!!imagePrompt}
-          onGenerateImage={generateImage}
-        />
-      )}
+        {/* Main content */}
+        <main
+          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${currentEpisode ? "pb-24" : "pb-2 md:pb-4"}`}
+          style={{
+            WebkitOverflowScrolling: "touch",
+          }}
+        >
+          {loading ? (
+            <div className="flex-1 flex flex-col items-center justify-center">
+              <div className="relative">
+                <div className="absolute inset-0 bg-accent-primary/20 blur-xl rounded-full animate-pulse" />
+                <Loader2 className="w-10 h-10 animate-spin text-accent-primary relative z-10" />
+              </div>
+              <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
+                Loading Queue...
+              </span>
+            </div>
+          ) : queue.length === 0 ? (
+            renderEmptyState()
+          ) : (
+            renderReviewCard()
+          )}
+        </main>
+
+        {/* WordInspector */}
+        {inspectedWord && (
+          <WordInspector
+            selectedWord={inspectedWord}
+            inspectorData={inspectorData}
+            isInspecting={isInspecting}
+            onClose={closeInspector}
+            onPlayAudio={playAudio}
+            onMarkAsKnown={() => {}}
+            currentSentenceContext={currentItem?.sentence_text ?? ""}
+            contextExplanation={wordExplanation}
+            isExplaining={isExplainingWord}
+            isPhrase={isPhrase}
+            onExplainStyle={changeExplainStyle as unknown as () => void}
+            currentStyle={explainStyle}
+            generatedImage={generatedImage as null | undefined}
+            isGeneratingImage={isGeneratingImage}
+            canGenerateImage={!!imagePrompt}
+            onGenerateImage={generateImage}
+          />
+        )}
+      </div>
     </div>
   );
 };
