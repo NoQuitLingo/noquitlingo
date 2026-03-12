@@ -16,6 +16,7 @@ import Card from "./cards/Card";
 import MemoryCurveChart from "./widgets/MemoryCurveChart";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
+import StudyContributionGraph from "./widgets/StudyContributionGraph";
 import { formatDuration, formatWordCount } from "./utils";
 
 import { apiGet } from "../../api/auth";
@@ -93,6 +94,9 @@ const PerformanceReport = () => {
   const [profile, setProfile] = useState<SentenceProfile | null>(null);
   const [studyTimeDetail, setStudyTimeDetail] =
     useState<StudyTimeDetailData | null>(null);
+  const [contributionDaily, setContributionDaily] = useState<DailyStudyEntry[]>(
+    [],
+  );
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState(30);
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -117,6 +121,26 @@ const PerformanceReport = () => {
         setLoading(false);
       });
   }, [days, userTimezone]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    apiGet(
+      `/api/performance/study-time?days=365&tz=${encodeURIComponent(userTimezone)}`,
+    )
+      .then((studyTimeData) => {
+        if (cancelled) return;
+        const payload = studyTimeData as StudyTimeDetailData;
+        setContributionDaily(payload.daily || []);
+      })
+      .catch((err: unknown) => {
+        console.error("Fetch contribution data error:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userTimezone]);
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
@@ -338,6 +362,18 @@ const PerformanceReport = () => {
                   <div className="pt-2">
                     <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
                   </div>
+                </Card>
+              </div>
+
+              <div className="mb-12">
+                <Card title="Learning Activity" icon={BarChart2}>
+                  <StudyContributionGraph
+                    dailyData={
+                      contributionDaily.length > 0
+                        ? contributionDaily
+                        : studyTimeDetail?.daily || []
+                    }
+                  />
                 </Card>
               </div>
 

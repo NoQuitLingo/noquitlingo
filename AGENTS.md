@@ -372,6 +372,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Source Tab Responsibility Rule (Web)**: `Library` is read/manage-only for already-subscribed sources (source selector + item list/modes), while `Discover` owns source-provider search plus subscribe/unsubscribe actions.
 - **Web Color Token Contract**: Web tokens are defined in `apps/web/src/index.css` and `apps/web/tailwind.config.js` with a role split: `bg` surface layering (`base/subtle/surface/elevated`), `semantic` status colors (`info/success/warning/danger` + `*-container`), and `chart` categorical palette (`chart-1..6`) for analytics widgets.
 - **Surface/Chart Usage Rule**: Nav and general cards should prioritize `bg-surface`/`bg-elevated` layering over pure white on canvas, and performance charts should use `chart-*` tokens (not semantic status colors) to avoid color-meaning collisions.
+- **Performance Contribution Graph Rule (Web)**: `/performance` includes a GitHub-style `Learning Activity` heatmap (`apps/web/src/components/performance/widgets/StudyContributionGraph.tsx`) built with `react-activity-calendar`, mapping color by absolute minute thresholds (`0`, `1-14`, `15-44`, `45-89`, `>=90`) and fixed ~1-year geometry. Heatmap data should come from a dedicated 365-day `GET /api/performance/study-time` fetch (independent of `7/30/90` chart toggles) so history remains visible while layout stays stable.
 
 ### Vocabulary Context History
 

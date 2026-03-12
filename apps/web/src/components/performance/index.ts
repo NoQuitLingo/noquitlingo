@@ -14,6 +14,7 @@ export { default as Card } from "./cards/Card";
 // Widgets
 export { default as MemoryCurveChart } from "./widgets/MemoryCurveChart";
 export { default as StudyTimeChart } from "./widgets/StudyTimeChart";
+export { default as StudyContributionGraph } from "./widgets/StudyContributionGraph";
 
 // Utils
 export { formatDuration, formatWordCount } from "./utils";
