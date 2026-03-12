@@ -8,7 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Check, Headphones, Plus, Radio } from "lucide-react";
+import { BookOpenText, Check, Headphones, Plus, Radio } from "lucide-react";
 import type { SourceDiscoverItem } from "@nce/api";
 
 export type MarqueePodcastItem = {
@@ -58,6 +58,26 @@ const colorTones = [
 ];
 
 const withTone = (index: number) => colorTones[index % colorTones.length];
+
+const sourceCoverTones = [
+  "from-accent-primary/85 via-accent-secondary/70 to-semantic-info/70",
+  "from-semantic-warning/85 via-accent-primary/75 to-semantic-info/65",
+  "from-semantic-success/85 via-accent-primary/70 to-accent-secondary/70",
+  "from-semantic-info/85 via-accent-secondary/75 to-accent-primary/70",
+  "from-accent-secondary/85 via-accent-primary/75 to-semantic-warning/70",
+];
+
+const hashSeed = (value: string) => {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash << 5) - hash + value.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash);
+};
+
+const sourceCoverTone = (seed: string) =>
+  sourceCoverTones[hashSeed(seed) % sourceCoverTones.length];
 
 const safeTitle = (value: unknown, fallback = "Untitled") => {
   if (typeof value !== "string") return fallback;
@@ -427,13 +447,19 @@ export default function MarqueeDiscoverRail({
               <AutoScrollRow speed={speeds[rowIndex] || 36}>
                 {row.map((item, index) => {
                   const cardKey = `${item.id}-${rowIndex}-${index}`;
+                  const payload = item.payload;
                   const isSubscribed =
                     item.isSubscribed || subscribed[item.id] || false;
                   const isSubscribing = subscribing[item.id] || false;
+                  const isPodcastChannel = payload.kind === "podcast";
+                  const entryTypeLabel = isPodcastChannel
+                    ? "Channel"
+                    : "Source";
                   const canSubscribe =
-                    item.payload.kind === "podcast"
-                      ? item.payload.rssUrl.length > 0
+                    payload.kind === "podcast"
+                      ? payload.rssUrl.length > 0
                       : true;
+                  const fallbackTone = sourceCoverTone(item.id);
                   const cannotSubscribeReason = canSubscribe
                     ? ""
                     : "RSS unavailable";
@@ -466,6 +492,10 @@ export default function MarqueeDiscoverRail({
                           )}`}
                         />
 
+                        <span className="absolute right-3 top-3 inline-flex items-center rounded-full border border-border-default bg-bg-surface/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+                          {entryTypeLabel}
+                        </span>
+
                         {item.coverImage ? (
                           <img
                             src={item.coverImage}
@@ -477,23 +507,32 @@ export default function MarqueeDiscoverRail({
                                 : "absolute left-4 top-4 h-16 w-12 rounded-lg border border-border object-cover sm:h-20 sm:w-14"
                             }
                           />
+                        ) : item.sourceType === "podcast" ? (
+                          <div className="absolute left-4 top-4 flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-bg-surface/80 text-text-secondary sm:h-16 sm:w-16">
+                            <Radio className="h-6 w-6" />
+                          </div>
                         ) : (
-                          <div
-                            className={`absolute left-4 top-4 flex items-center justify-center rounded-xl border border-border bg-bg-surface/80 text-text-secondary ${
-                              item.sourceType === "podcast"
-                                ? "h-14 w-14 sm:h-16 sm:w-16"
-                                : "h-16 w-12 sm:h-20 sm:w-14"
-                            }`}
-                          >
-                            {item.sourceType === "podcast" ? (
-                              <Radio className="h-6 w-6" />
-                            ) : item.sourceType === "audiobook" ? (
-                              <Headphones className="h-6 w-6" />
-                            ) : (
-                              <span className="text-sm font-bold">
+                          <div className="absolute left-4 top-4 h-16 w-12 overflow-hidden rounded-lg border border-border/80 shadow-sm sm:h-20 sm:w-14">
+                            <div
+                              className={`absolute inset-0 bg-gradient-to-br ${fallbackTone}`}
+                            />
+                            <div className="absolute inset-0 bg-[linear-gradient(140deg,rgba(255,255,255,0.25)_0%,rgba(255,255,255,0)_55%)]" />
+                            <div className="absolute inset-x-0 top-0 h-1/2 bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.12),rgba(255,255,255,0.12)_2px,transparent_2px,transparent_6px)]" />
+                            <div className="absolute inset-0 flex flex-col justify-between p-1.5 text-white">
+                              <span className="text-[11px] font-bold leading-none sm:text-xs">
                                 {titleGlyph(item.title)}
                               </span>
-                            )}
+                              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-black/25 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide sm:text-[9px]">
+                                {item.sourceType === "audiobook" ? (
+                                  <Headphones className="h-2.5 w-2.5" />
+                                ) : (
+                                  <BookOpenText className="h-2.5 w-2.5" />
+                                )}
+                                {item.sourceType === "audiobook"
+                                  ? "Audio"
+                                  : "Read"}
+                              </span>
+                            </div>
                           </div>
                         )}
 
@@ -517,9 +556,9 @@ export default function MarqueeDiscoverRail({
                           }`}
                         >
                           <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                            {item.sourceType === "podcast"
-                              ? "Podcast"
-                              : "Discover"}
+                            {isPodcastChannel
+                              ? "Podcast Channel"
+                              : "Discover Source"}
                           </p>
                           <p className="mt-1 text-sm font-bold text-text-primary">
                             {item.title}
@@ -567,7 +606,9 @@ export default function MarqueeDiscoverRail({
                               : isSubscribing
                                 ? "Subscribing"
                                 : canSubscribe
-                                  ? "Subscribe"
+                                  ? isPodcastChannel
+                                    ? "Follow Channel"
+                                    : "Subscribe Source"
                                   : "Unavailable"}
                           </button>
                         </div>
