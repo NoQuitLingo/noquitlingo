@@ -68,6 +68,15 @@ export interface AudioPlayerState {
 
   /** Progress percentage (0-100) */
   progress: number;
+
+  /** Loop mode: off | current subtitle segment | A-B */
+  loopMode: "off" | "segment" | "ab";
+
+  /** A-B loop start in seconds */
+  loopStart: number | null;
+
+  /** A-B loop end in seconds */
+  loopEnd: number | null;
 }
 
 export interface AudioPlayerActions {
@@ -91,6 +100,21 @@ export interface AudioPlayerActions {
 
   /** Skip forward/backward by seconds */
   skip: (seconds: number) => void;
+
+  /** Toggle current-segment loop */
+  toggleSegmentLoop: () => void;
+
+  /** Set A marker at current time and enable A-B mode */
+  setABStart: () => void;
+
+  /** Set B marker at current time and enable A-B mode */
+  setABEnd: () => void;
+
+  /** Clear A-B markers and disable A-B loop */
+  clearABLoop: () => void;
+
+  /** Toggle A-B loop (requires both A and B markers) */
+  toggleABLoop: () => void;
 }
 
 export interface UseAudioPlayerReturn {
@@ -105,6 +129,83 @@ export interface UseAudioPlayerReturn {
 
 const DEFAULT_PLAYBACK_RATE = 1.0;
 const PLAYBACK_RATES = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+const SEGMENT_SYNC_TOLERANCE_SECONDS = 0.35;
+
+function getSegmentBounds(segment: AudioSegment): {
+  start: number;
+  end: number;
+} {
+  const start = Number.isFinite(segment.startTime) ? segment.startTime : 0;
+  const rawEnd = Number.isFinite(segment.endTime) ? segment.endTime : start;
+  // Defensive guard for imperfect transcript timestamps.
+  const end = rawEnd > start ? rawEnd : start + 0.05;
+  return { start, end };
+}
+
+function findActiveSegmentIndex(
+  time: number,
+  segments: AudioSegment[],
+  tolerance: number,
+): number {
+  if (segments.length === 0) return -1;
+
+  // Robust linear selection for overlapping / slightly unsorted timestamps.
+  // Prefer the most recently started matching segment to avoid snapping backward.
+  let activeIndex = -1;
+  let activeStart = -Infinity;
+  let activeEnd = -Infinity;
+
+  let upcomingIndex = -1;
+  let upcomingDelta = Infinity;
+
+  let farthestEnd = -Infinity;
+  let farthestEndIndex = -1;
+
+  for (let i = 0; i < segments.length; i++) {
+    const { start, end } = getSegmentBounds(segments[i]);
+
+    if (end > farthestEnd) {
+      farthestEnd = end;
+      farthestEndIndex = i;
+    }
+
+    if (time >= start - tolerance && time < end + tolerance) {
+      if (
+        start > activeStart ||
+        (start === activeStart && end > activeEnd) ||
+        (start === activeStart && end === activeEnd && i > activeIndex)
+      ) {
+        activeIndex = i;
+        activeStart = start;
+        activeEnd = end;
+      }
+      continue;
+    }
+
+    if (start > time) {
+      const delta = start - time;
+      if (delta <= tolerance && delta < upcomingDelta) {
+        upcomingIndex = i;
+        upcomingDelta = delta;
+      }
+    }
+  }
+
+  if (activeIndex >= 0) {
+    return activeIndex;
+  }
+
+  if (upcomingIndex >= 0) {
+    return upcomingIndex;
+  }
+
+  // If playback is past all segments, keep the final segment active.
+  if (farthestEndIndex >= 0 && time >= farthestEnd) {
+    return farthestEndIndex;
+  }
+
+  return -1;
+}
 
 // ============================================================
 // Hook Implementation
@@ -131,28 +232,19 @@ export function useAudioPlayer(
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playbackRate, setPlaybackRateState] = useState(initialPlaybackRate);
+  const [loopMode, setLoopMode] = useState<"off" | "segment" | "ab">("off");
+  const [loopStart, setLoopStart] = useState<number | null>(null);
+  const [loopEnd, setLoopEnd] = useState<number | null>(null);
+  const [loopSegmentIndex, setLoopSegmentIndex] = useState<number | null>(null);
+  const lastLoopJumpRef = useRef(0);
 
   // Computed: active segment index
   const activeSegmentIndex = useMemo(() => {
-    if (segments.length === 0) return -1;
-
-    // Find segment containing current time
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-      if (currentTime >= seg.startTime && currentTime < seg.endTime) {
-        return i;
-      }
-    }
-
-    // If past all segments, return last one
-    if (
-      segments.length > 0 &&
-      currentTime >= segments[segments.length - 1].endTime
-    ) {
-      return segments.length - 1;
-    }
-
-    return -1;
+    return findActiveSegmentIndex(
+      currentTime,
+      segments,
+      SEGMENT_SYNC_TOLERANCE_SECONDS,
+    );
   }, [currentTime, segments]);
 
   // Computed: progress percentage
@@ -281,23 +373,40 @@ export function useAudioPlayer(
     }
   }, [isPlaying, play, pause]);
 
-  const seekTo = useCallback((seconds: number) => {
-    if (!audioRef.current) return;
-    const clampedTime = Math.max(
-      0,
-      Math.min(seconds, audioRef.current.duration || 0),
-    );
-    audioRef.current.currentTime = clampedTime;
-    setCurrentTime(clampedTime);
-  }, []);
+  const seekTo = useCallback(
+    (seconds: number) => {
+      if (!audioRef.current) return;
+      const clampedTime = Math.max(
+        0,
+        Math.min(seconds, audioRef.current.duration || 0),
+      );
+      audioRef.current.currentTime = clampedTime;
+      setCurrentTime(clampedTime);
+
+      if (loopMode === "segment") {
+        const nextSegmentIndex = findActiveSegmentIndex(
+          clampedTime,
+          segments,
+          SEGMENT_SYNC_TOLERANCE_SECONDS,
+        );
+        if (nextSegmentIndex >= 0) {
+          setLoopSegmentIndex(nextSegmentIndex);
+        }
+      }
+    },
+    [loopMode, segments],
+  );
 
   const seekToSegment = useCallback(
     (index: number) => {
       if (index < 0 || index >= segments.length) return;
       const segment = segments[index];
+      if (loopMode === "segment") {
+        setLoopSegmentIndex(index);
+      }
       seekTo(segment.startTime);
     },
-    [segments, seekTo],
+    [loopMode, segments, seekTo],
   );
 
   const setPlaybackRate = useCallback((rate: number) => {
@@ -316,6 +425,101 @@ export function useAudioPlayer(
     [currentTime, seekTo],
   );
 
+  const toggleSegmentLoop = useCallback(() => {
+    setLoopMode((prev) => {
+      if (prev === "segment") {
+        setLoopSegmentIndex(null);
+        return "off";
+      }
+
+      const currentIndex =
+        activeSegmentIndex >= 0
+          ? activeSegmentIndex
+          : findActiveSegmentIndex(
+              currentTime,
+              segments,
+              SEGMENT_SYNC_TOLERANCE_SECONDS,
+            );
+      if (currentIndex >= 0) {
+        setLoopSegmentIndex(currentIndex);
+      }
+      return "segment";
+    });
+  }, [activeSegmentIndex, currentTime, segments]);
+
+  const setABStart = useCallback(() => {
+    setLoopStart(currentTime);
+    setLoopEnd((prev) => (prev != null && prev <= currentTime ? null : prev));
+    setLoopMode("ab");
+  }, [currentTime]);
+
+  const setABEnd = useCallback(() => {
+    const nextEnd =
+      loopStart != null && currentTime <= loopStart
+        ? loopStart + 0.1
+        : currentTime;
+    setLoopEnd(nextEnd);
+    setLoopMode("ab");
+  }, [currentTime, loopStart]);
+
+  const clearABLoop = useCallback(() => {
+    setLoopStart(null);
+    setLoopEnd(null);
+    setLoopMode((prev) => (prev === "ab" ? "off" : prev));
+  }, []);
+
+  const toggleABLoop = useCallback(() => {
+    setLoopMode((prev) => {
+      if (prev === "ab") return "off";
+      if (loopStart != null && loopEnd != null && loopEnd > loopStart)
+        return "ab";
+      return prev;
+    });
+  }, [loopStart, loopEnd]);
+
+  useEffect(() => {
+    const now = performance.now();
+    if (now - lastLoopJumpRef.current < 120) {
+      return;
+    }
+
+    if (loopMode === "segment") {
+      const targetIndex =
+        loopSegmentIndex != null && loopSegmentIndex >= 0
+          ? loopSegmentIndex
+          : activeSegmentIndex;
+      if (targetIndex < 0) {
+        return;
+      }
+      const seg = segments[targetIndex];
+      if (seg && currentTime >= seg.endTime - 0.03) {
+        seekTo(seg.startTime);
+        lastLoopJumpRef.current = now;
+      }
+      return;
+    }
+
+    if (
+      loopMode === "ab" &&
+      loopStart != null &&
+      loopEnd != null &&
+      loopEnd > loopStart &&
+      currentTime >= loopEnd - 0.03
+    ) {
+      seekTo(loopStart);
+      lastLoopJumpRef.current = now;
+    }
+  }, [
+    loopMode,
+    loopSegmentIndex,
+    activeSegmentIndex,
+    segments,
+    currentTime,
+    loopStart,
+    loopEnd,
+    seekTo,
+  ]);
+
   // Build return object
   const state: AudioPlayerState = {
     isPlaying,
@@ -325,6 +529,9 @@ export function useAudioPlayer(
     playbackRate,
     activeSegmentIndex,
     progress,
+    loopMode,
+    loopStart,
+    loopEnd,
   };
 
   const actions: AudioPlayerActions = {
@@ -335,6 +542,11 @@ export function useAudioPlayer(
     seekToSegment,
     setPlaybackRate,
     skip,
+    toggleSegmentLoop,
+    setABStart,
+    setABEnd,
+    clearABLoop,
+    toggleABLoop,
   };
 
   return { state, actions, audioRef };

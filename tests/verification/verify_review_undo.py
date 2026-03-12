@@ -7,7 +7,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
 from app.core.db import AsyncSessionLocal
-from app.api.routers.review import undo_last_review, complete_review
+from app.api.routers.learning.review import undo_last_review, complete_review
 from app.models.orm import ReviewItem, ReviewLog
 from sqlalchemy import select, delete
 
@@ -67,7 +67,7 @@ async def verify_undo():
         # EF' = 2.5 + (0.1 - (0) * ...) = 2.6
         # Rep = 1
         # Interval = 1.0 (First rep is always 1 day)
-        from app.api.routers.review import CompleteReviewRequest
+        from app.api.routers.learning.review import CompleteReviewRequest
 
         req = CompleteReviewRequest(item_id=item_id, quality=5)
         _ = await complete_review(req, user_id, db)

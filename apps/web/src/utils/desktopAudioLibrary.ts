@@ -1,0 +1,303 @@
+import { isDesktopRuntime, statDesktopPath } from "./desktopBridge";
+import {
+  getDesktopAppDataFilePath,
+  readDesktopJsonFile,
+  writeDesktopJsonFile,
+} from "./desktopFileSystem";
+
+const STORAGE_KEY = "desktop_exported_audio_map";
+const DESKTOP_AUDIO_MAP_FILE = "desktop_exported_audio_map.json";
+
+export type DesktopAudioRecord = {
+  path: string;
+  size: number;
+  mtimeMs: number;
+  updatedAt: string;
+};
+
+type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
+type DesktopAudioMap = Record<string, DesktopAudioRecord>;
+
+let cachedDesktopMapFilePath: string | null | undefined;
+
+async function getDesktopMapFilePath(): Promise<string | null> {
+  if (cachedDesktopMapFilePath !== undefined) {
+    return cachedDesktopMapFilePath;
+  }
+
+  cachedDesktopMapFilePath = await getDesktopAppDataFilePath(
+    DESKTOP_AUDIO_MAP_FILE,
+    "nce",
+  );
+  return cachedDesktopMapFilePath;
+}
+
+function normalizeRecord(value: unknown): DesktopAudioRecord | null {
+  if (typeof value === "string") {
+    const path = value.trim();
+    if (!path) {
+      return null;
+    }
+    return {
+      path,
+      size: 0,
+      mtimeMs: 0,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const path = typeof raw.path === "string" ? raw.path.trim() : "";
+  if (!path) {
+    return null;
+  }
+
+  return {
+    path,
+    size:
+      typeof raw.size === "number" && Number.isFinite(raw.size)
+        ? Math.max(0, Math.floor(raw.size))
+        : 0,
+    mtimeMs:
+      typeof raw.mtimeMs === "number" && Number.isFinite(raw.mtimeMs)
+        ? Math.max(0, Math.floor(raw.mtimeMs))
+        : 0,
+    updatedAt:
+      typeof raw.updatedAt === "string" && raw.updatedAt.trim()
+        ? raw.updatedAt
+        : new Date().toISOString(),
+  };
+}
+
+function normalizeMap(input: unknown): DesktopAudioMap {
+  if (!input || typeof input !== "object") {
+    return {};
+  }
+
+  const raw = input as LegacyDesktopAudioMap;
+  const normalized: DesktopAudioMap = {};
+  for (const [episodeId, value] of Object.entries(raw)) {
+    const record = normalizeRecord(value);
+    if (!record) {
+      continue;
+    }
+    normalized[episodeId] = record;
+  }
+  return normalized;
+}
+
+function readMap(): DesktopAudioMap {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    return normalizeMap(parsed);
+  } catch {
+    return {};
+  }
+}
+
+function writeMap(map: DesktopAudioMap): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+}
+
+async function persistDesktopMap(map: DesktopAudioMap): Promise<void> {
+  if (!isDesktopRuntime()) {
+    return;
+  }
+
+  const filePath = await getDesktopMapFilePath();
+  if (!filePath) {
+    return;
+  }
+
+  await writeDesktopJsonFile(filePath, map);
+}
+
+async function loadDesktopMap(): Promise<DesktopAudioMap | null> {
+  if (!isDesktopRuntime()) {
+    return null;
+  }
+
+  const filePath = await getDesktopMapFilePath();
+  if (!filePath) {
+    return null;
+  }
+
+  const parsed = await readDesktopJsonFile<LegacyDesktopAudioMap>(filePath);
+  if (!parsed) {
+    return null;
+  }
+
+  return normalizeMap(parsed);
+}
+
+async function getMergedDesktopMap(): Promise<DesktopAudioMap> {
+  const desktopMap = await loadDesktopMap();
+  const source = desktopMap || readMap();
+  writeMap(source);
+  return source;
+}
+
+function normalizeStatNumber(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.floor(value));
+}
+
+export function setDesktopExportedAudioPath(
+  episodeId: number,
+  filePath: string,
+  metadata?: { size?: number; mtimeMs?: number },
+): Promise<void> {
+  const map = readMap();
+  map[String(episodeId)] = {
+    path: filePath,
+    size: normalizeStatNumber(metadata?.size),
+    mtimeMs: normalizeStatNumber(metadata?.mtimeMs),
+    updatedAt: new Date().toISOString(),
+  };
+  writeMap(map);
+  return persistDesktopMap(map);
+}
+
+export function getDesktopExportedAudioRecord(
+  episodeId: number,
+): DesktopAudioRecord | null {
+  const map = readMap();
+  return map[String(episodeId)] || null;
+}
+
+export function getDesktopExportedAudioPath(episodeId: number): string | null {
+  return getDesktopExportedAudioRecord(episodeId)?.path || null;
+}
+
+export async function getDesktopExportedAudioRecordAsync(
+  episodeId: number,
+): Promise<DesktopAudioRecord | null> {
+  const inMemory = getDesktopExportedAudioRecord(episodeId);
+  if (inMemory) {
+    return inMemory;
+  }
+
+  const desktopMap = await getMergedDesktopMap();
+  return desktopMap[String(episodeId)] || null;
+}
+
+export async function getDesktopExportedAudioPathAsync(
+  episodeId: number,
+): Promise<string | null> {
+  const record = await getDesktopExportedAudioRecordAsync(episodeId);
+  return record?.path || null;
+}
+
+export async function listDesktopExportedAudioEpisodeIdsAsync(): Promise<
+  number[]
+> {
+  const source = await getMergedDesktopMap();
+  return Object.keys(source)
+    .map((key) => Number.parseInt(key, 10))
+    .filter((value) => Number.isFinite(value) && value > 0);
+}
+
+export async function listDesktopExportedAudioRecordsAsync(): Promise<
+  Array<{ episodeId: number; record: DesktopAudioRecord }>
+> {
+  const source = await getMergedDesktopMap();
+  const rows: Array<{ episodeId: number; record: DesktopAudioRecord }> = [];
+
+  for (const [episodeIdRaw, record] of Object.entries(source)) {
+    const episodeId = Number.parseInt(episodeIdRaw, 10);
+    if (!Number.isFinite(episodeId) || episodeId <= 0) {
+      continue;
+    }
+    rows.push({ episodeId, record });
+  }
+
+  return rows;
+}
+
+export async function getValidatedDesktopExportedAudioPath(
+  episodeId: number,
+): Promise<string | null> {
+  const record = await getDesktopExportedAudioRecordAsync(episodeId);
+  if (!record) {
+    return null;
+  }
+
+  const stat = await statDesktopPath(record.path);
+  if (!stat || !stat.exists || stat.isDirectory) {
+    await removeDesktopExportedAudioPath(episodeId);
+    return null;
+  }
+
+  if (
+    (record.size > 0 && stat.size > 0 && record.size !== stat.size) ||
+    (record.mtimeMs > 0 && stat.mtimeMs > 0 && record.mtimeMs !== stat.mtimeMs)
+  ) {
+    await removeDesktopExportedAudioPath(episodeId);
+    return null;
+  }
+
+  if (record.size === 0 || record.mtimeMs === 0) {
+    await setDesktopExportedAudioPath(episodeId, record.path, {
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+    });
+  }
+
+  return record.path;
+}
+
+export async function pruneInvalidDesktopExportedAudioRecords(): Promise<
+  number[]
+> {
+  const map = await getMergedDesktopMap();
+  const removed: number[] = [];
+
+  for (const [episodeId, record] of Object.entries(map)) {
+    const numericId = Number.parseInt(episodeId, 10);
+    const stat = await statDesktopPath(record.path);
+    const invalid = !stat || !stat.exists || stat.isDirectory;
+    if (invalid) {
+      delete map[episodeId];
+      if (Number.isFinite(numericId) && numericId > 0) {
+        removed.push(numericId);
+      }
+    }
+  }
+
+  if (removed.length > 0) {
+    writeMap(map);
+    await persistDesktopMap(map);
+  }
+
+  return removed;
+}
+
+export async function removeDesktopExportedAudioPath(
+  episodeId: number,
+): Promise<void> {
+  const map = await getMergedDesktopMap();
+  delete map[String(episodeId)];
+  writeMap(map);
+  await persistDesktopMap(map);
+}
+
+export async function clearDesktopExportedAudioPaths(): Promise<void> {
+  writeMap({});
+  await persistDesktopMap({});
+}
+
+export function toDesktopFileUrl(filePath: string): string {
+  const normalized = filePath.replace(/\\/g, "/");
+  const prefix = normalized.startsWith("/") ? "" : "/";
+  return encodeURI(`file://${prefix}${normalized}`);
+}

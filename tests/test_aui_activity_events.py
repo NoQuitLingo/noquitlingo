@@ -1,4 +1,4 @@
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     ActivitySnapshotEvent,
     ActivityDeltaEvent,
     create_activity_delta,

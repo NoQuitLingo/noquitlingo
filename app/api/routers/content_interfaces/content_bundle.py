@@ -1,0 +1,264 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.content.content_schemas import SourceType
+from app.models.orm import SentenceLearningRecord
+from app.services.content.content_service import content_service
+from app.services.core.log_collector import LogCategory, LogLevel, LogSource, log_collector
+from app.services.core.source_id import parse_epub_source_id, parse_source_id
+
+router = APIRouter()
+
+
+@router.get("/api/content/bundle")
+async def get_content_bundle(
+    source_id: str,
+    include_sentences: bool = True,
+    book_code: Optional[str] = None,
+    min_sequence: Optional[int] = None,
+    max_sequence: Optional[int] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return normalized content bundle with learning overlays."""
+    parsed = parse_source_id(source_id)
+    if not parsed:
+        raise HTTPException(status_code=400, detail="Invalid source_id format")
+
+    if parsed.source_type != SourceType.EPUB.value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported source_type for bundle endpoint: {parsed.source_type}",
+        )
+
+    return await get_article_content(
+        source_id=source_id,
+        include_sentences=include_sentences,
+        book_code=book_code,
+        min_sequence=min_sequence,
+        max_sequence=max_sequence,
+        user_id=user_id,
+        db=db,
+    )
+
+
+@router.get("/api/content/asset")
+def get_content_asset(source_id: str, path: str):
+    """Return asset bytes for a source item (image/audio dependent on provider)."""
+    parsed = parse_source_id(source_id)
+    if not parsed:
+        raise HTTPException(status_code=400, detail="Invalid source_id format")
+
+    if parsed.source_type != SourceType.EPUB.value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported source_type for asset endpoint: {parsed.source_type}",
+        )
+
+    return get_epub_image(filename=parsed.item_id, image_path=path)
+
+
+async def get_article_content(
+    source_id: str,
+    include_sentences: bool = True,
+    book_code: Optional[str] = None,
+    min_sequence: Optional[int] = None,
+    max_sequence: Optional[int] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get full article content by source_id."""
+    try:
+        parsed = parse_epub_source_id(source_id)
+        if not parsed:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid source_id format. Expected: epub:{item_id}:{index}",
+            )
+
+        filename, chapter_index = parsed
+
+        bundle = await content_service.get_content(
+            SourceType.EPUB, filename=filename, chapter_index=chapter_index
+        )
+
+        result = {
+            "id": bundle.id,
+            "source_type": bundle.source_type.value
+            if hasattr(bundle.source_type, "value")
+            else str(bundle.source_type),
+            "title": bundle.title,
+            "full_text": bundle.full_text,
+            "metadata": bundle.metadata,
+            "highlights": [],
+            "study_highlights": [],
+            "blocks": [
+                {
+                    "type": block.type.value,
+                    "text": block.text,
+                    "sentences": block.sentences,
+                    "image_path": block.image_path,
+                    "alt": block.alt,
+                    "caption": block.caption,
+                    "level": block.level,
+                }
+                for block in bundle.blocks
+            ],
+        }
+
+        if book_code:
+            try:
+                from app.services.learning.word_list_service import word_list_service
+
+                highlights = await word_list_service.identify_words_in_text(
+                    text=bundle.full_text or "",
+                    book_code=book_code,
+                    user_id=user_id,
+                    min_sequence=min_sequence,
+                    max_sequence=max_sequence,
+                )
+                result["highlights"] = highlights
+            except Exception as exc:
+                log_collector.log(
+                    f"Highlight identification failed: {exc}",
+                    level=LogLevel.WARN,
+                    category=LogCategory.GENERAL,
+                    source=LogSource.BACKEND,
+                )
+
+        try:
+            from sqlalchemy import select
+            from app.models.orm import WordProficiency
+
+            global_words_stmt = select(
+                SentenceLearningRecord.word_clicks,
+                SentenceLearningRecord.phrase_clicks,
+            ).where(SentenceLearningRecord.user_id == user_id)
+            global_records = await db.execute(global_words_stmt)
+
+            all_words = set()
+            all_phrases = set()
+            for row in global_records.fetchall():
+                word_clicks, phrase_clicks = row
+                if word_clicks:
+                    all_words.update(word_clicks)
+                if phrase_clicks:
+                    all_phrases.update(phrase_clicks)
+
+            unclear_stmt = (
+                select(
+                    SentenceLearningRecord.sentence_index,
+                    SentenceLearningRecord.initial_response,
+                    SentenceLearningRecord.unclear_choice,
+                    SentenceLearningRecord.interaction_log,
+                )
+                .where(SentenceLearningRecord.user_id == user_id)
+                .where(SentenceLearningRecord.source_id == source_id)
+                .where(SentenceLearningRecord.initial_response == "unclear")
+            )
+            unclear_records = await db.execute(unclear_stmt)
+
+            unclear_sentences = []
+            for row in unclear_records.fetchall():
+                sentence_index, _, unclear_choice, interaction_log = row
+                max_stage = 0
+                if interaction_log:
+                    for event in interaction_log:
+                        if event.get("action") == "simplify_stage":
+                            stage = event.get("stage", 0)
+                            if stage > max_stage:
+                                max_stage = stage
+                unclear_sentences.append(
+                    {
+                        "sentence_index": sentence_index,
+                        "unclear_choice": unclear_choice,
+                        "max_simplify_stage": max_stage,
+                    }
+                )
+
+            all_study_words = all_words | all_phrases
+            if all_study_words:
+                mastered_stmt = (
+                    select(WordProficiency.word)
+                    .where(WordProficiency.user_id == user_id)
+                    .where(WordProficiency.status == "mastered")
+                )
+                mastered_result = await db.execute(mastered_stmt)
+                mastered_words = {row[0].lower() for row in mastered_result.fetchall()}
+                all_study_words = {
+                    word
+                    for word in all_study_words
+                    if word.lower() not in mastered_words
+                }
+
+            result["study_highlights"] = list(all_study_words)
+            result["unclear_sentences"] = unclear_sentences
+        except Exception as exc:
+            import traceback
+
+            traceback.print_exc()
+            log_collector.log(
+                f"Study highlights fetch failed: {exc}",
+                level=LogLevel.ERROR,
+                category=LogCategory.GENERAL,
+                source=LogSource.BACKEND,
+            )
+            result["unclear_sentences"] = []
+
+        if include_sentences:
+            if bundle.blocks:
+                sentences = []
+                for block in bundle.blocks:
+                    if block.type.value == "paragraph" and block.sentences:
+                        sentences.extend(
+                            [
+                                {"index": len(sentences) + i, "text": sentence}
+                                for i, sentence in enumerate(block.sentences)
+                            ]
+                        )
+                result["sentences"] = sentences
+                result["sentence_count"] = len(sentences)
+            else:
+                result["sentences"] = [
+                    {"index": i, "text": sentence.text}
+                    for i, sentence in enumerate(bundle.sentences)
+                ]
+                result["sentence_count"] = len(bundle.sentences)
+
+        return result
+
+    except (IndexError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+def get_epub_image(filename: str, image_path: str):
+    """Serve an image from an EPUB file."""
+    try:
+        from app.services.content_providers.epub_provider import EpubProvider
+
+        provider = EpubProvider()
+
+        result = provider.get_image(filename, image_path)
+        if result is None:
+            raise HTTPException(
+                status_code=404, detail=f"Image not found: {image_path}"
+            )
+
+        image_data, content_type = result
+        return Response(
+            content=image_data,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))

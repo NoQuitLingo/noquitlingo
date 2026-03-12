@@ -4,6 +4,7 @@ import {
   ItunesSearchResult,
   PodcastFeed,
   FeedDetailResponse,
+  apiPost,
 } from "@nce/api";
 
 export interface UsePodcastSearchOptions {
@@ -69,20 +70,38 @@ export function usePodcastFeed(feedId: number, limit = 20) {
   };
 }
 
-import { authService } from "@nce/api";
+export function useFavoriteEpisodeIds() {
+  const q = useQuery({
+    queryKey: ["podcast", "favorites", "ids"],
+    queryFn: () => podcastApi.getFavoriteEpisodeIds(),
+  });
+
+  return {
+    ids: q.data || [],
+    isLoading: q.isLoading,
+    error: q.error ? (q.error as Error).message : null,
+    refetch: q.refetch,
+  };
+}
+
+export function usePodcastFavorites(limit = 100, offset = 0) {
+  const q = useQuery({
+    queryKey: ["podcast", "favorites", limit, offset],
+    queryFn: () => podcastApi.getFavorites(limit, offset),
+  });
+
+  return {
+    items: q.data || [],
+    isLoading: q.isLoading,
+    error: q.error ? (q.error as Error).message : null,
+    refetch: q.refetch,
+  };
+}
 
 export function usePodcastPreview(rssUrl: string) {
   const q = useQuery({
     queryKey: ["podcast", "preview", rssUrl],
-    queryFn: async () => {
-      const res = await authService.authFetch("/api/podcast/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rss_url: rssUrl }),
-      });
-      if (!res.ok) throw new Error("Preview failed");
-      return res.json() as Promise<FeedDetailResponse>;
-    },
+    queryFn: () => apiPost("/api/podcast/preview", { rss_url: rssUrl }),
     enabled: !!rssUrl,
   });
 
@@ -110,9 +129,28 @@ export function usePodcastMutations() {
     },
   });
 
+  const addFavoriteMutation = useMutation({
+    mutationFn: (episodeId: number) => podcastApi.addFavoriteEpisode(episodeId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["podcast", "favorites"] });
+    },
+  });
+
+  const removeFavoriteMutation = useMutation({
+    mutationFn: (episodeId: number) =>
+      podcastApi.removeFavoriteEpisode(episodeId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["podcast", "favorites"] });
+    },
+  });
+
   return {
     subscribe: subscribeMutation.mutateAsync,
     unsubscribe: unsubscribeMutation.mutateAsync,
+    addFavorite: addFavoriteMutation.mutateAsync,
+    removeFavorite: removeFavoriteMutation.mutateAsync,
     isSubscribing: subscribeMutation.isPending,
+    isAddingFavorite: addFavoriteMutation.isPending,
+    isRemovingFavorite: removeFavoriteMutation.isPending,
   };
 }

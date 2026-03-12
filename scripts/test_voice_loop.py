@@ -7,7 +7,7 @@ from colorama import Fore, Style, init
 # Ensure app imports work
 sys.path.insert(0, os.getcwd())
 
-from app.services.voice_tester import voice_tester as tester
+from app.services.voice.voice_tester import voice_tester as tester
 
 # Initialize colorama
 init(autoreset=True)

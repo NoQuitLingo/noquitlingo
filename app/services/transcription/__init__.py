@@ -6,6 +6,7 @@ Provides AI-powered audio transcription with time-aligned segments.
 
 from .schemas import AudioInput, TranscriptionSegment, TranscriptionResult
 from .base import BaseTranscriptionEngine, TranscriptionError
+from app.config import settings
 
 __all__ = [
     "AudioInput",
@@ -22,40 +23,87 @@ _default_engine: BaseTranscriptionEngine | None = None
 
 
 def get_default_engine(
-    remote_url: str | None = None, api_key: str | None = None
+    remote_url: str | None = None,
+    api_key: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> BaseTranscriptionEngine:
     """
     Get the transcription engine.
 
     Args:
-        remote_url: Optional URL for remote transcription.
-                   If provided, returns a new RemoteTranscriptionEngine instance.
-                   If None, returns the singleton local SenseVoiceEngine.
+        remote_url: Optional URL for self-hosted remote transcription.
+                    If provided, returns a new RemoteTranscriptionEngine instance.
         api_key: Optional API key for remote transcription.
+        provider: Optional provider id. Supports: "aliyun_official", "faster_whisper".
+        model: Optional model id for provider-specific engines.
 
     Returns:
         Transcription engine instance
     """
     global _default_engine
 
-    # If remote URL is provided, always return a new Remote engine (stateless)
-    if remote_url:
+    normalized_provider = (provider or "").strip().lower()
+    normalized_remote_url = (remote_url or "").strip()
+
+    # Backward-compatible shortcut: allow marker string in remote_url.
+    if not normalized_provider and normalized_remote_url.lower() in {
+        "aliyun://official",
+        "aliyun",
+        "dashscope",
+        "bailian",
+    }:
+        normalized_provider = "aliyun_official"
+        normalized_remote_url = ""
+
+    if normalized_provider == "aliyun_official":
+        from .aliyun_bailian import AliyunBailianTranscriptionEngine
+
+        return AliyunBailianTranscriptionEngine(
+            api_key=api_key or "",
+            model=model,
+        )
+
+    if normalized_provider == "faster_whisper":
+        from .faster_whisper_engine import FasterWhisperEngine
+
+        return FasterWhisperEngine()
+
+    # If remote URL is provided, always return a new self-hosted Remote engine.
+    if normalized_remote_url:
         from .remote import RemoteTranscriptionEngine
 
-        return RemoteTranscriptionEngine(remote_url, api_key=api_key)
+        return RemoteTranscriptionEngine(normalized_remote_url, api_key=api_key)
 
     # Otherwise return singleton local engine
     if _default_engine is None:
-        try:
-            from .sensevoice import SenseVoiceEngine
+        local_engine = settings.TRANSCRIPTION_LOCAL_ENGINE.strip().lower()
+        if local_engine not in {"sensevoice", "faster_whisper"}:
+            raise ValueError(
+                "Unsupported TRANSCRIPTION_LOCAL_ENGINE. "
+                "Use 'sensevoice' or 'faster_whisper'."
+            )
+        if local_engine == "faster_whisper":
+            try:
+                from .faster_whisper_engine import FasterWhisperEngine
 
-            _default_engine = SenseVoiceEngine()
-        except ImportError as e:
-            # Provide a clear error if optional dependencies are missing
-            raise ImportError(
-                "Local transcription dependencies (funasr, torch) not found. "
-                "Please install with 'pip install .[local-asr]' or configure a Remote URL."
-            ) from e
+                _default_engine = FasterWhisperEngine()
+            except ImportError as e:
+                raise ImportError(
+                    "Local transcription dependencies (faster-whisper) not found. "
+                    "Please install with 'pip install .[local-asr]' or switch TRANSCRIPTION_LOCAL_ENGINE=sensevoice."
+                ) from e
+        else:
+            try:
+                from .sensevoice import SenseVoiceEngine
+
+                _default_engine = SenseVoiceEngine()
+            except ImportError as e:
+                # Provide a clear error if optional dependencies are missing
+                raise ImportError(
+                    "Local transcription dependencies (funasr, torch) not found. "
+                    "Please install with 'pip install .[local-asr]' or configure a Remote URL."
+                ) from e
 
     return _default_engine
 

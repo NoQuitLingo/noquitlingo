@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "electron"],
+    "baseUrl": ".",
+    "moduleResolution": "bundler"
+  },
+  "include": ["electron.vite.config.ts", "src/**/*.ts", "src/**/*.d.ts"],
+  "exclude": ["out", "dist", "node_modules"]
+}

@@ -3,7 +3,7 @@ import uuid
 import time
 from typing import AsyncGenerator, Dict, Any, Optional
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
     StreamEndEvent,

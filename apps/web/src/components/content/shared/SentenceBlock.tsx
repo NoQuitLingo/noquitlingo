@@ -1,5 +1,44 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useCallback, useMemo } from "react";
 import type { SentenceBlockProps, Collocation } from "../types";
+
+interface RenderCollocation extends Collocation {
+  isStudiedPhrase: boolean;
+}
+
+const normalizePhrase = (text: string): string =>
+  text
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
+
+const tokenizePhrase = (text: string): string[] => {
+  const matches = text.toLowerCase().match(/[a-zA-Z'-]+/g);
+  return matches || [];
+};
+
+const areTokenArraysEqual = (a: string[], b: string[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+};
+
+const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
+  if (!small.length || small.length > large.length) return false;
+  for (let i = 0; i <= large.length - small.length; i++) {
+    let matched = true;
+    for (let j = 0; j < small.length; j++) {
+      if (large[i + j] !== small[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+};
 
 /**
  * 句子渲染组件
@@ -66,32 +105,84 @@ export const SentenceBlock = memo(function SentenceBlock({
   collocations = [],
   unclearInfo,
 }: SentenceBlockProps) {
-  if (!text) return null;
+  const sentenceText = text || "";
+
+  const studiedPhraseMeta = useMemo(
+    () =>
+      Array.from(studyPhraseSet || [])
+        .map((phrase) => ({
+          normalized: normalizePhrase(phrase),
+          tokens: tokenizePhrase(phrase),
+        }))
+        .filter((item) => item.tokens.length > 1),
+    [studyPhraseSet],
+  );
+
+  const isStudiedCollocation = useCallback(
+    (collocationText: string): boolean => {
+      if (!showHighlights || !studiedPhraseMeta.length) return false;
+
+      const normalized = normalizePhrase(collocationText);
+      const tokens = tokenizePhrase(collocationText);
+      if (!normalized || tokens.length < 2) return false;
+
+      for (const studied of studiedPhraseMeta) {
+        if (studied.normalized === normalized) return true;
+        if (areTokenArraysEqual(studied.tokens, tokens)) return true;
+        if (isContiguousSubsequence(tokens, studied.tokens)) return true;
+        if (isContiguousSubsequence(studied.tokens, tokens)) return true;
+      }
+
+      return false;
+    },
+    [showHighlights, studiedPhraseMeta],
+  );
 
   // 解析 tokens
-  const tokens = text.split(/(\s+)/);
+  const tokens = useMemo(() => sentenceText.split(/(\s+)/), [sentenceText]);
 
   // 构建词汇索引映射
-  const { words, wordIndexMap } = useMemo(() => {
-    const words: string[] = [];
+  const { wordIndexMap } = useMemo(() => {
+    let wordCount = 0;
     const wordIndexMap: Record<number, number> = {};
 
     tokens.forEach((token, tokenIdx) => {
       if (/\S/.test(token)) {
-        wordIndexMap[words.length] = tokenIdx;
-        words.push(token);
+        wordIndexMap[wordCount] = tokenIdx;
+        wordCount += 1;
       }
     });
 
-    return { words, wordIndexMap };
+    return { wordIndexMap };
   }, [tokens]);
 
   // 过滤重叠的搭配词组
   const filteredCollocations = useMemo(() => {
     const usedIndices = new Set<number>();
-    const result: Collocation[] = [];
+    const result: RenderCollocation[] = [];
 
-    for (const coll of collocations) {
+    const sorted = (collocations || [])
+      .map((coll) => ({
+        ...coll,
+        isStudiedPhrase: isStudiedCollocation(coll.text),
+      }))
+      .sort((a, b) => {
+        if (a.isStudiedPhrase !== b.isStudiedPhrase) {
+          return a.isStudiedPhrase ? -1 : 1;
+        }
+
+        const aLen = a.end_word_idx - a.start_word_idx;
+        const bLen = b.end_word_idx - b.start_word_idx;
+        if (aLen !== bLen) return bLen - aLen;
+
+        const aConfidence = a.confidence ?? 0;
+        const bConfidence = b.confidence ?? 0;
+        if (aConfidence !== bConfidence) return bConfidence - aConfidence;
+
+        return a.start_word_idx - b.start_word_idx;
+      });
+
+    for (const coll of sorted) {
       let hasOverlap = false;
       for (let i = coll.start_word_idx; i <= coll.end_word_idx; i++) {
         if (usedIndices.has(i)) {
@@ -109,11 +200,11 @@ export const SentenceBlock = memo(function SentenceBlock({
     }
 
     return result;
-  }, [collocations]);
+  }, [collocations, isStudiedCollocation]);
 
   // 构建词汇到搭配的映射
   const wordToCollocation = useMemo(() => {
-    const map: Record<number, Collocation> = {};
+    const map: Record<number, RenderCollocation> = {};
     filteredCollocations.forEach((coll) => {
       for (let i = coll.start_word_idx; i <= coll.end_word_idx; i++) {
         map[i] = coll;
@@ -161,25 +252,24 @@ export const SentenceBlock = memo(function SentenceBlock({
 
         const collocationText = collocationTokens.join("");
         const phraseText = collocInfo.text.toLowerCase();
-        const isStudiedPhrase =
-          showHighlights && studyPhraseSet?.has(phraseText);
+        const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
 
-        // Amber background for studied phrases, golden dashed border for detected but not studied
+        // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
-          ? "reading-word cursor-pointer px-1 py-0.5 rounded text-category-amber bg-category-amber/15 border border-category-amber/50"
-          : "reading-word cursor-pointer px-0.5 border-b-2 border-dashed border-neon-gold hover:bg-neon-gold/10 hover:text-neon-gold";
+          ? "reading-word study-highlight study-highlight-warm cursor-pointer px-1 py-0.5 rounded text-text-primary hover:text-text-primary"
+          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-black/70 hover:bg-accent-primary/5 hover:text-text-primary";
 
         result.push(
           <span
             key={`coll-${collocInfo.start_word_idx}`}
             data-word={phraseText}
             data-key-word={collocInfo.key_word}
-            data-sentence={text}
+            data-sentence={sentenceText}
             data-collocation="true"
             className={phraseClassName}
             title={
               isStudiedPhrase
-                ? `📚 You looked this up: ${collocInfo.text}`
+                ? `📚 Studying + detected collocation: ${collocInfo.text}`
                 : `Phrase: ${collocInfo.text}`
             }
           >
@@ -215,8 +305,9 @@ export const SentenceBlock = memo(function SentenceBlock({
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
         let className = "reading-word cursor-pointer px-0.5 ";
         if (isStudyWordHighlighted) {
-          // Amber underline for single words looked up during Sentence Study
-          className += "text-category-amber border-b-2 border-category-amber";
+          // Study-highlight words use the same visual language as studied phrases
+          className +=
+            "study-highlight study-highlight-warm text-text-primary rounded hover:text-text-primary";
         } else if (isVocabHighlighted) {
           className += "text-accent-primary border-b border-accent-primary/50";
         } else {
@@ -227,7 +318,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           <span
             key={`word-${i}`}
             data-word={clean}
-            data-sentence={text}
+            data-sentence={sentenceText}
             className={className}
             title={
               isStudyWordHighlighted
@@ -252,15 +343,16 @@ export const SentenceBlock = memo(function SentenceBlock({
     showHighlights,
     highlightSet,
     studyWordSet,
-    studyPhraseSet,
     knownWords,
-    text,
+    sentenceText,
   ]);
+
+  if (!text) return null;
 
   // 句子容器样式
   const sentenceClass = unclearInfo
-    ? `mb-6 cursor-pointer hover:bg-opacity-20 ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
-    : "mb-6";
+    ? `mb-6 cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
+    : "mb-6 break-words [overflow-wrap:anywhere]";
 
   return (
     <p
@@ -271,7 +363,7 @@ export const SentenceBlock = memo(function SentenceBlock({
           : undefined
       }
       data-unclear-sentence={unclearInfo ? "true" : undefined}
-      data-sentence-text={unclearInfo ? text : undefined}
+      data-sentence-text={unclearInfo ? sentenceText : undefined}
       data-unclear-choice={unclearInfo?.unclear_choice}
     >
       {rendered}

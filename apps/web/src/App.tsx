@@ -1,0 +1,430 @@
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { GlobalProvider } from "./context/GlobalContext";
+import { DictionaryProvider } from "./context/DictionaryContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import ProtectedRoute from "./components/ProtectedRoute";
+
+// Auth Pages
+const LoginPage = lazy(() =>
+  import("./views/auth").then((mod) => ({ default: mod.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import("./views/auth").then((mod) => ({ default: mod.RegisterPage })),
+);
+
+// Main Pages
+const PerformanceReport = lazy(() => import("./views/PerformanceReport"));
+const VoiceLab = lazy(() => import("./views/VoiceLab"));
+const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
+const VoiceMode = lazy(() => import("./views/VoiceMode"));
+const ReadingMode = lazy(() => import("./views/ReadingMode"));
+const NavDashboard = lazy(() => import("./views/NavDashboard"));
+const LabCalibration = lazy(() => import("./components/lab/LabCalibration"));
+const SentenceStudy = lazy(() => import("./components/sentence-study"));
+const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
+const ReviewDebug = lazy(() => import("./views/ReviewDebug"));
+const MemoryCurveDebug = lazy(() => import("./views/MemoryCurveDebug"));
+const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
+const AnalyticsTrackerDebugView = lazy(
+  () => import("./views/debug/AnalyticsTrackerDebugView"),
+);
+const SettingsPage = lazy(() => import("./views/SettingsPage"));
+const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
+const SourceSubscriptionsView = lazy(
+  () => import("./views/SourceSubscriptionsView"),
+);
+
+// Podcast
+import { PodcastProvider } from "./context/PodcastContext";
+
+import PlayerBar from "./components/podcast/PlayerBar";
+const PodcastLibraryView = lazy(
+  () => import("./views/podcast/PodcastLibraryView"),
+);
+const PodcastSearchView = lazy(
+  () => import("./views/podcast/PodcastSearchView"),
+);
+const PodcastFeedDetailView = lazy(
+  () => import("./views/podcast/PodcastFeedDetailView"),
+);
+const PodcastDownloadsView = lazy(
+  () => import("./views/podcast/PodcastDownloadsView"),
+);
+const PodcastFavoritesView = lazy(
+  () => import("./views/podcast/PodcastFavoritesView"),
+);
+const PodcastPlaylistsView = lazy(
+  () => import("./views/podcast/PodcastPlaylistsView"),
+);
+const PodcastPlaylistDetailView = lazy(
+  () => import("./views/podcast/PodcastPlaylistDetailView"),
+);
+
+// Audiobook
+const AudiobookLibraryView = lazy(() =>
+  import("./views/audiobook").then((mod) => ({
+    default: mod.AudiobookLibraryView,
+  })),
+);
+const AudiobookPlayerView = lazy(() =>
+  import("./views/audiobook").then((mod) => ({
+    default: mod.AudiobookPlayerView,
+  })),
+);
+
+// Unified Player
+const UnifiedPlayerView = lazy(
+  () => import("./views/player/UnifiedPlayerView"),
+);
+
+/**
+ * Public Route - Redirects to nav if already authenticated
+ */
+function PublicRoute({ children }: { children: ReactNode }) {
+  const { isAuthenticated, loading } = useAuth() as {
+    isAuthenticated: boolean;
+    loading: boolean;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg-base">
+        <div className="w-12 h-12 border-4 border-accent-primary/30 border-t-accent-primary rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to="/nav" replace />;
+  }
+
+  return children;
+}
+
+function AppRoutes() {
+  const { pathname } = useLocation();
+  const isDev = import.meta.env.DEV;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [pathname]);
+
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-bg-base">
+          <div className="w-12 h-12 border-4 border-accent-primary/30 border-t-accent-primary rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <Routes>
+        {/* Auth routes (public only) */}
+        <Route
+          path="/login"
+          element={
+            <PublicRoute>
+              <LoginPage />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <PublicRoute>
+              <RegisterPage />
+            </PublicRoute>
+          }
+        />
+
+        {/* Protected routes */}
+        <Route
+          path="/nav"
+          element={
+            <ProtectedRoute>
+              <NavDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/voice-lab"
+          element={
+            <ProtectedRoute>
+              <VoiceLab />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/voice"
+          element={
+            <ProtectedRoute>
+              <VoiceMode />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reading"
+          element={
+            <ProtectedRoute>
+              <ReadingMode />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/sentence-study"
+          element={
+            <ProtectedRoute>
+              <SentenceStudy />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/lab/calibration"
+          element={
+            <ProtectedRoute>
+              <LabCalibration />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/performance"
+          element={
+            <ProtectedRoute>
+              <PerformanceReport />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/performance/time"
+          element={<Navigate to="/performance" replace />}
+        />
+        <Route
+          path="/aui-stream-demo"
+          element={
+            <ProtectedRoute>
+              <AUIStreamingDemo />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/review-queue"
+          element={
+            <ProtectedRoute>
+              <ReviewQueue />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/debug"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <DebugIndexView />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/review-schedule"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <ReviewDebug />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/memory-curve"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <MemoryCurveDebug />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/analytics-tracker"
+          element={
+            isDev ? (
+              <ProtectedRoute>
+                <AnalyticsTrackerDebugView />
+              </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/performance/debug"
+          element={
+            isDev ? (
+              <Navigate to="/debug/review-schedule" replace />
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/performance/memory-debug"
+          element={
+            isDev ? (
+              <Navigate to="/debug/memory-curve" replace />
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/weak-points"
+          element={
+            <ProtectedRoute>
+              <WeakPointsView />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/sources"
+          element={
+            <ProtectedRoute>
+              <SourceSubscriptionsView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast"
+          element={
+            <ProtectedRoute>
+              <PodcastLibraryView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/search"
+          element={
+            <ProtectedRoute>
+              <PodcastSearchView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/feed/:feedId"
+          element={
+            <ProtectedRoute>
+              <PodcastFeedDetailView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/downloads"
+          element={
+            <ProtectedRoute>
+              <PodcastDownloadsView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/favorites"
+          element={
+            <ProtectedRoute>
+              <PodcastFavoritesView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/playlists"
+          element={
+            <ProtectedRoute>
+              <PodcastPlaylistsView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/podcast/playlist/:playlistId"
+          element={
+            <ProtectedRoute>
+              <PodcastPlaylistDetailView />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Audiobook routes */}
+        <Route
+          path="/audiobook"
+          element={
+            <ProtectedRoute>
+              <AudiobookLibraryView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/audiobook/:bookId"
+          element={
+            <ProtectedRoute>
+              <AudiobookPlayerView />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Unified Player route (Podcast intensive listening + Audiobook) */}
+        <Route
+          path="/player/:sourceType/:contentId"
+          element={
+            <ProtectedRoute>
+              <UnifiedPlayerView />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Redirects */}
+        <Route path="/" element={<Navigate to="/nav" replace />} />
+        <Route
+          path="/profile-stats"
+          element={<Navigate to="/performance" replace />}
+        />
+        <Route path="*" element={<Navigate to="/nav" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <GlobalProvider>
+        <DictionaryProvider>
+          <PodcastProvider>
+            <BrowserRouter>
+              <AppRoutes />
+              <PlayerBar />
+            </BrowserRouter>
+          </PodcastProvider>
+        </DictionaryProvider>
+      </GlobalProvider>
+    </AuthProvider>
+  );
+}
+
+export default App;

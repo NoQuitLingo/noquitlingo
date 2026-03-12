@@ -4,7 +4,7 @@ Tests the complete lifecycle: START -> DELTA -> END
 """
 
 import pytest
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     TextMessageStartEvent,
     TextDeltaEvent,
     TextMessageEndEvent,
@@ -164,7 +164,7 @@ def test_text_message_end_optional_content():
 
 def test_messages_snapshot_event_creation():
     """Test MESSAGES_SNAPSHOT event creation with message history"""
-    from app.services.aui_events import MessagesSnapshotEvent, AUIEventType
+    from app.services.aui.aui_events import MessagesSnapshotEvent, AUIEventType
 
     messages = [
         {"id": "msg-1", "role": "user", "content": "Hello"},
@@ -184,7 +184,7 @@ def test_messages_snapshot_event_creation():
 
 def test_messages_snapshot_serialization():
     """Test MESSAGES_SNAPSHOT serialization to JSON"""
-    from app.services.aui_events import MessagesSnapshotEvent
+    from app.services.aui.aui_events import MessagesSnapshotEvent
 
     messages = [{"id": "msg-1", "role": "assistant", "content": "Test message"}]
 
@@ -199,7 +199,7 @@ def test_messages_snapshot_serialization():
 
 def test_messages_snapshot_empty_history():
     """Test MESSAGES_SNAPSHOT with empty message history"""
-    from app.services.aui_events import MessagesSnapshotEvent
+    from app.services.aui.aui_events import MessagesSnapshotEvent
 
     event = MessagesSnapshotEvent(messages=[])
 

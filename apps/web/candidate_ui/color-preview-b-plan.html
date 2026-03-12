@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>B Plan Color Preview</title>
+    <style>
+      :root {
+        /* Surface */
+        --bg-canvas: #f4f5f7;
+        --bg-subtle: #eef1f5;
+        --bg-surface: #f9fafb;
+        --bg-elevated: #ffffff;
+        --border-default: #dde1e7;
+        --border-strong: #c9cfd8;
+
+        /* Text */
+        --text-primary: #1b1f24;
+        --text-secondary: #4b5563;
+        --text-muted: #6b7280;
+        --text-inverse: #ffffff;
+
+        /* Semantic */
+        --info: #2563eb;
+        --success: #2e7d32;
+        --warning: #b26a00;
+        --danger: #c62828;
+
+        --info-container: #e8f0ff;
+        --success-container: #e8f5e9;
+        --warning-container: #fff3e0;
+        --danger-container: #fdecea;
+
+        /* Chart */
+        --chart-1: #0072b2;
+        --chart-2: #e69f00;
+        --chart-3: #009e73;
+        --chart-4: #cc79a7;
+        --chart-5: #d55e00;
+        --chart-6: #56b4e9;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+        background:
+          radial-gradient(circle at 10% 0%, #ffffff 0%, transparent 40%),
+          radial-gradient(circle at 90% 100%, #eef2f7 0%, transparent 45%),
+          var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: "Avenir Next", "Segoe UI", "Noto Sans", sans-serif;
+      }
+
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        display: grid;
+        gap: 20px;
+      }
+
+      .panel {
+        border: 1px solid var(--border-default);
+        border-radius: 16px;
+        padding: 16px;
+        background: var(--bg-surface);
+      }
+
+      .panel.elevated {
+        background: var(--bg-elevated);
+        border-color: var(--border-strong);
+        box-shadow: 0 6px 20px rgba(17, 24, 39, 0.08);
+      }
+
+      .title {
+        font-size: 18px;
+        margin: 0 0 8px;
+      }
+
+      .hint {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin: 0;
+      }
+
+      .tokens {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .chip {
+        border: 1px solid var(--border-default);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--bg-elevated);
+      }
+
+      .swatch {
+        height: 52px;
+      }
+
+      .meta {
+        padding: 8px 10px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .nav-cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .card {
+        border: 1px solid var(--border-default);
+        border-radius: 14px;
+        padding: 12px;
+        background: var(--bg-surface);
+        display: grid;
+        gap: 8px;
+      }
+
+      .thumb {
+        height: 110px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #dbe4f3, #f1f5fb 50%, #e5ebf5 100%);
+        border: 1px solid var(--border-default);
+      }
+
+      .badge-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .badge {
+        font-size: 11px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+      }
+
+      .b-info {
+        color: var(--info);
+        background: var(--info-container);
+      }
+
+      .b-success {
+        color: var(--success);
+        background: var(--success-container);
+      }
+
+      .b-warning {
+        color: var(--warning);
+        background: var(--warning-container);
+      }
+
+      .b-danger {
+        color: var(--danger);
+        background: var(--danger-container);
+      }
+
+      .chart-box {
+        margin-top: 12px;
+        padding: 12px;
+        border-radius: 12px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border-default);
+      }
+
+      .bars {
+        height: 120px;
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        align-items: end;
+        gap: 10px;
+      }
+
+      .bar {
+        border-radius: 8px 8px 4px 4px;
+      }
+
+      .legend {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .key {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+      }
+
+      @media (max-width: 900px) {
+        .nav-cards {
+          grid-template-columns: 1fr;
+        }
+
+        .legend {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <section class="panel elevated">
+        <h1 class="title">B Plan Color Preview (Surface + Semantic + Chart)</h1>
+        <p class="hint">
+          这是最小预览：看背景与卡片关系、状态色可读性，以及 performance
+          分类色是否清晰。
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2 class="title">Surface Layering</h2>
+        <div class="tokens">
+          <div class="chip">
+            <div class="swatch" style="background: var(--bg-canvas)"></div>
+            <div class="meta">bg-canvas #F4F5F7</div>
+          </div>
+          <div class="chip">
+            <div class="swatch" style="background: var(--bg-subtle)"></div>
+            <div class="meta">bg-subtle #EEF1F5</div>
+          </div>
+          <div class="chip">
+            <div class="swatch" style="background: var(--bg-surface)"></div>
+            <div class="meta">bg-surface #F9FAFB</div>
+          </div>
+          <div class="chip">
+            <div class="swatch" style="background: var(--bg-elevated)"></div>
+            <div class="meta">bg-elevated #FFFFFF</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 class="title">Nav-Like Cards Preview</h2>
+        <div class="nav-cards">
+          <article class="card">
+            <div class="thumb"></div>
+            <strong>Continue Reading</strong>
+            <span style="font-size: 13px; color: var(--text-secondary)">
+              2 chapters left · EPUB
+            </span>
+            <div class="badge-row">
+              <span class="badge b-info">Info</span>
+              <span class="badge b-success">Stable</span>
+            </div>
+          </article>
+
+          <article class="card" style="background: var(--bg-elevated)">
+            <div class="thumb"></div>
+            <strong>Podcast Intensive</strong>
+            <span style="font-size: 13px; color: var(--text-secondary)">
+              Last listened 1h ago
+            </span>
+            <div class="badge-row">
+              <span class="badge b-warning">Needs Review</span>
+              <span class="badge b-danger">3 Errors</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="thumb"></div>
+            <strong>Sentence Study</strong>
+            <span style="font-size: 13px; color: var(--text-secondary)">
+              14 pending cards
+            </span>
+            <div class="badge-row">
+              <span class="badge b-success">On Track</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 class="title">
+          Performance Chart Palette (Separated from Semantic)
+        </h2>
+        <div class="chart-box">
+          <div class="bars">
+            <div
+              class="bar"
+              style="height: 72%; background: var(--chart-1)"
+            ></div>
+            <div
+              class="bar"
+              style="height: 55%; background: var(--chart-2)"
+            ></div>
+            <div
+              class="bar"
+              style="height: 90%; background: var(--chart-3)"
+            ></div>
+            <div
+              class="bar"
+              style="height: 46%; background: var(--chart-4)"
+            ></div>
+            <div
+              class="bar"
+              style="height: 63%; background: var(--chart-5)"
+            ></div>
+            <div
+              class="bar"
+              style="height: 80%; background: var(--chart-6)"
+            ></div>
+          </div>
+          <div class="legend">
+            <div class="key">
+              <span class="dot" style="background: var(--chart-1)"></span
+              >Reading
+            </div>
+            <div class="key">
+              <span class="dot" style="background: var(--chart-3)"></span
+              >Sentence
+            </div>
+            <div class="key">
+              <span class="dot" style="background: var(--chart-4)"></span>Voice
+            </div>
+            <div class="key">
+              <span class="dot" style="background: var(--chart-2)"></span>Review
+            </div>
+            <div class="key">
+              <span class="dot" style="background: var(--chart-6)"></span
+              >Podcast
+            </div>
+            <div class="key">
+              <span class="dot" style="background: var(--chart-5)"></span
+              >Fallback
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

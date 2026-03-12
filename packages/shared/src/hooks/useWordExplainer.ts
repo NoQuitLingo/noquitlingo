@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
-import { authFetch } from "@nce/api";
+import { apiPost, apiGet, authFetch } from "@nce/api";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -12,6 +12,11 @@ export interface InspectorData {
   ldoce: any;
   collins: any;
   found: boolean;
+}
+
+export interface LookupSourceMeta {
+  sourceType?: string;
+  sourceId?: string | null;
 }
 
 /**
@@ -27,6 +32,10 @@ export function useWordExplainer() {
   );
   const [isInspecting, setIsInspecting] = useState(false);
   const [currentSentenceContext, setCurrentSentenceContext] = useState("");
+  const [lookupSource, setLookupSource] = useState<LookupSourceMeta>({
+    sourceType: "sentence_study",
+    sourceId: null,
+  });
 
   // Extra context for enhanced explanations
   const [extraContext, setExtraContext] = useState<ExtraContext>({
@@ -59,13 +68,14 @@ export function useWordExplainer() {
     const fetchBothDictionaries = async (
       word: string,
     ): Promise<InspectorData> => {
-      const [ldoceRes, collinsRes] = await Promise.all([
-        authFetch(`/api/dictionary/ldoce/${encodeURIComponent(word)}`),
-        authFetch(`/api/dictionary/collins/${encodeURIComponent(word)}`),
+      const [ldoceData, collinsData] = await Promise.all([
+        apiGet(`/api/dictionary/ldoce/${encodeURIComponent(word)}`).catch(
+          () => null,
+        ),
+        apiGet(`/api/dictionary/collins/${encodeURIComponent(word)}`).catch(
+          () => null,
+        ),
       ]);
-
-      const ldoceData = ldoceRes.ok ? await ldoceRes.json() : null;
-      const collinsData = collinsRes.ok ? await collinsRes.json() : null;
 
       return {
         word,
@@ -79,14 +89,11 @@ export function useWordExplainer() {
       try {
         // Log the lookup in background (fire and forget)
         if (lookupWord) {
-          authFetch("/api/vocabulary/log", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              word: lookupWord,
-              context_sentence: currentSentenceContext,
-              source_type: "sentence_study",
-            }),
+          apiPost("/api/vocabulary/log", {
+            word: lookupWord,
+            context_sentence: currentSentenceContext,
+            source_type: lookupSource.sourceType || "sentence_study",
+            source_id: lookupSource.sourceId || undefined,
           }).catch((err) => console.error("Failed to log vocab lookup:", err));
         }
 
@@ -263,7 +270,7 @@ export function useWordExplainer() {
     // because we only want to log/fetch when lookupWord changes.
     // The context is captured at the time of lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookupWord]);
+  }, [lookupWord, lookupSource]);
 
   // Stream context explanation when selectedWord changes
   useEffect(() => {
@@ -330,7 +337,12 @@ export function useWordExplainer() {
 
   // Handle word/phrase click
   const handleWordClick = useCallback(
-    (word: string, sentence: string, keyWord?: string) => {
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      sourceMeta?: LookupSourceMeta,
+    ) => {
       if (!word) return;
       const cleanWord = word.toLowerCase().trim();
       if (cleanWord.length < 2) return;
@@ -345,6 +357,10 @@ export function useWordExplainer() {
       setIsGeneratingImage(false);
       setImagePrompt(null);
       setExplainStyle("default");
+      setLookupSource({
+        sourceType: sourceMeta?.sourceType || "sentence_study",
+        sourceId: sourceMeta?.sourceId || null,
+      });
 
       setSelectedWord(cleanWord);
 
@@ -364,6 +380,7 @@ export function useWordExplainer() {
     setGeneratedImage(null);
     setImagePrompt(null);
     setIsPhrase(false);
+    setLookupSource({ sourceType: "sentence_study", sourceId: null });
   }, []);
 
   // Change explanation style
@@ -376,26 +393,14 @@ export function useWordExplainer() {
 
     setIsGeneratingImage(true);
     try {
-      const genRes = await authFetch("/api/generated-images/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          word: selectedWord,
-          sentence: currentSentenceContext,
-          image_prompt: imagePrompt,
-        }),
+      const genData = await apiPost("/api/generated-images/generate", {
+        word: selectedWord,
+        sentence: currentSentenceContext,
+        image_prompt: imagePrompt,
       });
 
-      if (genRes.ok) {
-        const genData = await genRes.json();
-        console.log(
-          "[useWordExplainer] Image URL received:",
-          genData.image_url,
-        );
-        setGeneratedImage(genData.image_url);
-      } else {
-        console.error("[useWordExplainer] Generate API failed:", genRes.status);
-      }
+      console.log("[useWordExplainer] Image URL received:", genData.image_url);
+      setGeneratedImage(genData.image_url);
     } catch (e) {
       console.error("[useWordExplainer] Image generation failed", e);
     } finally {

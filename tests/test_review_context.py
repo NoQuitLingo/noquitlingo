@@ -1,8 +1,8 @@
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from app.api.routers.review import get_review_context
+from app.api.routers.learning.review import get_review_context
 from app.models.orm import ReviewItem
-from app.models.content_schemas import (
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
@@ -50,7 +50,7 @@ async def test_get_review_context_epub():
     )
 
     with patch(
-        "app.services.content_service.content_service.get_content",
+        "app.services.content.content_service.content_service.get_content",
         new_callable=AsyncMock,
     ) as mock_get_content:
         mock_get_content.return_value = mock_bundle

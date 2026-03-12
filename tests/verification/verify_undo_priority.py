@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
 from app.core.db import AsyncSessionLocal
-from app.api.routers.review import undo_last_review, complete_review
+from app.api.routers.learning.review import undo_last_review, complete_review
 from app.models.orm import ReviewItem, ReviewLog
 from sqlalchemy import select, delete
 
@@ -83,7 +83,7 @@ async def verify_undo_priority():
         # Or let's review item_bg first to clear it? No, we want to test that Undo puts it at TOP.
         # Let's review item_active.
         print("\n--- Reviewing Active Item ---")
-        from app.api.routers.review import CompleteReviewRequest
+        from app.api.routers.learning.review import CompleteReviewRequest
 
         req = CompleteReviewRequest(item_id=item_active.id, quality=5)
         await complete_review(req, user_id, db)

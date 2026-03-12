@@ -1,0 +1,593 @@
+"""
+Review System API Router for SM-2 based spaced repetition.
+Endpoints for managing review queue, completing reviews, and memory curve statistics.
+"""
+
+from datetime import datetime, timedelta
+from typing import List, Optional, Dict, Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
+
+from app.core.db import get_db
+from app.models.orm import ReviewItem, ReviewLog
+from app.models.learning.review_schemas import (
+    CompleteReviewRequest,
+    CompleteReviewResponse,
+    CreateReviewRequest,
+    CreateReviewResponse,
+    MemoryCurveDebugBucket,
+    MemoryCurveDebugLog,
+    MemoryCurveDebugResponse,
+    MemoryCurvePoint,
+    MemoryCurveResponse,
+    ReviewContextResponse,
+    ReviewQueueItem,
+    ReviewQueueResponse,
+    ReviewScheduleItem,
+    ReviewScheduleResponse,
+)
+from app.api.deps.auth import get_current_user_id
+from app.services.core.log_collector import log_collector, LogLevel, LogCategory
+from app.services.core.log_collector import LogSource
+from app.services.learning.review_service import (
+    build_memory_curve_debug,
+    build_review_schedule_debug,
+    calculate_sm2,
+    calculate_theoretical_retention,
+)
+from app.services.core.source_id import parse_epub_source_id
+
+router = APIRouter(prefix="/api/review", tags=["review"])
+
+
+# ============================================================
+# API Endpoints
+# ============================================================
+
+
+@router.get("/debug/schedule", response_model=ReviewScheduleResponse)
+async def get_review_schedule_debug(
+    days: int = 14,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get detailed review schedule for debugging purposes.
+    Returns items grouped by date (YYYY-MM-DD), including logic trace.
+    """
+    return await build_review_schedule_debug(db=db, user_id=user_id, days=days)
+
+
+@router.get("/debug/memory-curve", response_model=MemoryCurveDebugResponse)
+async def get_memory_curve_debug(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get detailed debug info for memory curve analysis.
+    Shows ReviewLog data, interval distribution, and bucket statistics.
+    """
+    return await build_memory_curve_debug(db=db, user_id=user_id, limit=limit)
+
+
+@router.get("/context/{item_id}", response_model=ReviewContextResponse)
+async def get_review_context(
+    item_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Get context (surrounding sentences) for a review item.
+    Resolves the source content via ContentService.
+    """
+    # 1. Get Review Item
+    stmt = (
+        select(ReviewItem)
+        .where(ReviewItem.id == item_id)
+        .where(ReviewItem.user_id == user_id)
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one_or_none()
+
+    if not item:
+        raise HTTPException(status_code=404, detail="Review item not found")
+
+    parsed_epub = parse_epub_source_id(item.source_id)
+    if not parsed_epub:
+        return ReviewContextResponse(target_sentence=item.sentence_text)
+
+    try:
+        from app.services.content.content_service import content_service
+        from app.models.content.content_schemas import BlockType, SourceType
+
+        filename, chapter_index = parsed_epub
+
+        bundle = await content_service.get_content(
+            source_type=SourceType.EPUB,
+            filename=filename,
+            chapter_index=chapter_index,
+        )
+
+        # Flatten sentences from blocks
+        all_sentences = []
+        for block in bundle.blocks:
+            if block.type == BlockType.PARAGRAPH:
+                all_sentences.extend(block.sentences)
+
+        # 4. Find Target and Neighbors
+        # Use stored index if valid
+        target_idx = item.sentence_index
+
+        # Verify index points to correct sentence (handle content updates)
+        if 0 <= target_idx < len(all_sentences):
+            # Fuzzy check or exact check? Let's trust index first, but verify length
+            pass
+        else:
+            # Fallback: find by text
+            try:
+                target_idx = all_sentences.index(item.sentence_text)
+            except ValueError:
+                # Text mismatch (maybe cleaned?), return just target
+                return ReviewContextResponse(
+                    target_sentence=item.sentence_text, source_title=bundle.title
+                )
+
+        # 5. Extract Context
+        prev_sent = all_sentences[target_idx - 1] if target_idx > 0 else None
+        next_sent = (
+            all_sentences[target_idx + 1]
+            if target_idx < len(all_sentences) - 1
+            else None
+        )
+
+        return ReviewContextResponse(
+            previous_sentence=prev_sent,
+            target_sentence=item.sentence_text,
+            next_sentence=next_sent,
+            source_title=bundle.metadata.get("filename", "epub"),
+            chapter_title=bundle.title,
+        )
+
+    except Exception as e:
+        log_collector.log(
+            f"Error fetching context: {e}",
+            level=LogLevel.WARN,
+            category=LogCategory.GENERAL,
+            source=LogSource.BACKEND,
+        )
+        # Graceful fallback
+        return ReviewContextResponse(target_sentence=item.sentence_text)
+
+
+@router.get("/queue", response_model=ReviewQueueResponse)
+async def get_review_queue(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 20,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get review items that are due for review (next_review_at <= now)."""
+    now = datetime.utcnow()
+
+    stmt = (
+        select(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .where(ReviewItem.next_review_at <= now)
+        .order_by(ReviewItem.next_review_at.asc())
+        .limit(limit)
+    )
+
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+
+    # Get total count of due items
+    count_stmt = (
+        select(func.count())
+        .select_from(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .where(ReviewItem.next_review_at <= now)
+    )
+    count_result = await db.execute(count_stmt)
+    total_count = count_result.scalar() or 0
+
+    return ReviewQueueResponse(
+        items=[
+            ReviewQueueItem(
+                id=item.id,
+                source_id=item.source_id,
+                sentence_index=item.sentence_index,
+                sentence_text=item.sentence_text,
+                highlighted_items=item.highlighted_items or [],
+                difficulty_type=item.difficulty_type,
+                interval_days=item.interval_days,
+                repetition=item.repetition,
+                next_review_at=item.next_review_at.isoformat(),
+                created_at=item.created_at.isoformat(),
+            )
+            for item in items
+        ],
+        count=total_count,
+    )
+
+
+@router.get("/random", response_model=ReviewQueueResponse)
+async def get_random_review(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 20,
+    db: AsyncSession = Depends(get_db),
+):
+    """Get random review items for extra practice (does not affect SM-2 schedule)."""
+    # Use random ordering
+    stmt = (
+        select(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .order_by(func.random())
+        .limit(limit)
+    )
+
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+
+    return ReviewQueueResponse(
+        items=[
+            ReviewQueueItem(
+                id=item.id,
+                source_id=item.source_id,
+                sentence_index=item.sentence_index,
+                sentence_text=item.sentence_text,
+                highlighted_items=item.highlighted_items or [],
+                difficulty_type=item.difficulty_type,
+                interval_days=item.interval_days,
+                repetition=item.repetition,
+                next_review_at=item.next_review_at.isoformat(),
+                created_at=item.created_at.isoformat(),
+            )
+            for item in items
+        ],
+        count=len(items),
+    )
+
+
+@router.post("/undo", response_model=ReviewQueueItem)
+async def undo_last_review(
+    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+):
+    """
+    Undo the last review action for the user.
+    Restores the item's state (interval, rep, EF) and deletes the log.
+    """
+    # 1. Find the latest review log for this user
+    log_stmt = (
+        select(ReviewLog)
+        .join(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .order_by(ReviewLog.reviewed_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(log_stmt)
+    latest_log = result.scalar_one_or_none()
+
+    if not latest_log:
+        raise HTTPException(status_code=404, detail="No review history found to undo")
+
+    item = await db.get(ReviewItem, latest_log.review_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Reviewed item no longer exists")
+
+    # 2. Restore Stats
+    # Restore Interval
+    # The log stores the interval *at the time of review* (i.e. before the update)
+    restored_interval = latest_log.interval_at_review
+    item.interval_days = restored_interval
+
+    # Restore Easiness Factor (EF)
+    # If quality >= 3, EF was modified. We reverse the formula.
+    # NewEF = OldEF + (0.1 - (5-Q)*(0.08+(5-Q)*0.02))
+    # => OldEF = NewEF - (...)
+    if latest_log.quality >= 3:
+        q = latest_log.quality
+        delta = 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)
+        # We assume the current EF is the NewEF.
+        # Note: EF has a floor of 1.3. If reverting drops it below 1.3, it might be slightly inaccurate
+        # if the original was clipped. But essentially we subtract delta.
+        item.easiness_factor = max(1.3, item.easiness_factor - delta)
+    # If quality < 3, EF was not changed, so we keep current EF.
+
+    # Restore Repetition
+    # Calculates consecutive successes looking back from the *previous* log
+    # We query logs excluding the one we are deleting
+    history_stmt = (
+        select(ReviewLog)
+        .where(ReviewLog.review_item_id == item.id)
+        .where(ReviewLog.id != latest_log.id)  # Exclude current
+        .order_by(ReviewLog.reviewed_at.desc())
+    )
+    history_result = await db.execute(history_stmt)
+    history_logs = history_result.scalars().all()
+
+    consecutive_success = 0
+    prev_review_date = None
+
+    if history_logs:
+        prev_review_date = history_logs[0].reviewed_at
+        for log in history_logs:
+            if log.quality >= 3:
+                consecutive_success += 1
+            else:
+                break
+    else:
+        # No history means this was the first review
+        # Or no previous reviews exist
+        pass
+
+    item.repetition = consecutive_success
+    item.last_reviewed_at = prev_review_date
+
+    # 3. Prioritize the restored item
+    # To ensure the undone item appears at the top of the queue (immediate re-review),
+    # we set its next_review_at to be slightly earlier than the most overdue item.
+    # If we simply restored the original date, it might end up at the tail of the overdue queue.
+
+    # Find the earliest next_review_at currently in the user's queue
+    min_date_stmt = (
+        select(func.min(ReviewItem.next_review_at)).where(ReviewItem.user_id == user_id)
+        # We only care about items that are actually due (or about to be)
+        # But simply taking the absolute min of all items works too and ensures priority.
+    )
+    min_date_result = await db.execute(min_date_stmt)
+    earliest_date = min_date_result.scalar()
+
+    now = datetime.utcnow()
+
+    if earliest_date:
+        # Ensure we are earlier than the earliest item
+        # If earliest_date is in the future (no overdue items), this makes it due now-ish (earlier than future)
+        # If earliest_date is in the past (overdue backlog), this puts us at the front of the backlog.
+        # We assume earliest_date is naive UTC or consistent timezone.
+        item.next_review_at = earliest_date - timedelta(seconds=1)
+    else:
+        # No items in queue, set to now
+        item.next_review_at = now
+
+    # 4. Delete the log
+    await db.delete(latest_log)
+    await db.commit()
+    await db.refresh(item)
+
+    return ReviewQueueItem(
+        id=item.id,
+        source_id=item.source_id,
+        sentence_index=item.sentence_index,
+        sentence_text=item.sentence_text,
+        highlighted_items=item.highlighted_items or [],
+        difficulty_type=item.difficulty_type,
+        interval_days=item.interval_days,
+        repetition=item.repetition,
+        next_review_at=item.next_review_at.isoformat(),
+        created_at=item.created_at.isoformat(),
+    )
+
+
+@router.post("/complete", response_model=CompleteReviewResponse)
+async def complete_review(
+    req: CompleteReviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Complete a review and update SM-2 scheduling parameters."""
+    # Validate quality: 1=forgot, 2=remembered after help, 3=remembered, 5=easy
+    if req.quality not in (1, 2, 3, 5):
+        raise HTTPException(status_code=400, detail="Quality must be 1, 2, 3, or 5")
+
+    # Get the review item
+    stmt = (
+        select(ReviewItem)
+        .where(ReviewItem.id == req.item_id)
+        .where(ReviewItem.user_id == user_id)
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one_or_none()
+
+    if not item:
+        raise HTTPException(status_code=404, detail="Review item not found")
+
+    # Calculate new SM-2 parameters
+    sm2_result = calculate_sm2(
+        quality=req.quality,
+        ef=item.easiness_factor,
+        interval=item.interval_days,
+        repetition=item.repetition,
+    )
+
+    # Create review log
+    log = ReviewLog(
+        review_item_id=item.id,
+        quality=req.quality,
+        interval_at_review=item.interval_days,
+        duration_ms=req.duration_ms,
+    )
+    db.add(log)
+
+    # Update review item
+    now = datetime.utcnow()
+    item.easiness_factor = sm2_result["new_ef"]
+    item.interval_days = sm2_result["new_interval"]
+    item.repetition = sm2_result["new_repetition"]
+    item.last_reviewed_at = now
+    item.next_review_at = now + timedelta(days=sm2_result["new_interval"])
+
+    await db.commit()
+
+    return CompleteReviewResponse(
+        next_review_at=item.next_review_at.isoformat(),
+        new_interval=item.interval_days,
+        new_ef=item.easiness_factor,
+        repetition=item.repetition,
+    )
+
+
+@router.post("/create", response_model=CreateReviewResponse)
+async def create_review_item(
+    req: CreateReviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create a new review item (typically called when user studies a sentence)."""
+    # Check if item already exists (prevent duplicates)
+    stmt = (
+        select(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .where(ReviewItem.source_id == req.source_id)
+        .where(ReviewItem.sentence_index == req.sentence_index)
+    )
+    result = await db.execute(stmt)
+    existing = result.scalar_one_or_none()
+
+    if existing:
+        # Update highlighted items if new ones are provided
+        if req.highlighted_items:
+            current_items = set(existing.highlighted_items or [])
+            current_items.update(req.highlighted_items)
+            existing.highlighted_items = list(current_items)
+            await db.commit()
+
+        return CreateReviewResponse(
+            id=existing.id, next_review_at=existing.next_review_at.isoformat()
+        )
+
+    # Create new review item
+    now = datetime.utcnow()
+    item = ReviewItem(
+        user_id=user_id,
+        source_id=req.source_id,
+        sentence_index=req.sentence_index,
+        sentence_text=req.sentence_text,
+        highlighted_items=req.highlighted_items,
+        difficulty_type=req.difficulty_type,
+        easiness_factor=2.5,
+        interval_days=1.0,
+        repetition=0,
+        next_review_at=now + timedelta(days=1),  # First review in 1 day
+    )
+
+    db.add(item)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Concurrent create request may hit the unique constraint.
+        # Treat it as idempotent: load existing row and return it.
+        await db.rollback()
+        retry_stmt = (
+            select(ReviewItem)
+            .where(ReviewItem.user_id == user_id)
+            .where(ReviewItem.source_id == req.source_id)
+            .where(ReviewItem.sentence_index == req.sentence_index)
+        )
+        retry_result = await db.execute(retry_stmt)
+        existing_after_conflict = retry_result.scalar_one_or_none()
+        if existing_after_conflict:
+            return CreateReviewResponse(
+                id=existing_after_conflict.id,
+                next_review_at=existing_after_conflict.next_review_at.isoformat(),
+            )
+        raise
+
+    await db.refresh(item)
+
+    return CreateReviewResponse(
+        id=item.id, next_review_at=item.next_review_at.isoformat()
+    )
+
+
+@router.get("/memory-curve", response_model=MemoryCurveResponse)
+async def get_memory_curve(
+    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+):
+    """
+    Get memory curve statistics comparing theoretical Ebbinghaus curve
+    with user's actual retention rate at key time points.
+
+    Delegates to shared function in app.database.performance.
+    """
+    from app.database import get_memory_curve_data
+
+    data = await get_memory_curve_data(user_id)
+
+    # Transform to response model format
+    theoretical = [
+        MemoryCurvePoint(
+            days_since_first_review=point["day"],
+            retention_rate=round(point["retention"] * 100, 1),
+        )
+        for point in data["ebbinghaus"]
+    ]
+
+    actual_points = [
+        MemoryCurvePoint(
+            days_since_first_review=point["day"],
+            retention_rate=round(point["retention"] * 100, 1)
+            if point["retention"] is not None
+            else round(calculate_theoretical_retention(point["day"]) * 100, 1),
+        )
+        for point in data["actual"]
+    ]
+
+    return MemoryCurveResponse(
+        theoretical=theoretical,
+        actual=actual_points,
+        total_reviews=data["total_reviews"],
+        successful_reviews=data["successful_reviews"],
+    )
+
+
+@router.get("/stats")
+async def get_review_stats(
+    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
+):
+    """Get overall review statistics for the user."""
+    # Total items
+    total_stmt = (
+        select(func.count())
+        .select_from(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+    )
+    total_result = await db.execute(total_stmt)
+    total_items = total_result.scalar() or 0
+
+    # Due items
+    now = datetime.utcnow()
+    due_stmt = (
+        select(func.count())
+        .select_from(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+        .where(ReviewItem.next_review_at <= now)
+    )
+    due_result = await db.execute(due_stmt)
+    due_items = due_result.scalar() or 0
+
+    # Total reviews done
+    reviews_stmt = (
+        select(func.count())
+        .select_from(ReviewLog)
+        .join(ReviewItem)
+        .where(ReviewItem.user_id == user_id)
+    )
+    reviews_result = await db.execute(reviews_stmt)
+    total_reviews = reviews_result.scalar() or 0
+
+    # Average EF
+    avg_ef_stmt = select(func.avg(ReviewItem.easiness_factor)).where(
+        ReviewItem.user_id == user_id
+    )
+    avg_ef_result = await db.execute(avg_ef_stmt)
+    avg_ef = avg_ef_result.scalar() or 2.5
+
+    return {
+        "total_items": total_items,
+        "due_items": due_items,
+        "total_reviews": total_reviews,
+        "average_easiness_factor": round(avg_ef, 2),
+    }

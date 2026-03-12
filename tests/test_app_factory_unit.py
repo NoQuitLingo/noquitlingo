@@ -1,0 +1,228 @@
+import asyncio
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+
+from app import app_factory
+
+
+def test_is_debug_enabled(monkeypatch):
+    monkeypatch.setenv("DEBUG", "true")
+    assert app_factory._is_debug_enabled() is True
+    monkeypatch.setenv("DEBUG", "FALSE")
+    assert app_factory._is_debug_enabled() is False
+
+
+def test_exception_handlers_and_remote_log_route(monkeypatch):
+    app = FastAPI()
+    app_factory.register_exception_handlers(app)
+    app_factory.register_remote_log_route(app)
+
+    @app.get("/http")
+    async def http_error():
+        raise HTTPException(status_code=404, detail="missing")
+
+    @app.get("/explode")
+    async def explode():
+        raise RuntimeError("boom")
+
+    @app.get("/validate")
+    async def validate(age: int):
+        return {"age": age}
+
+    received_entries = []
+
+    async def _to_thread(func, entry):
+        received_entries.append(entry)
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "to_thread", _to_thread)
+
+    client = TestClient(app, raise_server_exceptions=False)
+
+    res_http = client.get("/http")
+    assert res_http.status_code == 404
+    assert res_http.json()["error"] == "HTTP_404"
+
+    res_validation = client.get("/validate", params={"age": "oops"})
+    assert res_validation.status_code == 422
+    assert res_validation.json()["error"] == "ValidationError"
+
+    res_global = client.get("/explode")
+    assert res_global.status_code == 500
+    assert res_global.json()["error"] == "InternalError"
+
+    log_payload = {
+        "level": "INVALID",
+        "message": "frontend message",
+        "category": "not-a-category",
+        "timestamp": "bad-ts",
+        "data": {"a": 1},
+    }
+    res_log = client.post("/api/logs", json=log_payload)
+    assert res_log.status_code == 200
+    assert res_log.json() == {"status": "ok"}
+    assert len(received_entries) == 1
+
+
+def test_configure_cors_and_mount_frontend(monkeypatch, tmp_path):
+    app = FastAPI()
+    monkeypatch.setattr(app_factory.settings, "CORS_ALLOW_ALL", True)
+    app_factory.configure_cors(app)
+    cors = [m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware"]
+    assert cors
+    assert cors[0].kwargs["allow_origins"] == ["*"]
+
+    fake_app_dir = tmp_path / "app"
+    frontend_dist = tmp_path / "apps" / "web" / "dist"
+    assets_dir = frontend_dist / "assets"
+    assets_dir.mkdir(parents=True)
+    index_html = frontend_dist / "index.html"
+    index_html.write_text("<html>index</html>", encoding="utf-8")
+    page_html = frontend_dist / "about.html"
+    page_html.write_text("<html>about</html>", encoding="utf-8")
+
+    monkeypatch.setattr(app_factory.os.path, "dirname", lambda _: str(fake_app_dir))
+
+    app2 = FastAPI()
+    app_factory.mount_frontend(app2)
+    client = TestClient(app2)
+
+    res_page = client.get("/about.html")
+    assert res_page.status_code == 200
+    assert "about" in res_page.text
+
+    res_fallback = client.get("/unknown-route")
+    assert res_fallback.status_code == 200
+    assert "index" in res_fallback.text
+
+
+@pytest.mark.asyncio
+async def test_lifespan_startup_and_shutdown(monkeypatch):
+    calls = []
+
+    class _InputService:
+        async def start_listener(self):
+            calls.append("start_listener")
+
+        async def stop_listener(self):
+            calls.append("stop_listener")
+
+    class _DictManager:
+        async def load_dictionaries(self):
+            calls.append("load_dictionaries")
+
+        async def shutdown(self):
+            calls.append("dict_shutdown")
+
+    class _PodcastService:
+        async def start_cache_refresher(self, initial_delay):
+            calls.append(f"podcast_refresher:{initial_delay}")
+
+    class _ContentAnalysisService:
+        async def analyze_all_epubs(self):
+            calls.append("analyze_all_epubs")
+            raise RuntimeError("analysis failed")
+
+    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.aui.aui_input",
+        SimpleNamespace(input_service=_InputService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast_service",
+        SimpleNamespace(podcast_service=_PodcastService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.content_analysis",
+        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
+    )
+
+    async def _sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+
+    class _PendingTask:
+        def __init__(self, name):
+            self.name = name
+            self._done = False
+            self.cancelled = False
+
+        def done(self):
+            return self._done
+
+        def cancel(self):
+            self.cancelled = True
+
+    tasks = []
+
+    def _create_task(coro):
+        try:
+            name = coro.cr_code.co_name
+        except Exception:
+            name = "task"
+        coro.close()
+        task = _PendingTask(name)
+        tasks.append(task)
+        return task
+
+    async def _wait_for(task, timeout):
+        if "load_dictionaries" in task.name:
+            raise asyncio.TimeoutError()
+        if "start_cache_refresher" in task.name:
+            raise RuntimeError("wait failed")
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "create_task", _create_task)
+    monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
+
+    async with app_factory.lifespan(FastAPI()):
+        assert "start_listener" in calls
+
+    assert "stop_listener" in calls
+    assert "dict_shutdown" in calls
+    assert len(tasks) == 3
+
+
+def test_create_app_calls_wiring_functions(monkeypatch):
+    called = []
+
+    def _register(_app):
+        called.append("register_exception_handlers")
+
+    def _cors(_app):
+        called.append("configure_cors")
+
+    def _routers(_app):
+        called.append("include_routers")
+
+    def _remote(_app):
+        called.append("register_remote_log_route")
+
+    def _mount(_app):
+        called.append("mount_frontend")
+
+    monkeypatch.setattr(app_factory, "register_exception_handlers", _register)
+    monkeypatch.setattr(app_factory, "configure_cors", _cors)
+    monkeypatch.setattr(app_factory, "include_routers", _routers)
+    monkeypatch.setattr(app_factory, "register_remote_log_route", _remote)
+    monkeypatch.setattr(app_factory, "mount_frontend", _mount)
+
+    app = app_factory.create_app()
+    assert isinstance(app, FastAPI)
+    assert called == [
+        "register_exception_handlers",
+        "configure_cors",
+        "include_routers",
+        "register_remote_log_route",
+        "mount_frontend",
+    ]

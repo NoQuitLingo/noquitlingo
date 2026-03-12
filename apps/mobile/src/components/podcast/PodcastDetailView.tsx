@@ -14,6 +14,8 @@ import {
   Clock,
   Download,
   CheckCircle,
+  Heart,
+  ListPlus,
 } from "lucide-react-native";
 import { formatDuration } from "@nce/shared";
 import { useDownloadStore } from "@nce/store";
@@ -25,6 +27,11 @@ interface Props {
   onUnsubscribe?: () => void;
   isSubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
+  onIntensiveEpisode?: (episode: PodcastEpisode) => void;
+  favoriteEpisodeIds?: Set<number>;
+  favoriteLoading?: Record<number, boolean>;
+  onToggleFavorite?: (episodeId: number, nextFavorite: boolean) => void;
+  onAddToPlaylist?: (episodeId: number) => void;
 }
 
 const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
@@ -69,6 +76,11 @@ export const PodcastDetailView = ({
   onUnsubscribe,
   isSubscribing,
   onPlayEpisode,
+  onIntensiveEpisode,
+  favoriteEpisodeIds,
+  favoriteLoading,
+  onToggleFavorite,
+  onAddToPlaylist,
 }: Props) => {
   const { feed, episodes, is_subscribed } = data;
 
@@ -169,6 +181,52 @@ export const PodcastDetailView = ({
               <Text className="text-accent-primary text-xs font-bold">
                 PLAY
               </Text>
+
+              {onIntensiveEpisode && (
+                <TouchableOpacity
+                  className="ml-3 px-2 py-1 border border-accent-info/40 rounded"
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onIntensiveEpisode(item);
+                  }}
+                >
+                  <Text className="text-accent-info text-[10px] font-bold">
+                    INTENSIVE
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {onToggleFavorite && (
+                <TouchableOpacity
+                  className="ml-3"
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    const nextFavorite = !favoriteEpisodeIds?.has(item.id);
+                    onToggleFavorite(item.id, nextFavorite);
+                  }}
+                  disabled={!!favoriteLoading?.[item.id]}
+                >
+                  <Heart
+                    size={16}
+                    color={
+                      favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "#8A8A8A"
+                    }
+                    fill={favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "none"}
+                  />
+                </TouchableOpacity>
+              )}
+
+              {onAddToPlaylist && (
+                <TouchableOpacity
+                  className="ml-3"
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onAddToPlaylist(item.id);
+                  }}
+                >
+                  <ListPlus size={16} color="#8A8A8A" />
+                </TouchableOpacity>
+              )}
 
               {item.current_position > 0 && (
                 <View className="ml-4 flex-row items-center">

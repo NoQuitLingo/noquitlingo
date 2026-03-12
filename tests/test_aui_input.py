@@ -1,6 +1,6 @@
 import pytest
 import asyncio
-from app.services.aui_input import AUIInputService, AUIUserInput
+from app.services.aui.aui_input import AUIInputService, AUIUserInput
 
 # NOTE: This test relies on SQLite fallback logic in AUIInputService
 

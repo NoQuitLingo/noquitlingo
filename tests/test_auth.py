@@ -1,7 +1,7 @@
 """
 Tests for authentication system.
 """
-from app.services.auth import (
+from app.services.core.auth import (
     get_password_hash,
     verify_password,
     create_access_token,

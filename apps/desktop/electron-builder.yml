@@ -1,0 +1,40 @@
+appId: com.nce.desktop
+productName: NCE English Practice
+artifactName: nce-desktop-${version}-${os}-${arch}.${ext}
+copyright: Copyright (c) NCE Team
+electronVersion: 39.7.0
+npmRebuild: false
+buildDependenciesFromSource: false
+compression: normal
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/backend
+    to: backend
+    filter:
+      - "**/*"
+  - from: assets/icons
+    to: icons
+    filter:
+      - "**/*"
+asar: true
+win:
+  signAndEditExecutable: false
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+linux:
+  target:
+    - AppImage
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  runAfterFinish: true

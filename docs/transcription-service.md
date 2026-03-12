@@ -1,6 +1,6 @@
 # Transcription Service
 
-This project supports a **Distributed Transcription Architecture** to allow low-power devices (like MacBooks or basic VPS) to offload heavy GPU-based transcription tasks (SenseVoice) to a dedicated high-performance server.
+This project supports a **Distributed Transcription Architecture** to allow low-power devices (like MacBooks or basic VPS) to offload heavy GPU-based transcription tasks (SenseVoice/faster-whisper) to a dedicated high-performance server.
 
 ## Architecture
 
@@ -32,7 +32,25 @@ To set up an instance as a Transcription Server:
     pip install ".[local-asr]"
     ```
 
-2.  **Configure API Keys**:
+2.  **Choose Local Engine (Optional but recommended)**:
+
+    ```env
+    # .env
+    # Supported: sensevoice, faster_whisper
+    TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
+
+    # faster-whisper tuning (optional)
+    FASTER_WHISPER_MODEL=large-v3
+    FASTER_WHISPER_DEVICE=auto
+    FASTER_WHISPER_COMPUTE_TYPE=default
+    FASTER_WHISPER_BEAM_SIZE=5
+    FASTER_WHISPER_VAD_FILTER=true
+    ```
+
+    If you run faster-whisper on GPU, follow upstream requirements for CUDA libraries
+    (current recommendation: CUDA 12 + cuDNN 9 with a compatible ctranslate2 build).
+
+3.  **Configure API Keys**:
     Set the `TRANSCRIPTION_SERVICE_API_KEYS` environment variable in your `.env` file. You can provide multiple keys separated by commas.
 
     ```env
@@ -40,7 +58,7 @@ To set up an instance as a Transcription Server:
     TRANSCRIPTION_SERVICE_API_KEYS=client-laptop-key,client-mobile-key,admin-secret-123
     ```
 
-3.  **Start the Server**:
+4.  **Start the Server**:
     Run the application normally. It will listen on `POST /api/transcribe`.
     ```bash
     ./scripts/dev.ps1
@@ -74,13 +92,19 @@ To configure a client instance (e.g., your laptop) to use the remote server:
 
 ### POST `/api/transcribe`
 
+Legacy synchronous endpoint (still supported).
+
+> For production use behind Cloudflare Tunnel or other proxy timeouts,
+> prefer the async job endpoints below.
+
 **Headers**:
 
 - `x-api-key`: Required. Must match one of the keys in `TRANSCRIPTION_SERVICE_API_KEYS`.
 
 **Body**:
 
-- `file`: The audio file to transcribe (multipart/form-data).
+- `file`: The audio file to transcribe (multipart/form-data), or
+- `audio_url`: Remote audio URL for server-side fetch (multipart form field).
 
 **Response**:
 Returns a JSON object matching the `TranscriptionResult` schema.
@@ -97,5 +121,75 @@ Returns a JSON object matching the `TranscriptionResult` schema.
       "text": "Hello world."
     }
   ]
+}
+```
+
+### POST `/api/transcribe/jobs`
+
+Submit an async transcription job.
+
+**Headers**:
+
+- `x-api-key`: Required.
+
+**Body**:
+
+- `file`: The audio file to transcribe (multipart/form-data), or
+- `audio_url`: Remote audio URL for server-side fetch (multipart form field).
+
+**Response**:
+
+```json
+{
+  "job_id": "c2f9d3f9f7a84134b56a6d2bd2c41f40",
+  "status": "pending"
+}
+```
+
+### GET `/api/transcribe/jobs/{job_id}`
+
+Poll job status.
+
+**Headers**:
+
+- `x-api-key`: Required.
+
+**Response (processing)**:
+
+```json
+{
+  "job_id": "c2f9d3f9f7a84134b56a6d2bd2c41f40",
+  "status": "processing"
+}
+```
+
+**Response (completed)**:
+
+```json
+{
+  "job_id": "c2f9d3f9f7a84134b56a6d2bd2c41f40",
+  "status": "completed",
+  "result": {
+    "full_text": "Hello world.",
+    "duration": 1.5,
+    "language": "en",
+    "segments": [
+      {
+        "start_time": 0.0,
+        "end_time": 1.5,
+        "text": "Hello world."
+      }
+    ]
+  }
+}
+```
+
+**Response (failed)**:
+
+```json
+{
+  "job_id": "c2f9d3f9f7a84134b56a6d2bd2c41f40",
+  "status": "failed",
+  "error": "<error message>"
 }
 ```

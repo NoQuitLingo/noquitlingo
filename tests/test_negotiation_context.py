@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock
-from app.models.negotiation_schemas import NegotiationContext
-from app.services.negotiation_service import NegotiationService
+from app.models.ai_tools.negotiation_schemas import NegotiationContext
+from app.services.ai_tools.negotiation_service import NegotiationService
 
 
 @pytest.mark.asyncio
@@ -18,7 +18,7 @@ async def test_negotiation_context_injection():
     # checking source, it imports llm_service globally.
     # Let's patch it via monkeypatch.
 
-    from app.services import negotiation_service as ns_module
+    from app.services.ai_tools import negotiation_service as ns_module
 
     # 3. Create Rich Context
     context = NegotiationContext(
@@ -57,7 +57,7 @@ async def test_negotiation_context_fallback():
     mock_llm.chat_complete.return_value = "Mock explanation."
 
     service = NegotiationService()
-    from app.services import negotiation_service as ns_module
+    from app.services.ai_tools import negotiation_service as ns_module
 
     context = NegotiationContext(target_content="run", source_type="dictionary")
 

@@ -5,7 +5,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent))
 
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 
 
 async def print_config():

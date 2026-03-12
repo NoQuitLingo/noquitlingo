@@ -1,0 +1,122 @@
+name: Desktop Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/desktop/**"
+      - "apps/web/**"
+      - "scripts/desktop_sidecar_backend.py"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "turbo.json"
+
+jobs:
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint desktop
+        run: pnpm --filter @nce/desktop lint
+
+      - name: Typecheck desktop
+        run: pnpm --filter @nce/desktop typecheck
+
+      - name: Build desktop bundles
+        run: pnpm --filter @nce/desktop build
+
+      - name: Run desktop smoke test
+        run: pnpm --filter @nce/desktop test:smoke
+
+      - name: Run desktop runtime E2E
+        run: pnpm --filter @nce/desktop test:e2e
+
+      - name: Package Windows installer
+        run: pnpm --filter @nce/desktop dist:win
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nce-desktop-win
+          path: apps/desktop/release/*
+
+  desktop-cross-platform:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            dist_cmd: pnpm --filter @nce/desktop dist:mac
+            artifact_name: nce-desktop-mac
+          - os: ubuntu-latest
+            dist_cmd: pnpm --filter @nce/desktop dist:linux
+            artifact_name: nce-desktop-linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint desktop
+        run: pnpm --filter @nce/desktop lint
+
+      - name: Typecheck desktop
+        run: pnpm --filter @nce/desktop typecheck
+
+      - name: Build desktop bundles
+        run: pnpm --filter @nce/desktop build
+
+      - name: Package desktop installer
+        run: ${{ matrix.dist_cmd }}
+
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: apps/desktop/release/*

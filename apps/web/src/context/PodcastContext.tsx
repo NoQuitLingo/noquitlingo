@@ -1,0 +1,830 @@
+/**
+ * Podcast Context.
+ * Manages global audio playback state and background downloads.
+ */
+
+/* eslint-disable react-refresh/only-export-components */
+
+import {
+  type ReactNode,
+  createContext,
+  useContext,
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+} from "react";
+import { useGlobalState } from "./GlobalContext";
+import * as podcastApi from "../api/podcast";
+import { useToast } from "../components/ui";
+import { getCachedAudioUrl } from "../utils/offline";
+import {
+  savePositionLocal,
+  getLocalPosition,
+  getLatestPosition,
+} from "../utils/localProgress";
+import { isDesktopRuntime } from "../utils/desktopBridge";
+import {
+  getValidatedDesktopExportedAudioPath,
+  removeDesktopExportedAudioPath,
+  toDesktopFileUrl,
+} from "../utils/desktopAudioLibrary";
+import {
+  usePodcastDownloadManager,
+  type DownloadItemState,
+  type StorageInfo,
+} from "./podcast/usePodcastDownloadManager";
+import { trackEvent } from "../utils/analyticsTracker";
+import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
+
+interface PodcastEpisode {
+  id: number;
+  title: string;
+  audio_url: string;
+  image_url?: string | null;
+  file_size?: number;
+}
+
+interface PodcastFeed {
+  id: number;
+  title: string;
+  image_url?: string | null;
+}
+
+interface PlaybackQueueItem {
+  episode: PodcastEpisode;
+  feed: PodcastFeed;
+}
+
+interface PodcastContextValue {
+  currentEpisode: PodcastEpisode | null;
+  currentFeed: PodcastFeed | null;
+  isPlaying: boolean;
+  isLoading: boolean;
+  currentTime: number;
+  duration: number;
+  listenedSeconds: number;
+  playbackRate: number;
+  downloadState: Record<number, DownloadItemState>;
+  offlineEpisodes: Set<number>;
+  storageInfo: StorageInfo | null;
+  finishedEpisodes: Set<number>;
+  playEpisode: (
+    episode: PodcastEpisode,
+    feed: PodcastFeed,
+    startPosition?: number | null,
+    queue?: PlaybackQueueItem[] | null,
+  ) => Promise<void>;
+  togglePlayPause: () => void;
+  seek: (seconds: number) => void;
+  skip: (seconds: number) => void;
+  stop: () => Promise<void>;
+  setPlaybackRate: (rate: number) => void;
+  startDownload: (episode: PodcastEpisode) => Promise<void>;
+  cancelDownload: (episodeId: number) => void;
+  removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
+  clearAllDownloads: () => Promise<boolean>;
+}
+
+const PodcastContext = createContext<PodcastContextValue | undefined>(
+  undefined,
+);
+
+export function PodcastProvider({ children }: { children: ReactNode }) {
+  const { addToast } = useToast();
+  const {
+    state: { settings },
+    actions: { updateSetting },
+  } = useGlobalState();
+  const desktopRuntime = isDesktopRuntime();
+
+  // Current track info
+  const [currentEpisode, setCurrentEpisode] = useState<PodcastEpisode | null>(
+    null,
+  );
+  const [currentFeed, setCurrentFeed] = useState<PodcastFeed | null>(null);
+
+  // Playback state
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [playbackRate, setPlaybackRateState] = useState(
+    settings.podcastSpeed || 1,
+  );
+
+  // Update playback rate when settings change (in case changed from Settings page while playing)
+  useEffect(() => {
+    if (settings.podcastSpeed && settings.podcastSpeed !== playbackRate) {
+      setPlaybackRateState(settings.podcastSpeed);
+      if (audioRef.current) {
+        audioRef.current.playbackRate = settings.podcastSpeed;
+      }
+    }
+  }, [settings.podcastSpeed, playbackRate]);
+
+  // Session tracking
+  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [listenedSeconds, setListenedSeconds] = useState(0);
+  const activeListeningSinceRef = useRef<number | null>(null);
+
+  // Refs for use in ended event (avoids stale closures)
+  const sessionIdRef = useRef<number | null>(null);
+  const currentEpisodeRef = useRef<PodcastEpisode | null>(null);
+  const listenedSecondsRef = useRef(0);
+  const isFinishingRef = useRef(false);
+  const playbackRateRef = useRef(playbackRate);
+  const finalizedEpisodeIdRef = useRef<number | null>(null);
+  const finalizeEpisodePlaybackRef = useRef<
+    ((reason: "ended" | "near-end") => Promise<void>) | null
+  >(null);
+  const playbackQueueRef = useRef<PlaybackQueueItem[] | null>(null);
+  const queueIndexRef = useRef(-1);
+  const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
+
+  const {
+    downloadState,
+    offlineEpisodes,
+    storageInfo,
+    startDownload,
+    cancelDownload,
+    removeDownload,
+    clearAllDownloads,
+  } = usePodcastDownloadManager({
+    desktopRuntime,
+    desktopPodcastDownloadDir: settings.desktopPodcastDownloadDir,
+    updateDesktopPodcastDownloadDir: (path) => {
+      updateSetting("desktopPodcastDownloadDir", path);
+    },
+    addToast,
+  });
+
+  // Track finished episodes (for real-time UI updates without page refresh)
+  const [finishedEpisodes, setFinishedEpisodes] = useState<Set<number>>(
+    new Set(),
+  );
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+
+  useEffect(() => {
+    currentEpisodeRef.current = currentEpisode;
+  }, [currentEpisode]);
+
+  useEffect(() => {
+    listenedSecondsRef.current = listenedSeconds;
+  }, [listenedSeconds]);
+
+  const commitActiveListeningElapsed = useCallback(() => {
+    const startedAt = activeListeningSinceRef.current;
+    if (startedAt === null) return;
+
+    const now = performance.now();
+    const elapsedSeconds = Math.max(0, (now - startedAt) / 1000);
+    activeListeningSinceRef.current = now;
+
+    if (elapsedSeconds <= 0) return;
+    setListenedSeconds((prev) => {
+      const next = prev + elapsedSeconds;
+      listenedSecondsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const getReportedActiveSeconds = useCallback(() => {
+    const baseSeconds = listenedSecondsRef.current;
+    const startedAt = activeListeningSinceRef.current;
+    if (startedAt === null) return baseSeconds;
+
+    const pendingSeconds = Math.max(0, (performance.now() - startedAt) / 1000);
+    return baseSeconds + pendingSeconds;
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      commitActiveListeningElapsed();
+      activeListeningSinceRef.current = null;
+      return;
+    }
+
+    activeListeningSinceRef.current = performance.now();
+    const timer = window.setInterval(() => {
+      commitActiveListeningElapsed();
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+      commitActiveListeningElapsed();
+      activeListeningSinceRef.current = null;
+    };
+  }, [isPlaying, commitActiveListeningElapsed]);
+
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
+
+  // Audio element ref
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const finalizeEpisodePlayback = useCallback(
+    async (reason: "ended" | "near-end") => {
+      const audio = audioRef.current;
+      const episode = currentEpisodeRef.current;
+      if (!audio || !episode) return;
+
+      // Prevent double-finalize (e.g. near-end fallback + ended event)
+      if (finalizedEpisodeIdRef.current === episode.id) return;
+      finalizedEpisodeIdRef.current = episode.id;
+
+      isFinishingRef.current = true;
+
+      const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const finalPosition = dur > 0 ? dur : audio.currentTime || 0;
+
+      // Ensure UI is consistent at finish
+      setCurrentTime(finalPosition);
+      if (dur > 0) setDuration(dur);
+
+      // Real-time UI update for lists
+      setFinishedEpisodes((prev) => new Set([...prev, episode.id]));
+
+      // Persist local completion state
+      await savePositionLocal(
+        episode.id,
+        finalPosition,
+        playbackRateRef.current,
+        true,
+      ).catch(console.error);
+
+      // Best-effort server updates (may fail offline)
+      const activeSessionId = sessionIdRef.current;
+      if (activeSessionId) {
+        const reportActiveSeconds = getReportedActiveSeconds();
+        podcastApi
+          .endListeningSession(
+            activeSessionId,
+            reportActiveSeconds,
+            finalPosition,
+            true,
+          )
+          .then(() => {
+            console.log(`[Podcast] Episode marked completed (${reason})`);
+          })
+          .catch((error) => {
+            console.error("Failed to mark episode finished:", error);
+          });
+      }
+
+      const localPos = await getLocalPosition(episode.id);
+      if (localPos) {
+        podcastApi
+          .syncPosition(episode.id, {
+            ...localPos,
+            duration: Math.round(dur || finalPosition),
+          })
+          .catch((error) =>
+            console.warn("Failed to sync final position/duration:", error),
+          );
+      }
+    },
+    [getReportedActiveSeconds],
+  );
+
+  useEffect(() => {
+    finalizeEpisodePlaybackRef.current = finalizeEpisodePlayback;
+  }, [finalizeEpisodePlayback]);
+
+  // Initialize audio element
+  useEffect(() => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.preload = "metadata";
+
+      audioRef.current.addEventListener("loadedmetadata", () => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        setDuration(audio.duration);
+        setIsLoading(false);
+      });
+
+      audioRef.current.addEventListener("timeupdate", () => {
+        void (async () => {
+          const audio = audioRef.current;
+          const episode = currentEpisodeRef.current;
+          if (!audio || !episode) return;
+
+          const time = audio.currentTime;
+          const dur = audio.duration;
+          setCurrentTime(time);
+
+          // Fallback completion detection:
+          // Some browsers/devices can miss 'ended' in edge cases.
+          // Do NOT pause early; only finalize very close to the end.
+          if (dur > 0 && time >= dur - 0.5 && !isFinishingRef.current) {
+            console.log(
+              "[Podcast] Near end detected (time:",
+              time,
+              ", duration:",
+              dur,
+              "), finalizing (no auto-pause)",
+            );
+            await finalizeEpisodePlaybackRef.current?.("near-end");
+          }
+        })();
+      });
+
+      audioRef.current.addEventListener("ended", () => {
+        void (async () => {
+          console.log("[Podcast] Ended event fired");
+          setIsPlaying(false);
+
+          await finalizeEpisodePlaybackRef.current?.("ended");
+          await playNextInQueueRef.current?.();
+        })();
+      });
+
+      audioRef.current.addEventListener("error", (e) => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        // Ignore error when src is empty (cleanup triggers this)
+        if (!audio.src || audio.src === window.location.href) return;
+        console.error("Audio error:", e, audio.error);
+        setIsLoading(false);
+        setIsPlaying(false);
+      });
+    }
+
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+      }
+    };
+  }, []);
+
+  // Sync Logic (Local + Cloud)
+  useEffect(() => {
+    if (!currentEpisode?.id) return;
+
+    // 1. High-frequency Local Save (1s)
+    const localSaveInterval = setInterval(() => {
+      if (isPlaying && audioRef.current) {
+        const position = audioRef.current.currentTime;
+        savePositionLocal(currentEpisode.id, position, playbackRate).catch(
+          (e) => console.warn("[Podcast] Local save failed:", e),
+        );
+      }
+    }, 1000);
+
+    // 2. Lower-frequency Cloud Sync (5s)
+    const cloudSyncInterval = setInterval(async () => {
+      if (isPlaying && sessionId) {
+        // 1. Sync Analytics (Time Spent)
+        // We use refs to get latest values without restarting the interval
+        const reportActiveSeconds = getReportedActiveSeconds();
+        if (reportActiveSeconds > 0) {
+          podcastApi
+            .updateListeningSession(
+              sessionId,
+              reportActiveSeconds,
+              audioRef.current?.currentTime || 0,
+            )
+            .catch((e) => console.warn("[Podcast] Session update failed:", e));
+        }
+
+        // 2. Sync Position (Resume State)
+        const localPos = await getLocalPosition(currentEpisode.id);
+        if (localPos) {
+          podcastApi
+            .syncPosition(currentEpisode.id, {
+              position: localPos.position,
+              timestamp: localPos.timestamp,
+              deviceId: localPos.deviceId,
+              deviceType: localPos.deviceType,
+              playbackRate: localPos.playbackRate,
+              isFinished: localPos.isFinished || false,
+              duration: Math.round(audioRef.current?.duration || 0),
+            })
+            .catch((e) => console.warn("[Podcast] Cloud sync failed:", e));
+        }
+      }
+    }, 5000);
+
+    // Save on pause (Immediate Local + Sync)
+    const handlePause = async () => {
+      console.log("[Podcast] Paused, saving position");
+      if (audioRef.current) {
+        const pos = audioRef.current.currentTime;
+        const isFinishing = isFinishingRef.current;
+        const dur = audioRef.current.duration;
+
+        await savePositionLocal(
+          currentEpisode.id,
+          pos,
+          playbackRate,
+          isFinishing,
+        );
+        const localPos = await getLocalPosition(currentEpisode.id);
+        if (localPos) {
+          podcastApi
+            .syncPosition(currentEpisode.id, {
+              ...localPos,
+              duration: Math.round(dur),
+            })
+            .catch(console.error);
+        }
+      }
+    };
+
+    // Save on beforeunload using sendBeacon for reliability
+    const handleBeforeUnload = () => {
+      const currentPos = audioRef.current?.currentTime || 0;
+
+      // If we are finishing, we should report completed status
+      const isFinishing = isFinishingRef.current;
+      const finalPos = isFinishing
+        ? audioRef.current?.duration || currentPos
+        : currentPos;
+
+      if (currentPos > 0 || isFinishing) {
+        // Legacy session update
+        const data = JSON.stringify({
+          session_id: sessionId,
+          active_seconds: getReportedActiveSeconds(),
+          position_seconds: finalPos,
+          is_finished: isFinishing,
+        });
+        navigator.sendBeacon("/api/podcast/session/update-beacon", data);
+
+        // Also try to save locally (synchronously might not work well, but worth a try)
+        // IndexedDB is async, so we can't guarantee it works in beforeunload.
+        // We rely on the 1s interval having saved recently.
+      }
+    };
+
+    audioRef.current?.addEventListener("pause", handlePause);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      clearInterval(localSaveInterval);
+      clearInterval(cloudSyncInterval);
+      audioRef.current?.removeEventListener("pause", handlePause);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [
+    currentEpisode,
+    isPlaying,
+    sessionId,
+    playbackRate,
+    getReportedActiveSeconds,
+  ]); // Removed listenedSeconds to avoid restarting interval
+
+  // Play an episode
+  // startPosition: optional position in seconds to start from (for resume)
+  const playEpisode = useCallback(
+    async (
+      episode: PodcastEpisode,
+      feed: PodcastFeed,
+      startPosition: number | null = null,
+      queue: PlaybackQueueItem[] | null = null,
+    ) => {
+      if (!episode?.audio_url) return;
+
+      setIsLoading(true);
+      isFinishingRef.current = false; // Reset finishing flag
+      finalizedEpisodeIdRef.current = null;
+
+      // End previous session if exists
+      if (sessionId && currentEpisode) {
+        const reportActiveSeconds = getReportedActiveSeconds();
+        try {
+          await podcastApi.endListeningSession(
+            sessionId,
+            reportActiveSeconds,
+            audioRef.current?.currentTime || 0,
+          );
+        } catch (e) {
+          console.error("Failed to end previous session:", e);
+        }
+      }
+
+      // Set new episode
+      setCurrentEpisode(episode);
+      setCurrentFeed(feed);
+      setListenedSeconds(0);
+      listenedSecondsRef.current = 0;
+      activeListeningSinceRef.current = null;
+      finalizedEpisodeIdRef.current = null;
+
+      if (queue && queue.length > 0) {
+        const currentIndex = queue.findIndex(
+          (item) => item.episode.id === episode.id,
+        );
+        playbackQueueRef.current = queue;
+        queueIndexRef.current = currentIndex;
+      } else {
+        playbackQueueRef.current = null;
+        queueIndexRef.current = -1;
+      }
+
+      // Get resume position (use provided startPosition or fetch from API)
+      let resumePosition = startPosition;
+      if (resumePosition === null) {
+        try {
+          // Use getLatestPosition which checks local and server (with conflict resolution)
+          const { position, isFinished } = await getLatestPosition(episode.id);
+          // If finished, start from beginning if they click play again
+          resumePosition = isFinished ? 0 : position || 0;
+        } catch (e) {
+          console.error("Failed to get position:", e);
+          resumePosition = 0;
+        }
+      }
+
+      const audio = audioRef.current;
+      if (!audio) {
+        setIsLoading(false);
+        return;
+      }
+
+      // Define handler for when audio metadata is loaded
+      const handleLoaded = async () => {
+        console.log(
+          "[Podcast] loadedmetadata fired, resumePosition:",
+          resumePosition,
+        );
+
+        // Seek to resume position
+        if (resumePosition > 0) {
+          console.log("[Podcast] Seeking to:", resumePosition);
+          audio.currentTime = resumePosition;
+          // Wait a tick for seek to complete
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          console.log("[Podcast] After seek, currentTime:", audio.currentTime);
+        }
+
+        // Start session
+        try {
+          const { session_id } = await podcastApi.startListeningSession(
+            episode.id,
+            "normal",
+          );
+          setSessionId(session_id);
+        } catch (e) {
+          console.error("Failed to start session:", e);
+        }
+
+        // Apply playback rate
+        if (playbackRate !== 1) {
+          console.log("[Podcast] Applying playbackRate:", playbackRate);
+          audio.playbackRate = playbackRate;
+        }
+
+        // Play
+        try {
+          await audio.play();
+          setIsPlaying(true);
+          trackEvent(buildPodcastPlayPauseEvent(episode.id, "play"));
+          console.log(
+            "[Podcast] Playing from:",
+            audio.currentTime,
+            "at rate:",
+            audio.playbackRate,
+          );
+        } catch (e) {
+          console.error("Playback failed:", e);
+        }
+        setIsLoading(false);
+      };
+
+      // CRITICAL: Add listener BEFORE setting src to avoid race condition
+      // The loadedmetadata event might fire immediately if audio is cached
+      audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
+
+      // Prefer desktop-local exported audio path when available.
+      let localDesktopAudioUrl: string | null = null;
+      if (desktopRuntime) {
+        const localPath = await getValidatedDesktopExportedAudioPath(
+          episode.id,
+        );
+        if (localPath) {
+          localDesktopAudioUrl = toDesktopFileUrl(localPath);
+        }
+      }
+
+      // Try to get cached audio as Object URL (bypasses network entirely)
+      const cachedUrl = localDesktopAudioUrl
+        ? null
+        : await getCachedAudioUrl(episode.audio_url);
+      const fallbackSrc = cachedUrl ?? episode.audio_url;
+      const audioSrc = localDesktopAudioUrl ?? fallbackSrc;
+
+      if (localDesktopAudioUrl) {
+        const handleLocalError = () => {
+          console.warn(
+            "[Podcast] Local desktop audio failed. Falling back to network URL.",
+          );
+          void removeDesktopExportedAudioPath(episode.id);
+          audio.src = fallbackSrc;
+        };
+        audio.addEventListener("error", handleLocalError, { once: true });
+      }
+
+      // Now set the source - this triggers loading
+      audio.src = audioSrc;
+      console.log(
+        "[Podcast] Set audio src, fromCache:",
+        !!cachedUrl || !!localDesktopAudioUrl,
+        "resumePosition:",
+        resumePosition,
+      );
+    },
+    [
+      sessionId,
+      currentEpisode,
+      desktopRuntime,
+      getReportedActiveSeconds,
+      playbackRate,
+    ],
+  );
+
+  const playNextInQueue = useCallback(async () => {
+    const queue = playbackQueueRef.current;
+    const currentIndex = queueIndexRef.current;
+
+    if (!queue || currentIndex < 0) return;
+
+    const nextIndex = currentIndex + 1;
+    if (nextIndex >= queue.length) {
+      playbackQueueRef.current = null;
+      queueIndexRef.current = -1;
+      return;
+    }
+
+    const nextItem = queue[nextIndex];
+    await playEpisode(nextItem.episode, nextItem.feed, 0, queue);
+  }, [playEpisode]);
+
+  useEffect(() => {
+    playNextInQueueRef.current = playNextInQueue;
+  }, [playNextInQueue]);
+
+  // Toggle play/pause
+  const togglePlayPause = useCallback(() => {
+    if (!audioRef.current) return;
+
+    if (isPlaying) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+      trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "pause"));
+    } else {
+      audioRef.current
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "play"));
+        })
+        .catch(console.error);
+    }
+  }, [currentEpisode, isPlaying]);
+
+  // Seek to position
+  const seek = useCallback(
+    (seconds: number) => {
+      if (audioRef.current) {
+        audioRef.current.currentTime = seconds;
+        setCurrentTime(seconds);
+        trackEvent({
+          event_name: "podcast_seek",
+          module: "podcast",
+          action: "seek",
+          source_type: "podcast",
+          content_id: currentEpisode ? String(currentEpisode.id) : undefined,
+          position_seconds: seconds,
+        });
+      }
+    },
+    [currentEpisode],
+  );
+
+  // Skip forward/backward
+  const skip = useCallback((seconds: number) => {
+    if (audioRef.current) {
+      audioRef.current.currentTime = Math.max(
+        0,
+        Math.min(
+          audioRef.current.duration,
+          audioRef.current.currentTime + seconds,
+        ),
+      );
+    }
+  }, []);
+
+  // Set playback rate
+  const setPlaybackRate = useCallback(
+    (rate: number) => {
+      if (audioRef.current) {
+        audioRef.current.playbackRate = rate;
+      }
+      setPlaybackRateState(rate);
+      updateSetting("podcastSpeed", rate);
+      trackEvent({
+        event_name: "podcast_speed_change",
+        module: "podcast",
+        action: "rate_change",
+        source_type: "podcast",
+        content_id: currentEpisode ? String(currentEpisode.id) : undefined,
+        attributes: { rate },
+      });
+    },
+    [currentEpisode, updateSetting],
+  );
+
+  // Stop and cleanup
+  const stop = useCallback(async () => {
+    if (sessionId) {
+      const reportActiveSeconds = getReportedActiveSeconds();
+      try {
+        await podcastApi.endListeningSession(
+          sessionId,
+          reportActiveSeconds,
+          audioRef.current?.currentTime || 0,
+        );
+      } catch (e) {
+        console.error("Failed to end session:", e);
+      }
+    }
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+    }
+
+    setCurrentEpisode(null);
+    setCurrentFeed(null);
+    setIsPlaying(false);
+    setSessionId(null);
+    setListenedSeconds(0);
+    listenedSecondsRef.current = 0;
+    activeListeningSinceRef.current = null;
+    playbackQueueRef.current = null;
+    queueIndexRef.current = -1;
+  }, [sessionId, getReportedActiveSeconds]);
+
+  const value: PodcastContextValue = {
+    // Playback State
+    currentEpisode,
+    currentFeed,
+    isPlaying,
+    isLoading,
+    currentTime,
+    duration,
+    listenedSeconds,
+    playbackRate,
+
+    // Download State
+    downloadState,
+    offlineEpisodes,
+    storageInfo,
+    finishedEpisodes,
+
+    // Playback Actions
+    playEpisode,
+    togglePlayPause,
+    seek,
+    skip,
+    stop,
+    setPlaybackRate,
+
+    // Download Actions
+    startDownload,
+    cancelDownload,
+    removeDownload,
+    clearAllDownloads,
+  };
+
+  return (
+    <PodcastContext.Provider value={value}>{children}</PodcastContext.Provider>
+  );
+}
+
+export function usePodcast() {
+  const context = useContext(PodcastContext);
+  if (!context) {
+    throw new Error("usePodcast must be used within PodcastProvider");
+  }
+  return context;
+}
+
+export default PodcastContext;
+
+export type {
+  PodcastEpisode,
+  PodcastFeed,
+  PlaybackQueueItem,
+  DownloadItemState,
+  StorageInfo,
+  PodcastContextValue,
+};

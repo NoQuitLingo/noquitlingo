@@ -27,6 +27,7 @@ Full-stack English learning platform focused on reading, listening, and voice tr
 
 - React 19 + Vite (Web)
 - React Native + Expo (Mobile)
+- Electron + Vite (Desktop shell)
 - Zustand state management + TanStack Query
 
 **Architecture**
@@ -47,6 +48,12 @@ cp .env.example .env
 # Run full stack
 pnpm turbo dev
 
+# Run desktop (backend + web + electron)
+pnpm dev:desktop
+
+# Build desktop installer (Windows)
+pnpm dist:desktop:win
+
 # Web: http://localhost:5173
 # API: http://localhost:8000
 ```
@@ -57,6 +64,7 @@ pnpm turbo dev
 ├── apps/
 │   ├── web/           # React Vite frontend
 │   ├── mobile/        # Expo mobile app
+│   ├── desktop/       # Electron desktop shell
 │   └── backend/       # Proxy configuration
 ├── packages/
 │   ├── api/           # Shared API client
@@ -76,6 +84,10 @@ pnpm turbo dev
 
 ```bash
 pnpm turbo dev          # Full stack development
+pnpm dev:desktop        # Desktop app development
+pnpm build:desktop      # Build desktop main/preload/renderer bundles
+pnpm dist:desktop:win   # Package Windows installer (.exe)
+pnpm dist:desktop:win:signed # Package signed Windows installer
 pnpm turbo lint         # Lint code
 uv run pytest tests -v  # Run tests
 ```

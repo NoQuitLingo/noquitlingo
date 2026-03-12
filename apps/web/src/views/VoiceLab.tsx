@@ -1,0 +1,403 @@
+import { useEffect, useState, type ComponentType } from "react";
+import { useNavigate } from "react-router-dom";
+import { Card } from "../components/ui";
+
+import { apiGet } from "../api/auth";
+import { navigateBackOr } from "../utils/navigation";
+
+import TTSPanel from "../components/VoiceLab/TTSPanel";
+import STTPanel from "../components/VoiceLab/STTPanel";
+import LivePanel from "../components/VoiceLab/LivePanel";
+import DeepgramStreamingTTS from "../components/VoiceLab/DeepgramStreamingTTS";
+import DeepgramVoiceAgent from "../components/VoiceLab/DeepgramVoiceAgent";
+import DeepgramUnified from "../components/VoiceLab/DeepgramUnified";
+import ConversationLoop from "../components/VoiceLab/ConversationLoop";
+import ElevenLabsLive from "../components/VoiceLab/ElevenLabsLive";
+import ElevenLabsVoiceAgent from "../components/VoiceLab/ElevenLabsVoiceAgent";
+import {
+  Mic,
+  Volume2,
+  Radio,
+  Server,
+  Beaker,
+  Cloud,
+  Zap,
+  Globe,
+  Bot,
+  TestTube2,
+  RefreshCw,
+  ChevronLeft,
+  Info,
+} from "lucide-react";
+
+type VoiceLabTab = "loop" | "google" | "deepgram" | "elevenlabs" | "dashscope";
+type DeepgramSubTab = "live" | "agent" | "tools";
+
+type VoiceLabConfig = Record<string, unknown>;
+
+interface TabButtonProps {
+  id: VoiceLabTab;
+  icon: ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  activeTab: VoiceLabTab;
+  setActiveTab: (tab: VoiceLabTab) => void;
+}
+
+interface SectionHeaderProps {
+  title: string;
+  icon: ComponentType<{ size?: number; className?: string }>;
+}
+
+const ConversationLoopPanel = ConversationLoop as unknown as ComponentType<
+  Record<string, unknown>
+>;
+const TTSToolPanel = TTSPanel as unknown as ComponentType<
+  Record<string, unknown>
+>;
+const STTToolPanel = STTPanel as unknown as ComponentType<
+  Record<string, unknown>
+>;
+const LiveToolPanel = LivePanel as unknown as ComponentType<
+  Record<string, unknown>
+>;
+
+const TabButton = ({
+  id,
+  icon: Icon,
+  label,
+  activeTab,
+  setActiveTab,
+}: TabButtonProps) => (
+  <button
+    onClick={() => setActiveTab(id)}
+    className={`flex items-center gap-2 px-6 py-3 font-mono font-bold uppercase transition-all whitespace-nowrap ${
+      activeTab === id
+        ? "text-accent-primary border-b-2 border-accent-primary bg-accent-primary/5"
+        : "text-text-muted hover:text-text-primary"
+    }`}
+  >
+    <Icon size={18} />
+    {label}
+  </button>
+);
+
+const SectionHeader = ({ title, icon: Icon }: SectionHeaderProps) => (
+  <div className="flex items-center gap-2 mb-4 mt-8 border-b border-border pb-2">
+    <Icon size={20} className="text-accent-primary" />
+    <h2 className="text-xl font-serif font-bold text-text-primary">{title}</h2>
+  </div>
+);
+
+// Main Component
+const VoiceLab = () => {
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
+  const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
+  const [config, setConfig] = useState<VoiceLabConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiGet("/api/voice-lab/config")
+      .then((data: VoiceLabConfig) => {
+        setConfig(data);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load generic config", err);
+        setLoading(false);
+      });
+  }, []);
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-bg-base p-6 pb-24 font-sans text-text-primary md:p-8 md:pl-72">
+      {/* Background Ambience */}
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+      </div>
+      <div
+        className="fixed inset-0 opacity-[0.02] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundSize: "80px 80px",
+        }}
+      />
+
+      <div className="max-w-6xl mx-auto space-y-8 relative z-10">
+        {/* Header */}
+        <div className="flex justify-between items-start">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <button
+                onClick={() => navigateBackOr(navigate)}
+                className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-bg-surface"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <div className="rounded-lg border border-accent-primary/25 bg-accent-primary p-2">
+                <Beaker className="text-text-inverse w-6 h-6" />
+              </div>
+              <h1 className="text-3xl font-serif font-bold tracking-tight text-text-primary">
+                Voice Vendor Lab
+              </h1>
+            </div>
+            <p className="max-w-2xl pl-14 text-sm font-mono text-text-muted">
+              Vendor-specific integration testing for TTS, STT, and Streaming
+              capabilities.
+            </p>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b border-border mb-6 overflow-x-auto no-scrollbar gap-1">
+          <TabButton
+            id="loop"
+            icon={RefreshCw}
+            label="Conversation Loop"
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="google"
+            icon={Globe}
+            label="Google Gemini"
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="deepgram"
+            icon={Zap}
+            label="Deepgram"
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="elevenlabs"
+            icon={Volume2}
+            label="ElevenLabs"
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+          <TabButton
+            id="dashscope"
+            icon={Cloud}
+            label="Dashscope"
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+          />
+        </div>
+
+        {/* Content Area */}
+        <div className="min-h-[400px] bg-bg-surface/90 backdrop-blur-xl border border-border rounded-2xl p-6 shadow-2xl">
+          {loading ? (
+            <div className="text-center py-20 text-text-muted font-mono animate-pulse">
+              Initializing Vendor Configurations...
+            </div>
+          ) : (
+            <div className="space-y-12">
+              {/* CONVERSATION LOOP VIEW */}
+              {activeTab === "loop" && (
+                <ConversationLoopPanel config={config} />
+              )}
+
+              {/* GOOGLE VIEW */}
+              {activeTab === "google" && (
+                <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  <section>
+                    <SectionHeader
+                      title="Text-to-Speech (Multimodal)"
+                      icon={Volume2}
+                    />
+                    <TTSToolPanel config={config} fixedProvider="google" />
+                  </section>
+
+                  <section>
+                    <SectionHeader
+                      title="Speech-to-Text (Multimodal)"
+                      icon={Mic}
+                    />
+                    <STTToolPanel config={config} fixedProvider="google" />
+                  </section>
+
+                  <section>
+                    <SectionHeader
+                      title="Live Streaming (Native Audio)"
+                      icon={Radio}
+                    />
+                    <LiveToolPanel config={config} fixedProvider="google" />
+                  </section>
+                </div>
+              )}
+
+              {/* Deepgram Content */}
+              {activeTab === "deepgram" && (
+                <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  {/* Sub-tabs for Deepgram */}
+                  <div className="flex justify-center space-x-2 mb-6 bg-bg-elevated p-1 rounded-xl w-fit mx-auto border border-border">
+                    {(["live", "agent", "tools"] as const).map((sub) => (
+                      <button
+                        key={sub}
+                        onClick={() => setDeepgramSubTab(sub)}
+                        className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all duration-300 ${
+                          deepgramSubTab === sub
+                            ? "bg-accent-primary text-text-inverse shadow-lg"
+                            : "text-text-secondary hover:text-text-primary hover:bg-bg-surface"
+                        }`}
+                      >
+                        {sub === "live" && "🎙️ LIVE STT"}
+                        {sub === "agent" && "🤖 VOICE AGENT"}
+                        {sub === "tools" && "🛠️ TOOLS & REST"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {deepgramSubTab === "live" && (
+                    <>
+                      <SectionHeader
+                        title="Real-time Transcription"
+                        icon={Mic}
+                      />
+                      <DeepgramUnified />
+                    </>
+                  )}
+
+                  {deepgramSubTab === "agent" && (
+                    <>
+                      <SectionHeader
+                        title="Voice Agent API (End-to-End)"
+                        icon={Bot}
+                      />
+                      <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                        <DeepgramVoiceAgent />
+                      </div>
+                    </>
+                  )}
+
+                  {deepgramSubTab === "tools" && (
+                    <>
+                      <SectionHeader
+                        title="Developer Tools & REST APIs"
+                        icon={TestTube2}
+                      />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-6">
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
+                              REST: Speech-to-Text
+                            </h3>
+                            <STTToolPanel fixedProvider="deepgram" />
+                          </div>
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
+                              REST: Text-to-Speech
+                            </h3>
+                            <TTSToolPanel fixedProvider="deepgram" />
+                          </div>
+                        </div>
+
+                        <div className="space-y-6">
+                          <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                            <h3 className="text-xs font-bold uppercase tracking-widest text-accent-primary mb-4 border-b border-border/60 pb-2">
+                              Streaming TTS Test
+                            </h3>
+                            <DeepgramStreamingTTS />
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* ELEVENLABS VIEW */}
+              {activeTab === "elevenlabs" && (
+                <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  <section>
+                    <SectionHeader
+                      title="Text-to-Speech (Turbo v2.5)"
+                      icon={Volume2}
+                    />
+                    <TTSToolPanel config={config} fixedProvider="elevenlabs" />
+                  </section>
+
+                  <section>
+                    <SectionHeader
+                      title="Voice Agent (STT + LLM + TTS)"
+                      icon={Bot}
+                    />
+                    <div className="p-6 border border-border rounded-xl bg-bg-elevated">
+                      <ElevenLabsVoiceAgent />
+                    </div>
+                  </section>
+
+                  <section>
+                    <SectionHeader
+                      title="Real-time STT (WebSocket)"
+                      icon={Mic}
+                    />
+                    <ElevenLabsLive />
+                  </section>
+
+                  <section>
+                    <SectionHeader
+                      title="REST: Speech-to-Text (Scribe v1)"
+                      icon={TestTube2}
+                    />
+                    <STTToolPanel config={config} fixedProvider="elevenlabs" />
+                  </section>
+                </div>
+              )}
+
+              {/* DASHSCOPE VIEW */}
+              {activeTab === "dashscope" && (
+                <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  <section>
+                    <SectionHeader
+                      title="Text-to-Speech (Qwen3-TTS)"
+                      icon={Volume2}
+                    />
+                    <TTSToolPanel config={config} fixedProvider="dashscope" />
+                  </section>
+                  <section>
+                    <SectionHeader
+                      title="Speech-to-Text (Qwen3-ASR)"
+                      icon={Mic}
+                    />
+                    <STTToolPanel config={config} fixedProvider="dashscope" />
+                  </section>
+                  <div className="p-4 border border-border rounded-xl bg-semantic-warning/5 text-sm text-semantic-warning flex items-center gap-2">
+                    <Info size={16} />
+                    <p>Note: Currently showing Qwen3 MultiModal Models.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer / Debug Info */}
+        <Card
+          variant="outline"
+          className="mt-12 opacity-50 border-border/60 bg-transparent"
+        >
+          <div className="flex items-center gap-2 text-xs font-mono text-text-muted">
+            <Server size={14} />
+            <span className="uppercase tracking-wider">Available Configs:</span>
+            {config &&
+              Object.keys(config).map((provider) => (
+                <span
+                  key={provider}
+                  className="px-2 py-0.5 rounded bg-bg-elevated text-text-secondary border border-border"
+                >
+                  {provider}
+                </span>
+              ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export default VoiceLab;

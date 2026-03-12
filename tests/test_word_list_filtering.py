@@ -1,5 +1,5 @@
 import pytest
-from app.services.word_list_service import word_list_service
+from app.services.learning.word_list_service import word_list_service
 from app.models.orm import WordBook, WordBookEntry, WordProficiency
 from sqlalchemy import delete
 

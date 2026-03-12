@@ -1,4 +1,4 @@
-from app.services.aui_events import create_state_diff, StateDeltaEvent
+from app.services.aui.aui_events import create_state_diff, StateDeltaEvent
 import jsonpatch
 import copy
 

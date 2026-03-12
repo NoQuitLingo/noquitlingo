@@ -3,7 +3,7 @@ Test AUI Custom Event.
 Verifies CustomEvent creation, serialization, and Union type compatibility.
 """
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     AUIEventType,
     CustomEvent,
     BaseAUIEvent,

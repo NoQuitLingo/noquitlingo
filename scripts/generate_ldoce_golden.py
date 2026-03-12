@@ -17,8 +17,8 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.services.dictionary import dict_manager
-from app.services.ldoce_parser import ldoce_parser
+from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.ldoce_parser import ldoce_parser
 
 
 async def generate_golden_standard(word: str, output_dir: Path):

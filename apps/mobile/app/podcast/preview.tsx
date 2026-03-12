@@ -1,9 +1,19 @@
-import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
+import {
+  View,
+  ActivityIndicator,
+  Text,
+  TouchableOpacity,
+  Alert,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@nce/shared";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
+import {
+  addEpisodeToPlaylist,
+  getPlaylists,
+} from "../../src/utils/podcastPlaylists";
 
 export default function PodcastPreviewScreen() {
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
@@ -12,18 +22,18 @@ export default function PodcastPreviewScreen() {
   const { data, isLoading, error } = usePodcastPreview(rss_url as string);
   const { subscribe, isSubscribing } = usePodcastMutations();
 
-  if (isLoading || !data) {
-    return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
-      </View>
-    );
-  }
-
   if (error) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
         <Text className="text-accent-danger">{error}</Text>
+      </View>
+    );
+  }
+
+  if (isLoading || !data) {
+    return (
+      <View className="flex-1 justify-center items-center bg-bg-base">
+        <ActivityIndicator color="#00FF94" size="large" />
       </View>
     );
   }
@@ -36,6 +46,32 @@ export default function PodcastPreviewScreen() {
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const handleAddToPlaylist = async (episodeId: number) => {
+    const playlists = await getPlaylists();
+    if (playlists.length === 0) {
+      Alert.alert(
+        "No playlists",
+        "Create a playlist first from Podcast > Playlists.",
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Add to playlist",
+      "Choose destination",
+      [
+        ...playlists.slice(0, 6).map((playlist) => ({
+          text: playlist.name,
+          onPress: async () => {
+            await addEpisodeToPlaylist(playlist.id, episodeId);
+          },
+        })),
+        { text: "Cancel", style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
   };
 
   return (
@@ -70,6 +106,7 @@ export default function PodcastPreviewScreen() {
             },
           });
         }}
+        onAddToPlaylist={handleAddToPlaylist}
       />
     </SafeAreaView>
   );

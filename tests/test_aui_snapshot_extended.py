@@ -3,7 +3,7 @@ Tests for StateSnapshotEvent with activities field for rehydration.
 """
 
 
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     StateSnapshotEvent,
     AUIEventType,
 )

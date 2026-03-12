@@ -4,7 +4,7 @@ Tests event creation, serialization, and streaming workflow.
 """
 
 import pytest
-from app.services.aui_events import (
+from app.services.aui.aui_events import (
     AUIEventType,
     StateSnapshotEvent,
 )

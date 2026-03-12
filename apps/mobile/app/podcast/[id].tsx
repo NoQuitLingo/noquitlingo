@@ -1,10 +1,19 @@
-import { View, ActivityIndicator, Text } from "react-native";
+import { View, ActivityIndicator, Text, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
-import { usePodcastFeed, usePodcastMutations } from "@nce/shared";
+import {
+  usePodcastFeed,
+  usePodcastMutations,
+  useFavoriteEpisodeIds,
+} from "@nce/shared";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { TouchableOpacity } from "react-native";
+import { useState } from "react";
+import {
+  addEpisodeToPlaylist,
+  getPlaylists,
+} from "../../src/utils/podcastPlaylists";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -12,27 +21,12 @@ export default function PodcastDetailScreen() {
   const feedId = parseInt(id, 10);
 
   const { data, isLoading, error } = usePodcastFeed(feedId);
-  const { subscribe, unsubscribe, isSubscribing } = usePodcastMutations();
-
-  // Debug logging
-  console.log("[PodcastDetail] Feed ID:", feedId);
-  console.log("[PodcastDetail] Loading:", isLoading);
-  console.log("[PodcastDetail] Error:", error);
-  console.log("[PodcastDetail] Data:", data ? "Loaded" : "No data");
-
-  if (isLoading || !data) {
-    return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
-        <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
-        {error && (
-          <Text className="text-accent-danger mt-2 px-4 text-center">
-            {error}
-          </Text>
-        )}
-      </View>
-    );
-  }
+  const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
+    usePodcastMutations();
+  const [favoriteLoading, setFavoriteLoading] = useState<
+    Record<number, boolean>
+  >({});
+  const { ids: favoriteIds } = useFavoriteEpisodeIds();
 
   if (error) {
     return (
@@ -44,6 +38,15 @@ export default function PodcastDetailScreen() {
         >
           <Text className="text-text-primary">Go Back</Text>
         </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (isLoading || !data) {
+    return (
+      <View className="flex-1 justify-center items-center bg-bg-base">
+        <ActivityIndicator color="#00FF94" size="large" />
+        <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
       </View>
     );
   }
@@ -62,6 +65,52 @@ export default function PodcastDetailScreen() {
       await unsubscribe(data.feed.id);
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const favoriteIdSet = new Set(favoriteIds || []);
+
+  const handleAddToPlaylist = async (episodeId: number) => {
+    const playlists = await getPlaylists();
+    if (playlists.length === 0) {
+      Alert.alert(
+        "No playlists",
+        "Create a playlist first from Podcast > Playlists.",
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Add to playlist",
+      "Choose destination",
+      [
+        ...playlists.slice(0, 6).map((playlist) => ({
+          text: playlist.name,
+          onPress: async () => {
+            await addEpisodeToPlaylist(playlist.id, episodeId);
+          },
+        })),
+        { text: "Cancel", style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  const handleToggleFavorite = async (
+    episodeId: number,
+    nextFavorite: boolean,
+  ) => {
+    try {
+      setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
+      if (nextFavorite) {
+        await addFavorite(episodeId);
+      } else {
+        await removeFavorite(episodeId);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }
   };
 
@@ -94,6 +143,13 @@ export default function PodcastDetailScreen() {
             params: { episodeId: episode.id },
           });
         }}
+        onIntensiveEpisode={(episode) => {
+          router.push(`/player/podcast/${episode.id}`);
+        }}
+        favoriteEpisodeIds={favoriteIdSet}
+        favoriteLoading={favoriteLoading}
+        onToggleFavorite={handleToggleFavorite}
+        onAddToPlaylist={handleAddToPlaylist}
       />
     </SafeAreaView>
   );

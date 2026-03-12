@@ -1,0 +1,34 @@
+export interface DebugTool {
+  path: string;
+  title: string;
+  description: string;
+  devOnly?: boolean;
+}
+
+export const DEBUG_TOOLS: DebugTool[] = [
+  {
+    path: "/debug/review-schedule",
+    title: "Review Schedule",
+    description:
+      "Inspect SM-2 scheduling decisions and upcoming review distribution.",
+    devOnly: true,
+  },
+  {
+    path: "/debug/memory-curve",
+    title: "Memory Curve",
+    description:
+      "Inspect retention buckets, interval distributions, and recent review logs.",
+    devOnly: true,
+  },
+  {
+    path: "/debug/analytics-tracker",
+    title: "Analytics Tracker",
+    description:
+      "Inspect frontend tracker queue state, recent payloads, and flush attempts.",
+    devOnly: true,
+  },
+];
+
+export function getVisibleDebugTools(isDev: boolean): DebugTool[] {
+  return DEBUG_TOOLS.filter((tool) => (tool.devOnly ? isDev : true));
+}

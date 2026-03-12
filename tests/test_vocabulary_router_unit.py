@@ -1,0 +1,234 @@
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from app.api.routers.learning import vocabulary as router
+
+
+class _ExecResult:
+    def __init__(self, rows=None, scalar_one_or_none=None):
+        self._rows = rows or []
+        self._scalar_one_or_none = scalar_one_or_none
+
+    def all(self):
+        return list(self._rows)
+
+    def scalar_one_or_none(self):
+        return self._scalar_one_or_none
+
+
+class _FakeDB:
+    def __init__(self, results):
+        self._results = list(results)
+        self.added = []
+        self.commits = 0
+
+    async def execute(self, _stmt):
+        return self._results.pop(0)
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def commit(self):
+        self.commits += 1
+
+
+@pytest.mark.asyncio
+async def test_log_vocabulary_lookup_duplicate_and_create():
+    user = SimpleNamespace(user_id_str="u1")
+
+    duplicate = SimpleNamespace(id=11)
+    db_dup = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
+    out = await router.log_vocabulary_lookup(
+        router.VocabularyLogRequest(
+            word=" Hello ",
+            source_type="epub",
+            source_id="epub:a:0",
+            context_sentence=" A sentence ",
+        ),
+        db=db_dup,
+        current_user=user,
+    )
+    assert out == {"status": "duplicate_skipped", "id": 11}
+    assert db_dup.commits == 0
+
+    db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    out2 = await router.log_vocabulary_lookup(
+        router.VocabularyLogRequest(
+            word=" Hello ",
+            source_type="epub",
+            source_id="epub:a:0",
+            context_sentence=" A sentence ",
+        ),
+        db=db_new,
+        current_user=user,
+    )
+    assert out2["status"] == "logged"
+    assert db_new.commits == 1
+    assert db_new.added[0].word == "hello"
+    assert db_new.added[0].context_sentence == "A sentence"
+
+
+@pytest.mark.asyncio
+async def test_word_contexts_and_usages_delegate(monkeypatch):
+    user = SimpleNamespace(user_id_str="u1")
+
+    async def _contexts(**kwargs):
+        assert kwargs["word"] == "run"
+        return [SimpleNamespace(word="run")]
+
+    async def _usages(**kwargs):
+        assert kwargs["exclude_sentence"] == "skip"
+        return [SimpleNamespace(word="run")]
+
+    monkeypatch.setattr(router, "fetch_word_contexts", _contexts)
+    monkeypatch.setattr(router, "fetch_word_usages", _usages)
+
+    c = await router.get_word_contexts("run", limit=5, db=object(), current_user=user)
+    u = await router.get_word_usages(
+        "run", limit=3, exclude_sentence="skip", db=object(), current_user=user
+    )
+    assert len(c) == 1
+    assert len(u) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_difficult_words_merges_and_excludes_mastered():
+    user = SimpleNamespace(user_id_str="u1")
+    review_rows = [(["Hard", "Mastered"],), (["phrase one"],), (None,)]
+    prof_rows = [("Fresh",), ("mastered",)]
+    mastered_rows = [("Mastered",)]
+    db = _FakeDB(
+        [
+            _ExecResult(rows=review_rows),
+            _ExecResult(rows=prof_rows),
+            _ExecResult(rows=mastered_rows),
+        ]
+    )
+
+    out = await router.get_difficult_words(db=db, current_user=user)
+    assert set(out.words) == {"hard", "phrase one", "fresh"}
+
+
+def _build_unfamiliar_db():
+    now = datetime.utcnow()
+
+    slr_rows = [
+        SimpleNamespace(
+            word_clicks=["Apple", 123],
+            phrase_clicks=["kick off", "Apple"],
+            source_type="epub",
+            source_id="epub:book:0",
+            sentence_text="Apple can kick off growth.",
+            updated_at=now,
+        ),
+        SimpleNamespace(
+            word_clicks=["apple"],
+            phrase_clicks=[],
+            source_type="podcast",
+            source_id="podcast:1:2",
+            sentence_text="Apple appears again.",
+            updated_at=now - timedelta(minutes=1),
+        ),
+    ]
+
+    vocab_rows = [
+        SimpleNamespace(
+            word="Apple",
+            source_type="epub",
+            source_id="epub:book:0",
+            context_sentence="Apple context",
+            created_at=now - timedelta(minutes=2),
+        )
+    ]
+
+    review_rows = [
+        SimpleNamespace(
+            highlighted_items=["apple", "kick off"],
+            next_review_at=now + timedelta(hours=1),
+            repetition=2,
+            source_id="epub:book:0",
+            sentence_text="Review sentence",
+            created_at=now - timedelta(minutes=3),
+        )
+    ]
+
+    prof_rows = [
+        SimpleNamespace(
+            word="apple",
+            difficulty_score=0.7,
+            status="learning",
+            exposure_count=5,
+            huh_count=2,
+            last_seen_at=now - timedelta(minutes=4),
+        )
+    ]
+
+    return _FakeDB(
+        [
+            _ExecResult(rows=slr_rows),
+            _ExecResult(rows=vocab_rows),
+            _ExecResult(rows=review_rows),
+            _ExecResult(rows=prof_rows),
+        ]
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_unfamiliar_items_aggregation_and_sorting():
+    user = SimpleNamespace(user_id_str="u1")
+
+    recent = await router.get_unfamiliar_items(
+        limit=100,
+        offset=0,
+        item_type="all",
+        sort="recent",
+        q=None,
+        db=_build_unfamiliar_db(),
+        current_user=user,
+    )
+    assert recent.total >= 2
+    apple = next(item for item in recent.items if item.text == "apple")
+    phrase = next(item for item in recent.items if item.text == "kick off")
+    assert apple.in_review_queue is True
+    assert apple.huh_count == 2
+    assert apple.difficulty_score == 0.7
+    assert len(apple.sample_contexts) <= 3
+    assert phrase.item_type == "phrase"
+
+    by_count = await router.get_unfamiliar_items(
+        limit=10,
+        offset=0,
+        item_type="all",
+        sort="count",
+        q=None,
+        db=_build_unfamiliar_db(),
+        current_user=user,
+    )
+    assert by_count.items[0].encounter_count >= by_count.items[-1].encounter_count
+
+    by_difficulty = await router.get_unfamiliar_items(
+        limit=10,
+        offset=0,
+        item_type="all",
+        sort="difficulty",
+        q=None,
+        db=_build_unfamiliar_db(),
+        current_user=user,
+    )
+    assert by_difficulty.items[0].difficulty_score >= (
+        by_difficulty.items[-1].difficulty_score or 0.0
+    )
+
+    filtered_phrase = await router.get_unfamiliar_items(
+        limit=10,
+        offset=0,
+        item_type="phrase",
+        sort="recent",
+        q="kick",
+        db=_build_unfamiliar_db(),
+        current_user=user,
+    )
+    assert filtered_phrase.total == 1
+    assert filtered_phrase.items[0].text == "kick off"

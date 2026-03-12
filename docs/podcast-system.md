@@ -44,12 +44,33 @@ Backend download endpoint (`/api/podcast/episode/{id}/download`):
 3. **Progress Sync**: Backend tracks playback position
 4. **Remote Transcription**: Offload GPU-heavy transcription to a dedicated server
 
+## Favorites and Playlists
+
+### Favorites (Server-backed)
+
+- Model: `podcast_favorite_episodes` (`PodcastFavoriteEpisode`)
+- API:
+  - `GET /api/podcast/favorites`
+  - `GET /api/podcast/favorites/ids`
+  - `POST /api/podcast/episode/{episode_id}/favorite`
+  - `DELETE /api/podcast/episode/{episode_id}/favorite`
+- Purpose: Cross-device synced favorite episodes for each user.
+
+### Playlists (Client-only)
+
+- Storage: Browser `localStorage` (`podcast_playlists_v1`)
+- Utility: `apps/web/src/utils/podcastPlaylists.ts`
+- Routes:
+  - `GET /podcast/playlists` (Web view route)
+  - `GET /podcast/playlist/:playlistId` (Web view route)
+- Purpose: Lightweight local episode curation without backend persistence.
+
 ## Remote Transcription
 
 The system supports a Client-Server model for transcription to reduce local resource usage.
 
 - **Client Mode**: Configure a remote server URL and API Key in Settings. The backend sends audio to the remote server.
-- **Server Mode**: Configure `TRANSCRIPTION_SERVICE_API_KEYS` in `.env`. The instance accepts `/api/transcribe` requests.
+- **Server Mode**: Configure `TRANSCRIPTION_SERVICE_API_KEYS` in `.env`. The instance accepts `/api/transcribe` (legacy sync) and `/api/transcribe/jobs` + `/api/transcribe/jobs/{job_id}` (recommended async polling).
 
 See [Transcription Service Documentation](docs/transcription-service.md) for detailed setup.
 

@@ -1,5 +1,5 @@
 import pytest
-from app.services.proficiency_service import proficiency_service
+from app.services.learning.proficiency_service import proficiency_service
 from app.models.orm import WordBook, WordBookEntry, WordProficiency
 from sqlalchemy import delete
 

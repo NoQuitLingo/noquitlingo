@@ -27,7 +27,8 @@ from typing import List, Optional, Any, Tuple, Dict
 import mutagen
 from mutagen.mp4 import MP4, MP4StreamInfoError
 
-from app.models.content_schemas import (
+from app.config import settings
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
@@ -48,10 +49,29 @@ class AudiobookProvider(BaseContentProvider):
     AUDIOBOOK_DIR = Path("resources/audiobooks")
     SUPPORTED_AUDIO = {".mp3", ".m4a", ".wav", ".ogg", ".m4b"}
     SUPPORTED_SUBTITLE = {".srt", ".vtt", ".lrc"}
+    SUPPORTED_COVER = {".jpg", ".jpeg", ".png", ".webp"}
 
     @property
     def source_type(self) -> SourceType:
         return SourceType.AUDIOBOOK
+
+    def __init__(self):
+        self.AUDIOBOOK_DIR = Path(settings.local_audiobook_library_dir)
+
+    def get_capabilities(self) -> dict[str, bool]:
+        return {
+            "has_catalog": True,
+            "has_units": True,
+            "has_text": False,
+            "has_segments": True,
+            "has_audio": True,
+            "has_images": False,
+            "has_timeline": True,
+            "has_region_alignment": False,
+            "supports_tts_fallback": False,
+            "supports_highlight": True,
+            "supports_sentence_study": True,
+        }
 
     def _extract_chapters(self, file_path: Path) -> List[Dict[str, Any]]:
         """Extract chapters from M4B/M4A files using manual atom parsing."""
@@ -137,6 +157,59 @@ class AudiobookProvider(BaseContentProvider):
         if tracks and tracks[0]["subtitle_path"]:
             return tracks[0]["subtitle_path"]
         return None
+
+    def _resolve_cover_path(
+        self, book_path: Path, metadata: Dict[str, Any]
+    ) -> Tuple[Optional[Path], Optional[str]]:
+        """Resolve cover from metadata or conventional filenames.
+
+        Returns: (local_cover_path, external_cover_url)
+        """
+        for key in (
+            "cover_image_url",
+            "image_url",
+            "cover_url",
+            "thumbnail_url",
+            "cover",
+            "cover_image",
+            "image",
+            "thumbnail",
+        ):
+            raw = metadata.get(key)
+            if not raw or not isinstance(raw, str):
+                continue
+            value = raw.strip()
+            if not value:
+                continue
+            if value.startswith("http://") or value.startswith("https://"):
+                return None, value
+
+            candidate = (book_path / value).resolve()
+            try:
+                if candidate.is_relative_to(book_path.resolve()) and candidate.exists():
+                    return candidate, None
+            except (ValueError, RuntimeError):
+                continue
+
+        for stem in ("cover", "folder", "poster", "thumbnail"):
+            for ext in self.SUPPORTED_COVER:
+                candidate = book_path / f"{stem}{ext}"
+                if candidate.exists():
+                    return candidate, None
+
+        for file_path in book_path.iterdir():
+            if (
+                not file_path.is_file()
+                or file_path.suffix.lower() not in self.SUPPORTED_COVER
+            ):
+                continue
+            if any(
+                token in file_path.stem.lower()
+                for token in ("cover", "folder", "poster", "thumb")
+            ):
+                return file_path, None
+
+        return None, None
 
     def _parse_srt(self, srt_path: Path) -> List[ContentBlock]:
         """Parse SRT subtitle file."""
@@ -390,6 +463,7 @@ class AudiobookProvider(BaseContentProvider):
                 "tracks": [{"index": t["index"], "title": t["title"]} for t in tracks],
                 "start_time": start_time,
                 "end_time": end_time,
+                "capabilities": self.get_capabilities(),
                 **metadata,
             },
         )
@@ -441,6 +515,31 @@ class AudiobookProvider(BaseContentProvider):
                         except json.JSONDecodeError:
                             pass
 
+                    # Check transcription status for each track
+                    track_statuses = {}
+                    for t in tracks:
+                        track_idx = t.get("index", 0)
+                        subtitle_path = t.get("subtitle_path")
+                        if subtitle_path and subtitle_path.exists():
+                            # Has subtitle file - check if it's AI-generated (srt)
+                            if subtitle_path.suffix.lower() == ".srt":
+                                track_statuses[track_idx] = "completed"
+                            else:
+                                track_statuses[track_idx] = "has_original"
+                        else:
+                            track_statuses[track_idx] = "none"
+
+                    # Determine overall status
+                    overall_status = "none"
+                    if any(s == "completed" for s in track_statuses.values()):
+                        overall_status = "completed"
+                    elif any(s == "has_original" for s in track_statuses.values()):
+                        overall_status = "has_original"
+
+                    local_cover_path, external_cover_url = self._resolve_cover_path(
+                        book_path, metadata
+                    )
+
                     books.append(
                         {
                             "id": book_path.name,
@@ -449,10 +548,47 @@ class AudiobookProvider(BaseContentProvider):
                             "description": metadata.get("description"),
                             "track_count": len(tracks),
                             "has_subtitles": any(t["subtitle_path"] for t in tracks),
+                            "transcript_status": overall_status,
+                            "track_statuses": track_statuses,
+                            "cover_image_url": external_cover_url
+                            or (
+                                f"/api/content/audiobook/{book_path.name}/cover"
+                                if local_cover_path
+                                else None
+                            ),
                         }
                     )
 
         return books
+
+    def get_cover_file(self, book_id: str) -> Optional[Tuple[Path, str]]:
+        """Get local cover file path and MIME type for an audiobook."""
+        book_path = self.AUDIOBOOK_DIR / book_id
+        if not book_path.exists() or not book_path.is_dir():
+            return None
+
+        metadata_file = book_path / "metadata.json"
+        metadata: Dict[str, Any] = {}
+        if metadata_file.exists():
+            try:
+                metadata = json.loads(metadata_file.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                metadata = {}
+
+        local_cover_path, external_cover_url = self._resolve_cover_path(
+            book_path, metadata
+        )
+        if external_cover_url or not local_cover_path:
+            return None
+
+        mime_type = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+        }.get(local_cover_path.suffix.lower(), "image/jpeg")
+
+        return local_cover_path, mime_type
 
 
 class M4BChapterParser:

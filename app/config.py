@@ -7,6 +7,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # App Paths
     USER_HOME: Path = Path(os.path.expanduser("~/.english_tense_practice"))
+    # Unified content download root (used by source-subscription downloads)
+    CONTENT_DOWNLOAD_DIR: str = ""
+    EPUB_LIBRARY_DIR: str = ""
+    LOCAL_RESOURCES_DIR: str = ""
+    LOCAL_EPUB_LIBRARY_DIR: str = ""
+    LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
 
     # LLM Settings
     DEEPSEEK_API_KEY: str = ""
@@ -23,6 +29,17 @@ class Settings(BaseSettings):
     SENSEVOICE_MODEL: str = "FunAudioLLM/Fun-ASR-Nano-2512"
     # Preload ASR model on startup (increases startup time but faster first request)
     SENSEVOICE_PRELOAD: bool = False
+
+    # Local Transcription Engine Selection
+    # Supported: "sensevoice", "faster_whisper"
+    TRANSCRIPTION_LOCAL_ENGINE: str = "sensevoice"
+
+    # faster-whisper Settings
+    FASTER_WHISPER_MODEL: str = "large-v3"
+    FASTER_WHISPER_DEVICE: str = "auto"
+    FASTER_WHISPER_COMPUTE_TYPE: str = "default"
+    FASTER_WHISPER_BEAM_SIZE: int = 5
+    FASTER_WHISPER_VAD_FILTER: bool = True
 
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
@@ -42,6 +59,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice"
     )
+    # When true, SQLAlchemy logs executed SQL and bound parameters
+    SQL_ECHO: bool = False
 
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
@@ -80,6 +99,18 @@ class Settings(BaseSettings):
     # Optional proxy for outbound requests (RSS, Audio download)
     # Format: http://user:pass@host:port or http://host:port
     PROXY_URL: str = ""
+    # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
+    OUTBOUND_SSL_VERIFY: bool = True
+    # Optional token for GitHub raw/API requests used by discover/shelf fetchers
+    GITHUB_TOKEN: str = ""
+    # In-memory cache TTL(seconds) for remote discover/items JSON fetches
+    DISCOVER_REMOTE_CACHE_TTL_SECONDS: int = 300
+    # Builtin discover index for content-source subscriptions (v1)
+    DISCOVER_SOURCES_INDEX_URL: str = "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/github-discover-sources.json"
+
+    # CORS Settings
+    # WARNING: Setting to true is insecure for production!
+    CORS_ALLOW_ALL: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
@@ -100,6 +131,58 @@ class Settings(BaseSettings):
             return fallback
 
     @property
+    def content_download_dir(self) -> Path:
+        raw = self.CONTENT_DOWNLOAD_DIR.strip()
+        if raw:
+            path = Path(raw).expanduser()
+        else:
+            path = self.home_dir / "downloads"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def epub_library_dir(self) -> Path:
+        override = self.EPUB_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+            path.mkdir(parents=True, exist_ok=True)
+            return path
+
+        path = self.content_download_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_resources_dir(self) -> Path:
+        raw = self.LOCAL_RESOURCES_DIR.strip()
+        if raw:
+            path = Path(raw).expanduser()
+        else:
+            path = self.home_dir / "local-resources"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_epub_library_dir(self) -> Path:
+        override = self.LOCAL_EPUB_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.local_resources_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_audiobook_library_dir(self) -> Path:
+        override = self.LOCAL_AUDIOBOOK_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.local_resources_dir / "audiobooks"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
     def themes_dir(self) -> Path:
         path = self.home_dir / "themes"
         path.mkdir(parents=True, exist_ok=True)
@@ -112,7 +195,7 @@ class Settings(BaseSettings):
     @property
     def podcast_cache_dir(self) -> Path:
         """Directory for caching podcast assets (images, audio)."""
-        path = self.home_dir / "cache" / "podcasts"
+        path = self.content_download_dir / "podcasts"
         path.mkdir(parents=True, exist_ok=True)
         return path
 

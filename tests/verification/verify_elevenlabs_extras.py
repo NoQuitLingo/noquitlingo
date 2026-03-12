@@ -5,7 +5,7 @@ import sys
 # Ensure app imports work
 sys.path.insert(0, os.getcwd())
 
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 from app.config import settings
 
 

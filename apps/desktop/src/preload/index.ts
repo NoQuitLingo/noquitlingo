@@ -1,0 +1,194 @@
+import { contextBridge, ipcRenderer } from "electron";
+import type {
+  DesktopDirectoryEntry,
+  DesktopPathStat,
+  DesktopTaskInput,
+  DesktopTaskRecord,
+  DesktopNotificationRequest,
+  NativePathName,
+  OpenDirectoryDialogRequest,
+  OpenFileDialogRequest,
+  PickFileDialogRequest,
+  PickedFilePayload,
+  SaveFileDialogRequest,
+  SaveFileToPathResult,
+  SaveFileToPathRequest,
+  WriteTextFileRequest,
+} from "../shared/ipc";
+import { IPC_CHANNELS } from "../shared/ipc";
+
+contextBridge.exposeInMainWorld("nceDesktop", {
+  platform: process.platform,
+  retryLoad: () => {
+    ipcRenderer.send(IPC_CHANNELS.retryLoad);
+  },
+  openLogDir: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.openLogDir);
+    return result as string;
+  },
+  openExternal: async (url: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.openExternal, url);
+    return Boolean(result);
+  },
+  getRuntimeInfo: async () => {
+    const info = await ipcRenderer.invoke(IPC_CHANNELS.getRuntimeInfo);
+    return info;
+  },
+  upsertTask: async (task: DesktopTaskInput) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.upsertTask, task);
+    return Boolean(result);
+  },
+  removeTask: async (taskId: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.removeTask, taskId);
+    return Boolean(result);
+  },
+  listTasks: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.listTasks);
+    if (!Array.isArray(result)) {
+      return [] as DesktopTaskRecord[];
+    }
+    return result as DesktopTaskRecord[];
+  },
+  clearTasks: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.clearTasks);
+    return Boolean(result);
+  },
+  openFileDialog: async (request?: OpenFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.openFileDialog,
+      request,
+    );
+    return Array.isArray(result) ? (result as string[]) : [];
+  },
+  pickFileFromDialog: async (request?: PickFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.pickFileFromDialog,
+      request,
+    );
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as PickedFilePayload;
+  },
+  saveFileToDialog: async (request: SaveFileDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveFileToDialog,
+      request,
+    );
+    return Boolean(result);
+  },
+  saveFileToPath: async (request: SaveFileToPathRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveFileToPath,
+      request,
+    );
+    if (!result || typeof result !== "object") {
+      return {
+        ok: false,
+        errorCode: "write_failed",
+        errorMessage: "Unknown response from desktop runtime.",
+      } satisfies SaveFileToPathResult;
+    }
+    return result as SaveFileToPathResult;
+  },
+  getSettingsSnapshot: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.getSettingsSnapshot);
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as Record<string, unknown>;
+  },
+  saveSettingsSnapshot: async (settings: Record<string, unknown>) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.saveSettingsSnapshot,
+      settings,
+    );
+    return Boolean(result);
+  },
+  exportDiagnosticsBundle: async () => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.exportDiagnosticsBundle,
+    );
+    return typeof result === "string" ? result : null;
+  },
+  openDirectoryDialog: async (request?: OpenDirectoryDialogRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.openDirectoryDialog,
+      request,
+    );
+    return typeof result === "string" ? result : null;
+  },
+  readClipboardText: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.readClipboardText);
+    return typeof result === "string" ? result : "";
+  },
+  writeClipboardText: async (value: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.writeClipboardText,
+      value,
+    );
+    return Boolean(result);
+  },
+  showNotification: async (request: DesktopNotificationRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.showNotification,
+      request,
+    );
+    return Boolean(result);
+  },
+  getSystemPath: async (name: NativePathName) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.getSystemPath, name);
+    return typeof result === "string" ? result : null;
+  },
+  readTextFile: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.readTextFile,
+      filePath,
+    );
+    return typeof result === "string" ? result : null;
+  },
+  writeTextFile: async (request: WriteTextFileRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.writeTextFile,
+      request,
+    );
+    return Boolean(result);
+  },
+  deletePath: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.deletePath, filePath);
+    return Boolean(result);
+  },
+  pathExists: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.pathExists, filePath);
+    return Boolean(result);
+  },
+  statPath: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.statPath, filePath);
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as DesktopPathStat;
+  },
+  listDirectory: async (directoryPath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.listDirectory,
+      directoryPath,
+    );
+    if (!Array.isArray(result)) {
+      return [] as DesktopDirectoryEntry[];
+    }
+    return result as DesktopDirectoryEntry[];
+  },
+  minimizeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowMinimize);
+    return Boolean(result);
+  },
+  toggleMaximizeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowToggleMaximize);
+    return Boolean(result);
+  },
+  closeWindow: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
+    return Boolean(result);
+  },
+});

@@ -1,0 +1,241 @@
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+from sqlalchemy import (
+    String,
+    Integer,
+    Text,
+    TIMESTAMP,
+    ForeignKey,
+    Index,
+    BigInteger,
+    Boolean,
+    JSON,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import func
+from app.core.db import Base
+
+
+class ContextResource(Base):
+    """
+    Unified context resource storage.
+    Supports multiple context types: dictionary examples, stories, audio clips, etc.
+    """
+
+    __tablename__ = "context_resources"
+    __table_args__ = (
+        Index("idx_context_word", "word"),
+        Index("idx_context_type", "context_type"),
+        Index("idx_context_word_type", "word", "context_type"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    word: Mapped[str] = mapped_column(Text, index=True)
+    sense_label: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )  # e.g., "v. to cook gently"
+    context_type: Mapped[str] = mapped_column(
+        Text
+    )  # "dictionary_example" | "story" | "audio_clip" | "video_clip"
+
+    text_content: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(
+        Text
+    )  # "Collins" | "LDOCE" | "ai_generated" | URL
+
+    audio_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+
+    # Relationships
+    learning_records: Mapped[List["ContextLearningRecord"]] = relationship(
+        "ContextLearningRecord", back_populates="context", cascade="all, delete-orphan"
+    )
+
+
+class ContextLearningRecord(Base):
+    """
+    Tracks user learning progress for each context resource.
+    Supports SRS-style review scheduling.
+    """
+
+    __tablename__ = "context_learning_records"
+    __table_args__ = (
+        Index("idx_learning_user_context", "user_id", "context_id"),
+        Index("idx_learning_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    context_id: Mapped[int] = mapped_column(ForeignKey("context_resources.id"))
+    user_id: Mapped[str] = mapped_column(Text, default="default_user")
+
+    status: Mapped[str] = mapped_column(
+        Text, default="unseen"
+    )  # unseen / learning / mastered
+    last_practiced_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP, nullable=True
+    )
+    practice_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    # Relationship
+    context: Mapped["ContextResource"] = relationship(
+        "ContextResource", back_populates="learning_records"
+    )
+
+
+class WordBook(Base):
+    """
+    Metadata for a vocabulary book (e.g., CET4, CET6, COCA).
+    """
+
+    __tablename__ = "word_books"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(
+        String, unique=True, index=True
+    )  # e.g., 'cet4', 'coca'
+    name: Mapped[str] = mapped_column(Text)  # e.g., 'CET-4 Core Vocabulary'
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    entries: Mapped[List["WordBookEntry"]] = relationship(
+        "WordBookEntry", back_populates="book", cascade="all, delete-orphan"
+    )
+
+
+class WordBookEntry(Base):
+    """
+    A single word entry in a book.
+    """
+
+    __tablename__ = "word_book_entries"
+    __table_args__ = (
+        Index("idx_book_entry_word", "book_id", "word"),
+        Index("idx_book_entry_sequence", "book_id", "sequence"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("word_books.id"))
+    word: Mapped[str] = mapped_column(Text)
+    sequence: Mapped[int] = mapped_column(Integer, default=0)  # Priority/Frequency rank
+
+    book: Mapped["WordBook"] = relationship("WordBook", back_populates="entries")
+
+
+class ContentSource(Base):
+    """Global content source details (one row per source_id)."""
+
+    __tablename__ = "content_sources"
+    __table_args__ = (
+        UniqueConstraint("source_id", name="uq_content_sources_source_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    cover_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class UserSourceSubscription(Base):
+    """User subscription mapping for content sources."""
+
+    __tablename__ = "user_source_subscriptions"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_db_id",
+            name="uq_user_source_subscriptions_user_source",
+        ),
+        Index("idx_user_source_subscriptions_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    status: Mapped[str] = mapped_column(Text, default="active")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_opened_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
+class SourceItem(Base):
+    """Source shelf item metadata."""
+
+    __tablename__ = "source_items"
+    __table_args__ = (
+        UniqueConstraint("source_db_id", "item_id", name="uq_source_items_scope_item"),
+        Index("idx_source_items_source_status", "source_db_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    item_id: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    cover_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    item_type: Mapped[str] = mapped_column(Text, default="unknown")
+    size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="active")
+    capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
+class DownloadRecord(Base):
+    """Unified download and derived artifact records."""
+
+    __tablename__ = "download_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "item_db_id",
+            "storage_backend",
+            "mode",
+            name="uq_download_records_scope",
+        ),
+        Index("idx_download_records_user_status", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    item_db_id: Mapped[int] = mapped_column(ForeignKey("source_items.id"))
+    mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    storage_backend: Mapped[str] = mapped_column(Text, nullable=False)
+    local_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    progress_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    total_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    etag: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP, nullable=True
+    )
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+    item: Mapped["SourceItem"] = relationship("SourceItem")

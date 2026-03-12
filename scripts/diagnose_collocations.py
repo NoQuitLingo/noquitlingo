@@ -5,7 +5,7 @@ Compares HTML content with parsed results.
 
 from pathlib import Path
 from bs4 import BeautifulSoup
-from app.services.ldoce_parser import ldoce_parser
+from app.services.dictionary.ldoce_parser import ldoce_parser
 
 
 def main():
@@ -95,7 +95,7 @@ def main():
     print("-" * 50)
 
     # Run specific check on parser method
-    from app.services.ldoce_parser import LDOCEParser
+    from app.services.dictionary.ldoce_parser import LDOCEParser
 
     parser = LDOCEParser()
 

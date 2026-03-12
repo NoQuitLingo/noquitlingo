@@ -9,19 +9,20 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { podcastApi } from "@nce/api";
 import { useAuthStore, useSettingsStore } from "@nce/store";
-// NOTE: expo-notifications removed from Expo Go in SDK 53+
-// import { notificationService } from "../src/services/NotificationService";
+import { notificationService } from "../src/services/NotificationService";
 import {
   LogOut,
   ChevronRight,
-  User,
   Bell,
   Volume2,
   Moon,
   Clock,
   Key,
   X,
+  Gauge,
+  Cloud,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -31,20 +32,35 @@ export default function SettingsScreen() {
   const {
     theme,
     ttsRate,
+    podcastSpeed,
     notificationsEnabled,
     reminderTime,
     autoPronounce,
+    transcriptionRemoteEnabled,
+    transcriptionRemoteProvider,
+    transcriptionRemoteUrl,
+    transcriptionRemoteApiKey,
+    transcriptionRemoteAliyunApiKey,
+    transcriptionRemoteModel,
     setTheme,
     setTtsRate,
+    setPodcastSpeed,
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
+    setTranscriptionRemoteEnabled,
+    setTranscriptionRemoteProvider,
+    setTranscriptionRemoteUrl,
+    setTranscriptionRemoteApiKey,
+    setTranscriptionRemoteAliyunApiKey,
+    setTranscriptionRemoteModel,
   } = useSettingsStore();
   const router = useRouter();
 
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [probeLoading, setProbeLoading] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -78,19 +94,76 @@ export default function SettingsScreen() {
   };
 
   const toggleNotifications = async (value: boolean) => {
-    // NOTE: expo-notifications not available in Expo Go SDK 53+
-    // Re-enable when using Development Build
-    Alert.alert(
-      "Not Available",
-      "Push notifications require a Development Build. This feature is disabled in Expo Go.",
+    const success = await notificationService.syncDailyReminder(
+      reminderTime,
+      value,
     );
-    setNotificationsEnabled(false);
+
+    if (!success && value) {
+      Alert.alert(
+        "Notification Unavailable",
+        "Notifications are not supported in this runtime or permissions were denied.",
+      );
+      setNotificationsEnabled(false);
+      return;
+    }
+
+    setNotificationsEnabled(value);
   };
 
   const cycleSpeed = () => {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     const nextIndex = (speeds.indexOf(ttsRate) + 1) % speeds.length;
     setTtsRate(speeds[nextIndex]);
+  };
+
+  const cyclePodcastSpeed = () => {
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+    const nextIndex = (speeds.indexOf(podcastSpeed) + 1) % speeds.length;
+    setPodcastSpeed(speeds[nextIndex]);
+  };
+
+  const handleProbeTranscription = async () => {
+    const provider = transcriptionRemoteProvider || "aliyun_official";
+    const remoteUrl = transcriptionRemoteUrl?.trim();
+    const apiKey = transcriptionRemoteApiKey?.trim();
+    const aliyunApiKey = transcriptionRemoteAliyunApiKey?.trim();
+    const remoteModel = transcriptionRemoteModel?.trim();
+
+    if (provider === "custom" && !remoteUrl) {
+      Alert.alert(
+        "Missing URL",
+        "Please enter remote transcription server URL.",
+      );
+      return;
+    }
+
+    if (provider === "aliyun_official" && !aliyunApiKey) {
+      Alert.alert("Missing API Key", "Please enter Aliyun API Key.");
+      return;
+    }
+
+    try {
+      setProbeLoading(true);
+      const result = await podcastApi.probeTranscriptionService(
+        provider === "custom" ? (remoteUrl ?? null) : null,
+        provider === "aliyun_official"
+          ? (aliyunApiKey ?? null)
+          : provider === "custom"
+            ? (apiKey ?? null)
+            : null,
+        provider,
+        provider === "aliyun_official" ? (remoteModel ?? null) : null,
+      );
+      Alert.alert(result.ok ? "Probe Success" : "Probe Failed", result.message);
+    } catch (e: any) {
+      Alert.alert(
+        "Probe Failed",
+        e?.message || "Cannot connect to remote server.",
+      );
+    } finally {
+      setProbeLoading(false);
+    }
   };
 
   const Section = ({ title, children }: any) => (
@@ -200,6 +273,162 @@ export default function SettingsScreen() {
             onPress={toggleTheme}
             isLast
           />
+        </Section>
+
+        <Section title="Podcast & Transcription">
+          <Item
+            icon={Gauge}
+            label="Default Podcast Speed"
+            value={`${podcastSpeed}x`}
+            onPress={cyclePodcastSpeed}
+          />
+          <Item
+            icon={Cloud}
+            label="Remote Transcription"
+            isSwitch
+            switchValue={transcriptionRemoteEnabled}
+            onSwitch={setTranscriptionRemoteEnabled}
+            isLast={!transcriptionRemoteEnabled}
+          />
+          {transcriptionRemoteEnabled && (
+            <View className="p-4 border-t border-border-subtle gap-3">
+              <View>
+                <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                  Provider
+                </Text>
+                <View className="flex-row gap-2">
+                  <TouchableOpacity
+                    onPress={() => setTranscriptionRemoteProvider("custom")}
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "custom"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "custom"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Custom Server
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setTranscriptionRemoteProvider("aliyun_official")
+                    }
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "aliyun_official"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Aliyun Official
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setTranscriptionRemoteProvider("faster_whisper")
+                    }
+                    className={`px-3 py-2 rounded-lg border ${
+                      transcriptionRemoteProvider === "faster_whisper"
+                        ? "bg-accent-primary/20 border-accent-primary/40"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={
+                        transcriptionRemoteProvider === "faster_whisper"
+                          ? "text-accent-primary font-bold text-xs"
+                          : "text-text-secondary text-xs"
+                      }
+                    >
+                      Faster Whisper
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {transcriptionRemoteProvider === "custom" && (
+                <View>
+                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                    Server URL
+                  </Text>
+                  <TextInput
+                    value={transcriptionRemoteUrl}
+                    onChangeText={setTranscriptionRemoteUrl}
+                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    placeholder="http://server:port/transcribe"
+                    placeholderTextColor="#666"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
+              <View>
+                {transcriptionRemoteProvider !== "faster_whisper" && (
+                  <>
+                    <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                      {transcriptionRemoteProvider === "aliyun_official"
+                        ? "API Key"
+                        : "API Key (Optional)"}
+                    </Text>
+                    <TextInput
+                      value={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? transcriptionRemoteAliyunApiKey || ""
+                          : transcriptionRemoteApiKey || ""
+                      }
+                      onChangeText={
+                        transcriptionRemoteProvider === "aliyun_official"
+                          ? setTranscriptionRemoteAliyunApiKey
+                          : setTranscriptionRemoteApiKey
+                      }
+                      className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                      placeholder="sk-..."
+                      placeholderTextColor="#666"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </>
+                )}
+              </View>
+              {transcriptionRemoteProvider === "aliyun_official" && (
+                <View>
+                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                    ASR Model
+                  </Text>
+                  <TextInput
+                    value={transcriptionRemoteModel || "fun-asr"}
+                    onChangeText={setTranscriptionRemoteModel}
+                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    placeholder="fun-asr"
+                    placeholderTextColor="#666"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
+              <TouchableOpacity
+                onPress={handleProbeTranscription}
+                disabled={probeLoading}
+                className="mt-2 bg-accent-primary/20 border border-accent-primary/40 rounded-xl py-3 items-center"
+              >
+                <Text className="text-accent-primary font-bold">
+                  {probeLoading ? "Checking..." : "Check Connection"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </Section>
 
         <TouchableOpacity

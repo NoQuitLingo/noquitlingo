@@ -1,0 +1,369 @@
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.routers.content_interfaces import content_catalog as router
+
+
+class _ExecResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class _FakeDB:
+    def __init__(self, results):
+        self._results = list(results)
+
+    async def execute(self, _stmt):
+        return self._results.pop(0)
+
+
+def _patch_epub_provider(monkeypatch, provider_cls):
+    import app.services.content_providers.epub_provider as epub_provider_module
+
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", provider_cls)
+
+
+def test_get_content_catalog_and_units_endpoints(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "list_epub_books",
+        lambda: {
+            "books": [
+                {"id": "book-1", "filename": "book-1.epub", "title": "Book One"},
+                {"id": "book-2", "filename": "book-2.epub", "title": "Book Two"},
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        router,
+        "list_epub_articles",
+        lambda filename: {
+            "total_articles": 1,
+            "articles": [{"source_id": f"epub:{filename}:0", "title": "Unit A"}],
+        },
+    )
+
+    catalog = router.get_content_catalog("epub")
+    assert catalog["items"][0]["id"] == "book-1"
+
+    units = router.get_content_units("epub", "book-1")
+    assert units["title"] == "Book One"
+    assert units["units"][0]["source_id"] == "epub:book-1:0"
+
+    with pytest.raises(HTTPException) as exc:
+        router.get_content_catalog("podcast")
+    assert exc.value.status_code == 400
+
+
+def test_list_epub_books_success_and_error(monkeypatch):
+    class _ProviderOK:
+        def list_books(self):
+            return [{"id": "a"}]
+
+    class _ProviderErr:
+        def __init__(self):
+            raise RuntimeError("boom")
+
+    _patch_epub_provider(monkeypatch, _ProviderOK)
+    assert router.list_epub_books() == {"books": [{"id": "a"}]}
+
+    _patch_epub_provider(monkeypatch, _ProviderErr)
+    with pytest.raises(HTTPException) as exc:
+        router.list_epub_books()
+    assert exc.value.status_code == 500
+
+
+def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
+    class _Provider:
+        def list_books(self):
+            return [{"id": "book-id", "filename": "book.epub"}]
+
+        def get_book_id(self, _filename):
+            return "book-id"
+
+        def get_articles(self, _filename):
+            return [
+                {"is_toc": True, "full_text": "skip"},
+                {"title": "Too Short", "full_text": "x"},
+                {"title": "Good", "full_text": "Sentence one. Sentence two."},
+                {"title": "No Split", "full_text": "y" * 210},
+            ]
+
+        def get_block_sentence_count(self, article):
+            if article.get("title") == "Too Short":
+                return 2
+            if article.get("title") == "No Split":
+                return 3
+            return 4
+
+        def split_sentences(self, full_text):
+            if full_text.startswith("Sentence"):
+                return ["Sentence one"]
+            return []
+
+    _patch_epub_provider(monkeypatch, _Provider)
+
+    data = router.list_epub_articles()
+    assert data["filename"] == "book-id"
+    assert data["total_articles"] == 2
+    assert data["articles"][0]["preview"] == "Sentence one"
+    assert data["articles"][1]["preview"].endswith("...")
+
+
+def test_list_epub_articles_empty_and_error_paths(monkeypatch):
+    class _ProviderNoBooks:
+        def list_books(self):
+            return []
+
+    class _ProviderNotFound:
+        def list_books(self):
+            return [{"id": "x", "filename": "x.epub"}]
+
+        def get_book_id(self, _filename):
+            return "x"
+
+        def get_articles(self, _filename):
+            return []
+
+    class _ProviderErr:
+        def list_books(self):
+            raise RuntimeError("failed")
+
+    _patch_epub_provider(monkeypatch, _ProviderNoBooks)
+    empty = router.list_epub_articles()
+    assert empty["total_articles"] == 0
+
+    _patch_epub_provider(monkeypatch, _ProviderNotFound)
+    with pytest.raises(HTTPException) as exc:
+        router.list_epub_articles("x")
+    assert exc.value.status_code == 404
+
+    _patch_epub_provider(monkeypatch, _ProviderErr)
+    with pytest.raises(HTTPException) as exc2:
+        router.list_epub_articles("x")
+    assert exc2.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_list_epub_articles_with_status_success(monkeypatch):
+    class _Provider:
+        def list_books(self):
+            return [{"id": "book-1", "filename": "book-1.epub"}]
+
+        def get_book_id(self, _filename):
+            return "book-1"
+
+        def get_articles(self, _filename):
+            return [
+                {"title": "A", "full_text": "A"},
+                {"title": "B", "full_text": "B"},
+                {"title": "C", "full_text": "C"},
+                {"title": "D", "full_text": "D"},
+            ]
+
+        def get_block_sentence_count(self, article):
+            return {"A": 2, "B": 5, "C": 4, "D": 6}[article["title"]]
+
+        def split_sentences(self, full_text):
+            return [f"{full_text} preview"]
+
+    _patch_epub_provider(monkeypatch, _Provider)
+
+    import app.services.content.content_analysis as analysis_module
+
+    class _AnalysisService:
+        async def get_cached_overviews(self, _titles):
+            import hashlib
+
+            h = hashlib.md5("B".encode("utf-8")).hexdigest()
+            return {h: {"key_topics": ["topic-b"], "difficulty_hint": "medium"}}
+
+    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
+
+    reading_rows = [
+        SimpleNamespace(
+            source_id="epub:book-1:1",
+            session_count=1,
+            last_read=datetime(2026, 1, 1, 10, 0, 0),
+        )
+    ]
+    study_rows = [
+        SimpleNamespace(
+            source_id="epub:book-1:1",
+            studied_count=2,
+            clear_count=1,
+            unclear_count=1,
+            max_index=2,
+            last_studied_at=datetime(2026, 1, 2, 9, 0, 0),
+        ),
+        SimpleNamespace(
+            source_id="epub:book-1:3",
+            studied_count=6,
+            clear_count=6,
+            unclear_count=0,
+            max_index=6,
+            last_studied_at=datetime(2026, 1, 3, 9, 0, 0),
+        ),
+    ]
+
+    db = _FakeDB([_ExecResult(reading_rows), _ExecResult(study_rows)])
+    result = await router.list_epub_articles_with_status("book-1", "u1", db)
+
+    assert result["total_articles"] == 3
+    statuses = {a["title"]: a["status"] for a in result["articles"]}
+    assert statuses["B"] == "in_progress"
+    assert statuses["C"] == "new"
+    assert statuses["D"] == "completed"
+
+    b = next(a for a in result["articles"] if a["title"] == "B")
+    assert b["topics"] == ["topic-b"]
+    assert b["difficulty_hint"] == "medium"
+    assert b["last_read"].startswith("2026-01-01")
+
+    c = next(a for a in result["articles"] if a["title"] == "C")
+    assert c["topics"] == []
+    assert c["difficulty_hint"] == ""
+
+
+@pytest.mark.asyncio
+async def test_list_epub_articles_with_status_empty_404_and_500(monkeypatch):
+    class _ProviderNoBooks:
+        def list_books(self):
+            return []
+
+    _patch_epub_provider(monkeypatch, _ProviderNoBooks)
+    empty = await router.list_epub_articles_with_status(None, "u1", _FakeDB([]))
+    assert empty["total_articles"] == 0
+
+    class _ProviderNotFound:
+        def list_books(self):
+            return [{"id": "x", "filename": "x.epub"}]
+
+        def get_book_id(self, _filename):
+            return "x"
+
+        def get_articles(self, _filename):
+            return []
+
+    _patch_epub_provider(monkeypatch, _ProviderNotFound)
+    with pytest.raises(HTTPException) as exc:
+        await router.list_epub_articles_with_status("x", "u1", _FakeDB([]))
+    assert exc.value.status_code == 404
+
+    class _ProviderError:
+        def list_books(self):
+            return [{"id": "x", "filename": "x.epub"}]
+
+        def get_book_id(self, _filename):
+            return "x"
+
+        def get_articles(self, _filename):
+            return [{"title": "A", "full_text": "A"}]
+
+        def get_block_sentence_count(self, _article):
+            return 3
+
+        def split_sentences(self, _full_text):
+            return ["A"]
+
+    _patch_epub_provider(monkeypatch, _ProviderError)
+
+    import app.services.content.content_analysis as analysis_module
+
+    class _AnalysisService:
+        async def get_cached_overviews(self, _titles):
+            return {}
+
+    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
+
+    class _ExplodingDB:
+        async def execute(self, _stmt):
+            raise RuntimeError("db boom")
+
+    with pytest.raises(HTTPException) as exc2:
+        await router.list_epub_articles_with_status("x", "u1", _ExplodingDB())
+    assert exc2.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_get_article_status_success_and_errors(monkeypatch):
+    class _Provider:
+        def get_articles(self, _filename):
+            return [
+                {"title": "A", "full_text": "A"},
+                {"title": "B", "full_text": "B"},
+                {"is_toc": True, "full_text": "skip"},
+            ]
+
+        def get_block_sentence_count(self, article):
+            return 4 if article.get("title") == "A" else 5
+
+    _patch_epub_provider(monkeypatch, _Provider)
+
+    reading_rows = [
+        SimpleNamespace(
+            source_id="epub:book.epub:0",
+            session_count=2,
+            last_read=datetime(2026, 1, 5, 10, 0, 0),
+        )
+    ]
+    study_rows = [
+        SimpleNamespace(
+            source_id="epub:book.epub:0",
+            studied_count=4,
+            clear_count=3,
+            unclear_count=1,
+            max_index=4,
+            last_studied_at=datetime(2026, 1, 6, 11, 0, 0),
+        ),
+        SimpleNamespace(
+            source_id="epub:book.epub:1",
+            studied_count=1,
+            clear_count=1,
+            unclear_count=0,
+            max_index=0,
+            last_studied_at=datetime(2026, 1, 6, 12, 0, 0),
+        ),
+    ]
+    review_rows = [SimpleNamespace(source_id="epub:book.epub:0", review_count=3)]
+
+    db = _FakeDB(
+        [
+            _ExecResult(reading_rows),
+            _ExecResult(study_rows),
+            _ExecResult(review_rows),
+        ]
+    )
+
+    result = await router.get_article_status("book.epub", "u1", db)
+    assert len(result["articles"]) == 2
+    a = next(x for x in result["articles"] if x["title"] == "A")
+    b = next(x for x in result["articles"] if x["title"] == "B")
+    assert a["status"] == "completed"
+    assert a["has_review_items"] is True
+    assert b["status"] == "in_progress"
+    assert b["has_review_items"] is False
+
+    class _ProviderNotFound:
+        def get_articles(self, _filename):
+            return []
+
+    _patch_epub_provider(monkeypatch, _ProviderNotFound)
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_status("book.epub", "u1", _FakeDB([]))
+    assert exc.value.status_code == 404
+
+    class _ProviderErr:
+        def get_articles(self, _filename):
+            raise RuntimeError("provider boom")
+
+    _patch_epub_provider(monkeypatch, _ProviderErr)
+    with pytest.raises(HTTPException) as exc2:
+        await router.get_article_status("book.epub", "u1", _FakeDB([]))
+    assert exc2.value.status_code == 500

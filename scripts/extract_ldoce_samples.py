@@ -12,7 +12,7 @@ import asyncio
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.services.dictionary import dict_manager
+from app.services.dictionary.dictionary import dict_manager
 
 # Sample words to extract
 SAMPLE_WORDS = ["run", "beautiful", "simmer", "hello", "work"]

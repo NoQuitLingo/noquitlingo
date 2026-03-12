@@ -1,18 +1,20 @@
 import re
 import ebooklib
 import time
+import hashlib
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
 from ebooklib import epub
 import mimetypes
 
-from app.models.content_schemas import (
+from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
     SourceType,
 )
+from app.config import settings
 from app.services.content_providers.base import BaseContentProvider
 import logging
 
@@ -28,6 +30,8 @@ logger = logging.getLogger(__name__)
 _epub_cache: Dict[str, Dict[str, Any]] = {}
 _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
+_book_id_cache: Dict[str, Dict[str, Any]] = {}
+_book_cover_cache: Dict[str, Dict[str, Any]] = {}
 
 
 def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
@@ -72,6 +76,74 @@ def _set_cached_epub(filename: str, data: Dict[str, Any], mtime: float) -> None:
     }
 
 
+def _compute_book_id(filepath: Path) -> str:
+    """Compute stable ID for an EPUB file based on its bytes."""
+    cache_key = str(filepath.resolve())
+    mtime = filepath.stat().st_mtime
+    cached = _book_id_cache.get(cache_key)
+    if cached and cached.get("mtime") == mtime:
+        return cached["id"]
+
+    hasher = hashlib.sha1()
+    with filepath.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            hasher.update(chunk)
+
+    book_id = hasher.hexdigest()[:16]
+    _book_id_cache[cache_key] = {"mtime": mtime, "id": book_id}
+    return book_id
+
+
+def _compute_book_cover_path(filepath: Path) -> Optional[str]:
+    """Compute best-effort EPUB cover image path (cached by mtime)."""
+    cache_key = str(filepath.resolve())
+    mtime = filepath.stat().st_mtime
+    cached = _book_cover_cache.get(cache_key)
+    if cached and cached.get("mtime") == mtime:
+        return cached.get("cover_path")
+
+    cover_path: Optional[str] = None
+    try:
+        book = epub.read_epub(str(filepath))
+
+        # EPUB3 preferred: image item with cover-image property
+        for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+            item_properties = getattr(item, "properties", []) or []
+            if "cover-image" in item_properties:
+                cover_path = item.get_name()
+                break
+
+        # EPUB2 fallback: metadata meta[name=cover] -> image id
+        if not cover_path:
+            meta_entries = []
+            for ns in ("OPF", "http://www.idpf.org/2007/opf"):
+                meta_entries.extend(book.get_metadata(ns, "meta"))
+
+            cover_id: Optional[str] = None
+            for _, attrs in meta_entries:
+                if attrs.get("name") == "cover" and attrs.get("content"):
+                    cover_id = attrs.get("content")
+                    break
+
+            if cover_id:
+                cover_item = book.get_item_with_id(cover_id)
+                if cover_item is not None:
+                    cover_path = cover_item.get_name()
+
+        # Heuristic fallback
+        if not cover_path:
+            for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
+                name = (item.get_name() or "").lower()
+                if any(token in name for token in ("cover", "front", "folder")):
+                    cover_path = item.get_name()
+                    break
+    except Exception:
+        cover_path = None
+
+    _book_cover_cache[cache_key] = {"mtime": mtime, "cover_path": cover_path}
+    return cover_path
+
+
 class EpubProvider(BaseContentProvider):
     """
     Provider for local EPUB files.
@@ -85,33 +157,164 @@ class EpubProvider(BaseContentProvider):
     def source_type(self) -> SourceType:
         return SourceType.EPUB
 
+    def get_capabilities(self) -> dict[str, bool]:
+        return {
+            "has_catalog": True,
+            "has_units": True,
+            "has_text": True,
+            "has_segments": True,
+            "has_audio": False,
+            "has_images": True,
+            "has_timeline": False,
+            "has_region_alignment": False,
+            "supports_tts_fallback": True,
+            "supports_highlight": True,
+            "supports_sentence_study": True,
+        }
+
     def __init__(self):
+        self.EPUB_DIR = Path(settings.epub_library_dir)
+        self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
         self._current_book: Optional[epub.EpubBook] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
         self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
 
-    def _load_epub(self, filename: str) -> bool:
+    def _iter_epub_roots(self) -> List[tuple[Path, str]]:
+        roots: List[tuple[Path, str]] = []
+        roots.append((self.EPUB_DIR, ""))
+        if self.LOCAL_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
+            roots.append((self.LOCAL_EPUB_DIR, "local/"))
+        return roots
+
+    def _resolve_scoped_filepath(
+        self, filename: str
+    ) -> Optional[tuple[Path, Path, str]]:
+        if filename.startswith("local/"):
+            relative = filename[len("local/") :]
+            base = self.LOCAL_EPUB_DIR
+            prefix = "local/"
+        else:
+            relative = filename
+            base = self.EPUB_DIR
+            prefix = ""
+
+        filepath = (base / relative).resolve()
+        try:
+            if filepath.is_relative_to(base.resolve()) and filepath.exists():
+                return base, filepath, prefix
+        except (ValueError, RuntimeError):
+            return None
+        return None
+
+    def list_books(self) -> List[Dict[str, Any]]:
+        """List available EPUB files in the resources directory."""
+        books: List[Dict[str, Any]] = []
+        for root, prefix in self._iter_epub_roots():
+            if not root.exists():
+                continue
+            for f in root.rglob("*.epub"):
+                relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
+                book_id = _compute_book_id(f)
+                cover_path = _compute_book_cover_path(f)
+                books.append(
+                    {
+                        "id": book_id,
+                        "filename": relative_filename,
+                        "title": f.stem.replace(".", " ")
+                        .replace("_", " ")
+                        .replace("-", " ")
+                        .title(),
+                        "size_bytes": f.stat().st_size,
+                        "cover_path": cover_path,
+                    }
+                )
+
+        return books
+
+    def resolve_filename(self, filename_or_id: str) -> Optional[str]:
+        """Resolve file reference (filename or stable id) to filename."""
+        if not filename_or_id:
+            return None
+
+        scoped = self._resolve_scoped_filepath(filename_or_id)
+        if scoped:
+            return filename_or_id
+
+        for book in self.list_books():
+            if book.get("id") == filename_or_id:
+                return book.get("filename")
+
+        return None
+
+    def get_book_id(self, filename_or_id: str) -> Optional[str]:
+        """Resolve file reference to stable EPUB item id."""
+        filename = self.resolve_filename(filename_or_id)
+        if not filename:
+            return None
+
+        scoped = self._resolve_scoped_filepath(filename)
+        if not scoped:
+            return None
+        _, filepath, _ = scoped
+        return _compute_book_id(filepath)
+
+    def get_articles(self, filename_or_id: str) -> List[Dict[str, Any]]:
+        """
+        Get extracted article payloads for a specific EPUB.
+
+        Returns empty list if the EPUB cannot be loaded.
+        """
+        if not self._load_epub(filename_or_id):
+            return []
+
+        return list(self._cached_articles)
+
+    def get_block_sentence_count(self, article: Dict[str, Any]) -> int:
+        """
+        Get sentence count from structured blocks (paragraphs only).
+
+        Uses cached value from EPUB loading for performance and falls back
+        to on-demand parsing for backward compatibility.
+        """
+        if "block_sentence_count" in article:
+            return article["block_sentence_count"]
+
+        raw_html = article.get("raw_html", "")
+        if not raw_html:
+            return len(self._split_sentences_lenient(article.get("full_text", "")))
+
+        soup = BeautifulSoup(raw_html, "lxml-xml")
+        blocks = self._extract_structured_blocks(soup)
+
+        sentence_count = 0
+        for block in blocks:
+            if block.type.value == "paragraph" and block.sentences:
+                sentence_count += len(block.sentences)
+
+        return sentence_count
+
+    def split_sentences(self, text: str) -> List[str]:
+        """Public sentence splitter used by routers/services."""
+        return self._split_sentences_lenient(text)
+
+    def _load_epub(self, filename_or_id: str) -> bool:
         """Load EPUB file, using module-level cache if available."""
+        filename = self.resolve_filename(filename_or_id)
+        if not filename:
+            return False
+
         # Check if already loaded in this instance
         if self._current_filename == filename and self._current_book:
             return True
 
-        try:
-            filepath = (self.EPUB_DIR / filename).resolve()
-
-            # Security check: Ensure filepath is within EPUB_DIR
-            if not filepath.is_relative_to(self.EPUB_DIR.resolve()):
-                logger.warning("Path traversal attempt detected: %s", filename)
-                return False
-        except (ValueError, RuntimeError):
+        scoped = self._resolve_scoped_filepath(filename)
+        if not scoped:
             return False
-
-        if not filepath.exists():
-            return False
+        base_dir, filepath, _ = scoped
 
         # Try module-level cache first
-        cached = _get_cached_epub(filename, self.EPUB_DIR)
+        cached = _get_cached_epub(filename, base_dir)
         if cached:
             self._current_filename = filename
             self._cached_articles = cached["articles"]
@@ -147,12 +350,14 @@ class EpubProvider(BaseContentProvider):
         """Extract all images from the EPUB and cache them."""
         images = {}
         for item in book.get_items():
-            if item.get_type() == ebooklib.ITEM_IMAGE:
+            if item.get_type() in {ebooklib.ITEM_IMAGE, ebooklib.ITEM_COVER}:
                 # Store with the item's file name as key
                 images[item.get_name()] = item.get_content()
         return images
 
-    def get_image(self, filename: str, image_path: str) -> Optional[Tuple[bytes, str]]:
+    def get_image(
+        self, filename_or_id: str, image_path: str
+    ) -> Optional[Tuple[bytes, str]]:
         """
         Get image binary data and content type.
 
@@ -163,7 +368,7 @@ class EpubProvider(BaseContentProvider):
         Returns:
             Tuple of (bytes, content_type) or None if not found
         """
-        if not self._load_epub(filename):
+        if not self._load_epub(filename_or_id):
             return None
 
         # Normalize path - images might be referenced with or without directory prefix
@@ -415,7 +620,7 @@ class EpubProvider(BaseContentProvider):
         return [s.strip() for s in sentences if len(s.strip()) >= 5]
 
     async def fetch(
-        self, filename: str, chapter_index: int = 0, **kwargs: Any
+        self, filename: Optional[str] = None, **kwargs: Any
     ) -> ContentBundle:
         """
         Fetch a specific chapter from an EPUB.
@@ -424,8 +629,15 @@ class EpubProvider(BaseContentProvider):
             filename: EPUB filename in resources/epub/
             chapter_index: Index of the chapter to load (0-based)
         """
-        if not self._load_epub(filename):
-            raise FileNotFoundError(f"EPUB file not found: {filename}")
+        filename = filename or kwargs.get("filename")
+        chapter_index = kwargs.get("chapter_index", 0)
+        source_item_id = kwargs.get("source_item_id")
+        file_ref = source_item_id or filename
+        if not file_ref:
+            raise ValueError("filename or source_item_id is required")
+
+        if not self._load_epub(file_ref):
+            raise FileNotFoundError(f"EPUB file not found: {file_ref}")
 
         if not self._cached_articles:
             raise ValueError(f"No valid articles found in {filename}")
@@ -446,7 +658,10 @@ class EpubProvider(BaseContentProvider):
             blocks = []
 
         # Construct ID: filename:chapter_index
-        bundle_id = f"epub:{filename}:{chapter_index}"
+        stable_id = self.get_book_id(file_ref)
+        if not stable_id:
+            raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
+        bundle_id = f"epub:{stable_id}:{chapter_index}"
 
         return ContentBundle(
             id=bundle_id,
@@ -455,8 +670,10 @@ class EpubProvider(BaseContentProvider):
             full_text=article["full_text"],
             blocks=blocks,
             metadata={
-                "filename": filename,
+                "filename": self._current_filename,
+                "source_item_id": stable_id,
                 "chapter_index": chapter_index,
                 "total_chapters": len(self._cached_articles),
+                "capabilities": self.get_capabilities(),
             },
         )

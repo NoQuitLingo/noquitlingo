@@ -1,0 +1,126 @@
+/**
+ * BookShelfView - Book Selection Grid
+ * Shows all available EPUB books for Sentence Study
+ */
+import { useNavigate } from "react-router-dom";
+import { ChevronLeft, BookOpen, Loader2, GraduationCap } from "lucide-react";
+import { usePodcast } from "../../../context/PodcastContext";
+import { navigateBackOr } from "../../../utils/navigation";
+
+interface BookItem {
+  filename?: string;
+  id?: string;
+  title: string;
+  size_bytes: number;
+}
+
+interface BookShelfViewProps {
+  books?: BookItem[];
+  loading?: boolean;
+  onSelectBook: (bookId: string) => void;
+}
+
+const BookShelfView = ({
+  books = [],
+  loading = false,
+  onSelectBook,
+}: BookShelfViewProps) => {
+  const { currentEpisode } = usePodcast();
+  const navigate = useNavigate();
+
+  return (
+    <div className="relative flex h-screen flex-col overflow-hidden bg-bg-base font-sans text-text-primary">
+      {/* Background Ambience */}
+      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
+      <div className="fixed inset-0 opacity-30 pointer-events-none">
+        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
+      </div>
+      <div
+        className="fixed inset-0 opacity-[0.02] pointer-events-none"
+        style={{
+          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+          backgroundSize: "80px 80px",
+        }}
+      />
+
+      <header className="relative z-10 flex h-16 items-center border-b border-border-default bg-bg-base/90 px-6 backdrop-blur-xl md:px-8">
+        <button
+          onClick={() => navigateBackOr(navigate)}
+          className="w-10 h-10 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group mr-4"
+        >
+          <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
+        </button>
+        <div className="mr-3 rounded-lg border border-accent-primary/25 bg-accent-primary p-2">
+          <GraduationCap className="w-5 h-5 text-text-inverse" />
+        </div>
+        <h1 className="text-sm font-bold uppercase tracking-widest text-text-primary">
+          Sentence Study Library
+        </h1>
+      </header>
+
+      <main
+        className={`relative z-10 flex-1 overflow-y-auto custom-scrollbar p-6 md:p-12 ${currentEpisode ? "pb-32" : ""}`}
+      >
+        <div className="max-w-4xl mx-auto">
+          <div className="mb-8">
+            <h2 className="mb-2 text-3xl font-serif font-bold text-text-primary">
+              My Bookshelf
+            </h2>
+            <p className="text-sm font-mono uppercase tracking-wider text-text-muted">
+              Select a book to start studying.
+            </p>
+          </div>
+
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-24 gap-4">
+              <Loader2 className="w-10 h-10 animate-spin text-accent-primary" />
+              <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
+                Loading Library...
+              </span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {books.map((book, i) => (
+                <button
+                  key={i}
+                  onClick={() => onSelectBook(book.id || book.filename || "")}
+                  className="group relative text-left p-6 border border-border bg-bg-surface hover:bg-bg-elevated hover:border-accent-primary/30 transition-all rounded-2xl flex flex-col h-full overflow-hidden hover:shadow-card hover:-translate-y-1"
+                  disabled={!book.id && !book.filename}
+                >
+                  <div className="absolute inset-0 bg-gradient-to-br from-accent-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+
+                  <div className="w-12 h-12 rounded-xl bg-bg-surface border border-border flex items-center justify-center mb-6 group-hover:bg-accent-primary/10 group-hover:border-accent-primary/20 transition-colors">
+                    <BookOpen className="w-6 h-6 text-text-secondary group-hover:text-accent-primary transition-colors" />
+                  </div>
+
+                  <h3 className="font-serif text-xl text-text-primary group-hover:text-accent-primary mb-3 line-clamp-2 leading-tight transition-colors">
+                    {book.title}
+                  </h3>
+
+                  <div className="mt-auto pt-4 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-text-muted group-hover:text-text-secondary transition-colors border-t border-border">
+                    <span>EPUB Format</span>
+                    <span>{(book.size_bytes / 1024 / 1024).toFixed(1)} MB</span>
+                  </div>
+                </button>
+              ))}
+
+              {books.length === 0 && (
+                <div className="col-span-full flex flex-col items-center justify-center py-24 border border-dashed border-border rounded-3xl">
+                  <p className="text-text-muted font-mono mb-4">
+                    No books found in library.
+                  </p>
+                  <button className="px-6 py-2 bg-bg-surface hover:bg-bg-elevated border border-border rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+                    Refresh Library
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default BookShelfView;

@@ -1,16 +1,16 @@
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
-from app.services.llm import LLMService
+from app.services.core.llm import LLMService
 
 # Since LLMService is a singleton instantiated at import time,
 # we can test the class directly or patch the instance.
 
 
 def test_llm_init_no_keys():
-    # Patch the settings object in app.services.llm
+    # Patch the settings object in app.services.core.llm
     with (
-        patch("app.services.llm.settings.DEEPSEEK_API_KEY", ""),
-        patch("app.services.llm.settings.GEMINI_API_KEY", ""),
+        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", ""),
+        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
     ):
         service = LLMService()
         assert service.sync_client is None
@@ -20,8 +20,8 @@ def test_llm_init_no_keys():
 
 def test_llm_init_with_keys():
     with (
-        patch("app.services.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
-        patch("app.services.llm.settings.GEMINI_API_KEY", "gemini-test"),
+        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
+        patch("app.services.core.llm.settings.GEMINI_API_KEY", "gemini-test"),
     ):
         service = LLMService()
         assert service.sync_client is None  # Sync client is removed

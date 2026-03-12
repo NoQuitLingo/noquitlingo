@@ -3,7 +3,7 @@ import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, patch, AsyncMock
 from fastapi import HTTPException
-from app.api.routers.podcast import _proxy_image
+from app.api.routers.content_interfaces.podcast import _proxy_image
 
 # Test setup
 # We override the podcast_cache_dir for testing to avoid cluttering the real cache
@@ -15,9 +15,11 @@ def clean_cache():
     """Clean up cache directory before and after tests."""
     # Since settings is already instantiated in podcast.py, patching Settings.podcast_cache_dir property
     # might not work if it's accessed via the instance.
-    # Instead, we patch the 'settings' object in app.api.routers.podcast directly.
+    # Instead, we patch the 'settings' object in app.api.routers.content_interfaces.podcast directly.
 
-    with patch("app.api.routers.podcast.settings") as mock_settings:
+    with patch(
+        "app.api.routers.content_interfaces.podcast_common.settings"
+    ) as mock_settings:
         mock_settings.podcast_cache_dir = TEST_CACHE_DIR
         # Also need to mock other settings accessed
         mock_settings.PROXY_URL = None

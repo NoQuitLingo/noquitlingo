@@ -6,7 +6,7 @@ These tests make real API calls and require valid API keys.
 """
 
 import pytest
-from app.services.voice_lab import get_voice_lab_service
+from app.services.voice.voice_lab import get_voice_lab_service
 from app.config import settings
 from tests.verification.utils import (
     validate_audio_format,
@@ -55,7 +55,7 @@ async def test_deepgram_tts_stt_roundtrip(has_deepgram_key):
     voice_id = config["voices"][0]
 
     # 1. Generate TTS
-    with LogCapture("app.services.voice_lab") as logs:
+    with LogCapture("app.services.voice.voice_lab") as logs:
         chunks = []
         async for chunk in provider.tts(test_text, voice_id, "default"):
             chunks.append(chunk)
@@ -68,7 +68,7 @@ async def test_deepgram_tts_stt_roundtrip(has_deepgram_key):
     assert not logs.has_errors(), f"TTS had errors: {logs.get_output()}"
 
     # 2. Transcribe with STT
-    with LogCapture("app.services.voice_lab") as logs:
+    with LogCapture("app.services.voice.voice_lab") as logs:
         transcript = await provider.stt(full_audio)
 
     assert transcript, "STT returned empty transcription"

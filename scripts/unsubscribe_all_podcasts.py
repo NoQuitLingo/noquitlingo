@@ -8,7 +8,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 
 from sqlalchemy import delete, select
 from app.core.db import AsyncSessionLocal
-from app.models.podcast_orm import (
+from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
     UserEpisodeState,
     PodcastListeningSession,

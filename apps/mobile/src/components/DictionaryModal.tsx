@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ interface DictionaryModalProps {
   onExplainStyle: (style: string) => void;
   onGenerateImage: () => void;
   onMarkAsKnown: (word: string) => void;
+  onAddToReview?: (word: string) => void;
   onPlayAudio: (text: string) => void;
   currentSentenceContext: string;
 }
@@ -46,10 +47,16 @@ export function DictionaryModal({
   onExplainStyle,
   onGenerateImage,
   onMarkAsKnown,
+  onAddToReview,
   onPlayAudio,
   currentSentenceContext,
 }: DictionaryModalProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const scrollViewRef = useRef<ScrollView>(null);
+
+  const scrollToTop = useCallback(() => {
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  }, []);
 
   const defaultTab = useMemo(() => {
     if (inspectorData?.ldoce?.found) return "LDOCE";
@@ -65,22 +72,6 @@ export function DictionaryModal({
       return "Collins";
     return defaultTab;
   }, [activeTab, inspectorData, defaultTab]);
-
-  // Debug logging
-  useMemo(() => {
-    if (inspectorData) {
-      console.log(
-        "[DictionaryModal] inspectorData:",
-        JSON.stringify({
-          found: inspectorData.found,
-          ldoceFound: inspectorData.ldoce?.found,
-          collinsFound: inspectorData.collins?.found,
-          contextExplanation: contextExplanation?.substring(0, 50),
-          isExplaining,
-        }),
-      );
-    }
-  }, [inspectorData, contextExplanation, isExplaining]);
 
   return (
     <Modal
@@ -116,6 +107,7 @@ export function DictionaryModal({
 
           {/* Content */}
           <ScrollView
+            ref={scrollViewRef}
             className="flex-1"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
@@ -185,7 +177,10 @@ export function DictionaryModal({
                   <View className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2">
                     {explainStyle !== "simple" && (
                       <TouchableOpacity
-                        onPress={() => onExplainStyle("simple")}
+                        onPress={() => {
+                          onExplainStyle("simple");
+                          scrollToTop();
+                        }}
                         className="flex-1 py-1.5 border border-accent-primary/30 rounded items-center"
                       >
                         <Text className="text-accent-primary text-xs font-mono uppercase">
@@ -195,7 +190,10 @@ export function DictionaryModal({
                     )}
                     {explainStyle !== "chinese_deep" && (
                       <TouchableOpacity
-                        onPress={() => onExplainStyle("chinese_deep")}
+                        onPress={() => {
+                          onExplainStyle("chinese_deep");
+                          scrollToTop();
+                        }}
                         className="flex-1 py-1.5 border border-accent-warning/30 rounded items-center"
                       >
                         <Text className="text-accent-warning text-xs font-mono uppercase">
@@ -315,7 +313,14 @@ export function DictionaryModal({
                 Mark Known
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2">
+            <TouchableOpacity
+              onPress={() => {
+                if (!selectedWord) return;
+                const addToReview = onAddToReview || onMarkAsKnown;
+                addToReview(selectedWord);
+              }}
+              className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
+            >
               <Bookmark size={16} color="#000" />
               <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
                 Add to Review

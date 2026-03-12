@@ -19,6 +19,20 @@ export type BlockType =
   | "subtitle"
   | "audio_segment"; // Phase 2
 
+export interface ContentCapabilities {
+  has_catalog?: boolean;
+  has_units?: boolean;
+  has_text?: boolean;
+  has_segments?: boolean;
+  has_audio?: boolean;
+  has_images?: boolean;
+  has_timeline?: boolean;
+  has_region_alignment?: boolean;
+  supports_tts_fallback?: boolean;
+  supports_highlight?: boolean;
+  supports_sentence_study?: boolean;
+}
+
 // ============================================================
 // Content Block
 // ============================================================
@@ -63,7 +77,7 @@ export interface ContentBundle {
   published_at?: string;
   full_text?: string;
   source_url?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown> & { capabilities?: ContentCapabilities };
 
   // Frontend-enriched fields (added by hooks)
   highlightSet?: Set<string>;
@@ -126,7 +140,7 @@ export interface ContentRendererProps {
   onWordClick?: (word: string, sentence: string) => void;
 
   /** 句子点击回调 */
-  onSentenceClick?: (sentence: string, meta?: any) => void;
+  onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
 
   /** 图片点击回调 */
   onImageClick?: (src: string, alt?: string, caption?: string) => void;
@@ -144,7 +158,7 @@ export interface ContentRendererProps {
   visibleCount?: number;
 
   /** 文章元数据（用于构建图片 URL 等） */
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 // ============================================================
@@ -152,10 +166,13 @@ export interface ContentRendererProps {
 // ============================================================
 
 export interface Collocation {
+  reasoning?: string;
   text: string;
   key_word: string;
   start_word_idx: number;
   end_word_idx: number;
+  difficulty?: 1 | 2 | 3;
+  confidence?: number;
 }
 
 // ============================================================

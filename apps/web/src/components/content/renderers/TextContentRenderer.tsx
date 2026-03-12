@@ -9,6 +9,11 @@ import type {
 } from "../types";
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
 
+type LegacySentenceItem = string | { text?: string };
+type LegacyContentBundle = ContentBundle & {
+  sentences?: LegacySentenceItem[];
+};
+
 const BATCH_SIZE = 20;
 
 /**
@@ -53,8 +58,8 @@ function TextContentRendererComponent({
   onImageClick,
   tracker,
   visibleCount: initialVisibleCount,
-  metadata,
 }: ContentRendererProps) {
+  const legacySentences = (bundle as LegacyContentBundle).sentences;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = React.useState(
     initialVisibleCount || BATCH_SIZE,
@@ -72,9 +77,8 @@ function TextContentRendererComponent({
       }, 0);
     }
     // 回退：如果只有 sentences（旧 API）
-    // @ts-ignore
-    return bundle.sentences?.length || 0;
-  }, [bundle.blocks, bundle]);
+    return legacySentences?.length || 0;
+  }, [bundle.blocks, legacySentences]);
 
   // 渐进加载
   useEffect(() => {
@@ -160,10 +164,9 @@ function TextContentRendererComponent({
   // 构建图片 URL
   const buildImageUrl = useCallback(
     (imagePath: string) => {
-      const filename = metadata?.filename || "";
-      return `/api/reading/epub/image?filename=${encodeURIComponent(filename)}&image_path=${encodeURIComponent(imagePath)}`;
+      return `/api/content/asset?source_id=${encodeURIComponent(bundle.id)}&path=${encodeURIComponent(imagePath)}`;
     },
-    [metadata],
+    [bundle.id],
   );
 
   // 渲染内容
@@ -244,15 +247,14 @@ function TextContentRendererComponent({
     }
 
     // 2. 兼容旧 API (只有 sentences 数组)
-    // @ts-ignore
-    if (bundle.sentences && bundle.sentences.length > 0) {
-      // @ts-ignore
+    if (legacySentences && legacySentences.length > 0) {
       return (
         <div className="mb-4">
-          {/* @ts-ignore */}
-          {bundle.sentences.map((sentenceObj, sentIdx) => {
+          {legacySentences.map((sentenceObj, sentIdx) => {
             const text =
-              typeof sentenceObj === "string" ? sentenceObj : sentenceObj.text;
+              typeof sentenceObj === "string"
+                ? sentenceObj
+                : sentenceObj.text || "";
             const collocations = getCollocations?.(text) || [];
             return (
               <span key={`s-${sentIdx}`} data-sentence-idx={sentIdx}>

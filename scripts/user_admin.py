@@ -51,7 +51,7 @@ def create_user(email: str, password: str, username: str, role: str):
     """Create a new user account."""
     
     async def _create():
-        from app.services.auth import create_user as auth_create_user, get_user_by_email
+        from app.services.core.auth import create_user as auth_create_user, get_user_by_email
         
         async with await get_db_session() as db:
             # Check if user exists
@@ -147,7 +147,7 @@ def migrate_data(from_user: str, to_user_id: int, dry_run: bool):
             VoiceSession,
             ReviewItem,
         )
-        from app.services.auth import get_user_by_id
+        from app.services.core.auth import get_user_by_id
         
         async with await get_db_session() as db:
             # Verify target user exists
@@ -228,7 +228,7 @@ def set_password(user_id: int, password: str):
     async def _set():
         from sqlalchemy import update
         from app.models.orm import User
-        from app.services.auth import get_password_hash, get_user_by_id
+        from app.services.core.auth import get_password_hash, get_user_by_id
         
         async with await get_db_session() as db:
             user = await get_user_by_id(db, user_id)
@@ -256,7 +256,7 @@ def deactivate_user(user_id: int):
     async def _deactivate():
         from sqlalchemy import update
         from app.models.orm import User
-        from app.services.auth import get_user_by_id
+        from app.services.core.auth import get_user_by_id
         
         async with await get_db_session() as db:
             user = await get_user_by_id(db, user_id)
@@ -283,7 +283,7 @@ def activate_user(user_id: int):
     async def _activate():
         from sqlalchemy import update
         from app.models.orm import User
-        from app.services.auth import get_user_by_id
+        from app.services.core.auth import get_user_by_id
         
         async with await get_db_session() as db:
             user = await get_user_by_id(db, user_id)

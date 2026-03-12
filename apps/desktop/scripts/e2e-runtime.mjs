@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const HOST = "127.0.0.1";
+const PORT = 4175;
+const BASE_URL = `http://${HOST}:${PORT}`;
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const desktopRoot = join(__dirname, "..");
+const mainEntry = join(desktopRoot, "out", "main", "index.js");
+
+function startFixtureServer() {
+  const html = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>NCE Desktop E2E</title>
+  </head>
+  <body>
+    <main id="app">desktop-e2e-ready</main>
+  </body>
+</html>`;
+
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+    res.end(html);
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, HOST, () => resolve(server));
+  });
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function run() {
+  const server = await startFixtureServer();
+  const electronApp = await electron.launch({
+    args: [mainEntry],
+    env: {
+      ...process.env,
+      NCE_DESKTOP_WEB_URL: BASE_URL,
+      NCE_DESKTOP_BACKEND_MODE: "off",
+      NCE_DESKTOP_AUTO_UPDATE: "false",
+      NCE_DESKTOP_TRAY: "true",
+    },
+  });
+
+  try {
+    const window = await electronApp.firstWindow();
+    await window.waitForURL(`${BASE_URL}/`);
+
+    const runtimeInfo = await window.evaluate(async () => {
+      return window.nceDesktop?.getRuntimeInfo
+        ? window.nceDesktop.getRuntimeInfo()
+        : null;
+    });
+
+    assert(runtimeInfo, "runtime info should be available from preload bridge");
+    assert.equal(runtimeInfo.appUrl, BASE_URL);
+    assert.equal(runtimeInfo.backendMode, "off");
+
+    const saveOk = await window.evaluate(async () => {
+      return window.nceDesktop?.saveSettingsSnapshot
+        ? window.nceDesktop.saveSettingsSnapshot({
+            e2e: true,
+            scope: "desktop-runtime",
+            nested: { ok: 1 },
+          })
+        : false;
+    });
+    assert.equal(saveOk, true, "settings snapshot should save successfully");
+
+    const snapshot = await window.evaluate(async () => {
+      return window.nceDesktop?.getSettingsSnapshot
+        ? window.nceDesktop.getSettingsSnapshot()
+        : null;
+    });
+    assert(
+      snapshot && snapshot.e2e === true,
+      "settings snapshot should round-trip",
+    );
+
+    const taskOpsAck = await window.evaluate(async () => {
+      if (!window.nceDesktop?.clearTasks) {
+        return false;
+      }
+
+      await window.nceDesktop.clearTasks();
+      await window.nceDesktop.upsertTask({
+        id: "podcast:dl-1",
+        title: "Episode 1",
+        category: "download",
+        status: "in_progress",
+        detail: "50%",
+      });
+
+      const listed = await window.nceDesktop.listTasks();
+      if (!Array.isArray(listed) || listed.length !== 1) {
+        return false;
+      }
+
+      await window.nceDesktop.removeTask("podcast:dl-1");
+      const listedAfterRemove = await window.nceDesktop.listTasks();
+      return Array.isArray(listedAfterRemove) && listedAfterRemove.length === 0;
+    });
+    assert.equal(
+      taskOpsAck,
+      true,
+      "task center IPC APIs should upsert/list/remove records",
+    );
+
+    const fileOpsAck = await window.evaluate(async () => {
+      const shell = window.nceDesktop;
+      if (
+        !shell?.getSystemPath ||
+        !shell?.writeTextFile ||
+        !shell?.pathExists
+      ) {
+        return false;
+      }
+
+      const tempDir = await shell.getSystemPath("temp");
+      if (!tempDir) {
+        return false;
+      }
+
+      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}nce-desktop-e2e.txt`;
+      const writeOk = await shell.writeTextFile({
+        filePath,
+        content: "desktop-fs-ok",
+      });
+      if (!writeOk) {
+        return false;
+      }
+
+      const existsAfterWrite = await shell.pathExists(filePath);
+      if (!existsAfterWrite) {
+        return false;
+      }
+
+      if (shell.deletePath) {
+        await shell.deletePath(filePath);
+      }
+
+      const existsAfterDelete = await shell.pathExists(filePath);
+      return existsAfterDelete === false;
+    });
+    assert.equal(
+      fileOpsAck,
+      true,
+      "desktop file-system IPC should write and delete files",
+    );
+
+    await electronApp.evaluate(async ({ app }, deepLink) => {
+      app.emit(
+        "open-url",
+        {
+          preventDefault() {},
+        },
+        deepLink,
+      );
+    }, "nce://player/podcast/123?from=e2e");
+
+    await delay(800);
+    const currentUrl = await window.evaluate(() => window.location.href);
+    assert(
+      currentUrl.includes("/player/podcast/123?from=e2e"),
+      `deep link should navigate window, got: ${currentUrl}`,
+    );
+
+    process.stdout.write("Desktop runtime E2E passed.\n");
+  } finally {
+    await electronApp.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

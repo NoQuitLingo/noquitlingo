@@ -5,8 +5,8 @@ import os
 # Add project root to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
-from app.services.content_feeder import content_feeder
-from app.services.dictionary import dict_manager
+from app.services.content.content_feeder import content_feeder
+from app.services.dictionary.dictionary import dict_manager
 
 
 async def verify_content_feeder():
