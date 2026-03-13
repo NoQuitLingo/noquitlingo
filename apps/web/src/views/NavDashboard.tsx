@@ -12,12 +12,10 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Compass,
   Headphones,
   Loader2,
   Play,
   Radio,
-  Sparkles,
   Subtitles,
   Target,
   TextSelect,
@@ -40,6 +38,11 @@ import MarqueeDiscoverRail, {
   type MarqueePodcastItem,
   type MarqueeSubscribePayload,
 } from "../components/nav/MarqueeDiscoverRail";
+import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
+import {
+  getNoHistoryPrimaryPath,
+  getNoHistoryQuickPath,
+} from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 
 type DashboardView = "home" | "collection" | "source";
@@ -769,6 +772,7 @@ export default function NavDashboard() {
       audiobook: collectionSources.audiobook.length,
     },
   });
+  const isNoHistoryHomeState = !isHomeFullyEmpty && continueItems.length === 0;
 
   useEffect(() => {
     if (loading || error || view !== "home" || !isHomeFullyEmpty) {
@@ -884,6 +888,20 @@ export default function NavDashboard() {
     setSearchParams({ collection: collectionId });
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   };
+
+  const handleNoHistoryPrimaryStart = useCallback(
+    (sourceType: CollectionId) => {
+      navigate(getNoHistoryPrimaryPath(sourceType));
+    },
+    [navigate],
+  );
+
+  const handleNoHistoryQuickOptions = useCallback(
+    (sourceType: CollectionId) => {
+      navigate(getNoHistoryQuickPath(sourceType));
+    },
+    [navigate],
+  );
 
   const openSource = (source: SourceCard) => {
     if (source.sourceType === "podcast") {
@@ -1068,7 +1086,11 @@ export default function NavDashboard() {
       {!loading && !error && view === "home" && (
         <main
           className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
-            isHomeFullyEmpty ? "pb-2" : "pb-12"
+            isHomeFullyEmpty
+              ? "pb-2"
+              : isNoHistoryHomeState
+                ? "pb-12 lg:min-h-[calc(100dvh-9rem)]"
+                : "pb-12"
           }`}
         >
           {isHomeFullyEmpty ? (
@@ -1092,7 +1114,6 @@ export default function NavDashboard() {
                 <div className="mb-5 flex items-center justify-between gap-4">
                   <div>
                     <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      <Sparkles className="h-3.5 w-3.5" />
                       Continue Learning
                     </p>
                     <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-4xl">
@@ -1179,50 +1200,26 @@ export default function NavDashboard() {
                     ))}
                   </div>
                 ) : (
-                  <div
-                    className={`${elevatedCardClass} rounded-3xl p-6 sm:p-8`}
-                  >
-                    <div className="flex items-start gap-4">
-                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-bg-surface text-text-secondary">
-                        <Compass className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-base font-bold text-text-primary">
-                          No recent learning activity yet
-                        </p>
-                        <p className="mt-1 text-sm text-text-muted">
-                          Start one source first, then this area will show
-                          mode-aware resume cards.
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openCollection("reading")}
-                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                          >
-                            Start Reading
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openCollection("podcast")}
-                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                          >
-                            Start Podcast
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openCollection("audiobook")}
-                            className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-secondary"
-                          >
-                            Start Audiobook
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <NavNoHistoryTaskHero
+                    onStartReading={() =>
+                      handleNoHistoryPrimaryStart("reading")
+                    }
+                    onStartPodcast={() =>
+                      handleNoHistoryPrimaryStart("podcast")
+                    }
+                    onStartAudiobook={() =>
+                      handleNoHistoryPrimaryStart("audiobook")
+                    }
+                    onOpenReadingOptions={() =>
+                      handleNoHistoryQuickOptions("reading")
+                    }
+                    onOpenPodcastOptions={() =>
+                      handleNoHistoryQuickOptions("podcast")
+                    }
+                    onOpenAudiobookOptions={() =>
+                      handleNoHistoryQuickOptions("audiobook")
+                    }
+                  />
                 )}
               </section>
 

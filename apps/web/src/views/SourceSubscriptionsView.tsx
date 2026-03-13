@@ -10,6 +10,7 @@ import {
 } from "@nce/api";
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
+import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 
 const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
@@ -30,7 +31,7 @@ export default function SourceSubscriptionsView() {
   const [discoverQuery, setDiscoverQuery] = useState("");
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
     "all" | "reading" | "podcast" | "audiobook"
-  >("all");
+  >(() => parseDiscoverSourceType(searchParams.get("source_type")));
   const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export default function SourceSubscriptionsView() {
   }, []);
 
   const isDiscoverMode = searchParams.get("tab") === "discover";
+  const discoverSourceTypeParam = searchParams.get("source_type");
   const activeTab = isDiscoverMode ? "discover" : "library";
   const isPodcastSourceActive =
     !isDiscoverMode && activeSub?.source_type === "podcast";
@@ -104,6 +106,13 @@ export default function SourceSubscriptionsView() {
       (item) => item.source_type === discoverSourceTypeFilter,
     );
   }, [discoverSourceTypeFilter, effectiveDiscoverItems]);
+
+  useEffect(() => {
+    if (!isDiscoverMode) return;
+    setDiscoverSourceTypeFilter(
+      parseDiscoverSourceType(discoverSourceTypeParam),
+    );
+  }, [discoverSourceTypeParam, isDiscoverMode]);
 
   const downloadByItemId = useMemo(() => {
     const rank = (status: string) => {
