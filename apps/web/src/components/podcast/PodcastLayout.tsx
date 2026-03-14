@@ -157,9 +157,9 @@ export default function PodcastLayout({
   }, [location.pathname, activeTabRef]);
 
   return (
-    <>
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="discover" />
-      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div
           className="fixed inset-0 pointer-events-none"
           style={{
@@ -328,10 +328,10 @@ export default function PodcastLayout({
         </header>
 
         {/* Main content */}
-        <main className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 py-6 sm:py-8 pb-32 relative z-10">
+        <main className="relative z-10 mx-auto max-w-6xl px-3 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:py-8 md:px-6 md:pb-12">
           {children}
         </main>
       </div>
-    </>
+    </div>
   );
 }

@@ -253,9 +253,9 @@ const SettingsPage = () => {
   };
 
   return (
-    <div>
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="settings" />
-      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         {/* Background Ambience */}
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -270,7 +270,7 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 max-w-3xl mx-auto p-6 md:p-12 pb-20">
+        <div className="relative z-10 mx-auto max-w-3xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           {/* Header */}
           <header className="mb-12 flex items-center gap-6">
             <button
