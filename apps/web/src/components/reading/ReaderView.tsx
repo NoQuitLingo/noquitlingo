@@ -364,7 +364,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="h-screen flex flex-col bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="h-safe-viewport flex flex-col bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
 
@@ -468,7 +468,7 @@ const ReaderView = ({
         {/* Article Text */}
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto px-4 md:px-0 py-12 scroll-smooth custom-scrollbar"
+          className="flex-1 overflow-y-auto overscroll-y-contain px-4 md:px-0 py-12 scroll-smooth custom-scrollbar"
         >
           <article className="max-w-2xl mx-auto pb-32">
             {/* Article Header - Cyber-Noir Style */}

@@ -702,6 +702,8 @@ Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览
 - `min-h-screen` 会杀死 `h-dvh` — `min-height: 100vh` 优先级高于 `height: 100dvh`，底部被裁
 - 整页可滑动 / 地址栏手势 — 需三层防御：`fixed inset-0` + body lock + `overscroll-y-contain`
 - 移动端控件堆叠溢出 — 时间贴进度条、播放行纯居中、冗余文字隐藏
+- **TopNav + Fullscreen Rule (Web)**: 使用 `AppTopNav` 的全屏页面（含 `/nav`、`/reading`）必须采用 `h-safe-viewport + flex` 外层，并将实际滚动放在内部 `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` 容器；避免 `AppTopNav + min-h-screen` 叠加导致“空页面也可上下滚动”。
+- **Fullscreen Container Rule (Web)**: 非 TopNav 的全屏学习页面（如 `sentence-study`、`voice`、`audiobook`、`podcast detail`）也应优先使用 `h-safe-viewport`（避免 `h-screen`/`min-h-screen`），并把滚动限制在内部内容区（`min-h-0 + overflow-y-auto + overscroll-y-contain`），减少移动端地址栏变化引发的空白滚动。
 
 ## Mobile Architecture & Guidelines
 

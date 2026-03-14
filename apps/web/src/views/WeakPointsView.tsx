@@ -228,7 +228,7 @@ const WeakPointsView = () => {
   }, [items]);
 
   return (
-    <section className="relative min-h-screen overflow-hidden bg-bg-base text-text-primary">
+    <section className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base text-text-primary">
       <div className="fixed inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
         <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />

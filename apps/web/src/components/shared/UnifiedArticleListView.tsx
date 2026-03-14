@@ -13,7 +13,7 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useToast } from "../ui";
 import RecommendModal from "../reading/RecommendModal"; // Assuming we keep RecommendModal where it is or move it too
 import { calculateScore } from "../reading/recommendUtils";
@@ -141,6 +141,7 @@ const UnifiedArticleListView = ({
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { currentEpisode } = usePodcast() as PodcastContextState; // Get current episode state
+  const contentScrollRef = useRef<HTMLElement | null>(null);
   const [isBookMenuOpen, setIsBookMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -153,6 +154,7 @@ const UnifiedArticleListView = ({
 
   // Scroll to top on mount
   useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
     window.scrollTo(0, 0);
   }, []);
 
@@ -355,7 +357,7 @@ const UnifiedArticleListView = ({
   };
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary font-sans selection:bg-accent-primary selection:text-bg-base">
+    <div className="h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans selection:bg-accent-primary selection:text-bg-base flex flex-col">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
@@ -530,7 +532,8 @@ const UnifiedArticleListView = ({
       </header>
 
       <main
-        className={`relative z-10 px-4 md:px-12 py-6 md:py-12 ${currentEpisode ? "pb-32" : ""}`}
+        ref={contentScrollRef}
+        className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 md:px-12 md:py-12 ${currentEpisode ? "pb-32" : ""}`}
       >
         {isLoading && articles.length === 0 ? (
           <div className="flex justify-center py-20">

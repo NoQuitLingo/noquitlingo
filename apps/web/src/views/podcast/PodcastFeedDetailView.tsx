@@ -908,7 +908,7 @@ export default function PodcastFeedDetailView() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
       </div>
     );
@@ -916,7 +916,7 @@ export default function PodcastFeedDetailView() {
 
   if (error || !feed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <p className="text-semantic-danger font-mono">
             {error || "Feed not found"}
@@ -933,7 +933,7 @@ export default function PodcastFeedDetailView() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base pb-32 font-sans text-text-primary">
+    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base pb-32 font-sans text-text-primary">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">

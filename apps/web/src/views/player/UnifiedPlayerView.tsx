@@ -1520,7 +1520,7 @@ export default function UnifiedPlayerView() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-accent-primary mx-auto" />
           <p className="text-text-muted text-sm">Loading content...</p>
@@ -1531,7 +1531,7 @@ export default function UnifiedPlayerView() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <div className="text-center space-y-4 max-w-md px-6">
           <AlertCircle className="w-12 h-12 text-semantic-danger mx-auto" />
           <p className="text-semantic-danger font-mono">{error}</p>

@@ -67,7 +67,7 @@ export default function AudiobookLibraryView() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
+    <div className="h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col">
       {/* Header */}
       <header className="sticky top-0 z-50 flex h-14 items-center border-b border-border-default bg-bg-base/90 px-4 backdrop-blur-xl sm:h-16 sm:px-6">
         <button
@@ -86,7 +86,7 @@ export default function AudiobookLibraryView() {
       </header>
 
       {/* Content */}
-      <main className="max-w-4xl mx-auto p-4 sm:p-6">
+      <main className="max-w-4xl mx-auto w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />

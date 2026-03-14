@@ -201,7 +201,7 @@ export default function AudiobookPlayerView() {
   const trackCount = bundle?.metadata?.track_count || 0;
 
   return (
-    <div className="h-screen flex flex-col bg-bg-base text-text-primary">
+    <div className="h-safe-viewport flex flex-col bg-bg-base text-text-primary">
       {/* Header */}
       <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
         <button
