@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.orm import ReadingSession, ReviewItem, SentenceLearningRecord
+from app.models.orm import (
+    ContentProgressCursor,
+    ReadingSession,
+    ReviewItem,
+    SentenceLearningRecord,
+)
 from app.services.content import source_subscription_service
 
 router = APIRouter()
@@ -301,6 +306,20 @@ async def list_epub_articles_with_status(
             for row in study_stats_result.fetchall()
         }
 
+        cursor_rows_result = await db.execute(
+            select(
+                ContentProgressCursor.content_id,
+                ContentProgressCursor.position_seconds,
+            )
+            .where(ContentProgressCursor.user_id == user_id)
+            .where(ContentProgressCursor.source_type == SourceType.EPUB.value)
+            .where(ContentProgressCursor.content_id.in_(source_ids))
+        )
+        cursor_progress = {
+            row.content_id: max(int(float(row.position_seconds or 0.0)), 0)
+            for row in cursor_rows_result.fetchall()
+        }
+
         for article in valid_articles:
             source_id = article["source_id"]
             total_sentences = article["sentence_count"]
@@ -321,10 +340,12 @@ async def list_epub_articles_with_status(
                 (study["max_index"] + 1) if study["max_index"] is not None else 0
             )
             studied_count = study["studied_count"]
+            reading_count = cursor_progress.get(source_id, 0)
+            reading_index = min(reading_count, total_sentences)
 
             if current_index >= total_sentences and studied_count > 0:
                 status = "completed"
-            elif studied_count > 0:
+            elif studied_count > 0 or reading_index > 0:
                 status = "in_progress"
             elif reading["count"] > 0:
                 status = "read"
@@ -346,6 +367,10 @@ async def list_epub_articles_with_status(
                 "studied_count": studied_count,
                 "clear_count": study["clear_count"],
                 "unclear_count": study["unclear_count"],
+            }
+            article["reading_progress"] = {
+                "current_index": reading_index,
+                "total": total_sentences,
             }
             article["status"] = status
 

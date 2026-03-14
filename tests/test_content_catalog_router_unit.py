@@ -270,14 +270,24 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 3, 9, 0, 0),
         ),
     ]
+    cursor_rows = [SimpleNamespace(content_id="epub:book-1:2", position_seconds=3.6)]
 
-    db = cast(Any, _FakeDB([_ExecResult(reading_rows), _ExecResult(study_rows)]))
+    db = cast(
+        Any,
+        _FakeDB(
+            [
+                _ExecResult(reading_rows),
+                _ExecResult(study_rows),
+                _ExecResult(cursor_rows),
+            ]
+        ),
+    )
     result = await router.list_epub_articles_with_status("book-1", "u1", db)
 
     assert result["total_articles"] == 3
     statuses = {a["title"]: a["status"] for a in result["articles"]}
     assert statuses["B"] == "in_progress"
-    assert statuses["C"] == "new"
+    assert statuses["C"] == "in_progress"
     assert statuses["D"] == "completed"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
@@ -286,6 +296,8 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert b["last_read"].startswith("2026-01-01")
 
     c = next(a for a in result["articles"] if a["title"] == "C")
+    assert c["reading_progress"]["current_index"] == 3
+    assert c["reading_progress"]["total"] == 4
     assert c["topics"] == []
     assert c["difficulty_hint"] == ""
 

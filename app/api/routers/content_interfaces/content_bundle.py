@@ -1,13 +1,14 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.orm import SentenceLearningRecord
+from app.models.orm import ContentProgressCursor, SentenceLearningRecord
 from app.services.content import source_subscription_service
 from app.services.content.content_service import content_service
 from app.services.core.log_collector import (
@@ -163,7 +164,6 @@ async def get_article_content(
                 )
 
         try:
-            from sqlalchemy import select
             from app.models.orm import WordProficiency
 
             global_words_stmt = select(
@@ -260,6 +260,30 @@ async def get_article_content(
                     for i, sentence in enumerate(bundle.sentences)
                 ]
                 result["sentence_count"] = len(bundle.sentences)
+
+        try:
+            cursor_result = await db.execute(
+                select(ContentProgressCursor.position_seconds).where(
+                    ContentProgressCursor.user_id == user_id,
+                    ContentProgressCursor.source_type == SourceType.EPUB.value,
+                    ContentProgressCursor.content_id == source_id,
+                )
+            )
+            cursor_row = cursor_result.first()
+            if cursor_row:
+                resume_count = max(int(float(cursor_row.position_seconds or 0.0)), 0)
+                resume_sentence_index = max(resume_count - 1, 0)
+                metadata = dict(result.get("metadata") or {})
+                metadata["resume_sentence_index"] = resume_sentence_index
+                metadata["resume_progress_count"] = resume_count
+                result["metadata"] = metadata
+        except Exception as exc:
+            log_collector.log(
+                f"Reading cursor fetch failed: {exc}",
+                level=LogLevel.WARN,
+                category=LogCategory.GENERAL,
+                source=LogSource.BACKEND,
+            )
 
         return result
 

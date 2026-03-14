@@ -76,6 +76,7 @@ const ReaderView = ({
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const resumedArticleIdRef = useRef<string | null>(null);
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
@@ -227,6 +228,44 @@ const ReaderView = ({
       mutationObserver.disconnect();
     };
   }, [article, loadCollocations, prefetchCollocations]);
+
+  useEffect(() => {
+    const resumeRaw = Number(
+      (article.metadata as Record<string, unknown> | undefined)
+        ?.resume_sentence_index,
+    );
+    if (!Number.isFinite(resumeRaw)) {
+      return;
+    }
+
+    const resumeIndex = Math.max(0, Math.floor(resumeRaw));
+    if (resumeIndex <= 0 || resumedArticleIdRef.current === article.id) {
+      return;
+    }
+
+    const tryScroll = () => {
+      const container = mainRef.current;
+      const sentenceEl = container?.querySelector<HTMLElement>(
+        `[data-sentence-idx="${resumeIndex}"]`,
+      );
+      if (!sentenceEl) {
+        return false;
+      }
+      sentenceEl.scrollIntoView({ behavior: "auto", block: "center" });
+      trackerRef?.current?.onSentenceView(resumeIndex);
+      resumedArticleIdRef.current = article.id;
+      return true;
+    };
+
+    if (tryScroll()) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      tryScroll();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [article.id, article.metadata, trackerRef]);
 
   // Event delegation: handle clicks on article container
   const handleArticleClick = useCallback(

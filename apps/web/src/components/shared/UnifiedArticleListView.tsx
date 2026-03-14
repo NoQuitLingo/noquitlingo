@@ -27,6 +27,11 @@ interface StudyProgress {
   total: number;
 }
 
+interface ReadingProgress {
+  current_index: number;
+  total: number;
+}
+
 interface ArticleItem {
   source_id: string;
   title: string;
@@ -36,6 +41,7 @@ interface ArticleItem {
   last_read?: string;
   last_studied_at?: string;
   study_progress?: StudyProgress;
+  reading_progress?: ReadingProgress;
   _score?: number;
 }
 
@@ -275,6 +281,17 @@ const UnifiedArticleListView = ({
       new Date(article.last_studied_at || 0).getTime(),
     );
     const isRecent = lastActivity > now - 24 * 60 * 60 * 1000;
+    const studiedCount = article.study_progress?.studied_count || 0;
+    const readingCount = article.reading_progress?.current_index || 0;
+    const progressCount = Math.max(studiedCount, readingCount);
+    const progressTotal =
+      article.study_progress?.total || article.reading_progress?.total;
+    const progressLabel =
+      progressCount > 0 && progressTotal
+        ? `${progressCount}/${progressTotal} progress`
+        : article.word_count
+          ? `${article.word_count} words`
+          : "Read Article";
 
     return (
       <button
@@ -341,11 +358,7 @@ const UnifiedArticleListView = ({
         {/* Footer with progress or action hint */}
         <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-accent-primary/20 transition-colors">
           <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
-            {article.study_progress
-              ? `${article.study_progress.studied_count}/${article.study_progress.total} studied`
-              : article.word_count
-                ? `${article.word_count} words`
-                : "Read Article"}
+            {progressLabel}
           </span>
           <span className="text-accent-primary text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
             {article.status === "completed" ? "Review" : "Read Now"}{" "}

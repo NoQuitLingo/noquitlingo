@@ -19,6 +19,9 @@ class _ExecResult:
     def fetchall(self):
         return list(self._rows)
 
+    def first(self):
+        return self._rows[0] if self._rows else None
+
 
 class _FakeDB:
     def __init__(self, results):
@@ -163,6 +166,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                     ]
                 ),
                 _ExecResult([("masteredword",)]),
+                _ExecResult([SimpleNamespace(position_seconds=5.8)]),
             ]
         ),
     )
@@ -183,6 +187,8 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     assert out["unclear_sentences"][0]["max_simplify_stage"] == 2
     assert out["sentence_count"] == 3
     assert out["sentences"][2]["text"] == "S3"
+    assert out["metadata"]["resume_sentence_index"] == 4
+    assert out["metadata"]["resume_progress_count"] == 5
 
 
 @pytest.mark.asyncio
