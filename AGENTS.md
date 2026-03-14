@@ -218,6 +218,13 @@ test environment account:
 - Use `./scripts/deploy.sh --no-prune` when you need to keep intermediate images for debugging.
 - `deploy/scripts/prod-backup.sh` creates on-demand production SQL backups with metadata (git SHA + Alembic revision).
 - `deploy/scripts/prod-rollback.sh` restores a backup and auto-creates a `pre_rollback` safety snapshot before destructive restore.
+- Docker deploy persistence: `deploy/docker-compose.yml` now mounts named volume `app-data` to `/var/lib/nce` and sets default `USER_HOME`/`CONTENT_DOWNLOAD_DIR` there, so library downloads survive container recreation/restart.
+- `deploy/scripts/restore.sh` now reads `DB_USER`/`DB_PASSWORD`/`DB_NAME` from `deploy/.env` instead of hardcoded `postgres`/`nce_practice`, so restore works with custom database settings.
+- `deploy/scripts/health-check.sh` now reads `DB_USER` from `deploy/.env` for `pg_isready`, avoiding false negatives on non-default DB users.
+- `deploy/scripts/deploy.sh` swap setup now degrades gracefully on non-root or restricted hosts (warn-and-continue instead of hard failure).
+- `deploy/scripts/health-check.sh` now reports both app-internal health (`app:8000/health`) and ingress health (`https://localhost/health` via nginx), helping isolate app-vs-proxy failures.
+- `deploy/scripts/backup.sh` now enforces required env checks (`PGUSER`/`PGDATABASE`) and strict shell mode (`set -euo pipefail`) for safer cron backups.
+- `deploy/scripts/prod-rollback.sh` verification now checks app-internal health first and treats ingress health as a warning, so DB rollback success is separated from nginx/SSL issues.
 
 ## User Administration
 

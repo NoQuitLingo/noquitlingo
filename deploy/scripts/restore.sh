@@ -15,7 +15,11 @@ NC='\033[0m'
 
 if [ "$1" == "list" ]; then
     echo "Available backups:"
-    ls -lh ${BACKUP_DIR}
+    if ls -1 "${BACKUP_DIR}"/*.sql.gz > /dev/null 2>&1; then
+        ls -lh "${BACKUP_DIR}"
+    else
+        echo "(no backup files found in ${BACKUP_DIR})"
+    fi
     exit 0
 fi
 
@@ -23,6 +27,23 @@ if [ -z "$1" ]; then
     echo "Usage: $0 <backup_filename> | list"
     exit 1
 fi
+
+if [ ! -f .env ]; then
+    echo -e "${RED}Error: .env file not found in deploy/.${NC}"
+    exit 1
+fi
+
+set -a
+source .env
+set +a
+
+required_vars=(DB_USER DB_PASSWORD DB_NAME)
+for var in "${required_vars[@]}"; do
+    if [ -z "${!var}" ]; then
+        echo -e "${RED}Error: required env var '$var' is missing or empty in .env.${NC}"
+        exit 1
+    fi
+done
 
 BACKUP_FILE="${BACKUP_DIR}/$1"
 
@@ -45,10 +66,10 @@ docker compose stop app
 echo -e "\n${YELLOW}2. Restoring database...${NC}"
 # Drop and recreate schema (simplified approach: drop public schema)
 # Note: In production, might be safer to create a new DB
-docker compose exec -T postgres psql -U postgres -d nce_practice -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" postgres psql -U "$DB_USER" -d "$DB_NAME" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 
 # Restore
-gunzip -c "$BACKUP_FILE" | docker compose exec -T postgres psql -U postgres -d nce_practice
+gunzip -c "$BACKUP_FILE" | docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" postgres psql -U "$DB_USER" -d "$DB_NAME"
 
 echo -e "\n${YELLOW}3. Restarting application...${NC}"
 docker compose start app
