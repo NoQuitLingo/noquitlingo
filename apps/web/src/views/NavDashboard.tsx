@@ -39,10 +39,7 @@ import MarqueeDiscoverRail, {
   type MarqueeSubscribePayload,
 } from "../components/nav/MarqueeDiscoverRail";
 import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
-import {
-  getNoHistoryPrimaryPath,
-  getNoHistoryQuickPath,
-} from "../utils/navNoHistoryRouting";
+import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 
 type DashboardView = "home" | "collection" | "source";
@@ -341,6 +338,8 @@ export default function NavDashboard() {
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverError, setDiscoverError] = useState<string | null>(null);
   const [emptyRailHeight, setEmptyRailHeight] = useState<number | null>(null);
+  const [showNoHistoryDiscoverRail, setShowNoHistoryDiscoverRail] =
+    useState(false);
   const emptyRailHostRef = useRef<HTMLElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -774,9 +773,19 @@ export default function NavDashboard() {
     },
   });
   const isNoHistoryHomeState = !isHomeFullyEmpty && continueItems.length === 0;
+  const isNoHistoryDiscoverRailActive =
+    isNoHistoryHomeState && showNoHistoryDiscoverRail;
+  const shouldShowDiscoverRail =
+    isHomeFullyEmpty || (isNoHistoryHomeState && showNoHistoryDiscoverRail);
 
   useEffect(() => {
-    if (loading || error || view !== "home" || !isHomeFullyEmpty) {
+    if (!isNoHistoryHomeState) {
+      setShowNoHistoryDiscoverRail(false);
+    }
+  }, [isNoHistoryHomeState]);
+
+  useEffect(() => {
+    if (loading || error || view !== "home" || !shouldShowDiscoverRail) {
       setEmptyRailHeight(null);
       return;
     }
@@ -800,10 +809,10 @@ export default function NavDashboard() {
       window.removeEventListener("resize", updateHeight);
       window.removeEventListener("orientationchange", updateHeight);
     };
-  }, [error, isHomeFullyEmpty, loading, view]);
+  }, [error, loading, shouldShowDiscoverRail, view]);
 
   useEffect(() => {
-    if (loading || error || view !== "home" || !isHomeFullyEmpty) {
+    if (loading || error || view !== "home" || !shouldShowDiscoverRail) {
       setDiscoverSources([]);
       setTrendingPodcasts([]);
       setDiscoverError(null);
@@ -858,7 +867,7 @@ export default function NavDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [error, isHomeFullyEmpty, loading, view]);
+  }, [error, loading, shouldShowDiscoverRail, view]);
 
   const readingDiscoverSources = useMemo(
     () =>
@@ -902,12 +911,15 @@ export default function NavDashboard() {
     [navigate],
   );
 
-  const handleNoHistoryQuickOptions = useCallback(
-    (sourceType: CollectionId) => {
-      navigate(getNoHistoryQuickPath(sourceType));
-    },
-    [navigate],
-  );
+  const handleNoHistoryOpenDiscover = useCallback(() => {
+    setShowNoHistoryDiscoverRail(true);
+    scrollToTop();
+  }, [scrollToTop]);
+
+  const handleNoHistoryCloseDiscover = useCallback(() => {
+    setShowNoHistoryDiscoverRail(false);
+    scrollToTop();
+  }, [scrollToTop]);
 
   const openSource = (source: SourceCard) => {
     if (source.sourceType === "podcast") {
@@ -1046,7 +1058,7 @@ export default function NavDashboard() {
       <div
         ref={contentScrollRef}
         className={`relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain lg:pb-0 ${
-          view === "home" && isHomeFullyEmpty ? "pb-0" : "pb-24"
+          view === "home" && shouldShowDiscoverRail ? "pb-0" : "pb-24"
         }`}
       >
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
@@ -1056,7 +1068,7 @@ export default function NavDashboard() {
         </div>
         <div
           className={`fixed inset-0 pointer-events-none ${
-            view === "home" && isHomeFullyEmpty
+            view === "home" && shouldShowDiscoverRail
               ? "opacity-[0.008]"
               : "opacity-[0.02]"
           }`}
@@ -1094,15 +1106,27 @@ export default function NavDashboard() {
         {!loading && !error && view === "home" && (
           <main
             className={`relative z-10 mx-auto w-full max-w-6xl px-5 pt-8 lg:px-10 ${
-              isHomeFullyEmpty
+              shouldShowDiscoverRail
                 ? "pb-2"
                 : isNoHistoryHomeState
                   ? "pb-12 lg:min-h-[calc(100dvh-9rem)]"
                   : "pb-12"
             }`}
           >
-            {isHomeFullyEmpty ? (
+            {shouldShowDiscoverRail ? (
               <section ref={emptyRailHostRef} className="pb-1">
+                {isNoHistoryDiscoverRailActive ? (
+                  <div className="mx-auto mb-3 w-full max-w-6xl px-3 sm:px-0">
+                    <button
+                      type="button"
+                      onClick={handleNoHistoryCloseDiscover}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 text-xs font-semibold text-text-secondary transition hover:border-accent-primary/40 hover:text-text-primary"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Back to quick start
+                    </button>
+                  </div>
+                ) : null}
                 <div className="relative left-1/2 right-1/2 w-screen -ml-[50vw] -mr-[50vw] px-1 sm:px-3 lg:px-6">
                   <MarqueeDiscoverRail
                     readingSources={readingDiscoverSources}
@@ -1219,15 +1243,7 @@ export default function NavDashboard() {
                       onStartAudiobook={() =>
                         handleNoHistoryPrimaryStart("audiobook")
                       }
-                      onOpenReadingOptions={() =>
-                        handleNoHistoryQuickOptions("reading")
-                      }
-                      onOpenPodcastOptions={() =>
-                        handleNoHistoryQuickOptions("podcast")
-                      }
-                      onOpenAudiobookOptions={() =>
-                        handleNoHistoryQuickOptions("audiobook")
-                      }
+                      onOpenDiscover={handleNoHistoryOpenDiscover}
                     />
                   )}
                 </section>

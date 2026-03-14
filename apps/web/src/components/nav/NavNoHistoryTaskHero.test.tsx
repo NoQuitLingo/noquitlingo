@@ -10,16 +10,11 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenReadingOptions={() => undefined}
-        onOpenPodcastOptions={() => undefined}
-        onOpenAudiobookOptions={() => undefined}
+        onOpenDiscover={() => undefined}
       />,
     );
 
     expect(html).toContain("Start your first 5-minute session");
-    expect(html).toContain("Choose source");
-    expect(html).toContain("Pick mode");
-    expect(html).toContain("Start session");
     expect(html).toContain("Start Reading");
     expect(html).toContain("Start Podcast");
     expect(html).toContain("Start Audiobook");
@@ -31,9 +26,7 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenReadingOptions={() => undefined}
-        onOpenPodcastOptions={() => undefined}
-        onOpenAudiobookOptions={() => undefined}
+        onOpenDiscover={() => undefined}
       />,
     );
 
@@ -46,17 +39,15 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenReadingOptions={() => undefined}
-        onOpenPodcastOptions={() => undefined}
-        onOpenAudiobookOptions={() => undefined}
+        onOpenDiscover={() => undefined}
       />,
     );
 
     expect(html).toContain('data-intent-group="start"');
     expect(html).toContain('data-intent-group="discover"');
-    expect(html).toContain("Guide only");
     expect(html).toContain("Quick actions");
-    expect(html).toContain("Discover Reading Sources");
+    expect(html).toContain("Discover sources first");
+    expect(html).toContain("Find something to learn");
   });
 
   it("uses collection-consistent surface styling", () => {
@@ -65,9 +56,7 @@ describe("NavNoHistoryTaskHero", () => {
         onStartReading={() => undefined}
         onStartPodcast={() => undefined}
         onStartAudiobook={() => undefined}
-        onOpenReadingOptions={() => undefined}
-        onOpenPodcastOptions={() => undefined}
-        onOpenAudiobookOptions={() => undefined}
+        onOpenDiscover={() => undefined}
       />,
     );
 
