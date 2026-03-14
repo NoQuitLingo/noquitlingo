@@ -1,54 +1,53 @@
 import pytest
-from unittest.mock import patch, MagicMock
-from pathlib import Path
+
+from app.api.routers.content_interfaces import content_catalog as content_catalog_router
 
 
 @pytest.mark.asyncio
-async def test_list_epub_books(client):
-    """Test the /api/content/catalog/epub endpoint with mocked file system."""
+async def test_list_epub_books_scopes_to_user_access(client, monkeypatch):
+    async def _list_access(_db, user_id):
+        return {"test_book.epub"} if user_id == "default_user" else set()
 
-    # Mock Path object and glob
-    mock_epub_path = MagicMock(spec=Path)
-    mock_epub_path.name = "test_book.epub"
-    mock_epub_path.stem = "test_book"
-    mock_epub_path.stat.return_value.st_size = 1024 * 1024  # 1MB
+    monkeypatch.setattr(
+        content_catalog_router.source_subscription_service,
+        "list_accessible_epub_filenames",
+        _list_access,
+    )
 
-    with (
-        patch(
-            "app.services.content_providers.epub_provider.EpubProvider.EPUB_DIR"
-        ) as mock_dir,
-        patch(
-            "app.services.content_providers.epub_provider._compute_book_id",
-            return_value="book_test_id",
-        ),
-    ):
-        mock_dir.exists.return_value = True
-        mock_dir.glob.return_value = [mock_epub_path]
+    monkeypatch.setattr(
+        content_catalog_router,
+        "list_epub_books",
+        lambda allowed_filenames=None: {
+            "books": [
+                {
+                    "id": "book_test_id",
+                    "filename": "test_book.epub",
+                    "title": "Test Book",
+                    "size_bytes": 1024 * 1024,
+                }
+            ]
+            if allowed_filenames and "test_book.epub" in allowed_filenames
+            else []
+        },
+    )
 
-        response = await client.get("/api/content/catalog/epub")
+    response = await client.get("/api/content/catalog/epub")
 
-        assert response.status_code == 200
-        data = response.json()
+    assert response.status_code == 200
+    data = response.json()
 
-        assert "items" in data
-        assert len(data["items"]) == 1
-        book = data["items"][0]
-        assert "id" in book
-        assert book["filename"] == "test_book.epub"
-        assert book["title"] == "Test Book"
-        assert book["size_bytes"] == 1048576
+    assert "items" in data
+    assert len(data["items"]) == 1
+    book = data["items"][0]
+    assert "id" in book
+    assert book["filename"] == "test_book.epub"
+    assert book["title"] == "Test Book"
+    assert book["size_bytes"] == 1048576
 
 
 @pytest.mark.asyncio
 async def test_list_epub_books_empty(client):
-    """Test the endpoint when no books exist."""
-    with patch(
-        "app.services.content_providers.epub_provider.EpubProvider.EPUB_DIR"
-    ) as mock_dir:
-        mock_dir.exists.return_value = True
-        mock_dir.glob.return_value = []
-
-        response = await client.get("/api/content/catalog/epub")
-        assert response.status_code == 200
-        data = response.json()
-        assert data["items"] == []
+    response = await client.get("/api/content/catalog/epub")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["items"] == []

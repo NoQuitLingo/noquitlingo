@@ -62,10 +62,9 @@ async def get_item_modes(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ModeCapabilitiesResponse:
-    _ = user_id
     try:
-        item = await source_subscription_service.get_source_item_or_raise(
-            db, item_db_id
+        item = await source_subscription_service.get_source_item_for_user_or_raise(
+            db, user_id, item_db_id
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -88,8 +87,8 @@ async def prepare_mode(
     db: AsyncSession = Depends(get_db),
 ) -> PrepareModeResponse:
     try:
-        item = await source_subscription_service.get_source_item_or_raise(
-            db, item_db_id
+        item = await source_subscription_service.get_source_item_for_user_or_raise(
+            db, user_id, item_db_id
         )
         response = await source_subscription_service.prepare_mode_for_item(
             db, user_id, item, req.mode
@@ -106,10 +105,9 @@ async def open_item(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> OpenItemResponse:
-    _ = user_id
     try:
-        item = await source_subscription_service.get_source_item_or_raise(
-            db, item_db_id
+        item = await source_subscription_service.get_source_item_for_user_or_raise(
+            db, user_id, item_db_id
         )
         capabilities = source_subscription_service.parse_mode_capabilities(
             item.capabilities_json
@@ -128,6 +126,18 @@ async def open_item(
             _ = await source_subscription_service.prepare_mode_for_item(
                 db, user_id, item, req.mode
             )
+
+        if item.item_type == "book" and req.mode in {
+            LearningMode.READING,
+            LearningMode.SENTENCE_STUDY,
+        }:
+            has_download = (
+                await source_subscription_service.has_user_completed_native_download(
+                    db, user_id=user_id, item_db_id=item.id
+                )
+            )
+            if not has_download:
+                raise ValueError("Item is not downloaded yet")
 
         return source_subscription_service.build_open_payload(item, req.mode)
     except ValueError as exc:
@@ -148,6 +158,10 @@ async def download_native_item(
             parsed_mode = None
         else:
             parsed_mode = LearningMode(mode_value)
+
+        _ = await source_subscription_service.get_source_item_for_user_or_raise(
+            db, user_id, item_db_id
+        )
 
         record = await source_subscription_service.start_native_download(
             db,
