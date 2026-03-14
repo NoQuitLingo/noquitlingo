@@ -1362,11 +1362,11 @@ export default function NavDashboard() {
                       className="group text-left"
                     >
                       <CoverCard item={source} />
-                      <div className="mt-3 min-h-[44px]">
-                        <p className="truncate text-sm font-bold text-text-primary">
+                      <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
+                        <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
                           {source.title}
                         </p>
-                        <p className="truncate text-xs text-text-muted">
+                        <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
                           {source.subtitle}
                         </p>
                       </div>
