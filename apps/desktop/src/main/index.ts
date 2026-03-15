@@ -1676,27 +1676,47 @@ const DESKTOP_SCROLLBAR_CSS = `
   :root {
     --nce-shell-radius: 8px;
     --nce-titlebar-height: env(titlebar-area-height, 0px);
-    --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-gradient-start, #0a0f0d) 86%, black 14%);
-    --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-gradient-end, #152821) 68%, black 32%);
-    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.1);
-    --nce-titlebar-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14);
-    --nce-titlebar-text: color-mix(in srgb, var(--color-text-primary, #e0e0e0) 92%, white 8%);
-    --nce-titlebar-btn-hover: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.14);
-    --nce-titlebar-btn-border: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.2);
+    --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-elevated, #ffffff) 84%, var(--color-bg-surface, #f9fafb) 16%);
+    --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-surface, #f9fafb) 78%, var(--color-bg-subtle, #eef1f5) 22%);
+    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.045);
+    --nce-titlebar-border: rgb(var(--color-border-default-rgb, 221 225 231) / 0.92);
+    --nce-titlebar-text: var(--color-text-primary, #1b1f24);
+    --nce-titlebar-btn-hover: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.08);
+    --nce-titlebar-btn-border: rgb(var(--color-border-hover-rgb, 27 31 36) / 0.18);
+    --nce-titlebar-btn-color: color-mix(in srgb, var(--color-text-secondary, #4b5563) 82%, var(--color-text-primary, #1b1f24) 18%);
   }
 
   html {
+    height: 100%;
+    overflow: hidden;
     background: var(--color-bg-surface, #0a0f0d);
   }
 
   body {
     margin: 0;
-    padding-top: var(--nce-titlebar-height);
+    height: 100%;
+    overflow: hidden;
+    padding-top: 0;
     background: var(--color-bg-surface, #0a0f0d);
   }
 
   #root {
-    min-height: 100vh;
+    position: fixed;
+    top: var(--nce-titlebar-height);
+    right: 0;
+    bottom: 0;
+    left: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .h-safe-viewport,
+  .h-screen {
+    height: 100%;
+  }
+
+  .min-h-screen {
+    min-height: 100%;
   }
 
   #nce-desktop-shell-titlebar {
@@ -1715,8 +1735,8 @@ const DESKTOP_SCROLLBAR_CSS = `
       linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
     border-bottom: 1px solid var(--nce-titlebar-border);
     border-radius: 0;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
-    backdrop-filter: blur(8px);
+    box-shadow: inset 0 -1px 0 rgb(var(--color-border-subtle-rgb, 232 235 240) / 0.45);
+    backdrop-filter: blur(6px);
     -webkit-user-select: none;
     user-select: none;
     z-index: 2147483000;
@@ -1729,14 +1749,14 @@ const DESKTOP_SCROLLBAR_CSS = `
     min-width: 220px;
     height: 100%;
     color: var(--nce-titlebar-text);
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: "Avenir Next", "Segoe UI", "Noto Sans", sans-serif;
     font-size: 12px;
     letter-spacing: 0.02em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     padding-left: 2px;
-    opacity: 0.9;
+    opacity: 0.86;
   }
 
   #nce-desktop-shell-controls {
@@ -1755,7 +1775,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: color-mix(in srgb, var(--nce-titlebar-text) 88%, white 12%);
+    color: var(--nce-titlebar-btn-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1773,9 +1793,9 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   .nce-desktop-shell-btn--close:hover {
-    background: rgb(255 88 88 / 0.2);
-    border-color: rgb(255 88 88 / 0.45);
-    color: rgb(255 228 228 / 0.96);
+    background: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.16);
+    border-color: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.34);
+    color: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.86);
   }
 
   .nce-desktop-shell-btn svg {

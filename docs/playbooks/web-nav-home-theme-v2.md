@@ -21,6 +21,7 @@ description: Use when changing /nav information architecture, no-history onboard
 - Entering discover in no-history state should switch continue area to full-width marquee discover rail (same as fully-empty `/nav`).
 - Discover rail state must provide explicit return action (for example `Back to quick start`) without page refresh.
 - Empty-home subscribe actions on marquee rail should stay in rail state in-session; only manual refresh collapses to subscribed-content home.
+- `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--nce-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
 ## Marquee Discover Rail Interaction
 

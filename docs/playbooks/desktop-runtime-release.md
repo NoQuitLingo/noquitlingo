@@ -74,3 +74,18 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 - Frameless rounded corners are reliable with native shaping (`BrowserWindow.setShape`), not CSS-only clip/radius.
 - Avoid `overflow: hidden` / `clip-path` on `html`/`body`/`#root` for shell effects; this can break embedded app route scroll.
 - Custom titlebar needs explicit drag region + no-drag buttons, and controls should route via preload window-control IPC.
+
+### Frameless Titlebar Viewport Contract
+
+When `frame: false` + custom titlebar are enabled, desktop layout must treat the titlebar as a viewport crop, not extra document spacing.
+
+- Do NOT use `body padding-top` as titlebar compensation while app content still uses `100vh/100dvh`; this double-counts height and creates ghost scrolling.
+- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--nce-titlebar-height); right: 0; bottom: 0; left: 0; }`.
+- Keep document-level scrolling disabled (`html/body`) and let route content own scrolling inside the root viewport.
+- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--nce-titlebar-height, 0px)` to stay desktop-safe.
+
+Quick debug checklist (desktop ghost scroll):
+
+- Confirm which layer scrolls (`html`, `body`, `#root`, or route container) via `scrollHeight > clientHeight`.
+- Verify titlebar offset is applied exactly once (either geometry crop or spacing, never both).
+- Check route-specific `100vh/100dvh` formulas for missing `--nce-titlebar-height` subtraction.

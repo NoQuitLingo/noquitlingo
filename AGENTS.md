@@ -142,6 +142,8 @@ test environment account:
   - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.nceDesktop`).
   - Security boundaries remain strict (origin/frame checks + approved absolute-root file IPC).
   - Windows shell pitfalls (tray icon rasterization, native window shaping, scroll/titlebar constraints) are persistent and should be preserved.
+  - Frameless titlebar layout should use root viewport cropping (`#root` fixed with `top: var(--nce-titlebar-height); bottom: 0`) instead of `body` padding compensation to avoid ghost scrolling.
+  - Desktop routes that use `100dvh`/`100vh` formulas (especially `/nav` no-history min-height guards) must subtract `var(--nce-titlebar-height, 0px)`.
 
 ## Deployment Script Notes
 

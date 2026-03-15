@@ -1109,7 +1109,7 @@ export default function NavDashboard() {
               shouldShowDiscoverRail
                 ? "pb-2"
                 : isNoHistoryHomeState
-                  ? "pb-12 lg:min-h-[calc(100dvh-9rem)]"
+                  ? "pb-12 lg:min-h-[calc(100dvh-9rem-var(--nce-titlebar-height,0px))]"
                   : "pb-12"
             }`}
           >
