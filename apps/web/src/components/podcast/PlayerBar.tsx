@@ -259,9 +259,18 @@ export default function PlayerBar() {
           className="fixed left-3 right-3 z-[75] lg:hidden"
           style={{ bottom: mobileBottomOffset }}
         >
+          {isMobileHubOpen ? (
+            <button
+              type="button"
+              aria-label="Close quick actions"
+              onClick={() => setIsMobileHubOpen(false)}
+              className="fixed inset-0 z-0"
+            />
+          ) : null}
+
           {isMobileHubVisible ? (
             <div
-              className={`absolute inset-x-0 bottom-0 origin-bottom transition-all duration-200 ease-out ${
+              className={`absolute inset-x-0 bottom-0 z-10 origin-bottom transition-all duration-200 ease-out ${
                 isMobileHubOpen
                   ? "translate-y-0 scale-100 opacity-100"
                   : "pointer-events-none translate-y-2 scale-95 opacity-0"
@@ -484,7 +493,7 @@ export default function PlayerBar() {
           ) : null}
 
           <div
-            className={`absolute bottom-0 right-0 transition-all duration-200 ease-out ${
+            className={`absolute bottom-0 right-0 z-20 transition-all duration-200 ease-out ${
               isMobileHubOpen
                 ? "pointer-events-none translate-y-1 scale-90 opacity-0"
                 : "translate-y-0 scale-100 opacity-100"
