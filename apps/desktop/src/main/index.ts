@@ -1949,6 +1949,7 @@ function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructorOptions
       frame: false,
       titleBarStyle: "hidden",
       roundedCorners: true,
+      thickFrame: true,
       backgroundColor: "#0a0f0d",
       hasShadow: true,
     };
@@ -2020,12 +2021,20 @@ function shouldPreferSystemRoundedCorners(): boolean {
   return build >= 22000;
 }
 
-function applyNativeRoundedShape(win: BrowserWindow): void {
+function shouldUseCustomWindowShape(): boolean {
   if (process.platform !== "win32") {
-    return;
+    return false;
   }
 
   if (shouldPreferSystemRoundedCorners()) {
+    return false;
+  }
+
+  return process.env.NCE_DESKTOP_ENABLE_LEGACY_SHAPE === "true";
+}
+
+function applyNativeRoundedShape(win: BrowserWindow): void {
+  if (!shouldUseCustomWindowShape()) {
     return;
   }
 
@@ -2078,6 +2087,10 @@ function createMainWindow() {
       sandbox: true,
     },
   });
+
+  if (process.platform === "win32") {
+    win.setHasShadow(true);
+  }
 
   win.once("ready-to-show", () => {
     win.show();
@@ -2136,6 +2149,10 @@ async function createDiagnosticWindow(issue: StartupIssue) {
       sandbox: true,
     },
   });
+
+  if (process.platform === "win32") {
+    win.setHasShadow(true);
+  }
 
   win.once("ready-to-show", () => {
     win.show();
