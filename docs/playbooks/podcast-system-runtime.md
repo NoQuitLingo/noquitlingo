@@ -1,0 +1,105 @@
+---
+name: Podcast System Runtime
+description: Use when modifying podcast favorites, feed detail behavior, playlists, background playback guardrails, or AI transcription and intensive listening contracts.
+---
+
+# Podcast System Runtime
+
+> **When to use**: 修改播客系统的订阅/收藏/播放/转写逻辑，或排查 web/mobile 行为一致性时。
+
+## Overview
+
+- Podcast system supports offline playback with PWA Cache API and episode state tracking (resume position, finished status).
+- Base documentation: `docs/podcast-system.md`.
+
+## Favorites (Server-backed)
+
+- Data model: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`).
+- APIs: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`.
+- Web usage: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx`.
+- Mobile usage: `apps/mobile/app/podcast/favorites.tsx`, `apps/mobile/app/(tabs)/podcast.tsx`, `apps/mobile/src/components/podcast/PodcastDetailView.tsx`.
+
+## Backend Router Composition
+
+- Composition entry: `app/api/routers/content_interfaces/podcast.py` (`/api/podcast`).
+- Feed/favorites/opml/image: `podcast_feed_routes.py`.
+- Session/sync/device: `podcast_session_routes.py`.
+- Download proxy: `podcast_download_routes.py`.
+- Transcription trigger/background task: `podcast_transcription_routes.py`.
+
+## Feed Detail and Continue Contracts
+
+- `GET /api/podcast/feed/{feed_id}` supports optional `q` for server-side title filtering.
+- Web feed detail uses `q` for paginated filter consistency.
+- `resume_episode` query param can auto-start normal-mode playback for target episode (used by nav continue; avoid unexpected switch to intensive mode).
+
+## Performance Aggregation Contracts
+
+- `GET /api/performance/study-time` includes `podcast_channels` (Top 10 by study seconds with channel `image_url`).
+- Aggregation path: `podcast_listening_sessions` -> `podcast_episodes` -> `podcast_feeds`.
+- Single source for podcast time: `podcast_listening_sessions.total_active_seconds`.
+- `podcast_listening_sessions.listening_mode` tags `normal` vs `intensive`; totals remain unified under `podcast` for now.
+
+## Playlists and Downloads (Web)
+
+- Playlists are client-only in `localStorage` via `apps/web/src/utils/podcastPlaylists.ts`.
+- Routes: `/podcast/playlists` and `/podcast/playlist/:playlistId`.
+- Feed detail supports add-to-playlist.
+- Playlist detail playback seeds queue in `apps/web/src/context/PodcastContext.tsx` for auto-continue.
+- Playlist detail should prune stale episode IDs (missing from `/api/podcast/episodes/batch`) to keep counts/details consistent.
+- Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
+
+## Podcast Layout and Background Playback (Web)
+
+- Shared layout wrapper: `apps/web/src/components/podcast/PodcastLayout.tsx` with global `AppTopNav` + podcast sub-tabs.
+- Top-level tabs (`/podcast`, `/podcast/search`, `/podcast/downloads`, `/podcast/favorites`, `/podcast/playlists`) should hide extra local title/header row.
+- `apps/web/src/context/PodcastContext.tsx` should treat native `audio` events (`play`/`pause`/`waiting`/`stalled`) as source-of-truth for UI state.
+- Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
+
+## AI Transcription (Intensive Listening)
+
+- Design doc: `docs/podcast-ai-transcription-design.md`.
+- Architecture: client-server, optional remote transcription.
+- Engines in `app/services/transcription/`:
+  - `remote.py` (remote GPU worker HTTP client)
+  - `sensevoice.py` (local SenseVoice GPU)
+  - `faster_whisper_engine.py` (local faster-whisper; `TRANSCRIPTION_LOCAL_ENGINE=faster_whisper` or per-request `remote_provider=faster_whisper`)
+
+### Transcription APIs
+
+- Trigger: `POST /api/podcast/episode/{id}/transcribe`.
+- Supported request modes:
+  - self-hosted remote: `remote_url` + `api_key`
+  - Aliyun official: `remote_provider=aliyun_official` + `api_key` + optional `remote_model`
+  - local faster-whisper override: `remote_provider=faster_whisper`
+  - desktop-local media reuse: optional `local_file_path`
+- Probe API: `POST /api/podcast/transcription/probe`.
+- Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
+- Remote mode supports `audio_url` so worker can fetch media directly.
+
+### Data and Frontend Contracts
+
+- Transcript storage: `PodcastEpisode.transcript_segments` (JSONB).
+- Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
+- `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
+- Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
+- Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
+- Mobile intensive flow: `apps/mobile/app/podcast/intensive.tsx` (entry in `apps/mobile/src/components/podcast/PodcastDetailView.tsx`).
+
+## Audio Format Support
+
+- Native (soundfile): WAV, FLAC, OGG, AIFF.
+- Requires ffmpeg: MP3, M4A, M4V, AAC, MP4, WebM, Opus.
+
+Install ffmpeg when needed:
+
+```bash
+# Windows
+winget install ffmpeg
+
+# Ubuntu/Debian
+sudo apt install ffmpeg
+
+# macOS
+brew install ffmpeg
+```

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Coding agent when working with this repository.
+This file is long-term memory for coding agents working in this repository. Keep it updated with stable decisions and pitfalls; avoid adding short-lived process notes.
 
 ## Project Overview
 
@@ -30,6 +30,8 @@ pnpm turbo dev
 # Run specific parts
 pnpm turbo dev --filter=@nce/web      # Web only
 pnpm turbo dev --filter=@nce/backend  # Backend only
+pnpm dev:desktop                       # Desktop (Backend + Web + Electron)
+pnpm dist:desktop:win                  # Desktop installer (Windows)
 ```
 
 ## Architecture (Monorepo)
@@ -49,6 +51,8 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   │   ├── app/            # Expo 入口
 │   │   ├── src/            # 移动端源码
 │   │   └── assets/         # 移动端资源
+│   ├── desktop/            # Electron 桌面壳 (Windows/macOS/Linux)
+│   │   └── src/            # main/preload/renderer 入口
 │   └── backend/            # 后端逻辑代理 (package.json only)
 ├── packages/
 │   ├── api/                # 共享 API 逻辑 (认证、类型、客户端)
@@ -62,52 +66,7 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   └── ui-tokens/          # 共享设计令牌 (颜色、字体、间距)
 │       └── src/
 ├── app/                    # Python 后端 (FastAPI)
-│   ├── api/routers/        # API 路由
-│   │   ├── auth.py         # 认证相关
-│   │   ├── content.py      # 内容管理
-│   │   ├── dictionary.py   # 词典查询
-│   │   ├── review.py       # 复习算法
-│   │   ├── sentence_study.py # 句子学习
-│   │   ├── podcast.py      # 播客系统
-│   │   ├── voice_lab.py    # 语音实验室
-│   │   ├── aui_websocket.py # Agent UI WebSocket
-│   │   └── ...
-│   ├── services/           # 业务逻辑层
-│   │   ├── llm.py          # LLM 客户端 (DeepSeek + Gemini)
-│   │   ├── dictionary.py   # MDX/MDD 词典管理
-│   │   ├── tts.py          # TTS 语音合成 (Edge-TTS)
-│   │   ├── voice/          # 语音服务
-│   │   │   ├── voice_session.py
-│   │   │   └── voice_tester.py
-│   │   ├── content/        # 内容服务
-│   │   │   └── content_feeder.py
-│   │   ├── learning/       # 学习服务
-│   │   │   ├── proficiency_service.py  # 熟练度评估
-│   │   │   └── sentence_study_service.py # 句子学习
-│   │   ├── parsing/        # 词典解析器
-│   │   │   ├── collins_parser.py   # Collins COBUILD
-│   │   │   └── ldoce_parser.py     # Longman LDOCE
-│   │   ├── media/          # 媒体处理
-│   │   ├── voice_lab.py    # 语音实验室核心
-│   │   ├── podcast_service.py # 播客服务
-│   │   ├── negotiation_service.py # 谈判对话服务
-│   │   ├── context_service.py   # 上下文服务
-│   │   ├── log_collector.py     # 统一日志收集
-│   │   ├── image_generation.py  # AI 图片生成 (智谱)
-│   │   ├── auth.py         # 认证服务
-│   │   ├── agent_functions.py   # Agent 工具函数
-│   │   └── aui/            # Agent UI 核心
-│   ├── models/             # 数据模型
-│   │   ├── orm.py          # SQLAlchemy ORM 定义
-│   │   ├── auth_schemas.py # 认证 Pydantic 模型
-│   │   ├── collins_schemas.py   # Collins 词典模型
-│   │   ├── ldoce_schemas.py     # LDOCE 词典模型
-│   │   └── *_schemas.py    # 其他业务模型
-│   ├── core/               # 核心工具
-│   │   ├── db.py           # SQLAlchemy 异步会话
-│   │   └── utils.py        # 通用工具
-│   ├── generators/         # LLM 内容生成器
-│   └── prompts.yaml        # LLM Prompt 模板
+│   └── AGENTS.md           # 后端所有文件的结构和功能说明文档
 ├── scripts/                # 工具脚本
 │   ├── dev.ps1             # 开发服务器启动
 │   ├── test.ps1            # 测试脚本
@@ -118,7 +77,7 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 │   └── versions/
 ├── tests/                  # 测试套件
 ├── docs/                   # 文档
-│   ├── skills/             # 技能指南
+│   ├── playbooks/          # 项目操作手册
 │   └── *.md                # 系统文档
 └── turbo.json              # Turborepo 构建编排
 ```
@@ -168,18 +127,34 @@ This clears DB cache table `sentence_collocation_cache`; restart backend to clea
 ./scripts/dev.ps1        # Start Server (HTTP)
 ./scripts/dev.ps1 -Https # Start Server (HTTPS)
 ./scripts/test.ps1       # Run All Tests (E2E + Backend)
+pnpm dev:desktop         # Start Backend + Web + Desktop shell
 ```
+
+test environment account:
+
+- username: `admin@test.com`
+- password: `111admin@test.com`
+
+- Desktop detailed runbook moved to `docs/playbooks/desktop-runtime-release.md`.
+- Memory contract (keep in mind):
+  - Runtime mode default is `sidecar` and sidecar build is part of desktop `dist:*` pipeline.
+  - Desktop verification commands are `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
+  - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.nceDesktop`).
+  - Security boundaries remain strict (origin/frame checks + approved absolute-root file IPC).
+  - Windows shell pitfalls (tray icon rasterization, native window shaping, scroll/titlebar constraints) are persistent and should be preserved.
 
 ## Deployment Script Notes
 
-- `deploy/scripts/deploy.sh` now prunes dangling images (`<none>`) after successful deploy to control disk growth on VPS.
-- Use `./scripts/deploy.sh --no-prune` when you need to keep intermediate images for debugging.
-- `deploy/scripts/prod-backup.sh` creates on-demand production SQL backups with metadata (git SHA + Alembic revision).
-- `deploy/scripts/prod-rollback.sh` restores a backup and auto-creates a `pre_rollback` safety snapshot before destructive restore.
+- Deployment/rollback detailed runbook moved to `docs/playbooks/deployment-script-operations.md`.
+- Memory contract (keep in mind):
+  - `deploy.sh` auto-prunes dangling images (use `--no-prune` to keep intermediates).
+  - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
+  - Deploy persistence depends on `/var/lib/nce` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
+  - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
 
 ## User Administration
 
-> Detailed guide: [User Administration Skill](docs/skills/user-administration.md)
+> Detailed guide: [User Administration Playbook](docs/skills/user-administration.md)
 
 Use `scripts/user_admin.py` for user management (create, migrate, reset password).
 
@@ -216,6 +191,7 @@ DASHSCOPE_API_KEY=your_key # Alibaba Cloud Dashscope (Qwen)
 
 # Database (defaults to local postgres)
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice
+SQL_ECHO=false  # Set true to log SQL statements and parameters
 
 # Network / TLS
 OUTBOUND_SSL_VERIFY=true  # Keep true in production; set false only for trusted local proxy debugging
@@ -228,7 +204,7 @@ ALLOW_REGISTRATION=true  # Set to false to disable public registration
 
 ## Database Management
 
-> Detailed guide: [Database Management Skill](docs/skills/database-management.md)
+> Detailed guide: [Database Management Playbook](docs/skills/database-management.md)
 
 Use `alembic` for migrations.
 
@@ -255,7 +231,7 @@ app/
 └── models/                     # Pydantic & ORM Models
 ```
 
-- **API router composition**: `app/api/router.py` is the single aggregation entry that composes all feature routers; `app/app_factory.py` includes this composed router.
+- **API router composition**: `app/api/router.py` is the single aggregation entry that composes feature-interface package routers (`app/api/routers/core/`, `app/api/routers/content_interfaces/`, `app/api/routers/learning/`, `app/api/routers/voice_interfaces/`, `app/api/routers/ai_tools/`, `app/api/routers/aui/`); each package internally includes its own sub-routers; `app/app_factory.py` includes this composed router.
 
 ## Core Systems (Detailed Documentation)
 
@@ -274,7 +250,7 @@ Multi-user authentication with JWT tokens, token refresh strategy, and data migr
 
 ### LLM Service Pattern
 
-The `llm_service` singleton in `app/services/llm.py` provides:
+The `llm_service` singleton in `app/services/core/llm.py` provides:
 
 - **Sync Client**: `llm_service.sync_client` (OpenAI/DeepSeek) for blocking operations.
 - **Async Client**: `llm_service.async_client` for async endpoints.
@@ -285,7 +261,7 @@ ALL generators and routes use this service rather than creating clients directly
 ### Content Feeder Service (Multi-Example)
 
 - **Role**: Feeds rich content to the Negotiation Interface.
-- **Service**: `app/services/content_feeder.py`.
+- **Service**: `app/services/content/content_feeder.py`.
 - **Method**: `get_all_examples(word)` orchestrates dictionary parsing and structures data for navigation.
 - **Models**: Uses `WordExampleSet` to support hierarchical navigation (Word -> Entry -> Sense -> Example).
 
@@ -308,109 +284,68 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Data Sources**: Aggregates from `SentenceLearningRecord.word_clicks/phrase_clicks`, `VocabLearningLog`, `ReviewItem.highlighted_items`, and `WordProficiency`.
 - **Purpose**: Unified view for unfamiliar words/collocations with context samples, review queue status, and difficulty signals.
 
+### Web Home & Theme V2
+
+- Detailed rules moved to `docs/playbooks/web-nav-home-theme-v2.md`.
+- Memory contract (keep in mind):
+  - `/nav` IA remains `Continue Learning -> Collections -> Source Grid -> Study Modes` with continue data from `/api/content/continue`.
+  - No-history state stays task-first, supports discover-rail entry/return, and keeps in-session subscribe flow on rail.
+  - Continue and chapter resume use canonical `content_progress_cursors`; EPUB mode entry is `book_id` first, with `metadata.resume_sentence_index` for chapter-level reopen.
+  - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
+  - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
+  - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
+
 ### Vocabulary Context History
 
 - **API**: `GET /api/vocabulary/contexts?word=...`
 - **Behavior**: Returns explicit lookup history from `VocabLearningLog` only (for "我查过什么").
 - **Metadata**: Includes `source_title` / `source_label` for source-aware display in WordInspector (uses `ReadingSession.article_title` and podcast episode titles when available).
 - **Usage Exploration API**: `GET /api/vocabulary/usages?word=...&limit=10&exclude_sentence=...` aggregates from `SentenceLearningRecord`, `ReviewItem`, lookup logs, and recent EPUB source text search for cross-article "other usages".
-- **Service Boundary**: context/usages aggregation logic is centralized in `app/services/vocabulary_service.py`; router remains thin for request/response mapping.
+- **Service Boundary**: context/usages aggregation logic is centralized in `app/services/learning/vocabulary_service.py`; router remains thin for request/response mapping.
 
 ### Collins Dictionary Parser
 
 High-quality structured data from Collins COBUILD dictionary.
 
-- **Parser**: `app/services/collins_parser.py`
-- **Models**: `app/models/collins_schemas.py` (Pydantic models).
+- **Parser**: `app/services/dictionary/collins_parser.py`
+- **Models**: `app/models/dictionary/collins_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/collins/{word}`
 
-> See: [Dictionary Maintenance Skill](docs/skills/dictionary-maintenance.md)
+> See: [Dictionary Maintenance Playbook](docs/skills/dictionary-maintenance.md)
 
 ### LDOCE Dictionary Parser
 
 Structured data from Longman LDOCE6++ dictionary.
 
-- **Parser**: `app/services/ldoce_parser.py`
-- **Models**: `app/models/ldoce_schemas.py` (Pydantic models).
+- **Parser**: `app/services/dictionary/ldoce_parser.py`
+- **Models**: `app/models/dictionary/ldoce_schemas.py` (Pydantic models).
 - **API**: `GET /api/dictionary/ldoce/{word}`
 
 ### Podcast System
 
 Offline playback with PWA support, audio caching via Cache API, and episode state tracking (resume position, finished status). See: [Podcast System Documentation](docs/podcast-system.md)
 
-- **Favorites (Server-backed)**:
-  - **Data Model**: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`)
-  - **API**: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`
-  - **Web**: Favorites page and in-feed favorite toggle in `apps/web/src/views/podcast/PodcastFeedDetailView.tsx`
-  - **Mobile**: Favorites list route `apps/mobile/app/podcast/favorites.tsx`, entry button in `apps/mobile/app/(tabs)/podcast.tsx`, and in-feed favorite toggle in `apps/mobile/src/components/podcast/PodcastDetailView.tsx`
-- **Router Composition (Backend)**:
-  - `app/api/routers/podcast.py` is the composition entry (`/api/podcast` prefix)
-  - Feed/favorites/opml/image endpoints: `app/api/routers/podcast_feed_routes.py`
-  - Session/sync/device endpoints: `app/api/routers/podcast_session_routes.py`
-  - Download proxy endpoints: `app/api/routers/podcast_download_routes.py`
-  - Transcription trigger/background task endpoints: `app/api/routers/podcast_transcription_routes.py`
-- **Feed Detail Search (Backend + Web)**:
-  - `GET /api/podcast/feed/{feed_id}` now supports optional `q` for server-side episode keyword filtering (title)
-  - `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` uses this query param so filtering works correctly with paginated "Load More" lists
-- **Performance Ranking**:
-  - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 channels by podcast study seconds in selected time range, including channel cover `image_url`), aggregated from `podcast_listening_sessions` -> `podcast_episodes` -> `podcast_feeds`
-  - Podcast totals/channels use `podcast_listening_sessions.total_active_seconds` (real active study time) as the single aggregation source
-- **Session Analytics Mode Tag**:
-  - `podcast_listening_sessions.listening_mode` distinguishes session source (`normal` feed playback vs `intensive` unified-player mode)
-  - Aggregation for `GET /api/performance/study-time` remains unified under `podcast` total for now (mode tag is for future split analytics)
-- **Playlists (Client-only)**:
-  - Stored in browser `localStorage` via `apps/web/src/utils/podcastPlaylists.ts`
-  - Web routes: `/podcast/playlists` and `/podcast/playlist/:playlistId`
-  - Add-to-playlist action available per episode in feed detail view
-  - Web playlist detail playback now seeds a queue in `apps/web/src/context/PodcastContext.tsx` so when an episode ends it auto-continues to the next item in that playlist
-
-#### AI Transcription (Intensive Listening Mode)
-
-Podcast episodes can be transcribed using AI to enable time-aligned subtitle display.
-
-- **Design Document**: `docs/podcast-ai-transcription-design.md`
-- **Architecture**: `Client-Server` (Optional Remote Transcription)
-- **Transcription Engine**: `app/services/transcription/` - Pluggable engine architecture
-  - `remote.py` - HTTP Client for remote GPU worker
-  - `sensevoice.py` - Local SenseVoice GPU implementation
-- **API**: `POST /api/podcast/episode/{id}/transcribe` - Trigger transcription (accepts `remote_url` & `api_key`)
-  - **Probe API**: `POST /api/podcast/transcription/probe` - Manually verify remote transcription URL/API key reachability from settings
-  - Remote worker endpoints: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}` (async submit/poll; avoids long single-request proxy timeout)
-  - Remote mode supports `audio_url` input so the worker can fetch audio directly (avoids uploading full podcast bytes from caller)
-- **Data Model**: `PodcastEpisode.transcript_segments` (JSONB) stores time-aligned segments
-- **Frontend (Web)**: "Intensive Listening" flow in `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`
-  - `UnifiedPlayerView` now includes a Study Basket side panel for podcast/audiobook intensive listening: clicked word/collocation lookups and bookmarked subtitle sentences are staged in basket, manageable (remove/un-bookmark), and batch-submitted to review queue via one-click add (no immediate enqueue on click)
-  - Study Basket state is persisted server-side per user + content scope via `/api/study-basket/{source_type}/{content_id}` (web syncs basket automatically, so refresh/reopen keeps collected items)
-  - Podcast intensive keyboard controls now support `podcastKeymapMode` (`standard` / `vim`) from Settings: Vim mode provides `j/k` sentence navigation plus single-line quick jump (`s` -> label targets including multi-word collocations -> `K` query, `;`/`,` cycle, `Esc` close)
-- **Frontend (Mobile)**: "Intensive Listening" flow in `apps/mobile/app/podcast/intensive.tsx` (entry from `apps/mobile/src/components/podcast/PodcastDetailView.tsx`)
-
-**Audio Format Support**:
-
-- Native support (soundfile): WAV, FLAC, OGG, AIFF
-- Requires ffmpeg: MP3, M4A, M4V, AAC, MP4, WebM, Opus
-
-To enable M4A/MP4 transcription, install ffmpeg:
-
-```bash
-# Windows
-winget install ffmpeg
-
-# Ubuntu/Debian
-sudo apt install ffmpeg
-
-# macOS
-brew install ffmpeg
-```
+- Detailed runtime/transcription rules moved to `docs/playbooks/podcast-system-runtime.md`.
+- Memory contract (keep in mind):
+  - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
+  - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
+  - Feed detail uses server-side `q` filtering and optional `resume_episode`; performance aggregation remains based on `podcast_listening_sessions.total_active_seconds`.
+  - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
+  - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
+  - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the skill runbook.
 
 ### Audiobook System
 
 Local audiobook playback with synchronized subtitle highlighting.
 
 - **Backend Provider**: `app/services/content_providers/audiobook_provider.py`
-- **API Routes**: `app/api/routers/audiobook.py`
+- **API Routes**: `app/api/routers/content_interfaces/audiobook.py`
   - `GET /api/content/audiobook/` - List all audiobooks
   - `GET /api/content/audiobook/{book_id}` - Get audiobook content with subtitle segments
   - `GET /api/content/audiobook/{book_id}/audio` - Stream audio file
+  - `GET /api/content/audiobook/{book_id}/cover` - Serve local audiobook cover image (when available)
+  - `GET /api/content/audiobook/{book_id}/progress` + `PUT /api/content/audiobook/{book_id}/progress` - Shared resume cursor (`track_index + position_seconds`) and `last_mode` (`casual|timeline`)
+- **Progress Cursor Model**: `content_progress_cursors` (`ContentProgressCursor`) is the canonical per-content progress record; for audiobook both casual and timeline modes share this single cursor.
 - **Shared API Client**: `packages/api/src/endpoints/audiobook.ts`
 - **Frontend Hook**: `packages/shared/src/hooks/useAudioPlayer.ts` - Audio playback state management
 - **Frontend Renderer**: `apps/web/src/components/content/renderers/AudioContentRenderer.tsx`
@@ -427,29 +362,40 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Source ID Parsing
 
-- **Utility**: `app/services/source_id.py` provides shared helpers (`parse_source_id`, `parse_epub_source_id`)
+- **Utility**: `app/services/core/source_id.py` provides shared helpers (`parse_source_id`, `parse_epub_source_id`)
 - **Rule**: routers/services should reuse these helpers for `{source_type}:{item_id}:{index}` parsing instead of ad-hoc `split(":")` logic
 
 ### Unified Content Protocol
 
-- **Catalog API**: `GET /api/content/catalog/{source_type}` returns provider items (for EPUB includes stable `id` + `filename`)
+- **Catalog API**: `GET /api/content/catalog/{source_type}` returns provider items (for EPUB includes stable `id` + `filename` + optional `thumbnail_url` from EPUB cover detection)
 - **Units API**: `GET /api/content/units/{source_type}/{item_id}` and `/with-status` return chapter/unit lists keyed by stable item id
 - **Bundle API**: `GET /api/content/bundle?source_id=...` is the unified read endpoint for reading/sentence-study overlays
-- **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB images currently)
-- **Router Split**: `app/api/routers/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_bundle.py`
-- **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_player.py` (podcast + audiobook bundle for intensive player)
+- **Asset API**: `GET /api/content/asset?source_id=...&path=...` serves provider assets (EPUB in-book images + cover images)
+- **Router Split**: `app/api/routers/content_interfaces/content.py` is composition-only; catalog/units/status logic lives in `app/api/routers/content_interfaces/content_catalog.py`, and bundle/asset logic lives in `app/api/routers/content_interfaces/content_bundle.py`
+- **Unified Player API**: `GET /api/content/player/{source_type}/{content_id}` is handled in `app/api/routers/content_interfaces/content_player.py` (podcast + audiobook bundle for intensive player)
 - **Capabilities Contract**: providers expose `get_capabilities()` and include flags under `ContentBundle.metadata.capabilities`
+
+### Content Source Subscription v1
+
+- Detailed orchestration rules moved to `docs/playbooks/content-source-subscriptions-v1.md`.
+- Memory contract (keep in mind):
+  - Discover/subscription/shelf/download APIs are stable under `source_subscriptions.py` + `SourceSubscriptionsView` (`/sources`) orchestration.
+  - `download_records` is the status source of truth; native downloads use shared artifact rows, while user rows still track personal status/history.
+  - Reading native downloads persist under `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
+  - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
+  - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
+  - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.
 
 ### Content Renderer System
 
-Unified rendering system for different content types (epub, podcast, audiobook). See: [Content Renderer Skill](docs/skills/content-renderer.md)
+Unified rendering system for different content types (epub, podcast, audiobook). See: [Content Renderer Playbook](docs/skills/content-renderer.md)
 
 **CRITICAL Memory**:
 
 - Use `studyWordSet` + `studyPhraseSet` (NOT `studyHighlightSet`) - split for different rendering styles
 - Use `getCollocations` callback (NOT static collocations array) - each sentence needs its own collocations
 - `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
-- Collocation detection now outputs `reasoning` (English rationale) + `difficulty` (1/2/3) + optional `confidence`; frontend/mobile apply global real-time filtering via `collocationDisplayLevel` (`basic|core|full`) across reading/sentence-study/podcast/audiobook/review flows
+- Collocation detection outputs `reasoning` (English rationale) + `difficulty` (1/2/3) + optional `confidence`; frontend/mobile apply global real-time filtering via `collocationDisplayLevel` (`basic|core|full`) across reading/sentence-study/podcast/audiobook/review flows
 
 ### Coach Service (Agentic)
 
@@ -457,7 +403,7 @@ Central orchestrator for "Neural Link" mode with tool-using agent pattern. LLM d
 
 ### Context-Aware Image Generation
 
-- **Service**: `app/services/image_generation.py` using Zhipu GLM-Image.
+- **Service**: `app/services/ai_tools/image_generation.py` using Zhipu GLM-Image.
 - **Trigger**: LLM analyzes sentence context to determine if visual aid helps understanding.
 - **Parallelism**: Image detection runs parallel to text explanation to reduce latency.
 - **Storage**: generated images are stored in Postgres (`generated_images` table) as raw bytes.
@@ -466,7 +412,7 @@ Central orchestrator for "Neural Link" mode with tool-using agent pattern. LLM d
 
 ## Key Design Patterns
 
-Tracing project by this markdown file. So update this file when you update the code. Do not add progressive infomations to this file. This file is like a long term memory of the project. So you should make sure this file is always up to date.
+Treat this file as project memory: update it when stable architecture/contracts/pitfalls change, and avoid temporary implementation-progress notes.
 
 ### 1. Two-Stage LLM Generation
 
@@ -479,27 +425,37 @@ A centralized logging system that collects both frontend and backend logs.
 
 **Architecture**:
 
-- **`app/services/log_collector.py`**: Color-coded terminal output + file logging
+- **`app/services/core/log_collector.py`**: Color-coded terminal output + file logging
 - **`frontend/src/utils/logBridge.js`**: Intercepts `console.log` and sends to backend via `navigator.sendBeacon`
 - **Log File**: `logs/unified.log` (cleared on each server restart)
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category | Description | Color |
+| Category        | Description                   | Color  |
 | --------------- | ----------------------------- | ------ |
-| `user_input` | User speech/text, STT results | Blue |
-| `agent_output` | AI responses, TTS | Green |
-| `function_call` | Tool/function executions | Violet |
-| `audio` | Audio processing, chunks | Cyan |
-| `network` | API calls, WebSocket, latency | Yellow |
-| `lifecycle` | Connect/disconnect/init | White |
-| `general` | Default | White |
+| `user_input`    | User speech/text, STT results | Blue   |
+| `agent_output`  | AI responses, TTS             | Green  |
+| `function_call` | Tool/function executions      | Violet |
+| `audio`         | Audio processing, chunks      | Cyan   |
+| `network`       | API calls, WebSocket, latency | Yellow |
+| `lifecycle`     | Connect/disconnect/init       | White  |
+| `general`       | Default                       | White  |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 
 ```powershell
 Get-Content logs/unified.log -Tail 50   # Last 50 lines
 ```
+
+### 2.5 User Action Tracking (Analytics)
+
+- **Purpose**: Persist key learning behavior as structured events for factual timeline queries and future recommendation systems.
+- **Storage**: `user_action_events` table (ORM: `app/models/learning/learning_orm.py::UserActionEvent`; migration: `alembic/versions/f2a7b3c1d9e8_add_user_action_events_table.py`).
+- **API**: `POST /api/analytics/events/batch`, `GET /api/analytics/events`, `GET /api/analytics/stats/basic` (router: `app/api/routers/learning/analytics.py`).
+- **Service Boundary**: ingestion/query logic in `app/services/learning/user_activity_service.py`; voice-agent factual timeline query in `app/services/learning/user_activity_query_service.py` and exposed via `get_user_activity_timeline` in `app/services/ai_tools/agent_functions.py`.
+- **Web SDK**: `apps/web/src/utils/analyticsTracker.ts` with batched flush and page-hide flush; key reading/sentence-study/podcast/review flows emit structured events.
+- **Boundary Rule**: keep analytics separate from debug log bridge (`/api/logs`); do not mix behavior analytics with console/debug logs.
+- **Current scope**: factual behavior tracking only (no recommendation/ranking algorithm in current implementation).
 
 ### 3. Multi-Dictionary Isolation
 
@@ -509,12 +465,11 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 ### 4. Review Algorithm Debugging
 
-- **Debug Dashboard**: `/performance/debug`
-- **Curve Debug**: `/performance/memory-debug`
+- **Debug Route Namespace (Web)**: web debug tools live under `/debug/*`; current routes are `/debug/review-schedule`, `/debug/memory-curve`, and `/debug/analytics-tracker` (frontend analytics queue/flush inspector). Legacy `/performance/debug` and `/performance/memory-debug` remain as redirects for compatibility.
 - **Endpoints**:
   - `GET /api/review/debug/schedule` - Logic trace for upcoming 14 days
   - `GET /api/review/debug/memory-curve` - Interval histograms and bucket stats
-- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/review_service.py`; `app/api/routers/review.py` maps HTTP requests/responses.
+- **Service Boundary**: SM-2 math and debug aggregation live in `app/services/learning/review_service.py`; `app/api/routers/learning/review.py` maps HTTP requests/responses.
 - **Unit Tests**: `tests/test_sm2_core.py` ensures mathematical correctness
 - **Undo Logic**: `/undo` endpoint reverts the last review's SM-2 state changes
 
@@ -555,7 +510,7 @@ Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax
 
 ### Content Renderer Pitfalls
 
-See: [Content Renderer Skill](docs/skills/content-renderer.md) for detailed pitfalls and solutions.
+See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed pitfalls and solutions.
 
 **Quick Reference**:
 
@@ -566,50 +521,57 @@ See: [Content Renderer Skill](docs/skills/content-renderer.md) for detailed pitf
 
 ### Mobile Viewport & Full-Screen Layout Pitfalls
 
-Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览器上的三个高频陷阱，DevTools 模拟器无法复现。See: [Mobile Viewport Pitfalls Skill](docs/skills/mobile-viewport-pitfalls.md)
+Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览器上的三个高频陷阱，DevTools 模拟器无法复现。See: [Mobile Viewport Pitfalls Playbook](docs/skills/mobile-viewport-pitfalls.md)
 
 **Quick Reference**:
 
 - `min-h-screen` 会杀死 `h-dvh` — `min-height: 100vh` 优先级高于 `height: 100dvh`，底部被裁
 - 整页可滑动 / 地址栏手势 — 需三层防御：`fixed inset-0` + body lock + `overscroll-y-contain`
 - 移动端控件堆叠溢出 — 时间贴进度条、播放行纯居中、冗余文字隐藏
+- **TopNav + Fullscreen Rule (Web)**: 使用 `AppTopNav` 的全屏页面（含 `/nav`、`/reading`）必须采用 `h-safe-viewport + flex` 外层，并将实际滚动放在内部 `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` 容器；避免 `AppTopNav + min-h-screen` 叠加导致“空页面也可上下滚动”。
+- **Fullscreen Container Rule (Web)**: 非 TopNav 的全屏学习页面（如 `sentence-study`、`voice`、`audiobook`、`podcast detail`）也应优先使用 `h-safe-viewport`（避免 `h-screen`/`min-h-screen`），并把滚动限制在内部内容区（`min-h-0 + overflow-y-auto + overscroll-y-contain`），减少移动端地址栏变化引发的空白滚动。
 
 ## Mobile Architecture & Guidelines
 
 React Native + Expo + NativeWind architecture. Covers audio background tasks, WebView bridge, voice PTT, Zustand persistence, and SSE streaming. See: [Mobile Architecture Documentation](docs/mobile-architecture.md)
 
-- **Reading/Sentence Study List Reuse (Mobile)**: `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is the shared entry list UI for both `apps/mobile/app/(tabs)/library.tsx` (Reading) and `apps/mobile/app/sentence-study.tsx` (Sentence Study), mirroring Web's `UnifiedArticleListView` pattern.
-- **Unified Content Contract**: mobile book/article list loaders must support `catalog` as `items` (legacy `books`) and units as `units` (legacy `articles`) to stay compatible with `/api/content/catalog/epub` and `/api/content/units/epub/{item_id}/with-status`.
-- **Reading Collocations (Mobile)**: `apps/mobile/app/reading/[id].tsx` loads sentence collocations via shared `useCollocationLoader`, and `apps/mobile/src/utils/htmlGenerator.ts` renders phrase-level dashed collocation highlights in the WebView (filtered by global `collocationDisplayLevel`).
-- **Shared Collocation Logic**: use `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`) as the single source of truth for Reading/Sentence Study collocation filtering and study-highlight normalization.
-- **Shared Collocation Level Switch (Mobile)**: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` is the shared UI control for `collocationDisplayLevel`; Reading, Sentence Study, Podcast Intensive, and Audiobook should reuse this component to avoid UI drift.
-- **Settings Contract Parity**: `packages/store/src/modules/settings` should keep `podcastSpeed` and `transcriptionRemote*` keys aligned with web `GlobalSettings`; mobile podcast intensive transcription should pass optional `remote_url` and `api_key` through `podcastApi.transcribeEpisode` when remote mode is enabled.
-- **Podcast Playlists + OPML (Mobile)**: mobile supports local playlist management at `apps/mobile/app/podcast/playlists.tsx` and `apps/mobile/app/podcast/playlist/[playlistId].tsx` (storage utility: `apps/mobile/src/utils/podcastPlaylists.ts`), and OPML import/export tools at `apps/mobile/app/podcast/opml.tsx`.
-- **Unified Player Route (Mobile)**: mobile exposes `/player/[sourceType]/[contentId]` via `apps/mobile/app/player/[sourceType]/[contentId].tsx` to align deep-link shape with web unified player paths while delegating to platform-specific screens.
-- **Mobile Debug Route Parity**: mobile exposes review debug routes `apps/mobile/app/performance/debug.tsx` and `apps/mobile/app/performance/memory-debug.tsx` with access from `apps/mobile/app/(tabs)/stats.tsx`.
+- Detailed mobile architecture rules moved to `docs/playbooks/mobile-architecture.md`.
+- Memory contract (keep in mind):
+  - Reading/Sentence Study list entry stays shared in `UnifiedArticleListMobile.tsx`, with catalog/units legacy compatibility (`items/books`, `units/articles`).
+  - Mobile reading collocations must keep shared loader + `htmlGenerator.ts` rendering, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
+  - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
+  - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
+  - Mobile podcast playlists/OPML routes and unified player deep-link shape (`/player/[sourceType]/[contentId]`) must remain aligned.
+  - Mobile review debug routes (`/performance/debug`, `/performance/memory-debug`) remain exposed via stats tab.
 
-## Skills (Detailed Tool Guides)
+## Playbooks (Detailed Tool Guides)
 
-以下技能模块包含详细操作指南，需要时按需加载：
+以下 Playbook 模块包含详细操作指南，需要时按需加载：
 
-| Skill                        | 路径                                                                                       | 何时使用                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| **Enhanced API Client**      | [docs/skills/api-client.md](docs/skills/api-client.md)                                     | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制           |
-| **Content Renderer**         | [docs/skills/content-renderer.md](docs/skills/content-renderer.md)                         | **内容渲染** - SentenceBlock、Collocation、Renderer 架构         |
-| **Mobile Architecture**      | [docs/MOBILE_ARCHITECTURE_PLAN.md](docs/MOBILE_ARCHITECTURE_PLAN.md)                       | **移动端开发** - 跨端复用架构与迁移计划                          |
-| **Mobile Dev Pitfalls**      | [docs/skills/mobile-dev-pitfalls.md](docs/skills/mobile-dev-pitfalls.md)                   | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className |
-| Mobile Viewport Pitfalls     | [docs/skills/mobile-viewport-pitfalls.md](docs/skills/mobile-viewport-pitfalls.md)         | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化           |
-| Mobile Quick Reference       | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                           | **移动端开发** - 快速参考与代码模板                              |
-| Transcription Service        | [docs/transcription-service.md](docs/transcription-service.md)                             | **远程转写服务** - Client/Server 配置指南                        |
-| User Administration          | [docs/skills/user-administration.md](docs/skills/user-administration.md)                   | **管理用户** - 创建、迁移数据、重置密码                          |
-| Database Management          | [docs/skills/database-management.md](docs/skills/database-management.md)                   | **数据库维护** - Alembic 迁移命令                                |
-| Dictionary Maintenance       | [docs/skills/dictionary-maintenance.md](docs/skills/dictionary-maintenance.md)             | **词典维护** - Parser Golden Standard 测试                       |
-| Mobile Voice Debugging       | [docs/skills/mobile-voice-debugging.md](docs/skills/mobile-voice-debugging.md)             | **移动端调试** - HTTPS 证书与远程调试                            |
-| Post-Change Verification     | [docs/skills/post-change-verification.md](docs/skills/post-change-verification.md)         | **代码变更后、通知用户前** - 自动验证变更是否有问题              |
-| Local Deployment             | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                         | Docker 本地/内网部署                                             |
-| Voice Integrations           | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                     | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API               |
-| AUI Streaming Protocol       | [docs/skills/aui-streaming-protocol.md](docs/skills/aui-streaming-protocol.md)             | 实现或调试 Agent 实时流式 UI 更新                                |
-| Podcast Architecture         | [docs/skills/podcast-architecture.md](docs/skills/podcast-architecture.md)                 | **Podcast 开发** - Apple API 策略与缓存机制                      |
-| SDK Debugging                | [docs/skills/sdk-debugging.md](docs/skills/sdk-debugging.md)                               | 第三方 SDK 调用失败的诊断方法                                    |
-| API Docs Query               | [docs/skills/api-docs-query.md](docs/skills/api-docs-query.md)                             | 查询 ElevenLabs/Deepgram 离线 API 文档                           |
-| Design Tokens Best Practices | [docs/skills/design-tokens-best-practices.md](docs/skills/design-tokens-best-practices.md) | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出       |
+| Playbook                       | 路径                                                                                                           | 何时使用                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| **Enhanced API Client**        | [docs/skills/api-client.md](docs/skills/api-client.md)                                                         | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制                |
+| **Content Renderer**           | [docs/skills/content-renderer.md](docs/skills/content-renderer.md)                                             | **内容渲染** - SentenceBlock、Collocation、Renderer 架构              |
+| **Mobile Architecture**        | [docs/playbooks/mobile-architecture.md](docs/playbooks/mobile-architecture.md)                                 | **移动端开发** - 架构契约、跨端内容流与设置一致性                     |
+| **Mobile Dev Pitfalls**        | [docs/skills/mobile-dev-pitfalls.md](docs/skills/mobile-dev-pitfalls.md)                                       | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className      |
+| Mobile Viewport Pitfalls       | [docs/skills/mobile-viewport-pitfalls.md](docs/skills/mobile-viewport-pitfalls.md)                             | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化                |
+| Mobile Quick Reference         | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                                               | **移动端开发** - 快速参考与代码模板                                   |
+| Transcription Service          | [docs/transcription-service.md](docs/transcription-service.md)                                                 | **远程转写服务** - Client/Server 配置指南                             |
+| User Administration            | [docs/skills/user-administration.md](docs/skills/user-administration.md)                                       | **管理用户** - 创建、迁移数据、重置密码                               |
+| Database Management            | [docs/skills/database-management.md](docs/skills/database-management.md)                                       | **数据库维护** - Alembic 迁移命令                                     |
+| Dictionary Maintenance         | [docs/skills/dictionary-maintenance.md](docs/skills/dictionary-maintenance.md)                                 | **词典维护** - Parser Golden Standard 测试                            |
+| Mobile Voice Debugging         | [docs/skills/mobile-voice-debugging.md](docs/skills/mobile-voice-debugging.md)                                 | **移动端调试** - HTTPS 证书与远程调试                                 |
+| Post-Change Verification       | [docs/skills/post-change-verification.md](docs/skills/post-change-verification.md)                             | **代码变更后、通知用户前** - 自动验证变更是否有问题                   |
+| Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                         | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验      |
+| Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)               | **部署运维** - deploy/backup/rollback/health-check 脚本约束           |
+| Web Nav Home Theme V2          | [docs/playbooks/web-nav-home-theme-v2.md](docs/playbooks/web-nav-home-theme-v2.md)                             | **Web 首页导航** - /nav IA、无历史态、Discover Rail、主题与热力图契约 |
+| Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                           | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约               |
+| Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md)         | 订阅源发现/订阅/书架/下载编排与访问控制契约                           |
+| Local Deployment               | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                                             | Docker 本地/内网部署                                                  |
+| Voice Integrations             | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                                         | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                    |
+| AUI Streaming Protocol         | [docs/skills/aui-streaming-protocol.md](docs/skills/aui-streaming-protocol.md)                                 | 实现或调试 Agent 实时流式 UI 更新                                     |
+| Podcast Architecture           | [docs/skills/podcast-architecture.md](docs/skills/podcast-architecture.md)                                     | **Podcast 开发** - Apple API 策略与缓存机制                           |
+| SDK Debugging                  | [docs/skills/sdk-debugging.md](docs/skills/sdk-debugging.md)                                                   | 第三方 SDK 调用失败的诊断方法                                         |
+| API Docs Query                 | [docs/skills/api-docs-query.md](docs/skills/api-docs-query.md)                                                 | 查询 ElevenLabs/Deepgram 离线 API 文档                                |
+| Design Tokens Best Practices   | [docs/skills/design-tokens-best-practices.md](docs/skills/design-tokens-best-practices.md)                     | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出            |
+| Content Sources JSON Update    | [.opencode/skills/update-content-sources-json/SKILL.md](.opencode/skills/update-content-sources-json/SKILL.md) | 自动更新 Economist/New Yorker/Atlantic/Wired 内容源与 discover JSON   |
