@@ -384,6 +384,7 @@ Local audiobook playback with synchronized subtitle highlighting.
   - Discover/subscription/shelf/download APIs are stable under `source_subscriptions.py` + `SourceSubscriptionsView` (`/sources`) orchestration.
   - `download_records` is the status source of truth; native downloads use shared artifact rows, while user rows still track personal status/history.
   - Reading native downloads persist under `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}` and per-user EPUB access checks must remain enforced on catalog/units/bundle/asset endpoints.
+  - Desktop web settings now use one unified download base directory (`desktopContentDownloadDir`); podcast offline audio is stored under `<desktopContentDownloadDir>/podcasts`.
   - Built-in local subscriptions (`builtin:reading:local`, `builtin:audiobook:local`) are always active and non-unsubscribable; local-library directories stay isolated from remote download storage.
   - Podcast-in-library view must reuse channel discovery UI (`PodcastChannelDiscovery`) and keep `/podcast/search` behavior aligned.
   - Discover fetch remains GitHub-token-aware with TTL cache + stale-while-refresh single-flight behavior, and discover tab avoids duplicate bootstrap fetches.

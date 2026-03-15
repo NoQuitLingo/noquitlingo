@@ -58,7 +58,8 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 ## Web/Desktop Integration
 
-- Podcast downloads can export to configured desktop directory (`desktopPodcastDownloadDir`).
+- Desktop uses one unified download base directory (`desktopContentDownloadDir`).
+- Podcast offline audio is saved under `<desktopContentDownloadDir>/podcasts`.
 - Desktop runtime stores web settings snapshot in app userData.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).
 - Quick action path: `/podcast/downloads`.

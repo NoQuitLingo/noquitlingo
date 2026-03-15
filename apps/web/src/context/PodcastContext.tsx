@@ -159,9 +159,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     clearAllDownloads,
   } = usePodcastDownloadManager({
     desktopRuntime,
-    desktopPodcastDownloadDir: settings.desktopPodcastDownloadDir,
-    updateDesktopPodcastDownloadDir: (path) => {
-      updateSetting("desktopPodcastDownloadDir", path);
+    desktopContentDownloadDir: settings.desktopContentDownloadDir,
+    updateDesktopContentDownloadDir: (path) => {
+      updateSetting("desktopContentDownloadDir", path);
     },
     addToast,
   });

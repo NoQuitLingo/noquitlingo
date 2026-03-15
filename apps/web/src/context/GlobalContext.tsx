@@ -26,7 +26,6 @@ export interface GlobalSettings {
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
-  desktopPodcastDownloadDir?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -55,7 +54,6 @@ const DEFAULT_SETTINGS = {
   transcriptionRemoteApiKey: "",
   transcriptionRemoteAliyunApiKey: "",
   transcriptionRemoteModel: "fun-asr",
-  desktopPodcastDownloadDir: "",
   desktopContentDownloadDir: "",
 };
 

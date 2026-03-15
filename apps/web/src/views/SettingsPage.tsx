@@ -61,7 +61,7 @@ const SettingsRow = ({ title, description, children }: SettingsRowProps) => (
       <h3 className="text-base font-medium tracking-wide text-text-primary">
         {title}
       </h3>
-      <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted">
+      <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
         {description}
       </p>
     </div>
@@ -107,7 +107,6 @@ interface WebSettings {
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
-  desktopPodcastDownloadDir?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -148,6 +147,7 @@ const SettingsPage = () => {
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,
   );
+  const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
   const {
     state: { settings },
@@ -182,26 +182,31 @@ const SettingsPage = () => {
   }, []);
 
   useEffect(() => {
-    if (desktopInfoLoading || desktopInfo) {
+    if (desktopInfoLoading) {
       return;
     }
 
+    let cancelled = false;
+
     (async () => {
       const fallbackDir = await getDesktopSystemPath("downloads");
-      if (fallbackDir && !settings.desktopPodcastDownloadDir) {
-        updateSetting("desktopPodcastDownloadDir", fallbackDir);
+      if (cancelled) {
+        return;
       }
+
+      if (fallbackDir) {
+        setDesktopDownloadsPath(fallbackDir);
+      }
+
       if (fallbackDir && !settings.desktopContentDownloadDir) {
         updateSetting("desktopContentDownloadDir", fallbackDir);
       }
     })();
-  }, [
-    desktopInfoLoading,
-    desktopInfo,
-    settings.desktopPodcastDownloadDir,
-    settings.desktopContentDownloadDir,
-    updateSetting,
-  ]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopInfoLoading, settings.desktopContentDownloadDir, updateSetting]);
 
   const handleProbeTranscriptionService = async () => {
     const provider = settings.transcriptionRemoteProvider || "aliyun_official";
@@ -607,7 +612,7 @@ const SettingsPage = () => {
 
                     <SettingsRow
                       title="Content Download Directory"
-                      description="Unified desktop folder for source-subscription downloads (EPUB + podcast). Applies to backend-managed downloads on next backend start."
+                      description={`Unified base directory for all learning downloads (reading, podcast, audiobook). Current path: ${settings.desktopContentDownloadDir?.trim() || desktopDownloadsPath || "system Downloads folder"}. Files are organized into subfolders automatically.`}
                     >
                       <div className="flex items-center gap-2">
                         <button
@@ -621,7 +626,7 @@ const SettingsPage = () => {
                                 selected,
                               );
                               setDesktopActionMessage(
-                                "Content download directory updated. Restart backend/app to apply.",
+                                "Content download directory updated. Applied automatically.",
                               );
                             }
                           }}
@@ -630,41 +635,6 @@ const SettingsPage = () => {
                           <FolderOpen className="w-4 h-4" />
                           Choose Folder
                         </button>
-                        {settings.desktopContentDownloadDir ? (
-                          <span className="max-w-[320px] truncate text-xs text-text-secondary font-mono">
-                            {settings.desktopContentDownloadDir}
-                          </span>
-                        ) : null}
-                      </div>
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Podcast Export Directory"
-                      description="Desktop-only default folder used when exporting downloaded podcast audio files."
-                    >
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={async () => {
-                            const selected = await pickDesktopDirectory(
-                              "Choose podcast export directory",
-                            );
-                            if (selected) {
-                              updateSetting(
-                                "desktopPodcastDownloadDir",
-                                selected,
-                              );
-                            }
-                          }}
-                          className="inline-flex items-center gap-2 bg-bg-surface hover:bg-bg-elevated border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-                        >
-                          <FolderOpen className="w-4 h-4" />
-                          Choose Folder
-                        </button>
-                        {settings.desktopPodcastDownloadDir ? (
-                          <span className="max-w-[320px] truncate text-xs text-text-secondary font-mono">
-                            {settings.desktopPodcastDownloadDir}
-                          </span>
-                        ) : null}
                       </div>
                     </SettingsRow>
 

@@ -803,6 +803,43 @@ async function stopManagedBackend(): Promise<void> {
   managedBackendProcess = null;
 }
 
+function normalizeContentDownloadDirFromSettings(
+  settings: Record<string, unknown> | null,
+): string {
+  const raw = settings?.desktopContentDownloadDir;
+  if (typeof raw !== "string") {
+    return "";
+  }
+  return raw.trim();
+}
+
+async function applyManagedBackendSettingsChange(
+  previousSettings: Record<string, unknown> | null,
+  nextSettings: Record<string, unknown>,
+): Promise<void> {
+  const previousDir = normalizeContentDownloadDirFromSettings(previousSettings);
+  const nextDir = normalizeContentDownloadDirFromSettings(nextSettings);
+  if (previousDir === nextDir) {
+    return;
+  }
+
+  const mode = getBackendMode();
+  if (mode === "off" || mode === "external") {
+    return;
+  }
+
+  logDesktop(
+    `Content download directory changed. Reloading managed backend (${mode}) to apply new CONTENT_DOWNLOAD_DIR.`,
+  );
+  await stopManagedBackend();
+  const startupIssue = await startManagedBackendIfNeeded();
+  if (startupIssue) {
+    logDesktop(
+      `Managed backend restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
+    );
+  }
+}
+
 function resolveAppUrl() {
   if (process.env.NCE_DESKTOP_WEB_URL) {
     return process.env.NCE_DESKTOP_WEB_URL;
@@ -2276,6 +2313,7 @@ ipcMain.handle(
     }
 
     try {
+      const previousSettings = readDesktopSettingsSnapshot();
       const settingsPath = getDesktopSettingsPath();
       await mkdirAsync(app.getPath("userData"), { recursive: true });
       await writeFileAsync(
@@ -2283,6 +2321,7 @@ ipcMain.handle(
         JSON.stringify(rawSettings, null, 2),
         "utf8",
       );
+      await applyManagedBackendSettingsChange(previousSettings, rawSettings);
       return true;
     } catch (error) {
       logDesktop(
