@@ -1452,48 +1452,6 @@ export default function NavDashboard() {
               </div>
             </main>
           )}
-
-        {view === "home" && (
-          <>
-            <div className="fixed bottom-24 right-6 z-40 lg:hidden">
-              <button
-                type="button"
-                onClick={() => navigate("/voice-lab")}
-                className="inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface/95 px-4 py-3 text-sm font-semibold text-text-primary shadow-xl backdrop-blur-xl transition hover:bg-bg-elevated"
-                aria-label="Open voice lab"
-              >
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
-                  <Radio className="h-4 w-4" />
-                </span>
-                <span>Voice</span>
-              </button>
-            </div>
-
-            <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-bg-surface/95 px-5 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5 backdrop-blur-xl lg:hidden">
-              <div className="flex items-center justify-between">
-                {APP_TOP_NAV_TABS.map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => handleTabClick(tab.id, tab.path)}
-                      className={`flex min-w-[56px] flex-col items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors ${
-                        active
-                          ? "bg-accent-primary/10 text-accent-primary"
-                          : "text-text-muted"
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </nav>
-          </>
-        )}
       </div>
     </div>
   );

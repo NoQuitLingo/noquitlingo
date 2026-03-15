@@ -4,6 +4,7 @@
  */
 
 import { usePodcast } from "../../context/PodcastContext";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Play,
   Pause,
@@ -12,8 +13,10 @@ import {
   X,
   Loader2,
   Gauge,
+  MessageCircle,
+  ChevronLeft,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
 
 function formatTime(seconds: number) {
@@ -28,8 +31,12 @@ function formatTime(seconds: number) {
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+type MobileHubView = "menu" | "player";
+const HUB_ANIMATION_MS = 180;
 
 export default function PlayerBar() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const {
     currentEpisode,
     currentFeed,
@@ -46,164 +53,521 @@ export default function PlayerBar() {
   } = usePodcast();
 
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [isMobileHubOpen, setIsMobileHubOpen] = useState(false);
+  const [isMobileHubVisible, setIsMobileHubVisible] = useState(false);
+  const [mobileHubView, setMobileHubView] = useState<MobileHubView>("menu");
 
   const [isHoveringProgress, setIsHoveringProgress] = useState(false);
-  const coverImage =
-    currentEpisode?.image_url ?? currentFeed?.image_url ?? undefined;
+  const episode = currentEpisode;
+  const coverImage = episode?.image_url ?? currentFeed?.image_url ?? undefined;
+  const hasEpisode = Boolean(episode);
+  const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
 
-  if (!currentEpisode) return null;
+  useEffect(() => {
+    if (!hasEpisode && mobileHubView === "player") {
+      setMobileHubView("menu");
+    }
+  }, [hasEpisode, mobileHubView]);
+
+  useEffect(() => {
+    if (!isMobileHubOpen) {
+      setShowSpeedMenu(false);
+    }
+  }, [isMobileHubOpen]);
+
+  useEffect(() => {
+    if (mobileHubView !== "player") {
+      setShowSpeedMenu(false);
+    }
+  }, [mobileHubView]);
+
+  useEffect(() => {
+    if (isMobileHubOpen) {
+      setIsMobileHubVisible(true);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setIsMobileHubVisible(false);
+    }, HUB_ANIMATION_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isMobileHubOpen]);
+
+  if (!hasEpisode && !showMobileHub) return null;
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const safeProgress = Math.max(0, Math.min(progress, 100));
+  const bubbleCircumference = 2 * Math.PI * 22;
+  const bubbleDash = (safeProgress / 100) * bubbleCircumference;
+  const mobileBottomOffset =
+    "calc(env(safe-area-inset-bottom,0px) + var(--app-mobile-bottom-nav-height, 0px) + 0.6rem)";
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl">
-      {/* Progress bar container */}
-      <div
-        className="group relative h-1 cursor-pointer bg-bg-elevated transition-all duration-300 hover:h-2"
-        onMouseEnter={() => setIsHoveringProgress(true)}
-        onMouseLeave={() => setIsHoveringProgress(false)}
-        onClick={(e: MouseEvent<HTMLDivElement>) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const percent = (e.clientX - rect.left) / rect.width;
-          seek(percent * duration);
-        }}
-      >
-        {/* Progress fill */}
+    <>
+      {episode ? (
+        <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl lg:block">
+          <div
+            className="group relative h-1 cursor-pointer bg-bg-elevated transition-all duration-300 hover:h-2"
+            onMouseEnter={() => setIsHoveringProgress(true)}
+            onMouseLeave={() => setIsHoveringProgress(false)}
+            onClick={(e: MouseEvent<HTMLDivElement>) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const percent = (e.clientX - rect.left) / rect.width;
+              seek(percent * duration);
+            }}
+          >
+            <div
+              className="h-full bg-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all duration-100 ease-linear relative"
+              style={{ width: `${progress}%` }}
+            >
+              <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-bg-surface/80" />
+            </div>
+
+            <div
+              className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-bg-surface shadow-[0_0_15px_rgb(var(--color-accent-primary-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
+              style={{
+                left: `${progress}%`,
+                transform: `translate(-50%, -50%)`,
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-4 px-4 py-3 md:px-6">
+            <div className="flex items-center gap-3 flex-1 min-w-0">
+              <div className="relative flex-shrink-0">
+                {coverImage ? (
+                  <img
+                    src={coverImage}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-12 w-12 rounded-md border border-border-default object-cover shadow-lg md:h-14 md:w-14"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-bg-elevated md:h-14 md:w-14">
+                    <Play className="w-5 h-5 md:w-6 md:h-6 text-accent-primary" />
+                  </div>
+                )}
+                {isPlaying ? (
+                  <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-bg-base">
+                    <div className="w-3 h-3 bg-accent-primary rounded-full animate-pulse shadow-[0_0_8px_rgba(var(--color-accent-primary-rgb),0.8)]" />
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="min-w-0 flex flex-col justify-center">
+                <p className="truncate text-sm font-semibold text-text-primary drop-shadow-sm">
+                  {episode.title}
+                </p>
+                <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-accent-primary">
+                  {currentFeed?.title}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 md:gap-4">
+              <button
+                onClick={() => skip(-15)}
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                title="Back 15s"
+              >
+                <SkipBack className="w-5 h-5" />
+              </button>
+
+              <button
+                onClick={togglePlayPause}
+                disabled={isLoading}
+                className="rounded-full bg-accent-primary p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)] transition-all hover:scale-105 hover:bg-accent-primary/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
+              >
+                {isLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : isPlaying ? (
+                  <Pause className="w-5 h-5 fill-current" />
+                ) : (
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                )}
+              </button>
+
+              <button
+                onClick={() => skip(30)}
+                className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                title="Forward 30s"
+              >
+                <SkipForward className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <button
+                onClick={() => setShowSpeedMenu(!showSpeedMenu)}
+                className="flex items-center gap-1 rounded-lg border border-border-default bg-bg-elevated px-2 py-1 text-xs text-text-primary transition-colors hover:bg-bg-surface md:px-3 md:py-1.5 md:text-sm"
+              >
+                <Gauge className="w-3 h-3 md:w-4 md:h-4 text-accent-primary" />
+                <span className="font-mono">{playbackRate}x</span>
+              </button>
+
+              {showSpeedMenu ? (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowSpeedMenu(false)}
+                  />
+                  <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[80px] overflow-hidden rounded-lg border border-border-default bg-bg-surface shadow-xl backdrop-blur-xl md:min-w-[100px]">
+                    {SPEED_OPTIONS.map((speed) => (
+                      <button
+                        key={speed}
+                        onClick={() => {
+                          setPlaybackRate(speed);
+                          setShowSpeedMenu(false);
+                        }}
+                        className={`w-full px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm text-left font-mono transition-colors ${
+                          playbackRate === speed
+                            ? "bg-accent-primary/20 text-accent-primary"
+                            : "text-text-primary hover:bg-bg-elevated"
+                        }`}
+                      >
+                        {speed}x
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            <div className="hidden w-28 text-right font-mono text-xs text-text-muted sm:block">
+              <span className="text-accent-primary">
+                {formatTime(currentTime)}
+              </span>
+              <span className="mx-1">/</span>
+              <span>{formatTime(duration)}</span>
+            </div>
+
+            <button
+              onClick={stop}
+              className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
+              title="Close player"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showMobileHub ? (
         <div
-          className="h-full bg-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.5)] transition-all duration-100 ease-linear relative"
-          style={{ width: `${progress}%` }}
+          className="fixed left-3 right-3 z-[75] lg:hidden"
+          style={{ bottom: mobileBottomOffset }}
         >
-          {/* Glow effect at the tip */}
-          <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-bg-surface/80" />
-        </div>
+          {isMobileHubVisible ? (
+            <div
+              className={`absolute inset-x-0 bottom-0 origin-bottom transition-all duration-200 ease-out ${
+                isMobileHubOpen
+                  ? "translate-y-0 scale-100 opacity-100"
+                  : "pointer-events-none translate-y-2 scale-95 opacity-0"
+              }`}
+            >
+              {mobileHubView === "player" && episode ? (
+                <div
+                  key="mobile-player-view"
+                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-border-default/70 bg-bg-elevated/70 px-3 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setMobileHubView("menu")}
+                      className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Hub
+                    </button>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                      Now Playing
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileHubOpen(false)}
+                      className="rounded-full p-1 text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                      aria-label="Close hub"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
 
-        {/* Prominent thumb indicator - visible on hover or drag */}
-        <div
-          className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-bg-surface shadow-[0_0_15px_rgb(var(--color-accent-primary-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
-          style={{ left: `${progress}%`, transform: `translate(-50%, -50%)` }}
-        />
-      </div>
-
-      <div className="flex items-center gap-4 px-4 py-3 md:px-6">
-        {/* Episode info */}
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-shrink-0">
-            {coverImage ? (
-              <img
-                src={coverImage}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="h-12 w-12 rounded-md border border-border-default object-cover shadow-lg md:h-14 md:w-14"
-              />
-            ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border-default bg-bg-elevated md:h-14 md:w-14">
-                <Play className="w-5 h-5 md:w-6 md:h-6 text-accent-primary" />
-              </div>
-            )}
-            {/* Playing indicator */}
-            {isPlaying && (
-              <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border-default bg-bg-base">
-                <div className="w-3 h-3 bg-accent-primary rounded-full animate-pulse shadow-[0_0_8px_rgba(var(--color-accent-primary-rgb),0.8)]" />
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 flex flex-col justify-center">
-            <p className="truncate text-sm font-semibold text-text-primary drop-shadow-sm">
-              {currentEpisode.title}
-            </p>
-            <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-accent-primary">
-              {currentFeed?.title}
-            </p>
-          </div>
-        </div>
-
-        {/* Controls */}
-        <div className="flex items-center gap-2 md:gap-4">
-          <button
-            onClick={() => skip(-15)}
-            className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
-            title="Back 15s"
-          >
-            <SkipBack className="w-5 h-5" />
-          </button>
-
-          <button
-            onClick={togglePlayPause}
-            disabled={isLoading}
-            className="rounded-full bg-accent-primary p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.4)] transition-all hover:scale-105 hover:bg-accent-primary/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
-          >
-            {isLoading ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="w-5 h-5 fill-current" />
-            ) : (
-              <Play className="w-5 h-5 fill-current ml-0.5" />
-            )}
-          </button>
-
-          <button
-            onClick={() => skip(30)}
-            className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
-            title="Forward 30s"
-          >
-            <SkipForward className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="relative">
-          <button
-            onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-            className="flex items-center gap-1 rounded-lg border border-border-default bg-bg-elevated px-2 py-1 text-xs text-text-primary transition-colors hover:bg-bg-surface md:px-3 md:py-1.5 md:text-sm"
-          >
-            <Gauge className="w-3 h-3 md:w-4 md:h-4 text-accent-primary" />
-            <span className="font-mono">{playbackRate}x</span>
-          </button>
-
-          {showSpeedMenu && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setShowSpeedMenu(false)}
-              />
-              <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[80px] overflow-hidden rounded-lg border border-border-default bg-bg-surface shadow-xl backdrop-blur-xl md:min-w-[100px]">
-                {SPEED_OPTIONS.map((speed) => (
-                  <button
-                    key={speed}
-                    onClick={() => {
-                      setPlaybackRate(speed);
-                      setShowSpeedMenu(false);
+                  <div
+                    className="relative h-1 cursor-pointer bg-bg-elevated"
+                    onClick={(e: MouseEvent<HTMLDivElement>) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const percent = (e.clientX - rect.left) / rect.width;
+                      seek(percent * duration);
                     }}
-                    className={`w-full px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm text-left font-mono transition-colors ${
-                      playbackRate === speed
-                        ? "bg-accent-primary/20 text-accent-primary"
-                        : "text-text-primary hover:bg-bg-elevated"
-                    }`}
                   >
-                    {speed}x
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+                    <div
+                      className="h-full bg-accent-primary transition-all duration-100 ease-linear"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
 
-        {/* Time */}
-        <div className="hidden w-28 text-right font-mono text-xs text-text-muted sm:block">
-          <span className="text-accent-primary">{formatTime(currentTime)}</span>
-          <span className="mx-1">/</span>
-          <span>{formatTime(duration)}</span>
-        </div>
+                  <div className="flex items-center gap-3 px-3 py-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      {coverImage ? (
+                        <img
+                          src={coverImage}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 rounded-md border border-border-default object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border-default bg-bg-elevated">
+                          <Play className="h-4 w-4 text-accent-primary" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-text-primary">
+                          {episode.title}
+                        </p>
+                        <p className="truncate text-[11px] text-text-muted">
+                          {formatTime(currentTime)} / {formatTime(duration)}
+                        </p>
+                      </div>
+                    </div>
 
-        {/* Close */}
-        <button
-          onClick={stop}
-          className="rounded-full p-2 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
-          title="Close player"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => skip(-15)}
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                        title="Back 15s"
+                      >
+                        <SkipBack className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={togglePlayPause}
+                        disabled={isLoading}
+                        className="rounded-full bg-accent-primary p-2 text-text-inverse transition disabled:opacity-50"
+                      >
+                        {isLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : isPlaying ? (
+                          <Pause className="h-4 w-4 fill-current" />
+                        ) : (
+                          <Play className="h-4 w-4 fill-current" />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => skip(30)}
+                        className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                        title="Forward 30s"
+                      >
+                        <SkipForward className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="relative">
+                      <button
+                        onClick={() => setShowSpeedMenu((open) => !open)}
+                        className="inline-flex items-center gap-1 rounded-md border border-border-default bg-bg-elevated px-1.5 py-1 text-[10px] font-mono text-text-primary"
+                      >
+                        <Gauge className="h-3 w-3 text-accent-primary" />
+                        <span>{playbackRate}x</span>
+                      </button>
+
+                      {showSpeedMenu ? (
+                        <>
+                          <div
+                            className="fixed inset-0 z-40"
+                            onClick={() => setShowSpeedMenu(false)}
+                          />
+                          <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-bg-surface shadow-xl">
+                            {SPEED_OPTIONS.map((speed) => (
+                              <button
+                                key={`mobile-${speed}`}
+                                onClick={() => {
+                                  setPlaybackRate(speed);
+                                  setShowSpeedMenu(false);
+                                }}
+                                className={`w-full px-3 py-1.5 text-left text-xs font-mono ${
+                                  playbackRate === speed
+                                    ? "bg-accent-primary/20 text-accent-primary"
+                                    : "text-text-primary hover:bg-bg-elevated"
+                                }`}
+                              >
+                                {speed}x
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      ) : null}
+                    </div>
+
+                    <button
+                      onClick={stop}
+                      className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
+                      title="Close player"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  key="mobile-menu-view"
+                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-border-default/70 bg-bg-elevated/70 px-3 py-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                      Quick Actions
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileHubOpen(false)}
+                      className="rounded-full p-1 text-text-muted transition hover:bg-bg-surface hover:text-text-primary"
+                      aria-label="Close hub"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 px-3 py-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileHubOpen(false);
+                        navigate("/voice-lab");
+                      }}
+                      className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 text-left transition hover:bg-bg-surface"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary text-text-inverse">
+                          <MessageCircle className="h-4 w-4" />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-semibold text-text-primary">
+                            Assistant
+                          </span>
+                          <span className="block text-[10px] text-text-muted">
+                            Open voice workspace
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronLeft className="h-4 w-4 rotate-180 text-text-muted" />
+                    </button>
+
+                    {episode ? (
+                      <button
+                        type="button"
+                        onClick={() => setMobileHubView("player")}
+                        className="flex items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 text-left transition hover:bg-bg-surface"
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-bg-base text-accent-primary">
+                            {isPlaying ? (
+                              <Pause className="h-4 w-4 fill-current" />
+                            ) : (
+                              <Play className="h-4 w-4 fill-current" />
+                            )}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-text-primary">
+                              Now Playing
+                            </span>
+                            <span className="block truncate text-[10px] text-text-muted">
+                              {episode.title}
+                            </span>
+                          </span>
+                        </span>
+                        <ChevronLeft className="h-4 w-4 rotate-180 text-text-muted" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div
+            className={`absolute bottom-0 right-0 transition-all duration-200 ease-out ${
+              isMobileHubOpen
+                ? "pointer-events-none translate-y-1 scale-90 opacity-0"
+                : "translate-y-0 scale-100 opacity-100"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileHubOpen(true);
+                setMobileHubView("menu");
+              }}
+              className={`relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-border-default bg-bg-surface/95 shadow-xl backdrop-blur-xl transition duration-200 hover:scale-[1.04] active:scale-95 ${
+                hasEpisode ? "ring-1 ring-accent-primary/25" : ""
+              }`}
+              aria-label="Open quick actions"
+            >
+              {episode ? (
+                <svg
+                  className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
+                  viewBox="0 0 48 48"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="22"
+                    fill="none"
+                    strokeWidth="2"
+                    stroke="rgb(var(--color-border-default-rgb))"
+                    opacity="0.5"
+                  />
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="22"
+                    fill="none"
+                    strokeWidth="2.5"
+                    stroke="rgb(var(--color-accent-primary-rgb))"
+                    strokeLinecap="round"
+                    strokeDasharray={`${bubbleDash} ${bubbleCircumference}`}
+                    className="transition-[stroke-dasharray] duration-150"
+                  />
+                </svg>
+              ) : null}
+
+              {coverImage ? (
+                <img
+                  src={coverImage}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="relative z-10 h-10 w-10 rounded-full border border-border-default object-cover"
+                />
+              ) : (
+                <span className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-elevated text-accent-primary">
+                  {hasEpisode ? (
+                    isPlaying ? (
+                      <Pause className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="h-4 w-4 fill-current" />
+                    )
+                  ) : (
+                    <MessageCircle className="h-4 w-4" />
+                  )}
+                </span>
+              )}
+
+              {isLoading ? (
+                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent-primary text-text-inverse shadow-lg">
+                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                </span>
+              ) : episode ? (
+                <span
+                  className={`absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-bg-surface ${
+                    isPlaying
+                      ? "bg-accent-primary animate-pulse"
+                      : "bg-text-muted/80"
+                  }`}
+                />
+              ) : null}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

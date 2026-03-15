@@ -69,6 +69,19 @@ export default function AppTopNav({
   };
 
   useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--app-mobile-bottom-nav-height",
+      "3.9rem",
+    );
+
+    return () => {
+      document.documentElement.style.removeProperty(
+        "--app-mobile-bottom-nav-height",
+      );
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isDesktopUserMenuOpen && !isMobileUserMenuOpen) {
       return;
     }
