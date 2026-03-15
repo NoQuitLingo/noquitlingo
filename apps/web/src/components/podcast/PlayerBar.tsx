@@ -61,6 +61,7 @@ export default function PlayerBar() {
   const episode = currentEpisode;
   const coverImage = episode?.image_url ?? currentFeed?.image_url ?? undefined;
   const hasEpisode = Boolean(episode);
+  const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
 
   useEffect(() => {
@@ -95,7 +96,7 @@ export default function PlayerBar() {
     };
   }, [isMobileHubOpen]);
 
-  if (!hasEpisode && !showMobileHub) return null;
+  if (isUnifiedPlayerRoute || (!hasEpisode && !showMobileHub)) return null;
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
   const safeProgress = Math.max(0, Math.min(progress, 100));

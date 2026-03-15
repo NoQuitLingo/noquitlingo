@@ -1555,7 +1555,7 @@ export default function UnifiedPlayerView() {
       : null;
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg-base">
+    <div className="relative h-safe-viewport flex flex-col overflow-hidden overscroll-none bg-bg-base">
       {/* Header */}
       <header className="sticky top-0 z-20 shrink-0 border-b border-border-default bg-bg-base/90 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">

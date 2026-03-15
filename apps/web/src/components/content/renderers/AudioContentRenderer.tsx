@@ -291,7 +291,7 @@ function PlayerControls({
   );
 
   return (
-    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-safe">
+    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-safe lg:pb-2">
       {/* Progress Bar Container */}
       <div
         className="group relative h-4 -mt-2 cursor-pointer flex items-center"
