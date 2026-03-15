@@ -33,7 +33,6 @@ import {
   savePositionLocal,
   getLatestPosition,
 } from "../../utils/localProgress";
-import { getCachedAudioUrl } from "../../utils/offline";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
   useAudioPlayer,
@@ -58,6 +57,7 @@ import {
   SUBTITLE_OFFSET_STEP_SECONDS,
   useSubtitleOffset,
 } from "./useSubtitleOffset";
+import { resolvePodcastAudioSource } from "./podcastAudioSource";
 
 interface AudioSegment {
   index: number;
@@ -409,14 +409,17 @@ export default function UnifiedPlayerView() {
         }
       }
 
-      // For podcast, try to use cached audio from Cache API
-      // This avoids re-downloading audio that was cached during transcription
       if (sourceType === "podcast" && data.audio_url) {
-        const cachedUrl = await getCachedAudioUrl(data.audio_url);
-        if (cachedUrl) {
-          console.log("[UnifiedPlayer] Using cached audio URL");
-          data.audio_url = cachedUrl;
-        }
+        const episodeId = Number(contentId);
+        const resolvedAudio = await resolvePodcastAudioSource(
+          episodeId,
+          data.audio_url,
+        );
+        data.audio_url = resolvedAudio.audioUrl;
+        console.log(
+          "[UnifiedPlayer] Podcast audio source:",
+          resolvedAudio.source,
+        );
       }
 
       setBundle(data);

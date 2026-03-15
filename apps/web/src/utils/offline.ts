@@ -61,6 +61,32 @@ export async function getCachedAudioUrl(url: string) {
   }
 }
 
+export async function cacheAudioBlob(
+  cacheKey: string,
+  blob: Blob,
+  contentType?: string,
+): Promise<boolean> {
+  try {
+    const key = cacheKey.trim();
+    if (!key) {
+      return false;
+    }
+
+    const cache = await caches.open(PODCAST_AUDIO_CACHE);
+    const response = new Response(blob, {
+      headers: {
+        "content-length": blob.size.toString(),
+        "content-type": contentType || blob.type || "audio/mpeg",
+      },
+    });
+    await cache.put(key, response);
+    return true;
+  } catch (error) {
+    console.error("[Offline] Failed to cache provided audio blob:", error);
+    return false;
+  }
+}
+
 export async function downloadEpisodeForOffline(
   episodeId: number,
   audioUrl: string,
