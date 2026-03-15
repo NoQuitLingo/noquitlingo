@@ -6,8 +6,8 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
-  type ComponentType,
   type ReactNode,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -25,6 +25,7 @@ import {
   saveAudiobookProgress,
   transcribeAudiobook,
 } from "../../api/audiobook";
+import { apiPut } from "../../api/auth";
 
 interface AudiobookTrack {
   index: number;
@@ -50,10 +51,6 @@ interface RendererLike {
   }) => ReactNode;
 }
 
-const WordInspectorPanel = WordInspector as unknown as ComponentType<
-  Record<string, unknown>
->;
-
 // Initialize renderers on load
 initializeRenderers();
 
@@ -69,6 +66,7 @@ export default function AudiobookPlayerView() {
   const [error, setError] = useState<string | null>(null);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
   const { addToast } = useToast();
 
   // Word explanation
@@ -120,6 +118,36 @@ export default function AudiobookPlayerView() {
       hookHandleWordClick(word, sentence);
     },
     [hookHandleWordClick],
+  );
+
+  const handlePlayInspectorAudio = useCallback((text: string) => {
+    if (!text) return;
+    inspectorAudioRef.current?.pause();
+    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
+    inspectorAudioRef.current = audio;
+    audio.play().catch((error) => {
+      console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
+    });
+  }, []);
+
+  const handleMarkWordAsKnown = useCallback(
+    async (word: string) => {
+      const normalizedWord = word.trim().toLowerCase();
+      if (!normalizedWord) return;
+
+      try {
+        await apiPut("/api/proficiency/word", {
+          word: normalizedWord,
+          status: "mastered",
+        });
+        addToast(`Marked "${word}" as known`, "success");
+        closeInspector();
+      } catch (error) {
+        console.error("[AudiobookPlayer] Failed to mark word as known:", error);
+        addToast("Failed to sync status to server", "error");
+      }
+    },
+    [addToast, closeInspector],
   );
 
   // Handle track change
@@ -326,11 +354,13 @@ export default function AudiobookPlayerView() {
         {/* Word Inspector Sidebar */}
         {selectedWord && (
           <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-bg-surface shadow-2xl">
-            <WordInspectorPanel
+            <WordInspector
               selectedWord={selectedWord}
               isPhrase={isPhrase}
               isInspecting={isInspecting}
               inspectorData={inspectorData}
+              onPlayAudio={handlePlayInspectorAudio}
+              onMarkAsKnown={handleMarkWordAsKnown}
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}

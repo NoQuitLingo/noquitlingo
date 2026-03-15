@@ -12,7 +12,6 @@ import {
   useCallback,
   useRef,
   useLayoutEffect,
-  type ComponentType,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -24,6 +23,7 @@ import {
   Plus,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
+import { apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
@@ -135,10 +135,6 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   );
 };
 
-const WordInspectorPanel = WordInspector as unknown as ComponentType<
-  Record<string, unknown>
->;
-
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -223,6 +219,7 @@ export default function UnifiedPlayerView() {
       contentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
+  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
   const quickJumpResumePlaybackRef = useRef(false);
   const sentenceNavIndexRef = useRef<number | null>(null);
@@ -569,6 +566,41 @@ export default function UnifiedPlayerView() {
       markPodcastInteraction,
       trackLookup,
     ],
+  );
+
+  const handlePlayInspectorAudio = useCallback(
+    (text: string) => {
+      markPodcastInteraction();
+      if (!text) return;
+      inspectorAudioRef.current?.pause();
+      const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
+      inspectorAudioRef.current = audio;
+      audio.play().catch((error) => {
+        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+      });
+    },
+    [markPodcastInteraction],
+  );
+
+  const handleMarkWordAsKnown = useCallback(
+    async (word: string) => {
+      markPodcastInteraction();
+      const normalizedWord = word.trim().toLowerCase();
+      if (!normalizedWord) return;
+
+      try {
+        await apiPut("/api/proficiency/word", {
+          word: normalizedWord,
+          status: "mastered",
+        });
+        addToast(`Marked "${word}" as known`, "success");
+        closeInspector();
+      } catch (error) {
+        console.error("[UnifiedPlayer] Failed to mark word as known:", error);
+        addToast("Failed to sync status to server", "error");
+      }
+    },
+    [addToast, closeInspector, markPodcastInteraction],
   );
 
   const seekPrevSentence = useCallback(() => {
@@ -1965,11 +1997,13 @@ export default function UnifiedPlayerView() {
         {/* Word Inspector Sidebar */}
         {selectedWord && (
           <div className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-30 shadow-card rounded-t-2xl md:rounded-none">
-            <WordInspectorPanel
+            <WordInspector
               selectedWord={selectedWord}
               isPhrase={isPhrase}
               isInspecting={isInspecting}
               inspectorData={inspectorData}
+              onPlayAudio={handlePlayInspectorAudio}
+              onMarkAsKnown={handleMarkWordAsKnown}
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}
