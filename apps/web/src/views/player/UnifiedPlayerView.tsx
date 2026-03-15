@@ -1523,7 +1523,7 @@ export default function UnifiedPlayerView() {
 
   if (loading) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-accent-primary mx-auto" />
           <p className="text-text-muted text-sm">Loading content...</p>
@@ -1534,7 +1534,7 @@ export default function UnifiedPlayerView() {
 
   if (error) {
     return (
-      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
         <div className="text-center space-y-4 max-w-md px-6">
           <AlertCircle className="w-12 h-12 text-semantic-danger mx-auto" />
           <p className="text-semantic-danger font-mono">{error}</p>
@@ -1555,9 +1555,9 @@ export default function UnifiedPlayerView() {
       : null;
 
   return (
-    <div className="relative h-safe-viewport flex flex-col overflow-hidden overscroll-none bg-bg-base">
+    <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
       {/* Header */}
-      <header className="sticky top-0 z-20 shrink-0 border-b border-border-default bg-bg-base/90 backdrop-blur-xl">
+      <header className="relative z-20 shrink-0 border-b border-border-default bg-bg-base/90 pt-px backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-4">
             <button

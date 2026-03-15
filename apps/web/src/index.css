@@ -200,6 +200,13 @@
     height: 100dvh;
   }
 
+  /* Safe viewport that subtracts desktop titlebar inset when present.
+     On web/mobile, --nce-titlebar-height defaults to 0px. */
+  .h-safe-viewport-titlebar {
+    height: calc(100vh - var(--nce-titlebar-height, 0px));
+    height: calc(100dvh - var(--nce-titlebar-height, 0px));
+  }
+
   /* Grid Background Pattern */
   .bg-grid {
     background-image:

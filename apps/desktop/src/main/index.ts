@@ -1886,12 +1886,26 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       return;
     }
 
+    const rootEl = document.getElementById('root');
     const rootStyle = window.getComputedStyle(document.documentElement);
     const rawHeight = rootStyle.getPropertyValue('--nce-titlebar-height') || '0px';
-    let height = Number.parseFloat(rawHeight);
+    const fromVar = Number.parseFloat(rawHeight);
+    const fromRootTop = rootEl ? rootEl.getBoundingClientRect().top : 0;
+    let height = fromRootTop > 0 ? fromRootTop : fromVar;
     if (!Number.isFinite(height) || height <= 0) {
       height = 38;
-      document.documentElement.style.setProperty('--nce-titlebar-height', String(height) + 'px');
+    }
+    height = Math.max(34, Math.min(48, Math.round(height)));
+    document.documentElement.style.setProperty('--nce-titlebar-height', String(height) + 'px');
+
+    if (rootEl) {
+      rootEl.style.position = 'fixed';
+      rootEl.style.top = String(height) + 'px';
+      rootEl.style.right = '0';
+      rootEl.style.bottom = '0';
+      rootEl.style.left = '0';
+      rootEl.style.minHeight = '0';
+      rootEl.style.overflow = 'hidden';
     }
 
     if (document.getElementById('nce-desktop-shell-titlebar')) {
@@ -1906,6 +1920,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     const titlebar = document.createElement('div');
     titlebar.id = 'nce-desktop-shell-titlebar';
     titlebar.setAttribute('aria-hidden', 'true');
+    titlebar.style.height = String(height) + 'px';
 
     const drag = document.createElement('div');
     drag.id = 'nce-desktop-shell-drag';
@@ -1949,23 +1964,24 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
 
 function applyDesktopRendererPolish(win: BrowserWindow): void {
   const applyPolish = () => {
-    const cssPromise = win.webContents
-      .insertCSS(DESKTOP_SCROLLBAR_CSS)
-      .catch((error) => {
+    void (async () => {
+      try {
+        await win.webContents.insertCSS(DESKTOP_SCROLLBAR_CSS);
+      } catch (error) {
         logDesktop(
           `Failed to apply desktop renderer polish CSS: ${error instanceof Error ? error.message : String(error)}`,
         );
-      });
+        return;
+      }
 
-    const scriptPromise = win.webContents
-      .executeJavaScript(DESKTOP_POLISH_SCRIPT)
-      .catch((error) => {
+      try {
+        await win.webContents.executeJavaScript(DESKTOP_POLISH_SCRIPT);
+      } catch (error) {
         logDesktop(
           `Failed to apply desktop renderer polish script: ${error instanceof Error ? error.message : String(error)}`,
         );
-      });
-
-    void Promise.all([cssPromise, scriptPromise]);
+      }
+    })();
   };
 
   win.webContents.on("dom-ready", applyPolish);
