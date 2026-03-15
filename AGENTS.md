@@ -450,6 +450,9 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - **Podcast Layout Nav Reuse Rule (Web)**:
   - `apps/web/src/components/podcast/PodcastLayout.tsx` is the shared wrapper for podcast routes and should include global `AppTopNav` + podcast sub-tabs, so `/podcast` and `/podcast/*` pages keep consistent top navigation.
   - Top-level podcast tabs (`/podcast`, `/podcast/search`, `/podcast/downloads`, `/podcast/favorites`, `/podcast/playlists`) should hide the extra local title/header row by default to avoid double headers with `AppTopNav`.
+- **Podcast Background Playback Guardrail (Web)**:
+  - `apps/web/src/context/PodcastContext.tsx` must treat native `audio` element events (`play`/`pause`/`waiting`/`stalled`) as source-of-truth for UI state, so Bluetooth disconnects and system-level interruptions do not leave play/pause controls out of sync.
+  - Web normal-mode podcast playback should integrate `navigator.mediaSession` metadata/action handlers and maintain interruption recovery flags (`intendedPlaying` + `resumePending`) to attempt auto-resume only when returning to foreground (`visibilitychange`/`pageshow`), while avoiding auto-resume for explicit user pauses or near-end completion.
 
 #### AI Transcription (Intensive Listening Mode)
 
