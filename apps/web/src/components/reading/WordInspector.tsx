@@ -282,9 +282,9 @@ const WordInspector = ({
         >
           {/* Streaming Context Explanation Section */}
           {(contextExplanation || isExplaining) && (
-            <div className="m-4 mb-2 p-4 border border-accent-primary/20 bg-accent-primary/5 rounded-xl backdrop-blur-md shadow-inner shadow-accent-primary/5">
+            <div className="mx-4 mt-4 mb-2 rounded-xl border border-border-default bg-bg-elevated/40 p-4">
               <div className="flex items-center gap-2 mb-3">
-                <div className="p-1 rounded bg-accent-primary/10">
+                <div className="rounded bg-accent-primary/10 p-1">
                   <Sparkles className="w-3.5 h-3.5 text-accent-primary" />
                 </div>
                 <span className="text-[10px] font-bold text-accent-primary uppercase tracking-widest font-mono">
@@ -350,7 +350,7 @@ const WordInspector = ({
                         onExplainStyle("simple");
                         scrollContentToTop();
                       }}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-border-default py-2 text-[10px] font-bold uppercase text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary"
+                      className="flex-1 py-2 text-[10px] font-bold font-mono text-text-secondary border border-text-secondary/25 rounded-lg hover:bg-bg-elevated/35 hover:text-text-primary transition-colors uppercase flex items-center justify-center gap-1"
                     >
                       <span>Simpler</span>
                     </button>
