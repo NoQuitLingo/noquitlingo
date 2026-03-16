@@ -25,6 +25,7 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
+import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 
 // View components
 import {
@@ -342,10 +343,11 @@ const SentenceStudy = () => {
 
     const load = async () => {
       try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlSourceId = urlParams.get("source_id");
-        const urlBookId = urlParams.get("book_id");
-        const urlSentence = urlParams.get("sentence");
+        const {
+          sourceId: urlSourceId,
+          preferredBookId,
+          sentenceIndex,
+        } = resolveSentenceStudyBootstrapTarget(window.location.search);
 
         // Fetch global difficult words in parallel
         getDifficultWords()
@@ -369,15 +371,20 @@ const SentenceStudy = () => {
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
 
-        if (urlBookId && !urlSourceId) {
+        if (preferredBookId && !urlSourceId) {
           const selected = booksList.find(
-            (book) => book.id === urlBookId || book.filename === urlBookId,
+            (book) =>
+              book.id === preferredBookId || book.filename === preferredBookId,
           );
           setSelectedBook(
-            selected || { id: urlBookId, title: urlBookId, size_bytes: 0 },
+            selected || {
+              id: preferredBookId,
+              title: preferredBookId,
+              size_bytes: 0,
+            },
           );
           const selectedBookId =
-            selected?.id || selected?.filename || urlBookId;
+            selected?.id || selected?.filename || preferredBookId;
           const selectedArticles =
             await sentenceStudyApi.getArticles(selectedBookId);
           const filtered = (
@@ -386,7 +393,6 @@ const SentenceStudy = () => {
           const sorted = sortArticlesByActivity(filtered);
           setArticles(sorted);
           setView(VIEW_STATES.ARTICLE_LIST);
-          window.history.replaceState({}, "", window.location.pathname);
           return;
         }
 
@@ -394,9 +400,11 @@ const SentenceStudy = () => {
         if (
           !urlSourceId &&
           booksList.length > 0 &&
-          (!urlBookId ||
+          (!preferredBookId ||
             !booksList.some(
-              (book) => book.id === urlBookId || book.filename === urlBookId,
+              (book) =>
+                book.id === preferredBookId ||
+                book.filename === preferredBookId,
             ))
         ) {
           // We need to call selectBook, but we're inside useEffect.
@@ -440,12 +448,9 @@ const SentenceStudy = () => {
 
             await startStudyingRef.current(urlSourceId);
 
-            if (urlSentence) {
-              const sentenceIdx = parseInt(urlSentence, 10);
-              if (!isNaN(sentenceIdx)) setCurrentIndex(sentenceIdx);
+            if (sentenceIndex !== null) {
+              setCurrentIndex(sentenceIndex);
             }
-
-            window.history.replaceState({}, "", window.location.pathname);
             return;
           }
         }

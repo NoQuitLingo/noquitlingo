@@ -24,6 +24,7 @@ import {
   getEpubUnitsWithStatus,
   getReadingBundle,
 } from "../../api/reading";
+import { resolveReadingBootstrapTarget } from "./bootstrap";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 
@@ -394,23 +395,19 @@ const ReadingMode = () => {
     }
     initializedRef.current = true;
 
-    // Check URL params for cross-mode navigation
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlSourceId = urlParams.get("source_id");
-    const urlBookId = urlParams.get("book_id");
+    const { sourceId: urlSourceId, preferredBookId } =
+      resolveReadingBootstrapTarget(window.location.search);
 
     if (urlSourceId) {
-      // Direct article load from URL parameter
       console.log("Cross-mode navigation to:", urlSourceId);
-      void loadArticle(urlSourceId, selectedOptionIndex);
-      // Clear URL params to avoid re-triggering on refresh
-      window.history.replaceState({}, "", window.location.pathname);
-      // Still fetch calibration level in parallel
-      void fetchCalibrationLevel();
-    } else {
-      // Parallel fetch for both books and calibration
       void Promise.all([
-        fetchBooks(urlBookId || undefined),
+        loadArticle(urlSourceId, selectedOptionIndex),
+        fetchBooks(preferredBookId || undefined),
+        fetchCalibrationLevel(),
+      ]);
+    } else {
+      void Promise.all([
+        fetchBooks(preferredBookId || undefined),
         fetchCalibrationLevel(),
       ]);
     }
