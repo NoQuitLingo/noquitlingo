@@ -420,6 +420,7 @@ const ReadingMode = () => {
     isUnmountedRef.current = false;
     return () => {
       isUnmountedRef.current = true;
+      initializedRef.current = false;
       articleLoadEpochRef.current += 1;
       void shutdownTracker();
     };
