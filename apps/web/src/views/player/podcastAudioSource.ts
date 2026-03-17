@@ -18,7 +18,8 @@ function buildEpisodePlaybackUrl(
   episodeId: number,
   remoteAudioUrl: string,
 ): string {
-  return buildEpisodeProxyCacheKey(episodeId) || remoteAudioUrl;
+  const _ = episodeId;
+  return remoteAudioUrl;
 }
 
 export async function resolvePodcastAudioSource(

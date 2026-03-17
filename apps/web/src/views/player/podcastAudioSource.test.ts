@@ -13,7 +13,7 @@ describe("resolvePodcastAudioUrl", () => {
     vi.mocked(getCachedAudioUrl).mockReset();
   });
 
-  it("uses episode-proxy cache key before signed remote URL", async () => {
+  it("uses episode-proxy cache key before remote URL", async () => {
     vi.mocked(getCachedAudioUrl)
       .mockResolvedValueOnce("blob:cached-proxy")
       .mockResolvedValueOnce("blob:cached-remote");
@@ -39,7 +39,7 @@ describe("resolvePodcastAudioUrl", () => {
       "https://cdn/ep1.mp3",
     );
 
-    expect(resolved.audioUrl).toBe("/api/podcast/episode/101/download");
+    expect(resolved.audioUrl).toBe("https://cdn/ep1.mp3");
     expect(resolved.source).toBe("remote");
     expect(getCachedAudioUrl).toHaveBeenNthCalledWith(
       1,
