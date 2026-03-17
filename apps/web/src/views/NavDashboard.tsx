@@ -1142,24 +1142,24 @@ export default function NavDashboard() {
               </section>
             ) : (
               <>
-                <section className="mb-10">
-                  <div className="mb-5 flex items-center justify-between gap-4">
+                <section className="mb-7 sm:mb-10">
+                  <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
                     <div>
                       <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
                         Continue Learning
                       </p>
-                      <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-4xl">
+                      <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
                         Pick up where you left off.
                       </h1>
                     </div>
                   </div>
 
                   {continueItems.length > 0 ? (
-                    <div className="-mx-1 flex items-stretch gap-4 overflow-x-auto px-1 pb-2 no-scrollbar">
+                    <div className="-mx-1 flex items-stretch gap-3 overflow-x-auto px-1 pb-1 no-scrollbar sm:gap-4 sm:pb-2">
                       {continueItems.map((item) => (
                         <div
                           key={item.id}
-                          className="group flex min-w-[170px] max-w-[170px] flex-col"
+                          className="group flex min-w-[132px] max-w-[132px] flex-col sm:min-w-[170px] sm:max-w-[170px]"
                         >
                           <button
                             type="button"
@@ -1170,11 +1170,11 @@ export default function NavDashboard() {
                               item={item}
                               forceAspectClass="aspect-[2/3]"
                             />
-                            <div className="mt-3 min-h-[44px]">
-                              <p className="truncate text-sm font-bold text-text-primary">
+                            <div className="mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px]">
+                              <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
                                 {item.title}
                               </p>
-                              <p className="truncate text-xs text-text-muted">
+                              <p className="truncate text-[11px] text-text-muted sm:text-xs">
                                 {item.subtitle}
                               </p>
                             </div>
@@ -1222,7 +1222,7 @@ export default function NavDashboard() {
                                   }
                                   if (source) openSource(source);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                                className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2 py-0.5 text-[10px] font-semibold text-text-secondary sm:px-2.5 sm:py-1 sm:text-[11px]"
                               >
                                 Source
                                 <ChevronRight className="h-3 w-3" />
@@ -1249,11 +1249,11 @@ export default function NavDashboard() {
                 </section>
 
                 <section>
-                  <div className="mb-5 flex items-center justify-between">
-                    <h2 className="text-xl font-bold tracking-tight text-text-primary">
+                  <div className="mb-4 flex items-center justify-between sm:mb-5">
+                    <h2 className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
                       Explore Collections
                     </h2>
-                    <span className="rounded-full border border-border-default bg-bg-elevated px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    <span className="rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted sm:px-3 sm:text-xs">
                       {collections.length} Collections
                     </span>
                   </div>
@@ -1264,22 +1264,22 @@ export default function NavDashboard() {
                         key={collection.id}
                         type="button"
                         onClick={() => openCollection(collection.id)}
-                        className="group flex items-center justify-between gap-5 rounded-[2rem] border border-border bg-bg-surface/95 p-6 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30"
+                        className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30 sm:gap-5 sm:rounded-[2rem] sm:p-6"
                       >
                         <div className="min-w-0 flex-1">
-                          <h3 className="mb-1 text-lg font-bold text-text-primary">
+                          <h3 className="mb-1 text-base font-bold text-text-primary sm:text-lg">
                             {collection.title}
                           </h3>
-                          <p className="line-clamp-2 text-sm text-text-muted">
+                          <p className="line-clamp-1 text-xs text-text-muted sm:line-clamp-2 sm:text-sm">
                             {collection.description}
                           </p>
-                          <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                          <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted sm:mt-3 sm:text-xs">
                             <span>{collection.count} sources</span>
                             <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                           </div>
                         </div>
 
-                        <div className="flex w-[108px] shrink-0 -space-x-7 justify-end">
+                        <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
                           {collectionSources[collection.id]
                             .slice(0, 3)
                             .map((source, index) =>
