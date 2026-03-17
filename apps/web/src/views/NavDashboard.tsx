@@ -143,6 +143,8 @@ interface ContinueItem {
   title: string;
   type: string;
   subtitle: string;
+  modeBadge?: string;
+  chapterBadge?: string;
   progress?: number;
   coverGlyph: string;
   coverTone: string;
@@ -249,6 +251,8 @@ const CoverCard = ({
     ("type" in item && item.type === "Podcast") ||
     ("sourceType" in item && item.sourceType === "podcast");
   const label = "type" in item ? item.type : item.sourceType.toUpperCase();
+  const modeBadge = "modeBadge" in item ? item.modeBadge : undefined;
+  const chapterBadge = "chapterBadge" in item ? item.chapterBadge : undefined;
   const coverImage = item.coverImage;
   const itemTitle = safeTitle(item.title);
   const itemSubtitle = safeTitle(item.subtitle, "Learning source");
@@ -280,8 +284,24 @@ const CoverCard = ({
         </>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/35" />
-      <div className="absolute left-2 top-2 inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
-        {label}
+      <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+        <div className="inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+          {label}
+        </div>
+        {modeBadge || chapterBadge ? (
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {modeBadge ? (
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+                {modeBadge}
+              </span>
+            ) : null}
+            {chapterBadge ? (
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+                {chapterBadge}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
         <span className="text-2xl font-bold tracking-tight">
@@ -744,11 +764,51 @@ export default function NavDashboard() {
             ? "Podcast"
             : "Audiobook";
 
+      const modeBadge =
+        record.mode === "sentence_study"
+          ? "Sentence"
+          : record.mode === "podcast_intensive"
+            ? "Intensive"
+            : record.mode === "audiobook_timeline"
+              ? "Timeline"
+              : record.mode === "audiobook_casual"
+                ? "Casual"
+                : undefined;
+
+      let chapterBadge: string | undefined;
+      if (
+        record.source_type === "epub" &&
+        typeof record.source_id === "string"
+      ) {
+        const parts = record.source_id.split(":");
+        if (parts.length >= 3) {
+          const rawIndex = Number(parts[2]);
+          if (Number.isFinite(rawIndex) && rawIndex >= 0) {
+            chapterBadge = `Ch ${Math.floor(rawIndex) + 1}`;
+          }
+        }
+      }
+
+      let subtitle = safeTitle(record.subtitle, "Continue learning");
+      if (
+        record.source_type === "epub" &&
+        typeof record.subtitle === "string"
+      ) {
+        const chapterTitleMatch = record.subtitle.match(
+          /Chapter\s+\d+:\s*(.+)$/,
+        );
+        if (chapterTitleMatch?.[1]) {
+          subtitle = chapterTitleMatch[1].trim();
+        }
+      }
+
       return {
         id: record.id,
         title: safeTitle(record.title),
         type: typeLabel,
-        subtitle: safeTitle(record.subtitle, "Continue learning"),
+        subtitle,
+        modeBadge,
+        chapterBadge,
         ...(typeof record.progress_percent === "number"
           ? { progress: Math.max(0, Math.min(100, record.progress_percent)) }
           : {}),
