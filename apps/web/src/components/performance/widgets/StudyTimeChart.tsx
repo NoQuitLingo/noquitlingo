@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 interface DailyStudyItem {
   date: string;
   total: number;
@@ -18,6 +20,28 @@ interface StudyTimeChartProps {
 }
 
 const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const maxTime = Math.max(...(dailyData || []).map((d) => d.total), 1);
+  const minChartWidth = Math.max(320, (dailyData || []).length * 10);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      if (container.scrollWidth <= container.clientWidth) {
+        container.scrollLeft = 0;
+        return;
+      }
+      container.scrollLeft = container.scrollWidth;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [dailyData.length]);
+
   if (!dailyData || dailyData.length === 0) {
     return (
       <div className="text-text-muted font-mono text-sm italic">
@@ -26,111 +50,111 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     );
   }
 
-  const maxTime = Math.max(...dailyData.map((d) => d.total), 1);
-
-  const minChartWidth = Math.max(320, dailyData.length * 10);
-
   return (
     <div className="space-y-6">
-      <div className="overflow-x-auto overscroll-x-contain pb-1">
+      <div className="relative pl-10">
+        <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
+          {Math.round(maxTime / 60)}m
+        </div>
+        <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+          0m
+        </div>
+
         <div
-          className="relative h-40 min-w-full border-l border-b border-border flex items-end gap-1 px-2"
-          style={{ width: `${minChartWidth}px` }}
+          ref={scrollContainerRef}
+          className="overflow-x-auto overscroll-x-contain pb-1"
         >
-          {/* Y-axis labels */}
-          <div className="absolute -left-10 top-0 text-[10px] font-mono text-text-muted">
-            {Math.round(maxTime / 60)}m
-          </div>
-          <div className="absolute -left-10 bottom-0 text-[10px] font-mono text-text-muted">
-            0m
-          </div>
+          <div
+            className="relative h-40 min-w-full border-l border-b border-border flex items-end gap-1 px-2"
+            style={{ width: `${minChartWidth}px` }}
+          >
+            {/* Bars */}
+            {dailyData.map((d, i) => {
+              const safeTotal = d.total > 0 ? d.total : 1;
+              const barHeight =
+                d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
 
-          {/* Bars */}
-          {dailyData.map((d, i) => {
-            const safeTotal = d.total > 0 ? d.total : 1;
-            const barHeight =
-              d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
-
-            return (
-              <div
-                key={i}
-                className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50"
-                style={{ height: "100%" }}
-              >
-                {/* Tooltip */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
-                  <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
-                    <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
-                      {d.date}
-                    </div>
-                    <div className="space-y-1.5 font-mono">
-                      <div className="flex justify-between items-center text-text-primary font-bold">
-                        <span>TOTAL</span>
-                        <span>{Math.round(d.total / 60)}m</span>
+              return (
+                <div
+                  key={i}
+                  className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50"
+                  style={{ height: "100%" }}
+                >
+                  {/* Tooltip */}
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
+                    <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
+                      <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
+                        {d.date}
                       </div>
-                      <div className="h-px bg-border w-full" />
-                      <div className="flex justify-between text-chart-1">
-                        <span>Reading</span>
-                        <span>{Math.round(d.reading / 60)}m</span>
-                      </div>
-                      <div className="flex justify-between text-chart-3">
-                        <span>Sentence</span>
-                        <span>{Math.round(d.sentence_study / 60)}m</span>
-                      </div>
-                      <div className="flex justify-between text-chart-4">
-                        <span>Voice</span>
-                        <span>{Math.round(d.voice / 60)}m</span>
-                      </div>
-                      <div className="flex justify-between text-chart-2">
-                        <span>Review</span>
-                        <span>{Math.round((d.review || 0) / 60)}m</span>
-                      </div>
-                      <div className="flex justify-between text-chart-6">
-                        <span>Podcast</span>
-                        <span>{Math.round((d.podcast || 0) / 60)}m</span>
+                      <div className="space-y-1.5 font-mono">
+                        <div className="flex justify-between items-center text-text-primary font-bold">
+                          <span>TOTAL</span>
+                          <span>{Math.round(d.total / 60)}m</span>
+                        </div>
+                        <div className="h-px bg-border w-full" />
+                        <div className="flex justify-between text-chart-1">
+                          <span>Reading</span>
+                          <span>{Math.round(d.reading / 60)}m</span>
+                        </div>
+                        <div className="flex justify-between text-chart-3">
+                          <span>Sentence</span>
+                          <span>{Math.round(d.sentence_study / 60)}m</span>
+                        </div>
+                        <div className="flex justify-between text-chart-4">
+                          <span>Voice</span>
+                          <span>{Math.round(d.voice / 60)}m</span>
+                        </div>
+                        <div className="flex justify-between text-chart-2">
+                          <span>Review</span>
+                          <span>{Math.round((d.review || 0) / 60)}m</span>
+                        </div>
+                        <div className="flex justify-between text-chart-6">
+                          <span>Podcast</span>
+                          <span>{Math.round((d.podcast || 0) / 60)}m</span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Stacked Bar */}
-                <div
-                  className="relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm"
-                  style={{ height: `${barHeight}%` }}
-                >
+                  {/* Stacked Bar */}
                   <div
-                    className="w-full bg-chart-1"
-                    style={{ height: `${(d.reading / safeTotal) * 100}%` }}
-                  ></div>
-                  <div
-                    className="w-full bg-chart-3"
-                    style={{
-                      height: `${(d.sentence_study / safeTotal) * 100}%`,
-                    }}
-                  ></div>
-                  <div
-                    className="w-full bg-chart-4"
-                    style={{ height: `${(d.voice / safeTotal) * 100}%` }}
-                  ></div>
-                  <div
-                    className="w-full bg-chart-2"
-                    style={{
-                      height: `${((d.review || 0) / safeTotal) * 100}%`,
-                    }}
-                  ></div>
-                  <div
-                    className="w-full bg-chart-6"
-                    style={{
-                      height: `${((d.podcast || 0) / safeTotal) * 100}%`,
-                    }}
-                  ></div>
-                </div>
+                    className="relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm"
+                    style={{ height: `${barHeight}%` }}
+                  >
+                    <div
+                      className="w-full bg-chart-1"
+                      style={{ height: `${(d.reading / safeTotal) * 100}%` }}
+                    ></div>
+                    <div
+                      className="w-full bg-chart-3"
+                      style={{
+                        height: `${(d.sentence_study / safeTotal) * 100}%`,
+                      }}
+                    ></div>
+                    <div
+                      className="w-full bg-chart-4"
+                      style={{ height: `${(d.voice / safeTotal) * 100}%` }}
+                    ></div>
+                    <div
+                      className="w-full bg-chart-2"
+                      style={{
+                        height: `${((d.review || 0) / safeTotal) * 100}%`,
+                      }}
+                    ></div>
+                    <div
+                      className="w-full bg-chart-6"
+                      style={{
+                        height: `${((d.podcast || 0) / safeTotal) * 100}%`,
+                      }}
+                    ></div>
+                  </div>
 
-                {/* Hover Highlight Overlay */}
-                <div className="absolute inset-0 z-20 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
-              </div>
-            );
-          })}
+                  {/* Hover Highlight Overlay */}
+                  <div className="absolute inset-0 z-20 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
