@@ -939,16 +939,16 @@ const ReadingMode = () => {
       {!lookupSidebarOpen && (
         <button
           onClick={() => setLookupSidebarOpen(true)}
-          className="hidden lg:flex fixed right-3 top-1/2 -translate-y-1/2 z-40 items-center gap-1.5 rounded-lg border border-border bg-bg-surface px-2.5 py-2 text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
           title="Expand lookup list"
         >
-          <ListChecks className="w-3.5 h-3.5" />
-          Lookups ({lookupItems.length})
+          <ListChecks className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4" />
         </button>
       )}
 
       {lookupSidebarOpen && (
-        <aside className="hidden lg:flex fixed right-0 top-20 bottom-0 z-40 w-80 border-l border-border bg-bg-surface/95 backdrop-blur-xl flex-col">
+        <aside className="hidden lg:flex fixed right-0 top-4 bottom-4 z-[80] w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden">
           <div className="p-3 border-b border-border flex items-center justify-between">
             <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Reading Lookups
@@ -1013,15 +1013,15 @@ const ReadingMode = () => {
 
       <button
         onClick={() => setLookupSidebarMobileOpen(true)}
-        className={`lg:hidden fixed right-4 bottom-24 z-40 inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-surface px-3 py-2 text-xs text-text-secondary shadow-lg transition-all ${
+        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           lookupSidebarMobileOpen
             ? "opacity-0 pointer-events-none"
             : "opacity-100"
         }`}
         title="Open lookups"
       >
-        <ListChecks className="w-3.5 h-3.5" />
-        Lookups ({lookupItems.length})
+        <ListChecks className="w-4 h-4" />
+        <ArrowLeft className="w-4 h-4" />
       </button>
 
       {lookupSidebarMobileOpen && (
@@ -1033,8 +1033,10 @@ const ReadingMode = () => {
       )}
 
       <aside
-        className={`lg:hidden fixed right-0 top-0 bottom-0 z-50 w-[88%] max-w-sm border-l border-border bg-bg-surface/95 backdrop-blur-xl transition-transform ${
-          lookupSidebarMobileOpen ? "translate-x-0" : "translate-x-full"
+        className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
+          lookupSidebarMobileOpen
+            ? "translate-y-0"
+            : "translate-y-[110%] pointer-events-none"
         }`}
       >
         <div className="p-3 border-b border-border flex items-center justify-between">
@@ -1048,7 +1050,7 @@ const ReadingMode = () => {
             <ArrowLeft className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-3 space-y-3">
+        <div className="p-3 space-y-3 overflow-y-auto min-h-0 pb-5">
           <div className="text-xs text-text-muted">
             Lookups: {lookupItems.length}
           </div>
@@ -1056,7 +1058,7 @@ const ReadingMode = () => {
             Collected lookups in reading mode. Tap item to jump.
           </div>
 
-          <section className="space-y-2 max-h-[62vh] overflow-y-auto pr-1">
+          <section className="space-y-2 pr-1">
             <div className="text-[11px] text-text-muted uppercase tracking-wider">
               Lookups
             </div>
