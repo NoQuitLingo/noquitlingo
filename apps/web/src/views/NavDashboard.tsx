@@ -1452,23 +1452,25 @@ export default function NavDashboard() {
                 <span>Back to Sources</span>
               </button>
 
-              <div className="grid grid-cols-1 gap-8 md:grid-cols-[220px_1fr]">
-                <CoverCard item={activeSource} />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
+                <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
+                  <CoverCard item={activeSource} />
+                </div>
                 <div>
                   <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-base px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
                     {COLLECTION_META[activeCollectionId].title}
                   </p>
-                  <h1 className="mb-2 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
+                  <h1 className="mb-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
                     {activeSource.title}
                   </h1>
-                  <p className="mb-5 text-lg text-text-muted">
+                  <p className="mb-4 text-sm text-text-muted sm:mb-5 sm:text-lg">
                     {activeSource.subtitle}
                   </p>
-                  <p className="mb-8 max-w-2xl leading-relaxed text-text-secondary">
+                  <p className="mb-6 max-w-2xl text-sm leading-relaxed text-text-secondary line-clamp-2 sm:mb-8 sm:text-base sm:line-clamp-none">
                     {activeSource.summary}
                   </p>
 
-                  <div className="mb-4 flex items-center justify-between">
+                  <div className="mb-3 flex items-center justify-between sm:mb-4">
                     <h2 className="text-lg font-bold text-text-primary">
                       Study Modes
                     </h2>
