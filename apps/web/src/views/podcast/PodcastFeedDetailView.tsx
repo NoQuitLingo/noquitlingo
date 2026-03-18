@@ -107,6 +107,7 @@ interface GlobalSettings {
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
   isPlaying: boolean;
+  isLoading: boolean;
   currentTime: number;
   duration: number;
   playEpisode: (
@@ -181,6 +182,7 @@ export default function PodcastFeedDetailView() {
   const {
     currentEpisode,
     isPlaying,
+    isLoading,
     currentTime,
     duration,
     playEpisode,
@@ -1368,6 +1370,7 @@ export default function PodcastFeedDetailView() {
                         imageUrl={episode.image_url || feed.image_url}
                         isCurrent={isCurrentEpisode}
                         isPlaying={isCurrentEpisode && isPlaying}
+                        isLoading={isCurrentEpisode && isLoading}
                         isFinished={isFinished}
                         onClick={() => handlePlayEpisode(episode)}
                         sizeClassName="w-10 h-10 sm:w-12 sm:h-12"

@@ -868,19 +868,22 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Toggle play/pause
   const togglePlayPause = useCallback(() => {
-    if (!audioRef.current) return;
+    const audio = audioRef.current;
+    if (!audio) return;
 
-    if (isPlaying) {
+    if (!audio.paused || isLoading) {
       userPauseInFlightRef.current = true;
       intendedPlayingRef.current = false;
       resumePendingRef.current = false;
-      audioRef.current.pause();
+      audio.pause();
       setIsPlaying(false);
+      setIsLoading(false);
       trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "pause"));
     } else {
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
-      audioRef.current
+      setIsLoading(true);
+      audio
         .play()
         .then(() => {
           trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "play"));
@@ -888,10 +891,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         .catch((error) => {
           intendedPlayingRef.current = false;
           setIsPlaying(false);
+          setIsLoading(false);
           console.error(error);
         });
     }
-  }, [currentEpisode, isPlaying]);
+  }, [currentEpisode?.id, isLoading]);
 
   // Seek to position
   const seek = useCallback(
