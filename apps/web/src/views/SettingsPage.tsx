@@ -99,6 +99,7 @@ interface SelectProps {
 
 interface WebSettings {
   autoPronounce: boolean;
+  autoAddLookupToReview: boolean;
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
   transcriptionRemoteEnabled: boolean;
@@ -307,6 +308,17 @@ const SettingsPage = () => {
                 <Toggle
                   value={settings.autoPronounce}
                   onChange={(val) => updateSetting("autoPronounce", val)}
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Auto Add Lookup to Review"
+                description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
+              >
+                <Toggle
+                  value={settings.autoAddLookupToReview}
+                  onChange={(val) =>
+                    updateSetting("autoAddLookupToReview", val)
+                  }
                 />
               </SettingsRow>
             </SettingsSection>

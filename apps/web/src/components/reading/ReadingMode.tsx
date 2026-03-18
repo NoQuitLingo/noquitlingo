@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import type { RefObject } from "react";
+import { ArrowLeft, ListChecks, Trash2 } from "lucide-react";
 import ReadingTracker from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
@@ -18,6 +19,11 @@ import {
 } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import { apiPost, apiPut } from "../../api/auth";
+import {
+  deleteVocabularyLookup,
+  getVocabularyLookupLogs,
+  type VocabularyLookupLogItem,
+} from "../../api/client";
 import {
   getCalibrationLevel,
   getEpubCatalog,
@@ -98,6 +104,17 @@ interface LightboxImage {
   caption?: string;
 }
 
+interface ReadingLookupItem {
+  key: string;
+  id?: number;
+  text: string;
+  sentence: string;
+  sentenceIndex: number;
+  sourceId: string;
+  createdAt: string;
+  count: number;
+}
+
 /**
  * Reading Mode - Premium Article Reader
  * Features:
@@ -123,6 +140,93 @@ const ReadingMode = () => {
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const [showHighlights, setShowHighlights] = useState(true);
 
+  const {
+    state: { settings },
+  } = useGlobalState();
+
+  const collectArticleSentences = useCallback(
+    (article: ReadingArticleData | null): string[] => {
+      if (!article) return [];
+      if (Array.isArray(article.sentences) && article.sentences.length > 0) {
+        return article.sentences.map((item) =>
+          typeof item === "string" ? item : item.text || "",
+        );
+      }
+
+      const sentences: string[] = [];
+      (article.blocks || []).forEach((block) => {
+        if (Array.isArray(block.sentences) && block.sentences.length > 0) {
+          sentences.push(...block.sentences);
+        }
+      });
+      return sentences;
+    },
+    [],
+  );
+
+  const resolveSentenceIndex = useCallback(
+    (article: ReadingArticleData | null, sentence: string): number => {
+      const normalized = sentence.trim();
+      if (!normalized) return 0;
+      const allSentences = collectArticleSentences(article);
+      const exactIdx = allSentences.findIndex((s) => s.trim() === normalized);
+      if (exactIdx >= 0) return exactIdx;
+      const normalizedLower = normalized.toLowerCase();
+      const fuzzyIdx = allSentences.findIndex(
+        (s) => s.trim().toLowerCase() === normalizedLower,
+      );
+      return fuzzyIdx >= 0 ? fuzzyIdx : 0;
+    },
+    [collectArticleSentences],
+  );
+
+  const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
+  const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
+  const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
+  const [loadedHighlightOptionIndex, setLoadedHighlightOptionIndex] = useState<
+    number | null
+  >(null);
+
+  const mapLookupLogsToItems = useCallback(
+    (
+      logs: VocabularyLookupLogItem[],
+      article: ReadingArticleData,
+    ): ReadingLookupItem[] => {
+      const dedup = new Map<string, ReadingLookupItem>();
+
+      logs.forEach((log) => {
+        const normalizedText = (log.word || "").toLowerCase().trim();
+        if (!normalizedText) return;
+        const sentence = (log.context_sentence || "").trim();
+        const sentenceIndex = sentence
+          ? resolveSentenceIndex(article, sentence)
+          : 0;
+        const key = `id:${log.id}`;
+        const existing = dedup.get(key);
+        if (existing) {
+          existing.count += 1;
+          return;
+        }
+        dedup.set(key, {
+          key,
+          id: log.id,
+          text: normalizedText,
+          sentence,
+          sentenceIndex,
+          sourceId: (log.source_id || article.id || "").trim(),
+          createdAt: log.created_at,
+          count: 1,
+        });
+      });
+
+      return Array.from(dedup.values()).sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
+    },
+    [resolveSentenceIndex],
+  );
+
   // Word explanation (shared hook)
   const {
     selectedWord,
@@ -140,7 +244,89 @@ const ReadingMode = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
-  } = useWordExplainer();
+  } = useWordExplainer({
+    onLookupLogged: (payload) => {
+      const normalizedText = (payload.selectedText || payload.lookupWord)
+        .toLowerCase()
+        .trim();
+      if (normalizedText.length < 2) return;
+
+      const sourceId = (payload.sourceId || selectedArticle?.id || "").trim();
+      if (!sourceId) return;
+
+      const sentence = payload.contextSentence || "";
+      const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+      const key = payload.id
+        ? `id:${payload.id}`
+        : `${sourceId}:${sentenceIndex}:${normalizedText}`;
+
+      setLookupItems((prev) => {
+        const idx = prev.findIndex(
+          (item) =>
+            (payload.id && item.id === payload.id) ||
+            (!payload.id && item.key === key),
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            sentence: sentence || next[idx].sentence,
+            sentenceIndex,
+            sourceId,
+            count: next[idx].count + 1,
+            createdAt: new Date().toISOString(),
+          };
+          return next;
+        }
+        return [
+          {
+            key,
+            id: payload.id,
+            text: normalizedText,
+            sentence,
+            sentenceIndex,
+            sourceId,
+            createdAt: new Date().toISOString(),
+            count: 1,
+          },
+          ...prev,
+        ];
+      });
+
+      setSelectedArticle((prev) => {
+        if (!prev) return prev;
+        const nextWordSet = new Set(prev.studyWordSet || []);
+        const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+        if (normalizedText.includes(" ")) {
+          nextPhraseSet.add(normalizedText);
+        } else {
+          nextWordSet.add(normalizedText);
+        }
+        return {
+          ...prev,
+          studyWordSet: nextWordSet,
+          studyPhraseSet: nextPhraseSet,
+        };
+      });
+
+      if (!settings.autoAddLookupToReview) {
+        return;
+      }
+
+      void api
+        .post("/api/review/create", {
+          source_id: sourceId,
+          sentence_index: sentenceIndex,
+          sentence_text: sentence || normalizedText,
+          highlighted_items: [normalizedText],
+          difficulty_type: "vocabulary",
+        })
+        .catch((error) => {
+          console.error("Failed to auto-add lookup to review:", error);
+          addToast("Lookup recorded, but auto-add to review failed", "warning");
+        });
+    },
+  });
 
   // Progressive loading
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
@@ -181,10 +367,6 @@ const ReadingMode = () => {
     null,
   );
   const { addToast } = useToast();
-  const {
-    state: { settings },
-  } = useGlobalState();
-
   // Fetch available books
   const fetchBooks = useCallback(async (preferredBookId?: string) => {
     try {
@@ -332,7 +514,49 @@ const ReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
         setSelectedArticle(data);
+        setLoadedHighlightOptionIndex(idx);
+        setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
+
+        void getVocabularyLookupLogs(sourceId, 200)
+          .then((logs) => {
+            if (
+              isUnmountedRef.current ||
+              loadEpoch !== articleLoadEpochRef.current
+            ) {
+              return;
+            }
+            const mappedItems = mapLookupLogsToItems(logs, data);
+            setLookupItems(mappedItems);
+            if (mappedItems.length > 0) {
+              setSelectedArticle((prev) => {
+                if (!prev) return prev;
+                const nextWordSet = new Set(prev.studyWordSet || []);
+                const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+                mappedItems.forEach((item) => {
+                  if (item.text.includes(" ")) {
+                    nextPhraseSet.add(item.text);
+                  } else {
+                    nextWordSet.add(item.text);
+                  }
+                });
+                return {
+                  ...prev,
+                  studyWordSet: nextWordSet,
+                  studyPhraseSet: nextPhraseSet,
+                };
+              });
+            }
+          })
+          .catch((error) => {
+            console.error("Failed to load reading lookup logs:", error);
+            if (
+              !isUnmountedRef.current &&
+              loadEpoch === articleLoadEpochRef.current
+            ) {
+              setLookupItems([]);
+            }
+          });
 
         // Start reading session tracking
         await shutdownTracker();
@@ -377,15 +601,26 @@ const ReadingMode = () => {
         }
       }
     },
-    [selectedOptionIndex, shutdownTracker],
+    [mapLookupLogsToItems, selectedOptionIndex, shutdownTracker],
   );
 
   // Re-fetch article if option changes
   useEffect(() => {
-    if (selectedArticle?.id && showHighlights) {
+    if (
+      selectedArticle?.id &&
+      showHighlights &&
+      loadedHighlightOptionIndex !== null &&
+      loadedHighlightOptionIndex !== selectedOptionIndex
+    ) {
       void loadArticle(selectedArticle.id, selectedOptionIndex);
     }
-  }, [selectedArticle?.id, showHighlights, selectedOptionIndex, loadArticle]);
+  }, [
+    loadedHighlightOptionIndex,
+    selectedArticle?.id,
+    showHighlights,
+    selectedOptionIndex,
+    loadArticle,
+  ]);
 
   // --- Effects ---
 
@@ -434,15 +669,78 @@ const ReadingMode = () => {
     audio.play().catch((e) => console.error(e));
   }, []);
 
+  const jumpToSentence = useCallback((sentenceIndex: number) => {
+    const target = document.querySelector<HTMLElement>(
+      `[data-sentence-idx="${sentenceIndex}"]`,
+    );
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  const removeLookupItem = useCallback(
+    async (item: ReadingLookupItem) => {
+      const previousItems = lookupItems;
+      setLookupItems((prev) => prev.filter((it) => it.key !== item.key));
+      setSelectedArticle((prev) => {
+        if (!prev) return prev;
+        const lower = item.text.toLowerCase();
+        const nextWordSet = new Set(prev.studyWordSet || []);
+        const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+        nextWordSet.delete(lower);
+        nextPhraseSet.delete(lower);
+        return {
+          ...prev,
+          studyWordSet: nextWordSet,
+          studyPhraseSet: nextPhraseSet,
+        };
+      });
+
+      if (!item.id) {
+        return;
+      }
+
+      try {
+        await deleteVocabularyLookup(item.id);
+      } catch (error) {
+        console.error("Failed to delete lookup:", error);
+        setLookupItems(previousItems);
+        setSelectedArticle((prev) => {
+          if (!prev) return prev;
+          const nextWordSet = new Set(prev.studyWordSet || []);
+          const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+          if (item.text.includes(" ")) {
+            nextPhraseSet.add(item.text);
+          } else {
+            nextWordSet.add(item.text);
+          }
+          return {
+            ...prev,
+            studyWordSet: nextWordSet,
+            studyPhraseSet: nextPhraseSet,
+          };
+        });
+        addToast("Failed to delete lookup record", "error");
+      }
+    },
+    [addToast, lookupItems],
+  );
+
   const handleWordClick = useCallback(
     (word: string, sentence: string) => {
       if (settings.autoPronounce) {
         playTtsAudio(word);
       }
-      hookHandleWordClick(word, sentence);
+      hookHandleWordClick(word, sentence, undefined, {
+        sourceType: "epub",
+        sourceId: selectedArticle?.id || null,
+      });
       inspectedWordsRef.current.add(word.toLowerCase());
     },
-    [hookHandleWordClick, playTtsAudio, settings.autoPronounce],
+    [
+      hookHandleWordClick,
+      playTtsAudio,
+      selectedArticle?.id,
+      settings.autoPronounce,
+    ],
   );
 
   const handleMarkAsKnown = useCallback(
@@ -566,6 +864,9 @@ const ReadingMode = () => {
     await shutdownTracker();
     setIsLoading(false);
     setSelectedArticle(null);
+    setLoadedHighlightOptionIndex(null);
+    setLookupItems([]);
+    setLookupSidebarMobileOpen(false);
     closeInspector();
   }, [closeInspector, shutdownTracker]);
 
@@ -634,6 +935,168 @@ const ReadingMode = () => {
         loadCollocations={loadCollocations}
         prefetchCollocations={prefetchCollocations}
       />
+
+      {!lookupSidebarOpen && (
+        <button
+          onClick={() => setLookupSidebarOpen(true)}
+          className="hidden lg:flex fixed right-3 top-1/2 -translate-y-1/2 z-40 items-center gap-1.5 rounded-lg border border-border bg-bg-surface px-2.5 py-2 text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          title="Expand lookup list"
+        >
+          <ListChecks className="w-3.5 h-3.5" />
+          Lookups ({lookupItems.length})
+        </button>
+      )}
+
+      {lookupSidebarOpen && (
+        <aside className="hidden lg:flex fixed right-0 top-20 bottom-0 z-40 w-80 border-l border-border bg-bg-surface/95 backdrop-blur-xl flex-col">
+          <div className="p-3 border-b border-border flex items-center justify-between">
+            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+              Reading Lookups
+            </div>
+            <button
+              onClick={() => setLookupSidebarOpen(false)}
+              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              title="Collapse lookups"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="p-3 overflow-y-auto space-y-3">
+            <div className="text-[11px] text-text-muted leading-relaxed">
+              Collected lookups in reading mode. Click a card to jump back to
+              the sentence.
+            </div>
+            <section>
+              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
+                Lookups ({lookupItems.length})
+              </div>
+              {lookupItems.length === 0 && (
+                <div className="text-xs text-text-muted">
+                  Click words/collocations while reading to build lookup
+                  history.
+                </div>
+              )}
+              {lookupItems.map((item) => (
+                <div
+                  key={item.key}
+                  className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                  onClick={() => jumpToSentence(item.sentenceIndex)}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm text-text-primary font-medium truncate">
+                      {item.text}
+                    </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void removeLookupItem(item);
+                      }}
+                      className="text-text-muted hover:text-semantic-danger transition-colors"
+                      title="Delete lookup"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-1 text-[10px] text-text-muted line-clamp-2">
+                    {item.sentence || "(No sentence context)"}
+                  </div>
+                  <div className="mt-1 text-[10px] text-text-muted">
+                    #{item.sentenceIndex + 1} ·{" "}
+                    {item.count > 1 ? `x${item.count}` : "x1"}
+                  </div>
+                </div>
+              ))}
+            </section>
+          </div>
+        </aside>
+      )}
+
+      <button
+        onClick={() => setLookupSidebarMobileOpen(true)}
+        className={`lg:hidden fixed right-4 bottom-24 z-40 inline-flex items-center gap-1.5 rounded-full border border-border bg-bg-surface px-3 py-2 text-xs text-text-secondary shadow-lg transition-all ${
+          lookupSidebarMobileOpen
+            ? "opacity-0 pointer-events-none"
+            : "opacity-100"
+        }`}
+        title="Open lookups"
+      >
+        <ListChecks className="w-3.5 h-3.5" />
+        Lookups ({lookupItems.length})
+      </button>
+
+      {lookupSidebarMobileOpen && (
+        <button
+          className="lg:hidden fixed inset-0 z-40 bg-text-primary/20"
+          onClick={() => setLookupSidebarMobileOpen(false)}
+          aria-label="Close lookups"
+        />
+      )}
+
+      <aside
+        className={`lg:hidden fixed right-0 top-0 bottom-0 z-50 w-[88%] max-w-sm border-l border-border bg-bg-surface/95 backdrop-blur-xl transition-transform ${
+          lookupSidebarMobileOpen ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
+        <div className="p-3 border-b border-border flex items-center justify-between">
+          <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+            Reading Lookups
+          </div>
+          <button
+            onClick={() => setLookupSidebarMobileOpen(false)}
+            className="text-text-muted hover:text-text-primary"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-3 space-y-3">
+          <div className="text-xs text-text-muted">
+            Lookups: {lookupItems.length}
+          </div>
+          <div className="text-[11px] text-text-muted leading-relaxed">
+            Collected lookups in reading mode. Tap item to jump.
+          </div>
+
+          <section className="space-y-2 max-h-[62vh] overflow-y-auto pr-1">
+            <div className="text-[11px] text-text-muted uppercase tracking-wider">
+              Lookups
+            </div>
+            {lookupItems.map((item) => (
+              <div
+                key={item.key}
+                className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                onClick={() => {
+                  jumpToSentence(item.sentenceIndex);
+                  setLookupSidebarMobileOpen(false);
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-text-primary font-medium truncate">
+                    {item.text}
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void removeLookupItem(item);
+                    }}
+                    className="text-text-muted hover:text-semantic-danger transition-colors"
+                    title="Delete lookup"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="mt-1 text-[10px] text-text-muted line-clamp-2">
+                  {item.sentence || "(No sentence context)"}
+                </div>
+              </div>
+            ))}
+            {lookupItems.length === 0 && (
+              <div className="text-xs text-text-muted">
+                Click words/collocations while reading to build lookup history.
+              </div>
+            )}
+          </section>
+        </div>
+      </aside>
 
       <WordInspector
         selectedWord={selectedWord}

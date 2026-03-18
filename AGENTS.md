@@ -523,6 +523,7 @@ See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed p
 - Use `getCollocations` callback (NOT static collocations array)
 - `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
 - When using renderer, pass custom logic via props (renderer handles all rendering internally)
+- Reading progressive collocation loading must keep container-scoped sentence re-observation (MutationObserver on the reading container, not global document). If removed, newly lazy-rendered sentences show text but never trigger collocation extraction/rendering.
 
 ### Mobile Viewport & Full-Screen Layout Pitfalls
 

@@ -59,6 +59,7 @@ function TextContentRendererComponent({
   tracker,
   visibleCount: initialVisibleCount,
 }: ContentRendererProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const legacySentences = (bundle as LegacyContentBundle).sentences;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = React.useState(
@@ -73,7 +74,7 @@ function TextContentRendererComponent({
         if (block.type === "paragraph") {
           return acc + (block.sentences?.length || 0);
         }
-        return acc + 1;
+        return acc;
       }, 0);
     }
     // 回退：如果只有 sentences（旧 API）
@@ -118,7 +119,10 @@ function TextContentRendererComponent({
       { rootMargin: "0px", threshold: 0.5 },
     );
 
-    const sentenceEls = document.querySelectorAll("[data-sentence-idx]");
+    const sentenceEls = containerRef.current?.querySelectorAll(
+      "[data-sentence-idx]",
+    );
+    if (!sentenceEls) return () => observer.disconnect();
     sentenceEls.forEach((el) => observer.observe(el));
 
     return () => observer.disconnect();
@@ -174,8 +178,16 @@ function TextContentRendererComponent({
     // 1. 优先使用 Structured Blocks
     if (bundle.blocks && bundle.blocks.length > 0) {
       let globalSentenceIndex = 0;
+      let renderedSentenceCount = 0;
 
       return bundle.blocks.map((block, blockIdx) => {
+        if (
+          renderedSentenceCount >= visibleCount &&
+          block.type === "paragraph"
+        ) {
+          return null;
+        }
+
         switch (block.type) {
           case "heading":
             return (
@@ -199,11 +211,25 @@ function TextContentRendererComponent({
 
           case "paragraph": {
             const startIdx = globalSentenceIndex;
-            globalSentenceIndex += block.sentences?.length || 0;
+            const paragraphSentences = block.sentences || [];
+            const remainingSlots = Math.max(
+              visibleCount - renderedSentenceCount,
+              0,
+            );
+            const visibleSentences = paragraphSentences.slice(
+              0,
+              remainingSlots,
+            );
+            globalSentenceIndex += paragraphSentences.length;
+            renderedSentenceCount += visibleSentences.length;
+
+            if (!visibleSentences.length) {
+              return null;
+            }
 
             return (
               <div key={`p-${blockIdx}`} className="mb-4">
-                {block.sentences?.map((sentence, sentIdx) => {
+                {visibleSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence via callback
                   const collocations = getCollocations?.(sentence) || [];
@@ -248,9 +274,10 @@ function TextContentRendererComponent({
 
     // 2. 兼容旧 API (只有 sentences 数组)
     if (legacySentences && legacySentences.length > 0) {
+      const visibleLegacySentences = legacySentences.slice(0, visibleCount);
       return (
         <div className="mb-4">
-          {legacySentences.map((sentenceObj, sentIdx) => {
+          {visibleLegacySentences.map((sentenceObj, sentIdx) => {
             const text =
               typeof sentenceObj === "string"
                 ? sentenceObj
@@ -280,6 +307,7 @@ function TextContentRendererComponent({
 
   return (
     <div
+      ref={containerRef}
       className="prose prose-invert prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary"
       style={{ contain: "content" }}
       onClick={handleClick}

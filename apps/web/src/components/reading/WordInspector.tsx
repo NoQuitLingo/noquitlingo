@@ -33,6 +33,7 @@ interface InspectorData {
 }
 
 interface HistoryItem {
+  id?: number;
   source_type: string;
   source_id?: string | null;
   source_title?: string | null;

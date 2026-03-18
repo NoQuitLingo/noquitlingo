@@ -198,34 +198,55 @@ const ReaderView = ({
       { rootMargin: "200px", threshold: 0.1 },
     );
 
-    // Use MutationObserver to wait for DOM elements
-    const mutationObserver = new MutationObserver(() => {
-      const sentenceEls = document.querySelectorAll<HTMLElement>(
+    const observedElements = new WeakSet<Element>();
+
+    const attachObserversInContainer = () => {
+      const container = mainRef.current;
+      if (!container) return false;
+      const sentenceEls = container.querySelectorAll<HTMLElement>(
         "[data-sentence-text]",
       );
-      if (sentenceEls.length > 0) {
-        sentenceEls.forEach((el) => observer.observe(el));
-        mutationObserver.disconnect();
-      }
-    });
+      if (!sentenceEls.length) return false;
+      sentenceEls.forEach((el) => {
+        if (!observedElements.has(el)) {
+          observer.observe(el);
+          observedElements.add(el);
+        }
+      });
+      return true;
+    };
 
-    mutationObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
+    // Try immediately, then one delayed retry for first paint.
+    const attached = attachObserversInContainer();
+    const retryTimer = !attached
+      ? window.setTimeout(() => {
+          attachObserversInContainer();
+        }, 120)
+      : null;
 
-    // Also try immediately in case DOM is already ready
-    const sentenceEls = document.querySelectorAll<HTMLElement>(
-      "[data-sentence-text]",
-    );
-    if (sentenceEls.length > 0) {
-      sentenceEls.forEach((el) => observer.observe(el));
-      mutationObserver.disconnect();
+    // Keep watching only inside the reading container for progressively
+    // rendered sentence nodes (no global document observer).
+    const container = mainRef.current;
+    const mutationObserver =
+      container !== null
+        ? new MutationObserver(() => {
+            attachObserversInContainer();
+          })
+        : null;
+
+    if (container && mutationObserver) {
+      mutationObserver.observe(container, {
+        childList: true,
+        subtree: true,
+      });
     }
 
     return () => {
       observer.disconnect();
-      mutationObserver.disconnect();
+      mutationObserver?.disconnect();
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [article, loadCollocations, prefetchCollocations]);
 

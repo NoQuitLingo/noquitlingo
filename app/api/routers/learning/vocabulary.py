@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func, desc
 from typing import Any, Dict, List, Literal, Optional, Set
@@ -13,13 +13,18 @@ from app.models.orm import (
     ReadingSession,
     User,
 )
-from app.services.learning.vocabulary_service import fetch_word_contexts, fetch_word_usages
+from app.services.learning.vocabulary_service import (
+    fetch_word_contexts,
+    fetch_word_usages,
+)
 from app.models.learning.vocabulary_schemas import (
+    VocabularyDeleteResponse,
     DifficultWordsResponse,
     UnfamiliarItem,
     UnfamiliarItemContext,
     UnfamiliarItemsResponse,
     VocabularyContext,
+    VocabularyLogItem,
     VocabularyLogRequest,
 )
 from app.api.deps.auth import get_current_user
@@ -69,6 +74,96 @@ async def log_vocabulary_lookup(
     db.add(log_entry)
     await db.commit()
     return {"status": "logged", "id": log_entry.id}
+
+
+@router.delete("/logs/{log_id}", response_model=VocabularyDeleteResponse)
+async def delete_lookup_log(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    stmt = select(VocabLearningLog).where(
+        VocabLearningLog.id == log_id,
+        VocabLearningLog.user_id == current_user.user_id_str,
+    )
+    result = await db.execute(stmt)
+    log_entry = result.scalar_one_or_none()
+    if not log_entry:
+        raise HTTPException(status_code=404, detail="Lookup log not found")
+
+    review_item_updated = False
+    review_item_deleted = False
+
+    normalized_word = (log_entry.word or "").strip().lower()
+    normalized_sentence = (log_entry.context_sentence or "").strip()
+    source_id = (log_entry.source_id or "").strip()
+
+    if normalized_word and normalized_sentence and source_id:
+        review_stmt = select(ReviewItem).where(
+            ReviewItem.user_id == current_user.user_id_str,
+            ReviewItem.source_id == source_id,
+            ReviewItem.sentence_text == normalized_sentence,
+        )
+        review_result = await db.execute(review_stmt)
+        review_item = review_result.scalar_one_or_none()
+
+        if review_item:
+            current_items = list(review_item.highlighted_items or [])
+            filtered_items = [
+                item
+                for item in current_items
+                if (item or "").strip().lower() != normalized_word
+            ]
+
+            if len(filtered_items) != len(current_items):
+                if filtered_items:
+                    review_item.highlighted_items = filtered_items
+                    review_item_updated = True
+                else:
+                    await db.delete(review_item)
+                    review_item_deleted = True
+
+    await db.delete(log_entry)
+    await db.commit()
+
+    return VocabularyDeleteResponse(
+        status="deleted",
+        deleted_log_id=log_id,
+        review_item_updated=review_item_updated,
+        review_item_deleted=review_item_deleted,
+    )
+
+
+@router.get("/logs", response_model=List[VocabularyLogItem])
+async def get_lookup_logs(
+    source_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    stmt = (
+        select(VocabLearningLog)
+        .where(VocabLearningLog.user_id == current_user.user_id_str)
+        .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
+        .limit(limit)
+    )
+
+    if source_id and source_id.strip():
+        stmt = stmt.where(VocabLearningLog.source_id == source_id.strip())
+
+    result = await db.execute(stmt)
+    rows = result.scalars().all()
+    return [
+        VocabularyLogItem(
+            id=row.id,
+            word=row.word,
+            source_type=row.source_type,
+            source_id=row.source_id,
+            context_sentence=row.context_sentence,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
 
 
 @router.get("/contexts", response_model=List[VocabularyContext])

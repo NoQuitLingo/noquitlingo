@@ -2,14 +2,16 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.routers.learning import vocabulary as router
 
 
 class _ExecResult:
-    def __init__(self, rows=None, scalar_one_or_none=None):
+    def __init__(self, rows=None, scalar_one_or_none=None, scalars_all=None):
         self._rows = rows or []
         self._scalar_one_or_none = scalar_one_or_none
+        self._scalars_all = scalars_all or []
 
     def all(self):
         return list(self._rows)
@@ -17,11 +19,15 @@ class _ExecResult:
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
 
+    def scalars(self):
+        return SimpleNamespace(all=lambda: list(self._scalars_all))
+
 
 class _FakeDB:
     def __init__(self, results):
         self._results = list(results)
         self.added = []
+        self.deleted = []
         self.commits = 0
 
     async def execute(self, _stmt):
@@ -32,6 +38,9 @@ class _FakeDB:
 
     async def commit(self):
         self.commits += 1
+
+    async def delete(self, obj):
+        self.deleted.append(obj)
 
 
 @pytest.mark.asyncio
@@ -76,7 +85,7 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
 
     async def _contexts(**kwargs):
         assert kwargs["word"] == "run"
-        return [SimpleNamespace(word="run")]
+        return [SimpleNamespace(id=3, word="run")]
 
     async def _usages(**kwargs):
         assert kwargs["exclude_sentence"] == "skip"
@@ -90,7 +99,101 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
         "run", limit=3, exclude_sentence="skip", db=object(), current_user=user
     )
     assert len(c) == 1
+    assert c[0].id == 3
     assert len(u) == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_lookup_log_not_found():
+    user = SimpleNamespace(user_id_str="u1")
+    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    with pytest.raises(HTTPException) as exc:
+        await router.delete_lookup_log(log_id=999, db=db, current_user=user)
+
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_lookup_log_removes_scoped_review_highlight():
+    user = SimpleNamespace(user_id_str="u1")
+    log = SimpleNamespace(
+        id=10,
+        source_id="epub:book:0",
+        context_sentence="A sample sentence.",
+        word=" Apple ",
+    )
+    review = SimpleNamespace(
+        highlighted_items=["apple", "kick off"],
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=log),
+            _ExecResult(scalar_one_or_none=review),
+        ]
+    )
+
+    out = await router.delete_lookup_log(log_id=10, db=db, current_user=user)
+
+    assert out.status == "deleted"
+    assert out.review_item_updated is True
+    assert out.review_item_deleted is False
+    assert review.highlighted_items == ["kick off"]
+    assert log in db.deleted
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_lookup_log_deletes_review_item_when_empty():
+    user = SimpleNamespace(user_id_str="u1")
+    log = SimpleNamespace(
+        id=11,
+        source_id="epub:book:0",
+        context_sentence="A sample sentence.",
+        word="apple",
+    )
+    review = SimpleNamespace(highlighted_items=["apple"])
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=log),
+            _ExecResult(scalar_one_or_none=review),
+        ]
+    )
+
+    out = await router.delete_lookup_log(log_id=11, db=db, current_user=user)
+
+    assert out.review_item_updated is False
+    assert out.review_item_deleted is True
+    assert review in db.deleted
+    assert log in db.deleted
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
+    user = SimpleNamespace(user_id_str="u1")
+    rows = [
+        SimpleNamespace(
+            id=1,
+            word="apple",
+            source_type="epub",
+            source_id="epub:book:0",
+            context_sentence="A sentence",
+            created_at=datetime.utcnow(),
+        )
+    ]
+    db = _FakeDB([_ExecResult(scalars_all=rows)])
+
+    out = await router.get_lookup_logs(
+        source_id="epub:book:0",
+        limit=20,
+        db=db,
+        current_user=user,
+    )
+
+    assert len(out) == 1
+    assert out[0].id == 1
+    assert out[0].word == "apple"
 
 
 @pytest.mark.asyncio

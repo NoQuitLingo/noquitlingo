@@ -19,10 +19,24 @@ export interface LookupSourceMeta {
   sourceId?: string | null;
 }
 
+export interface LookupLoggedPayload {
+  id?: number;
+  lookupWord: string;
+  selectedText: string;
+  contextSentence: string;
+  sourceType: string;
+  sourceId?: string | null;
+}
+
+interface UseWordExplainerOptions {
+  onLookupLogged?: (payload: LookupLoggedPayload) => void;
+}
+
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
-export function useWordExplainer() {
+export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const { onLookupLogged } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -89,12 +103,28 @@ export function useWordExplainer() {
       try {
         // Log the lookup in background (fire and forget)
         if (lookupWord) {
-          apiPost("/api/vocabulary/log", {
+          const logRes = await apiPost("/api/vocabulary/log", {
             word: lookupWord,
             context_sentence: currentSentenceContext,
             source_type: lookupSource.sourceType || "sentence_study",
             source_id: lookupSource.sourceId || undefined,
-          }).catch((err) => console.error("Failed to log vocab lookup:", err));
+          }).catch((err) => {
+            console.error("Failed to log vocab lookup:", err);
+            return null;
+          });
+
+          if (!cancelled && onLookupLogged) {
+            const lookupId =
+              logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+            onLookupLogged({
+              id: lookupId,
+              lookupWord,
+              selectedText: selectedWord || lookupWord,
+              contextSentence: currentSentenceContext,
+              sourceType: lookupSource.sourceType || "sentence_study",
+              sourceId: lookupSource.sourceId || null,
+            });
+          }
         }
 
         // 1. Try initial lookup (either keyWord or full phrase)

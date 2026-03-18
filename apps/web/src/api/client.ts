@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "./auth";
+import { apiDelete, apiGet, apiPost } from "./auth";
 
 // Dictionary
 export const lookupDictionary = async (word: string) => {
@@ -15,6 +15,17 @@ export interface GetWordContextsOptions {
   excludeSentence?: string;
 }
 
+export interface VocabularyContextItem {
+  id?: number;
+  source_type: string;
+  source_id?: string | null;
+  source_title?: string | null;
+  source_label?: string | null;
+  context_sentence: string;
+  created_at: string;
+  word: string;
+}
+
 export const getWordContexts = async (
   word: string,
   options: GetWordContextsOptions = {},
@@ -26,7 +37,9 @@ export const getWordContexts = async (
   if (options.excludeSentence && options.excludeSentence.trim()) {
     params.set("exclude_sentence", options.excludeSentence.trim());
   }
-  return apiGet(`/api/vocabulary/contexts?${params.toString()}`);
+  return apiGet(`/api/vocabulary/contexts?${params.toString()}`) as Promise<
+    VocabularyContextItem[]
+  >;
 };
 
 export const getWordUsages = async (
@@ -40,7 +53,44 @@ export const getWordUsages = async (
   if (options.excludeSentence && options.excludeSentence.trim()) {
     params.set("exclude_sentence", options.excludeSentence.trim());
   }
-  return apiGet(`/api/vocabulary/usages?${params.toString()}`);
+  return apiGet(`/api/vocabulary/usages?${params.toString()}`) as Promise<
+    VocabularyContextItem[]
+  >;
+};
+
+export interface DeleteVocabularyLookupResponse {
+  status: string;
+  deleted_log_id: number;
+  review_item_updated: boolean;
+  review_item_deleted: boolean;
+}
+
+export const deleteVocabularyLookup = async (logId: number) => {
+  return apiDelete(
+    `/api/vocabulary/logs/${logId}`,
+  ) as Promise<DeleteVocabularyLookupResponse>;
+};
+
+export interface VocabularyLookupLogItem {
+  id: number;
+  word: string;
+  source_type: string;
+  source_id?: string | null;
+  context_sentence?: string | null;
+  created_at: string;
+}
+
+export const getVocabularyLookupLogs = async (
+  sourceId?: string,
+  limit: number = 100,
+) => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (sourceId && sourceId.trim()) {
+    params.set("source_id", sourceId.trim());
+  }
+  return apiGet(`/api/vocabulary/logs?${params.toString()}`) as Promise<
+    VocabularyLookupLogItem[]
+  >;
 };
 
 export const getDifficultWords = async () => {

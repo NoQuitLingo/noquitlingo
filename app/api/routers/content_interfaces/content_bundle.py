@@ -166,10 +166,15 @@ async def get_article_content(
         try:
             from app.models.orm import WordProficiency
 
+            max_scan_rows = 3000
+
             global_words_stmt = select(
                 SentenceLearningRecord.word_clicks,
                 SentenceLearningRecord.phrase_clicks,
             ).where(SentenceLearningRecord.user_id == user_id)
+            global_words_stmt = global_words_stmt.order_by(
+                SentenceLearningRecord.updated_at.desc()
+            ).limit(max_scan_rows)
             global_records = await db.execute(global_words_stmt)
 
             all_words = set()
