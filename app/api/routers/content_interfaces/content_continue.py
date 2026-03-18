@@ -71,6 +71,7 @@ async def get_continue_items(
         .where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "epub",
+            ContentProgressCursor.is_finished.is_(False),
         )
         .order_by(ContentProgressCursor.updated_at.desc())
         .limit(3)
@@ -248,6 +249,7 @@ async def get_continue_items(
         .where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
+            ContentProgressCursor.is_finished.is_(False),
         )
         .order_by(ContentProgressCursor.updated_at.desc())
         .limit(1)
