@@ -149,7 +149,7 @@ const PerformanceReport = () => {
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="stats" />
-      <section className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-bg-base">
+      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-bg-base">
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
