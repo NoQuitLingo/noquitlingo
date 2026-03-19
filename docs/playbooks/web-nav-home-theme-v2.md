@@ -62,3 +62,5 @@ description: Use when changing /nav information architecture, no-history onboard
 - Cards should prefer `bg-surface`/`bg-elevated` layering over pure white canvas.
 - Performance charts should use `chart-*` tokens, not semantic status colors.
 - `/performance` contribution graph (`apps/web/src/components/performance/widgets/StudyContributionGraph.tsx`) uses fixed ~1-year geometry with absolute minute thresholds (`0`, `1-14`, `15-44`, `45-89`, `>=90`) from dedicated 365-day `GET /api/performance/study-time` fetch.
+- Contribution graph mobile layout pitfall: do not wrap the calendar with `flex ... justify-center` inside a horizontal scroller; it causes centered clipping and incorrect scroll range. Use a width-preserving wrapper (`w-max min-w-full`) so `scrollWidth` reflects the true content width.
+- Contribution graph mobile auto-align pitfall: avoid one-time guard refs that skip follow-up effects under React StrictMode. Initial alignment must tolerate late layout by using delayed retries plus resize/mutation re-alignment.
