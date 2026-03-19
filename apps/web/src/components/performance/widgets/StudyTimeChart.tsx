@@ -65,7 +65,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
           className="overflow-x-auto overscroll-x-contain pb-1"
         >
           <div
-            className="relative h-40 min-w-full border-l border-b border-border flex items-end gap-1 px-2"
+            className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
             style={{ width: `${minChartWidth}px` }}
           >
             {/* Bars */}
