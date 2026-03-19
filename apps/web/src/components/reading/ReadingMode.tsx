@@ -138,7 +138,7 @@ const ReadingMode = () => {
 
   // Settings
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
-  const [showHighlights, setShowHighlights] = useState(true);
+  const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
 
   const {
     state: { settings },
@@ -492,13 +492,14 @@ const ReadingMode = () => {
         data.highlightSet = new Set(
           (data.highlights || []).map((w: string) => w.toLowerCase()),
         );
-        // Study highlights - separate words and phrases for different rendering
-        // Words: single words looked up → amber underline
-        // Phrases: multi-word phrases → matched via collocation detection → amber background
+        // Study highlights baseline: global unknown list from bundle.study_highlights
+        // (aggregated from SentenceLearningRecord word/phrase clicks).
+        // Then we merge source-scoped lookup logs below for per-article lookup cards.
         const studyWordSet = new Set<string>();
         const studyPhraseSet = new Set<string>();
         (data.study_highlights || []).forEach((item: string) => {
           const lower = item.toLowerCase().trim();
+          if (!lower) return;
           if (lower.includes(" ")) {
             studyPhraseSet.add(lower);
           } else if (lower.length > 1) {
@@ -608,7 +609,6 @@ const ReadingMode = () => {
   useEffect(() => {
     if (
       selectedArticle?.id &&
-      showHighlights &&
       loadedHighlightOptionIndex !== null &&
       loadedHighlightOptionIndex !== selectedOptionIndex
     ) {
@@ -617,7 +617,6 @@ const ReadingMode = () => {
   }, [
     loadedHighlightOptionIndex,
     selectedArticle?.id,
-    showHighlights,
     selectedOptionIndex,
     loadArticle,
   ]);
@@ -901,8 +900,8 @@ const ReadingMode = () => {
         setVisibleCount={setVisibleCount}
         selectedOptionIndex={selectedOptionIndex}
         setSelectedOptionIndex={setSelectedOptionIndex}
-        showHighlights={showHighlights}
-        setShowHighlights={setShowHighlights}
+        showWordlistHighlights={showWordlistHighlights}
+        setShowWordlistHighlights={setShowWordlistHighlights}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
         onSentenceClick={(sentence, info) => {

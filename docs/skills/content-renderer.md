@@ -223,6 +223,39 @@ useEffect(() => {
 <AudioPlayerUI getCollocations={getCollocations} {...props} />;
 ```
 
+### 6. Reading Wordlist Highlights "No Effect" Debugging
+
+If switching CET/COCA ranges causes a visible reload but zero highlight changes, check these in order:
+
+1. **Wordbook data exists**: `GET /api/books/` must not be empty.
+   - Local recovery: `uv run python scripts/seed_word_lists.py`
+2. **Bundle response actually changes**: inspect `GET /api/content/bundle?source_id=...&book_code=...`
+   - Compare `highlights.length` across different `book_code` / ranges.
+3. **Source content has enough text**: ad/cover chapters can legitimately return near-zero highlights.
+
+Without seeded `word_books`/`word_book_entries`, UI switches will look broken even when frontend state updates correctly.
+
+### 7. Separate Wordlist Toggle From Study Highlights
+
+In Reading mode, treat these as two independent channels:
+
+- **Wordlist highlights** (`highlightSet`, CET/COCA) -> controlled by wordlist toggle.
+- **Study highlights** (`studyWordSet`/`studyPhraseSet`, lookup history) -> should remain visible independently.
+
+Do **not** use one shared `showHighlights` boolean to gate both channels; otherwise turning off noisy wordlist highlights will also hide user-inspected words/collocations.
+
+### 8. Cross-Mode Lookup Continuity Contract (Sentence Study -> Reading)
+
+Reading study highlights use a two-layer model:
+
+1. **Global baseline** from `bundle.study_highlights` (aggregated Sentence Study `word_clicks`/`phrase_clicks`).
+2. **Source-scoped overlay** from `/api/vocabulary/logs?source_id=...` (for per-article lookup history/sidebar actions).
+
+Implication:
+
+- Sentence Study unknown words/collocations should still appear in Reading highlights via the global baseline even if lookup logs are not source-scoped.
+- Wordlist toggle must not hide this global study-highlight layer.
+
 ## Highlight Styling Reference
 
 | Type             | Data Source                            | Style                     |

@@ -34,8 +34,8 @@ interface ReaderViewProps {
   setVisibleCount: Dispatch<SetStateAction<number>>;
   selectedOptionIndex: number;
   setSelectedOptionIndex: (index: number) => void;
-  showHighlights: boolean;
-  setShowHighlights: (show: boolean) => void;
+  showWordlistHighlights: boolean;
+  setShowWordlistHighlights: (show: boolean) => void;
   selectedWord: string | null;
   onWordClick: (word: string, sentence: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -58,8 +58,8 @@ const ReaderView = ({
   setVisibleCount,
   selectedOptionIndex,
   setSelectedOptionIndex,
-  showHighlights,
-  setShowHighlights,
+  showWordlistHighlights,
+  setShowWordlistHighlights,
   selectedWord,
   onWordClick,
   onSentenceClick, // NEW: Handle unclear sentence clicks
@@ -80,6 +80,9 @@ const ReaderView = ({
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
+  const effectiveHighlightSet = showWordlistHighlights
+    ? article.highlightSet
+    : undefined;
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =
@@ -388,10 +391,10 @@ const ReaderView = ({
                     >
                       <MemoizedSentence
                         text={sentence}
-                        highlightSet={article.highlightSet}
+                        highlightSet={effectiveHighlightSet}
                         studyWordSet={article.studyWordSet}
                         studyPhraseSet={article.studyPhraseSet}
-                        showHighlights={showHighlights}
+                        showHighlights={true}
                         unclearInfo={article.unclearSentenceMap?.[globalIdx]}
                         collocations={collocations}
                       />{" "}
@@ -473,13 +476,13 @@ const ReaderView = ({
           <div className="w-px h-4 bg-border" />
 
           <button
-            onClick={() => setShowHighlights(!showHighlights)}
+            onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
             className={`p-1.5 rounded-lg transition-all duration-200 ${
-              showHighlights
+              showWordlistHighlights
                 ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
                 : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
             }`}
-            title="Toggle Highlights"
+            title="Toggle Wordlist Highlights"
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
           </button>
@@ -559,11 +562,11 @@ const ReaderView = ({
               <div className="px-4">
                 {renderer.render({
                   bundle: article,
-                  highlightSet: article.highlightSet,
+                  highlightSet: effectiveHighlightSet,
                   studyWordSet: article.studyWordSet,
                   studyPhraseSet: article.studyPhraseSet,
                   knownWords: article.knownWords,
-                  showHighlights,
+                  showHighlights: true,
                   getCollocations,
                   unclearSentenceMap: article.unclearSentenceMap,
                   onWordClick,

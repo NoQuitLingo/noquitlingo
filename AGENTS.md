@@ -522,6 +522,10 @@ See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed p
 - Use `studyWordSet` + `studyPhraseSet` (NOT `studyHighlightSet`)
 - Use `getCollocations` callback (NOT static collocations array)
 - `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
+- Reading wordlist highlight toggle must only control `highlightSet` (CET/COCA); do not gate study highlights with the same flag
+- Reading study highlight baseline should hydrate from global `bundle.study_highlights` (SentenceStudy word/phrase clicks), then merge source-scoped lookup logs for sidebar/actions
+- If wordlist switching appears ineffective, first verify `/api/books/` is non-empty (seed via `uv run python scripts/seed_word_lists.py`)
+- Cross-mode continuity contract: Sentence Study unknown-word continuity into Reading depends on `bundle.study_highlights` global aggregation (from `SentenceLearningRecord` clicks)
 - When using renderer, pass custom logic via props (renderer handles all rendering internally)
 - Reading progressive collocation loading must keep container-scoped sentence re-observation (MutationObserver on the reading container, not global document). If removed, newly lazy-rendered sentences show text but never trigger collocation extraction/rendering.
 
