@@ -261,13 +261,14 @@ const ReaderView = ({
     const prevBodyOverflow = body.style.overflow;
     const prevBodyOverscroll = body.style.overscrollBehavior;
 
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+
     html.style.overflow = "hidden";
     html.style.overscrollBehavior = "none";
     body.style.overflow = "hidden";
     body.style.overscrollBehavior = "none";
-    if (window.scrollY > 0) {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    }
 
     return () => {
       html.style.overflow = prevHtmlOverflow;
@@ -471,7 +472,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="relative h-safe-viewport flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--nce-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
 
