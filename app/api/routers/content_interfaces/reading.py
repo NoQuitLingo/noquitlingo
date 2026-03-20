@@ -33,6 +33,7 @@ class StartSessionRequest(BaseModel):
 
 class HeartbeatRequest(BaseModel):
     session_id: int
+    current_sentence_index: Optional[int] = None
     max_sentence_reached: Optional[int] = 0
     total_active_seconds: Optional[int] = 0
     total_idle_seconds: Optional[int] = 0
@@ -56,6 +57,7 @@ class HeartbeatRequest(BaseModel):
 
 class EndSessionRequest(BaseModel):
     session_id: int
+    current_sentence_index: Optional[int] = None
     max_sentence_reached: Optional[int] = 0
     total_active_seconds: Optional[int] = 0
     total_idle_seconds: Optional[int] = 0
@@ -141,20 +143,23 @@ async def api_heartbeat(
         res = await db.execute(stmt)
         rs = res.scalar_one_or_none()
         if rs and rs.source_type == "epub":
+            current_sentence_index = body.current_sentence_index
+            if current_sentence_index is None:
+                current_sentence_index = int(body.max_sentence_reached or 0)
             await upsert_progress_cursor(
                 db,
                 user_id=user_id,
                 source_type="epub",
                 content_id=rs.source_id,
                 track_index=0,
-                position_seconds=float(max(int(body.max_sentence_reached or 0) + 1, 0)),
+                position_seconds=float(max(int(current_sentence_index) + 1, 0)),
                 duration_seconds=float(max(rs.total_sentences, 0)),
                 is_finished=(
                     rs.total_sentences > 0
-                    and int(body.max_sentence_reached or 0) + 1 >= rs.total_sentences
+                    and int(current_sentence_index) + 1 >= rs.total_sentences
                 ),
                 last_mode="reading",
-                keep_max_position=True,
+                keep_max_position=False,
             )
             await db.commit()
     return {"success": success}
@@ -196,9 +201,12 @@ async def api_end_reading(
     rs_result = await db.execute(stmt)
     rs = rs_result.scalar_one_or_none()
     if rs and rs.source_type == "epub":
-        current_index = max(
-            int(body.max_sentence_reached or rs.max_sentence_reached) + 1, 0
-        )
+        current_sentence_index = body.current_sentence_index
+        if current_sentence_index is None:
+            current_sentence_index = int(
+                body.max_sentence_reached or rs.max_sentence_reached
+            )
+        current_index = max(int(current_sentence_index) + 1, 0)
         await upsert_progress_cursor(
             db,
             user_id=user_id,
@@ -211,7 +219,7 @@ async def api_end_reading(
                 rs.total_sentences > 0 and current_index >= rs.total_sentences
             ),
             last_mode="reading",
-            keep_max_position=True,
+            keep_max_position=False,
         )
         await db.commit()
     return result

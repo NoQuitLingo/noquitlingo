@@ -227,6 +227,7 @@ export default class ReadingTracker {
     try {
       await this.api.put("/api/reading/heartbeat", {
         session_id: this.sessionId,
+        current_sentence_index: this.lastSentenceIdx,
         max_sentence_reached: this.maxSentenceReached,
         total_active_seconds: Math.round(this.totalActiveMs / 1000),
         total_idle_seconds: Math.round(this.totalIdleMs / 1000),
@@ -265,6 +266,7 @@ export default class ReadingTracker {
     try {
       const response = await this.api.post("/api/reading/end", {
         session_id: this.sessionId,
+        current_sentence_index: this.lastSentenceIdx,
         max_sentence_reached: this.maxSentenceReached,
         total_active_seconds: Math.round(this.totalActiveMs / 1000),
         total_idle_seconds: Math.round(this.totalIdleMs / 1000),
