@@ -36,6 +36,7 @@ class VocabularyLogItem(BaseModel):
     source_id: Optional[str] = None
     context_sentence: Optional[str] = None
     created_at: datetime
+    is_mastered: bool = False
 
 
 class DifficultWordsResponse(BaseModel):

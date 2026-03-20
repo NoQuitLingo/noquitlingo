@@ -153,6 +153,24 @@ async def get_lookup_logs(
 
     result = await db.execute(stmt)
     rows = result.scalars().all()
+
+    mastered_words: Set[str] = set()
+    lookup_words = {
+        (row.word or "").strip().lower() for row in rows if (row.word or "").strip()
+    }
+    if lookup_words:
+        mastered_stmt = select(WordProficiency.word).where(
+            WordProficiency.user_id == current_user.user_id_str,
+            WordProficiency.status == "mastered",
+            func.lower(WordProficiency.word).in_(lookup_words),
+        )
+        mastered_result = await db.execute(mastered_stmt)
+        mastered_words = {
+            (word or "").strip().lower()
+            for (word,) in mastered_result.all()
+            if (word or "").strip()
+        }
+
     return [
         VocabularyLogItem(
             id=row.id,
@@ -161,6 +179,7 @@ async def get_lookup_logs(
             source_id=row.source_id,
             context_sentence=row.context_sentence,
             created_at=row.created_at,
+            is_mastered=(row.word or "").strip().lower() in mastered_words,
         )
         for row in rows
     ]

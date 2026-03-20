@@ -113,6 +113,7 @@ interface ReadingLookupItem {
   sourceId: string;
   createdAt: string;
   count: number;
+  isMastered?: boolean;
 }
 
 /**
@@ -205,6 +206,7 @@ const ReadingMode = () => {
         const existing = dedup.get(key);
         if (existing) {
           existing.count += 1;
+          existing.isMastered = existing.isMastered || Boolean(log.is_mastered);
           return;
         }
         dedup.set(key, {
@@ -216,6 +218,7 @@ const ReadingMode = () => {
           sourceId: (log.source_id || article.id || "").trim(),
           createdAt: log.created_at,
           count: 1,
+          isMastered: Boolean(log.is_mastered),
         });
       });
 
@@ -295,6 +298,9 @@ const ReadingMode = () => {
 
       setSelectedArticle((prev) => {
         if (!prev) return prev;
+        if (prev.knownWords?.has(normalizedText)) {
+          return prev;
+        }
         const nextWordSet = new Set(prev.studyWordSet || []);
         const nextPhraseSet = new Set(prev.studyPhraseSet || []);
         if (normalizedText.includes(" ")) {
@@ -508,6 +514,7 @@ const ReadingMode = () => {
         });
         data.studyWordSet = studyWordSet;
         data.studyPhraseSet = studyPhraseSet;
+        data.knownWords = new Set<string>();
         // Unclear sentence map (sentence_index -> unclear info)
         const unclearSentenceMap: Record<number, UnclearSentenceInfo> = {};
         (data.unclear_sentences || []).forEach((info) => {
@@ -534,7 +541,12 @@ const ReadingMode = () => {
                 if (!prev) return prev;
                 const nextWordSet = new Set(prev.studyWordSet || []);
                 const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+                const nextKnownWords = new Set(prev.knownWords || []);
                 mappedItems.forEach((item) => {
+                  if (item.isMastered) {
+                    nextKnownWords.add(item.text);
+                    return;
+                  }
                   if (item.text.includes(" ")) {
                     nextPhraseSet.add(item.text);
                   } else {
@@ -545,6 +557,7 @@ const ReadingMode = () => {
                   ...prev,
                   studyWordSet: nextWordSet,
                   studyPhraseSet: nextPhraseSet,
+                  knownWords: nextKnownWords,
                 };
               });
             }
@@ -757,12 +770,15 @@ const ReadingMode = () => {
           newStudyWordSet.delete(lowerWord);
           const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
           newStudyPhraseSet.delete(lowerWord);
+          const newKnownWords = new Set(prev.knownWords || []);
+          newKnownWords.add(lowerWord);
 
           return {
             ...prev,
             highlightSet: newHighlightSet,
             studyWordSet: newStudyWordSet,
             studyPhraseSet: newStudyPhraseSet,
+            knownWords: newKnownWords,
           };
         });
       }

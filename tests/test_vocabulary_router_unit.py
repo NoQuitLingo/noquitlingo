@@ -182,7 +182,7 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
             created_at=datetime.utcnow(),
         )
     ]
-    db = _FakeDB([_ExecResult(scalars_all=rows)])
+    db = _FakeDB([_ExecResult(scalars_all=rows), _ExecResult(rows=[("apple",)])])
 
     out = await router.get_lookup_logs(
         source_id="epub:book:0",
@@ -194,6 +194,7 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
     assert len(out) == 1
     assert out[0].id == 1
     assert out[0].word == "apple"
+    assert out[0].is_mastered is True
 
 
 @pytest.mark.asyncio

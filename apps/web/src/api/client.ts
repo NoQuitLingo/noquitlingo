@@ -78,6 +78,7 @@ export interface VocabularyLookupLogItem {
   source_id?: string | null;
   context_sentence?: string | null;
   created_at: string;
+  is_mastered?: boolean;
 }
 
 export const getVocabularyLookupLogs = async (
