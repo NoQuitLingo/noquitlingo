@@ -267,6 +267,15 @@ const ReaderView = ({
       return;
     }
 
+    const requiredVisibleCount = Math.min(
+      totalContentCount,
+      Math.max(BATCH_SIZE, resumeIndex + 1),
+    );
+
+    if (requiredVisibleCount > 0) {
+      setVisibleCount((prev) => Math.max(prev, requiredVisibleCount));
+    }
+
     const tryScroll = () => {
       const container = mainRef.current;
       const sentenceEl = container?.querySelector<HTMLElement>(
@@ -285,11 +294,22 @@ const ReaderView = ({
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      tryScroll();
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (tryScroll() || attempts >= 20) {
+        window.clearInterval(timer);
+      }
     }, 120);
-    return () => window.clearTimeout(timer);
-  }, [article.id, article.metadata, trackerRef]);
+
+    return () => window.clearInterval(timer);
+  }, [
+    article.id,
+    article.metadata,
+    setVisibleCount,
+    totalContentCount,
+    trackerRef,
+  ]);
 
   // Event delegation: handle clicks on article container
   const handleArticleClick = useCallback(

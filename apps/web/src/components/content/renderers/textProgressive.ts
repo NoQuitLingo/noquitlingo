@@ -1,0 +1,46 @@
+import type { ContentBlock } from "../types";
+
+export function sliceBlocksForVisibleCount(
+  blocks: ContentBlock[],
+  visibleCount: number,
+): ContentBlock[] {
+  const safeVisibleCount = Math.max(0, Math.floor(visibleCount));
+  const visibleBlocks: ContentBlock[] = [];
+  let globalSentenceIndex = 0;
+
+  for (const block of blocks) {
+    if (block.type === "paragraph") {
+      const paragraphSentences = block.sentences || [];
+      const paragraphStart = globalSentenceIndex;
+      const paragraphLength = paragraphSentences.length;
+      globalSentenceIndex += paragraphLength;
+
+      if (paragraphLength === 0) {
+        continue;
+      }
+
+      const visibleInParagraph = Math.min(
+        Math.max(safeVisibleCount - paragraphStart, 0),
+        paragraphLength,
+      );
+
+      if (visibleInParagraph <= 0) {
+        break;
+      }
+
+      visibleBlocks.push({
+        ...block,
+        sentences: paragraphSentences.slice(0, visibleInParagraph),
+      });
+      continue;
+    }
+
+    if (safeVisibleCount < globalSentenceIndex) {
+      break;
+    }
+
+    visibleBlocks.push(block);
+  }
+
+  return visibleBlocks;
+}

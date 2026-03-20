@@ -8,6 +8,7 @@ import type {
   ContentBundle,
 } from "../types";
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
+import { sliceBlocksForVisibleCount } from "./textProgressive";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -62,9 +63,23 @@ function TextContentRendererComponent({
   const containerRef = useRef<HTMLDivElement>(null);
   const legacySentences = (bundle as LegacyContentBundle).sentences;
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const [visibleCount, setVisibleCount] = React.useState(
+  const normalizedInitialVisibleCount = Math.max(
     initialVisibleCount || BATCH_SIZE,
+    BATCH_SIZE,
   );
+  const [visibleCount, setVisibleCount] = React.useState(
+    normalizedInitialVisibleCount,
+  );
+
+  useEffect(() => {
+    setVisibleCount(normalizedInitialVisibleCount);
+  }, [bundle.id]);
+
+  useEffect(() => {
+    if (normalizedInitialVisibleCount > visibleCount) {
+      setVisibleCount(normalizedInitialVisibleCount);
+    }
+  }, [normalizedInitialVisibleCount, visibleCount]);
 
   // 计算总内容数
   const totalContentCount = React.useMemo(() => {
@@ -177,17 +192,13 @@ function TextContentRendererComponent({
   const renderBlocks = () => {
     // 1. 优先使用 Structured Blocks
     if (bundle.blocks && bundle.blocks.length > 0) {
+      const visibleBlocks = sliceBlocksForVisibleCount(
+        bundle.blocks,
+        visibleCount,
+      );
       let globalSentenceIndex = 0;
-      let renderedSentenceCount = 0;
 
-      return bundle.blocks.map((block, blockIdx) => {
-        if (
-          renderedSentenceCount >= visibleCount &&
-          block.type === "paragraph"
-        ) {
-          return null;
-        }
-
+      return visibleBlocks.map((block, blockIdx) => {
         switch (block.type) {
           case "heading":
             return (
@@ -212,24 +223,15 @@ function TextContentRendererComponent({
           case "paragraph": {
             const startIdx = globalSentenceIndex;
             const paragraphSentences = block.sentences || [];
-            const remainingSlots = Math.max(
-              visibleCount - renderedSentenceCount,
-              0,
-            );
-            const visibleSentences = paragraphSentences.slice(
-              0,
-              remainingSlots,
-            );
             globalSentenceIndex += paragraphSentences.length;
-            renderedSentenceCount += visibleSentences.length;
 
-            if (!visibleSentences.length) {
+            if (!paragraphSentences.length) {
               return null;
             }
 
             return (
               <div key={`p-${blockIdx}`} className="mb-4">
-                {visibleSentences.map((sentence, sentIdx) => {
+                {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence via callback
                   const collocations = getCollocations?.(sentence) || [];
