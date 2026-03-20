@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface DailyStudyItem {
   date: string;
@@ -21,6 +21,7 @@ interface StudyTimeChartProps {
 
 const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
 
   const maxTime = Math.max(...(dailyData || []).map((d) => d.total), 1);
   const minChartWidth = Math.max(320, (dailyData || []).length * 10);
@@ -42,6 +43,18 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     };
   }, [dailyData.length]);
 
+  useEffect(() => {
+    if (!dailyData || dailyData.length === 0) {
+      setActiveBarIndex(null);
+      return;
+    }
+
+    setActiveBarIndex((prevIndex) => {
+      if (prevIndex === null) return dailyData.length - 1;
+      return prevIndex >= dailyData.length ? dailyData.length - 1 : prevIndex;
+    });
+  }, [dailyData]);
+
   if (!dailyData || dailyData.length === 0) {
     return (
       <div className="text-text-muted font-mono text-sm italic">
@@ -49,6 +62,11 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
       </div>
     );
   }
+
+  const activeDay =
+    activeBarIndex !== null && activeBarIndex < dailyData.length
+      ? dailyData[activeBarIndex]
+      : null;
 
   return (
     <div className="space-y-6">
@@ -75,13 +93,16 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                 d.total > 0 ? Math.max((d.total / maxTime) * 100, 2) : 0;
 
               return (
-                <div
+                <button
                   key={i}
-                  className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50"
+                  type="button"
+                  className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
                   style={{ height: "100%" }}
+                  onClick={() => setActiveBarIndex(i)}
+                  aria-label={`View study details for ${d.date}`}
                 >
                   {/* Tooltip */}
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
+                  <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
                     <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
                       <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
                         {d.date}
@@ -118,7 +139,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
 
                   {/* Stacked Bar */}
                   <div
-                    className="relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm"
+                    className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-accent-primary/60" : ""}`}
                     style={{ height: `${barHeight}%` }}
                   >
                     <div
@@ -151,12 +172,47 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
 
                   {/* Hover Highlight Overlay */}
                   <div className="absolute inset-0 z-20 bg-bg-surface/40 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none rounded-t-sm" />
-                </div>
+                </button>
               );
             })}
           </div>
         </div>
       </div>
+
+      {activeDay ? (
+        <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
+          <div className="mb-2 flex items-center justify-between font-mono">
+            <span className="font-bold tracking-wider text-text-primary">
+              {activeDay.date}
+            </span>
+            <span className="font-bold text-text-primary">
+              TOTAL {Math.round(activeDay.total / 60)}m
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
+            <div className="flex items-center justify-between text-chart-1">
+              <span>Reading</span>
+              <span>{Math.round(activeDay.reading / 60)}m</span>
+            </div>
+            <div className="flex items-center justify-between text-chart-3">
+              <span>Sentence</span>
+              <span>{Math.round(activeDay.sentence_study / 60)}m</span>
+            </div>
+            <div className="flex items-center justify-between text-chart-4">
+              <span>Voice</span>
+              <span>{Math.round(activeDay.voice / 60)}m</span>
+            </div>
+            <div className="flex items-center justify-between text-chart-2">
+              <span>Review</span>
+              <span>{Math.round((activeDay.review || 0) / 60)}m</span>
+            </div>
+            <div className="col-span-2 flex items-center justify-between text-chart-6">
+              <span>Podcast</span>
+              <span>{Math.round((activeDay.podcast || 0) / 60)}m</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Legend */}
       <div className="flex flex-wrap gap-4 text-xs font-mono">
