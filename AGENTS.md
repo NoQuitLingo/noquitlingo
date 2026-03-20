@@ -309,6 +309,16 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Usage Exploration API**: `GET /api/vocabulary/usages?word=...&limit=10&exclude_sentence=...` aggregates from `SentenceLearningRecord`, `ReviewItem`, lookup logs, and recent EPUB source text search for cross-article "other usages".
 - **Service Boundary**: context/usages aggregation logic is centralized in `app/services/learning/vocabulary_service.py`; router remains thin for request/response mapping.
 
+### Unified Unfamiliar Highlights
+
+- Detailed cross-material contract moved to `docs/playbooks/unified-unfamiliar-highlights.md`.
+- Memory contract (keep in mind):
+  - Unfamiliar item aggregation source of truth is `GET /api/vocabulary/unfamiliar-items` (SLR clicks + lookup logs + review highlights + proficiency signals).
+  - Cross-material highlighting is default-on for Reading, Sentence Study, Podcast intensive player, and Audiobook (casual + timeline); do not add per-page toggle.
+  - Lookup logging must preserve provenance (`source_type` + `source_id`) for later context tracing and recommendation features.
+  - `Mark Known` (`/api/proficiency/word`) must keep review queue clean: remove token from `ReviewItem.highlighted_items`, delete empty review items, and keep mastered tokens out of new `POST /api/review/create` payload persistence.
+  - Mastered tokens must not appear in unfamiliar aggregation outputs (`/api/vocabulary/unfamiliar-items`, `/api/vocabulary/difficult-words`).
+
 ### Collins Dictionary Parser
 
 High-quality structured data from Collins COBUILD dictionary.
@@ -578,6 +588,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)               | **部署运维** - deploy/backup/rollback/health-check 脚本约束           |
 | Web Nav Home Theme V2          | [docs/playbooks/web-nav-home-theme-v2.md](docs/playbooks/web-nav-home-theme-v2.md)                             | **Web 首页导航** - /nav IA、无历史态、Discover Rail、主题与热力图契约 |
 | Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                           | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约               |
+| Unified Unfamiliar Highlights  | [docs/playbooks/unified-unfamiliar-highlights.md](docs/playbooks/unified-unfamiliar-highlights.md)             | **跨材料词汇高亮** - 全局收集、来源保留、Mark Known 回收契约          |
 | Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md)         | 订阅源发现/订阅/书架/下载编排与访问控制契约                           |
 | Local Deployment               | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                                             | Docker 本地/内网部署                                                  |
 | Voice Integrations             | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                                         | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                    |

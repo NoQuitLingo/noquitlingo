@@ -26,6 +26,7 @@ import {
   transcribeAudiobook,
 } from "../../api/audiobook";
 import { apiPut } from "../../api/auth";
+import { getUnfamiliarItems } from "../../api/client";
 
 interface AudiobookTrack {
   index: number;
@@ -45,6 +46,9 @@ interface RendererLike {
   render: (props: {
     bundle: AudiobookBundle;
     showHighlights: boolean;
+    studyWordSet?: Set<string>;
+    studyPhraseSet?: Set<string>;
+    knownWords?: Set<string>;
     onWordClick: (word: string, sentence: string) => void;
     onTranscribe: () => void;
     isTranscribing: boolean;
@@ -66,6 +70,15 @@ export default function AudiobookPlayerView() {
   const [error, setError] = useState<string | null>(null);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
   const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
   const { addToast } = useToast();
 
@@ -112,12 +125,57 @@ export default function AudiobookPlayerView() {
     }
   }, [bookId, currentTrack]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setSessionKnownWords(new Set());
+
+    void getUnfamiliarItems("all", "recent", 500, 0)
+      .then((response) => {
+        if (cancelled) return;
+
+        const nextWords = new Set<string>();
+        const nextPhrases = new Set<string>();
+
+        (response.items || []).forEach((item) => {
+          const normalized = (item.text || "").toLowerCase().trim();
+          if (!normalized) return;
+          if (item.item_type === "phrase" || normalized.includes(" ")) {
+            nextPhrases.add(normalized);
+            return;
+          }
+          nextWords.add(normalized);
+        });
+
+        setGlobalStudyWordSet(nextWords);
+        setGlobalStudyPhraseSet(nextPhrases);
+      })
+      .catch((fetchError) => {
+        if (cancelled) return;
+        console.error(
+          "[AudiobookPlayer] Failed to load global highlights:",
+          fetchError,
+        );
+        setGlobalStudyWordSet(new Set());
+        setGlobalStudyPhraseSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, currentTrack]);
+
   // Handle word click
   const handleWordClick = useCallback(
     (word: string, sentence: string) => {
-      hookHandleWordClick(word, sentence);
+      const cleanWord = word.toLowerCase().trim();
+      if (!cleanWord) return;
+      const sourceId = bookId ? `audiobook:${bookId}:${currentTrack}` : null;
+      hookHandleWordClick(cleanWord, sentence, undefined, {
+        sourceType: "audiobook",
+        sourceId,
+      });
     },
-    [hookHandleWordClick],
+    [bookId, currentTrack, hookHandleWordClick],
   );
 
   const handlePlayInspectorAudio = useCallback((text: string) => {
@@ -139,6 +197,23 @@ export default function AudiobookPlayerView() {
         await apiPut("/api/proficiency/word", {
           word: normalizedWord,
           status: "mastered",
+        });
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.add(normalizedWord);
+          return next;
+        });
+        setGlobalStudyWordSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        setGlobalStudyPhraseSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
         });
         addToast(`Marked "${word}" as known`, "success");
         closeInspector();
@@ -286,6 +361,9 @@ export default function AudiobookPlayerView() {
             renderer.render({
               bundle: bundle as AudiobookBundle,
               showHighlights: true,
+              studyWordSet: globalStudyWordSet,
+              studyPhraseSet: globalStudyPhraseSet,
+              knownWords: sessionKnownWords,
               onWordClick: handleWordClick,
               onTranscribe: handleTranscribe,
               isTranscribing: isTranscribing,

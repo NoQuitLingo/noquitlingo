@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import { apiPut } from "../../api/auth";
+import { getUnfamiliarItems } from "../../api/client";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
@@ -142,6 +143,15 @@ export default function UnifiedPlayerView() {
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
   const {
     state: { settings },
     actions: { updateSetting },
@@ -260,6 +270,44 @@ export default function UnifiedPlayerView() {
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
+  }, [sourceType, contentId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSessionKnownWords(new Set());
+
+    void getUnfamiliarItems("all", "recent", 500, 0)
+      .then((response) => {
+        if (cancelled) return;
+        const nextWords = new Set<string>();
+        const nextPhrases = new Set<string>();
+
+        (response.items || []).forEach((item) => {
+          const normalized = (item.text || "").toLowerCase().trim();
+          if (!normalized) return;
+          if (item.item_type === "phrase" || normalized.includes(" ")) {
+            nextPhrases.add(normalized);
+            return;
+          }
+          nextWords.add(normalized);
+        });
+
+        setGlobalStudyWordSet(nextWords);
+        setGlobalStudyPhraseSet(nextPhrases);
+      })
+      .catch((fetchError) => {
+        if (cancelled) return;
+        console.error(
+          "[UnifiedPlayer] Failed to load global highlights:",
+          fetchError,
+        );
+        setGlobalStudyWordSet(new Set());
+        setGlobalStudyPhraseSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [sourceType, contentId]);
 
   const getSentenceText = useCallback((segment: AudioSegment) => {
@@ -592,6 +640,23 @@ export default function UnifiedPlayerView() {
         await apiPut("/api/proficiency/word", {
           word: normalizedWord,
           status: "mastered",
+        });
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.add(normalizedWord);
+          return next;
+        });
+        setGlobalStudyWordSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        setGlobalStudyPhraseSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
         });
         addToast(`Marked "${word}" as known`, "success");
         closeInspector();
@@ -1286,9 +1351,9 @@ export default function UnifiedPlayerView() {
     return {
       bundle,
       highlightSet: new Set<string>(),
-      studyWordSet: new Set<string>(),
-      studyPhraseSet: new Set<string>(),
-      knownWords: new Set<string>(),
+      studyWordSet: globalStudyWordSet,
+      studyPhraseSet: globalStudyPhraseSet,
+      knownWords: sessionKnownWords,
       showHighlights: true,
       getCollocations: (sentence: string): Collocation[] =>
         filterCollocationsByLevel(
@@ -1317,6 +1382,9 @@ export default function UnifiedPlayerView() {
     };
   }, [
     bundle,
+    globalStudyWordSet,
+    globalStudyPhraseSet,
+    sessionKnownWords,
     getCollocations,
     settings.collocationDisplayLevel,
     handleWordClick,

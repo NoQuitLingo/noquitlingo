@@ -202,17 +202,28 @@ async def test_get_difficult_words_merges_and_excludes_mastered():
     user = SimpleNamespace(user_id_str="u1")
     review_rows = [(["Hard", "Mastered"],), (["phrase one"],), (None,)]
     prof_rows = [("Fresh",), ("mastered",)]
+    slr_rows = [(["from_slr"], ["phrase from slr"])]
+    lookup_rows = [("from_lookup",), ("mastered",)]
     mastered_rows = [("Mastered",)]
     db = _FakeDB(
         [
             _ExecResult(rows=review_rows),
             _ExecResult(rows=prof_rows),
+            _ExecResult(rows=slr_rows),
+            _ExecResult(rows=lookup_rows),
             _ExecResult(rows=mastered_rows),
         ]
     )
 
     out = await router.get_difficult_words(db=db, current_user=user)
-    assert set(out.words) == {"hard", "phrase one", "fresh"}
+    assert set(out.words) == {
+        "hard",
+        "phrase one",
+        "fresh",
+        "from_slr",
+        "phrase from slr",
+        "from_lookup",
+    }
 
 
 def _build_unfamiliar_db():

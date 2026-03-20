@@ -254,6 +254,25 @@ async def get_difficult_words(
         WordProficiency.status != "mastered",  # Explicitly exclude mastered
     )
 
+    # 2.5 Fetch global click history from sentence-study records
+    slr_stmt = (
+        select(
+            SentenceLearningRecord.word_clicks,
+            SentenceLearningRecord.phrase_clicks,
+        )
+        .where(SentenceLearningRecord.user_id == current_user.user_id_str)
+        .order_by(desc(SentenceLearningRecord.updated_at))
+        .limit(3000)
+    )
+
+    # 2.6 Fetch vocabulary lookup logs (all materials)
+    lookup_stmt = (
+        select(VocabLearningLog.word)
+        .where(VocabLearningLog.user_id == current_user.user_id_str)
+        .order_by(desc(VocabLearningLog.created_at))
+        .limit(3000)
+    )
+
     # 3. Fetch mastered words to exclude from final result
     mastered_stmt = select(WordProficiency.word).where(
         WordProficiency.user_id == current_user.user_id_str,
@@ -263,6 +282,8 @@ async def get_difficult_words(
     # Execute queries
     review_result = await db.execute(review_stmt)
     prof_result = await db.execute(prof_stmt)
+    slr_result = await db.execute(slr_stmt)
+    lookup_result = await db.execute(lookup_stmt)
     mastered_result = await db.execute(mastered_stmt)
 
     # Build mastered set first
@@ -289,6 +310,26 @@ async def get_difficult_words(
             word_lower = word.lower().strip()
             if word_lower not in mastered_set:
                 difficult_set.add(word_lower)
+
+    # Process sentence-study click history
+    for word_clicks, phrase_clicks in slr_result.all():
+        for token in word_clicks or []:
+            if isinstance(token, str):
+                normalized = token.lower().strip()
+                if normalized and normalized not in mastered_set:
+                    difficult_set.add(normalized)
+        for token in phrase_clicks or []:
+            if isinstance(token, str):
+                normalized = token.lower().strip()
+                if normalized and normalized not in mastered_set:
+                    difficult_set.add(normalized)
+
+    # Process cross-material lookup logs
+    for (word,) in lookup_result.all():
+        if isinstance(word, str):
+            normalized = word.lower().strip()
+            if normalized and normalized not in mastered_set:
+                difficult_set.add(normalized)
 
     return DifficultWordsResponse(words=list(difficult_set))
 
@@ -502,6 +543,7 @@ async def get_unfamiliar_items(
             )
 
     # 4) Word proficiency difficulty
+    mastered_items: Set[str] = set()
     proficiency_stmt = (
         select(
             WordProficiency.word,
@@ -519,6 +561,8 @@ async def get_unfamiliar_items(
         entry = ensure_item(row.word, "word")
         if not entry:
             continue
+        if row.status == "mastered":
+            mastered_items.add(entry["text"])
         if row.difficulty_score is not None:
             current = entry["difficulty_score"]
             score = float(row.difficulty_score)
@@ -534,6 +578,9 @@ async def get_unfamiliar_items(
 
     unfamiliar_items: List[UnfamiliarItem] = []
     for entry in items_map.values():
+        if entry["text"] in mastered_items:
+            continue
+
         types: Set[str] = entry["types"]
         if "phrase" in types and "word" not in types:
             final_type: Literal["word", "phrase"] = "phrase"

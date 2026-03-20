@@ -21,6 +21,7 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { apiPost, apiPut } from "../../api/auth";
 import {
   deleteVocabularyLookup,
+  getUnfamiliarItems,
   getVocabularyLookupLogs,
   type VocabularyLookupLogItem,
 } from "../../api/client";
@@ -525,6 +526,41 @@ const ReadingMode = () => {
         setLoadedHighlightOptionIndex(idx);
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
+
+        void getUnfamiliarItems("all", "recent", 500, 0)
+          .then((response) => {
+            if (
+              isUnmountedRef.current ||
+              loadEpoch !== articleLoadEpochRef.current
+            ) {
+              return;
+            }
+
+            setSelectedArticle((prev) => {
+              if (!prev) return prev;
+              const nextWordSet = new Set(prev.studyWordSet || []);
+              const nextPhraseSet = new Set(prev.studyPhraseSet || []);
+
+              (response.items || []).forEach((item) => {
+                const normalized = (item.text || "").toLowerCase().trim();
+                if (!normalized) return;
+                if (item.item_type === "phrase" || normalized.includes(" ")) {
+                  nextPhraseSet.add(normalized);
+                  return;
+                }
+                nextWordSet.add(normalized);
+              });
+
+              return {
+                ...prev,
+                studyWordSet: nextWordSet,
+                studyPhraseSet: nextPhraseSet,
+              };
+            });
+          })
+          .catch((error) => {
+            console.error("Failed to load global unfamiliar items:", error);
+          });
 
         void getVocabularyLookupLogs(sourceId, 200)
           .then((logs) => {

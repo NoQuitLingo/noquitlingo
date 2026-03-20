@@ -16,7 +16,7 @@ import { useNavigate } from "react-router-dom";
 
 // Local imports
 import sentenceStudyApi from "./api";
-import { getDifficultWords } from "../../api/client";
+import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import { mapLevelToOptionIndex } from "../reading/constants";
 import WordInspector from "../reading/WordInspector";
@@ -349,14 +349,20 @@ const SentenceStudy = () => {
           sentenceIndex,
         } = resolveSentenceStudyBootstrapTarget(window.location.search);
 
-        // Fetch global difficult words in parallel
-        getDifficultWords()
+        // Fetch global unfamiliar items in parallel (all sources).
+        void getUnfamiliarItems("all", "recent", 500, 0)
           .then((data) => {
-            if (data && data.words) {
-              setGlobalDifficultWords(new Set(data.words as string[]));
-            }
+            const words = new Set<string>();
+            (data.items || []).forEach((item) => {
+              const normalized = (item.text || "").toLowerCase().trim();
+              if (!normalized) return;
+              words.add(normalized);
+            });
+            setGlobalDifficultWords(words);
           })
-          .catch((e) => console.error("Failed to load difficult words:", e));
+          .catch((e) =>
+            console.error("Failed to load global unfamiliar items:", e),
+          );
 
         const [booksData, calibrationData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks(),
@@ -788,6 +794,10 @@ const SentenceStudy = () => {
         cleanWord,
         sentence || flatSentences[currentIndex]?.text || "",
         keyWord,
+        {
+          sourceType: "epub",
+          sourceId: currentArticle?.id || null,
+        },
       );
     },
     [
@@ -796,6 +806,7 @@ const SentenceStudy = () => {
       baseHandleWordClick,
       flatSentences,
       currentIndex,
+      currentArticle?.id,
       playAudio,
       settings.autoPronounce,
     ],
