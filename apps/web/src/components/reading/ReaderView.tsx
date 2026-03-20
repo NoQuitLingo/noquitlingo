@@ -254,6 +254,30 @@ const ReaderView = ({
   }, [article, loadCollocations, prefetchCollocations]);
 
   useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
+
+  useEffect(() => {
     const resumeRaw = Number(
       (article.metadata as Record<string, unknown> | undefined)
         ?.resume_sentence_index,
@@ -447,7 +471,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="h-safe-viewport flex flex-col bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="relative h-safe-viewport flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
 
@@ -547,11 +571,11 @@ const ReaderView = ({
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Article Text */}
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto overscroll-y-contain px-4 md:px-0 py-12 scroll-smooth custom-scrollbar"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
         >
           <article className="max-w-2xl mx-auto pb-32">
             {/* Article Header - Cyber-Noir Style */}
