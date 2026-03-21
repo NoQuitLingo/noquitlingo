@@ -160,6 +160,13 @@ const SettingsPage = () => {
 
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
+  const contentDownloadDir = settings.desktopContentDownloadDir?.trim() || "";
+  const effectiveDownloadDir =
+    contentDownloadDir || desktopDownloadsPath || "system Downloads folder";
+  const audiobookDownloadDir =
+    effectiveDownloadDir === "system Downloads folder"
+      ? "<system Downloads>/audiobooks"
+      : `${effectiveDownloadDir.replace(/[\\/]$/, "")}/audiobooks`;
 
   useEffect(() => {
     let cancelled = false;
@@ -624,7 +631,7 @@ const SettingsPage = () => {
 
                     <SettingsRow
                       title="Content Download Directory"
-                      description={`Unified base directory for all learning downloads (reading, podcast, audiobook). Current path: ${settings.desktopContentDownloadDir?.trim() || desktopDownloadsPath || "system Downloads folder"}. Files are organized into subfolders automatically.`}
+                      description={`Unified base directory for all learning downloads (reading, podcast, audiobook). Current path: ${effectiveDownloadDir}. AudioBook files are always loaded from: ${audiobookDownloadDir}. Files are organized into subfolders automatically.`}
                     >
                       <div className="flex items-center gap-2">
                         <button

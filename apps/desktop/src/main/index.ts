@@ -218,12 +218,10 @@ function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
 function getManagedBackendEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   const snapshot = readDesktopSettingsSnapshot();
-  const rawDownloadDir = snapshot?.desktopContentDownloadDir;
-  if (typeof rawDownloadDir === "string") {
-    const normalized = rawDownloadDir.trim();
-    if (normalized) {
-      env.CONTENT_DOWNLOAD_DIR = normalized;
-    }
+  const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
+  if (contentDownloadDir) {
+    env.CONTENT_DOWNLOAD_DIR = contentDownloadDir;
+    env.LOCAL_AUDIOBOOK_LIBRARY_DIR = join(contentDownloadDir, "audiobooks");
   }
   return env;
 }
@@ -829,7 +827,7 @@ async function applyManagedBackendSettingsChange(
   }
 
   logDesktop(
-    `Content download directory changed. Reloading managed backend (${mode}) to apply new CONTENT_DOWNLOAD_DIR.`,
+    `Content settings changed. Reloading managed backend (${mode}) to apply updated content directories.`,
   );
   await stopManagedBackend();
   const startupIssue = await startManagedBackendIfNeeded();
