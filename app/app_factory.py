@@ -54,6 +54,9 @@ async def lifespan(app: FastAPI):
     background_tasks.append(("podcast_cache_refresher", podcast_refresher_task))
 
     from app.services.content.content_analysis import content_analysis_service
+    from app.services.content.source_subscription_service import (
+        prewarm_discover_sources_cache,
+    )
 
     async def run_content_analysis():
         await asyncio.sleep(30)
@@ -65,6 +68,13 @@ async def lifespan(app: FastAPI):
 
     content_analysis_task = asyncio.create_task(run_content_analysis())
     background_tasks.append(("content_analysis", content_analysis_task))
+
+    async def run_discover_prewarm():
+        await asyncio.sleep(1)
+        await prewarm_discover_sources_cache()
+
+    discover_prewarm_task = asyncio.create_task(run_discover_prewarm())
+    background_tasks.append(("discover_sources_prewarm", discover_prewarm_task))
 
     yield
 

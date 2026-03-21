@@ -50,6 +50,7 @@ PODCAST_SOURCE_PREFIX = "podcast:rss:"
 DISCOVER_FETCH_TIMEOUT_SECONDS = 20.0
 _REMOTE_JSON_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 _REMOTE_JSON_REFRESH_TASKS: Dict[str, asyncio.Task[None]] = {}
+_REMOTE_JSON_INFLIGHT: Dict[str, asyncio.Task[Dict[str, Any]]] = {}
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
@@ -243,7 +244,28 @@ async def _fetch_json(url: str) -> Dict[str, Any]:
         _ensure_background_refresh(url)
         return cached[1]
 
-    return await _fetch_json_uncached(url)
+    inflight = _REMOTE_JSON_INFLIGHT.get(url)
+    if inflight and not inflight.done():
+        return await inflight
+
+    task = asyncio.create_task(_fetch_json_uncached(url))
+    _REMOTE_JSON_INFLIGHT[url] = task
+    try:
+        return await task
+    finally:
+        current = _REMOTE_JSON_INFLIGHT.get(url)
+        if current is task:
+            _REMOTE_JSON_INFLIGHT.pop(url, None)
+
+
+async def prewarm_discover_sources_cache() -> None:
+    url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
+    if not url:
+        return
+    try:
+        await _fetch_json(url)
+    except Exception:
+        logger.warning("Discover sources prewarm failed for %s", url, exc_info=True)
 
 
 def _supports_for_source_type(source_type: DiscoverSourceType) -> List[LearningMode]:
