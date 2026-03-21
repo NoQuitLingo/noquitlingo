@@ -207,6 +207,7 @@ export default function PodcastFeedDetailView() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
@@ -526,7 +527,9 @@ export default function PodcastFeedDetailView() {
 
   async function handleRefresh(silent = false) {
     try {
-      if (!silent) {
+      if (silent) {
+        setAutoRefreshing(true);
+      } else {
         setRefreshing(true);
       }
       const result = await podcastApi.refreshFeed(feedId);
@@ -534,10 +537,10 @@ export default function PodcastFeedDetailView() {
         const activeQuery = episodeQueryRef.current;
         // Only reload if not silent refresh, otherwise just show toast
         if (!silent) {
-          void loadFeed(true, activeQuery); // Reset to top
+          await loadFeed(true, activeQuery); // Reset to top
         } else {
           // Silent refresh: reload in background without full-page loading
-          void loadFeed(false, activeQuery);
+          await loadFeed(false, activeQuery);
         }
       }
       if (!silent) {
@@ -548,7 +551,9 @@ export default function PodcastFeedDetailView() {
         addToast("Refresh failed: " + getErrorMessage(e), "error");
       }
     } finally {
-      if (!silent) {
+      if (silent) {
+        setAutoRefreshing(false);
+      } else {
         setRefreshing(false);
       }
     }
@@ -1006,6 +1011,8 @@ export default function PodcastFeedDetailView() {
     );
   }
 
+  const isRefreshing = refreshing || autoRefreshing;
+
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base pb-32 font-sans text-text-primary">
       {/* Background Ambience */}
@@ -1106,51 +1113,60 @@ export default function PodcastFeedDetailView() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => handleRefresh(false)}
-                disabled={refreshing}
-                className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
-                />
-                Refresh
-              </button>
-
-              {feed.website_url && (
-                <a
-                  href={feed.website_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                  Website
-                </a>
-              )}
-
-              {isSubscribed ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                 <button
-                  onClick={requestUnsubscribe}
-                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 rounded-xl transition-colors border border-semantic-danger/10 hover:border-semantic-danger/30"
+                  onClick={() => handleRefresh(false)}
+                  disabled={isRefreshing}
+                  className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
                 >
-                  <Trash2 className="w-3 h-3" />
-                  Unsubscribe
+                  <RefreshCw
+                    className={`w-3 h-3 ${isRefreshing ? "animate-spin" : ""}`}
+                  />
+                  {isRefreshing ? "Refreshing" : "Refresh"}
                 </button>
-              ) : (
-                <button
-                  onClick={handleSubscribe}
-                  disabled={subscribing}
-                  className="flex items-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-accent-primary text-text-inverse rounded-xl hover:bg-accent-primary/90 transition-colors shadow-lg shadow-accent-primary/20"
-                >
-                  {subscribing ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Plus className="w-3 h-3" />
-                  )}
-                  Subscribe
-                </button>
+
+                {isSubscribed ? (
+                  <button
+                    onClick={requestUnsubscribe}
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 rounded-xl transition-colors border border-semantic-danger/10 hover:border-semantic-danger/30 sm:w-auto"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Unsubscribe
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSubscribe}
+                    disabled={subscribing}
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-accent-primary text-text-inverse rounded-xl hover:bg-accent-primary/90 transition-colors shadow-lg shadow-accent-primary/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                  >
+                    {subscribing ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Plus className="w-3 h-3" />
+                    )}
+                    Subscribe
+                  </button>
+                )}
+
+                {feed.website_url && (
+                  <a
+                    href={feed.website_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border sm:col-auto sm:w-auto"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Website
+                  </a>
+                )}
+              </div>
+
+              {autoRefreshing && (
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-accent-primary/90 bg-accent-primary/10 border border-accent-primary/20 rounded-lg px-2 py-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Auto refreshing
+                </div>
               )}
             </div>
           </div>

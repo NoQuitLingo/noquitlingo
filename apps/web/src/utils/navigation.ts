@@ -14,3 +14,7 @@ export function navigateBackOr(
 
   navigate(fallbackPath);
 }
+
+export function navigateToAudiobookLibrary(navigate: NavigateFunction) {
+  navigate("/audiobook", { replace: true });
+}

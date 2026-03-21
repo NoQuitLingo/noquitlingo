@@ -28,6 +28,7 @@ import {
 import { apiPut } from "../../api/auth";
 import { getUnfamiliarItems } from "../../api/client";
 import { shouldShowAudiobookLoader } from "./loadingState";
+import { navigateToAudiobookLibrary } from "../../utils/navigation";
 
 interface AudiobookTrack {
   index: number;
@@ -318,7 +319,7 @@ export default function AudiobookPlayerView() {
       {/* Header */}
       <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
         <button
-          onClick={() => navigate("/audiobook")}
+          onClick={() => navigateToAudiobookLibrary(navigate)}
           className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
