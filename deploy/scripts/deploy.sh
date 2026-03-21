@@ -90,17 +90,28 @@ fi
 echo -e "\n${YELLOW}3. Building and starting services...${NC}"
 
 # Ensure swap exists for low-memory VPS (Vite build needs ~1.5GB)
-if [ "$(swapon --show | wc -l)" -le 1 ]; then
-    SWAPFILE="/swapfile"
-    if [ ! -f "$SWAPFILE" ]; then
-        echo -e "${YELLOW}Creating 2GB swap file for build safety...${NC}"
-        dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 2>/dev/null
-        chmod 600 "$SWAPFILE"
-        mkswap "$SWAPFILE" >/dev/null
+if command -v swapon >/dev/null 2>&1; then
+    if [ "$(swapon --show | wc -l)" -le 1 ]; then
+        SWAPFILE="/swapfile"
+        if [ "$(id -u)" -ne 0 ]; then
+            echo -e "${YELLOW}Skipping swap setup (requires root).${NC}"
+        else
+            if [ ! -f "$SWAPFILE" ]; then
+                echo -e "${YELLOW}Creating 2GB swap file for build safety...${NC}"
+                if dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 2>/dev/null; then
+                    chmod 600 "$SWAPFILE"
+                    mkswap "$SWAPFILE" >/dev/null
+                else
+                    echo -e "${YELLOW}Warning: failed to create swap file, continuing without swap.${NC}"
+                fi
+            fi
+            if [ -f "$SWAPFILE" ] && ! swapon --show | grep -q "$SWAPFILE"; then
+                swapon "$SWAPFILE" 2>/dev/null && echo -e "${GREEN}Swap enabled.${NC}" || true
+            fi
+        fi
     fi
-    if ! swapon --show | grep -q "$SWAPFILE"; then
-        swapon "$SWAPFILE" 2>/dev/null && echo -e "${GREEN}Swap enabled.${NC}" || true
-    fi
+else
+    echo -e "${YELLOW}swapon not available, skipping swap setup.${NC}"
 fi
 
 BUILD_ARGS=""

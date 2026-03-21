@@ -7,7 +7,7 @@ const VoiceMode = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-bg-base text-text-primary">
+    <div className="relative flex h-safe-viewport flex-col overflow-hidden bg-bg-base text-text-primary">
       {/* Background Effects */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-accent-primary/5 blur-[120px] rounded-full" />
@@ -35,7 +35,7 @@ const VoiceMode = () => {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 flex-1 overflow-y-auto custom-scrollbar">
+      <main className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain custom-scrollbar">
         <NegotiationInterface />
       </main>
     </div>

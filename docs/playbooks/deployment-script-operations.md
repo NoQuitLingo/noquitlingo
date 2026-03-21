@@ -1,0 +1,43 @@
+---
+name: Deployment Script Operations
+description: Use when deploying with deploy/scripts, managing backups and rollbacks, or validating production health behavior and Docker persistence defaults.
+---
+
+# Deployment Script Operations
+
+> **When to use**: 使用 `deploy/scripts/*` 做部署、备份、回滚、健康检查时。
+
+## Core Behavior
+
+- `deploy/scripts/deploy.sh` prunes dangling images (`<none>`) after successful deploy.
+- Use `./scripts/deploy.sh --no-prune` when intermediate images are needed for debugging.
+- Swap setup in `deploy.sh` degrades gracefully on non-root/restricted hosts (warn-and-continue).
+
+## Backup / Rollback Contract
+
+- `deploy/scripts/prod-backup.sh` creates on-demand SQL backups with metadata (git SHA + Alembic revision).
+- `deploy/scripts/prod-rollback.sh`:
+  - restores from backup
+  - auto-creates `pre_rollback` snapshot before destructive restore
+  - verifies app-internal health first; ingress health is warning-only
+
+## Docker Persistence Defaults
+
+- `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/nce`.
+- Default `USER_HOME` / `CONTENT_DOWNLOAD_DIR` point to this mounted volume so downloaded libraries survive container recreation.
+
+## Environment-Sourced DB Config
+
+- `deploy/scripts/restore.sh` reads `DB_USER` / `DB_PASSWORD` / `DB_NAME` from `deploy/.env`.
+- `deploy/scripts/health-check.sh` reads `DB_USER` from `deploy/.env` for `pg_isready`.
+
+## Health Check Scope
+
+- `deploy/scripts/health-check.sh` reports both:
+  - app-internal health: `app:8000/health`
+  - ingress health: `https://localhost/health`
+
+## Backup Script Safety
+
+- `deploy/scripts/backup.sh` enforces `PGUSER` / `PGDATABASE` checks.
+- `deploy/scripts/backup.sh` uses strict shell mode (`set -euo pipefail`) for safer cron execution.

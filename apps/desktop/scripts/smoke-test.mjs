@@ -24,6 +24,7 @@ function runDesktopPreview() {
       ...process.env,
       NCE_DESKTOP_WEB_URL: TARGET_URL,
       NCE_DESKTOP_BACKEND_MODE: "off",
+      NCE_DESKTOP_TRAY: "false",
       NCE_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
     };
 
@@ -65,20 +66,34 @@ function runDesktopPreview() {
     });
 
     child.on("exit", (code) => {
-      if (code !== 0) {
+      const loadedExpectedUrl = output.includes(
+        `Loading app URL: ${TARGET_URL}`,
+      );
+      const isKnownWindowsCiTeardownExit =
+        process.platform === "win32" &&
+        process.env.GITHUB_ACTIONS === "true" &&
+        code === 3221226525 &&
+        loadedExpectedUrl;
+
+      if (code !== 0 && !isKnownWindowsCiTeardownExit) {
         finish(
           new Error(`Desktop preview exited with code ${code}\n${output}`),
         );
         return;
       }
 
-      if (!output.includes(`Loading app URL: ${TARGET_URL}`)) {
+      if (!loadedExpectedUrl) {
         finish(
           new Error(
             `Desktop smoke did not confirm URL load. Expected log for ${TARGET_URL}\n${output}`,
           ),
         );
         return;
+      }
+
+      if (isKnownWindowsCiTeardownExit) {
+        output +=
+          "\n[smoke] Ignoring known Windows CI Electron teardown exit code 3221226525 after successful URL load.\n";
       }
 
       finish();

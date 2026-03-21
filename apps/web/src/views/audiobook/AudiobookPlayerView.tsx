@@ -6,8 +6,8 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
-  type ComponentType,
   type ReactNode,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -25,6 +25,10 @@ import {
   saveAudiobookProgress,
   transcribeAudiobook,
 } from "../../api/audiobook";
+import { apiPut } from "../../api/auth";
+import { getUnfamiliarItems } from "../../api/client";
+import { shouldShowAudiobookLoader } from "./loadingState";
+import { navigateToAudiobookLibrary } from "../../utils/navigation";
 
 interface AudiobookTrack {
   index: number;
@@ -33,6 +37,7 @@ interface AudiobookTrack {
 }
 
 interface AudiobookBundle {
+  id?: string;
   title?: string;
   metadata?: {
     tracks?: AudiobookTrack[];
@@ -44,15 +49,14 @@ interface RendererLike {
   render: (props: {
     bundle: AudiobookBundle;
     showHighlights: boolean;
+    studyWordSet?: Set<string>;
+    studyPhraseSet?: Set<string>;
+    knownWords?: Set<string>;
     onWordClick: (word: string, sentence: string) => void;
     onTranscribe: () => void;
     isTranscribing: boolean;
   }) => ReactNode;
 }
-
-const WordInspectorPanel = WordInspector as unknown as ComponentType<
-  Record<string, unknown>
->;
 
 // Initialize renderers on load
 initializeRenderers();
@@ -69,6 +73,16 @@ export default function AudiobookPlayerView() {
   const [error, setError] = useState<string | null>(null);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
   const { addToast } = useToast();
 
   // Word explanation
@@ -114,24 +128,118 @@ export default function AudiobookPlayerView() {
     }
   }, [bookId, currentTrack]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setSessionKnownWords(new Set());
+
+    void getUnfamiliarItems("all", "recent", 500, 0)
+      .then((response) => {
+        if (cancelled) return;
+
+        const nextWords = new Set<string>();
+        const nextPhrases = new Set<string>();
+
+        (response.items || []).forEach((item) => {
+          const normalized = (item.text || "").toLowerCase().trim();
+          if (!normalized) return;
+          if (item.item_type === "phrase" || normalized.includes(" ")) {
+            nextPhrases.add(normalized);
+            return;
+          }
+          nextWords.add(normalized);
+        });
+
+        setGlobalStudyWordSet(nextWords);
+        setGlobalStudyPhraseSet(nextPhrases);
+      })
+      .catch((fetchError) => {
+        if (cancelled) return;
+        console.error(
+          "[AudiobookPlayer] Failed to load global highlights:",
+          fetchError,
+        );
+        setGlobalStudyWordSet(new Set());
+        setGlobalStudyPhraseSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, currentTrack]);
+
   // Handle word click
   const handleWordClick = useCallback(
     (word: string, sentence: string) => {
-      hookHandleWordClick(word, sentence);
+      const cleanWord = word.toLowerCase().trim();
+      if (!cleanWord) return;
+      const sourceId = bookId ? `audiobook:${bookId}:${currentTrack}` : null;
+      hookHandleWordClick(cleanWord, sentence, undefined, {
+        sourceType: "audiobook",
+        sourceId,
+      });
     },
-    [hookHandleWordClick],
+    [bookId, currentTrack, hookHandleWordClick],
+  );
+
+  const handlePlayInspectorAudio = useCallback((text: string) => {
+    if (!text) return;
+    inspectorAudioRef.current?.pause();
+    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
+    inspectorAudioRef.current = audio;
+    audio.play().catch((error) => {
+      console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
+    });
+  }, []);
+
+  const handleMarkWordAsKnown = useCallback(
+    async (word: string) => {
+      const normalizedWord = word.trim().toLowerCase();
+      if (!normalizedWord) return;
+
+      try {
+        await apiPut("/api/proficiency/word", {
+          word: normalizedWord,
+          status: "mastered",
+        });
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.add(normalizedWord);
+          return next;
+        });
+        setGlobalStudyWordSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        setGlobalStudyPhraseSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        addToast(`Marked "${word}" as known`, "success");
+        closeInspector();
+      } catch (error) {
+        console.error("[AudiobookPlayer] Failed to mark word as known:", error);
+        addToast("Failed to sync status to server", "error");
+      }
+    },
+    [addToast, closeInspector],
   );
 
   // Handle track change
   const handleTrackChange = useCallback(
     (trackIndex: number) => {
-      setSearchParams({ track: trackIndex.toString() });
+      const nextSearchParams = new URLSearchParams(searchParams);
+      nextSearchParams.set("track", trackIndex.toString());
+      setSearchParams(nextSearchParams, { replace: true });
       // Only close track list on mobile (< lg breakpoint)
       if (window.innerWidth < 1024) {
         setShowTrackList(false);
       }
     },
-    [setSearchParams],
+    [searchParams, setSearchParams],
   );
 
   // Handle transcription
@@ -199,13 +307,21 @@ export default function AudiobookPlayerView() {
   // Extract tracks from metadata
   const tracks = bundle?.metadata?.tracks || [];
   const trackCount = bundle?.metadata?.track_count || 0;
+  const isCurrentBookBundle = Boolean(
+    bundle?.id && bookId && bundle.id.startsWith(`audiobook:${bookId}:`),
+  );
+  const showLoader = shouldShowAudiobookLoader(
+    isLoading,
+    Boolean(bundle),
+    isCurrentBookBundle,
+  );
 
   return (
-    <div className="h-screen flex flex-col bg-bg-base text-text-primary">
+    <div className="h-safe-viewport flex flex-col bg-bg-base text-text-primary">
       {/* Header */}
       <header className="z-50 flex h-14 shrink-0 items-center border-b border-border-subtle bg-bg-base/80 px-4 backdrop-blur-xl">
         <button
-          onClick={() => navigate("/audiobook")}
+          onClick={() => navigateToAudiobookLibrary(navigate)}
           className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
@@ -243,7 +359,7 @@ export default function AudiobookPlayerView() {
       <div className="flex-1 flex overflow-hidden relative">
         {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {isLoading ? (
+          {showLoader ? (
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
             </div>
@@ -258,6 +374,9 @@ export default function AudiobookPlayerView() {
             renderer.render({
               bundle: bundle as AudiobookBundle,
               showHighlights: true,
+              studyWordSet: globalStudyWordSet,
+              studyPhraseSet: globalStudyPhraseSet,
+              knownWords: sessionKnownWords,
               onWordClick: handleWordClick,
               onTranscribe: handleTranscribe,
               isTranscribing: isTranscribing,
@@ -326,11 +445,13 @@ export default function AudiobookPlayerView() {
         {/* Word Inspector Sidebar */}
         {selectedWord && (
           <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-bg-surface shadow-2xl">
-            <WordInspectorPanel
+            <WordInspector
               selectedWord={selectedWord}
               isPhrase={isPhrase}
               isInspecting={isInspecting}
               inspectorData={inspectorData}
+              onPlayAudio={handlePlayInspectorAudio}
+              onMarkAsKnown={handleMarkWordAsKnown}
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}

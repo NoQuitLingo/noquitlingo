@@ -185,12 +185,18 @@ Keep English simple and clear.""",
 }
 
 
-COLLOCATION_PROMPT = """Analyze this sentence and identify useful English collocations, phrasal verbs, and fixed expressions for learners.
+COLLOCATION_PROMPT = """Analyze this sentence and identify useful English multi-word expressions for learners.
 
 Sentence: "{sentence}"
 
 Word list with indices:
 {word_list}
+
+Internal taxonomy for analysis (do not add extra output fields):
+- collocation: common lexical combination (e.g., make a decision)
+- phrasal_verb: verb + particle/preposition unit (e.g., carry out)
+- fixed_expression: semi-fixed discourse chunk (e.g., in terms of)
+- idiom: non-literal or strongly conventionalized phrase (e.g., break the ice)
 
 Return a JSON object with this exact shape:
 {{
@@ -220,9 +226,15 @@ For each collocation item, provide:
 - "confidence": float between 0 and 1
 
 Selection constraints:
-- Keep only phrase-level units with learning value.
-- Skip trivial transparent chunks unless very common and pedagogically useful.
-- Prefer 2-8 items per sentence.
+- Keep only phrase-level units with clear learning value.
+- Include idioms when present, even if meaning is non-literal.
+- Include phrasal verbs when verb + particle acts as one semantic unit.
+- Include fixed expressions when they are reusable discourse/grammar chunks.
+- Skip low-value fragments (e.g., "in the", "of the", "at the", "there is", "it is").
+- Skip named entities, pure numbers, and punctuation-led spans.
+- Prefer 2-8 items per sentence; if sentence has few useful units, return fewer.
+- Ensure start/end indices exactly match the phrase tokens in the provided word list.
+- key_word should be a useful dictionary headword from the phrase, not an article/preposition.
 
 Only include genuine multi-word expressions that act as a unit.
 Reasoning must be natural English (no score codes, no symbols-only labels).
@@ -249,6 +261,9 @@ Word list:
 {word_list}
 
 Rules:
+- include useful collocations, phrasal verbs, fixed expressions, and idioms
+- exclude trivial fragments ("in the", "of the", "at the", etc.)
+- key_word must not be an article or preposition unless unavoidable
 - max 6 collocations
 - no markdown, no commentary
 - reasoning must be short plain English

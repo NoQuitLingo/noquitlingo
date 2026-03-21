@@ -3,6 +3,26 @@ import pytest
 from app.api.routers.content_interfaces import reading as router
 
 
+class _FakeExecuteResult:
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class _FakeDb:
+    def __init__(self, reading_session=None):
+        self._reading_session = reading_session
+        self.commit_calls = 0
+
+    async def execute(self, _stmt):
+        return _FakeExecuteResult(self._reading_session)
+
+    async def commit(self):
+        self.commit_calls += 1
+
+
 def test_heartbeat_and_end_request_coerce_nulls():
     hb = router.HeartbeatRequest(
         session_id=1,
@@ -43,15 +63,24 @@ async def test_api_start_reading_success_and_failure(monkeypatch):
         assert kwargs["article_title"] == ""
         return 123
 
+    captured_upsert = []
+
+    async def _noop_upsert(*_args, **kwargs):
+        captured_upsert.append(kwargs)
+        return None
+
     monkeypatch.setattr(router, "start_reading_session", _ok_start)
-    ok = await router.api_start_reading(body, user_id="u1", db=object())
+    monkeypatch.setattr(router, "upsert_progress_cursor", _noop_upsert)
+    ok = await router.api_start_reading(body, user_id="u1", db=_FakeDb())
     assert ok == {"success": True, "session_id": 123}
+    assert captured_upsert[-1]["is_finished"] is None
+    assert captured_upsert[-1]["keep_max_position"] is True
 
     async def _fail_start(**_kwargs):
         return 0
 
     monkeypatch.setattr(router, "start_reading_session", _fail_start)
-    failed = await router.api_start_reading(body, user_id="u1", db=object())
+    failed = await router.api_start_reading(body, user_id="u1", db=_FakeDb())
     assert failed["success"] is False
 
 
@@ -73,9 +102,25 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
         assert kwargs["scroll_jump_count"] == 1
         return True
 
+    captured_cursor_updates = []
+
+    async def _capture_upsert(*_args, **kwargs):
+        captured_cursor_updates.append(kwargs)
+        return None
+
+    reading_session = type(
+        "ReadingSessionStub",
+        (),
+        {"source_type": "epub", "source_id": "epub:book:0", "total_sentences": 10},
+    )()
+    db = _FakeDb(reading_session)
+
     monkeypatch.setattr(router, "update_reading_session", _update)
-    hb = await router.api_heartbeat(hb_body, user_id="u1", db=object())
+    monkeypatch.setattr(router, "upsert_progress_cursor", _capture_upsert)
+    hb = await router.api_heartbeat(hb_body, user_id="u1", db=db)
     assert hb == {"success": True}
+    assert captured_cursor_updates[-1]["position_seconds"] == 8.0
+    assert captured_cursor_updates[-1]["keep_max_position"] is False
 
     async def _word_click(session_id, user_id, db):
         assert session_id == 10
@@ -84,7 +129,7 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
 
     monkeypatch.setattr(router, "increment_word_click", _word_click)
     wc = await router.api_word_click(
-        router.WordClickRequest(session_id=10), user_id="u1", db=object()
+        router.WordClickRequest(session_id=10), user_id="u1", db=_FakeDb()
     )
     assert wc == {"success": False}
 
@@ -101,20 +146,23 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
     end = await router.api_end_reading(
         router.EndSessionRequest(
             session_id=10,
+            current_sentence_index=4,
             max_sentence_reached=9,
             total_active_seconds=30,
             total_idle_seconds=3,
             scroll_jump_count=2,
         ),
         user_id="u1",
-        db=object(),
+        db=db,
     )
     assert end["validated_words"] == 88
+    assert captured_cursor_updates[-1]["position_seconds"] == 5.0
+    assert captured_cursor_updates[-1]["keep_max_position"] is False
 
     async def _stats(user_id, db):
         assert user_id == "u1"
         return {"days": 7, "validated_words": 999}
 
     monkeypatch.setattr(router, "get_reading_stats_v2", _stats)
-    stats = await router.api_reading_stats(user_id="u1", db=object())
+    stats = await router.api_reading_stats(user_id="u1", db=_FakeDb())
     assert stats["validated_words"] == 999

@@ -147,9 +147,9 @@ const PerformanceReport = () => {
   const memory_curve = data?.memory_curve;
 
   return (
-    <div>
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="stats" />
-      <section className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+      <section className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain bg-bg-base">
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
@@ -164,7 +164,7 @@ const PerformanceReport = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl p-6 pb-24 md:p-12 md:pb-12">
+        <div className="relative z-10 mx-auto max-w-7xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           {/* Header */}
           <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex items-center gap-6">

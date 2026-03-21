@@ -12,7 +12,6 @@ import {
   useCallback,
   useRef,
   useLayoutEffect,
-  type ComponentType,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -24,6 +23,8 @@ import {
   Plus,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
+import { apiPut } from "../../api/auth";
+import { getUnfamiliarItems } from "../../api/client";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
@@ -33,7 +34,6 @@ import {
   savePositionLocal,
   getLatestPosition,
 } from "../../utils/localProgress";
-import { getCachedAudioUrl } from "../../utils/offline";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
   useAudioPlayer,
@@ -58,6 +58,7 @@ import {
   SUBTITLE_OFFSET_STEP_SECONDS,
   useSubtitleOffset,
 } from "./useSubtitleOffset";
+import { resolvePodcastAudioSource } from "./podcastAudioSource";
 
 interface AudioSegment {
   index: number;
@@ -135,10 +136,6 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   );
 };
 
-const WordInspectorPanel = WordInspector as unknown as ComponentType<
-  Record<string, unknown>
->;
-
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -146,6 +143,15 @@ export default function UnifiedPlayerView() {
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
   const {
     state: { settings },
     actions: { updateSetting },
@@ -223,6 +229,7 @@ export default function UnifiedPlayerView() {
       contentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
+  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
   const quickJumpResumePlaybackRef = useRef(false);
   const sentenceNavIndexRef = useRef<number | null>(null);
@@ -263,6 +270,44 @@ export default function UnifiedPlayerView() {
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
+  }, [sourceType, contentId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSessionKnownWords(new Set());
+
+    void getUnfamiliarItems("all", "recent", 500, 0)
+      .then((response) => {
+        if (cancelled) return;
+        const nextWords = new Set<string>();
+        const nextPhrases = new Set<string>();
+
+        (response.items || []).forEach((item) => {
+          const normalized = (item.text || "").toLowerCase().trim();
+          if (!normalized) return;
+          if (item.item_type === "phrase" || normalized.includes(" ")) {
+            nextPhrases.add(normalized);
+            return;
+          }
+          nextWords.add(normalized);
+        });
+
+        setGlobalStudyWordSet(nextWords);
+        setGlobalStudyPhraseSet(nextPhrases);
+      })
+      .catch((fetchError) => {
+        if (cancelled) return;
+        console.error(
+          "[UnifiedPlayer] Failed to load global highlights:",
+          fetchError,
+        );
+        setGlobalStudyWordSet(new Set());
+        setGlobalStudyPhraseSet(new Set());
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [sourceType, contentId]);
 
   const getSentenceText = useCallback((segment: AudioSegment) => {
@@ -409,14 +454,17 @@ export default function UnifiedPlayerView() {
         }
       }
 
-      // For podcast, try to use cached audio from Cache API
-      // This avoids re-downloading audio that was cached during transcription
       if (sourceType === "podcast" && data.audio_url) {
-        const cachedUrl = await getCachedAudioUrl(data.audio_url);
-        if (cachedUrl) {
-          console.log("[UnifiedPlayer] Using cached audio URL");
-          data.audio_url = cachedUrl;
-        }
+        const episodeId = Number(contentId);
+        const resolvedAudio = await resolvePodcastAudioSource(
+          episodeId,
+          data.audio_url,
+        );
+        data.audio_url = resolvedAudio.audioUrl;
+        console.log(
+          "[UnifiedPlayer] Podcast audio source:",
+          resolvedAudio.source,
+        );
       }
 
       setBundle(data);
@@ -566,6 +614,58 @@ export default function UnifiedPlayerView() {
       markPodcastInteraction,
       trackLookup,
     ],
+  );
+
+  const handlePlayInspectorAudio = useCallback(
+    (text: string) => {
+      markPodcastInteraction();
+      if (!text) return;
+      inspectorAudioRef.current?.pause();
+      const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
+      inspectorAudioRef.current = audio;
+      audio.play().catch((error) => {
+        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+      });
+    },
+    [markPodcastInteraction],
+  );
+
+  const handleMarkWordAsKnown = useCallback(
+    async (word: string) => {
+      markPodcastInteraction();
+      const normalizedWord = word.trim().toLowerCase();
+      if (!normalizedWord) return;
+
+      try {
+        await apiPut("/api/proficiency/word", {
+          word: normalizedWord,
+          status: "mastered",
+        });
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.add(normalizedWord);
+          return next;
+        });
+        setGlobalStudyWordSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        setGlobalStudyPhraseSet((prev) => {
+          if (!prev.has(normalizedWord)) return prev;
+          const next = new Set(prev);
+          next.delete(normalizedWord);
+          return next;
+        });
+        addToast(`Marked "${word}" as known`, "success");
+        closeInspector();
+      } catch (error) {
+        console.error("[UnifiedPlayer] Failed to mark word as known:", error);
+        addToast("Failed to sync status to server", "error");
+      }
+    },
+    [addToast, closeInspector, markPodcastInteraction],
   );
 
   const seekPrevSentence = useCallback(() => {
@@ -1251,9 +1351,9 @@ export default function UnifiedPlayerView() {
     return {
       bundle,
       highlightSet: new Set<string>(),
-      studyWordSet: new Set<string>(),
-      studyPhraseSet: new Set<string>(),
-      knownWords: new Set<string>(),
+      studyWordSet: globalStudyWordSet,
+      studyPhraseSet: globalStudyPhraseSet,
+      knownWords: sessionKnownWords,
       showHighlights: true,
       getCollocations: (sentence: string): Collocation[] =>
         filterCollocationsByLevel(
@@ -1282,6 +1382,9 @@ export default function UnifiedPlayerView() {
     };
   }, [
     bundle,
+    globalStudyWordSet,
+    globalStudyPhraseSet,
+    sessionKnownWords,
     getCollocations,
     settings.collocationDisplayLevel,
     handleWordClick,
@@ -1520,7 +1623,7 @@ export default function UnifiedPlayerView() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-accent-primary mx-auto" />
           <p className="text-text-muted text-sm">Loading content...</p>
@@ -1531,7 +1634,7 @@ export default function UnifiedPlayerView() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport-titlebar items-center justify-center bg-bg-base">
         <div className="text-center space-y-4 max-w-md px-6">
           <AlertCircle className="w-12 h-12 text-semantic-danger mx-auto" />
           <p className="text-semantic-danger font-mono">{error}</p>
@@ -1552,9 +1655,9 @@ export default function UnifiedPlayerView() {
       : null;
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg-base">
+    <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
       {/* Header */}
-      <header className="sticky top-0 z-20 shrink-0 border-b border-border-default bg-bg-base/90 backdrop-blur-xl">
+      <header className="relative z-20 shrink-0 border-b border-border-default bg-bg-base/90 pt-px backdrop-blur-xl">
         <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-4">
             <button
@@ -1962,11 +2065,13 @@ export default function UnifiedPlayerView() {
         {/* Word Inspector Sidebar */}
         {selectedWord && (
           <div className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-30 shadow-card rounded-t-2xl md:rounded-none">
-            <WordInspectorPanel
+            <WordInspector
               selectedWord={selectedWord}
               isPhrase={isPhrase}
               isInspecting={isInspecting}
               inspectorData={inspectorData}
+              onPlayAudio={handlePlayInspectorAudio}
+              onMarkAsKnown={handleMarkWordAsKnown}
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}

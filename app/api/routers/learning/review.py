@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db import get_db
-from app.models.orm import ReviewItem, ReviewLog
+from app.models.orm import ReviewItem, ReviewLog, WordProficiency
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
@@ -436,6 +436,32 @@ async def create_review_item(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new review item (typically called when user studies a sentence)."""
+    normalized_items = []
+    for raw in req.highlighted_items or []:
+        if not isinstance(raw, str):
+            continue
+        normalized = " ".join(raw.strip().lower().split())
+        if normalized:
+            normalized_items.append(normalized)
+
+    filtered_highlighted_items = list(dict.fromkeys(normalized_items))
+
+    if filtered_highlighted_items:
+        mastered_stmt = select(WordProficiency.word).where(
+            WordProficiency.user_id == user_id,
+            WordProficiency.status == "mastered",
+            func.lower(WordProficiency.word).in_(set(filtered_highlighted_items)),
+        )
+        mastered_result = await db.execute(mastered_stmt)
+        mastered_set = {
+            (word or "").strip().lower()
+            for (word,) in mastered_result.all()
+            if (word or "").strip()
+        }
+        filtered_highlighted_items = [
+            item for item in filtered_highlighted_items if item not in mastered_set
+        ]
+
     # Check if item already exists (prevent duplicates)
     stmt = (
         select(ReviewItem)
@@ -448,9 +474,9 @@ async def create_review_item(
 
     if existing:
         # Update highlighted items if new ones are provided
-        if req.highlighted_items:
+        if filtered_highlighted_items:
             current_items = set(existing.highlighted_items or [])
-            current_items.update(req.highlighted_items)
+            current_items.update(filtered_highlighted_items)
             existing.highlighted_items = list(current_items)
             await db.commit()
 
@@ -465,7 +491,7 @@ async def create_review_item(
         source_id=req.source_id,
         sentence_index=req.sentence_index,
         sentence_text=req.sentence_text,
-        highlighted_items=req.highlighted_items,
+        highlighted_items=filtered_highlighted_items,
         difficulty_type=req.difficulty_type,
         easiness_factor=2.5,
         interval_days=1.0,

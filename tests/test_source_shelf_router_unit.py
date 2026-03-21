@@ -150,12 +150,23 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
             ],
         }
 
+    async def fake_download_native_resource(url, target_path):
+        assert url == "https://example.com/economist-2026-03-01.epub"
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_bytes(b"epub-bytes")
+        return len(b"epub-bytes"), len(b"epub-bytes"), "etag-econ"
+
     monkeypatch.setattr(
         subscription_service,
         "_get_builtin_discover_source_detail",
         fake_builtin_detail,
     )
     monkeypatch.setattr(subscription_service, "_fetch_json", fake_fetch_json)
+    monkeypatch.setattr(
+        subscription_service,
+        "_download_native_resource",
+        fake_download_native_resource,
+    )
 
     create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
     assert create_resp.status_code == 200
@@ -170,6 +181,12 @@ async def test_refresh_shelf_for_builtin_reading_source(client, monkeypatch):
     assert len(items) == 1
     assert items[0]["title"] == "The Economist 2026-03-01"
     assert items[0]["mode_capabilities"]["reading"] == "native"
+
+    download_resp = await client.post(
+        f"/api/shelf/items/{items[0]['item_db_id']}/download"
+    )
+    assert download_resp.status_code == 200
+    assert download_resp.json()["download"]["status"] == "completed"
 
     open_resp = await client.post(
         f"/api/shelf/items/{items[0]['item_db_id']}/open",
@@ -255,3 +272,80 @@ async def test_shelf_auto_refreshes_remote_reading_source_when_empty(
     items = shelf_resp.json()["items"]
     assert len(items) == 1
     assert items[0]["title"] == "The New Yorker 2025-01-06"
+
+
+@pytest.mark.asyncio
+async def test_open_reading_item_requires_completed_download(client, monkeypatch):
+    source_id = "awesome-english-ebooks-03_atlantic"
+
+    async def fake_builtin_detail(requested_source_id):
+        assert requested_source_id == source_id
+        return subscription_service.SourceDetail(
+            source_id=source_id,
+            source_type=subscription_service.DiscoverSourceType.READING,
+            title="Atlantic",
+            cover_url=None,
+            summary="Weekly index",
+            supports=[
+                subscription_service.LearningMode.READING,
+                subscription_service.LearningMode.SENTENCE_STUDY,
+            ],
+            detail_json={
+                "provider": "builtin",
+                "items_url": "https://example.com/atlantic-items.json",
+                "supports": ["reading", "sentence_study"],
+            },
+        )
+
+    async def fake_fetch_json(url):
+        assert url == "https://example.com/atlantic-items.json"
+        return {
+            "version": 1,
+            "source_id": source_id,
+            "items": [
+                {
+                    "item_id": "04_atlantic/2026.03.02/Atlantic_2026.03.02.epub",
+                    "item_type": "book",
+                    "title": "The Atlantic 2026-03-02",
+                    "resources": {
+                        "native": [
+                            {
+                                "resource_id": "res_epub_main",
+                                "kind": "document",
+                                "mime": "application/epub+zip",
+                                "download_url": "https://example.com/atlantic.2026.03.02.epub",
+                            }
+                        ]
+                    },
+                    "mode_capabilities": {
+                        "reading": "native",
+                        "sentence_study": "derivable",
+                    },
+                }
+            ],
+        }
+
+    monkeypatch.setattr(
+        subscription_service,
+        "_get_builtin_discover_source_detail",
+        fake_builtin_detail,
+    )
+    monkeypatch.setattr(subscription_service, "_fetch_json", fake_fetch_json)
+
+    create_resp = await client.post("/api/subscriptions", json={"source_id": source_id})
+    assert create_resp.status_code == 200
+    subscription_id = create_resp.json()["subscription"]["subscription_id"]
+
+    refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
+    assert refresh_resp.status_code == 200
+
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription_id}/shelf")
+    assert shelf_resp.status_code == 200
+    item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/open",
+        json={"mode": "reading"},
+    )
+    assert open_resp.status_code == 400
+    assert open_resp.json()["detail"] == "Item is not downloaded yet"

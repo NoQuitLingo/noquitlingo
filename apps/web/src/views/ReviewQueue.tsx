@@ -846,7 +846,7 @@ const ReviewQueue = () => {
     const bookName = sourceInfo[1] || "Unknown";
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col w-full max-w-4xl mx-auto px-4 relative z-10 pb-2 md:pb-4">
+      <div className="flex-1 min-h-0 flex flex-col w-full max-w-4xl mx-auto px-4 relative z-10 pb-1 md:pb-3">
         {/* Progress Header */}
         <div className="flex justify-center mb-2 md:mb-4 w-full">
           {renderStats()}
@@ -998,7 +998,7 @@ const ReviewQueue = () => {
 
         {/* Action Area */}
         {showHelpPanel ? (
-          <div className="mt-2 md:mt-6 animate-in slide-in-from-bottom-5 duration-500 pb-2 md:pb-4 flex shrink-0 min-h-0 flex-col">
+          <div className="mt-2 md:mt-6 animate-in slide-in-from-bottom-5 duration-500 pb-1 md:pb-3 flex shrink-0 min-h-0 flex-col">
             <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pr-1">
               <ExplanationCard
                 simplifiedText={helpContent}
@@ -1022,72 +1022,51 @@ const ReviewQueue = () => {
           </div>
         ) : (
           /* Rating Buttons */
-          <div className="mt-3 md:mt-8 grid grid-cols-3 gap-3 md:gap-6 pb-4 md:pb-8 shrink-0">
-            {RATING_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const handleClick =
-                option.quality === 1
-                  ? handleForgot
-                  : () => handleRating(option.quality);
+          <div className="mt-2 md:mt-6 pb-1 md:pb-6 shrink-0">
+            <div className="grid grid-cols-3 gap-2 md:gap-3 rounded-xl md:rounded-2xl border border-border/60 bg-bg-surface/80 p-2 md:p-3 backdrop-blur-xl">
+              {RATING_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const handleClick =
+                  option.quality === 1
+                    ? handleForgot
+                    : () => handleRating(option.quality);
 
-              let baseStyles = "";
-              let activeColor = "";
+                let toneStyles = "";
 
-              if (option.quality === 1) {
-                // Forgot
-                baseStyles =
-                  "border-semantic-danger/20 hover:bg-semantic-danger/10 hover:border-semantic-danger/50 text-semantic-danger";
-                activeColor = "bg-semantic-danger";
-              } else if (option.quality === 3) {
-                // Remembered
-                baseStyles =
-                  "border-accent-primary/20 hover:bg-accent-primary/10 hover:border-accent-primary/50 text-accent-primary";
-                activeColor = "bg-accent-primary";
-              } else {
-                // Easy (5)
-                baseStyles =
-                  "border-semantic-warning/20 hover:bg-semantic-warning/10 hover:border-semantic-warning/50 text-semantic-warning";
-                activeColor = "bg-semantic-warning";
-              }
+                if (option.quality === 1) {
+                  toneStyles =
+                    "border-semantic-danger/35 text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/12";
+                } else if (option.quality === 3) {
+                  toneStyles =
+                    "border-accent-primary/35 text-accent-primary bg-accent-primary/5 hover:bg-accent-primary/12";
+                } else {
+                  toneStyles =
+                    "border-semantic-warning/35 text-semantic-warning bg-semantic-warning/5 hover:bg-semantic-warning/12";
+                }
 
-              return (
-                <button
-                  key={option.quality}
-                  onClick={handleClick}
-                  disabled={isSubmitting}
-                  className={`
-                    group relative flex flex-col items-center gap-2 md:gap-3 p-3 md:p-8 rounded-xl md:rounded-2xl
-                    bg-bg-surface/95 backdrop-blur-xl border transition-all duration-300
-                    active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed
-                    ${baseStyles}
-                  `}
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="w-5 h-5 md:w-6 md:h-6 animate-spin opacity-50" />
-                  ) : (
-                    <>
-                      <div
-                        className={`
-                        w-8 h-8 md:w-12 md:h-12 rounded-lg md:rounded-xl flex items-center justify-center 
-                        bg-bg-elevated border border-border/60 group-hover:scale-110 transition-transform duration-300
-                        shadow-lg shadow-border-hover/20
-                      `}
-                      >
-                        <Icon className="w-4 h-4 md:w-6 md:h-6" />
-                      </div>
-                      <span className="text-[10px] md:text-sm font-bold uppercase tracking-wider">
-                        {option.label}
-                      </span>
-
-                      {/* Hover Glow */}
-                      <div
-                        className={`absolute inset-0 opacity-0 group-hover:opacity-20 transition-opacity duration-500 rounded-xl md:rounded-2xl blur-xl ${activeColor}`}
-                      />
-                    </>
-                  )}
-                </button>
-              );
-            })}
+                return (
+                  <button
+                    key={option.quality}
+                    onClick={handleClick}
+                    disabled={isSubmitting}
+                    className={`
+                      group inline-flex min-h-[48px] md:min-h-[60px] items-center justify-center gap-1.5 md:gap-2 rounded-lg md:rounded-xl
+                      border px-2 py-2 text-[10px] md:text-sm font-bold uppercase tracking-wide transition-all duration-200
+                      active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${toneStyles}
+                    `}
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin opacity-60" />
+                    ) : (
+                      <>
+                        <Icon className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                        <span className="truncate">{option.label}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -1111,10 +1090,10 @@ const ReviewQueue = () => {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base text-text-primary font-sans">
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans flex flex-col">
       <AppTopNav activeTab="review" />
 
-      <div className="relative flex h-[100svh] max-h-[100svh] w-full flex-col overflow-hidden md:h-[100dvh] md:max-h-[100dvh]">
+      <div className="relative flex flex-1 min-h-0 w-full flex-col overflow-hidden">
         {/* Background Ambience */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
         <div className="absolute inset-0 opacity-30 pointer-events-none">
@@ -1190,7 +1169,11 @@ const ReviewQueue = () => {
 
         {/* Main content */}
         <main
-          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${currentEpisode ? "pb-24" : "pb-2 md:pb-4"}`}
+          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${
+            currentEpisode
+              ? "pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] md:pb-4"
+              : "pb-[calc(4.4rem+env(safe-area-inset-bottom,0px))] md:pb-4"
+          }`}
           style={{
             WebkitOverflowScrolling: "touch",
           }}

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 
 class VocabularyContext(BaseModel):
+    id: Optional[int] = None
     source_type: str
     source_id: Optional[str] = None
     source_title: Optional[str] = None
@@ -19,6 +20,23 @@ class VocabularyLogRequest(BaseModel):
     source_type: str = "sentence_study"
     source_id: Optional[str] = None
     context_sentence: Optional[str] = None
+
+
+class VocabularyDeleteResponse(BaseModel):
+    status: str
+    deleted_log_id: int
+    review_item_updated: bool = False
+    review_item_deleted: bool = False
+
+
+class VocabularyLogItem(BaseModel):
+    id: int
+    word: str
+    source_type: str
+    source_id: Optional[str] = None
+    context_sentence: Optional[str] = None
+    created_at: datetime
+    is_mastered: bool = False
 
 
 class DifficultWordsResponse(BaseModel):

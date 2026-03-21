@@ -291,7 +291,7 @@ function PlayerControls({
   );
 
   return (
-    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-safe">
+    <div className="shrink-0 border-t border-border bg-bg-surface/95 backdrop-blur-2xl z-30 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3">
       {/* Progress Bar Container */}
       <div
         className="group relative h-4 -mt-2 cursor-pointer flex items-center"
@@ -389,7 +389,7 @@ function PlayerControls({
         </div>
 
         {/* Loop Tools — mobile: pure centered buttons */}
-        <div className="w-full sm:w-72 flex justify-center sm:justify-end items-center gap-1.5 sm:gap-2 flex-nowrap overflow-visible">
+        <div className="w-full sm:w-auto flex justify-center sm:justify-end items-center gap-1.5 sm:gap-2 flex-nowrap overflow-visible">
           <button
             onClick={onToggleSegmentLoop}
             className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
@@ -447,10 +447,20 @@ function PlayerControls({
             isOpen={speedMenuOpen}
             onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
           />
+
+          <div className="hidden md:flex items-center ml-1 pl-2 border-l border-border text-[11px] leading-5 font-mono text-text-muted whitespace-nowrap">
+            <span>Loop: {loopMode.toUpperCase()}</span>
+            {loopStart != null && (
+              <span className="ml-2">A {formatTime(loopStart)}</span>
+            )}
+            {loopEnd != null && (
+              <span className="ml-2">B {formatTime(loopEnd)}</span>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="hidden sm:block px-3 sm:px-6 pb-1.5 sm:pb-3 -mt-0.5 sm:-mt-1 text-[10px] font-mono text-text-muted max-w-4xl mx-auto w-full text-center sm:text-right">
+      <div className="hidden sm:block md:hidden px-3 sm:px-6 mt-1 pb-2 sm:pb-3 text-[11px] leading-5 font-mono text-text-muted max-w-4xl mx-auto w-full text-center sm:text-right">
         Loop: {loopMode.toUpperCase()}
         {loopStart != null && ` | A ${formatTime(loopStart)}`}
         {loopEnd != null && ` | B ${formatTime(loopEnd)}`}

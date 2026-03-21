@@ -39,8 +39,8 @@ const getErrorMessage = (error: unknown): string => {
 
 interface UsePodcastDownloadManagerParams {
   desktopRuntime: boolean;
-  desktopPodcastDownloadDir?: string;
-  updateDesktopPodcastDownloadDir: (path: string) => void;
+  desktopContentDownloadDir?: string;
+  updateDesktopContentDownloadDir: (path: string) => void;
   addToast: (
     message: string,
     type?: "success" | "error" | "warning" | "info",
@@ -49,8 +49,8 @@ interface UsePodcastDownloadManagerParams {
 
 export const usePodcastDownloadManager = ({
   desktopRuntime,
-  desktopPodcastDownloadDir,
-  updateDesktopPodcastDownloadDir,
+  desktopContentDownloadDir,
+  updateDesktopContentDownloadDir,
   addToast,
 }: UsePodcastDownloadManagerParams) => {
   const [downloadState, setDownloadState] = useState<
@@ -206,10 +206,19 @@ export const usePodcastDownloadManager = ({
     };
   }, [desktopRuntime, downloadState]);
 
+  const resolvePodcastSubdirectory = useCallback((basePath: string): string => {
+    const trimmed = basePath.trim().replace(/[\\/]+$/g, "");
+    const lower = trimmed.toLowerCase();
+    if (lower.endsWith("\\podcasts") || lower.endsWith("/podcasts")) {
+      return trimmed;
+    }
+    return `${trimmed}/podcasts`;
+  }, []);
+
   const resolveDesktopDownloadDir = useCallback(async (): Promise<string> => {
-    const configured = desktopPodcastDownloadDir?.trim();
+    const configured = desktopContentDownloadDir?.trim();
     if (configured) {
-      return configured;
+      return resolvePodcastSubdirectory(configured);
     }
 
     const downloadsPath = await getDesktopSystemPath("downloads");
@@ -217,9 +226,13 @@ export const usePodcastDownloadManager = ({
       throw new Error("Desktop download directory is not available.");
     }
 
-    updateDesktopPodcastDownloadDir(downloadsPath);
-    return downloadsPath;
-  }, [desktopPodcastDownloadDir, updateDesktopPodcastDownloadDir]);
+    updateDesktopContentDownloadDir(downloadsPath);
+    return resolvePodcastSubdirectory(downloadsPath);
+  }, [
+    desktopContentDownloadDir,
+    resolvePodcastSubdirectory,
+    updateDesktopContentDownloadDir,
+  ]);
 
   const cancelDownload = useCallback((episodeId: number) => {
     const controller = abortControllersRef.current[episodeId];

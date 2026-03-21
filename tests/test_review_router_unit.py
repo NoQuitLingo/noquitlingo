@@ -15,10 +15,13 @@ from app.models.content.content_schemas import (
 
 
 class _ExecResult:
-    def __init__(self, scalar_one_or_none=None, scalar=None, scalars_all=None):
+    def __init__(
+        self, scalar_one_or_none=None, scalar=None, scalars_all=None, rows=None
+    ):
         self._scalar_one_or_none = scalar_one_or_none
         self._scalar = scalar
         self._scalars_all = scalars_all or []
+        self._rows = rows or []
 
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
@@ -28,6 +31,9 @@ class _ExecResult:
 
     def scalars(self):
         return SimpleNamespace(all=lambda: list(self._scalars_all))
+
+    def all(self):
+        return list(self._rows)
 
 
 class _FakeDB:
@@ -172,7 +178,12 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
         next_review_at=now,
     )
 
-    db_existing = _FakeDB([_ExecResult(scalar_one_or_none=existing)])
+    db_existing = _FakeDB(
+        [
+            _ExecResult(rows=[]),
+            _ExecResult(scalar_one_or_none=existing),
+        ]
+    )
     req = router.CreateReviewRequest(
         source_id="epub:book:0",
         sentence_index=0,

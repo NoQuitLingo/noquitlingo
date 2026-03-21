@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { navigateBackOr } from "./navigation";
+import { navigateBackOr, navigateToAudiobookLibrary } from "./navigation";
 
 describe("navigateBackOr", () => {
   it("navigates back when history idx > 0", () => {
@@ -46,5 +46,15 @@ describe("navigateBackOr", () => {
       value: originalWindow,
       configurable: true,
     });
+  });
+});
+
+describe("navigateToAudiobookLibrary", () => {
+  it("replaces current history entry to avoid back-loop", () => {
+    const navigate = vi.fn();
+
+    navigateToAudiobookLibrary(navigate as never);
+
+    expect(navigate).toHaveBeenCalledWith("/audiobook", { replace: true });
   });
 });

@@ -17,6 +17,7 @@ import {
 
 export interface GlobalSettings {
   autoPronounce: boolean;
+  autoAddLookupToReview: boolean;
   podcastSpeed: number;
   podcastKeymapMode: "standard" | "vim";
   collocationDisplayLevel: "basic" | "core" | "full";
@@ -26,7 +27,6 @@ export interface GlobalSettings {
   transcriptionRemoteApiKey?: string;
   transcriptionRemoteAliyunApiKey?: string;
   transcriptionRemoteModel?: string;
-  desktopPodcastDownloadDir?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -46,6 +46,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 const DEFAULT_SETTINGS = {
   autoPronounce: true,
+  autoAddLookupToReview: true,
   podcastSpeed: 1.0,
   podcastKeymapMode: "vim" as const,
   collocationDisplayLevel: "core" as const,
@@ -55,7 +56,6 @@ const DEFAULT_SETTINGS = {
   transcriptionRemoteApiKey: "",
   transcriptionRemoteAliyunApiKey: "",
   transcriptionRemoteModel: "fun-asr",
-  desktopPodcastDownloadDir: "",
   desktopContentDownloadDir: "",
 };
 

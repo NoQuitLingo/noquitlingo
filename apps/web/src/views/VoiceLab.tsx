@@ -109,7 +109,7 @@ const VoiceLab = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base p-6 pb-24 font-sans text-text-primary md:p-8 md:pl-72">
+    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base p-6 pb-24 font-sans text-text-primary md:p-8 md:pl-72">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">

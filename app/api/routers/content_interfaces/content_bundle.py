@@ -1,14 +1,22 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
+from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.orm import SentenceLearningRecord
+from app.models.orm import ContentProgressCursor, SentenceLearningRecord
+from app.services.content import source_subscription_service
 from app.services.content.content_service import content_service
-from app.services.core.log_collector import LogCategory, LogLevel, LogSource, log_collector
+from app.services.core.log_collector import (
+    LogCategory,
+    LogLevel,
+    LogSource,
+    log_collector,
+)
 from app.services.core.source_id import parse_epub_source_id, parse_source_id
 
 router = APIRouter()
@@ -47,7 +55,12 @@ async def get_content_bundle(
 
 
 @router.get("/api/content/asset")
-def get_content_asset(source_id: str, path: str):
+async def get_content_asset(
+    source_id: str,
+    path: str,
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    db: AsyncSession = Depends(get_db),
+):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
     parsed = parse_source_id(source_id)
     if not parsed:
@@ -59,7 +72,15 @@ def get_content_asset(source_id: str, path: str):
             detail=f"Unsupported source_type for asset endpoint: {parsed.source_type}",
         )
 
-    return get_epub_image(filename=parsed.item_id, image_path=path)
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=parsed.item_id,
+    )
+    if not resolved:
+        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
+
+    return get_epub_image(filename=resolved, image_path=path)
 
 
 async def get_article_content(
@@ -82,8 +103,20 @@ async def get_article_content(
 
         filename, chapter_index = parsed
 
+        resolved = (
+            await source_subscription_service.resolve_user_accessible_epub_filename(
+                db,
+                user_id=user_id,
+                item_reference=filename,
+            )
+        )
+        if not resolved:
+            raise HTTPException(
+                status_code=404, detail="EPUB not found or not accessible"
+            )
+
         bundle = await content_service.get_content(
-            SourceType.EPUB, filename=filename, chapter_index=chapter_index
+            SourceType.EPUB, filename=resolved, chapter_index=chapter_index
         )
 
         result = {
@@ -131,13 +164,17 @@ async def get_article_content(
                 )
 
         try:
-            from sqlalchemy import select
             from app.models.orm import WordProficiency
+
+            max_scan_rows = 3000
 
             global_words_stmt = select(
                 SentenceLearningRecord.word_clicks,
                 SentenceLearningRecord.phrase_clicks,
             ).where(SentenceLearningRecord.user_id == user_id)
+            global_words_stmt = global_words_stmt.order_by(
+                SentenceLearningRecord.updated_at.desc()
+            ).limit(max_scan_rows)
             global_records = await db.execute(global_words_stmt)
 
             all_words = set()
@@ -228,6 +265,30 @@ async def get_article_content(
                     for i, sentence in enumerate(bundle.sentences)
                 ]
                 result["sentence_count"] = len(bundle.sentences)
+
+        try:
+            cursor_result = await db.execute(
+                select(ContentProgressCursor.position_seconds).where(
+                    ContentProgressCursor.user_id == user_id,
+                    ContentProgressCursor.source_type == SourceType.EPUB.value,
+                    ContentProgressCursor.content_id == source_id,
+                )
+            )
+            cursor_row = cursor_result.first()
+            if cursor_row:
+                resume_count = max(int(float(cursor_row.position_seconds or 0.0)), 0)
+                resume_sentence_index = max(resume_count - 1, 0)
+                metadata = dict(result.get("metadata") or {})
+                metadata["resume_sentence_index"] = resume_sentence_index
+                metadata["resume_progress_count"] = resume_count
+                result["metadata"] = metadata
+        except Exception as exc:
+            log_collector.log(
+                f"Reading cursor fetch failed: {exc}",
+                level=LogLevel.WARN,
+                category=LogCategory.GENERAL,
+                source=LogSource.BACKEND,
+            )
 
         return result
 

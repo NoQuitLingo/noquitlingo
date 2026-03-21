@@ -55,6 +55,8 @@ Tailwind 用法：直接写 `className="h-safe-viewport"` 代替 `h-dvh min-h-sc
 
 全屏页面在真机上可以整体上下滑动，触发地址栏显示/隐藏，整个 UI 跟着晃动。DevTools 模拟器无此现象。
 
+典型变体（Reading 详情页）：首次进入 `/reading?source_id=...` 时顶部工具栏（返回按钮 / 高频词开关）看不到，轻微上滑（例如在 collocation 档位区域触发滚动）后才出现。
+
 ### Root Cause
 
 两个因素叠加：
@@ -107,6 +109,17 @@ useEffect(() => {
 ### Why `fixed inset-0` instead of `h-safe-viewport`?
 
 `h-safe-viewport`（`height: 100dvh`）解决了高度计算问题，但容器仍然在文档流中。只要 `body` 比视口大（全局 `min-height: 100vh` 导致），浏览器就能在 document 层发起滚动。`fixed inset-0` 直接把容器从文档流中移除，釜底抽薪。
+
+### Reading case notes
+
+- `/reading` 的文章详情区（ReaderView）虽然不是播放器，但同样属于“单页全屏 + 内部滚动”结构，在真机上会触发同类问题。
+- 根容器应使用 fixed 壳（桌面壳需保留标题栏偏移）：
+
+```tsx
+<div className="fixed inset-x-0 bottom-0 top-[var(--nce-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
+```
+
+- 同时在 mount 阶段锁定 `html/body` 滚动并在 unmount 恢复；必要时先执行 `window.scrollTo(0, 0)` 清理继承滚动位。
 
 ---
 

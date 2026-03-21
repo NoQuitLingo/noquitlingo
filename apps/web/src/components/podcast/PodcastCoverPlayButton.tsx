@@ -1,9 +1,10 @@
-import { Check, Music, Pause, Play } from "lucide-react";
+import { Check, Loader2, Music, Pause, Play } from "lucide-react";
 
 interface PodcastCoverPlayButtonProps {
   imageUrl?: string | null;
   isCurrent: boolean;
   isPlaying: boolean;
+  isLoading?: boolean;
   isFinished?: boolean;
   isDownloading?: boolean;
   downloadProgress?: number;
@@ -17,6 +18,7 @@ export default function PodcastCoverPlayButton({
   imageUrl,
   isCurrent,
   isPlaying,
+  isLoading = false,
   isFinished = false,
   isDownloading = false,
   downloadProgress = 0,
@@ -81,6 +83,10 @@ export default function PodcastCoverPlayButton({
               />
             </svg>
           </div>
+        ) : isLoading ? (
+          <Loader2
+            className={`${iconClassName} text-text-inverse animate-spin`}
+          />
         ) : isPlaying ? (
           <Pause
             className={`${iconClassName} text-text-inverse fill-current`}

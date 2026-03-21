@@ -29,9 +29,13 @@ services:
       PROXY_URL: ${PROXY_URL:-}
       SENSEVOICE_MODEL: ${SENSEVOICE_MODEL}
       TRANSCRIPTION_SERVICE_API_KEYS: ${TRANSCRIPTION_SERVICE_API_KEYS}
+      USER_HOME: ${USER_HOME:-/var/lib/nce/user-home}
+      CONTENT_DOWNLOAD_DIR: ${CONTENT_DOWNLOAD_DIR:-/var/lib/nce/downloads}
+      LOCAL_RESOURCES_DIR: ${LOCAL_RESOURCES_DIR:-/var/lib/nce/local-resources}
     volumes:
       - ../resources:/app/resources:ro # Read-only mount
       - app-logs:/app/logs
+      - app-data:/var/lib/nce
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,3 +80,4 @@ services:
 volumes:
   postgres-data:
   app-logs:
+  app-data:

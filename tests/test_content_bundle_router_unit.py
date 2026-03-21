@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fastapi import HTTPException
@@ -17,6 +18,9 @@ class _ExecResult:
 
     def fetchall(self):
         return list(self._rows)
+
+    def first(self):
+        return self._rows[0] if self._rows else None
 
 
 class _FakeDB:
@@ -64,10 +68,11 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
     assert out == {"ok": True, "source_id": "epub:book:1"}
 
 
-def test_get_content_asset_validates_and_dispatches(monkeypatch):
+@pytest.mark.asyncio
+async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     monkeypatch.setattr(router, "parse_source_id", lambda _sid: None)
     with pytest.raises(HTTPException) as exc:
-        router.get_content_asset("bad", "img.png")
+        await router.get_content_asset("bad", "img.png", user_id="u1", db=object())
     assert exc.value.status_code == 400
 
     monkeypatch.setattr(
@@ -76,7 +81,9 @@ def test_get_content_asset_validates_and_dispatches(monkeypatch):
         lambda _sid: SimpleNamespace(source_type="podcast", item_id="x", unit_index=1),
     )
     with pytest.raises(HTTPException) as exc2:
-        router.get_content_asset("podcast:x:1", "img.png")
+        await router.get_content_asset(
+            "podcast:x:1", "img.png", user_id="u1", db=object()
+        )
     assert exc2.value.status_code == 400
 
     monkeypatch.setattr(
@@ -84,10 +91,22 @@ def test_get_content_asset_validates_and_dispatches(monkeypatch):
         "parse_source_id",
         lambda _sid: SimpleNamespace(source_type="epub", item_id="book", unit_index=1),
     )
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = user_id
+        return item_reference
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
     monkeypatch.setattr(
         router, "get_epub_image", lambda filename, image_path: (filename, image_path)
     )
-    assert router.get_content_asset("epub:book:1", "cover.png") == ("book", "cover.png")
+    assert await router.get_content_asset(
+        "epub:book:1", "cover.png", user_id="u1", db=object()
+    ) == ("book", "cover.png")
 
 
 @pytest.mark.asyncio
@@ -113,6 +132,16 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
 
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = user_id
+        return item_reference
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+
     import app.services.learning.word_list_service as word_list_module
 
     class _WordListService:
@@ -121,21 +150,25 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
     monkeypatch.setattr(word_list_module, "word_list_service", _WordListService())
 
-    db = _FakeDB(
-        [
-            _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
-            _ExecResult(
-                [
-                    (
-                        1,
-                        "unclear",
-                        "grammar",
-                        [{"action": "simplify_stage", "stage": 2}],
-                    )
-                ]
-            ),
-            _ExecResult([("masteredword",)]),
-        ]
+    db = cast(
+        Any,
+        _FakeDB(
+            [
+                _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
+                _ExecResult(
+                    [
+                        (
+                            1,
+                            "unclear",
+                            "grammar",
+                            [{"action": "simplify_stage", "stage": 2}],
+                        )
+                    ]
+                ),
+                _ExecResult([("masteredword",)]),
+                _ExecResult([SimpleNamespace(position_seconds=5.8)]),
+            ]
+        ),
     )
 
     out = await router.get_article_content(
@@ -154,6 +187,8 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     assert out["unclear_sentences"][0]["max_simplify_stage"] == 2
     assert out["sentence_count"] == 3
     assert out["sentences"][2]["text"] == "S3"
+    assert out["metadata"]["resume_sentence_index"] == 4
+    assert out["metadata"]["resume_progress_count"] == 5
 
 
 @pytest.mark.asyncio
@@ -174,6 +209,16 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
 
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = user_id
+        return item_reference
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+
     import app.services.learning.word_list_service as word_list_module
 
     class _WordListService:
@@ -191,7 +236,7 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
         include_sentences=True,
         book_code="nce1",
         user_id="u1",
-        db=_ExplodingDB(),
+        db=cast(Any, _ExplodingDB()),
     )
 
     assert out["highlights"] == []
@@ -203,7 +248,7 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
 async def test_get_article_content_error_mapping(monkeypatch):
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
     with pytest.raises(HTTPException) as exc:
-        await router.get_article_content("bad", user_id="u1", db=object())
+        await router.get_article_content("bad", user_id="u1", db=cast(Any, object()))
     assert exc.value.status_code == 500
     assert "Invalid source_id format" in str(exc.value.detail)
 
@@ -219,19 +264,60 @@ async def test_get_article_content_error_mapping(monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(router.content_service, "get_content", _raise_index)
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = user_id
+        return item_reference
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
     with pytest.raises(HTTPException) as exc2:
-        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+        await router.get_article_content(
+            "epub:book:1", user_id="u1", db=cast(Any, object())
+        )
     assert exc2.value.status_code == 400
 
     monkeypatch.setattr(router.content_service, "get_content", _raise_not_found)
     with pytest.raises(HTTPException) as exc3:
-        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+        await router.get_article_content(
+            "epub:book:1", user_id="u1", db=cast(Any, object())
+        )
     assert exc3.value.status_code == 404
 
     monkeypatch.setattr(router.content_service, "get_content", _raise_generic)
     with pytest.raises(HTTPException) as exc4:
-        await router.get_article_content("epub:book:1", user_id="u1", db=object())
+        await router.get_article_content(
+            "epub:book:1", user_id="u1", db=cast(Any, object())
+        )
     assert exc4.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_denies_inaccessible_epub(monkeypatch):
+    monkeypatch.setattr(
+        router,
+        "parse_source_id",
+        lambda _sid: SimpleNamespace(source_type="epub", item_id="book", unit_index=1),
+    )
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        _ = (user_id, item_reference)
+        return None
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "epub:book:1", "cover.png", user_id="u1", db=object()
+        )
+    assert exc.value.status_code == 404
 
 
 def test_get_epub_image_success_not_found_and_error(monkeypatch):

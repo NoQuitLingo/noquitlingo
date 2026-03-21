@@ -107,6 +107,7 @@ interface GlobalSettings {
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
   isPlaying: boolean;
+  isLoading: boolean;
   currentTime: number;
   duration: number;
   playEpisode: (
@@ -181,6 +182,7 @@ export default function PodcastFeedDetailView() {
   const {
     currentEpisode,
     isPlaying,
+    isLoading,
     currentTime,
     duration,
     playEpisode,
@@ -205,6 +207,7 @@ export default function PodcastFeedDetailView() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
@@ -239,6 +242,8 @@ export default function PodcastFeedDetailView() {
   const checkedSizeIdsRef = useRef(new Set()); // Track episodes checked for file size
   const episodeQueryRef = useRef("");
   const autoResumedEpisodeRef = useRef<number | null>(null);
+  const resumeResolveInFlightRef = useRef<number | null>(null);
+  const episodeCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const loadFeedRef = useRef<
     (reset?: boolean, query?: string) => Promise<void>
   >(async () => {});
@@ -306,6 +311,12 @@ export default function PodcastFeedDetailView() {
     episodeQueryRef.current = episodeQuery;
   }, [episodeQuery]);
 
+  const scrollToEpisodeCard = useCallback((episodeId: number) => {
+    const card = episodeCardRefs.current.get(episodeId);
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
   useEffect(() => {
     const resumeEpisodeId = Number(searchParams.get("resume_episode") || 0);
     if (!feed || !resumeEpisodeId || episodes.length === 0) {
@@ -318,17 +329,81 @@ export default function PodcastFeedDetailView() {
     const targetEpisode = episodes.find(
       (episode) => episode.id === resumeEpisodeId,
     );
+
     if (!targetEpisode) {
+      if (episodeQueryRef.current.trim()) {
+        return;
+      }
+      if (resumeResolveInFlightRef.current === resumeEpisodeId) {
+        return;
+      }
+      if (offset >= totalEpisodes) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete("resume_episode");
+        setSearchParams(nextParams, { replace: true });
+        return;
+      }
+
+      resumeResolveInFlightRef.current = resumeEpisodeId;
+      void (async () => {
+        try {
+          let cursor = offset;
+          let mergedEpisodes = episodes;
+
+          while (cursor < totalEpisodes) {
+            const result = (await podcastApi.getFeedDetail(
+              feedId,
+              PAGE_SIZE,
+              cursor,
+              "",
+            )) as FeedDetailResponse;
+            if (!result.episodes || result.episodes.length === 0) {
+              break;
+            }
+
+            mergedEpisodes = [...mergedEpisodes, ...result.episodes];
+            cursor += result.episodes.length;
+
+            setEpisodes(mergedEpisodes);
+            setOffset(cursor);
+            setTotalEpisodes(result.total_episodes || cursor);
+
+            const found = mergedEpisodes.some(
+              (episode) => episode.id === resumeEpisodeId,
+            );
+            if (found) {
+              break;
+            }
+          }
+        } catch (e: unknown) {
+          console.error("Failed to locate resume episode in feed", e);
+        } finally {
+          resumeResolveInFlightRef.current = null;
+        }
+      })();
       return;
     }
 
     autoResumedEpisodeRef.current = resumeEpisodeId;
     playEpisode(targetEpisode, feed, null);
+    window.setTimeout(() => {
+      scrollToEpisodeCard(resumeEpisodeId);
+    }, 120);
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("resume_episode");
     setSearchParams(nextParams, { replace: true });
-  }, [episodes, feed, playEpisode, searchParams, setSearchParams]);
+  }, [
+    episodes,
+    feed,
+    feedId,
+    offset,
+    playEpisode,
+    searchParams,
+    setSearchParams,
+    scrollToEpisodeCard,
+    totalEpisodes,
+  ]);
 
   // Auto-refresh logic: trigger refresh once when subscribed feed is loaded (silent)
   useEffect(() => {
@@ -452,7 +527,9 @@ export default function PodcastFeedDetailView() {
 
   async function handleRefresh(silent = false) {
     try {
-      if (!silent) {
+      if (silent) {
+        setAutoRefreshing(true);
+      } else {
         setRefreshing(true);
       }
       const result = await podcastApi.refreshFeed(feedId);
@@ -460,10 +537,10 @@ export default function PodcastFeedDetailView() {
         const activeQuery = episodeQueryRef.current;
         // Only reload if not silent refresh, otherwise just show toast
         if (!silent) {
-          void loadFeed(true, activeQuery); // Reset to top
+          await loadFeed(true, activeQuery); // Reset to top
         } else {
           // Silent refresh: reload in background without full-page loading
-          void loadFeed(false, activeQuery);
+          await loadFeed(false, activeQuery);
         }
       }
       if (!silent) {
@@ -474,7 +551,9 @@ export default function PodcastFeedDetailView() {
         addToast("Refresh failed: " + getErrorMessage(e), "error");
       }
     } finally {
-      if (!silent) {
+      if (silent) {
+        setAutoRefreshing(false);
+      } else {
         setRefreshing(false);
       }
     }
@@ -908,7 +987,7 @@ export default function PodcastFeedDetailView() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
       </div>
     );
@@ -916,7 +995,7 @@ export default function PodcastFeedDetailView() {
 
   if (error || !feed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex h-safe-viewport items-center justify-center bg-bg-base">
         <div className="text-center space-y-4">
           <p className="text-semantic-danger font-mono">
             {error || "Feed not found"}
@@ -932,8 +1011,10 @@ export default function PodcastFeedDetailView() {
     );
   }
 
+  const isRefreshing = refreshing || autoRefreshing;
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg-base pb-32 font-sans text-text-primary">
+    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-bg-base pb-32 font-sans text-text-primary">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -1032,51 +1113,60 @@ export default function PodcastFeedDetailView() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => handleRefresh(false)}
-                disabled={refreshing}
-                className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
-                />
-                Refresh
-              </button>
-
-              {feed.website_url && (
-                <a
-                  href={feed.website_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                  Website
-                </a>
-              )}
-
-              {isSubscribed ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                 <button
-                  onClick={requestUnsubscribe}
-                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 rounded-xl transition-colors border border-semantic-danger/10 hover:border-semantic-danger/30"
+                  onClick={() => handleRefresh(false)}
+                  disabled={isRefreshing}
+                  className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border disabled:opacity-60 disabled:cursor-not-allowed sm:w-auto"
                 >
-                  <Trash2 className="w-3 h-3" />
-                  Unsubscribe
+                  <RefreshCw
+                    className={`w-3 h-3 ${isRefreshing ? "animate-spin" : ""}`}
+                  />
+                  {isRefreshing ? "Refreshing" : "Refresh"}
                 </button>
-              ) : (
-                <button
-                  onClick={handleSubscribe}
-                  disabled={subscribing}
-                  className="flex items-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-accent-primary text-text-inverse rounded-xl hover:bg-accent-primary/90 transition-colors shadow-lg shadow-accent-primary/20"
-                >
-                  {subscribing ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Plus className="w-3 h-3" />
-                  )}
-                  Subscribe
-                </button>
+
+                {isSubscribed ? (
+                  <button
+                    onClick={requestUnsubscribe}
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-semantic-danger bg-semantic-danger/5 hover:bg-semantic-danger/10 rounded-xl transition-colors border border-semantic-danger/10 hover:border-semantic-danger/30 sm:w-auto"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Unsubscribe
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleSubscribe}
+                    disabled={subscribing}
+                    className="col-span-1 inline-flex w-full items-center justify-center gap-2 px-6 py-2.5 text-xs font-bold uppercase tracking-wider bg-accent-primary text-text-inverse rounded-xl hover:bg-accent-primary/90 transition-colors shadow-lg shadow-accent-primary/20 disabled:opacity-70 disabled:cursor-not-allowed sm:w-auto"
+                  >
+                    {subscribing ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Plus className="w-3 h-3" />
+                    )}
+                    Subscribe
+                  </button>
+                )}
+
+                {feed.website_url && (
+                  <a
+                    href={feed.website_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider bg-bg-surface text-text-primary rounded-xl hover:bg-bg-elevated transition-colors border border-border sm:col-auto sm:w-auto"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Website
+                  </a>
+                )}
+              </div>
+
+              {autoRefreshing && (
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-accent-primary/90 bg-accent-primary/10 border border-accent-primary/20 rounded-lg px-2 py-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  Auto refreshing
+                </div>
               )}
             </div>
           </div>
@@ -1266,138 +1356,149 @@ export default function PodcastFeedDetailView() {
               ];
 
               return (
-                <EpisodeSwipeCard
+                <div
                   key={episode.id}
-                  episodeId={episode.id}
-                  actions={mobileActions}
-                  expandedId={swipedEpisodeId}
-                  onExpandedChange={setSwipedEpisodeId}
-                  showSwipeHint={showSwipeHint}
-                  swipeHintText="Swipe left for quick actions"
-                  className={`${
-                    isCurrentEpisode
-                      ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
-                      : isFinished
-                        ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
-                        : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
-                  } border`}
+                  ref={(node) => {
+                    if (node) {
+                      episodeCardRefs.current.set(episode.id, node);
+                    } else {
+                      episodeCardRefs.current.delete(episode.id);
+                    }
+                  }}
                 >
-                  <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
-                    <PodcastCoverPlayButton
-                      imageUrl={episode.image_url || feed.image_url}
-                      isCurrent={isCurrentEpisode}
-                      isPlaying={isCurrentEpisode && isPlaying}
-                      isFinished={isFinished}
-                      onClick={() => handlePlayEpisode(episode)}
-                      sizeClassName="w-10 h-10 sm:w-12 sm:h-12"
-                      iconClassName="w-4 h-4 sm:w-5 sm:h-5"
-                      fallbackIconClassName="w-4 h-4"
-                    />
+                  <EpisodeSwipeCard
+                    episodeId={episode.id}
+                    actions={mobileActions}
+                    expandedId={swipedEpisodeId}
+                    onExpandedChange={setSwipedEpisodeId}
+                    showSwipeHint={showSwipeHint}
+                    swipeHintText="Swipe left for quick actions"
+                    className={`${
+                      isCurrentEpisode
+                        ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
+                        : isFinished
+                          ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
+                          : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
+                    } border`}
+                  >
+                    <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
+                      <PodcastCoverPlayButton
+                        imageUrl={episode.image_url || feed.image_url}
+                        isCurrent={isCurrentEpisode}
+                        isPlaying={isCurrentEpisode && isPlaying}
+                        isLoading={isCurrentEpisode && isLoading}
+                        isFinished={isFinished}
+                        onClick={() => handlePlayEpisode(episode)}
+                        sizeClassName="w-10 h-10 sm:w-12 sm:h-12"
+                        iconClassName="w-4 h-4 sm:w-5 sm:h-5"
+                        fallbackIconClassName="w-4 h-4"
+                      />
 
-                    <div className="flex-1 min-w-0 py-1">
-                      <h3
-                        className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
-                          isCurrentEpisode
-                            ? "text-accent-primary"
-                            : isFinished
-                              ? "text-text-muted line-through decoration-semantic-success/40"
-                              : "text-text-primary group-hover:text-accent-primary/80"
-                        }`}
-                        title={episode.title}
-                      >
-                        {episode.title}
-                        {isOffline && (
-                          <CloudOff className="inline-block w-3 h-3 ml-1.5 text-semantic-success" />
-                        )}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
-                        {episode.published_at && (
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="w-3 h-3 text-text-muted/40" />
-                            {formatDate(episode.published_at)}
-                          </span>
-                        )}
-                        {episode.duration_seconds && (
-                          <span className="flex items-center gap-1.5">
-                            <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                            {formatDuration(episode.duration_seconds)}
-                          </span>
-                        )}
-                        {(episode.file_size ?? 0) > 0 && (
-                          <span className="flex items-center gap-1.5">
-                            <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                            {formatFileSize(episode.file_size)}
-                          </span>
-                        )}
-                        {/* Chapter Indicator */}
-                        {episode.chapters && episode.chapters.length > 0 && (
-                          <span className="text-accent-primary">
-                            {episode.chapters.length} CH
-                          </span>
-                        )}
-                        {(() => {
-                          if (isFinished) {
-                            // Badge removed in favor of Solid Green Check Button
+                      <div className="flex-1 min-w-0 py-1">
+                        <h3
+                          className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
+                            isCurrentEpisode
+                              ? "text-accent-primary"
+                              : isFinished
+                                ? "text-text-muted line-through decoration-semantic-success/40"
+                                : "text-text-primary group-hover:text-accent-primary/80"
+                          }`}
+                          title={episode.title}
+                        >
+                          {episode.title}
+                          {isOffline && (
+                            <CloudOff className="inline-block w-3 h-3 ml-1.5 text-semantic-success" />
+                          )}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
+                          {episode.published_at && (
+                            <span className="flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-text-muted/40" />
+                              {formatDate(episode.published_at)}
+                            </span>
+                          )}
+                          {episode.duration_seconds && (
+                            <span className="flex items-center gap-1.5">
+                              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
+                              {formatDuration(episode.duration_seconds)}
+                            </span>
+                          )}
+                          {(episode.file_size ?? 0) > 0 && (
+                            <span className="flex items-center gap-1.5">
+                              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
+                              {formatFileSize(episode.file_size)}
+                            </span>
+                          )}
+                          {/* Chapter Indicator */}
+                          {episode.chapters && episode.chapters.length > 0 && (
+                            <span className="text-accent-primary">
+                              {episode.chapters.length} CH
+                            </span>
+                          )}
+                          {(() => {
+                            if (isFinished) {
+                              // Badge removed in favor of Solid Green Check Button
+                              return null;
+                            }
+                            if (position > 0) {
+                              return (
+                                <span className="text-accent-primary ml-auto">
+                                  {progressPercent}% COMPLETE
+                                </span>
+                              );
+                            }
                             return null;
+                          })()}
+                        </div>
+                      </div>
+
+                      {/* Desktop Action buttons - hidden on mobile */}
+                      <div className="hidden sm:flex items-center gap-1">
+                        <button
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            void handleToggleFavorite(episode.id);
+                          }}
+                          disabled={favoriteLoading[episode.id]}
+                          className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
+                            favoriteEpisodeIds.has(episode.id)
+                              ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
+                              : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
+                          }`}
+                          title={
+                            favoriteEpisodeIds.has(episode.id)
+                              ? "Remove from favorites"
+                              : "Add to favorites"
                           }
-                          if (position > 0) {
-                            return (
-                              <span className="text-accent-primary ml-auto">
-                                {progressPercent}% COMPLETE
-                              </span>
-                            );
-                          }
-                          return null;
-                        })()}
+                        >
+                          <Heart
+                            className="w-5 h-5"
+                            fill={
+                              favoriteEpisodeIds.has(episode.id)
+                                ? "currentColor"
+                                : "none"
+                            }
+                          />
+                        </button>
+                        <button
+                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                            e.stopPropagation();
+                            setPlaylistDialogEpisode(episode);
+                          }}
+                          className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+                          title="Add to playlist"
+                        >
+                          <ListPlus className="w-5 h-5" />
+                        </button>
+                        {/* Intensive listening - only show when not downloading or error */}
+                        {!isDownloading &&
+                          !isError &&
+                          renderIntensiveListeningButton(episode)}
+                        {renderDownloadButton(episode)}
                       </div>
                     </div>
-
-                    {/* Desktop Action buttons - hidden on mobile */}
-                    <div className="hidden sm:flex items-center gap-1">
-                      <button
-                        onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                          e.stopPropagation();
-                          void handleToggleFavorite(episode.id);
-                        }}
-                        disabled={favoriteLoading[episode.id]}
-                        className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
-                          favoriteEpisodeIds.has(episode.id)
-                            ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
-                            : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
-                        }`}
-                        title={
-                          favoriteEpisodeIds.has(episode.id)
-                            ? "Remove from favorites"
-                            : "Add to favorites"
-                        }
-                      >
-                        <Heart
-                          className="w-5 h-5"
-                          fill={
-                            favoriteEpisodeIds.has(episode.id)
-                              ? "currentColor"
-                              : "none"
-                          }
-                        />
-                      </button>
-                      <button
-                        onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                          e.stopPropagation();
-                          setPlaylistDialogEpisode(episode);
-                        }}
-                        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
-                        title="Add to playlist"
-                      >
-                        <ListPlus className="w-5 h-5" />
-                      </button>
-                      {/* Intensive listening - only show when not downloading or error */}
-                      {!isDownloading &&
-                        !isError &&
-                        renderIntensiveListeningButton(episode)}
-                      {renderDownloadButton(episode)}
-                    </div>
-                  </div>
-                </EpisodeSwipeCard>
+                  </EpisodeSwipeCard>
+                </div>
               );
             })}
           </div>

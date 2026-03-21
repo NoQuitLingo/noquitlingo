@@ -19,6 +19,7 @@ const ACTIVITY_THEME = {
 
 const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
 
   useEffect(() => {
@@ -56,11 +57,90 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
     maxSize: 15,
   });
 
+  const autoScrollKey = `${activityData[0]?.date ?? "none"}-${activityData[activityData.length - 1]?.date ?? "none"}-${activityData.length}-${blockSize}`;
+
+  useEffect(() => {
+    const scrollContainer = scrollContainerRef.current;
+    if (!scrollContainer) {
+      return;
+    }
+
+    let rafId = 0;
+    const timeoutIds: number[] = [];
+
+    const alignToLatest = (): boolean => {
+      const maxScrollLeft = Math.max(
+        0,
+        scrollContainer.scrollWidth - scrollContainer.clientWidth,
+      );
+      if (maxScrollLeft <= 0) return false;
+      scrollContainer.scrollLeft = maxScrollLeft;
+      return Math.abs(scrollContainer.scrollLeft - maxScrollLeft) <= 1;
+    };
+
+    const scheduleAlign = (delayMs: number) => {
+      const id = window.setTimeout(() => {
+        rafId = window.requestAnimationFrame(() => {
+          alignToLatest();
+        });
+      }, delayMs);
+      timeoutIds.push(id);
+    };
+
+    alignToLatest();
+    scheduleAlign(0);
+    scheduleAlign(60);
+    scheduleAlign(180);
+    scheduleAlign(420);
+    scheduleAlign(1000);
+    scheduleAlign(2200);
+
+    const observer = new ResizeObserver(() => {
+      rafId = window.requestAnimationFrame(() => {
+        alignToLatest();
+      });
+    });
+
+    observer.observe(scrollContainer);
+    const observedElements: Element[] = [
+      ...Array.from(scrollContainer.children),
+      ...Array.from(
+        scrollContainer.querySelectorAll(
+          ".react-activity-calendar, .react-activity-calendar svg",
+        ),
+      ),
+    ];
+    for (const element of observedElements) {
+      observer.observe(element);
+    }
+
+    const mutationObserver = new MutationObserver(() => {
+      rafId = window.requestAnimationFrame(() => {
+        alignToLatest();
+      });
+    });
+    mutationObserver.observe(scrollContainer, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+
+    return () => {
+      observer.disconnect();
+      mutationObserver.disconnect();
+      timeoutIds.forEach((id) => window.clearTimeout(id));
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [autoScrollKey]);
+
   return (
     <div className="space-y-3">
       <div ref={containerRef} className="w-full">
-        <div className="w-full overflow-x-auto pb-1">
-          <div className="flex min-w-full justify-center">
+        <div
+          ref={scrollContainerRef}
+          className="w-full overflow-x-auto overscroll-x-contain pb-1"
+        >
+          <div className="w-max min-w-full">
             <ActivityCalendar
               data={activityData}
               blockSize={blockSize}

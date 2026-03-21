@@ -10,6 +10,7 @@ import {
 } from "@nce/api";
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
+import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 
 const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
@@ -30,7 +31,7 @@ export default function SourceSubscriptionsView() {
   const [discoverQuery, setDiscoverQuery] = useState("");
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
     "all" | "reading" | "podcast" | "audiobook"
-  >("all");
+  >(() => parseDiscoverSourceType(searchParams.get("source_type")));
   const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,6 +83,7 @@ export default function SourceSubscriptionsView() {
   }, []);
 
   const isDiscoverMode = searchParams.get("tab") === "discover";
+  const discoverSourceTypeParam = searchParams.get("source_type");
   const activeTab = isDiscoverMode ? "discover" : "library";
   const isPodcastSourceActive =
     !isDiscoverMode && activeSub?.source_type === "podcast";
@@ -104,6 +106,13 @@ export default function SourceSubscriptionsView() {
       (item) => item.source_type === discoverSourceTypeFilter,
     );
   }, [discoverSourceTypeFilter, effectiveDiscoverItems]);
+
+  useEffect(() => {
+    if (!isDiscoverMode) return;
+    setDiscoverSourceTypeFilter(
+      parseDiscoverSourceType(discoverSourceTypeParam),
+    );
+  }, [discoverSourceTypeParam, isDiscoverMode]);
 
   const downloadByItemId = useMemo(() => {
     const rank = (status: string) => {
@@ -409,15 +418,15 @@ export default function SourceSubscriptionsView() {
 
   if (loading && (!isDiscoverMode || discoverItems.length === 0)) {
     return (
-      <div>
+      <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
         <AppTopNav activeTab={activeTab} />
-        <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+        <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
           <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
           <div className="fixed inset-0 opacity-30 pointer-events-none">
             <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
             <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-accent-secondary/15 via-transparent to-transparent blur-3xl" />
           </div>
-          <div className="relative z-10 flex min-h-screen items-center justify-center text-text-muted">
+          <div className="relative z-10 flex h-full items-center justify-center px-4 text-text-muted">
             Loading sources...
           </div>
         </div>
@@ -426,9 +435,9 @@ export default function SourceSubscriptionsView() {
   }
 
   return (
-    <div>
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab={activeTab} />
-      <div className="relative min-h-screen overflow-hidden bg-bg-base font-sans text-text-primary">
+      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
         <div className="fixed inset-0 opacity-30 pointer-events-none">
           <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-accent-primary/15 via-transparent to-transparent blur-3xl" />
@@ -443,7 +452,7 @@ export default function SourceSubscriptionsView() {
           }}
         />
 
-        <div className="relative z-10 mx-auto w-full max-w-6xl p-6 md:p-12 pb-20">
+        <div className="relative z-10 mx-auto w-full max-w-6xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           <div className="mb-6 flex items-center justify-between gap-4">
             <div>
               <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">

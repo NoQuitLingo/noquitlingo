@@ -1,5 +1,6 @@
 import * as podcastApi from "../api/podcast";
 import {
+  cacheAudioBlob,
   clearPodcastCache,
   downloadEpisodeForOffline,
   getOfflineEpisodeIds,
@@ -14,6 +15,7 @@ import {
 import {
   clearDesktopExportedAudioPaths,
   getDesktopExportedAudioPathAsync,
+  getValidatedDesktopExportedAudioPath,
   listDesktopExportedAudioEpisodeIdsAsync,
   listDesktopExportedAudioRecordsAsync,
   pruneInvalidDesktopExportedAudioRecords,
@@ -72,6 +74,17 @@ function inferAudioExtension(url: string): string {
   return ext.slice(0, 8);
 }
 
+function resolveDesktopEpisodeFileName(
+  episode: PodcastOfflineEpisodeInput,
+): string {
+  return `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
+}
+
+function joinDesktopPath(basePath: string, fileName: string): string {
+  const normalizedBase = basePath.trim().replace(/[\\/]+$/g, "");
+  return `${normalizedBase}/${fileName}`;
+}
+
 export async function loadOfflineEpisodeIds(
   desktopRuntime: boolean,
 ): Promise<number[]> {
@@ -106,10 +119,42 @@ export async function downloadEpisodeForRuntime(
       throw new Error("Desktop download directory is not configured.");
     }
 
+    const fileName = resolveDesktopEpisodeFileName(episode);
+
+    const existingPath = await getValidatedDesktopExportedAudioPath(episode.id);
+    if (existingPath) {
+      console.info(
+        `[Offline] Desktop episode ${episode.id} already exists at ${existingPath}`,
+      );
+      onProgress?.(100, 100);
+      return;
+    }
+
+    const candidatePath = joinDesktopPath(desktopDirectoryPath, fileName);
+    const candidateStat = await statDesktopPath(candidatePath);
+    if (candidateStat?.exists && !candidateStat.isDirectory) {
+      await setDesktopExportedAudioPath(episode.id, candidatePath, {
+        size: candidateStat.size,
+        mtimeMs: candidateStat.mtimeMs,
+      });
+      console.info(
+        `[Offline] Re-indexed existing desktop episode ${episode.id} from ${candidatePath}`,
+      );
+      onProgress?.(100, 100);
+      return;
+    }
+
     const blob = await podcastApi.downloadEpisode(episode.id);
     onProgress?.(1, 100);
 
-    const fileName = `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
+    const cacheKeys = [
+      episode.audio_url,
+      `/api/podcast/episode/${episode.id}/download`,
+    ];
+    for (const key of cacheKeys) {
+      await cacheAudioBlob(key, blob, blob.type || "audio/mpeg");
+    }
+
     const result: SaveFileToPathResult = await saveBlobToDesktopPath(
       desktopDirectoryPath,
       fileName,

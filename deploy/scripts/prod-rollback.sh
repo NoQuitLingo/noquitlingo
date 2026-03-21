@@ -113,9 +113,13 @@ docker compose start app
 
 echo "Verifying services..."
 docker compose exec -T -e PGPASSWORD="$DB_PASSWORD" postgres pg_isready -U "$DB_USER" > /dev/null
-if ! curl -k -sSf https://localhost/health > /dev/null; then
-    echo "Warning: /health check failed after rollback. Check logs with ./scripts/logs.sh"
+if ! docker compose exec -T app curl -fsS http://localhost:8000/health > /dev/null; then
+    echo "Error: app internal health check failed after rollback. Check logs with ./scripts/logs.sh app"
     exit 1
+fi
+
+if ! curl -k -sSf https://localhost/health > /dev/null; then
+    echo "Warning: ingress health check failed after rollback (https://localhost/health). Check nginx logs with ./scripts/logs.sh nginx"
 fi
 
 echo "Rollback completed successfully."

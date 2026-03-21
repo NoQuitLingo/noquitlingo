@@ -1,0 +1,53 @@
+---
+name: Mobile Architecture
+description: Use when developing mobile reading/sentence-study/podcast/player flows, keeping web-mobile contract parity, or updating shared mobile content and settings integration.
+---
+
+# Mobile Architecture
+
+> **When to use**: 开发或调整移动端架构、内容流、跨端契约对齐时。
+
+## Scope
+
+- Mobile stack is React Native + Expo + NativeWind.
+- Core concerns include audio background tasks, WebView bridge, voice PTT, Zustand persistence, and SSE streaming.
+- Reference architecture doc: `docs/mobile-architecture.md`.
+
+## Shared List and Content Contract
+
+- `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading (`apps/mobile/app/(tabs)/library.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
+- Mobile loaders must accept catalog payload as `items` (legacy `books`) and units payload as `units` (legacy `articles`) for `/api/content/catalog/epub` and `/api/content/units/epub/{item_id}/with-status` compatibility.
+
+## Collocation Contract (Mobile)
+
+- `apps/mobile/app/reading/[id].tsx` loads collocations via shared `useCollocationLoader`.
+- `apps/mobile/src/utils/htmlGenerator.ts` renders phrase-level dashed highlights in WebView, filtered by global `collocationDisplayLevel`.
+- Single source of truth for collocation filtering/normalization: `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`).
+- Shared level switch component: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` (reuse across Reading, Sentence Study, Podcast Intensive, Audiobook).
+
+## Settings Contract Parity
+
+- Keep `packages/store/src/modules/settings` aligned with web `GlobalSettings` for `podcastSpeed` and `transcriptionRemote*` keys.
+- Keep self-hosted and Aliyun keys separate:
+  - `transcriptionRemoteApiKey` (self-hosted)
+  - `transcriptionRemoteAliyunApiKey` (Aliyun official)
+- Mobile podcast intensive transcription should pass provider-specific params through `podcastApi.transcribeEpisode`:
+  - self-hosted: `remote_url`, `api_key`
+  - Aliyun official: `remote_provider=aliyun_official`, `remote_model`
+  - local override: `remote_provider=faster_whisper`
+
+## Mobile Podcast and Player Routes
+
+- Local podcast playlists:
+  - `apps/mobile/app/podcast/playlists.tsx`
+  - `apps/mobile/app/podcast/playlist/[playlistId].tsx`
+  - storage util: `apps/mobile/src/utils/podcastPlaylists.ts`
+- OPML tools: `apps/mobile/app/podcast/opml.tsx`.
+- Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
+
+## Debug Route Parity
+
+- Mobile review debug pages:
+  - `apps/mobile/app/performance/debug.tsx`
+  - `apps/mobile/app/performance/memory-debug.tsx`
+- Access entry: `apps/mobile/app/(tabs)/stats.tsx`.

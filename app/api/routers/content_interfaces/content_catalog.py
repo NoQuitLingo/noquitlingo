@@ -9,20 +9,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.orm import ReadingSession, ReviewItem, SentenceLearningRecord
+from app.models.orm import (
+    ContentProgressCursor,
+    ReadingSession,
+    ReviewItem,
+    SentenceLearningRecord,
+)
+from app.services.content import source_subscription_service
 
 router = APIRouter()
 
 
 @router.get("/api/content/catalog/{source_type}")
-def get_content_catalog(source_type: str):
+async def get_content_catalog(
+    source_type: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     """Return provider catalog for a source type."""
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
-    data = list_epub_books()
+    allowed_filenames = (
+        await source_subscription_service.list_accessible_epub_filenames(
+            db, user_id=user_id
+        )
+    )
+    data = list_epub_books(allowed_filenames=allowed_filenames)
     return {
         "source_type": source_type,
         "items": data.get("books", []),
@@ -30,22 +45,35 @@ def get_content_catalog(source_type: str):
 
 
 @router.get("/api/content/units/{source_type}/{item_id}")
-def get_content_units(source_type: str, item_id: str):
+async def get_content_units(
+    source_type: str,
+    item_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     """Return units (chapters/articles/tracks) for a catalog item."""
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
-    data = list_epub_articles(filename=item_id)
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_id,
+    )
+    if not resolved:
+        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
+
+    data = list_epub_articles(filename=resolved)
     return {
         "source_type": source_type,
-        "item_id": item_id,
+        "item_id": resolved,
         "title": next(
             (
                 item.get("title")
                 for item in list_epub_books().get("books", [])
-                if item.get("id") == item_id or item.get("filename") == item_id
+                if item.get("id") == resolved or item.get("filename") == resolved
             ),
             None,
         ),
@@ -67,24 +95,40 @@ async def get_content_units_with_status(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
         )
 
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_id,
+    )
+    if not resolved:
+        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
+
     data = await list_epub_articles_with_status(
-        filename=item_id, user_id=user_id, db=db
+        filename=resolved, user_id=user_id, db=db
     )
     return {
         "source_type": source_type,
-        "item_id": item_id,
+        "item_id": resolved,
         "total_units": data.get("total_articles", 0),
         "units": data.get("articles", []),
     }
 
 
-def list_epub_books():
+def list_epub_books(allowed_filenames: Optional[set[str]] = None):
     """List all available EPUB books in the resources directory."""
     try:
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()
         books = provider.list_books()
+
+        if allowed_filenames is not None:
+            books = [
+                book
+                for book in books
+                if str(book.get("filename", "")).startswith("local/")
+                or str(book.get("filename", "")) in allowed_filenames
+            ]
 
         for book in books:
             item_id = book.get("id") or book.get("filename")
@@ -262,6 +306,24 @@ async def list_epub_articles_with_status(
             for row in study_stats_result.fetchall()
         }
 
+        cursor_rows_result = await db.execute(
+            select(
+                ContentProgressCursor.content_id,
+                ContentProgressCursor.position_seconds,
+                ContentProgressCursor.is_finished,
+            )
+            .where(ContentProgressCursor.user_id == user_id)
+            .where(ContentProgressCursor.source_type == SourceType.EPUB.value)
+            .where(ContentProgressCursor.content_id.in_(source_ids))
+        )
+        cursor_progress = {
+            row.content_id: {
+                "current_index": max(int(float(row.position_seconds or 0.0)), 0),
+                "is_finished": bool(row.is_finished),
+            }
+            for row in cursor_rows_result.fetchall()
+        }
+
         for article in valid_articles:
             source_id = article["source_id"]
             total_sentences = article["sentence_count"]
@@ -282,10 +344,20 @@ async def list_epub_articles_with_status(
                 (study["max_index"] + 1) if study["max_index"] is not None else 0
             )
             studied_count = study["studied_count"]
+            reading_cursor = cursor_progress.get(
+                source_id,
+                {"current_index": 0, "is_finished": False},
+            )
+            reading_count = reading_cursor["current_index"]
+            reading_finished = reading_cursor["is_finished"]
+            reading_index = min(reading_count, total_sentences)
 
-            if current_index >= total_sentences and studied_count > 0:
+            if (current_index >= total_sentences and studied_count > 0) or (
+                total_sentences > 0
+                and (reading_finished or reading_index >= total_sentences)
+            ):
                 status = "completed"
-            elif studied_count > 0:
+            elif studied_count > 0 or reading_index > 0:
                 status = "in_progress"
             elif reading["count"] > 0:
                 status = "read"
@@ -307,6 +379,10 @@ async def list_epub_articles_with_status(
                 "studied_count": studied_count,
                 "clear_count": study["clear_count"],
                 "unclear_count": study["unclear_count"],
+            }
+            article["reading_progress"] = {
+                "current_index": reading_index,
+                "total": total_sentences,
             }
             article["status"] = status
 

@@ -29,6 +29,23 @@ def test_llm_init_with_keys():
         assert service.voice_client is not None
 
 
+def test_llm_init_uses_longer_deepseek_timeout():
+    with (
+        patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
+        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
+        patch("app.services.core.llm.settings.DASHSCOPE_API_KEY", ""),
+        patch("app.services.core.llm.AsyncOpenAI") as mock_async_openai,
+    ):
+        LLMService()
+        deepseek_calls = [
+            kwargs
+            for _, kwargs in mock_async_openai.call_args_list
+            if kwargs.get("api_key") == "sk-test"
+        ]
+        assert deepseek_calls
+        assert deepseek_calls[0]["timeout"] == 60.0
+
+
 @pytest.mark.asyncio
 async def test_chat_complete_async_success():
     service = LLMService()

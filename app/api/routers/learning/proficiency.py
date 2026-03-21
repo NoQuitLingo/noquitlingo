@@ -1,9 +1,13 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List, Optional
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.learning.proficiency_service import proficiency_service
 from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.orm import ReviewItem
 
 router = APIRouter(tags=["Proficiency"])
 
@@ -21,7 +25,9 @@ class SweepPayload(BaseModel):
 
 @router.put("/api/proficiency/word")
 async def update_word_proficiency(
-    payload: WordUpdatePayload, user_id: str = Depends(get_current_user_id)
+    payload: WordUpdatePayload,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Explicitly update a word's status (e.g., Mark as Known).
@@ -32,7 +38,52 @@ async def update_word_proficiency(
             user_id=user_id,
             source="manual",
         )
-        return {"status": "success", "word": record.word, "new_status": record.status}
+
+        removed_from_review_items = 0
+        updated_review_items = 0
+        normalized_word = " ".join(
+            (record.word or payload.word or "").strip().lower().split()
+        )
+
+        if normalized_word:
+            stmt = select(ReviewItem).where(
+                ReviewItem.user_id == user_id,
+                ReviewItem.highlighted_items.isnot(None),
+            )
+            result = await db.execute(stmt)
+            review_items = result.scalars().all()
+
+            for item in review_items:
+                highlighted = item.highlighted_items or []
+                if not isinstance(highlighted, list):
+                    continue
+
+                filtered = [
+                    token
+                    for token in highlighted
+                    if isinstance(token, str)
+                    and " ".join(token.strip().lower().split()) != normalized_word
+                ]
+                if len(filtered) == len(highlighted):
+                    continue
+
+                if filtered:
+                    item.highlighted_items = filtered
+                    updated_review_items += 1
+                else:
+                    await db.delete(item)
+                    removed_from_review_items += 1
+
+            if updated_review_items > 0 or removed_from_review_items > 0:
+                await db.commit()
+
+        return {
+            "status": "success",
+            "word": record.word,
+            "new_status": record.status,
+            "review_items_updated": updated_review_items,
+            "review_items_removed": removed_from_review_items,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import Optional, cast
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +27,18 @@ async def get_current_user(
     if not token_data:
         return None
 
-    user = await get_user_by_id(db, token_data.user_id)
+    if token_data.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token_user_id = token_data.user_id
+    if token_user_id is None:
+        return None
+
+    user = await get_user_by_id(db, cast(int, token_user_id))
     if not user or not user.is_active:
         return None
 
@@ -56,4 +67,47 @@ async def get_current_user_id(
     Get the current user's ID as a string.
     Requires authentication. Raises 401 if not logged in.
     """
+    return str(user.id)
+
+
+async def get_current_user_id_with_access_or_refresh(
+    token: Optional[str] = Depends(oauth2_scheme),
+    refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    """
+    Resolve user id from access token header, or fallback to refresh-token cookie.
+
+    This is intended for authenticated GET assets loaded via <img>, where
+    Authorization headers are unavailable but same-site cookies are sent.
+    """
+    token_data = None
+    if token:
+        token_data = verify_token(token, expected_type="access")
+    elif refresh_token_cookie:
+        token_data = verify_token(refresh_token_cookie, expected_type="refresh")
+
+    if not token_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token_user_id = token_data.user_id
+    if token_user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user = await get_user_by_id(db, cast(int, token_user_id))
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return str(user.id)

@@ -13,7 +13,7 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useToast } from "../ui";
 import RecommendModal from "../reading/RecommendModal"; // Assuming we keep RecommendModal where it is or move it too
 import { calculateScore } from "../reading/recommendUtils";
@@ -27,15 +27,22 @@ interface StudyProgress {
   total: number;
 }
 
+interface ReadingProgress {
+  current_index: number;
+  total: number;
+}
+
 interface ArticleItem {
   source_id: string;
   title: string;
   preview?: string;
   status?: ArticleStatus;
+  sentence_count?: number;
   word_count?: number;
   last_read?: string;
   last_studied_at?: string;
   study_progress?: StudyProgress;
+  reading_progress?: ReadingProgress;
   _score?: number;
 }
 
@@ -141,6 +148,7 @@ const UnifiedArticleListView = ({
   const navigate = useNavigate();
   const { addToast } = useToast();
   const { currentEpisode } = usePodcast() as PodcastContextState; // Get current episode state
+  const contentScrollRef = useRef<HTMLElement | null>(null);
   const [isBookMenuOpen, setIsBookMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -153,6 +161,7 @@ const UnifiedArticleListView = ({
 
   // Scroll to top on mount
   useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
     window.scrollTo(0, 0);
   }, []);
 
@@ -273,6 +282,21 @@ const UnifiedArticleListView = ({
       new Date(article.last_studied_at || 0).getTime(),
     );
     const isRecent = lastActivity > now - 24 * 60 * 60 * 1000;
+    const studiedCount = article.study_progress?.studied_count || 0;
+    const readingCount = article.reading_progress?.current_index || 0;
+    const progressCount = Math.max(studiedCount, readingCount);
+    const progressTotal =
+      article.study_progress?.total || article.reading_progress?.total;
+    const progressLabel =
+      progressCount > 0 && progressTotal
+        ? `${progressCount}/${progressTotal} progress`
+        : article.sentence_count
+          ? `${article.sentence_count} sentences`
+          : progressTotal
+            ? `${progressTotal} sentences`
+            : article.word_count
+              ? `${article.word_count} words`
+              : "Read Article";
 
     return (
       <button
@@ -339,11 +363,7 @@ const UnifiedArticleListView = ({
         {/* Footer with progress or action hint */}
         <div className="relative z-10 mt-auto pt-3 md:pt-4 border-t border-border/60 w-full flex justify-between items-center group-hover:border-accent-primary/20 transition-colors">
           <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
-            {article.study_progress
-              ? `${article.study_progress.studied_count}/${article.study_progress.total} studied`
-              : article.word_count
-                ? `${article.word_count} words`
-                : "Read Article"}
+            {progressLabel}
           </span>
           <span className="text-accent-primary text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
             {article.status === "completed" ? "Review" : "Read Now"}{" "}
@@ -355,7 +375,7 @@ const UnifiedArticleListView = ({
   };
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary font-sans selection:bg-accent-primary selection:text-bg-base">
+    <div className="h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans selection:bg-accent-primary selection:text-bg-base flex flex-col">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('/noise.svg')]"></div>
 
@@ -530,7 +550,8 @@ const UnifiedArticleListView = ({
       </header>
 
       <main
-        className={`relative z-10 px-4 md:px-12 py-6 md:py-12 ${currentEpisode ? "pb-32" : ""}`}
+        ref={contentScrollRef}
+        className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 md:px-12 md:py-12 ${currentEpisode ? "pb-32" : ""}`}
       >
         {isLoading && articles.length === 0 ? (
           <div className="flex justify-center py-20">

@@ -1,7 +1,42 @@
 import pytest
+from typing import Any, cast
+from types import SimpleNamespace
 from fastapi import HTTPException
 
 from app.api.routers.learning import proficiency as router
+
+
+class _ExecResult:
+    def __init__(self, scalars_all=None):
+        self._scalars_all = scalars_all or []
+
+    def scalars(self):
+        class _Scalars:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def all(self):
+                return list(self._rows)
+
+        return _Scalars(self._scalars_all)
+
+
+class _FakeDB:
+    def __init__(self, results=None):
+        self._results = list(results or [])
+        self.deleted = []
+        self.commits = 0
+
+    async def execute(self, _stmt):
+        if self._results:
+            return self._results.pop(0)
+        return _ExecResult()
+
+    async def delete(self, obj):
+        self.deleted.append(obj)
+
+    async def commit(self):
+        self.commits += 1
 
 
 @pytest.mark.asyncio
@@ -15,9 +50,11 @@ async def test_update_word_and_sweep_paths(monkeypatch):
     monkeypatch.setattr(router.proficiency_service, "master_word", fake_master_word)
     monkeypatch.setattr(router.proficiency_service, "process_sweep", fake_process_sweep)
 
+    db = _FakeDB([_ExecResult(scalars_all=[])])
     updated = await router.update_word_proficiency(
         router.WordUpdatePayload(word="pivot", status="mastered"),
         user_id="u1",
+        db=cast(Any, db),
     )
     assert updated["status"] == "success"
 
@@ -37,12 +74,40 @@ async def test_update_word_and_sweep_paths(monkeypatch):
     monkeypatch.setattr(router.proficiency_service, "process_sweep", boom_sweep)
     with pytest.raises(HTTPException):
         await router.update_word_proficiency(
-            router.WordUpdatePayload(word="x"), user_id="u1"
+            router.WordUpdatePayload(word="x"),
+            user_id="u1",
+            db=cast(Any, _FakeDB([])),
         )
     with pytest.raises(HTTPException):
         await router.sweep_words(
             router.SweepPayload(swept_words=[], inspected_words=[]), user_id="u1"
         )
+
+
+@pytest.mark.asyncio
+async def test_update_word_removes_from_review_queue(monkeypatch):
+    async def fake_master_word(word, user_id, source):
+        return type("Record", (), {"word": word, "status": "mastered"})()
+
+    monkeypatch.setattr(router.proficiency_service, "master_word", fake_master_word)
+
+    review_a = SimpleNamespace(highlighted_items=["pivot", "other"])
+    review_b = SimpleNamespace(highlighted_items=["pivot"])
+    review_c = SimpleNamespace(highlighted_items=["other"])
+    db = _FakeDB([_ExecResult(scalars_all=[review_a, review_b, review_c])])
+
+    out = await router.update_word_proficiency(
+        router.WordUpdatePayload(word="pivot", status="mastered"),
+        user_id="u1",
+        db=cast(Any, db),
+    )
+
+    assert out["review_items_updated"] == 1
+    assert out["review_items_removed"] == 1
+    assert review_a.highlighted_items == ["other"]
+    assert review_b in db.deleted
+    assert review_c not in db.deleted
+    assert db.commits == 1
 
 
 @pytest.mark.asyncio

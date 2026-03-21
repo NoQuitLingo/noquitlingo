@@ -8,6 +8,7 @@ import type {
   ContentBundle,
 } from "../types";
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
+import { sliceBlocksForVisibleCount } from "./textProgressive";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -59,11 +60,26 @@ function TextContentRendererComponent({
   tracker,
   visibleCount: initialVisibleCount,
 }: ContentRendererProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const legacySentences = (bundle as LegacyContentBundle).sentences;
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const [visibleCount, setVisibleCount] = React.useState(
+  const normalizedInitialVisibleCount = Math.max(
     initialVisibleCount || BATCH_SIZE,
+    BATCH_SIZE,
   );
+  const [visibleCount, setVisibleCount] = React.useState(
+    normalizedInitialVisibleCount,
+  );
+
+  useEffect(() => {
+    setVisibleCount(normalizedInitialVisibleCount);
+  }, [bundle.id]);
+
+  useEffect(() => {
+    if (normalizedInitialVisibleCount > visibleCount) {
+      setVisibleCount(normalizedInitialVisibleCount);
+    }
+  }, [normalizedInitialVisibleCount, visibleCount]);
 
   // 计算总内容数
   const totalContentCount = React.useMemo(() => {
@@ -73,7 +89,7 @@ function TextContentRendererComponent({
         if (block.type === "paragraph") {
           return acc + (block.sentences?.length || 0);
         }
-        return acc + 1;
+        return acc;
       }, 0);
     }
     // 回退：如果只有 sentences（旧 API）
@@ -118,7 +134,10 @@ function TextContentRendererComponent({
       { rootMargin: "0px", threshold: 0.5 },
     );
 
-    const sentenceEls = document.querySelectorAll("[data-sentence-idx]");
+    const sentenceEls = containerRef.current?.querySelectorAll(
+      "[data-sentence-idx]",
+    );
+    if (!sentenceEls) return () => observer.disconnect();
     sentenceEls.forEach((el) => observer.observe(el));
 
     return () => observer.disconnect();
@@ -173,9 +192,13 @@ function TextContentRendererComponent({
   const renderBlocks = () => {
     // 1. 优先使用 Structured Blocks
     if (bundle.blocks && bundle.blocks.length > 0) {
+      const visibleBlocks = sliceBlocksForVisibleCount(
+        bundle.blocks,
+        visibleCount,
+      );
       let globalSentenceIndex = 0;
 
-      return bundle.blocks.map((block, blockIdx) => {
+      return visibleBlocks.map((block, blockIdx) => {
         switch (block.type) {
           case "heading":
             return (
@@ -199,11 +222,16 @@ function TextContentRendererComponent({
 
           case "paragraph": {
             const startIdx = globalSentenceIndex;
-            globalSentenceIndex += block.sentences?.length || 0;
+            const paragraphSentences = block.sentences || [];
+            globalSentenceIndex += paragraphSentences.length;
+
+            if (!paragraphSentences.length) {
+              return null;
+            }
 
             return (
               <div key={`p-${blockIdx}`} className="mb-4">
-                {block.sentences?.map((sentence, sentIdx) => {
+                {paragraphSentences.map((sentence, sentIdx) => {
                   const globalIdx = startIdx + sentIdx;
                   // Get collocations for this sentence via callback
                   const collocations = getCollocations?.(sentence) || [];
@@ -248,9 +276,10 @@ function TextContentRendererComponent({
 
     // 2. 兼容旧 API (只有 sentences 数组)
     if (legacySentences && legacySentences.length > 0) {
+      const visibleLegacySentences = legacySentences.slice(0, visibleCount);
       return (
         <div className="mb-4">
-          {legacySentences.map((sentenceObj, sentIdx) => {
+          {visibleLegacySentences.map((sentenceObj, sentIdx) => {
             const text =
               typeof sentenceObj === "string"
                 ? sentenceObj
@@ -280,6 +309,7 @@ function TextContentRendererComponent({
 
   return (
     <div
+      ref={containerRef}
       className="prose prose-invert prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary"
       style={{ contain: "content" }}
       onClick={handleClick}

@@ -2,17 +2,20 @@ import asyncio
 import base64
 import hashlib
 import logging
+import os
 import re
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlparse
+from uuid import uuid4
 
 import httpx
 from fastapi.concurrency import run_in_threadpool
 
 from sqlalchemy import case, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -47,10 +50,15 @@ PODCAST_SOURCE_PREFIX = "podcast:rss:"
 DISCOVER_FETCH_TIMEOUT_SECONDS = 20.0
 _REMOTE_JSON_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 _REMOTE_JSON_REFRESH_TASKS: Dict[str, asyncio.Task[None]] = {}
+_REMOTE_JSON_INFLIGHT: Dict[str, asyncio.Task[Dict[str, Any]]] = {}
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
+SHARED_DOWNLOAD_USER_ID = "__nce_shared_download__"
+SHARED_DOWNLOAD_WAIT_SECONDS = 180.0
+SHARED_DOWNLOAD_POLL_SECONDS = 0.5
+SHARED_DOWNLOAD_STALE_SECONDS = 900.0
 
 logger = logging.getLogger(__name__)
 
@@ -236,7 +244,28 @@ async def _fetch_json(url: str) -> Dict[str, Any]:
         _ensure_background_refresh(url)
         return cached[1]
 
-    return await _fetch_json_uncached(url)
+    inflight = _REMOTE_JSON_INFLIGHT.get(url)
+    if inflight and not inflight.done():
+        return await inflight
+
+    task = asyncio.create_task(_fetch_json_uncached(url))
+    _REMOTE_JSON_INFLIGHT[url] = task
+    try:
+        return await task
+    finally:
+        current = _REMOTE_JSON_INFLIGHT.get(url)
+        if current is task:
+            _REMOTE_JSON_INFLIGHT.pop(url, None)
+
+
+async def prewarm_discover_sources_cache() -> None:
+    url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
+    if not url:
+        return
+    try:
+        await _fetch_json(url)
+    except Exception:
+        logger.warning("Discover sources prewarm failed for %s", url, exc_info=True)
 
 
 def _supports_for_source_type(source_type: DiscoverSourceType) -> List[LearningMode]:
@@ -1088,6 +1117,104 @@ async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceI
     return item
 
 
+async def get_source_item_for_user_or_raise(
+    db: AsyncSession, user_id: str, item_db_id: int
+) -> SourceItem:
+    stmt = (
+        select(SourceItem)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .join(
+            UserSourceSubscription,
+            UserSourceSubscription.source_db_id == ContentSource.id,
+        )
+        .where(SourceItem.id == item_db_id)
+        .where(SourceItem.status == "active")
+        .where(UserSourceSubscription.user_id == user_id)
+        .where(UserSourceSubscription.status == "active")
+    )
+    result = await db.execute(stmt)
+    item = result.scalar_one_or_none()
+    if item is None:
+        raise ValueError("Shelf item not found")
+    return item
+
+
+async def list_accessible_epub_filenames(
+    db: AsyncSession,
+    user_id: str,
+) -> set[str]:
+    stmt = (
+        select(SourceItem.item_id)
+        .join(DownloadRecord, DownloadRecord.item_db_id == SourceItem.id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.status == "completed")
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(SourceItem.item_type == "book")
+        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
+    )
+    result = await db.execute(stmt)
+    return {
+        item_id
+        for (item_id,) in result.fetchall()
+        if isinstance(item_id, str) and item_id.strip()
+    }
+
+
+async def _user_has_completed_epub_download(
+    db: AsyncSession,
+    user_id: str,
+    filename: str,
+) -> bool:
+    stmt = (
+        select(DownloadRecord.id)
+        .join(SourceItem, SourceItem.id == DownloadRecord.item_db_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.status == "completed")
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.item_id == filename)
+        .where(ContentSource.source_type == DiscoverSourceType.READING.value)
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+async def resolve_user_accessible_epub_filename(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> Optional[str]:
+    provider = EpubProvider()
+    filename = provider.resolve_filename(item_reference)
+    if not filename:
+        return None
+    if filename.startswith("local/"):
+        return filename
+    if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
+        return filename
+    return None
+
+
+async def has_user_completed_native_download(
+    db: AsyncSession,
+    user_id: str,
+    item_db_id: int,
+) -> bool:
+    stmt = (
+        select(DownloadRecord.id)
+        .where(DownloadRecord.user_id == user_id)
+        .where(DownloadRecord.item_db_id == item_db_id)
+        .where(DownloadRecord.storage_backend == "server_fs")
+        .where(DownloadRecord.status == "completed")
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
 def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     episode_id = detail.get("episode_id")
@@ -1384,6 +1511,142 @@ def _compute_sha256(file_path: Path) -> str:
     return f"sha256:{digest.hexdigest()}"
 
 
+def _record_points_to_valid_file(record: DownloadRecord) -> bool:
+    if not record.local_path:
+        return False
+    path = Path(record.local_path)
+    if not path.exists():
+        return False
+    if record.total_bytes is not None and path.stat().st_size != record.total_bytes:
+        return False
+    return True
+
+
+def _sync_download_record_from_shared(
+    target: DownloadRecord,
+    shared: DownloadRecord,
+) -> None:
+    target.local_path = shared.local_path
+    target.status = shared.status
+    target.progress_bytes = shared.progress_bytes
+    target.total_bytes = shared.total_bytes
+    target.etag = shared.etag
+    target.checksum = shared.checksum
+    target.last_error = shared.last_error
+
+
+def _is_shared_download_stale(record: DownloadRecord) -> bool:
+    if record.status != "downloading":
+        return False
+    if record.updated_at is None:
+        return False
+    age = (datetime.utcnow() - record.updated_at).total_seconds()
+    return age > SHARED_DOWNLOAD_STALE_SECONDS
+
+
+async def _get_or_create_download_record(
+    db: AsyncSession,
+    user_id: str,
+    item: SourceItem,
+    mode_value: str,
+    local_path: str,
+    total_size: Optional[int],
+) -> DownloadRecord:
+    stmt = select(DownloadRecord).where(
+        DownloadRecord.user_id == user_id,
+        DownloadRecord.item_db_id == item.id,
+        DownloadRecord.storage_backend == "server_fs",
+        DownloadRecord.mode == mode_value,
+    )
+    result = await db.execute(stmt)
+    existing = result.scalar_one_or_none()
+    if existing is not None:
+        return existing
+
+    record = DownloadRecord(
+        user_id=user_id,
+        source_db_id=item.source_db_id,
+        item_db_id=item.id,
+        mode=mode_value,
+        storage_backend="server_fs",
+        local_path=local_path,
+        status="queued",
+        progress_bytes=0,
+        total_bytes=total_size,
+    )
+    db.add(record)
+    try:
+        await db.commit()
+        await db.refresh(record)
+        return record
+    except IntegrityError:
+        await db.rollback()
+        result = await db.execute(stmt)
+        existing = result.scalar_one_or_none()
+        if existing is None:
+            raise
+        return existing
+
+
+async def _try_claim_shared_download(
+    db: AsyncSession,
+    shared_record_id: int,
+) -> bool:
+    claimable_statuses = ["queued", "failed", "missing", "deleted"]
+    claim_token = f"claim:{uuid4().hex}"
+    await db.execute(
+        update(DownloadRecord)
+        .where(DownloadRecord.id == shared_record_id)
+        .where(DownloadRecord.user_id == SHARED_DOWNLOAD_USER_ID)
+        .where(DownloadRecord.status.in_(claimable_statuses))
+        .values(
+            status="downloading",
+            progress_bytes=0,
+            last_error=claim_token,
+        )
+    )
+    await db.commit()
+    check = await db.execute(
+        select(DownloadRecord.status, DownloadRecord.last_error).where(
+            DownloadRecord.id == shared_record_id,
+            DownloadRecord.user_id == SHARED_DOWNLOAD_USER_ID,
+        )
+    )
+    row = check.first()
+    if row is None:
+        return False
+    status, last_error = row
+    return status == "downloading" and last_error == claim_token
+
+
+async def _wait_for_shared_download(
+    db: AsyncSession,
+    shared_record_id: int,
+) -> Optional[DownloadRecord]:
+    deadline = time.monotonic() + SHARED_DOWNLOAD_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        result = await db.execute(
+            select(DownloadRecord).where(
+                DownloadRecord.id == shared_record_id,
+                DownloadRecord.user_id == SHARED_DOWNLOAD_USER_ID,
+            )
+        )
+        shared = result.scalar_one_or_none()
+        if shared is None:
+            return None
+        if shared.status in {"completed", "failed", "missing", "deleted"}:
+            return shared
+        await asyncio.sleep(SHARED_DOWNLOAD_POLL_SECONDS)
+
+    result = await db.execute(
+        select(DownloadRecord).where(
+            DownloadRecord.id == shared_record_id,
+            DownloadRecord.user_id == SHARED_DOWNLOAD_USER_ID,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def _download_native_resource(
     url: str,
     target_path: Path,
@@ -1448,66 +1711,155 @@ async def start_native_download(
         raise ValueError("Shelf item has no downloadable native resource")
 
     mode_value = target_mode.value
-    target_path = _resolve_download_path(user_id, item, mode_value, download_url)
-    stmt = select(DownloadRecord).where(
-        DownloadRecord.user_id == user_id,
-        DownloadRecord.item_db_id == item.id,
-        DownloadRecord.storage_backend == "server_fs",
-        DownloadRecord.mode == mode_value,
+    target_path = _resolve_download_path(
+        SHARED_DOWNLOAD_USER_ID, item, mode_value, download_url
     )
-    result = await db.execute(stmt)
-    record = result.scalar_one_or_none()
+    total_size = _extract_native_resource_size(item)
 
-    should_download = True
+    shared_record = await _get_or_create_download_record(
+        db,
+        user_id=SHARED_DOWNLOAD_USER_ID,
+        item=item,
+        mode_value=mode_value,
+        local_path=str(target_path),
+        total_size=total_size,
+    )
+    record = await _get_or_create_download_record(
+        db,
+        user_id=user_id,
+        item=item,
+        mode_value=mode_value,
+        local_path=str(target_path),
+        total_size=total_size,
+    )
 
-    if record is None:
-        total_size = _extract_native_resource_size(item)
-        record = DownloadRecord(
-            user_id=user_id,
-            source_db_id=item.source_db_id,
-            item_db_id=item.id,
-            mode=mode_value,
-            storage_backend="server_fs",
-            local_path=str(target_path),
-            status="queued",
-            progress_bytes=0,
-            total_bytes=total_size,
-        )
-        db.add(record)
-    else:
+    changed = False
+    if record.local_path != str(target_path):
         record.local_path = str(target_path)
-        if record.status == "completed" and target_path.exists():
-            should_download = False
-        if record.status in {"failed", "missing", "deleted"}:
-            record.last_error = None
+        changed = True
+    if record.total_bytes is None and total_size is not None:
+        record.total_bytes = total_size
+        changed = True
+    if shared_record.local_path != str(target_path):
+        shared_record.local_path = str(target_path)
+        changed = True
+    if shared_record.total_bytes is None and total_size is not None:
+        shared_record.total_bytes = total_size
+        changed = True
 
-    if should_download:
+    if shared_record.status == "completed" and not _record_points_to_valid_file(
+        shared_record
+    ):
+        shared_record.status = "missing"
+        shared_record.last_error = "Local file not found"
+        changed = True
+
+    if _is_shared_download_stale(shared_record):
+        shared_record.status = "failed"
+        shared_record.last_error = "Stale shared download lock expired"
+        changed = True
+
+    if (
+        _record_points_to_valid_file(shared_record)
+        and shared_record.status == "completed"
+    ):
+        _sync_download_record_from_shared(record, shared_record)
+        await db.commit()
+        await db.refresh(record)
+        return record
+
+    if record.status in {"failed", "missing", "deleted"}:
+        record.last_error = None
+        changed = True
+
+    if changed:
+        await db.commit()
+
+    claimed = await _try_claim_shared_download(db, shared_record.id)
+    if claimed:
         record.status = "downloading"
         record.progress_bytes = 0
+        record.last_error = None
         await db.commit()
+
+        temp_path = target_path.with_suffix(target_path.suffix + f".part.{uuid4().hex}")
+        target_path.parent.mkdir(parents=True, exist_ok=True)
 
         try:
             downloaded, downloaded_total, etag = await _download_native_resource(
                 download_url,
-                target_path,
+                temp_path,
             )
-            record.status = "completed"
-            record.progress_bytes = downloaded
+            os.replace(temp_path, target_path)
+            checksum = _compute_sha256(target_path)
+
+            shared_result = await db.execute(
+                select(DownloadRecord).where(DownloadRecord.id == shared_record.id)
+            )
+            shared_final = shared_result.scalar_one_or_none()
+            if shared_final is None:
+                raise RuntimeError("Shared download record missing")
+
+            shared_final.status = "completed"
+            shared_final.local_path = str(target_path)
+            shared_final.progress_bytes = downloaded
             if downloaded_total is not None:
-                record.total_bytes = downloaded_total
-            record.etag = etag
-            record.checksum = _compute_sha256(target_path)
-            record.last_error = None
+                shared_final.total_bytes = downloaded_total
+            shared_final.etag = etag
+            shared_final.checksum = checksum
+            shared_final.last_error = None
+
+            _sync_download_record_from_shared(record, shared_final)
+            await db.commit()
+            await db.refresh(record)
+            return record
         except Exception as exc:
+            if temp_path.exists():
+                temp_path.unlink(missing_ok=True)
+            shared_result = await db.execute(
+                select(DownloadRecord).where(DownloadRecord.id == shared_record.id)
+            )
+            shared_final = shared_result.scalar_one_or_none()
+            if shared_final is not None:
+                shared_final.status = "failed"
+                shared_final.last_error = str(exc)
             record.status = "failed"
             record.last_error = str(exc)
             await db.commit()
             await db.refresh(record)
             return record
 
+    record.status = "downloading"
+    record.progress_bytes = 0
+    record.last_error = None
     await db.commit()
-    await db.refresh(record)
-    return record
+
+    shared_final = await _wait_for_shared_download(db, shared_record.id)
+    refreshed_result = await db.execute(
+        select(DownloadRecord).where(DownloadRecord.id == record.id)
+    )
+    refreshed_record = refreshed_result.scalar_one_or_none()
+    if refreshed_record is None:
+        raise ValueError("Download record not found")
+
+    if (
+        shared_final is not None
+        and shared_final.status == "completed"
+        and _record_points_to_valid_file(shared_final)
+    ):
+        _sync_download_record_from_shared(refreshed_record, shared_final)
+    elif shared_final is not None:
+        refreshed_record.status = "failed"
+        refreshed_record.last_error = (
+            shared_final.last_error or "Shared download did not complete successfully"
+        )
+    else:
+        refreshed_record.status = "failed"
+        refreshed_record.last_error = "Shared download timed out"
+
+    await db.commit()
+    await db.refresh(refreshed_record)
+    return refreshed_record
 
 
 async def list_download_records(

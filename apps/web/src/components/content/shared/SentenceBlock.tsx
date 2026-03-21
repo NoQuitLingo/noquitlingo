@@ -300,7 +300,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         const isVocabHighlighted =
           !isKnown && showHighlights && highlightSet?.has(clean);
         const isStudyWordHighlighted =
-          !isKnown && showHighlights && studyWordSet?.has(clean);
+          showHighlights && studyWordSet?.has(clean);
 
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
         let className = "reading-word cursor-pointer px-0.5 ";

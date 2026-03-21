@@ -19,7 +19,7 @@ class LLMService:
         # Async Client
         if self.api_key:
             self.async_client = AsyncOpenAI(
-                api_key=self.api_key, base_url=self.base_url, timeout=30.0
+                api_key=self.api_key, base_url=self.base_url, timeout=60.0
             )
         else:
             self.async_client = None

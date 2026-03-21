@@ -148,7 +148,7 @@ const CompletedView = ({
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-bg-base font-sans text-text-primary">
+    <div className="relative flex h-safe-viewport flex-col overflow-hidden bg-bg-base font-sans text-text-primary">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -184,7 +184,7 @@ const CompletedView = ({
 
       {/* Main Content */}
       <main
-        className={`flex-1 overflow-y-auto custom-scrollbar p-6 md:p-12 relative z-10 ${currentEpisode ? "pb-32" : ""}`}
+        className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-y-contain custom-scrollbar p-6 md:p-12 ${currentEpisode ? "pb-32" : ""}`}
       >
         <div className="max-w-4xl mx-auto space-y-12">
           {/* Hero Stats Section */}

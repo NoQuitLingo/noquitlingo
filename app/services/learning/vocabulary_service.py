@@ -199,6 +199,7 @@ async def fetch_word_contexts(
 
         unique_contexts.append(
             VocabularyContext(
+                id=log.id,
                 source_type=source_type,
                 source_id=source_id,
                 source_title=source_title,

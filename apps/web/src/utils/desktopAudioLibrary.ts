@@ -238,18 +238,22 @@ export async function getValidatedDesktopExportedAudioPath(
     return null;
   }
 
-  if (
-    (record.size > 0 && stat.size > 0 && record.size !== stat.size) ||
-    (record.mtimeMs > 0 && stat.mtimeMs > 0 && record.mtimeMs !== stat.mtimeMs)
-  ) {
+  const statSize = normalizeStatNumber(stat.size);
+  const statMtimeMs = normalizeStatNumber(stat.mtimeMs);
+
+  if (record.size > 0 && statSize > 0 && record.size !== statSize) {
     await removeDesktopExportedAudioPath(episodeId);
     return null;
   }
 
-  if (record.size === 0 || record.mtimeMs === 0) {
+  if (
+    record.size === 0 ||
+    record.mtimeMs === 0 ||
+    (record.mtimeMs > 0 && statMtimeMs > 0 && record.mtimeMs !== statMtimeMs)
+  ) {
     await setDesktopExportedAudioPath(episodeId, record.path, {
-      size: stat.size,
-      mtimeMs: stat.mtimeMs,
+      size: statSize,
+      mtimeMs: statMtimeMs,
     });
   }
 
@@ -294,10 +298,4 @@ export async function removeDesktopExportedAudioPath(
 export async function clearDesktopExportedAudioPaths(): Promise<void> {
   writeMap({});
   await persistDesktopMap({});
-}
-
-export function toDesktopFileUrl(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/");
-  const prefix = normalized.startsWith("/") ? "" : "/";
-  return encodeURI(`file://${prefix}${normalized}`);
 }

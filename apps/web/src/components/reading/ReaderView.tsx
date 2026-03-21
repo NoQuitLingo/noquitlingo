@@ -34,8 +34,8 @@ interface ReaderViewProps {
   setVisibleCount: Dispatch<SetStateAction<number>>;
   selectedOptionIndex: number;
   setSelectedOptionIndex: (index: number) => void;
-  showHighlights: boolean;
-  setShowHighlights: (show: boolean) => void;
+  showWordlistHighlights: boolean;
+  setShowWordlistHighlights: (show: boolean) => void;
   selectedWord: string | null;
   onWordClick: (word: string, sentence: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -58,8 +58,8 @@ const ReaderView = ({
   setVisibleCount,
   selectedOptionIndex,
   setSelectedOptionIndex,
-  showHighlights,
-  setShowHighlights,
+  showWordlistHighlights,
+  setShowWordlistHighlights,
   selectedWord,
   onWordClick,
   onSentenceClick, // NEW: Handle unclear sentence clicks
@@ -76,9 +76,13 @@ const ReaderView = ({
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const resumedArticleIdRef = useRef<string | null>(null);
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
+  const effectiveHighlightSet = showWordlistHighlights
+    ? article.highlightSet
+    : undefined;
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =
@@ -197,36 +201,140 @@ const ReaderView = ({
       { rootMargin: "200px", threshold: 0.1 },
     );
 
-    // Use MutationObserver to wait for DOM elements
-    const mutationObserver = new MutationObserver(() => {
-      const sentenceEls = document.querySelectorAll<HTMLElement>(
+    const observedElements = new WeakSet<Element>();
+
+    const attachObserversInContainer = () => {
+      const container = mainRef.current;
+      if (!container) return false;
+      const sentenceEls = container.querySelectorAll<HTMLElement>(
         "[data-sentence-text]",
       );
-      if (sentenceEls.length > 0) {
-        sentenceEls.forEach((el) => observer.observe(el));
-        mutationObserver.disconnect();
-      }
-    });
+      if (!sentenceEls.length) return false;
+      sentenceEls.forEach((el) => {
+        if (!observedElements.has(el)) {
+          observer.observe(el);
+          observedElements.add(el);
+        }
+      });
+      return true;
+    };
 
-    mutationObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
+    // Try immediately, then one delayed retry for first paint.
+    const attached = attachObserversInContainer();
+    const retryTimer = !attached
+      ? window.setTimeout(() => {
+          attachObserversInContainer();
+        }, 120)
+      : null;
 
-    // Also try immediately in case DOM is already ready
-    const sentenceEls = document.querySelectorAll<HTMLElement>(
-      "[data-sentence-text]",
-    );
-    if (sentenceEls.length > 0) {
-      sentenceEls.forEach((el) => observer.observe(el));
-      mutationObserver.disconnect();
+    // Keep watching only inside the reading container for progressively
+    // rendered sentence nodes (no global document observer).
+    const container = mainRef.current;
+    const mutationObserver =
+      container !== null
+        ? new MutationObserver(() => {
+            attachObserversInContainer();
+          })
+        : null;
+
+    if (container && mutationObserver) {
+      mutationObserver.observe(container, {
+        childList: true,
+        subtree: true,
+      });
     }
 
     return () => {
       observer.disconnect();
-      mutationObserver.disconnect();
+      mutationObserver?.disconnect();
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [article, loadCollocations, prefetchCollocations]);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
+
+  useEffect(() => {
+    const resumeRaw = Number(
+      (article.metadata as Record<string, unknown> | undefined)
+        ?.resume_sentence_index,
+    );
+    if (!Number.isFinite(resumeRaw)) {
+      return;
+    }
+
+    const resumeIndex = Math.max(0, Math.floor(resumeRaw));
+    if (resumeIndex <= 0 || resumedArticleIdRef.current === article.id) {
+      return;
+    }
+
+    const requiredVisibleCount = Math.min(
+      totalContentCount,
+      Math.max(BATCH_SIZE, resumeIndex + 1),
+    );
+
+    if (requiredVisibleCount > 0) {
+      setVisibleCount((prev) => Math.max(prev, requiredVisibleCount));
+    }
+
+    const tryScroll = () => {
+      const container = mainRef.current;
+      const sentenceEl = container?.querySelector<HTMLElement>(
+        `[data-sentence-idx="${resumeIndex}"]`,
+      );
+      if (!sentenceEl) {
+        return false;
+      }
+      sentenceEl.scrollIntoView({ behavior: "auto", block: "center" });
+      trackerRef?.current?.onSentenceView(resumeIndex);
+      resumedArticleIdRef.current = article.id;
+      return true;
+    };
+
+    if (tryScroll()) {
+      return;
+    }
+
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (tryScroll() || attempts >= 20) {
+        window.clearInterval(timer);
+      }
+    }, 120);
+
+    return () => window.clearInterval(timer);
+  }, [
+    article.id,
+    article.metadata,
+    setVisibleCount,
+    totalContentCount,
+    trackerRef,
+  ]);
 
   // Event delegation: handle clicks on article container
   const handleArticleClick = useCallback(
@@ -328,10 +436,10 @@ const ReaderView = ({
                     >
                       <MemoizedSentence
                         text={sentence}
-                        highlightSet={article.highlightSet}
+                        highlightSet={effectiveHighlightSet}
                         studyWordSet={article.studyWordSet}
                         studyPhraseSet={article.studyPhraseSet}
-                        showHighlights={showHighlights}
+                        showHighlights={true}
                         unclearInfo={article.unclearSentenceMap?.[globalIdx]}
                         collocations={collocations}
                       />{" "}
@@ -364,7 +472,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="h-screen flex flex-col bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--nce-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
 
@@ -413,13 +521,13 @@ const ReaderView = ({
           <div className="w-px h-4 bg-border" />
 
           <button
-            onClick={() => setShowHighlights(!showHighlights)}
+            onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
             className={`p-1.5 rounded-lg transition-all duration-200 ${
-              showHighlights
+              showWordlistHighlights
                 ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
                 : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
             }`}
-            title="Toggle Highlights"
+            title="Toggle Wordlist Highlights"
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
           </button>
@@ -464,11 +572,11 @@ const ReaderView = ({
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Article Text */}
         <main
           ref={mainRef}
-          className="flex-1 overflow-y-auto px-4 md:px-0 py-12 scroll-smooth custom-scrollbar"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
         >
           <article className="max-w-2xl mx-auto pb-32">
             {/* Article Header - Cyber-Noir Style */}
@@ -499,16 +607,17 @@ const ReaderView = ({
               <div className="px-4">
                 {renderer.render({
                   bundle: article,
-                  highlightSet: article.highlightSet,
+                  highlightSet: effectiveHighlightSet,
                   studyWordSet: article.studyWordSet,
                   studyPhraseSet: article.studyPhraseSet,
                   knownWords: article.knownWords,
-                  showHighlights,
+                  showHighlights: true,
                   getCollocations,
                   unclearSentenceMap: article.unclearSentenceMap,
                   onWordClick,
                   onSentenceClick,
                   onImageClick,
+                  tracker: trackerRef?.current ?? undefined,
                   visibleCount,
                   metadata: article.metadata,
                 })}
