@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Download,
   BookOpen,
+  CheckCircle2,
+  MinusCircle,
   Heart,
   ListPlus,
   ChevronLeft,
@@ -32,6 +34,14 @@ import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import {
+  getTranscriptDesktopButtonClass,
+  getTranscriptActionIconKind,
+  getTranscriptActionMeta,
+  getTranscriptBadgeMeta,
+  getTranscriptStatusIconKind,
+  resolveTranscriptStatus,
+} from "../../components/podcast/transcriptStatus";
 import {
   isDesktopRuntime,
   listDesktopTasks,
@@ -645,8 +655,10 @@ export default function PodcastDownloadsView() {
   const renderIntensiveListeningButton = (
     episode: PodcastEpisode,
   ): ReactNode => {
-    const status =
-      episode.transcript_status || transcriptStatus[episode.id] || "none";
+    const status = resolveTranscriptStatus(
+      episode.transcript_status || transcriptStatus[episode.id],
+    );
+    const desktopButtonClass = getTranscriptDesktopButtonClass(status);
 
     if (status === "pending" || status === "processing") {
       return (
@@ -655,7 +667,7 @@ export default function PodcastDownloadsView() {
             e.stopPropagation();
             handleIntensiveListening(episode, true);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-semantic-warning hover:bg-semantic-warning/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-semantic-warning/30"
+          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
           title="Generating transcript... Click to restart if stuck"
         >
           <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
@@ -670,7 +682,7 @@ export default function PodcastDownloadsView() {
             e.stopPropagation();
             handleIntensiveListening(episode);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-accent-primary hover:bg-accent-primary/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-accent-primary/30"
+          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
           title="Enter intensive listening mode"
         >
           <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -691,7 +703,7 @@ export default function PodcastDownloadsView() {
           e.stopPropagation();
           handleIntensiveListening(episode);
         }}
-        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg sm:rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+        className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
         title={generateTitle}
       >
         <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -878,8 +890,21 @@ export default function PodcastDownloadsView() {
               const dState = downloadState[ep.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
-              const mobileTranscriptStatus =
-                ep.transcript_status || transcriptStatus[ep.id] || "none";
+              const mobileTranscriptStatus = resolveTranscriptStatus(
+                ep.transcript_status || transcriptStatus[ep.id],
+              );
+              const transcriptActionMeta = getTranscriptActionMeta(
+                mobileTranscriptStatus,
+              );
+              const transcriptBadgeMeta = getTranscriptBadgeMeta(
+                mobileTranscriptStatus,
+              );
+              const transcriptActionIconKind = getTranscriptActionIconKind(
+                mobileTranscriptStatus,
+              );
+              const transcriptStatusIconKind = getTranscriptStatusIconKind(
+                mobileTranscriptStatus,
+              );
 
               // Calculate completion status
               const isCurrentEp = currentEpisode?.id === ep.id;
@@ -931,8 +956,7 @@ export default function PodcastDownloadsView() {
                 },
                 {
                   icon:
-                    mobileTranscriptStatus === "pending" ||
-                    mobileTranscriptStatus === "processing" ? (
+                    transcriptActionIconKind === "loader" ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <BookOpen className="w-4 h-4" />
@@ -943,22 +967,17 @@ export default function PodcastDownloadsView() {
                   className: `${
                     isDownloading
                       ? "text-text-muted/50 bg-bg-elevated border-border/70"
-                      : mobileTranscriptStatus === "completed"
-                        ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-                        : mobileTranscriptStatus === "pending" ||
-                            mobileTranscriptStatus === "processing"
-                          ? "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
-                          : "text-text-muted bg-bg-elevated border-border"
+                      : transcriptActionMeta.className
                   } border`,
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
-                    mobileTranscriptStatus === "completed"
-                      ? "Enter intensive listening"
-                      : withAliyunCostEstimate(
+                    mobileTranscriptStatus === "none"
+                      ? withAliyunCostEstimate(
                           "Generate transcript",
                           ep.duration_seconds,
                           settings,
-                        ),
+                        )
+                      : transcriptActionMeta.title,
                 },
                 {
                   icon: deleting[ep.id] ? (
@@ -1044,6 +1063,21 @@ export default function PodcastDownloadsView() {
                             Offline
                           </span>
                         )}
+
+                        <span
+                          className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                        >
+                          {transcriptStatusIconKind === "loader" ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : transcriptStatusIconKind === "alert" ? (
+                            <AlertCircle className="w-3 h-3" />
+                          ) : transcriptStatusIconKind === "check" ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <MinusCircle className="w-3 h-3" />
+                          )}
+                          {transcriptBadgeMeta.label}
+                        </span>
 
                         {!isFinished && progressPercent > 0 && (
                           <span className="text-accent-primary ml-auto font-bold animate-in fade-in duration-500">

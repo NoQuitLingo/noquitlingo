@@ -10,6 +10,7 @@ import {
   Heart,
   ListPlus,
   Loader2,
+  MinusCircle,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -24,6 +25,14 @@ import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast } from "../../components/ui";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import {
+  getTranscriptDesktopButtonClass,
+  getTranscriptActionIconKind,
+  getTranscriptActionMeta,
+  getTranscriptBadgeMeta,
+  getTranscriptStatusIconKind,
+  resolveTranscriptStatus,
+} from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
 
@@ -383,8 +392,10 @@ export default function PodcastFavoritesView() {
   const renderIntensiveListeningButton = (
     episode: FavoriteItem["episode"],
   ): ReactNode => {
-    const status =
-      episode.transcript_status || transcriptStatus[episode.id] || "none";
+    const status = resolveTranscriptStatus(
+      episode.transcript_status || transcriptStatus[episode.id],
+    );
+    const desktopButtonClass = getTranscriptDesktopButtonClass(status);
 
     if (status === "pending" || status === "processing") {
       return (
@@ -393,7 +404,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleIntensiveListening(episode, true);
           }}
-          className="flex-shrink-0 p-3 text-semantic-warning hover:bg-semantic-warning/10 rounded-xl transition-colors border border-transparent hover:border-semantic-warning/30"
+          className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
           title="Generating transcript... click to restart"
         >
           <Loader2 className="w-5 h-5 animate-spin" />
@@ -408,7 +419,7 @@ export default function PodcastFavoritesView() {
             e.stopPropagation();
             void handleIntensiveListening(episode);
           }}
-          className="flex-shrink-0 p-3 text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/30"
+          className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
           title="Enter intensive listening mode"
         >
           <BookOpen className="w-5 h-5" />
@@ -422,7 +433,7 @@ export default function PodcastFavoritesView() {
           e.stopPropagation();
           void handleIntensiveListening(episode);
         }}
-        className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
+        className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
         title={withAliyunCostEstimate(
           "Generate transcript",
           episode.duration_seconds,
@@ -540,8 +551,19 @@ export default function PodcastFavoritesView() {
     const dState = downloadState[episode.id];
     const isDownloading = dState?.status === "downloading";
     const isError = dState?.status === "error";
-    const episodeTranscriptStatus =
-      episode.transcript_status || transcriptStatus[episode.id] || "none";
+    const episodeTranscriptStatus = resolveTranscriptStatus(
+      episode.transcript_status || transcriptStatus[episode.id],
+    );
+    const transcriptActionMeta = getTranscriptActionMeta(
+      episodeTranscriptStatus,
+    );
+    const transcriptBadgeMeta = getTranscriptBadgeMeta(episodeTranscriptStatus);
+    const transcriptActionIconKind = getTranscriptActionIconKind(
+      episodeTranscriptStatus,
+    );
+    const transcriptStatusIconKind = getTranscriptStatusIconKind(
+      episodeTranscriptStatus,
+    );
 
     const mobileActions: SwipeAction[] = [
       {
@@ -563,8 +585,7 @@ export default function PodcastFavoritesView() {
       },
       {
         icon:
-          episodeTranscriptStatus === "pending" ||
-          episodeTranscriptStatus === "processing" ? (
+          transcriptActionIconKind === "loader" ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
             <BookOpen className="w-4 h-4" />
@@ -574,21 +595,16 @@ export default function PodcastFavoritesView() {
         className: `${
           isDownloading
             ? "text-text-muted/50 bg-bg-elevated border-border/70"
-            : episodeTranscriptStatus === "completed"
-              ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-              : episodeTranscriptStatus === "pending" ||
-                  episodeTranscriptStatus === "processing"
-                ? "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
-                : "text-text-muted bg-bg-elevated border-border"
+            : transcriptActionMeta.className
         } border`,
         title:
-          episodeTranscriptStatus === "completed"
-            ? "Enter intensive listening"
-            : withAliyunCostEstimate(
+          episodeTranscriptStatus === "none"
+            ? withAliyunCostEstimate(
                 "Generate transcript",
                 episode.duration_seconds,
                 settings,
-              ),
+              )
+            : transcriptActionMeta.title,
       },
       {
         icon: isDownloading ? (
@@ -666,6 +682,20 @@ export default function PodcastFavoritesView() {
             )}
             <p className="text-text-muted text-[11px] mt-1 flex items-center gap-2 flex-wrap">
               <span>{buildMetaText(item)}</span>
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+              >
+                {transcriptStatusIconKind === "loader" ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : transcriptStatusIconKind === "alert" ? (
+                  <AlertCircle className="w-3 h-3" />
+                ) : transcriptStatusIconKind === "check" ? (
+                  <CheckCircle2 className="w-3 h-3" />
+                ) : (
+                  <MinusCircle className="w-3 h-3" />
+                )}
+                {transcriptBadgeMeta.label}
+              </span>
               {!isFinished && position > 0 && (
                 <span className="text-accent-primary font-mono">
                   {progressPercent}% COMPLETE

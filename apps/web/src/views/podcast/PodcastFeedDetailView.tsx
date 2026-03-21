@@ -17,6 +17,7 @@ import {
   ExternalLink,
   Download,
   CheckCircle2,
+  MinusCircle,
   AlertCircle,
   CloudOff,
   HardDrive,
@@ -39,6 +40,14 @@ import {
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import {
+  getTranscriptDesktopButtonClass,
+  getTranscriptActionIconKind,
+  getTranscriptActionMeta,
+  getTranscriptBadgeMeta,
+  getTranscriptStatusIconKind,
+  resolveTranscriptStatus,
+} from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
 
@@ -784,8 +793,10 @@ export default function PodcastFeedDetailView() {
   const renderIntensiveListeningButton = (
     episode: PodcastEpisode,
   ): ReactNode => {
-    const status =
-      episode.transcript_status || transcriptStatus[episode.id] || "none";
+    const status = resolveTranscriptStatus(
+      episode.transcript_status || transcriptStatus[episode.id],
+    );
+    const desktopButtonClass = getTranscriptDesktopButtonClass(status);
 
     if (status === "pending" || status === "processing") {
       return (
@@ -795,7 +806,7 @@ export default function PodcastFeedDetailView() {
             // Long press or click to force restart
             handleIntensiveListening(episode, true);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-semantic-warning hover:bg-semantic-warning/10 rounded-lg transition-colors border border-transparent hover:border-semantic-warning/30"
+          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg transition-colors border border-transparent ${desktopButtonClass}`}
           title="Generating transcript... Click to restart if stuck"
         >
           <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
@@ -810,7 +821,7 @@ export default function PodcastFeedDetailView() {
             e.stopPropagation();
             handleIntensiveListening(episode);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors border border-transparent hover:border-accent-primary/30"
+          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg transition-colors border border-transparent ${desktopButtonClass}`}
           title="Enter intensive listening mode"
         >
           <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -831,7 +842,7 @@ export default function PodcastFeedDetailView() {
           e.stopPropagation();
           handleIntensiveListening(episode);
         }}
-        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-lg transition-colors border border-transparent hover:border-accent-primary/20"
+        className={`flex-shrink-0 p-2 sm:p-3 rounded-lg transition-colors border border-transparent ${desktopButtonClass}`}
         title={generateTitle}
       >
         <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -1264,10 +1275,21 @@ export default function PodcastFeedDetailView() {
               const dState = downloadState[episode.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
-              const episodeTranscriptStatus =
-                episode.transcript_status ||
-                transcriptStatus[episode.id] ||
-                "none";
+              const episodeTranscriptStatus = resolveTranscriptStatus(
+                episode.transcript_status || transcriptStatus[episode.id],
+              );
+              const transcriptActionMeta = getTranscriptActionMeta(
+                episodeTranscriptStatus,
+              );
+              const transcriptBadgeMeta = getTranscriptBadgeMeta(
+                episodeTranscriptStatus,
+              );
+              const transcriptActionIconKind = getTranscriptActionIconKind(
+                episodeTranscriptStatus,
+              );
+              const transcriptStatusIconKind = getTranscriptStatusIconKind(
+                episodeTranscriptStatus,
+              );
 
               const mobileActions: SwipeAction[] = [
                 {
@@ -1301,8 +1323,7 @@ export default function PodcastFeedDetailView() {
                 },
                 {
                   icon:
-                    episodeTranscriptStatus === "pending" ||
-                    episodeTranscriptStatus === "processing" ? (
+                    transcriptActionIconKind === "loader" ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <BookOpen className="w-4 h-4" />
@@ -1313,22 +1334,17 @@ export default function PodcastFeedDetailView() {
                   className: `${
                     isDownloading
                       ? "text-text-muted/50 bg-bg-elevated border-border/70"
-                      : episodeTranscriptStatus === "completed"
-                        ? "text-accent-primary bg-accent-primary/10 border-accent-primary/25"
-                        : episodeTranscriptStatus === "pending" ||
-                            episodeTranscriptStatus === "processing"
-                          ? "text-semantic-warning bg-semantic-warning/10 border-semantic-warning/25"
-                          : "text-text-muted bg-bg-elevated border-border"
+                      : transcriptActionMeta.className
                   } border`,
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
-                    episodeTranscriptStatus === "completed"
-                      ? "Enter intensive listening"
-                      : withAliyunCostEstimate(
+                    episodeTranscriptStatus === "none"
+                      ? withAliyunCostEstimate(
                           "Generate transcript",
                           episode.duration_seconds,
                           settings,
-                        ),
+                        )
+                      : transcriptActionMeta.title,
                 },
                 {
                   icon: isDownloading ? (
@@ -1435,6 +1451,20 @@ export default function PodcastFeedDetailView() {
                               {episode.chapters.length} CH
                             </span>
                           )}
+                          <span
+                            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                          >
+                            {transcriptStatusIconKind === "loader" ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : transcriptStatusIconKind === "alert" ? (
+                              <AlertCircle className="w-3 h-3" />
+                            ) : transcriptStatusIconKind === "check" ? (
+                              <CheckCircle2 className="w-3 h-3" />
+                            ) : (
+                              <MinusCircle className="w-3 h-3" />
+                            )}
+                            {transcriptBadgeMeta.label}
+                          </span>
                           {(() => {
                             if (isFinished) {
                               // Badge removed in favor of Solid Green Check Button
