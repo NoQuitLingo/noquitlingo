@@ -234,6 +234,13 @@ const titleGlyph = (value: unknown) => {
 
 const withTone = (index: number) => colorTones[index % colorTones.length];
 
+const isAudiobookItem = (item: ContinueItem | SourceCard) => {
+  if ("sourceType" in item) {
+    return item.sourceType === "audiobook";
+  }
+  return item.type.toLowerCase() === "audiobook";
+};
+
 const backButtonClass =
   "inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated";
 
@@ -254,6 +261,8 @@ const CoverCard = ({
   const modeBadge = "modeBadge" in item ? item.modeBadge : undefined;
   const chapterBadge = "chapterBadge" in item ? item.chapterBadge : undefined;
   const coverImage = item.coverImage;
+  const isAudiobook = isAudiobookItem(item);
+  const useAudiobookMockCover = !coverImage && isAudiobook;
   const itemTitle = safeTitle(item.title);
   const itemSubtitle = safeTitle(item.subtitle, "Learning source");
   const aspectClass =
@@ -270,6 +279,21 @@ const CoverCard = ({
             backgroundImage: `url("${coverImage.replaceAll('"', "%22")}")`,
           }}
         />
+      ) : useAudiobookMockCover ? (
+        <>
+          <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-semantic-warning-rgb)/0.26)_0%,rgb(var(--color-bg-surface-rgb)/0.94)_42%,rgb(var(--color-accent-primary-rgb)/0.22)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-bg-surface-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-semantic-warning-rgb)/0.15)_0%,rgb(var(--color-bg-surface-rgb)/0.01)_46%,rgb(var(--color-accent-primary-rgb)/0.13)_100%)]" />
+          <div className="absolute inset-x-[11%] top-[17%] bottom-[13%] flex flex-col items-center justify-center overflow-hidden text-center">
+            <div className="w-full max-w-full">
+              <p className="line-clamp-3 break-words [overflow-wrap:anywhere] font-serif text-[14px] font-semibold leading-[1.2] tracking-[0.02em] text-text-primary drop-shadow-[0_1px_0_rgb(var(--color-bg-surface-rgb)/0.3)]">
+                {itemTitle}
+              </p>
+              <p className="mt-2 line-clamp-1 break-words [overflow-wrap:anywhere] text-[8px] font-medium uppercase tracking-[0.14em] text-text-secondary/90">
+                {itemSubtitle}
+              </p>
+            </div>
+          </div>
+        </>
       ) : (
         <>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.32),transparent_42%)]" />
@@ -725,6 +749,18 @@ export default function NavDashboard() {
             backgroundImage: `url("${source.coverImage.replaceAll('"', "%22")}")`,
           }}
         />
+      ) : source.sourceType === "audiobook" ? (
+        <>
+          <div className="absolute inset-0 rounded-[10px] bg-[linear-gradient(150deg,rgb(var(--color-semantic-warning-rgb)/0.28)_0%,rgb(var(--color-bg-surface-rgb)/0.94)_48%,rgb(var(--color-accent-primary-rgb)/0.2)_100%)]" />
+          <div className="absolute inset-0 rounded-[10px] bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-bg-surface-rgb)/0.35),transparent_47%),linear-gradient(180deg,rgb(var(--color-semantic-warning-rgb)/0.14)_0%,rgb(var(--color-bg-surface-rgb)/0.01)_48%,rgb(var(--color-accent-primary-rgb)/0.11)_100%)]" />
+          <div className="absolute inset-x-[11%] top-[15%] bottom-[16%] flex flex-col items-center justify-center overflow-hidden text-center">
+            <div className="w-full max-w-full">
+              <p className="line-clamp-3 break-words [overflow-wrap:anywhere] font-serif text-[7px] font-semibold leading-tight text-text-primary">
+                {safeTitle(source.title)}
+              </p>
+            </div>
+          </div>
+        </>
       ) : (
         <>
           <div className="absolute inset-0 rounded-[10px] bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.55),transparent_50%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.35),transparent_45%)]" />
