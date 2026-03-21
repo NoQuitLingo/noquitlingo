@@ -131,6 +131,13 @@ const DEFAULT_PLAYBACK_RATE = 1.0;
 const PLAYBACK_RATES = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const SEGMENT_SYNC_TOLERANCE_SECONDS = 0.35;
 
+export function shouldResumeAfterSourceSwap(
+  wasPlayingBeforeSwap: boolean,
+  autoPlay: boolean,
+): boolean {
+  return wasPlayingBeforeSwap || autoPlay;
+}
+
 function getSegmentBounds(segment: AudioSegment): {
   start: number;
   end: number;
@@ -225,6 +232,7 @@ export function useAudioPlayer(
   // Refs
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastSegmentIndexRef = useRef<number>(-1);
+  const resumePlaybackAfterSourceSwapRef = useRef<boolean>(false);
 
   // State
   const [isPlaying, setIsPlaying] = useState(false);
@@ -273,6 +281,11 @@ export function useAudioPlayer(
 
     // Set audio source
     if (audio.src !== audioUrl) {
+      const wasPlayingBeforeSwap = !audio.paused && !audio.ended;
+      resumePlaybackAfterSourceSwapRef.current = shouldResumeAfterSourceSwap(
+        wasPlayingBeforeSwap,
+        autoPlay,
+      );
       audio.src = audioUrl;
       audio.playbackRate = playbackRate;
       setIsLoading(true);
@@ -282,9 +295,6 @@ export function useAudioPlayer(
     const handleLoadedMetadata = () => {
       setDuration(audio.duration);
       setIsLoading(false);
-      if (autoPlay) {
-        audio.play().catch(console.error);
-      }
     };
 
     const handleTimeUpdate = () => {
@@ -301,6 +311,13 @@ export function useAudioPlayer(
 
     const handleCanPlay = () => {
       setIsLoading(false);
+      if (!resumePlaybackAfterSourceSwapRef.current) {
+        return;
+      }
+      resumePlaybackAfterSourceSwapRef.current = false;
+      audio.play().catch((error) => {
+        console.error("[useAudioPlayer] Play on source swap failed:", error);
+      });
     };
 
     const handlePlay = () => {

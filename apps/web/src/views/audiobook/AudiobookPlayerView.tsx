@@ -27,6 +27,7 @@ import {
 } from "../../api/audiobook";
 import { apiPut } from "../../api/auth";
 import { getUnfamiliarItems } from "../../api/client";
+import { shouldShowAudiobookLoader } from "./loadingState";
 
 interface AudiobookTrack {
   index: number;
@@ -35,6 +36,7 @@ interface AudiobookTrack {
 }
 
 interface AudiobookBundle {
+  id?: string;
   title?: string;
   metadata?: {
     tracks?: AudiobookTrack[];
@@ -302,6 +304,14 @@ export default function AudiobookPlayerView() {
   // Extract tracks from metadata
   const tracks = bundle?.metadata?.tracks || [];
   const trackCount = bundle?.metadata?.track_count || 0;
+  const isCurrentBookBundle = Boolean(
+    bundle?.id && bookId && bundle.id.startsWith(`audiobook:${bookId}:`),
+  );
+  const showLoader = shouldShowAudiobookLoader(
+    isLoading,
+    Boolean(bundle),
+    isCurrentBookBundle,
+  );
 
   return (
     <div className="h-safe-viewport flex flex-col bg-bg-base text-text-primary">
@@ -346,7 +356,7 @@ export default function AudiobookPlayerView() {
       <div className="flex-1 flex overflow-hidden relative">
         {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-          {isLoading ? (
+          {showLoader ? (
             <div className="flex-1 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-accent-primary" />
             </div>
