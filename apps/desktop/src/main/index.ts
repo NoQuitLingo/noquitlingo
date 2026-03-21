@@ -637,7 +637,7 @@ function scheduleSmokeExitIfNeeded(): void {
     `Smoke mode enabled. Auto-quit in ${delay}ms after successful load.`,
   );
   setTimeout(() => {
-    app.quit();
+    app.exit(0);
   }, delay);
 }
 
