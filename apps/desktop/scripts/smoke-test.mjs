@@ -24,6 +24,7 @@ function runDesktopPreview() {
       ...process.env,
       NCE_DESKTOP_WEB_URL: TARGET_URL,
       NCE_DESKTOP_BACKEND_MODE: "off",
+      NCE_DESKTOP_TRAY: "false",
       NCE_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
     };
 

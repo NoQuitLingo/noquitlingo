@@ -13,6 +13,12 @@ const outputFileName = isWin ? "nce-backend.exe" : "nce-backend";
 const sidecarDir = join(repoRoot, "apps", "desktop", "resources", "backend");
 const outputPath = join(sidecarDir, outputFileName);
 const tmpDir = join(repoRoot, "apps", "desktop", ".tmp", "pyinstaller");
+const webDistDir = join(repoRoot, "apps", "web", "dist");
+const sidecarEntryScript = join(
+  repoRoot,
+  "scripts",
+  "desktop_sidecar_backend.py",
+);
 
 function runCommand(command, args, cwd = repoRoot) {
   const result = spawnSync(command, args, {
@@ -36,6 +42,9 @@ function main() {
   const dataSeparator = isWin ? ";" : ":";
 
   runCommand("pnpm", ["--filter", "@nce/web", "build"]);
+  if (!existsSync(webDistDir)) {
+    throw new Error(`Web dist directory not found at ${webDistDir}`);
+  }
   runCommand("uv", ["--version"]);
   runCommand("uv", [
     "run",
@@ -56,8 +65,8 @@ function main() {
     "--collect-data",
     "app",
     "--add-data",
-    `apps/web/dist${dataSeparator}apps/web/dist`,
-    "scripts/desktop_sidecar_backend.py",
+    `${webDistDir}${dataSeparator}apps/web/dist`,
+    sidecarEntryScript,
   ]);
 
   if (!existsSync(outputPath)) {
