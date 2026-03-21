@@ -231,13 +231,15 @@ export default function AudiobookPlayerView() {
   // Handle track change
   const handleTrackChange = useCallback(
     (trackIndex: number) => {
-      setSearchParams({ track: trackIndex.toString() });
+      const nextSearchParams = new URLSearchParams(searchParams);
+      nextSearchParams.set("track", trackIndex.toString());
+      setSearchParams(nextSearchParams, { replace: true });
       // Only close track list on mobile (< lg breakpoint)
       if (window.innerWidth < 1024) {
         setShowTrackList(false);
       }
     },
-    [setSearchParams],
+    [searchParams, setSearchParams],
   );
 
   // Handle transcription
