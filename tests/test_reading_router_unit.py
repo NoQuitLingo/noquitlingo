@@ -63,13 +63,18 @@ async def test_api_start_reading_success_and_failure(monkeypatch):
         assert kwargs["article_title"] == ""
         return 123
 
-    async def _noop_upsert(*_args, **_kwargs):
+    captured_upsert = []
+
+    async def _noop_upsert(*_args, **kwargs):
+        captured_upsert.append(kwargs)
         return None
 
     monkeypatch.setattr(router, "start_reading_session", _ok_start)
     monkeypatch.setattr(router, "upsert_progress_cursor", _noop_upsert)
     ok = await router.api_start_reading(body, user_id="u1", db=_FakeDb())
     assert ok == {"success": True, "session_id": 123}
+    assert captured_upsert[-1]["is_finished"] is None
+    assert captured_upsert[-1]["keep_max_position"] is True
 
     async def _fail_start(**_kwargs):
         return 0

@@ -270,7 +270,13 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 3, 9, 0, 0),
         ),
     ]
-    cursor_rows = [SimpleNamespace(content_id="epub:book-1:2", position_seconds=3.6)]
+    cursor_rows = [
+        SimpleNamespace(
+            content_id="epub:book-1:2",
+            position_seconds=4.0,
+            is_finished=False,
+        )
+    ]
 
     db = cast(
         Any,
@@ -287,7 +293,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert result["total_articles"] == 3
     statuses = {a["title"]: a["status"] for a in result["articles"]}
     assert statuses["B"] == "in_progress"
-    assert statuses["C"] == "in_progress"
+    assert statuses["C"] == "completed"
     assert statuses["D"] == "completed"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
@@ -296,7 +302,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert b["last_read"].startswith("2026-01-01")
 
     c = next(a for a in result["articles"] if a["title"] == "C")
-    assert c["reading_progress"]["current_index"] == 3
+    assert c["reading_progress"]["current_index"] == 4
     assert c["reading_progress"]["total"] == 4
     assert c["topics"] == []
     assert c["difficulty_hint"] == ""

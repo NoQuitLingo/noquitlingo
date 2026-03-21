@@ -310,13 +310,17 @@ async def list_epub_articles_with_status(
             select(
                 ContentProgressCursor.content_id,
                 ContentProgressCursor.position_seconds,
+                ContentProgressCursor.is_finished,
             )
             .where(ContentProgressCursor.user_id == user_id)
             .where(ContentProgressCursor.source_type == SourceType.EPUB.value)
             .where(ContentProgressCursor.content_id.in_(source_ids))
         )
         cursor_progress = {
-            row.content_id: max(int(float(row.position_seconds or 0.0)), 0)
+            row.content_id: {
+                "current_index": max(int(float(row.position_seconds or 0.0)), 0),
+                "is_finished": bool(row.is_finished),
+            }
             for row in cursor_rows_result.fetchall()
         }
 
@@ -340,10 +344,18 @@ async def list_epub_articles_with_status(
                 (study["max_index"] + 1) if study["max_index"] is not None else 0
             )
             studied_count = study["studied_count"]
-            reading_count = cursor_progress.get(source_id, 0)
+            reading_cursor = cursor_progress.get(
+                source_id,
+                {"current_index": 0, "is_finished": False},
+            )
+            reading_count = reading_cursor["current_index"]
+            reading_finished = reading_cursor["is_finished"]
             reading_index = min(reading_count, total_sentences)
 
-            if current_index >= total_sentences and studied_count > 0:
+            if (current_index >= total_sentences and studied_count > 0) or (
+                total_sentences > 0
+                and (reading_finished or reading_index >= total_sentences)
+            ):
                 status = "completed"
             elif studied_count > 0 or reading_index > 0:
                 status = "in_progress"

@@ -110,7 +110,7 @@ async def api_start_reading(
                 track_index=0,
                 position_seconds=0.0,
                 duration_seconds=float(max(body.total_sentences, 0)),
-                is_finished=False,
+                is_finished=None,
                 last_mode="reading",
                 keep_max_position=True,
             )
