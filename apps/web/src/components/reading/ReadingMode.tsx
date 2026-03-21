@@ -54,8 +54,17 @@ interface ArticleListItem {
   source_id: string;
   id?: string;
   title: string;
+  sentence_count?: number;
   last_read?: string;
   last_studied_at?: string;
+  study_progress?: {
+    studied_count: number;
+    total: number;
+  };
+  reading_progress?: {
+    current_index: number;
+    total: number;
+  };
 }
 
 interface ArticleSentence {

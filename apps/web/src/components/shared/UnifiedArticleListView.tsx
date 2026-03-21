@@ -37,6 +37,7 @@ interface ArticleItem {
   title: string;
   preview?: string;
   status?: ArticleStatus;
+  sentence_count?: number;
   word_count?: number;
   last_read?: string;
   last_studied_at?: string;
@@ -289,9 +290,13 @@ const UnifiedArticleListView = ({
     const progressLabel =
       progressCount > 0 && progressTotal
         ? `${progressCount}/${progressTotal} progress`
-        : article.word_count
-          ? `${article.word_count} words`
-          : "Read Article";
+        : article.sentence_count
+          ? `${article.sentence_count} sentences`
+          : progressTotal
+            ? `${progressTotal} sentences`
+            : article.word_count
+              ? `${article.word_count} words`
+              : "Read Article";
 
     return (
       <button

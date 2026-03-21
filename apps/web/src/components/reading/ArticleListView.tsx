@@ -6,15 +6,22 @@ interface StudyProgress {
   total: number;
 }
 
+interface ReadingProgress {
+  current_index: number;
+  total: number;
+}
+
 interface ArticleItem {
   source_id: string;
   title: string;
   preview?: string;
   status?: "completed" | "in_progress" | "read" | "new";
+  sentence_count?: number;
   word_count?: number;
   last_read?: string;
   last_studied_at?: string;
   study_progress?: StudyProgress;
+  reading_progress?: ReadingProgress;
 }
 
 interface BookItem {
