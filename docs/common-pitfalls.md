@@ -28,6 +28,16 @@ Adding a non-nullable column to an existing table fails without a default value.
 
 **Fix**: Always add `server_default='...'` to `op.add_column` for non-nullable columns in migration scripts.
 
+### JSON Column Datetime Serialization
+
+When writing Pydantic payloads into SQLAlchemy `JSON/JSONB` columns, plain `model_dump()` may leave Python `datetime` objects in dicts, which fails at commit time with:
+
+`TypeError: Object of type datetime is not JSON serializable`
+
+Typical place: storing nested payloads like `study_basket_states.unclear_marks`.
+
+**Fix**: Use `model_dump(mode="json")` before persisting to JSON columns so datetime fields are converted to ISO strings.
+
 ## API/Frontend Issues
 
 ### Contract Mismatch

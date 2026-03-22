@@ -59,6 +59,14 @@ import {
   useSubtitleOffset,
 } from "./useSubtitleOffset";
 import { resolvePodcastAudioSource } from "./podcastAudioSource";
+import { sortUnclearMarks } from "./unclearMarks";
+import {
+  clampReplayCount,
+  createReplayTask,
+  isOutsideReplayWindow,
+  tickReplayTask,
+  type ReplayTask,
+} from "./focusReplayController";
 
 interface AudioSegment {
   index: number;
@@ -198,11 +206,14 @@ export default function UnifiedPlayerView() {
   const {
     lookupItems,
     bookmarkedSentences,
+    unclearMarks,
     isAddingToReview,
     trackLookup,
+    trackUnclearMark,
     toggleSentenceBookmark,
     removeLookupItem,
     removeBookmarkedSentence,
+    removeUnclearMark,
     addAllToReviewQueue,
   } = useStudyBasket({
     sourceType,
@@ -223,6 +234,16 @@ export default function UnifiedPlayerView() {
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
+  const [focusListening, setFocusListening] = useState(false);
+  const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
+    null,
+  );
+  const [focusReplayNotice, setFocusReplayNotice] = useState<string | null>(
+    null,
+  );
+  const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
+    new Set(),
+  );
   const { subtitleOffsetSeconds, adjustSubtitleOffset, resetSubtitleOffset } =
     useSubtitleOffset({
       sourceType,
@@ -236,12 +257,26 @@ export default function UnifiedPlayerView() {
   const lastSentenceNavAtRef = useRef(0);
   const quickJumpInputRef = useRef("");
   const loadContentRef = useRef<() => Promise<void>>(async () => {});
+  const focusReplayGuardUntilMsRef = useRef(0);
+  const focusReplayPrevPlayingRef = useRef(false);
 
   const audiobookTrackIndex = useMemo(() => {
     if (sourceType !== "audiobook") return 0;
     const raw = Number(searchParams.get("track") || 0);
     return Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
   }, [sourceType, searchParams]);
+
+  const focusQuickMarkEnabled = settings.focusListeningQuickMarkEnabled ?? true;
+  const focusTranscriptRevealOnDemand =
+    settings.focusListeningTranscriptRevealOnDemand ?? true;
+  const unclearAutoReplayCount = clampReplayCount(
+    Number(settings.unclearMarkAutoReplayCount ?? 2),
+  );
+
+  const sortedUnclearMarks = useMemo(
+    () => sortUnclearMarks(unclearMarks),
+    [unclearMarks],
+  );
 
   useEffect(() => {
     void loadContentRef.current();
@@ -270,6 +305,10 @@ export default function UnifiedPlayerView() {
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
+    setFocusListening(false);
+    setFocusReplayTask(null);
+    setFocusReplayNotice(null);
+    setRevealedUnclearKeys(new Set());
   }, [sourceType, contentId]);
 
   useEffect(() => {
@@ -482,6 +521,7 @@ export default function UnifiedPlayerView() {
   loadContentRef.current = loadContent;
 
   const handleAddAllToReviewQueue = useCallback(async () => {
+    setFocusReplayTask(null);
     const success = await addAllToReviewQueue();
     if (!success) return;
     setShowStudySidebarMobile(false);
@@ -670,6 +710,7 @@ export default function UnifiedPlayerView() {
 
   const seekPrevSentence = useCallback(() => {
     markPodcastInteraction();
+    setFocusReplayTask(null);
     if (!segments.length) return;
 
     const baseIndex =
@@ -697,6 +738,7 @@ export default function UnifiedPlayerView() {
 
   const seekNextSentence = useCallback(() => {
     markPodcastInteraction();
+    setFocusReplayTask(null);
     if (!segments.length) return;
 
     const baseIndex =
@@ -822,6 +864,7 @@ export default function UnifiedPlayerView() {
 
   const enterQuickJump = useCallback(() => {
     markPodcastInteraction();
+    setFocusReplayTask(null);
     const targets = collectQuickJumpTargets();
     if (!targets.length) {
       addToast(
@@ -893,6 +936,7 @@ export default function UnifiedPlayerView() {
   const jumpToSentence = useCallback(
     (sentenceIndex: number) => {
       markPodcastInteraction();
+      setFocusReplayTask(null);
       setLastJumpPosition({
         time: audioState.currentTime || 0,
         segmentIndex: Math.max(0, audioState.activeSegmentIndex),
@@ -911,6 +955,7 @@ export default function UnifiedPlayerView() {
 
   const returnToLastJumpPosition = useCallback(() => {
     markPodcastInteraction();
+    setFocusReplayTask(null);
     if (!lastJumpPosition) return;
     if (lastJumpPosition.time > 0) {
       audioActions.seekTo(lastJumpPosition.time);
@@ -932,6 +977,174 @@ export default function UnifiedPlayerView() {
     },
     [audioActions, sourceType, updateSetting, markPodcastInteraction],
   );
+
+  const toggleRevealUnclearSentence = useCallback((key: string) => {
+    setRevealedUnclearKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
+
+  const playUnclearMark = useCallback(
+    (mark: {
+      startTime: number;
+      sentenceIndex: number;
+      playbackRate?: number;
+    }) => {
+      markPodcastInteraction();
+      setFocusReplayTask(null);
+      if (typeof mark.playbackRate === "number") {
+        audioActions.setPlaybackRate(mark.playbackRate);
+      }
+      audioActions.seekTo(mark.startTime);
+      sentenceNavIndexRef.current = mark.sentenceIndex;
+      lastSentenceNavAtRef.current = Date.now();
+      if (!audioState.isPlaying) {
+        void audioActions.play();
+      }
+      setShowStudySidebarMobile(false);
+      wasPlayingBeforeBasketRef.current = false;
+    },
+    [audioActions, audioState.isPlaying, markPodcastInteraction],
+  );
+
+  const handleMarkUnclearAtCurrentSentence = useCallback(() => {
+    if (sourceType !== "podcast") return;
+    if (!focusListening || !focusQuickMarkEnabled) return;
+
+    const fallbackIndex = subtitleSyncedSegments.findIndex((segment) => {
+      const t = audioState.currentTime;
+      return t >= segment.startTime && t <= segment.endTime + 0.2;
+    });
+    const activeIndex =
+      audioState.activeSegmentIndex >= 0
+        ? audioState.activeSegmentIndex
+        : fallbackIndex;
+
+    const segment =
+      activeIndex >= 0 && activeIndex < subtitleSyncedSegments.length
+        ? subtitleSyncedSegments[activeIndex]
+        : null;
+
+    if (!segment) {
+      addToast("No active subtitle sentence to mark.", "warning");
+      return;
+    }
+
+    const sentence = getSentenceText(segment).trim() || segment.text || "";
+    trackUnclearMark({
+      sentence,
+      sentenceIndex: segment.index,
+      sourceId: buildSourceId(segment.index),
+      startTime: segment.startTime,
+      endTime: segment.endTime,
+      autoReplayCountUsed: unclearAutoReplayCount,
+    });
+
+    if (unclearAutoReplayCount <= 0) {
+      setFocusReplayTask(null);
+      setFocusReplayNotice("Marked unclear sentence");
+      return;
+    }
+
+    const nextTask = createReplayTask({
+      sentenceIndex: segment.index,
+      startTime: segment.startTime,
+      endTime: segment.endTime,
+      loops: unclearAutoReplayCount,
+    });
+    setFocusReplayTask(nextTask);
+    focusReplayGuardUntilMsRef.current = Date.now() + 150;
+    if (nextTask) {
+      audioActions.seekTo(nextTask.startTime);
+      void audioActions.play();
+    }
+    setFocusReplayNotice(
+      `Marked unclear sentence - replay x${unclearAutoReplayCount}`,
+    );
+  }, [
+    sourceType,
+    focusListening,
+    focusQuickMarkEnabled,
+    subtitleSyncedSegments,
+    audioState.currentTime,
+    audioState.activeSegmentIndex,
+    addToast,
+    getSentenceText,
+    trackUnclearMark,
+    buildSourceId,
+    unclearAutoReplayCount,
+    audioActions,
+  ]);
+
+  useEffect(() => {
+    if (!focusReplayNotice) return;
+    const timer = window.setTimeout(() => {
+      setFocusReplayNotice(null);
+    }, 1400);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [focusReplayNotice]);
+
+  useEffect(() => {
+    if (sourceType !== "podcast") {
+      if (focusReplayTask) {
+        setFocusReplayTask(null);
+      }
+      return;
+    }
+    if (!focusReplayTask) return;
+
+    const current = Number(audioState.currentTime || 0);
+    if (isOutsideReplayWindow(focusReplayTask, current)) {
+      setFocusReplayTask(null);
+      return;
+    }
+
+    const result = tickReplayTask({
+      task: focusReplayTask,
+      currentTime: current,
+      nowMs: Date.now(),
+      guardUntilMs: focusReplayGuardUntilMsRef.current,
+    });
+    focusReplayGuardUntilMsRef.current = result.guardUntilMs;
+
+    if (result.seekTo != null) {
+      audioActions.seekTo(result.seekTo);
+      void audioActions.play();
+      setFocusReplayTask(result.task);
+      return;
+    }
+
+    if (result.task !== focusReplayTask) {
+      setFocusReplayTask(result.task);
+    }
+  }, [
+    sourceType,
+    focusReplayTask,
+    audioState.currentTime,
+    audioActions,
+    audioState.isPlaying,
+  ]);
+
+  useEffect(() => {
+    if (!focusReplayTask) {
+      focusReplayPrevPlayingRef.current = audioState.isPlaying;
+      return;
+    }
+    const justPaused =
+      focusReplayPrevPlayingRef.current && !audioState.isPlaying;
+    focusReplayPrevPlayingRef.current = audioState.isPlaying;
+    if (justPaused) {
+      setFocusReplayTask(null);
+    }
+  }, [focusReplayTask, audioState.isPlaying]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.id) return;
@@ -1369,6 +1582,7 @@ export default function UnifiedPlayerView() {
           settings.collocationDisplayLevel || "core",
         ),
       onWordClick: handleWordClick,
+      hideTranscript: sourceType === "podcast" && focusListening,
       // Pass player state/actions/segments
       segments: subtitleSyncedSegments,
       bookmarkedSentenceKeys: new Set(bookmarkedSentences.map((s) => s.key)),
@@ -1388,6 +1602,8 @@ export default function UnifiedPlayerView() {
     getCollocations,
     settings.collocationDisplayLevel,
     handleWordClick,
+    sourceType,
+    focusListening,
     subtitleSyncedSegments,
     bookmarkedSentences,
     getSentenceKey,
@@ -1571,8 +1787,20 @@ export default function UnifiedPlayerView() {
         return;
       }
 
+      if (
+        (event.key === "m" || event.key === "M") &&
+        focusListening &&
+        focusQuickMarkEnabled
+      ) {
+        if (event.repeat) return;
+        event.preventDefault();
+        handleMarkUnclearAtCurrentSentence();
+        return;
+      }
+
       if (event.key === " ") {
         event.preventDefault();
+        setFocusReplayTask(null);
         audioActions.togglePlay();
         return;
       }
@@ -1619,6 +1847,9 @@ export default function UnifiedPlayerView() {
     selectedWord,
     closeInspector,
     showHotkeyHelp,
+    focusListening,
+    focusQuickMarkEnabled,
+    handleMarkUnclearAtCurrentSentence,
   ]);
 
   if (loading) {
@@ -1684,6 +1915,7 @@ export default function UnifiedPlayerView() {
 
             <button
               onClick={() => {
+                setFocusReplayTask(null);
                 setShowStudySidebarMobile((prev) => {
                   if (!prev && audioState.isPlaying) {
                     // Opening: record playing state and pause
@@ -1743,6 +1975,22 @@ export default function UnifiedPlayerView() {
             >
               ?
             </button>
+            {sourceType === "podcast" && (
+              <button
+                onClick={() => {
+                  setFocusReplayTask(null);
+                  setFocusListening((prev) => !prev);
+                }}
+                className={`text-[10px] px-2 py-0.5 rounded border transition-colors ${
+                  focusListening
+                    ? "border-accent-primary/60 bg-accent-primary/15 text-accent-primary"
+                    : "border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
+                }`}
+                title="Toggle Focus Listening mode"
+              >
+                {focusListening ? "Focus ON" : "Focus OFF"}
+              </button>
+            )}
             <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
               <button
                 onClick={() =>
@@ -1779,6 +2027,11 @@ export default function UnifiedPlayerView() {
             <span>Collocations</span>
             <CollocationDifficultySwitch compact />
           </div>
+          {sourceType === "podcast" && focusReplayNotice && (
+            <div className="mt-2 text-[11px] text-accent-primary font-mono uppercase tracking-wider">
+              {focusReplayNotice}
+            </div>
+          )}
         </div>
       </header>
 
@@ -1892,6 +2145,114 @@ export default function UnifiedPlayerView() {
                 )}
               </div>
             </section>
+
+            <section>
+              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
+                Unclear Marks ({sortedUnclearMarks.length})
+              </div>
+              <div className="space-y-2">
+                {sortedUnclearMarks.map((item) => {
+                  const showSentence =
+                    !focusTranscriptRevealOnDemand ||
+                    revealedUnclearKeys.has(item.key);
+                  return (
+                    <div
+                      key={item.key}
+                      onClick={() =>
+                        playUnclearMark({
+                          startTime: item.startTime,
+                          sentenceIndex: item.sentenceIndex,
+                        })
+                      }
+                      className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-text-muted font-mono">
+                          #{item.sentenceIndex} • x{item.markCount}
+                        </span>
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            removeUnclearMark(item.key);
+                          }}
+                          className="text-text-muted hover:text-semantic-danger"
+                          title="Mark resolved"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {showSentence ? (
+                        <p className="mt-1 text-sm text-text-secondary leading-snug">
+                          {item.sentence || "(No transcript text)"}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs text-text-muted">
+                          Transcript hidden - click Show Transcript when needed.
+                        </p>
+                      )}
+
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            playUnclearMark({
+                              startTime: item.startTime,
+                              sentenceIndex: item.sentenceIndex,
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                        >
+                          Play
+                        </button>
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            playUnclearMark({
+                              startTime: item.startTime,
+                              sentenceIndex: item.sentenceIndex,
+                              playbackRate: 0.8,
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                        >
+                          0.8x
+                        </button>
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            playUnclearMark({
+                              startTime: item.startTime,
+                              sentenceIndex: item.sentenceIndex,
+                              playbackRate: 0.6,
+                            });
+                          }}
+                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                        >
+                          0.6x
+                        </button>
+                        {focusTranscriptRevealOnDemand && (
+                          <button
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleRevealUnclearSentence(item.key);
+                            }}
+                            className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                          >
+                            {showSentence ? "Hide" : "Show"} Transcript
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {sortedUnclearMarks.length === 0 && (
+                  <div className="text-xs text-text-muted">
+                    In Focus mode, press M when a sentence is unclear.
+                  </div>
+                )}
+              </div>
+            </section>
           </div>
         </aside>
 
@@ -1942,7 +2303,8 @@ export default function UnifiedPlayerView() {
             </button>
             <div className="text-xs text-text-muted">
               Lookups: {lookupItems.length} | Sentences:{" "}
-              {bookmarkedSentences.length}
+              {bookmarkedSentences.length} | Unclear:{" "}
+              {sortedUnclearMarks.length}
             </div>
             <div className="text-[11px] text-text-muted leading-relaxed">
               Batch add collected lookups and bookmarked sentences to your
@@ -2024,6 +2386,112 @@ export default function UnifiedPlayerView() {
               {bookmarkedSentences.length === 0 && (
                 <div className="text-xs text-text-muted">
                   Bookmark useful subtitle sentences first.
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
+              <div className="text-[11px] text-text-muted uppercase tracking-wider">
+                Unclear Marks
+              </div>
+              {sortedUnclearMarks.map((item) => {
+                const showSentence =
+                  !focusTranscriptRevealOnDemand ||
+                  revealedUnclearKeys.has(item.key);
+                return (
+                  <div
+                    key={item.key}
+                    onClick={() =>
+                      playUnclearMark({
+                        startTime: item.startTime,
+                        sentenceIndex: item.sentenceIndex,
+                      })
+                    }
+                    className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-text-muted font-mono">
+                        #{item.sentenceIndex} • x{item.markCount}
+                      </span>
+                      <button
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          removeUnclearMark(item.key);
+                        }}
+                        className="text-text-muted hover:text-semantic-danger"
+                        title="Mark resolved"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {showSentence ? (
+                      <p className="mt-1 text-sm text-text-secondary leading-snug">
+                        {item.sentence || "(No transcript text)"}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-text-muted">
+                        Transcript hidden - tap Show Transcript when needed.
+                      </p>
+                    )}
+
+                    <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                      <button
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          playUnclearMark({
+                            startTime: item.startTime,
+                            sentenceIndex: item.sentenceIndex,
+                          });
+                        }}
+                        className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      >
+                        Play
+                      </button>
+                      <button
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          playUnclearMark({
+                            startTime: item.startTime,
+                            sentenceIndex: item.sentenceIndex,
+                            playbackRate: 0.8,
+                          });
+                        }}
+                        className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      >
+                        0.8x
+                      </button>
+                      <button
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          playUnclearMark({
+                            startTime: item.startTime,
+                            sentenceIndex: item.sentenceIndex,
+                            playbackRate: 0.6,
+                          });
+                        }}
+                        className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      >
+                        0.6x
+                      </button>
+                      {focusTranscriptRevealOnDemand && (
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleRevealUnclearSentence(item.key);
+                          }}
+                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                        >
+                          {showSentence ? "Hide" : "Show"} Transcript
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {sortedUnclearMarks.length === 0 && (
+                <div className="text-xs text-text-muted">
+                  In Focus mode, press M when a sentence is unclear.
                 </div>
               )}
             </section>
@@ -2125,6 +2593,8 @@ export default function UnifiedPlayerView() {
                   <div className="font-mono">Shift+K</div>
                   <div className="text-text-muted">Jump cycle</div>
                   <div className="font-mono">; / ,</div>
+                  <div className="text-text-muted">Mark unclear (Focus)</div>
+                  <div className="font-mono">M</div>
                   <div className="text-text-muted">Close panel</div>
                   <div className="font-mono">Esc</div>
                   <div className="text-text-muted">Subtitle offset</div>

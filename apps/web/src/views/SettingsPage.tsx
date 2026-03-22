@@ -102,6 +102,9 @@ interface WebSettings {
   autoAddLookupToReview: boolean;
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
+  focusListeningQuickMarkEnabled?: boolean;
+  unclearMarkAutoReplayCount?: number;
+  focusListeningTranscriptRevealOnDemand?: boolean;
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
@@ -160,6 +163,7 @@ const SettingsPage = () => {
 
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
+  const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
   const contentDownloadDir = settings.desktopContentDownloadDir?.trim() || "";
   const effectiveDownloadDir =
     contentDownloadDir || desktopDownloadsPath || "system Downloads folder";
@@ -360,6 +364,48 @@ const SettingsPage = () => {
                       "podcastKeymapMode",
                       val === "vim" ? "vim" : "standard",
                     )
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Focus Listening Quick Mark"
+                description="Enable M shortcut to mark unclear sentences and trigger auto replay in Focus Listening mode."
+              >
+                <Toggle
+                  value={settings.focusListeningQuickMarkEnabled ?? true}
+                  onChange={(val) =>
+                    updateSetting("focusListeningQuickMarkEnabled", val)
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Unclear Auto Replay Count"
+                description="How many loops to replay the unclear sentence after pressing M. 0 means mark only."
+              >
+                <Select
+                  options={REPLAY_COUNT_OPTIONS}
+                  value={settings.unclearMarkAutoReplayCount ?? 2}
+                  onChange={(val) =>
+                    updateSetting(
+                      "unclearMarkAutoReplayCount",
+                      typeof val === "number" ? val : 2,
+                    )
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Transcript On-Demand In Review"
+                description="Keep transcript hidden by default in unclear-mark review and reveal only when needed."
+              >
+                <Toggle
+                  value={
+                    settings.focusListeningTranscriptRevealOnDemand ?? true
+                  }
+                  onChange={(val) =>
+                    updateSetting("focusListeningTranscriptRevealOnDemand", val)
                   }
                 />
               </SettingsRow>

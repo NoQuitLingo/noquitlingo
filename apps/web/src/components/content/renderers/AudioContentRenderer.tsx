@@ -482,6 +482,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   segments: AudioSegment[];
   state: AudioPlayerState;
   actions: AudioPlayerActions;
+  hideTranscript?: boolean;
   onTranscribe?: () => Promise<void>;
   isTranscribing?: boolean;
   bookmarkedSentenceKeys?: Set<string>;
@@ -494,6 +495,7 @@ export function AudioPlayerUI({
   segments,
   state,
   actions,
+  hideTranscript = false,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -611,7 +613,16 @@ export function AudioPlayerUI({
       {/* Subtitle Area */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
         <div className="max-w-3xl mx-auto space-y-1">
-          {segments.length > 0 ? (
+          {hideTranscript ? (
+            <div className="text-center text-text-muted py-12 space-y-3">
+              <p className="text-sm uppercase tracking-wider font-mono">
+                Focus Listening
+              </p>
+              <p className="text-xs opacity-80">
+                Transcript is hidden. Press M to mark unclear sentences.
+              </p>
+            </div>
+          ) : segments.length > 0 ? (
             <>
               {visibleSegments.map((segment) => {
                 const sentenceKey = getSentenceKey?.(segment);

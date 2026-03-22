@@ -7,7 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import require_current_user
 from app.core.db import get_db
 from app.models.orm import StudyBasketState, User
-from app.models.learning.study_basket_schemas import StudyBasketPayload, StudyBasketResponse
+from app.models.learning.study_basket_schemas import (
+    StudyBasketPayload,
+    StudyBasketResponse,
+)
 
 router = APIRouter(prefix="/api/study-basket", tags=["study-basket"])
 
@@ -33,6 +36,7 @@ async def get_study_basket(
             content_id=content_id,
             lookup_items=[],
             bookmarked_sentences=[],
+            unclear_marks=[],
             updated_at=None,
         )
 
@@ -41,6 +45,7 @@ async def get_study_basket(
         content_id=content_id,
         lookup_items=state.lookup_items or [],
         bookmarked_sentences=state.bookmarked_sentences or [],
+        unclear_marks=state.unclear_marks or [],
         updated_at=state.updated_at,
     )
 
@@ -66,16 +71,29 @@ async def save_study_basket(
             user_id=current_user.user_id_str,
             source_type=source_type,
             content_id=content_id,
-            lookup_items=[item.model_dump() for item in payload.lookup_items],
+            # Keep JSON columns strictly JSON-serializable.
+            # `mode="json"` converts datetime fields (e.g. last_marked_at)
+            # to ISO strings before SQLAlchemy serializes payloads.
+            lookup_items=[
+                item.model_dump(mode="json") for item in payload.lookup_items
+            ],
             bookmarked_sentences=[
-                item.model_dump() for item in payload.bookmarked_sentences
+                item.model_dump(mode="json") for item in payload.bookmarked_sentences
+            ],
+            unclear_marks=[
+                item.model_dump(mode="json") for item in payload.unclear_marks
             ],
         )
         db.add(state)
     else:
-        state.lookup_items = [item.model_dump() for item in payload.lookup_items]
+        state.lookup_items = [
+            item.model_dump(mode="json") for item in payload.lookup_items
+        ]
         state.bookmarked_sentences = [
-            item.model_dump() for item in payload.bookmarked_sentences
+            item.model_dump(mode="json") for item in payload.bookmarked_sentences
+        ]
+        state.unclear_marks = [
+            item.model_dump(mode="json") for item in payload.unclear_marks
         ]
 
     await db.commit()
@@ -86,5 +104,6 @@ async def save_study_basket(
         content_id=content_id,
         lookup_items=state.lookup_items or [],
         bookmarked_sentences=state.bookmarked_sentences or [],
+        unclear_marks=state.unclear_marks or [],
         updated_at=state.updated_at,
     )

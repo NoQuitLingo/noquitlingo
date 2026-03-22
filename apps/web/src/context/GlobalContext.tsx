@@ -20,6 +20,9 @@ export interface GlobalSettings {
   autoAddLookupToReview: boolean;
   podcastSpeed: number;
   podcastKeymapMode: "standard" | "vim";
+  focusListeningQuickMarkEnabled: boolean;
+  unclearMarkAutoReplayCount: number;
+  focusListeningTranscriptRevealOnDemand: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
@@ -44,11 +47,14 @@ interface GlobalContextValue {
 
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   autoPronounce: true,
   autoAddLookupToReview: true,
   podcastSpeed: 1.0,
   podcastKeymapMode: "vim" as const,
+  focusListeningQuickMarkEnabled: true,
+  unclearMarkAutoReplayCount: 2,
+  focusListeningTranscriptRevealOnDemand: true,
   collocationDisplayLevel: "core" as const,
   transcriptionRemoteEnabled: false,
   transcriptionRemoteProvider: "aliyun_official" as const,

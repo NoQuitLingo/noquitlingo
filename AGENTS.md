@@ -525,6 +525,8 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax limitations, podcast RSS limits, and Docker dependency management. See: [Common Pitfalls Documentation](docs/common-pitfalls.md)
 
+- JSON payload persistence pitfall: when writing Pydantic objects into SQLAlchemy `JSON/JSONB` columns (e.g., study basket payloads), use `model_dump(mode="json")` instead of plain `model_dump()` to avoid `datetime` serialization failures at DB commit.
+
 ### Content Renderer Pitfalls
 
 See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed pitfalls and solutions.

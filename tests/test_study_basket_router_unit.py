@@ -50,6 +50,7 @@ async def test_get_study_basket_empty_and_existing():
     )
     assert empty.lookup_items == []
     assert empty.bookmarked_sentences == []
+    assert empty.unclear_marks == []
 
     state = SimpleNamespace(
         lookup_items=[
@@ -71,6 +72,19 @@ async def test_get_study_basket_empty_and_existing():
                 "source_id": "pod:1",
             }
         ],
+        unclear_marks=[
+            {
+                "key": "segment:1",
+                "sentence": "We pivot.",
+                "sentence_index": 1,
+                "source_id": "pod:1",
+                "start_time": 4.0,
+                "end_time": 6.0,
+                "mark_count": 2,
+                "last_marked_at": "2025-01-01T00:00:00Z",
+                "auto_replay_count_used": 2,
+            }
+        ],
         updated_at=datetime(2025, 1, 1, tzinfo=UTC),
     )
     db_existing = _FakeDB([state])
@@ -81,6 +95,7 @@ async def test_get_study_basket_empty_and_existing():
         current_user=user,
     )
     assert existing.lookup_items[0].key == "w1"
+    assert existing.unclear_marks[0].key == "segment:1"
 
 
 @pytest.mark.asyncio
@@ -106,6 +121,19 @@ async def test_save_study_basket_create_and_update():
                 "source_id": "pod:1",
             }
         ],
+        unclear_marks=[
+            {
+                "key": "segment:12",
+                "sentence": "A hard sentence.",
+                "sentence_index": 12,
+                "source_id": "pod:1",
+                "start_time": 45.5,
+                "end_time": 49.1,
+                "mark_count": 1,
+                "last_marked_at": "2025-01-03T10:00:00Z",
+                "auto_replay_count_used": 2,
+            }
+        ],
     )
 
     db_create = _FakeDB([None])
@@ -119,10 +147,15 @@ async def test_save_study_basket_create_and_update():
     assert len(db_create.added) == 1
     assert db_create.commits == 1
     assert created.lookup_items[0].text == "pivot"
+    assert created.unclear_marks[0].sentence_index == 12
+    persisted_create = db_create.added[0].unclear_marks[0]["last_marked_at"]
+    assert isinstance(persisted_create, str)
+    assert persisted_create.endswith("Z")
 
     existing_state = SimpleNamespace(
         lookup_items=[],
         bookmarked_sentences=[],
+        unclear_marks=[],
         updated_at=datetime(2025, 1, 2, tzinfo=UTC),
     )
     db_update = _FakeDB([existing_state])
@@ -135,3 +168,5 @@ async def test_save_study_basket_create_and_update():
     )
     assert db_update.added == []
     assert updated.lookup_items[0].key == "w1"
+    assert updated.unclear_marks[0].key == "segment:12"
+    assert isinstance(existing_state.unclear_marks[0]["last_marked_at"], str)

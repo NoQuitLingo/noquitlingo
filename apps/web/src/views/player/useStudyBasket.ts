@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { trackEvent } from "../../utils/analyticsTracker";
+import { mergeUnclearMark, type UnclearMarkItem } from "./unclearMarks";
 
 export interface LookupItem {
   key: string;
@@ -19,9 +20,22 @@ export interface BookmarkedSentence {
   sourceId: string;
 }
 
+export interface UnclearMark {
+  key: string;
+  sentence: string;
+  sentenceIndex: number;
+  sourceId: string;
+  startTime: number;
+  endTime: number;
+  markCount: number;
+  lastMarkedAt: string;
+  autoReplayCountUsed: number;
+}
+
 interface StudyBasketApiResponse {
   lookup_items: StudyBasketLookupItemWire[];
   bookmarked_sentences: StudyBasketSentenceWire[];
+  unclear_marks: StudyBasketUnclearMarkWire[];
 }
 
 interface StudyBasketLookupItemWire {
@@ -39,6 +53,18 @@ interface StudyBasketSentenceWire {
   sentence: string;
   sentence_index: number;
   source_id: string;
+}
+
+interface StudyBasketUnclearMarkWire {
+  key: string;
+  sentence?: string;
+  sentence_index: number;
+  source_id: string;
+  start_time: number;
+  end_time: number;
+  mark_count?: number;
+  last_marked_at?: string;
+  auto_replay_count_used?: number;
 }
 
 interface UseStudyBasketParams {
@@ -59,6 +85,7 @@ export const useStudyBasket = ({
   const [bookmarkedSentences, setBookmarkedSentences] = useState<
     BookmarkedSentence[]
   >([]);
+  const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
   const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
   const [isAddingToReview, setIsAddingToReview] = useState(false);
 
@@ -94,6 +121,21 @@ export const useStudyBasket = ({
     [],
   );
 
+  const fromWireUnclearMark = useCallback(
+    (item: StudyBasketUnclearMarkWire): UnclearMark => ({
+      key: item.key,
+      sentence: item.sentence || "",
+      sentenceIndex: item.sentence_index,
+      sourceId: item.source_id,
+      startTime: item.start_time,
+      endTime: item.end_time,
+      markCount: item.mark_count || 1,
+      lastMarkedAt: item.last_marked_at || new Date(0).toISOString(),
+      autoReplayCountUsed: item.auto_replay_count_used || 2,
+    }),
+    [],
+  );
+
   const toWireLookupItem = useCallback(
     (item: LookupItem): StudyBasketLookupItemWire => ({
       key: item.key,
@@ -117,11 +159,27 @@ export const useStudyBasket = ({
     [],
   );
 
+  const toWireUnclearMark = useCallback(
+    (item: UnclearMark): StudyBasketUnclearMarkWire => ({
+      key: item.key,
+      sentence: item.sentence,
+      sentence_index: item.sentenceIndex,
+      source_id: item.sourceId,
+      start_time: item.startTime,
+      end_time: item.endTime,
+      mark_count: item.markCount,
+      last_marked_at: item.lastMarkedAt,
+      auto_replay_count_used: item.autoReplayCountUsed,
+    }),
+    [],
+  );
+
   useEffect(() => {
     if (!studyBasketScope) {
       setStudyBasketHydrated(false);
       setLookupItems([]);
       setBookmarkedSentences([]);
+      setUnclearMarks([]);
       return;
     }
 
@@ -146,6 +204,11 @@ export const useStudyBasket = ({
             ? data.bookmarked_sentences.map(fromWireSentenceItem)
             : [],
         );
+        setUnclearMarks(
+          Array.isArray(data.unclear_marks)
+            ? data.unclear_marks.map(fromWireUnclearMark)
+            : [],
+        );
       } catch (error) {
         if (cancelled) return;
         console.warn(
@@ -154,6 +217,7 @@ export const useStudyBasket = ({
         );
         setLookupItems([]);
         setBookmarkedSentences([]);
+        setUnclearMarks([]);
       } finally {
         if (cancelled) return;
         setStudyBasketHydrated(true);
@@ -164,7 +228,12 @@ export const useStudyBasket = ({
     return () => {
       cancelled = true;
     };
-  }, [studyBasketScope, fromWireLookupItem, fromWireSentenceItem]);
+  }, [
+    studyBasketScope,
+    fromWireLookupItem,
+    fromWireSentenceItem,
+    fromWireUnclearMark,
+  ]);
 
   useEffect(() => {
     if (!studyBasketScope || !studyBasketHydrated) return;
@@ -175,6 +244,7 @@ export const useStudyBasket = ({
         {
           lookup_items: lookupItems.map(toWireLookupItem),
           bookmarked_sentences: bookmarkedSentences.map(toWireSentenceItem),
+          unclear_marks: unclearMarks.map(toWireUnclearMark),
         },
       ).catch((error) => {
         console.warn(
@@ -192,8 +262,10 @@ export const useStudyBasket = ({
     studyBasketHydrated,
     lookupItems,
     bookmarkedSentences,
+    unclearMarks,
     toWireLookupItem,
     toWireSentenceItem,
+    toWireUnclearMark,
   ]);
 
   const trackLookup = useCallback(
@@ -257,6 +329,55 @@ export const useStudyBasket = ({
     [contentId, sourceType],
   );
 
+  const trackUnclearMark = useCallback(
+    (params: {
+      sentence: string;
+      sentenceIndex: number;
+      sourceId: string;
+      startTime: number;
+      endTime: number;
+      autoReplayCountUsed: number;
+    }) => {
+      const key = `segment:${params.sentenceIndex}`;
+      const next: UnclearMarkItem = {
+        key,
+        sentence: params.sentence,
+        sentenceIndex: params.sentenceIndex,
+        sourceId: params.sourceId,
+        startTime: params.startTime,
+        endTime: params.endTime,
+        markCount: 1,
+        lastMarkedAt: new Date().toISOString(),
+        autoReplayCountUsed: params.autoReplayCountUsed,
+      };
+
+      let latestCount = 1;
+      setUnclearMarks((prev) => {
+        const merged = mergeUnclearMark(prev, next);
+        const found = merged.find((item) => item.key === key);
+        latestCount = found?.markCount || 1;
+        return merged;
+      });
+
+      trackEvent({
+        event_name: "study_unclear_mark",
+        module: "player",
+        action: "add",
+        source_type: sourceType,
+        content_id: contentId,
+        attributes: {
+          sentence_index: params.sentenceIndex,
+          source_id: params.sourceId,
+          start_time: params.startTime,
+          end_time: params.endTime,
+          auto_replay_count: params.autoReplayCountUsed,
+          mark_count: latestCount,
+        },
+      });
+    },
+    [contentId, sourceType],
+  );
+
   const toggleSentenceBookmark = useCallback(
     (params: {
       key: string;
@@ -306,9 +427,14 @@ export const useStudyBasket = ({
     setBookmarkedSentences((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
+  const removeUnclearMark = useCallback((key: string) => {
+    setUnclearMarks((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
   const clearAll = useCallback(() => {
     setLookupItems([]);
     setBookmarkedSentences([]);
+    setUnclearMarks([]);
   }, []);
 
   const addAllToReviewQueue = useCallback(async () => {
@@ -377,6 +503,7 @@ export const useStudyBasket = ({
       });
       setLookupItems([]);
       setBookmarkedSentences([]);
+      setUnclearMarks([]);
       return true;
     } catch (error) {
       console.error(
@@ -400,11 +527,14 @@ export const useStudyBasket = ({
   return {
     lookupItems,
     bookmarkedSentences,
+    unclearMarks,
     isAddingToReview,
     trackLookup,
+    trackUnclearMark,
     toggleSentenceBookmark,
     removeLookupItem,
     removeBookmarkedSentence,
+    removeUnclearMark,
     addAllToReviewQueue,
     clearAll,
   };

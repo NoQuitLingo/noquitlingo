@@ -1,0 +1,11 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_SETTINGS } from "./GlobalContext";
+
+describe("DEFAULT_SETTINGS podcast focus listening", () => {
+  it("includes focus listening replay defaults", () => {
+    expect(DEFAULT_SETTINGS.focusListeningQuickMarkEnabled).toBe(true);
+    expect(DEFAULT_SETTINGS.unclearMarkAutoReplayCount).toBe(2);
+    expect(DEFAULT_SETTINGS.focusListeningTranscriptRevealOnDemand).toBe(true);
+  });
+});
