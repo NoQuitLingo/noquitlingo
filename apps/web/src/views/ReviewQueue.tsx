@@ -67,6 +67,7 @@ interface UndoState {
   itemId: number;
   quality: number;
   durationMs: number;
+  restoredByInsertion?: boolean;
 }
 
 interface HighlightedSentenceProps {
@@ -458,6 +459,7 @@ const ReviewQueue = () => {
       setIsRandomMode(true);
       setCurrentIndex(0);
       setLastResult(null);
+      setUndoState(null);
       setContextData(null);
       setShowContext(false);
     } catch (e) {
@@ -518,7 +520,6 @@ const ReviewQueue = () => {
           const queueData = await api.getQueue();
           setQueue(queueData.items || []);
           setCurrentIndex(0);
-          setUndoState(null);
         }
       } catch (e) {
         console.error("Failed to submit review:", e);
@@ -699,6 +700,7 @@ const ReviewQueue = () => {
       setStats(statsData);
       setCurrentIndex(0);
       setLastResult(null);
+      setUndoState(null);
       setContextData(null);
       setShowContext(false);
     } catch (e) {
@@ -715,22 +717,40 @@ const ReviewQueue = () => {
     try {
       if (undoState.mode === "undo") {
         try {
-          const restoredItem = await apiPost("/api/review/undo");
+          const restoredItem = (await apiPost(
+            "/api/review/undo",
+          )) as ReviewQueueItem;
           trackEvent({
             event_name: "review_undo",
             module: "review",
             action: "undo",
             source_type: "review",
           });
-          setQueue((prev) => [restoredItem, ...prev]);
-          setCurrentIndex(0);
+          const existingIndex = queue.findIndex(
+            (item) => item.id === restoredItem.id,
+          );
+          if (existingIndex >= 0) {
+            setCurrentIndex(existingIndex);
+            setUndoState((prev) =>
+              prev
+                ? { ...prev, mode: "redo", restoredByInsertion: false }
+                : prev,
+            );
+          } else {
+            setQueue((prev) => [restoredItem, ...prev]);
+            setCurrentIndex(0);
+            setUndoState((prev) =>
+              prev
+                ? { ...prev, mode: "redo", restoredByInsertion: true }
+                : prev,
+            );
+          }
           setLastResult(null);
           setStats((prev) => ({
             ...prev,
             due_items: prev.due_items + 1,
             total_reviews: Math.max(0, prev.total_reviews - 1),
           }));
-          setUndoState((prev) => (prev ? { ...prev, mode: "redo" } : prev));
         } catch (error) {
           if (error instanceof ApiError && error.is(404)) {
             addToast("无可撤销的历史记录", "warning");
@@ -746,13 +766,20 @@ const ReviewQueue = () => {
           undoState.durationMs,
         );
         setLastResult(result);
-        setQueue((prev) => prev.slice(1));
+        if (undoState.restoredByInsertion) {
+          setQueue((prev) => prev.slice(1));
+          setCurrentIndex(0);
+        } else {
+          setCurrentIndex((prev) => Math.min(queue.length - 1, prev + 1));
+        }
         setStats((prev) => ({
           ...prev,
           due_items: Math.max(0, prev.due_items - 1),
           total_reviews: prev.total_reviews + 1,
         }));
-        setUndoState((prev) => (prev ? { ...prev, mode: "undo" } : prev));
+        setUndoState((prev) =>
+          prev ? { ...prev, mode: "undo", restoredByInsertion: false } : prev,
+        );
       }
     } catch (e) {
       console.error("Undo/Redo error:", e);
@@ -760,7 +787,7 @@ const ReviewQueue = () => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [loading, isSubmitting, undoState, addToast]);
+  }, [loading, isSubmitting, undoState, addToast, queue]);
 
   // Render empty state
   const renderEmptyState = () => (

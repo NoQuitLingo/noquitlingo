@@ -50,6 +50,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     itemId: number;
     quality: number;
     durationMs: number;
+    restoredByInsertion?: boolean;
   } | null>(null);
 
   // Context State
@@ -184,11 +185,26 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
     try {
       if (undoState.mode === "undo") {
-        const restoredItem = await apiPost("/api/review/undo", {});
-        setQueue((prev) => [restoredItem, ...prev]);
-        setCurrentIndex(0);
+        const restoredItem = (await apiPost(
+          "/api/review/undo",
+          {},
+        )) as ReviewItem;
+        const existingIndex = queue.findIndex(
+          (item) => item.id === restoredItem.id,
+        );
+        if (existingIndex >= 0) {
+          setCurrentIndex(existingIndex);
+          setUndoState((prev) =>
+            prev ? { ...prev, mode: "redo", restoredByInsertion: false } : null,
+          );
+        } else {
+          setQueue((prev) => [restoredItem, ...prev]);
+          setCurrentIndex(0);
+          setUndoState((prev) =>
+            prev ? { ...prev, mode: "redo", restoredByInsertion: true } : null,
+          );
+        }
         setLastResult(null);
-        setUndoState((prev) => (prev ? { ...prev, mode: "redo" } : null));
 
         setStats((prev) => ({
           ...prev,
@@ -204,8 +220,15 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
         setLastResult(result);
 
-        setQueue((prev) => prev.slice(1));
-        setUndoState((prev) => (prev ? { ...prev, mode: "undo" } : null));
+        if (undoState.restoredByInsertion) {
+          setQueue((prev) => prev.slice(1));
+          setCurrentIndex(0);
+        } else {
+          setCurrentIndex((prev) => Math.min(queue.length - 1, prev + 1));
+        }
+        setUndoState((prev) =>
+          prev ? { ...prev, mode: "undo", restoredByInsertion: false } : null,
+        );
 
         setStats((prev) => ({
           ...prev,
@@ -218,7 +241,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     } finally {
       setIsSubmitting(false);
     }
-  }, [undoState, isSubmitting]);
+  }, [undoState, isSubmitting, queue]);
 
   // Context Logic
   const toggleContext = useCallback(async () => {
