@@ -29,10 +29,15 @@ import { SentenceBlock } from "../shared";
 // Helper Functions
 // ============================================================
 
-function formatTime(seconds: number): string {
+export function formatTime(seconds: number): string {
   if (!seconds || !isFinite(seconds)) return "0:00";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
+  const totalSeconds = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  }
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
@@ -329,7 +334,7 @@ function PlayerControls({
       {/* Controls */}
       <div className="px-3 sm:px-6 py-1.5 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-0 max-w-4xl mx-auto w-full">
         {/* Time Display - desktop only (left column of the 3-column row) */}
-        <div className="hidden sm:block w-24 text-left text-xs font-mono font-medium text-text-muted tracking-wider">
+        <div className="hidden sm:block w-36 whitespace-nowrap text-left text-xs font-mono font-medium text-text-muted tracking-wider tabular-nums">
           {formatTime(currentTime)} <span className="text-border">/</span>{" "}
           {formatTime(duration)}
         </div>

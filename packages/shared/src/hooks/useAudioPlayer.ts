@@ -138,6 +138,37 @@ export function shouldResumeAfterSourceSwap(
   return wasPlayingBeforeSwap || autoPlay;
 }
 
+function getSourceOrigin(url: string): string {
+  if (!url) return "http://localhost";
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "http://localhost";
+  }
+}
+
+function normalizeAudioSourceUrl(url: string, baseOrigin: string): string {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url, baseOrigin);
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return url;
+  }
+}
+
+export function shouldReloadAudioSource(
+  currentSrc: string,
+  nextSrc: string,
+): boolean {
+  if (!currentSrc) return true;
+  const baseOrigin = getSourceOrigin(currentSrc);
+  return (
+    normalizeAudioSourceUrl(currentSrc, baseOrigin) !==
+    normalizeAudioSourceUrl(nextSrc, baseOrigin)
+  );
+}
+
 function getSegmentBounds(segment: AudioSegment): {
   start: number;
   end: number;
@@ -280,7 +311,7 @@ export function useAudioPlayer(
     const audio = audioRef.current;
 
     // Set audio source
-    if (audio.src !== audioUrl) {
+    if (shouldReloadAudioSource(audio.src, audioUrl)) {
       const wasPlayingBeforeSwap = !audio.paused && !audio.ended;
       resumePlaybackAfterSourceSwapRef.current = shouldResumeAfterSourceSwap(
         wasPlayingBeforeSwap,
@@ -355,7 +386,12 @@ export function useAudioPlayer(
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("error", handleError);
     };
-  }, [audioUrl, autoPlay, playbackRate]);
+  }, [audioUrl, autoPlay]);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+    audioRef.current.playbackRate = playbackRate;
+  }, [playbackRate]);
 
   // Cleanup on unmount
   useEffect(() => {

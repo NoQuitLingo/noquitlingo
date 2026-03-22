@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldResumeAfterSourceSwap } from "@nce/shared";
+import {
+  shouldReloadAudioSource,
+  shouldResumeAfterSourceSwap,
+} from "@nce/shared";
 
 describe("shouldResumeAfterSourceSwap", () => {
   it("resumes when the previous source was actively playing", () => {
@@ -13,5 +16,25 @@ describe("shouldResumeAfterSourceSwap", () => {
 
   it("keeps explicit autoPlay behavior", () => {
     expect(shouldResumeAfterSourceSwap(false, true)).toBe(true);
+  });
+});
+
+describe("shouldReloadAudioSource", () => {
+  it("does not reload when browser absolute src equals relative audioUrl", () => {
+    expect(
+      shouldReloadAudioSource(
+        "http://localhost:5173/api/content/audiobook/The%20Corroding/audio",
+        "/api/content/audiobook/The%20Corroding/audio",
+      ),
+    ).toBe(false);
+  });
+
+  it("reloads when the target source changes", () => {
+    expect(
+      shouldReloadAudioSource(
+        "http://localhost:5173/api/content/audiobook/The%20Corroding/audio",
+        "/api/content/audiobook/The%20Corroding/audio?track=1",
+      ),
+    ).toBe(true);
   });
 });
