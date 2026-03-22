@@ -9,7 +9,6 @@ import {
   Loader2,
   BookOpen,
   RefreshCw,
-  Clock,
   SkipForward,
   Volume2,
   Sparkles,
@@ -845,41 +844,18 @@ const ReviewQueue = () => {
 
   // Render stats header
   const renderStats = () => (
-    <div className="flex items-center gap-2 px-2.5 py-1 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md">
-      <div className="flex items-center gap-2">
-        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-          <span className="text-text-muted mr-1">CARD</span>
-          <strong className="text-text-primary">{currentIndex + 1}</strong>
-          <span className="text-text-muted mx-1">/</span>
-          <span className="text-text-muted">{queue.length}</span>
-        </span>
-      </div>
-      <div className="w-px h-3 bg-border" />
-      <div className="flex items-center gap-2">
-        <BookOpen className="w-3 h-3 text-accent-primary" />
-        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-          <strong className="text-text-primary">{stats.total_items}</strong>{" "}
-          TOTAL
-        </span>
-      </div>
-      <div className="w-px h-3 bg-border" />
-      <div className="flex items-center gap-2">
-        <Clock className="w-3 h-3 text-accent-secondary" />
-        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-          <strong className="text-text-primary">{queue.length}</strong> DUE
-        </span>
-      </div>
-      {isRandomMode && (
-        <>
-          <div className="w-px h-3 bg-border" />
-          <div className="flex items-center gap-1.5 text-semantic-info">
-            <Zap className="w-3 h-3" />
-            <span className="text-[10px] uppercase font-bold tracking-widest">
-              Random
-            </span>
-          </div>
-        </>
-      )}
+    <div className="inline-flex items-center gap-2 px-2 py-1 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md max-w-full">
+      <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
+        <span className="text-text-muted mr-1">CARD</span>
+        <strong className="text-text-primary">{currentIndex + 1}</strong>
+        <span className="text-text-muted mx-1">/</span>
+        <span className="text-text-muted">{queue.length}</span>
+      </span>
+      <span className="w-px h-3 bg-border" />
+      <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
+        <span className="text-text-muted mr-1">PENDING</span>
+        <strong className="text-text-primary">{queue.length}</strong>
+      </span>
     </div>
   );
 
@@ -896,9 +872,7 @@ const ReviewQueue = () => {
 
           {/* Card Header */}
           <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-bg-surface/90 gap-2">
-            <div className="min-w-0 overflow-x-auto custom-scrollbar">
-              {renderStats()}
-            </div>
+            <div className="min-w-0">{renderStats()}</div>
             <div className="flex items-center gap-1 md:gap-2 shrink-0">
               <button
                 onClick={() => playAudio(currentItem.sentence_text)}
@@ -927,25 +901,32 @@ const ReviewQueue = () => {
                 <span className="hidden md:inline">Context</span>
               </button>
 
-              {!isRandomMode && undoState && (
-                <button
-                  onClick={handleUndoRedo}
-                  disabled={isSubmitting}
-                  className={`
+              <button
+                onClick={handleUndoRedo}
+                disabled={isSubmitting || isRandomMode || !undoState}
+                className={`
                   w-7 h-7 md:w-auto md:h-8 md:px-2.5 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                   ${
-                    undoState.mode === "redo"
+                    !isRandomMode && undoState?.mode === "redo"
                       ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary hover:bg-accent-primary/20"
                       : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
                   }
+                  ${isRandomMode || !undoState ? "opacity-45 cursor-not-allowed hover:text-text-muted hover:bg-bg-surface" : ""}
                 `}
-                  title={undoState.mode === "undo" ? "Undo" : "Redo"}
-                >
-                  <RotateCcw
-                    className={`w-3 h-3 ${undoState.mode === "redo" ? "scale-x-[-1]" : ""}`}
-                  />
-                </button>
-              )}
+                title={
+                  isRandomMode
+                    ? "Undo unavailable in random mode"
+                    : undoState
+                      ? undoState.mode === "undo"
+                        ? "Undo"
+                        : "Redo"
+                      : "Undo unavailable"
+                }
+              >
+                <RotateCcw
+                  className={`w-3 h-3 ${!isRandomMode && undoState?.mode === "redo" ? "scale-x-[-1]" : ""}`}
+                />
+              </button>
 
               <button
                 onClick={refreshQueue}
