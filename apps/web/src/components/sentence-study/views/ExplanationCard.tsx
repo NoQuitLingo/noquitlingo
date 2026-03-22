@@ -230,29 +230,31 @@ const ExplanationCard = ({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="mt-4 md:mt-8 flex flex-wrap justify-center gap-4 border-t border-border pt-4 md:pt-6"
+                className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6"
               >
                 <button
                   onClick={() => onSimplifiedResponse(true)}
-                  className={`flex items-center justify-center gap-2 px-8 py-3.5 font-bold uppercase text-sm tracking-wide transition-all rounded-lg shadow-lg
-                                    ${config.bgColor} text-text-primary hover:brightness-110 active:scale-95`}
+                  className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-accent-primary bg-accent-primary text-bg-base hover:bg-accent-primary/90 active:scale-95 shadow-sm"
                 >
                   <CheckCircle className="w-4 h-4" />
-                  {simplifyStage === 4 ? "Understood" : "Got it"}
+                  <span className="truncate">
+                    {simplifyStage === 4 ? "Understood" : "Got it"}
+                  </span>
                 </button>
 
                 <button
                   onClick={() => onSimplifiedResponse(false)}
-                  className={`flex items-center justify-center gap-2 px-8 py-3.5 border-2 transition-all rounded-lg font-bold uppercase text-sm tracking-wide active:scale-95
-                                    ${
-                                      simplifyStage < 4
-                                        ? `border-border hover:border-${config.color.split("-")[1]}-${config.color.split("-")[2]} text-text-secondary hover:text-text-primary bg-bg-surface hover:bg-bg-elevated`
-                                        : "border-border text-text-muted cursor-not-allowed opacity-50"
-                                    }`}
+                  className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
+                    simplifyStage < 4
+                      ? "border-border-default bg-bg-elevated text-text-secondary hover:bg-bg-surface hover:text-text-primary shadow-sm"
+                      : "border-border text-text-muted bg-bg-surface cursor-not-allowed opacity-50"
+                  }`}
                   disabled={simplifyStage >= 4}
                 >
                   <HelpCircle className="w-4 h-4" />
-                  {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
+                  <span className="truncate">
+                    {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
+                  </span>
                 </button>
               </motion.div>
             )}
