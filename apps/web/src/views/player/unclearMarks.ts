@@ -3,6 +3,7 @@ export interface UnclearMarkItem {
   sentence: string;
   sentenceIndex: number;
   sourceId: string;
+  markedAtTime?: number;
   startTime: number;
   endTime: number;
   markCount: number;
@@ -29,18 +30,33 @@ export const mergeUnclearMark = (
   return [merged, ...remaining];
 };
 
-const parseTime = (iso: string): number => {
-  const value = Date.parse(iso);
-  return Number.isFinite(value) ? value : 0;
+const toSafeNumber = (value: unknown): number => {
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : 0;
 };
 
 export const sortUnclearMarks = (
   marks: UnclearMarkItem[],
 ): UnclearMarkItem[] => {
   return [...marks].sort((a, b) => {
-    if (b.markCount !== a.markCount) {
-      return b.markCount - a.markCount;
+    const timeA = toSafeNumber(a.startTime);
+    const timeB = toSafeNumber(b.startTime);
+    if (timeA !== timeB) {
+      return timeB - timeA;
     }
-    return parseTime(b.lastMarkedAt) - parseTime(a.lastMarkedAt);
+
+    const endA = toSafeNumber(a.endTime);
+    const endB = toSafeNumber(b.endTime);
+    if (endA !== endB) {
+      return endB - endA;
+    }
+
+    const idxA = toSafeNumber(a.sentenceIndex);
+    const idxB = toSafeNumber(b.sentenceIndex);
+    if (idxA !== idxB) {
+      return idxB - idxA;
+    }
+
+    return b.key.localeCompare(a.key);
   });
 };

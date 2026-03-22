@@ -60,6 +60,7 @@ import {
 } from "./useSubtitleOffset";
 import { resolvePodcastAudioSource } from "./podcastAudioSource";
 import { sortUnclearMarks } from "./unclearMarks";
+import { mergePodcastResumePosition } from "./podcastResumePosition";
 import {
   clampReplayCount,
   createReplayTask,
@@ -67,6 +68,17 @@ import {
   tickReplayTask,
   type ReplayTask,
 } from "./focusReplayController";
+import {
+  DEFAULT_FOCUS_CUE_DURATION_MS,
+  DEFAULT_FOCUS_REPLAY_PAUSE_AFTER_SEEK_MS,
+  getFocusReplayLeadInMs,
+} from "./focusReplayLeadIn";
+import {
+  DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+  pickSegmentForUnclearMark,
+  resolveReplayWindowForSegment,
+  resolveUnclearMarkAnchorTime,
+} from "./focusMarking";
 
 interface AudioSegment {
   index: number;
@@ -234,7 +246,9 @@ export default function UnifiedPlayerView() {
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
-  const [focusListening, setFocusListening] = useState(false);
+  const [focusListening, setFocusListening] = useState(
+    sourceType === "podcast",
+  );
   const [focusReplayTask, setFocusReplayTask] = useState<ReplayTask | null>(
     null,
   );
@@ -251,6 +265,9 @@ export default function UnifiedPlayerView() {
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
   const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
+  const focusReplayCueContextRef = useRef<AudioContext | null>(null);
+  const focusReplayStartTimerRef = useRef<number | null>(null);
+  const focusReplayStartTokenRef = useRef(0);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
   const quickJumpResumePlaybackRef = useRef(false);
   const sentenceNavIndexRef = useRef<number | null>(null);
@@ -277,6 +294,83 @@ export default function UnifiedPlayerView() {
     () => sortUnclearMarks(unclearMarks),
     [unclearMarks],
   );
+
+  const clearPendingFocusReplayStart = useCallback(() => {
+    focusReplayStartTokenRef.current += 1;
+    if (focusReplayStartTimerRef.current != null) {
+      window.clearTimeout(focusReplayStartTimerRef.current);
+      focusReplayStartTimerRef.current = null;
+    }
+  }, []);
+
+  const cancelFocusReplayFlow = useCallback(() => {
+    clearPendingFocusReplayStart();
+    setFocusReplayTask(null);
+  }, [clearPendingFocusReplayStart]);
+
+  const playFocusReplayCue = useCallback(async () => {
+    const AudioCtxCtor =
+      (
+        window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        }
+      ).AudioContext ??
+      (
+        window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        }
+      ).webkitAudioContext;
+
+    if (AudioCtxCtor) {
+      try {
+        let ctx = focusReplayCueContextRef.current;
+        const maybeInterruptedState =
+          (
+            ctx as
+              | (AudioContext & { state: AudioContextState | "interrupted" })
+              | null
+          )?.state || "suspended";
+        if (
+          !ctx ||
+          maybeInterruptedState === "closed" ||
+          maybeInterruptedState === "interrupted"
+        ) {
+          ctx = new AudioCtxCtor();
+          focusReplayCueContextRef.current = ctx;
+        }
+        if (ctx.state === "suspended") {
+          await ctx.resume();
+        }
+
+        const now = ctx.currentTime;
+        const first = ctx.createOscillator();
+        const second = ctx.createOscillator();
+        const gainNode = ctx.createGain();
+        first.type = "triangle";
+        second.type = "sine";
+        first.frequency.setValueAtTime(920, now);
+        second.frequency.setValueAtTime(620, now + 0.08);
+        gainNode.gain.setValueAtTime(0.0001, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.2, now + 0.015);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+        first.connect(gainNode);
+        second.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        first.start(now);
+        first.stop(now + 0.1);
+        second.start(now + 0.08);
+        second.stop(now + 0.18);
+      } catch (error) {
+        console.warn("[UnifiedPlayer] Focus replay cue failed:", error);
+      }
+    }
+
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, DEFAULT_FOCUS_CUE_DURATION_MS);
+    });
+  }, []);
 
   useEffect(() => {
     void loadContentRef.current();
@@ -305,11 +399,22 @@ export default function UnifiedPlayerView() {
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
-    setFocusListening(false);
-    setFocusReplayTask(null);
+    setFocusListening(sourceType === "podcast");
+    cancelFocusReplayFlow();
     setFocusReplayNotice(null);
     setRevealedUnclearKeys(new Set());
-  }, [sourceType, contentId]);
+  }, [sourceType, contentId, cancelFocusReplayFlow]);
+
+  useEffect(() => {
+    return () => {
+      clearPendingFocusReplayStart();
+      const ctx = focusReplayCueContextRef.current;
+      focusReplayCueContextRef.current = null;
+      if (ctx) {
+        void ctx.close();
+      }
+    };
+  }, [clearPendingFocusReplayStart]);
 
   useEffect(() => {
     let cancelled = false;
@@ -506,7 +611,37 @@ export default function UnifiedPlayerView() {
         );
       }
 
-      setBundle(data);
+      setBundle((prev) => {
+        if (sourceType !== "podcast") {
+          return data;
+        }
+
+        const sameEpisode =
+          prev &&
+          String(prev.id || "") === String(data.id || "") &&
+          String(prev.source_type || "") === String(data.source_type || "");
+
+        if (!sameEpisode) {
+          return data;
+        }
+
+        const preservedPosition = mergePodcastResumePosition(
+          prev?.metadata?.current_position,
+          data.metadata?.current_position,
+        );
+        const preservedFinished = Boolean(
+          prev?.metadata?.is_finished || data.metadata?.is_finished,
+        );
+
+        return {
+          ...data,
+          metadata: {
+            ...(data.metadata || {}),
+            current_position: preservedPosition,
+            is_finished: preservedFinished,
+          },
+        };
+      });
     } catch (e: unknown) {
       if (e instanceof Error) {
         setError(e.message);
@@ -521,13 +656,13 @@ export default function UnifiedPlayerView() {
   loadContentRef.current = loadContent;
 
   const handleAddAllToReviewQueue = useCallback(async () => {
-    setFocusReplayTask(null);
+    cancelFocusReplayFlow();
     const success = await addAllToReviewQueue();
     if (!success) return;
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
-  }, [addAllToReviewQueue]);
+  }, [addAllToReviewQueue, cancelFocusReplayFlow]);
 
   // Convert ContentBlocks to AudioSegments
   const segments = useMemo(() => {
@@ -710,7 +845,7 @@ export default function UnifiedPlayerView() {
 
   const seekPrevSentence = useCallback(() => {
     markPodcastInteraction();
-    setFocusReplayTask(null);
+    cancelFocusReplayFlow();
     if (!segments.length) return;
 
     const baseIndex =
@@ -732,13 +867,14 @@ export default function UnifiedPlayerView() {
     audioActions,
     audioState.activeSegmentIndex,
     audioState.isPlaying,
+    cancelFocusReplayFlow,
     markPodcastInteraction,
     segments,
   ]);
 
   const seekNextSentence = useCallback(() => {
     markPodcastInteraction();
-    setFocusReplayTask(null);
+    cancelFocusReplayFlow();
     if (!segments.length) return;
 
     const baseIndex =
@@ -760,6 +896,7 @@ export default function UnifiedPlayerView() {
     audioActions,
     audioState.activeSegmentIndex,
     audioState.isPlaying,
+    cancelFocusReplayFlow,
     markPodcastInteraction,
     segments,
   ]);
@@ -864,7 +1001,7 @@ export default function UnifiedPlayerView() {
 
   const enterQuickJump = useCallback(() => {
     markPodcastInteraction();
-    setFocusReplayTask(null);
+    cancelFocusReplayFlow();
     const targets = collectQuickJumpTargets();
     if (!targets.length) {
       addToast(
@@ -895,6 +1032,7 @@ export default function UnifiedPlayerView() {
     syncQuickJumpBadges,
     audioState.isPlaying,
     audioActions,
+    cancelFocusReplayFlow,
     markPodcastInteraction,
   ]);
 
@@ -936,7 +1074,7 @@ export default function UnifiedPlayerView() {
   const jumpToSentence = useCallback(
     (sentenceIndex: number) => {
       markPodcastInteraction();
-      setFocusReplayTask(null);
+      cancelFocusReplayFlow();
       setLastJumpPosition({
         time: audioState.currentTime || 0,
         segmentIndex: Math.max(0, audioState.activeSegmentIndex),
@@ -949,13 +1087,14 @@ export default function UnifiedPlayerView() {
       audioActions,
       audioState.currentTime,
       audioState.activeSegmentIndex,
+      cancelFocusReplayFlow,
       markPodcastInteraction,
     ],
   );
 
   const returnToLastJumpPosition = useCallback(() => {
     markPodcastInteraction();
-    setFocusReplayTask(null);
+    cancelFocusReplayFlow();
     if (!lastJumpPosition) return;
     if (lastJumpPosition.time > 0) {
       audioActions.seekTo(lastJumpPosition.time);
@@ -965,7 +1104,12 @@ export default function UnifiedPlayerView() {
     setLastJumpPosition(null);
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
-  }, [audioActions, lastJumpPosition, markPodcastInteraction]);
+  }, [
+    audioActions,
+    cancelFocusReplayFlow,
+    lastJumpPosition,
+    markPodcastInteraction,
+  ]);
 
   const handlePlaybackRateChange = useCallback(
     (rate: number) => {
@@ -997,7 +1141,7 @@ export default function UnifiedPlayerView() {
       playbackRate?: number;
     }) => {
       markPodcastInteraction();
-      setFocusReplayTask(null);
+      cancelFocusReplayFlow();
       if (typeof mark.playbackRate === "number") {
         audioActions.setPlaybackRate(mark.playbackRate);
       }
@@ -1010,26 +1154,28 @@ export default function UnifiedPlayerView() {
       setShowStudySidebarMobile(false);
       wasPlayingBeforeBasketRef.current = false;
     },
-    [audioActions, audioState.isPlaying, markPodcastInteraction],
+    [
+      audioActions,
+      audioState.isPlaying,
+      cancelFocusReplayFlow,
+      markPodcastInteraction,
+    ],
   );
 
   const handleMarkUnclearAtCurrentSentence = useCallback(() => {
     if (sourceType !== "podcast") return;
     if (!focusListening || !focusQuickMarkEnabled) return;
 
-    const fallbackIndex = subtitleSyncedSegments.findIndex((segment) => {
-      const t = audioState.currentTime;
-      return t >= segment.startTime && t <= segment.endTime + 0.2;
-    });
-    const activeIndex =
-      audioState.activeSegmentIndex >= 0
-        ? audioState.activeSegmentIndex
-        : fallbackIndex;
+    cancelFocusReplayFlow();
 
-    const segment =
-      activeIndex >= 0 && activeIndex < subtitleSyncedSegments.length
-        ? subtitleSyncedSegments[activeIndex]
-        : null;
+    const markAnchorTime = resolveUnclearMarkAnchorTime(
+      Number(audioState.currentTime || 0),
+      DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+    );
+    const segment = pickSegmentForUnclearMark(
+      subtitleSyncedSegments,
+      markAnchorTime,
+    );
 
     if (!segment) {
       addToast("No active subtitle sentence to mark.", "warning");
@@ -1037,35 +1183,62 @@ export default function UnifiedPlayerView() {
     }
 
     const sentence = getSentenceText(segment).trim() || segment.text || "";
+    const replayWindow = resolveReplayWindowForSegment(
+      subtitleSyncedSegments,
+      segment,
+    );
     trackUnclearMark({
       sentence,
       sentenceIndex: segment.index,
       sourceId: buildSourceId(segment.index),
-      startTime: segment.startTime,
-      endTime: segment.endTime,
+      markedAtTime: markAnchorTime,
+      startTime: replayWindow.startTime,
+      endTime: replayWindow.endTime,
       autoReplayCountUsed: unclearAutoReplayCount,
     });
 
     if (unclearAutoReplayCount <= 0) {
-      setFocusReplayTask(null);
+      cancelFocusReplayFlow();
       setFocusReplayNotice("Marked unclear sentence");
       return;
     }
 
     const nextTask = createReplayTask({
       sentenceIndex: segment.index,
-      startTime: segment.startTime,
-      endTime: segment.endTime,
+      startTime: replayWindow.startTime,
+      endTime: replayWindow.endTime,
       loops: unclearAutoReplayCount,
     });
-    setFocusReplayTask(nextTask);
-    focusReplayGuardUntilMsRef.current = Date.now() + 150;
-    if (nextTask) {
-      audioActions.seekTo(nextTask.startTime);
-      void audioActions.play();
+    if (!nextTask) {
+      cancelFocusReplayFlow();
+      return;
     }
+
+    audioActions.pause();
+    clearPendingFocusReplayStart();
+    const replayToken = focusReplayStartTokenRef.current + 1;
+    focusReplayStartTokenRef.current = replayToken;
+
+    void playFocusReplayCue().then(() => {
+      if (focusReplayStartTokenRef.current !== replayToken) return;
+
+      audioActions.seekTo(nextTask.startTime);
+
+      const leadInMs = getFocusReplayLeadInMs(
+        0,
+        DEFAULT_FOCUS_REPLAY_PAUSE_AFTER_SEEK_MS,
+      );
+      focusReplayStartTimerRef.current = window.setTimeout(() => {
+        focusReplayStartTimerRef.current = null;
+        if (focusReplayStartTokenRef.current !== replayToken) return;
+        setFocusReplayTask(nextTask);
+        focusReplayGuardUntilMsRef.current = Date.now() + 150;
+        void audioActions.play();
+      }, leadInMs);
+    });
+
     setFocusReplayNotice(
-      `Marked unclear sentence - replay x${unclearAutoReplayCount}`,
+      `Marked at -${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s, cue + replay x${unclearAutoReplayCount}`,
     );
   }, [
     sourceType,
@@ -1080,6 +1253,10 @@ export default function UnifiedPlayerView() {
     buildSourceId,
     unclearAutoReplayCount,
     audioActions,
+    cancelFocusReplayFlow,
+    clearPendingFocusReplayStart,
+    playFocusReplayCue,
+    resolveReplayWindowForSegment,
   ]);
 
   useEffect(() => {
@@ -1094,8 +1271,8 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     if (sourceType !== "podcast") {
-      if (focusReplayTask) {
-        setFocusReplayTask(null);
+      if (focusReplayTask || focusReplayStartTimerRef.current != null) {
+        cancelFocusReplayFlow();
       }
       return;
     }
@@ -1103,7 +1280,7 @@ export default function UnifiedPlayerView() {
 
     const current = Number(audioState.currentTime || 0);
     if (isOutsideReplayWindow(focusReplayTask, current)) {
-      setFocusReplayTask(null);
+      cancelFocusReplayFlow();
       return;
     }
 
@@ -1116,6 +1293,7 @@ export default function UnifiedPlayerView() {
     focusReplayGuardUntilMsRef.current = result.guardUntilMs;
 
     if (result.seekTo != null) {
+      void playFocusReplayCue();
       audioActions.seekTo(result.seekTo);
       void audioActions.play();
       setFocusReplayTask(result.task);
@@ -1131,6 +1309,8 @@ export default function UnifiedPlayerView() {
     audioState.currentTime,
     audioActions,
     audioState.isPlaying,
+    cancelFocusReplayFlow,
+    playFocusReplayCue,
   ]);
 
   useEffect(() => {
@@ -1142,9 +1322,9 @@ export default function UnifiedPlayerView() {
       focusReplayPrevPlayingRef.current && !audioState.isPlaying;
     focusReplayPrevPlayingRef.current = audioState.isPlaying;
     if (justPaused) {
-      setFocusReplayTask(null);
+      cancelFocusReplayFlow();
     }
-  }, [focusReplayTask, audioState.isPlaying]);
+  }, [focusReplayTask, audioState.isPlaying, cancelFocusReplayFlow]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.id) return;
@@ -1583,6 +1763,9 @@ export default function UnifiedPlayerView() {
         ),
       onWordClick: handleWordClick,
       hideTranscript: sourceType === "podcast" && focusListening,
+      focusReplayCount: unclearAutoReplayCount,
+      focusMarkLeadSeconds: DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+      focusUnclearCount: sortedUnclearMarks.length,
       // Pass player state/actions/segments
       segments: subtitleSyncedSegments,
       bookmarkedSentenceKeys: new Set(bookmarkedSentences.map((s) => s.key)),
@@ -1604,6 +1787,8 @@ export default function UnifiedPlayerView() {
     handleWordClick,
     sourceType,
     focusListening,
+    unclearAutoReplayCount,
+    sortedUnclearMarks.length,
     subtitleSyncedSegments,
     bookmarkedSentences,
     getSentenceKey,
@@ -1800,7 +1985,7 @@ export default function UnifiedPlayerView() {
 
       if (event.key === " ") {
         event.preventDefault();
-        setFocusReplayTask(null);
+        cancelFocusReplayFlow();
         audioActions.togglePlay();
         return;
       }
@@ -1850,6 +2035,7 @@ export default function UnifiedPlayerView() {
     focusListening,
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
+    cancelFocusReplayFlow,
   ]);
 
   if (loading) {
@@ -1884,6 +2070,10 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
+  const toolbarGroupClass =
+    "inline-flex items-center gap-1.5 rounded-md border border-border bg-bg-base/80 px-1.5 py-1 min-w-0";
+  const toolbarLabelClass =
+    "text-[9px] font-mono uppercase tracking-wider text-text-muted shrink-0";
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
@@ -1910,12 +2100,16 @@ export default function UnifiedPlayerView() {
             </div>
 
             <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-bg-surface rounded border border-border">
-              {sourceType === "podcast" ? "Intensive Listening" : "Audiobook"}
+              {sourceType === "podcast"
+                ? focusListening
+                  ? "Focused Listening"
+                  : "Intensive Listening"
+                : "Audiobook"}
             </div>
 
             <button
               onClick={() => {
-                setFocusReplayTask(null);
+                cancelFocusReplayFlow();
                 setShowStudySidebarMobile((prev) => {
                   if (!prev && audioState.isPlaying) {
                     // Opening: record playing state and pause
@@ -1937,98 +2131,133 @@ export default function UnifiedPlayerView() {
           </div>
         </div>
 
-        <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 flex items-center justify-end">
-          <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider text-text-muted">
-            <span className="hidden md:inline">
-              {(settings.podcastKeymapMode || "vim") === "vim"
-                ? "Vim: j/k s K"
-                : "Std: ↑/↓ Ctrl+Enter"}
-            </span>
-            <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
-              <button
-                onClick={() => updateSetting("podcastKeymapMode", "standard")}
-                className={`px-2 py-0.5 rounded text-[10px] transition-colors ${
-                  (settings.podcastKeymapMode || "vim") === "standard"
-                    ? "bg-bg-elevated text-text-primary"
-                    : "text-text-secondary hover:text-text-primary"
-                }`}
-                title="Use standard shortcuts"
-              >
-                Std
-              </button>
-              <button
-                onClick={() => updateSetting("podcastKeymapMode", "vim")}
-                className={`px-2 py-0.5 rounded text-[10px] transition-colors ${
-                  (settings.podcastKeymapMode || "vim") === "vim"
-                    ? "bg-bg-elevated text-text-primary"
-                    : "text-text-secondary hover:text-text-primary"
-                }`}
-                title="Use Vim shortcuts"
-              >
-                Vim
-              </button>
-            </div>
-            <button
-              onClick={() => setShowHotkeyHelp((prev) => !prev)}
-              className="text-[10px] px-1.5 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors"
-              title="Keyboard help (?)"
-            >
-              ?
-            </button>
+        <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 space-y-2">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/80 px-2 py-2 min-w-0">
             {sourceType === "podcast" && (
-              <button
-                onClick={() => {
-                  setFocusReplayTask(null);
-                  setFocusListening((prev) => !prev);
-                }}
-                className={`text-[10px] px-2 py-0.5 rounded border transition-colors ${
-                  focusListening
-                    ? "border-accent-primary/60 bg-accent-primary/15 text-accent-primary"
-                    : "border-border text-text-secondary hover:text-text-primary hover:border-border-hover"
-                }`}
-                title="Toggle Focus Listening mode"
-              >
-                {focusListening ? "Focus ON" : "Focus OFF"}
-              </button>
+              <div className={toolbarGroupClass}>
+                <span className={toolbarLabelClass}>Mode</span>
+                <div className="inline-flex items-center rounded-md border border-border bg-bg-base p-0.5">
+                  <button
+                    onClick={() => {
+                      cancelFocusReplayFlow();
+                      setFocusListening(true);
+                    }}
+                    className={`px-2 py-1 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
+                      focusListening
+                        ? "bg-accent-primary/15 text-accent-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Hide transcript and mark unclear moments"
+                  >
+                    Focus
+                  </button>
+                  <button
+                    onClick={() => {
+                      cancelFocusReplayFlow();
+                      setFocusListening(false);
+                    }}
+                    className={`px-2 py-1 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
+                      !focusListening
+                        ? "bg-bg-elevated text-text-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Keep transcript visible"
+                  >
+                    Intensive
+                  </button>
+                </div>
+                <div className="hidden xl:block text-[10px] text-text-muted font-mono whitespace-nowrap">
+                  {focusListening
+                    ? `M mark (${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s rewind)`
+                    : "OFF"}
+                </div>
+              </div>
             )}
-            <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
-              <button
-                onClick={() =>
-                  adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
-                title="Shift subtitles earlier ([)"
-              >
-                -
-              </button>
-              <span
-                className="px-1.5 text-[10px] font-mono text-text-secondary"
-                title="Subtitle timing offset"
-              >
-                {formatSubtitleOffset(subtitleOffsetSeconds)}
-              </span>
-              <button
-                onClick={() =>
-                  adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
-                }
-                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
-                title="Shift subtitles later (])"
-              >
-                +
-              </button>
-              <button
-                onClick={resetSubtitleOffset}
-                className="px-1.5 py-0.5 rounded text-[10px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
-                title="Reset subtitle offset (\\)"
-              >
-                0
-              </button>
+
+            <div className="flex items-center gap-1.5 ml-auto min-w-0">
+              <div className={toolbarGroupClass}>
+                <span className={toolbarLabelClass}>Keys</span>
+                <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
+                  <button
+                    onClick={() =>
+                      updateSetting("podcastKeymapMode", "standard")
+                    }
+                    className={`px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
+                      (settings.podcastKeymapMode || "vim") === "standard"
+                        ? "bg-bg-elevated text-text-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Use standard shortcuts"
+                  >
+                    Std
+                  </button>
+                  <button
+                    onClick={() => updateSetting("podcastKeymapMode", "vim")}
+                    className={`px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
+                      (settings.podcastKeymapMode || "vim") === "vim"
+                        ? "bg-bg-elevated text-text-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Use Vim shortcuts"
+                  >
+                    Vim
+                  </button>
+                </div>
+                <button
+                  onClick={() => setShowHotkeyHelp((prev) => !prev)}
+                  className="hidden xl:inline-flex text-[10px] leading-none whitespace-nowrap px-1.5 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors"
+                  title="Keyboard help (?)"
+                >
+                  ?
+                </button>
+              </div>
+
+              <div className={toolbarGroupClass}>
+                <span className={toolbarLabelClass}>Sub</span>
+                <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
+                  <button
+                    onClick={() =>
+                      adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
+                    }
+                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    title="Shift subtitles earlier ([)"
+                  >
+                    -
+                  </button>
+                  <span
+                    className="px-1.5 text-[10px] font-mono text-text-secondary"
+                    title="Subtitle timing offset"
+                  >
+                    {formatSubtitleOffset(subtitleOffsetSeconds)}
+                  </span>
+                  <button
+                    onClick={() =>
+                      adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
+                    }
+                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    title="Shift subtitles later (])"
+                  >
+                    +
+                  </button>
+                  <button
+                    onClick={resetSubtitleOffset}
+                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
+                    title="Reset subtitle offset (\\)"
+                  >
+                    0
+                  </button>
+                </div>
+              </div>
+
+              <div className={toolbarGroupClass}>
+                <span className={toolbarLabelClass}>Colloc</span>
+                <CollocationDifficultySwitch compact abbreviated />
+              </div>
             </div>
-            <span>Collocations</span>
-            <CollocationDifficultySwitch compact />
           </div>
+
           {sourceType === "podcast" && focusReplayNotice && (
-            <div className="mt-2 text-[11px] text-accent-primary font-mono uppercase tracking-wider">
+            <div className="text-[11px] text-accent-primary font-mono uppercase tracking-wider">
               {focusReplayNotice}
             </div>
           )}
@@ -2248,7 +2477,8 @@ export default function UnifiedPlayerView() {
                 })}
                 {sortedUnclearMarks.length === 0 && (
                   <div className="text-xs text-text-muted">
-                    In Focus mode, press M when a sentence is unclear.
+                    In Focus mode, press M to mark unclear moments (rewinds{" "}
+                    {DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s).
                   </div>
                 )}
               </div>
@@ -2491,7 +2721,8 @@ export default function UnifiedPlayerView() {
               })}
               {sortedUnclearMarks.length === 0 && (
                 <div className="text-xs text-text-muted">
-                  In Focus mode, press M when a sentence is unclear.
+                  In Focus mode, press M to mark unclear moments (rewinds{" "}
+                  {DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s).
                 </div>
               )}
             </section>

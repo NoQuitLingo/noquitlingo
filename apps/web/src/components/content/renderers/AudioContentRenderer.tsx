@@ -483,6 +483,9 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   state: AudioPlayerState;
   actions: AudioPlayerActions;
   hideTranscript?: boolean;
+  focusReplayCount?: number;
+  focusMarkLeadSeconds?: number;
+  focusUnclearCount?: number;
   onTranscribe?: () => Promise<void>;
   isTranscribing?: boolean;
   bookmarkedSentenceKeys?: Set<string>;
@@ -496,6 +499,9 @@ export function AudioPlayerUI({
   state,
   actions,
   hideTranscript = false,
+  focusReplayCount = 2,
+  focusMarkLeadSeconds = 4,
+  focusUnclearCount = 0,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -542,6 +548,22 @@ export function AudioPlayerUI({
     () => segments.slice(0, visibleCount),
     [segments, visibleCount],
   );
+
+  const activeSegment = useMemo(() => {
+    if (!segments.length) return null;
+    const idx = state.activeSegmentIndex;
+    if (idx >= 0 && idx < segments.length) {
+      return segments[idx];
+    }
+    const currentTime = Number(state.currentTime || 0);
+    return (
+      segments.find(
+        (segment) =>
+          currentTime >= segment.startTime &&
+          currentTime <= segment.endTime + 0.2,
+      ) || null
+    );
+  }, [segments, state.activeSegmentIndex, state.currentTime]);
 
   // Handle segment click to seek
   const handleSegmentClick = useCallback(
@@ -614,13 +636,51 @@ export function AudioPlayerUI({
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
         <div className="max-w-3xl mx-auto space-y-1">
           {hideTranscript ? (
-            <div className="text-center text-text-muted py-12 space-y-3">
-              <p className="text-sm uppercase tracking-wider font-mono">
-                Focus Listening
-              </p>
-              <p className="text-xs opacity-80">
-                Transcript is hidden. Press M to mark unclear sentences.
-              </p>
+            <div className="py-6 sm:py-10">
+              <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-bg-surface px-5 py-8 sm:px-8 sm:py-10 text-center shadow-soft">
+                <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-accent-primary">
+                  Focus Listening Mode
+                </p>
+                <h2 className="mt-3 text-xl sm:text-2xl font-semibold text-text-primary">
+                  Listen first, read later
+                </h2>
+                <p className="mt-2 text-sm text-text-muted">
+                  Transcript is intentionally hidden to keep your ear in charge.
+                </p>
+
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
+                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
+                      Current Time
+                    </div>
+                    <div className="mt-1 text-sm font-mono text-text-primary">
+                      {formatTime(state.currentTime)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
+                      Active Sentence
+                    </div>
+                    <div className="mt-1 text-sm font-mono text-text-primary">
+                      {activeSegment ? `#${activeSegment.index}` : "--"}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-bg-base px-3 py-2">
+                    <div className="text-[10px] uppercase tracking-wider text-text-muted">
+                      Unclear Marks
+                    </div>
+                    <div className="mt-1 text-sm font-mono text-text-primary">
+                      {focusUnclearCount}
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-5 text-xs text-text-secondary">
+                  Press <span className="font-mono text-text-primary">M</span>{" "}
+                  to mark unclear moments. It rewinds {focusMarkLeadSeconds}s
+                  and auto-replays x{focusReplayCount}.
+                </p>
+              </div>
             </div>
           ) : segments.length > 0 ? (
             <>

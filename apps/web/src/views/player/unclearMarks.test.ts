@@ -54,7 +54,7 @@ describe("mergeUnclearMark", () => {
 });
 
 describe("sortUnclearMarks", () => {
-  it("sorts by mark count desc then last marked time desc", () => {
+  it("sorts by timeline order descending (latest first)", () => {
     const sorted = sortUnclearMarks([
       {
         key: "segment:1",
@@ -92,8 +92,8 @@ describe("sortUnclearMarks", () => {
     ]);
 
     expect(sorted.map((mark) => mark.key)).toEqual([
-      "segment:2",
       "segment:3",
+      "segment:2",
       "segment:1",
     ]);
   });

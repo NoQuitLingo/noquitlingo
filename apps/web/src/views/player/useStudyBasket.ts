@@ -25,6 +25,7 @@ export interface UnclearMark {
   sentence: string;
   sentenceIndex: number;
   sourceId: string;
+  markedAtTime?: number;
   startTime: number;
   endTime: number;
   markCount: number;
@@ -60,6 +61,7 @@ interface StudyBasketUnclearMarkWire {
   sentence?: string;
   sentence_index: number;
   source_id: string;
+  marked_at_time?: number;
   start_time: number;
   end_time: number;
   mark_count?: number;
@@ -127,6 +129,10 @@ export const useStudyBasket = ({
       sentence: item.sentence || "",
       sentenceIndex: item.sentence_index,
       sourceId: item.source_id,
+      markedAtTime:
+        typeof item.marked_at_time === "number"
+          ? item.marked_at_time
+          : item.start_time,
       startTime: item.start_time,
       endTime: item.end_time,
       markCount: item.mark_count || 1,
@@ -165,6 +171,7 @@ export const useStudyBasket = ({
       sentence: item.sentence,
       sentence_index: item.sentenceIndex,
       source_id: item.sourceId,
+      marked_at_time: item.markedAtTime,
       start_time: item.startTime,
       end_time: item.endTime,
       mark_count: item.markCount,
@@ -334,6 +341,7 @@ export const useStudyBasket = ({
       sentence: string;
       sentenceIndex: number;
       sourceId: string;
+      markedAtTime?: number;
       startTime: number;
       endTime: number;
       autoReplayCountUsed: number;
@@ -344,6 +352,7 @@ export const useStudyBasket = ({
         sentence: params.sentence,
         sentenceIndex: params.sentenceIndex,
         sourceId: params.sourceId,
+        markedAtTime: params.markedAtTime,
         startTime: params.startTime,
         endTime: params.endTime,
         markCount: 1,
@@ -368,6 +377,7 @@ export const useStudyBasket = ({
         attributes: {
           sentence_index: params.sentenceIndex,
           source_id: params.sourceId,
+          marked_at_time: params.markedAtTime,
           start_time: params.startTime,
           end_time: params.endTime,
           auto_replay_count: params.autoReplayCountUsed,

@@ -26,6 +26,7 @@ class StudyBasketUnclearMarkItem(BaseModel):
     sentence: str = ""
     sentence_index: int
     source_id: str
+    marked_at_time: float | None = None
     start_time: float
     end_time: float
     mark_count: int = 1

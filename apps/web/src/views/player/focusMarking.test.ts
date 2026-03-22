@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+  MIN_FOCUS_REPLAY_WINDOW_SECONDS,
+  pickSegmentForUnclearMark,
+  resolveReplayWindowForSegment,
+  resolveUnclearMarkAnchorTime,
+} from "./focusMarking";
+
+const segments = [
+  { index: 0, startTime: 0, endTime: 2.5 },
+  { index: 1, startTime: 2.5, endTime: 6.9 },
+  { index: 2, startTime: 7.0, endTime: 10.1 },
+];
+
+describe("resolveUnclearMarkAnchorTime", () => {
+  it("rewinds current time by default seconds", () => {
+    expect(resolveUnclearMarkAnchorTime(9)).toBe(
+      9 - DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+    );
+  });
+
+  it("never returns negative time", () => {
+    expect(resolveUnclearMarkAnchorTime(1.2, 5)).toBe(0);
+  });
+});
+
+describe("pickSegmentForUnclearMark", () => {
+  it("picks previous sentence when key is pressed near sentence end", () => {
+    const anchorTime = resolveUnclearMarkAnchorTime(7.05, 4);
+    const picked = pickSegmentForUnclearMark(segments, anchorTime);
+    expect(picked?.index).toBe(1);
+  });
+
+  it("falls back to nearest previous segment for timestamp gaps", () => {
+    const picked = pickSegmentForUnclearMark(segments, 6.95);
+    expect(picked?.index).toBe(1);
+  });
+
+  it("returns first segment when anchor is before subtitle start", () => {
+    const picked = pickSegmentForUnclearMark(segments, 0);
+    expect(picked?.index).toBe(0);
+  });
+});
+
+describe("resolveReplayWindowForSegment", () => {
+  it("keeps the original segment when duration is long enough", () => {
+    const window = resolveReplayWindowForSegment(segments, segments[1]);
+    expect(window.startTime).toBe(2.5);
+    expect(window.endTime).toBe(6.9);
+  });
+
+  it("expands to neighboring segments for very short sentence duration", () => {
+    const shortSegments = [
+      { index: 0, startTime: 0, endTime: 1.2 },
+      { index: 1, startTime: 1.2, endTime: 2.0 },
+      { index: 2, startTime: 2.0, endTime: 3.1 },
+    ];
+
+    const window = resolveReplayWindowForSegment(
+      shortSegments,
+      shortSegments[1],
+    );
+    expect(window.endTime - window.startTime).toBeGreaterThanOrEqual(
+      MIN_FOCUS_REPLAY_WINDOW_SECONDS,
+    );
+    expect(window.startTime).toBe(0);
+    expect(window.endTime).toBe(3.1);
+  });
+});
