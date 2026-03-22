@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 import ExplanationCard from "../components/sentence-study/views/ExplanationCard";
-import { getGapTypeInfo } from "../components/sentence-study/constants";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import WordInspector from "../components/reading/WordInspector";
 import { SentenceBlock } from "../components/content/shared";
@@ -846,9 +845,9 @@ const ReviewQueue = () => {
 
   // Render stats header
   const renderStats = () => (
-    <div className="flex items-center gap-3 md:gap-6 px-3 py-1.5 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md">
+    <div className="flex items-center gap-2 px-2.5 py-1 bg-bg-surface/90 rounded-full border border-border backdrop-blur-md">
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
           <span className="text-text-muted mr-1">CARD</span>
           <strong className="text-text-primary">{currentIndex + 1}</strong>
           <span className="text-text-muted mx-1">/</span>
@@ -858,15 +857,15 @@ const ReviewQueue = () => {
       <div className="w-px h-3 bg-border" />
       <div className="flex items-center gap-2">
         <BookOpen className="w-3 h-3 text-accent-primary" />
-        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
           <strong className="text-text-primary">{stats.total_items}</strong>{" "}
           TOTAL
         </span>
       </div>
-      <div className="w-px h-3 bg-border hidden sm:block" />
-      <div className="hidden sm:flex items-center gap-2">
+      <div className="w-px h-3 bg-border" />
+      <div className="flex items-center gap-2">
         <Clock className="w-3 h-3 text-accent-secondary" />
-        <span className="text-[10px] font-mono text-text-secondary tracking-wider">
+        <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
           <strong className="text-text-primary">{queue.length}</strong> DUE
         </span>
       </div>
@@ -888,37 +887,22 @@ const ReviewQueue = () => {
   const renderReviewCard = () => {
     if (!currentItem) return null;
 
-    const sourceInfo = currentItem.source_id.split(":");
-    const bookName = sourceInfo[1] || "Unknown";
-
     return (
       <div className="flex-1 min-h-0 flex flex-col w-full max-w-4xl mx-auto px-4 relative z-10 pb-1 md:pb-3">
-        {/* Progress Header */}
-        <div className="flex justify-center mb-2 md:mb-4 w-full">
-          {renderStats()}
-        </div>
-
         {/* Glass Card */}
         <div className="relative bg-bg-surface/95 backdrop-blur-2xl border border-border rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
           {/* Top Glow */}
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/50 to-accent-primary/0 opacity-30" />
 
           {/* Card Header */}
-          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-bg-surface/90 gap-3">
-            <div className="flex flex-1 items-center gap-2 min-w-0 overflow-hidden">
-              <span className="px-2 py-1 rounded-md bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[9px] md:text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-1.5 truncate max-w-[120px] md:max-w-none">
-                <BookOpen className="w-3 h-3 shrink-0" />
-                <span className="truncate">{bookName}</span>
-              </span>
-              <span className="px-2 py-1 rounded-md bg-bg-elevated border border-border text-text-secondary text-[9px] md:text-[10px] font-bold uppercase tracking-wider font-mono whitespace-nowrap">
-                {getGapTypeInfo(currentItem.difficulty_type).shortLabel}
-              </span>
+          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-bg-surface/90 gap-2">
+            <div className="min-w-0 overflow-x-auto custom-scrollbar">
+              {renderStats()}
             </div>
-
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 md:gap-2 shrink-0">
               <button
                 onClick={() => playAudio(currentItem.sentence_text)}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-elevated hover:bg-bg-surface text-text-secondary hover:text-text-primary transition-colors border border-transparent hover:border-border"
+                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
                 title="Play Audio"
               >
                 <Volume2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
@@ -927,11 +911,11 @@ const ReviewQueue = () => {
                 onClick={toggleContext}
                 disabled={loadingContext}
                 className={`
-                      h-7 md:h-8 px-2.5 md:px-3 rounded-lg flex items-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
+                      w-7 h-7 md:h-8 md:w-auto md:px-3 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                       ${
                         showContext
-                          ? "bg-semantic-info/10 border-semantic-info/30 text-semantic-info shadow-[0_0_15px_rgba(var(--color-semantic-info-rgb),0.1)]"
-                          : "bg-bg-elevated border-transparent text-text-secondary hover:bg-bg-surface hover:border-border hover:text-text-primary"
+                          ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary"
+                          : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
                       }
                    `}
               >
@@ -940,7 +924,35 @@ const ReviewQueue = () => {
                 ) : (
                   <BookOpen className="w-3 h-3" />
                 )}
-                <span className="hidden sm:inline">Context</span>
+                <span className="hidden md:inline">Context</span>
+              </button>
+
+              {!isRandomMode && undoState && (
+                <button
+                  onClick={handleUndoRedo}
+                  disabled={isSubmitting}
+                  className={`
+                  w-7 h-7 md:w-auto md:h-8 md:px-2.5 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
+                  ${
+                    undoState.mode === "redo"
+                      ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary hover:bg-accent-primary/20"
+                      : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+                  }
+                `}
+                  title={undoState.mode === "undo" ? "Undo" : "Redo"}
+                >
+                  <RotateCcw
+                    className={`w-3 h-3 ${undoState.mode === "redo" ? "scale-x-[-1]" : ""}`}
+                  />
+                </button>
+              )}
+
+              <button
+                onClick={refreshQueue}
+                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
+                title="Reload Queue"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -1163,36 +1175,6 @@ const ReviewQueue = () => {
                 Review Queue
               </h1>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!isRandomMode && undoState && (
-              <button
-                onClick={handleUndoRedo}
-                disabled={isSubmitting}
-                className={`
-                h-8 px-2.5 rounded-lg flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider transition-all border
-                ${
-                  undoState.mode === "redo"
-                    ? "bg-accent-primary/10 border-accent-primary/30 text-accent-primary hover:bg-accent-primary/20"
-                    : "bg-bg-surface border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated"
-                }
-              `}
-                title={undoState.mode === "undo" ? "Undo" : "Redo"}
-              >
-                <RotateCcw
-                  className={`w-3 h-3 ${undoState.mode === "redo" ? "scale-x-[-1]" : ""}`}
-                />
-              </button>
-            )}
-
-            <button
-              onClick={refreshQueue}
-              className="w-8 h-8 rounded-lg flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated hover:rotate-180 transition-all duration-500"
-              title="Reload Queue"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
           </div>
         </header>
 
