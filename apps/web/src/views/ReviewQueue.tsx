@@ -21,7 +21,6 @@ import { getGapTypeInfo } from "../components/sentence-study/constants";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import WordInspector from "../components/reading/WordInspector";
 import { SentenceBlock } from "../components/content/shared";
-import CollocationDifficultySwitch from "../components/content/shared/CollocationDifficultySwitch";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
 import { authFetch, apiGet, apiPost, ApiError } from "../api/auth";
 import { useToast } from "../components/ui";
@@ -1122,7 +1121,9 @@ const ReviewQueue = () => {
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary font-sans flex flex-col">
-      <AppTopNav activeTab="review" />
+      <div className="hidden md:block">
+        <AppTopNav activeTab="review" />
+      </div>
 
       <div className="relative flex flex-1 min-h-0 w-full flex-col overflow-hidden">
         {/* Background Ambience */}
@@ -1156,7 +1157,7 @@ const ReviewQueue = () => {
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back</span>
             </button>
-            <div className="flex flex-col">
+            <div className="hidden sm:flex flex-col">
               <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
                 <Brain className="w-3 h-3 text-accent-primary" />
                 Review Queue
@@ -1165,9 +1166,6 @@ const ReviewQueue = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <div>
-              <CollocationDifficultySwitch compact />
-            </div>
             {!isRandomMode && undoState && (
               <button
                 onClick={handleUndoRedo}
@@ -1202,8 +1200,8 @@ const ReviewQueue = () => {
         <main
           className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${
             currentEpisode
-              ? "pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] md:pb-4"
-              : "pb-[calc(4.4rem+env(safe-area-inset-bottom,0px))] md:pb-4"
+              ? "pb-[calc(2.8rem+env(safe-area-inset-bottom,0px))] md:pb-4"
+              : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4"
           }`}
           style={{
             WebkitOverflowScrolling: "touch",
