@@ -21,6 +21,8 @@ import {
   ListChecks,
   Trash2,
   Plus,
+  SlidersHorizontal,
+  Keyboard,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import { apiPut } from "../../api/auth";
@@ -246,6 +248,7 @@ export default function UnifiedPlayerView() {
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const [showHotkeyHelp, setShowHotkeyHelp] = useState(false);
+  const [showSessionSettings, setShowSessionSettings] = useState(false);
   const [focusListening, setFocusListening] = useState(
     sourceType === "podcast",
   );
@@ -397,6 +400,7 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     setShowStudySidebarMobile(false);
+    setShowSessionSettings(false);
     wasPlayingBeforeBasketRef.current = false;
     setLastJumpPosition(null);
     setFocusListening(sourceType === "podcast");
@@ -2070,10 +2074,12 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
-  const toolbarGroupClass =
-    "inline-flex items-center gap-1.5 rounded-md border border-border bg-bg-base/80 px-1.5 py-1 min-w-0";
   const toolbarLabelClass =
-    "text-[9px] font-mono uppercase tracking-wider text-text-muted shrink-0";
+    "text-[10px] font-mono uppercase tracking-wider text-text-muted whitespace-nowrap";
+  const toolbarSegmentClass =
+    "inline-flex h-7 items-center rounded-md border border-border bg-bg-surface p-0.5";
+  const toolbarSegmentButtonClass =
+    "h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
@@ -2132,100 +2138,58 @@ export default function UnifiedPlayerView() {
         </div>
 
         <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 space-y-2">
-          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/80 px-2 py-2 min-w-0">
-            {sourceType === "podcast" && (
-              <div className={toolbarGroupClass}>
-                <span className={toolbarLabelClass}>Mode</span>
-                <div className="inline-flex items-center rounded-md border border-border bg-bg-base p-0.5">
-                  <button
-                    onClick={() => {
-                      cancelFocusReplayFlow();
-                      setFocusListening(true);
-                    }}
-                    className={`px-2 py-1 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
-                      focusListening
-                        ? "bg-accent-primary/15 text-accent-primary"
-                        : "text-text-secondary hover:text-text-primary"
-                    }`}
-                    title="Hide transcript and mark unclear moments"
-                  >
-                    Focus
-                  </button>
-                  <button
-                    onClick={() => {
-                      cancelFocusReplayFlow();
-                      setFocusListening(false);
-                    }}
-                    className={`px-2 py-1 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
-                      !focusListening
-                        ? "bg-bg-elevated text-text-primary"
-                        : "text-text-secondary hover:text-text-primary"
-                    }`}
-                    title="Keep transcript visible"
-                  >
-                    Intensive
-                  </button>
+          <div className="rounded-lg border border-border bg-bg-surface/80 px-2 py-2 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              {sourceType === "podcast" && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={toolbarLabelClass}>Learning Mode</span>
+                  <div className={toolbarSegmentClass}>
+                    <button
+                      onClick={() => {
+                        cancelFocusReplayFlow();
+                        setFocusListening(true);
+                      }}
+                      className={`${toolbarSegmentButtonClass} ${
+                        focusListening
+                          ? "bg-accent-primary/15 text-accent-primary"
+                          : "text-text-secondary hover:text-text-primary"
+                      }`}
+                      title="Hide transcript and mark unclear moments"
+                    >
+                      Focus Listening
+                    </button>
+                    <button
+                      onClick={() => {
+                        cancelFocusReplayFlow();
+                        setFocusListening(false);
+                      }}
+                      className={`${toolbarSegmentButtonClass} ${
+                        !focusListening
+                          ? "bg-bg-elevated text-text-primary"
+                          : "text-text-secondary hover:text-text-primary"
+                      }`}
+                      title="Keep transcript visible"
+                    >
+                      Intensive
+                    </button>
+                  </div>
                 </div>
-                <div className="hidden xl:block text-[10px] text-text-muted font-mono whitespace-nowrap">
-                  {focusListening
-                    ? `M mark (${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s rewind)`
-                    : "OFF"}
-                </div>
-              </div>
-            )}
+              )}
 
-            <div className="flex items-center gap-1.5 ml-auto min-w-0">
-              <div className={toolbarGroupClass}>
-                <span className={toolbarLabelClass}>Keys</span>
-                <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
-                  <button
-                    onClick={() =>
-                      updateSetting("podcastKeymapMode", "standard")
-                    }
-                    className={`px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
-                      (settings.podcastKeymapMode || "vim") === "standard"
-                        ? "bg-bg-elevated text-text-primary"
-                        : "text-text-secondary hover:text-text-primary"
-                    }`}
-                    title="Use standard shortcuts"
-                  >
-                    Std
-                  </button>
-                  <button
-                    onClick={() => updateSetting("podcastKeymapMode", "vim")}
-                    className={`px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${
-                      (settings.podcastKeymapMode || "vim") === "vim"
-                        ? "bg-bg-elevated text-text-primary"
-                        : "text-text-secondary hover:text-text-primary"
-                    }`}
-                    title="Use Vim shortcuts"
-                  >
-                    Vim
-                  </button>
-                </div>
-                <button
-                  onClick={() => setShowHotkeyHelp((prev) => !prev)}
-                  className="hidden xl:inline-flex text-[10px] leading-none whitespace-nowrap px-1.5 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary hover:border-border-hover transition-colors"
-                  title="Keyboard help (?)"
-                >
-                  ?
-                </button>
-              </div>
-
-              <div className={toolbarGroupClass}>
-                <span className={toolbarLabelClass}>Sub</span>
-                <div className="inline-flex items-center rounded-md border border-border bg-bg-surface p-0.5">
+              <div className="ml-auto flex items-center gap-2">
+                <span className={toolbarLabelClass}>Subtitle</span>
+                <div className={toolbarSegmentClass}>
                   <button
                     onClick={() =>
                       adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
                     }
-                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
                     title="Shift subtitles earlier ([)"
                   >
                     -
                   </button>
                   <span
-                    className="px-1.5 text-[10px] font-mono text-text-secondary"
+                    className="inline-flex h-6 items-center px-1.5 text-[10px] font-mono text-text-secondary"
                     title="Subtitle timing offset"
                   >
                     {formatSubtitleOffset(subtitleOffsetSeconds)}
@@ -2234,14 +2198,14 @@ export default function UnifiedPlayerView() {
                     onClick={() =>
                       adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
                     }
-                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
                     title="Shift subtitles later (])"
                   >
                     +
                   </button>
                   <button
                     onClick={resetSubtitleOffset}
-                    className="px-1.5 py-0.5 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
+                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
                     title="Reset subtitle offset (\\)"
                   >
                     0
@@ -2249,11 +2213,75 @@ export default function UnifiedPlayerView() {
                 </div>
               </div>
 
-              <div className={toolbarGroupClass}>
-                <span className={toolbarLabelClass}>Colloc</span>
-                <CollocationDifficultySwitch compact abbreviated />
-              </div>
+              <button
+                onClick={() => setShowSessionSettings((prev) => !prev)}
+                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+                  showSessionSettings
+                    ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                    : "border-border bg-bg-base/80 text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                }`}
+                title="Show additional listening controls"
+                aria-expanded={showSessionSettings}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Session
+              </button>
             </div>
+
+            {showSessionSettings && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                {sourceType === "podcast" && (
+                  <div className="inline-flex items-center gap-2">
+                    <button
+                      onClick={() => setShowHotkeyHelp((prev) => !prev)}
+                      className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+                        showHotkeyHelp
+                          ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                          : "border-border bg-bg-base/80 text-text-secondary hover:text-text-primary hover:border-border-hover"
+                      }`}
+                      title="Keyboard help (?)"
+                    >
+                      <Keyboard className="h-3.5 w-3.5" />
+                      Hotkeys
+                    </button>
+                    <span className={toolbarLabelClass}>Keymap</span>
+                    <div className={toolbarSegmentClass}>
+                      <button
+                        onClick={() =>
+                          updateSetting("podcastKeymapMode", "standard")
+                        }
+                        className={`${toolbarSegmentButtonClass} ${
+                          (settings.podcastKeymapMode || "vim") === "standard"
+                            ? "bg-bg-elevated text-text-primary"
+                            : "text-text-secondary hover:text-text-primary"
+                        }`}
+                        title="Use standard shortcuts"
+                      >
+                        Standard
+                      </button>
+                      <button
+                        onClick={() =>
+                          updateSetting("podcastKeymapMode", "vim")
+                        }
+                        className={`${toolbarSegmentButtonClass} ${
+                          (settings.podcastKeymapMode || "vim") === "vim"
+                            ? "bg-bg-elevated text-text-primary"
+                            : "text-text-secondary hover:text-text-primary"
+                        }`}
+                        title="Use Vim shortcuts"
+                      >
+                        Vim
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="inline-flex items-center gap-2">
+                  <span className={toolbarLabelClass}>Collocations</span>
+                  <CollocationDifficultySwitch compact toolbar />
+                </div>
+              </div>
+            )}
           </div>
 
           {sourceType === "podcast" && focusReplayNotice && (
@@ -2785,8 +2813,14 @@ export default function UnifiedPlayerView() {
         )}
 
         {showHotkeyHelp && (
-          <div className="fixed inset-0 z-50 bg-text-primary/20 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="w-full max-w-md rounded-xl border border-border bg-bg-surface shadow-2xl">
+          <div
+            className="fixed inset-0 z-50 bg-text-primary/20 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={() => setShowHotkeyHelp(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-xl border border-border bg-bg-surface shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
               <div className="px-4 py-3 border-b border-border flex items-center justify-between">
                 <div className="text-sm font-semibold text-text-primary">
                   Keyboard Help

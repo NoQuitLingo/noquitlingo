@@ -10,9 +10,11 @@ const OPTIONS = [
 export default function CollocationDifficultySwitch({
   compact = false,
   abbreviated = false,
+  toolbar = false,
 }: {
   compact?: boolean;
   abbreviated?: boolean;
+  toolbar?: boolean;
 }) {
   const {
     state: { settings },
@@ -26,7 +28,13 @@ export default function CollocationDifficultySwitch({
 
   return (
     <div
-      className={`inline-flex max-w-full items-center rounded-xl border border-border-default bg-bg-surface ${compact ? "gap-0.5 p-0.5" : "gap-1.5 p-1"}`}
+      className={`inline-flex max-w-full items-center border bg-bg-surface ${
+        compact
+          ? toolbar
+            ? "h-7 gap-0.5 rounded-md border-border p-0.5"
+            : "gap-0.5 rounded-xl border-border-default p-0.5"
+          : "gap-1.5 rounded-xl border-border-default p-1"
+      }`}
       title="Global collocation complexity level"
     >
       {OPTIONS.map((opt) => {
@@ -37,7 +45,11 @@ export default function CollocationDifficultySwitch({
             key={opt.value}
             type="button"
             onClick={() => updateSetting("collocationDisplayLevel", opt.value)}
-            className={`rounded-lg px-1.5 sm:px-2 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wide sm:tracking-wider transition-all ${
+            className={`${
+              toolbar
+                ? "h-6 rounded px-2 text-[10px] font-medium"
+                : "rounded-lg px-1.5 sm:px-2 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wide sm:tracking-wider"
+            } transition-all ${
               isActive
                 ? "bg-accent-primary/20 text-accent-primary border border-accent-primary/40"
                 : "border border-transparent text-text-muted hover:bg-bg-elevated hover:text-text-primary"
