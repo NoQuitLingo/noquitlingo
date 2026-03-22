@@ -57,6 +57,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [contextData, setContextData] = useState<ContextData | null>(null);
   const [showContext, setShowContext] = useState(false);
   const [loadingContext, setLoadingContext] = useState(false);
+  const contextRequestIdRef = useRef(0);
+  const activeReviewItemIdRef = useRef<number | null>(null);
 
   // Help/Explanation State
   const [showHelpPanel, setShowHelpPanel] = useState(false);
@@ -72,16 +74,20 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const currentItem = queue[currentIndex];
 
   useEffect(() => {
+    activeReviewItemIdRef.current = currentItem?.id ?? null;
+    contextRequestIdRef.current += 1;
+
     if (currentItem) {
       setStartTime(Date.now());
       // Reset Item-specific state
       setContextData(null);
       setShowContext(false);
+      setLoadingContext(false);
       setShowHelpPanel(false);
       setHelpStage(1);
       setHelpContent("");
     }
-  }, [currentItem]);
+  }, [currentItem?.id]);
 
   // Load Queue
   const fetchQueue = useCallback(
@@ -245,6 +251,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
   // Context Logic
   const toggleContext = useCallback(async () => {
+    if (!currentItem) return;
+
     if (showContext) {
       setShowContext(false);
       return;
@@ -253,17 +261,25 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       setShowContext(true);
       return;
     }
-    if (!currentItem) return;
-
+    const requestId = ++contextRequestIdRef.current;
+    const requestItemId = currentItem.id;
     setLoadingContext(true);
     try {
-      const data = await apiGet(`/api/review/context/${currentItem.id}`);
+      const data = await apiGet(`/api/review/context/${requestItemId}`);
+      if (
+        contextRequestIdRef.current !== requestId ||
+        activeReviewItemIdRef.current !== requestItemId
+      ) {
+        return;
+      }
       setContextData(data);
       setShowContext(true);
     } catch (e) {
       console.error(e);
     } finally {
-      setLoadingContext(false);
+      if (contextRequestIdRef.current === requestId) {
+        setLoadingContext(false);
+      }
     }
   }, [showContext, contextData, currentItem]);
 

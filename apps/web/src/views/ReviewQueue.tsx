@@ -285,6 +285,8 @@ const ReviewQueue = () => {
   );
   const [showContext, setShowContext] = useState(false);
   const [loadingContext, setLoadingContext] = useState(false);
+  const contextRequestIdRef = useRef(0);
+  const activeReviewItemIdRef = useRef<number | null>(null);
   const { addToast } = useToast();
 
   // Help panel state
@@ -345,6 +347,14 @@ const ReviewQueue = () => {
 
   // Current item
   const currentItem = queue[currentIndex];
+
+  useEffect(() => {
+    activeReviewItemIdRef.current = currentItem?.id ?? null;
+    contextRequestIdRef.current += 1;
+    setContextData(null);
+    setShowContext(false);
+    setLoadingContext(false);
+  }, [currentItem?.id]);
 
   const filteredCollocations = filterCollocationsByLevel(
     getCollocations(currentItem?.sentence_text || "") || [],
@@ -666,6 +676,8 @@ const ReviewQueue = () => {
   }, [handleRating]);
 
   const toggleContext = useCallback(async () => {
+    if (!currentItem) return;
+
     if (showContext) {
       setShowContext(false);
       return;
@@ -676,15 +688,25 @@ const ReviewQueue = () => {
       return;
     }
 
+    const requestId = ++contextRequestIdRef.current;
+    const requestItemId = currentItem.id;
     setLoadingContext(true);
     try {
-      const data = await api.getContext(currentItem.id);
+      const data = await api.getContext(requestItemId);
+      if (
+        contextRequestIdRef.current !== requestId ||
+        activeReviewItemIdRef.current !== requestItemId
+      ) {
+        return;
+      }
       setContextData(data);
       setShowContext(true);
     } catch (e) {
       console.error("Failed to fetch context:", e);
     } finally {
-      setLoadingContext(false);
+      if (contextRequestIdRef.current === requestId) {
+        setLoadingContext(false);
+      }
     }
   }, [currentItem, contextData, showContext]);
 
