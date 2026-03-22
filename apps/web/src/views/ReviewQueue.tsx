@@ -248,9 +248,7 @@ const ReviewQueue = () => {
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [lastResult, setLastResult] = useState<ReviewCompleteResult | null>(
-    null,
-  );
+  const [, setLastResult] = useState<ReviewCompleteResult | null>(null);
   const [isRandomMode, setIsRandomMode] = useState(false);
   const [isSentenceOverflowing, setIsSentenceOverflowing] = useState(false);
   const sentenceViewportRef = useRef<HTMLDivElement | null>(null);
@@ -1066,22 +1064,6 @@ const ReviewQueue = () => {
                   </button>
                 );
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Feedback Text */}
-        {lastResult && !isRandomMode && (
-          <div className="mt-6 text-center animate-fade-in">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-bg-surface/90 border border-border/60 text-[10px] font-mono text-text-muted uppercase tracking-widest">
-              <span>
-                Next Review:{" "}
-                {new Date(lastResult.next_review_at).toLocaleDateString(
-                  "zh-CN",
-                )}
-              </span>
-              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-              <span>(+{Math.round(lastResult.new_interval)} days)</span>
             </div>
           </div>
         )}
