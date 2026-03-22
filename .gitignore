@@ -36,3 +36,5 @@ test.db-wal
 .expo/
 
 .idea
+.agents
+.opencode
