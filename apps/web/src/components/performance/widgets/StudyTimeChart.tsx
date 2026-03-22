@@ -206,7 +206,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               <span>Review</span>
               <span>{Math.round((activeDay.review || 0) / 60)}m</span>
             </div>
-            <div className="col-span-2 flex items-center justify-between text-chart-6">
+            <div className="flex items-center justify-between text-chart-6">
               <span>Podcast</span>
               <span>{Math.round((activeDay.podcast || 0) / 60)}m</span>
             </div>
