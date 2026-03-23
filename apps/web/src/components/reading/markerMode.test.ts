@@ -53,6 +53,34 @@ describe("upsertLookupItem", () => {
     expect(next[0].sentence).toBe("New sentence");
     expect(next[0].sentenceIndex).toBe(2);
   });
+
+  it("increments existing item by semantic identity when key differs", () => {
+    const prev = [
+      {
+        key: "id:11",
+        id: 11,
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T09:00:00.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = upsertLookupItem(prev, {
+      key: "temp:epub:4:speculation mounted:123",
+      text: "speculation mounted",
+      sentence: "Speculation mounted on the outcome.",
+      sentenceIndex: 4,
+      sourceId: "epub:book:1",
+      createdAt: "2026-03-23T10:00:00.000Z",
+    });
+
+    expect(next).toHaveLength(1);
+    expect(next[0].id).toBe(11);
+    expect(next[0].count).toBe(2);
+  });
 });
 
 describe("applyLookupToStudySets", () => {
@@ -115,5 +143,40 @@ describe("attachLookupId", () => {
 
     const next = attachLookupId(prev, "temp:missing", 99);
     expect(next).toEqual(prev);
+  });
+
+  it("merges optimistic item into existing id entry", () => {
+    const prev = [
+      {
+        key: "id:42",
+        id: 42,
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:00.000Z",
+        count: 1,
+      },
+      {
+        key: "temp:epub:4:speculation mounted:987",
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:01.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = attachLookupId(
+      prev,
+      "temp:epub:4:speculation mounted:987",
+      42,
+    );
+
+    expect(next).toHaveLength(1);
+    expect(next[0].id).toBe(42);
+    expect(next[0].key).toBe("id:42");
+    expect(next[0].count).toBe(2);
   });
 });

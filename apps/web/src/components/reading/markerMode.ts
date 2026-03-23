@@ -25,10 +25,15 @@ export const upsertLookupItem = (
   input: UpsertLookupInput,
 ): ReadingLookupItem[] => {
   const now = input.createdAt || new Date().toISOString();
+  const normalizedText = input.text.toLowerCase().trim();
+  const normalizedSourceId = input.sourceId.trim();
   const idx = prev.findIndex(
     (item) =>
       (input.id !== undefined && item.id === input.id) ||
-      (input.id === undefined && item.key === input.key),
+      (input.id === undefined && item.key === input.key) ||
+      (item.text.toLowerCase().trim() === normalizedText &&
+        item.sourceId.trim() === normalizedSourceId &&
+        item.sentenceIndex === input.sentenceIndex),
   );
 
   if (idx >= 0) {
@@ -82,13 +87,32 @@ export const attachLookupId = (
   optimisticKey: string,
   id: number,
 ): ReadingLookupItem[] => {
-  const idx = prev.findIndex((item) => item.key === optimisticKey);
-  if (idx < 0) {
+  const optimisticIdx = prev.findIndex((item) => item.key === optimisticKey);
+  if (optimisticIdx < 0) {
     return prev;
   }
+
+  const existingIdx = prev.findIndex(
+    (item, idx) => idx !== optimisticIdx && item.id === id,
+  );
+
+  if (existingIdx >= 0) {
+    const next = [...prev];
+    next[existingIdx] = {
+      ...next[existingIdx],
+      createdAt:
+        next[optimisticIdx].createdAt > next[existingIdx].createdAt
+          ? next[optimisticIdx].createdAt
+          : next[existingIdx].createdAt,
+      count: next[existingIdx].count + next[optimisticIdx].count,
+    };
+    next.splice(optimisticIdx, 1);
+    return next;
+  }
+
   const next = [...prev];
-  next[idx] = {
-    ...next[idx],
+  next[optimisticIdx] = {
+    ...next[optimisticIdx],
     id,
     key: `id:${id}`,
   };
