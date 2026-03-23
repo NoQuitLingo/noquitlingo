@@ -376,12 +376,13 @@ const ReaderView = ({
 
       onWordClick(cleanWord, sentence || "");
 
-      // Track word click for reading quality
-      if (trackerRef?.current) {
+      // Track word click for reading quality (skip in marker mode to avoid
+      // per-click write amplification while rapid marking).
+      if (!markerModeEnabled && trackerRef?.current) {
         trackerRef.current.onWordClick();
       }
     },
-    [onWordClick, onSentenceClick, trackerRef],
+    [onWordClick, onSentenceClick, trackerRef, markerModeEnabled],
   );
 
   // Build elements for rendering - now uses blocks for proper ordering

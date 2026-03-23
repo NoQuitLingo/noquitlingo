@@ -76,3 +76,21 @@ export const applyLookupToStudySets = (
     phraseSet: nextPhraseSet,
   };
 };
+
+export const attachLookupId = (
+  prev: ReadingLookupItem[],
+  optimisticKey: string,
+  id: number,
+): ReadingLookupItem[] => {
+  const idx = prev.findIndex((item) => item.key === optimisticKey);
+  if (idx < 0) {
+    return prev;
+  }
+  const next = [...prev];
+  next[idx] = {
+    ...next[idx],
+    id,
+    key: `id:${id}`,
+  };
+  return next;
+};

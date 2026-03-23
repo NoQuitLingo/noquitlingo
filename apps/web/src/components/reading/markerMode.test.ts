@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyLookupToStudySets, upsertLookupItem } from "./markerMode";
+import {
+  applyLookupToStudySets,
+  attachLookupId,
+  upsertLookupItem,
+} from "./markerMode";
 
 describe("upsertLookupItem", () => {
   it("adds a new lookup item at the top", () => {
@@ -72,5 +76,44 @@ describe("applyLookupToStudySets", () => {
 
     expect(result.wordSet.has("focus")).toBe(true);
     expect(result.phraseSet.size).toBe(0);
+  });
+});
+
+describe("attachLookupId", () => {
+  it("attaches server id to optimistic item without increasing count", () => {
+    const prev = [
+      {
+        key: "temp:epub:3:focus",
+        text: "focus",
+        sentence: "Stay focused.",
+        sentenceIndex: 3,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:00.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = attachLookupId(prev, "temp:epub:3:focus", 42);
+
+    expect(next[0].id).toBe(42);
+    expect(next[0].key).toBe("id:42");
+    expect(next[0].count).toBe(1);
+  });
+
+  it("keeps original list if optimistic item not found", () => {
+    const prev = [
+      {
+        key: "epub:3:focus",
+        text: "focus",
+        sentence: "Stay focused.",
+        sentenceIndex: 3,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:00.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = attachLookupId(prev, "temp:missing", 99);
+    expect(next).toEqual(prev);
   });
 });

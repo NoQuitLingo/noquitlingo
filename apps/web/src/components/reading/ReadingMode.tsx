@@ -34,6 +34,7 @@ import {
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
   applyLookupToStudySets,
+  attachLookupId,
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
@@ -752,11 +753,7 @@ const ReadingMode = () => {
   );
 
   const handleWordClick = useCallback(
-    async (word: string, sentence: string) => {
-      if (settings.autoPronounce) {
-        playTtsAudio(word);
-      }
-
+    (word: string, sentence: string) => {
       if (markerModeEnabled) {
         const normalizedText = word.toLowerCase().trim();
         const sourceId = (selectedArticle?.id || "").trim();
@@ -766,40 +763,17 @@ const ReadingMode = () => {
 
         const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
         const fallbackKey = `${sourceId}:${sentenceIndex}:${normalizedText}`;
+        const optimisticKey = `temp:${fallbackKey}:${Date.now()}`;
 
-        try {
-          const logRes = await apiPost("/api/vocabulary/log", {
-            word: normalizedText,
-            context_sentence: sentence,
-            source_type: "epub",
-            source_id: sourceId,
-          });
-          const lookupId =
-            logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-          const key = lookupId ? `id:${lookupId}` : fallbackKey;
-          setLookupItems((prev) =>
-            upsertLookupItem(prev, {
-              key,
-              id: lookupId,
-              text: normalizedText,
-              sentence,
-              sentenceIndex,
-              sourceId,
-            }),
-          );
-        } catch (error) {
-          console.error("Failed to log marker-mode lookup:", error);
-          setLookupItems((prev) =>
-            upsertLookupItem(prev, {
-              key: fallbackKey,
-              text: normalizedText,
-              sentence,
-              sentenceIndex,
-              sourceId,
-            }),
-          );
-          addToast("Lookup saved locally, sync failed", "warning");
-        }
+        setLookupItems((prev) =>
+          upsertLookupItem(prev, {
+            key: optimisticKey,
+            text: normalizedText,
+            sentence,
+            sentenceIndex,
+            sourceId,
+          }),
+        );
 
         setSelectedArticle((prev) => {
           if (!prev) return prev;
@@ -817,7 +791,32 @@ const ReadingMode = () => {
             studyPhraseSet: nextSets.phraseSet,
           };
         });
+
+        void apiPost("/api/vocabulary/log", {
+          word: normalizedText,
+          context_sentence: sentence,
+          source_type: "epub",
+          source_id: sourceId,
+        })
+          .then((logRes) => {
+            const lookupId =
+              logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+            if (!lookupId) {
+              return;
+            }
+            setLookupItems((prev) =>
+              attachLookupId(prev, optimisticKey, lookupId),
+            );
+          })
+          .catch((error) => {
+            console.error("Failed to log marker-mode lookup:", error);
+            addToast("Lookup saved locally, sync failed", "warning");
+          });
         return;
+      }
+
+      if (settings.autoPronounce) {
+        playTtsAudio(word);
       }
 
       hookHandleWordClick(word, sentence, undefined, {
