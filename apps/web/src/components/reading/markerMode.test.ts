@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { applyLookupToStudySets, upsertLookupItem } from "./markerMode";
+
+describe("upsertLookupItem", () => {
+  it("adds a new lookup item at the top", () => {
+    const next = upsertLookupItem([], {
+      key: "epub:3:focus",
+      text: "focus",
+      sentence: "Stay focused.",
+      sentenceIndex: 3,
+      sourceId: "epub:book:1",
+      createdAt: "2026-03-23T10:00:00.000Z",
+    });
+
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({
+      key: "epub:3:focus",
+      text: "focus",
+      count: 1,
+    });
+  });
+
+  it("increments existing item by id", () => {
+    const prev = [
+      {
+        key: "id:11",
+        id: 11,
+        text: "focus",
+        sentence: "Old sentence",
+        sentenceIndex: 1,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T09:00:00.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = upsertLookupItem(prev, {
+      key: "id:11",
+      id: 11,
+      text: "focus",
+      sentence: "New sentence",
+      sentenceIndex: 2,
+      sourceId: "epub:book:1",
+      createdAt: "2026-03-23T10:00:00.000Z",
+    });
+
+    expect(next).toHaveLength(1);
+    expect(next[0].count).toBe(2);
+    expect(next[0].sentence).toBe("New sentence");
+    expect(next[0].sentenceIndex).toBe(2);
+  });
+});
+
+describe("applyLookupToStudySets", () => {
+  it("routes phrase lookup to phrase set", () => {
+    const result = applyLookupToStudySets(
+      new Set<string>(),
+      new Set<string>(),
+      "take into account",
+    );
+
+    expect(result.wordSet.size).toBe(0);
+    expect(result.phraseSet.has("take into account")).toBe(true);
+  });
+
+  it("routes single-word lookup to word set", () => {
+    const result = applyLookupToStudySets(
+      new Set<string>(),
+      new Set<string>(),
+      "focus",
+    );
+
+    expect(result.wordSet.has("focus")).toBe(true);
+    expect(result.phraseSet.size).toBe(0);
+  });
+});

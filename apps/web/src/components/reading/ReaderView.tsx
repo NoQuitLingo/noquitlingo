@@ -7,6 +7,7 @@ import {
   Loader2,
   CheckCheck,
   GraduationCap,
+  Highlighter,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
@@ -38,6 +39,8 @@ interface ReaderViewProps {
   setShowWordlistHighlights: (show: boolean) => void;
   selectedWord: string | null;
   onWordClick: (word: string, sentence: string) => void;
+  markerModeEnabled: boolean;
+  setMarkerModeEnabled: (enabled: boolean) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
@@ -62,6 +65,8 @@ const ReaderView = ({
   setShowWordlistHighlights,
   selectedWord,
   onWordClick,
+  markerModeEnabled,
+  setMarkerModeEnabled,
   onSentenceClick, // NEW: Handle unclear sentence clicks
   onBackToLibrary,
   onImageClick,
@@ -530,6 +535,18 @@ const ReaderView = ({
             title="Toggle Wordlist Highlights"
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
+          </button>
+
+          <button
+            onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
+            className={`p-1.5 rounded-lg transition-all duration-200 ${
+              markerModeEnabled
+                ? "bg-category-orange/20 text-category-orange border border-category-orange/40"
+                : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+            }`}
+            title={markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"}
+          >
+            <Highlighter className="w-3.5 h-3.5" />
           </button>
         </div>
 

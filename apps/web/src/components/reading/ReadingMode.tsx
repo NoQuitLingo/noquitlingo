@@ -32,6 +32,11 @@ import {
   getReadingBundle,
 } from "../../api/reading";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
+import {
+  applyLookupToStudySets,
+  upsertLookupItem,
+  type ReadingLookupItem,
+} from "./markerMode";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 
@@ -114,18 +119,6 @@ interface LightboxImage {
   caption?: string;
 }
 
-interface ReadingLookupItem {
-  key: string;
-  id?: number;
-  text: string;
-  sentence: string;
-  sentenceIndex: number;
-  sourceId: string;
-  createdAt: string;
-  count: number;
-  isMastered?: boolean;
-}
-
 /**
  * Reading Mode - Premium Article Reader
  * Features:
@@ -194,6 +187,7 @@ const ReadingMode = () => {
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
+  const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const [loadedHighlightOptionIndex, setLoadedHighlightOptionIndex] = useState<
     number | null
   >(null);
@@ -274,36 +268,14 @@ const ReadingMode = () => {
         : `${sourceId}:${sentenceIndex}:${normalizedText}`;
 
       setLookupItems((prev) => {
-        const idx = prev.findIndex(
-          (item) =>
-            (payload.id && item.id === payload.id) ||
-            (!payload.id && item.key === key),
-        );
-        if (idx >= 0) {
-          const next = [...prev];
-          next[idx] = {
-            ...next[idx],
-            sentence: sentence || next[idx].sentence,
-            sentenceIndex,
-            sourceId,
-            count: next[idx].count + 1,
-            createdAt: new Date().toISOString(),
-          };
-          return next;
-        }
-        return [
-          {
-            key,
-            id: payload.id,
-            text: normalizedText,
-            sentence,
-            sentenceIndex,
-            sourceId,
-            createdAt: new Date().toISOString(),
-            count: 1,
-          },
-          ...prev,
-        ];
+        return upsertLookupItem(prev, {
+          key,
+          id: payload.id,
+          text: normalizedText,
+          sentence,
+          sentenceIndex,
+          sourceId,
+        });
       });
 
       setSelectedArticle((prev) => {
@@ -311,17 +283,15 @@ const ReadingMode = () => {
         if (prev.knownWords?.has(normalizedText)) {
           return prev;
         }
-        const nextWordSet = new Set(prev.studyWordSet || []);
-        const nextPhraseSet = new Set(prev.studyPhraseSet || []);
-        if (normalizedText.includes(" ")) {
-          nextPhraseSet.add(normalizedText);
-        } else {
-          nextWordSet.add(normalizedText);
-        }
+        const nextSets = applyLookupToStudySets(
+          prev.studyWordSet || new Set<string>(),
+          prev.studyPhraseSet || new Set<string>(),
+          normalizedText,
+        );
         return {
           ...prev,
-          studyWordSet: nextWordSet,
-          studyPhraseSet: nextPhraseSet,
+          studyWordSet: nextSets.wordSet,
+          studyPhraseSet: nextSets.phraseSet,
         };
       });
 
@@ -782,10 +752,74 @@ const ReadingMode = () => {
   );
 
   const handleWordClick = useCallback(
-    (word: string, sentence: string) => {
+    async (word: string, sentence: string) => {
       if (settings.autoPronounce) {
         playTtsAudio(word);
       }
+
+      if (markerModeEnabled) {
+        const normalizedText = word.toLowerCase().trim();
+        const sourceId = (selectedArticle?.id || "").trim();
+        if (!normalizedText || !sourceId) {
+          return;
+        }
+
+        const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+        const fallbackKey = `${sourceId}:${sentenceIndex}:${normalizedText}`;
+
+        try {
+          const logRes = await apiPost("/api/vocabulary/log", {
+            word: normalizedText,
+            context_sentence: sentence,
+            source_type: "epub",
+            source_id: sourceId,
+          });
+          const lookupId =
+            logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+          const key = lookupId ? `id:${lookupId}` : fallbackKey;
+          setLookupItems((prev) =>
+            upsertLookupItem(prev, {
+              key,
+              id: lookupId,
+              text: normalizedText,
+              sentence,
+              sentenceIndex,
+              sourceId,
+            }),
+          );
+        } catch (error) {
+          console.error("Failed to log marker-mode lookup:", error);
+          setLookupItems((prev) =>
+            upsertLookupItem(prev, {
+              key: fallbackKey,
+              text: normalizedText,
+              sentence,
+              sentenceIndex,
+              sourceId,
+            }),
+          );
+          addToast("Lookup saved locally, sync failed", "warning");
+        }
+
+        setSelectedArticle((prev) => {
+          if (!prev) return prev;
+          if (prev.knownWords?.has(normalizedText)) {
+            return prev;
+          }
+          const nextSets = applyLookupToStudySets(
+            prev.studyWordSet || new Set<string>(),
+            prev.studyPhraseSet || new Set<string>(),
+            normalizedText,
+          );
+          return {
+            ...prev,
+            studyWordSet: nextSets.wordSet,
+            studyPhraseSet: nextSets.phraseSet,
+          };
+        });
+        return;
+      }
+
       hookHandleWordClick(word, sentence, undefined, {
         sourceType: "epub",
         sourceId: selectedArticle?.id || null,
@@ -794,9 +828,13 @@ const ReadingMode = () => {
     },
     [
       hookHandleWordClick,
+      markerModeEnabled,
       playTtsAudio,
+      resolveSentenceIndex,
       selectedArticle?.id,
+      selectedArticle,
       settings.autoPronounce,
+      addToast,
     ],
   );
 
@@ -965,6 +1003,8 @@ const ReadingMode = () => {
         setShowWordlistHighlights={setShowWordlistHighlights}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
+        markerModeEnabled={markerModeEnabled}
+        setMarkerModeEnabled={setMarkerModeEnabled}
         onSentenceClick={(sentence, info) => {
           setSelectedSentence(sentence);
           setSelectedSentenceInfo((info || null) as UnclearSentenceInfo | null);
