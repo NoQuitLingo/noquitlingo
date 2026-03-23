@@ -25,6 +25,9 @@ const areTokenArraysEqual = (a: string[], b: string[]): boolean => {
   return true;
 };
 
+const normalizeWordToken = (token: string): string =>
+  token.replace(/[^a-zA-Z'-]/g, "").toLowerCase();
+
 const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
   if (!small.length || small.length > large.length) return false;
   for (let i = 0; i <= large.length - small.length; i++) {
@@ -231,8 +234,31 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 检查搭配词组
       const collocInfo = wordToCollocation[wordIdx];
+      const suppressCollocationForStudyWord =
+        !!collocInfo &&
+        showHighlights &&
+        !collocInfo.isStudiedPhrase &&
+        (() => {
+          for (
+            let wIdx = collocInfo.start_word_idx;
+            wIdx <= collocInfo.end_word_idx;
+            wIdx++
+          ) {
+            const tokenIdx = wordIndexMap[wIdx];
+            if (tokenIdx === undefined) continue;
+            const normalizedWord = normalizeWordToken(tokens[tokenIdx]);
+            if (normalizedWord && studyWordSet?.has(normalizedWord)) {
+              return true;
+            }
+          }
+          return false;
+        })();
 
-      if (collocInfo && wordIdx === collocInfo.start_word_idx) {
+      if (
+        collocInfo &&
+        wordIdx === collocInfo.start_word_idx &&
+        !suppressCollocationForStudyWord
+      ) {
         // 渲染整个搭配词组
         const collocationTokens: string[] = [];
         let endTokenIdx = i;
@@ -283,14 +309,14 @@ export const SentenceBlock = memo(function SentenceBlock({
       }
 
       // 跳过已在搭配中的词
-      if (collocInfo) {
+      if (collocInfo && !suppressCollocationForStudyWord) {
         wordIdx++;
         i++;
         continue;
       }
 
       // 普通单词
-      const clean = token.replace(/[^a-zA-Z'-]/g, "").toLowerCase();
+      const clean = normalizeWordToken(token);
       const isWord = /^[a-zA-Z'-]+$/.test(clean);
 
       if (!isWord) {
