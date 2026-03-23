@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyLookupToStudySets,
   attachLookupId,
+  filterOutMasteredLookupItems,
+  removeKnownLookupItems,
   upsertLookupItem,
 } from "./markerMode";
 
@@ -178,5 +180,79 @@ describe("attachLookupId", () => {
     expect(next[0].id).toBe(42);
     expect(next[0].key).toBe("id:42");
     expect(next[0].count).toBe(2);
+  });
+});
+
+describe("removeKnownLookupItems", () => {
+  it("removes all lookup entries matching marked-known text", () => {
+    const prev = [
+      {
+        key: "id:100",
+        id: 100,
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:00.000Z",
+        count: 2,
+      },
+      {
+        key: "temp:epub:4:speculation mounted:987",
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:01.000Z",
+        count: 1,
+      },
+      {
+        key: "id:12",
+        id: 12,
+        text: "divulge",
+        sentence: "They refused to divulge details.",
+        sentenceIndex: 8,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:02.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = removeKnownLookupItems(prev, "Speculation Mounted");
+
+    expect(next).toHaveLength(1);
+    expect(next[0].text).toBe("divulge");
+  });
+});
+
+describe("filterOutMasteredLookupItems", () => {
+  it("hides mastered entries from lookup panel state", () => {
+    const prev = [
+      {
+        key: "id:100",
+        id: 100,
+        text: "speculation mounted",
+        sentence: "Speculation mounted on the outcome.",
+        sentenceIndex: 4,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:00.000Z",
+        count: 2,
+        isMastered: true,
+      },
+      {
+        key: "id:12",
+        id: 12,
+        text: "divulge",
+        sentence: "They refused to divulge details.",
+        sentenceIndex: 8,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T10:00:02.000Z",
+        count: 1,
+        isMastered: false,
+      },
+    ];
+
+    const next = filterOutMasteredLookupItems(prev);
+    expect(next).toHaveLength(1);
+    expect(next[0].text).toBe("divulge");
   });
 });

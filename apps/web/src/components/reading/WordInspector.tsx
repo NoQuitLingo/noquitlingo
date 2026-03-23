@@ -59,6 +59,7 @@ interface WordInspectorProps {
   isGeneratingImage?: boolean;
   canGenerateImage?: boolean;
   onGenerateImage?: () => void;
+  isWordKnown?: boolean;
 }
 
 const markdownComponents: Record<
@@ -122,6 +123,7 @@ const WordInspector = ({
   isGeneratingImage = false,
   canGenerateImage = false,
   onGenerateImage = () => {},
+  isWordKnown = false,
 }: WordInspectorProps) => {
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
@@ -677,7 +679,7 @@ const WordInspector = ({
             className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-bg-surface hover:text-text-primary active:scale-95"
           >
             <Check className="w-4 h-4 text-accent-primary opacity-50 group-hover:opacity-100" />
-            Mark Known
+            {isWordKnown ? "Unmark Known" : "Mark Known"}
           </button>
           <button className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-accent-primary py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-accent-primary/90 active:scale-95">
             <Bookmark className="w-4 h-4 fill-current" />

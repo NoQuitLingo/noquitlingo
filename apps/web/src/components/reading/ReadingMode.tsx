@@ -35,6 +35,8 @@ import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
   applyLookupToStudySets,
   attachLookupId,
+  filterOutMasteredLookupItems,
+  removeKnownLookupItems,
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
@@ -550,15 +552,16 @@ const ReadingMode = () => {
             ) {
               return;
             }
-            const mappedItems = mapLookupLogsToItems(logs, data);
+            const mappedItemsAll = mapLookupLogsToItems(logs, data);
+            const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
             setLookupItems(mappedItems);
-            if (mappedItems.length > 0) {
+            if (mappedItemsAll.length > 0) {
               setSelectedArticle((prev) => {
                 if (!prev) return prev;
                 const nextWordSet = new Set(prev.studyWordSet || []);
                 const nextPhraseSet = new Set(prev.studyPhraseSet || []);
                 const nextKnownWords = new Set(prev.knownWords || []);
-                mappedItems.forEach((item) => {
+                mappedItemsAll.forEach((item) => {
                   if (item.isMastered) {
                     nextKnownWords.add(item.text);
                     return;
@@ -839,21 +842,32 @@ const ReadingMode = () => {
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
-      // 1. Optimistic Update - remove from BOTH highlight sets
       const lowerWord = word.toLowerCase();
+      const isCurrentlyKnown = Boolean(
+        selectedArticle?.knownWords?.has(lowerWord),
+      );
+
       if (selectedArticle) {
         setSelectedArticle((prev) => {
           if (!prev) return prev;
           const newHighlightSet = new Set(prev.highlightSet || []);
-          newHighlightSet.delete(lowerWord);
-
-          // Also remove from study highlight sets (words + phrases)
           const newStudyWordSet = new Set(prev.studyWordSet || []);
-          newStudyWordSet.delete(lowerWord);
           const newStudyPhraseSet = new Set(prev.studyPhraseSet || []);
-          newStudyPhraseSet.delete(lowerWord);
           const newKnownWords = new Set(prev.knownWords || []);
-          newKnownWords.add(lowerWord);
+
+          if (isCurrentlyKnown) {
+            newKnownWords.delete(lowerWord);
+            if (lowerWord.includes(" ")) {
+              newStudyPhraseSet.add(lowerWord);
+            } else {
+              newStudyWordSet.add(lowerWord);
+            }
+          } else {
+            newHighlightSet.delete(lowerWord);
+            newStudyWordSet.delete(lowerWord);
+            newStudyPhraseSet.delete(lowerWord);
+            newKnownWords.add(lowerWord);
+          }
 
           return {
             ...prev,
@@ -865,6 +879,10 @@ const ReadingMode = () => {
         });
       }
 
+      if (!isCurrentlyKnown) {
+        setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+      }
+
       // 2. Close inspector
       closeInspector();
 
@@ -872,9 +890,14 @@ const ReadingMode = () => {
       try {
         await api.put("/api/proficiency/word", {
           word: lowerWord,
-          status: "mastered",
+          status: isCurrentlyKnown ? "learning" : "mastered",
         });
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(
+          isCurrentlyKnown
+            ? `Marked "${word}" as learning`
+            : `Marked "${word}" as known`,
+          "success",
+        );
       } catch (e) {
         console.error("Failed to mark as known", e);
         addToast("Failed to sync status to server", "error");
@@ -1216,6 +1239,10 @@ const ReadingMode = () => {
         isGeneratingImage={isGeneratingImage}
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
+        isWordKnown={Boolean(
+          selectedWord &&
+          selectedArticle?.knownWords?.has(selectedWord.toLowerCase()),
+        )}
       />
 
       {lightboxImage && (

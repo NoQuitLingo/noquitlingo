@@ -162,6 +162,44 @@ class ProficiencyService:
             await db.refresh(record)
             return record
 
+    async def set_word_status(
+        self,
+        word: str,
+        status: str,
+        user_id: str = "default_user",
+        source: str = "manual",
+    ) -> WordProficiency:
+        """
+        Explicitly set a word status (mastered/learning/unseen).
+        """
+        normalized_status = (status or "").strip().lower()
+        if normalized_status not in {"mastered", "learning", "unseen"}:
+            raise ValueError(f"Unsupported proficiency status: {status}")
+
+        async with AsyncSessionLocal() as db:
+            stmt = select(WordProficiency).where(
+                WordProficiency.user_id == user_id, WordProficiency.word == word.lower()
+            )
+            result = await db.execute(stmt)
+            record = result.scalar_one_or_none()
+
+            if not record:
+                record = WordProficiency(
+                    user_id=user_id,
+                    word=word.lower(),
+                    exposure_count=1,
+                    status=normalized_status,
+                )
+                db.add(record)
+            else:
+                record.status = normalized_status
+                if normalized_status == "mastered":
+                    record.exposure_count += 1
+
+            await db.commit()
+            await db.refresh(record)
+            return record
+
     async def process_sweep(
         self,
         user_id: str,

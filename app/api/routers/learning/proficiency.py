@@ -14,7 +14,7 @@ router = APIRouter(tags=["Proficiency"])
 
 class WordUpdatePayload(BaseModel):
     word: str
-    status: str = "mastered"  # mastered, learning
+    status: str = "mastered"  # mastered, learning, unseen
 
 
 class SweepPayload(BaseModel):
@@ -33,11 +33,25 @@ async def update_word_proficiency(
     Explicitly update a word's status (e.g., Mark as Known).
     """
     try:
-        record = await proficiency_service.master_word(
-            word=payload.word,
-            user_id=user_id,
-            source="manual",
-        )
+        normalized_status = (payload.status or "mastered").strip().lower()
+        if normalized_status == "mastered":
+            record = await proficiency_service.master_word(
+                word=payload.word,
+                user_id=user_id,
+                source="manual",
+            )
+        elif normalized_status in {"learning", "unseen"}:
+            record = await proficiency_service.set_word_status(
+                word=payload.word,
+                status=normalized_status,
+                user_id=user_id,
+                source="manual",
+            )
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported status. Use mastered, learning, or unseen.",
+            )
 
         removed_from_review_items = 0
         updated_review_items = 0
@@ -45,7 +59,7 @@ async def update_word_proficiency(
             (record.word or payload.word or "").strip().lower().split()
         )
 
-        if normalized_word:
+        if normalized_status == "mastered" and normalized_word:
             stmt = select(ReviewItem).where(
                 ReviewItem.user_id == user_id,
                 ReviewItem.highlighted_items.isnot(None),

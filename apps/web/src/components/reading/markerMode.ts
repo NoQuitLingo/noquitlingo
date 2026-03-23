@@ -118,3 +118,20 @@ export const attachLookupId = (
   };
   return next;
 };
+
+export const removeKnownLookupItems = (
+  prev: ReadingLookupItem[],
+  knownText: string,
+): ReadingLookupItem[] => {
+  const normalizedKnown = knownText.toLowerCase().trim();
+  if (!normalizedKnown) {
+    return prev;
+  }
+  return prev.filter(
+    (item) => item.text.toLowerCase().trim() !== normalizedKnown,
+  );
+};
+
+export const filterOutMasteredLookupItems = (
+  prev: ReadingLookupItem[],
+): ReadingLookupItem[] => prev.filter((item) => !item.isMastered);

@@ -48,6 +48,11 @@ async def test_update_word_and_sweep_paths(monkeypatch):
         return {"processed": len(swept_words), "inspected": len(inspected_words)}
 
     monkeypatch.setattr(router.proficiency_service, "master_word", fake_master_word)
+    monkeypatch.setattr(
+        router.proficiency_service,
+        "set_word_status",
+        fake_master_word,
+    )
     monkeypatch.setattr(router.proficiency_service, "process_sweep", fake_process_sweep)
 
     db = _FakeDB([_ExecResult(scalars_all=[])])
@@ -90,6 +95,11 @@ async def test_update_word_removes_from_review_queue(monkeypatch):
         return type("Record", (), {"word": word, "status": "mastered"})()
 
     monkeypatch.setattr(router.proficiency_service, "master_word", fake_master_word)
+    monkeypatch.setattr(
+        router.proficiency_service,
+        "set_word_status",
+        fake_master_word,
+    )
 
     review_a = SimpleNamespace(highlighted_items=["pivot", "other"])
     review_b = SimpleNamespace(highlighted_items=["pivot"])
@@ -108,6 +118,42 @@ async def test_update_word_removes_from_review_queue(monkeypatch):
     assert review_b in db.deleted
     assert review_c not in db.deleted
     assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_update_word_learning_does_not_run_master_cleanup(monkeypatch):
+    calls = {"set_status": 0, "master": 0}
+
+    async def fake_master_word(word, user_id, source):
+        calls["master"] += 1
+        return type("Record", (), {"word": word, "status": "mastered"})()
+
+    async def fake_set_word_status(word, status, user_id, source):
+        calls["set_status"] += 1
+        return type("Record", (), {"word": word, "status": status})()
+
+    monkeypatch.setattr(router.proficiency_service, "master_word", fake_master_word)
+    monkeypatch.setattr(
+        router.proficiency_service,
+        "set_word_status",
+        fake_set_word_status,
+    )
+
+    db = _FakeDB(
+        [_ExecResult(scalars_all=[SimpleNamespace(highlighted_items=["pivot"])])]
+    )
+
+    out = await router.update_word_proficiency(
+        router.WordUpdatePayload(word="pivot", status="learning"),
+        user_id="u1",
+        db=cast(Any, db),
+    )
+
+    assert out["new_status"] == "learning"
+    assert out["review_items_updated"] == 0
+    assert out["review_items_removed"] == 0
+    assert calls["set_status"] == 1
+    assert calls["master"] == 0
 
 
 @pytest.mark.asyncio
