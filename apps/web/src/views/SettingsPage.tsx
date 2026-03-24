@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ChangeEvent, ComponentType, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -9,9 +9,19 @@ import {
   Loader2,
   Monitor,
   FolderOpen,
+  FileUp,
 } from "lucide-react";
 import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
+import {
+  createWordbook,
+  deleteWordbook,
+  getActiveWordbookWords,
+  getWordbooks,
+  importWordsToWordbook,
+  setActiveWordbooks,
+  type WordbookSummary,
+} from "../api/userSettings";
 import {
   exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo,
@@ -100,6 +110,7 @@ interface SelectProps {
 interface WebSettings {
   autoPronounce: boolean;
   autoAddLookupToReview: boolean;
+  activeWordbookWords?: string[];
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
   focusListeningQuickMarkEnabled?: boolean;
@@ -153,6 +164,13 @@ const SettingsPage = () => {
   );
   const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
+  const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
+  const [selectedWordbookId, setSelectedWordbookId] = useState<number | null>(
+    null,
+  );
+  const [newWordbookName, setNewWordbookName] = useState("");
+  const [wordbookMessage, setWordbookMessage] = useState("");
+  const [wordbookBusy, setWordbookBusy] = useState(false);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -171,6 +189,29 @@ const SettingsPage = () => {
     effectiveDownloadDir === "system Downloads folder"
       ? "<system Downloads>/audiobooks"
       : `${effectiveDownloadDir.replace(/[\\/]$/, "")}/audiobooks`;
+
+  const syncActiveWordsToGlobal = async () => {
+    const activeWordsResponse = await getActiveWordbookWords();
+    const nextWords = Array.isArray(activeWordsResponse?.words)
+      ? activeWordsResponse.words
+      : [];
+    updateSetting("activeWordbookWords", nextWords);
+  };
+
+  const refreshWordbooks = async () => {
+    const response = await getWordbooks();
+    const items = Array.isArray(response?.items) ? response.items : [];
+    setWordbooks(items);
+
+    if (items.length === 0) {
+      setSelectedWordbookId(null);
+    } else {
+      const hasCurrent = items.some((item) => item.id === selectedWordbookId);
+      if (!hasCurrent) {
+        setSelectedWordbookId(items[0].id);
+      }
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -220,6 +261,27 @@ const SettingsPage = () => {
     };
   }, [desktopInfoLoading, settings.desktopContentDownloadDir, updateSetting]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        await refreshWordbooks();
+        await syncActiveWordsToGlobal();
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load wordbooks:", error);
+          setWordbookMessage("Failed to load wordbooks.");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleProbeTranscriptionService = async () => {
     const provider = settings.transcriptionRemoteProvider || "aliyun_official";
     const remoteUrl = settings.transcriptionRemoteUrl.trim();
@@ -266,6 +328,104 @@ const SettingsPage = () => {
       setProbeMessage(message);
     } finally {
       setProbeLoading(false);
+    }
+  };
+
+  const handleCreateWordbook = async () => {
+    const name = newWordbookName.trim();
+    if (!name) {
+      setWordbookMessage("Please enter a wordbook name.");
+      return;
+    }
+
+    setWordbookBusy(true);
+    try {
+      const created = await createWordbook(name);
+      await refreshWordbooks();
+      setSelectedWordbookId(created.item.id);
+      setNewWordbookName("");
+      setWordbookMessage(`Wordbook \"${created.item.name}\" created.`);
+    } catch (error) {
+      console.error("Failed to create wordbook:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Create failed.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleImportWordbookFile = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    if (!selectedWordbookId) {
+      setWordbookMessage("Please create or select a wordbook first.");
+      event.currentTarget.value = "";
+      return;
+    }
+
+    const file = event.target.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) {
+      return;
+    }
+
+    setWordbookBusy(true);
+    try {
+      const result = await importWordsToWordbook(selectedWordbookId, file);
+      await refreshWordbooks();
+      await syncActiveWordsToGlobal();
+      setWordbookMessage(
+        `Imported ${result.imported_count} new words. Total ${result.total_count}.`,
+      );
+    } catch (error) {
+      console.error("Failed to import wordbook file:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Import failed.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleToggleWordbookActive = async (bookId: number, next: boolean) => {
+    const currentActive = wordbooks
+      .filter((book) => book.is_active)
+      .map((book) => book.id);
+    const nextActive = next
+      ? Array.from(new Set([...currentActive, bookId]))
+      : currentActive.filter((id) => id !== bookId);
+
+    setWordbookBusy(true);
+    try {
+      await setActiveWordbooks(nextActive);
+      await refreshWordbooks();
+      await syncActiveWordsToGlobal();
+      setWordbookMessage("Active wordbooks updated.");
+    } catch (error) {
+      console.error("Failed to update active wordbooks:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Update failed.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleDeleteWordbook = async (bookId: number) => {
+    setWordbookBusy(true);
+    try {
+      await deleteWordbook(bookId);
+      await refreshWordbooks();
+      await syncActiveWordsToGlobal();
+      setWordbookMessage("Wordbook deleted.");
+    } catch (error) {
+      console.error("Failed to delete wordbook:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Delete failed.",
+      );
+    } finally {
+      setWordbookBusy(false);
     }
   };
 
@@ -331,6 +491,112 @@ const SettingsPage = () => {
                     updateSetting("autoAddLookupToReview", val)
                   }
                 />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Shared Wordbooks"
+                description="Manage reusable wordbooks for all learning modes. Import txt/csv files and choose active books."
+              >
+                <div className="w-full max-w-xl space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={newWordbookName}
+                      onChange={(e) => setNewWordbookName(e.target.value)}
+                      placeholder="New wordbook name"
+                      className="h-9 min-w-52 rounded-lg border border-border bg-bg-elevated px-3 text-sm text-text-primary focus:outline-none focus:border-accent-primary"
+                    />
+                    <button
+                      onClick={() => {
+                        void handleCreateWordbook();
+                      }}
+                      disabled={wordbookBusy}
+                      className="inline-flex items-center gap-2 rounded-lg border border-accent-primary/40 bg-accent-primary/20 px-3 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/30"
+                    >
+                      {wordbookBusy ? "Working..." : "Create"}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedWordbookId ?? ""}
+                      onChange={(e) =>
+                        setSelectedWordbookId(
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                      className="h-9 min-w-52 rounded-lg border border-border bg-bg-elevated px-3 text-sm text-text-primary focus:outline-none focus:border-accent-primary"
+                    >
+                      <option value="">Select wordbook</option>
+                      {wordbooks.map((book) => (
+                        <option key={book.id} value={book.id}>
+                          {book.name} ({book.word_count})
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-elevated">
+                      <FileUp className="h-3.5 w-3.5" />
+                      Import txt/csv
+                      <input
+                        type="file"
+                        accept=".txt,.csv,text/plain,text/csv"
+                        onChange={handleImportWordbookFile}
+                        disabled={wordbookBusy}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="max-h-48 overflow-auto rounded-lg border border-border bg-bg-elevated/40 p-2">
+                    {wordbooks.length === 0 ? (
+                      <div className="text-xs text-text-muted px-2 py-1">
+                        No wordbooks yet.
+                      </div>
+                    ) : (
+                      wordbooks.map((book) => (
+                        <div
+                          key={book.id}
+                          className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-bg-surface"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm text-text-primary truncate">
+                              {book.name}
+                            </div>
+                            <div className="text-[11px] text-text-muted">
+                              {book.word_count} words
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Toggle
+                              value={book.is_active}
+                              onChange={(next) => {
+                                void handleToggleWordbookActive(book.id, next);
+                              }}
+                            />
+                            <button
+                              onClick={() => {
+                                void handleDeleteWordbook(book.id);
+                              }}
+                              disabled={wordbookBusy}
+                              className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:text-text-primary hover:bg-bg-surface"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="text-xs text-text-muted">
+                    Active words total:{" "}
+                    {settings.activeWordbookWords?.length || 0}
+                  </div>
+                  {wordbookMessage ? (
+                    <div className="text-xs text-accent-primary">
+                      {wordbookMessage}
+                    </div>
+                  ) : null}
+                </div>
               </SettingsRow>
             </SettingsSection>
 

@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from "react";
 import type { RefObject } from "react";
 import { ArrowLeft, ListChecks, Trash2 } from "lucide-react";
 import ReadingTracker from "../../utils/ReadingTracker";
@@ -12,11 +18,7 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
-import {
-  HIGHLIGHT_OPTIONS,
-  BATCH_SIZE,
-  mapLevelToOptionIndex,
-} from "./constants";
+import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import { apiPost, apiPut } from "../../api/auth";
 import {
@@ -26,7 +28,6 @@ import {
   type VocabularyLookupLogItem,
 } from "../../api/client";
 import {
-  getCalibrationLevel,
   getEpubCatalog,
   getEpubUnitsWithStatus,
   getReadingBundle,
@@ -42,6 +43,10 @@ import {
 } from "./markerMode";
 import { useCollocationLoader, useWordExplainer } from "@nce/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
+import {
+  extractCustomWordbookHighlights,
+  toCustomWordbookSet,
+} from "../../utils/customWordbook";
 
 import { useToast, Dialog, DialogButton } from "../ui";
 
@@ -83,6 +88,7 @@ interface ReadingArticleData {
   id: string;
   title: string;
   source_type: SourceType;
+  full_text?: string;
   metadata?: Record<string, unknown> & {
     filename?: string;
     source_item_id?: string;
@@ -144,12 +150,16 @@ const ReadingMode = () => {
   >(undefined);
 
   // Settings
-  const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
 
   const {
     state: { settings },
   } = useGlobalState();
+
+  const customWordbookSet = useMemo(
+    () => toCustomWordbookSet(settings.activeWordbookWords),
+    [settings.activeWordbookWords],
+  );
 
   const collectArticleSentences = useCallback(
     (article: ReadingArticleData | null): string[] => {
@@ -187,13 +197,23 @@ const ReadingMode = () => {
     [collectArticleSentences],
   );
 
+  const buildCustomHighlightSetForArticle = useCallback(
+    (article: ReadingArticleData | null): Set<string> => {
+      if (!article || customWordbookSet.size === 0) {
+        return new Set<string>();
+      }
+
+      const sourceText =
+        article.full_text || collectArticleSentences(article).join(" ");
+      return extractCustomWordbookHighlights(sourceText, customWordbookSet);
+    },
+    [collectArticleSentences, customWordbookSet],
+  );
+
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
-  const [loadedHighlightOptionIndex, setLoadedHighlightOptionIndex] = useState<
-    number | null
-  >(null);
 
   const mapLookupLogsToItems = useCallback(
     (
@@ -337,10 +357,10 @@ const ReadingMode = () => {
   const inspectedWordsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
 
-  // Calibration banner state
-  const [calibrationBanner, setCalibrationBanner] = useState<string | null>(
-    null,
-  );
+  const calibrationBanner =
+    (settings.activeWordbookWords || []).length > 0
+      ? null
+      : "No custom wordbook imported yet. Go to Settings to import your own list.";
 
   // Sentence Inspector state (for unclear sentences)
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
@@ -393,22 +413,6 @@ const ReadingMode = () => {
     }
   }, [selectedBookFilename]);
 
-  // Fetch user's calibration level and auto-select highlight option
-  const fetchCalibrationLevel = useCallback(async () => {
-    try {
-      const data = await getCalibrationLevel();
-      if (data.level !== null && data.level !== undefined) {
-        const optionIndex = mapLevelToOptionIndex(data.level);
-        setSelectedOptionIndex(optionIndex);
-        setCalibrationBanner(
-          `Based on your calibration (Level ${data.level}), we suggest: ${HIGHLIGHT_OPTIONS[optionIndex].label}`,
-        );
-      }
-    } catch (e) {
-      console.error("Failed to fetch calibration level:", e);
-    }
-  }, []);
-
   // --- Actions ---
   const fetchArticleList = async (filename: string) => {
     if (!filename) return;
@@ -449,25 +453,13 @@ const ReadingMode = () => {
   }, []);
 
   const loadArticle = useCallback(
-    async (sourceId: string, optIndex: number | null = null) => {
+    async (sourceId: string) => {
       const loadEpoch = ++articleLoadEpochRef.current;
       setIsLoading(true);
       try {
-        const idx = optIndex !== null ? optIndex : selectedOptionIndex;
-        const option = HIGHLIGHT_OPTIONS[idx];
-
-        let query = "";
-
-        if (option) {
-          query += `&book_code=${option.value}`;
-          if (option.range) {
-            query += `&min_sequence=${option.range[0]}&max_sequence=${option.range[1]}`;
-          }
-        }
-
         const data = (await getReadingBundle(
           sourceId,
-          query,
+          "",
         )) as ReadingArticleData;
 
         if (
@@ -477,10 +469,8 @@ const ReadingMode = () => {
           return;
         }
 
-        // Vocabulary highlights (COCA, CET-4, etc.)
-        data.highlightSet = new Set(
-          (data.highlights || []).map((w: string) => w.toLowerCase()),
-        );
+        // Vocabulary highlights from custom imported wordbook (Settings)
+        data.highlightSet = buildCustomHighlightSetForArticle(data);
         // Study highlights baseline: global unknown list from bundle.study_highlights
         // (aggregated from SentenceLearningRecord word/phrase clicks).
         // Then we merge source-scoped lookup logs below for per-article lookup cards.
@@ -505,7 +495,6 @@ const ReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
         setSelectedArticle(data);
-        setLoadedHighlightOptionIndex(idx);
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
 
@@ -634,24 +623,8 @@ const ReadingMode = () => {
         }
       }
     },
-    [mapLookupLogsToItems, selectedOptionIndex, shutdownTracker],
+    [buildCustomHighlightSetForArticle, mapLookupLogsToItems, shutdownTracker],
   );
-
-  // Re-fetch article if option changes
-  useEffect(() => {
-    if (
-      selectedArticle?.id &&
-      loadedHighlightOptionIndex !== null &&
-      loadedHighlightOptionIndex !== selectedOptionIndex
-    ) {
-      void loadArticle(selectedArticle.id, selectedOptionIndex);
-    }
-  }, [
-    loadedHighlightOptionIndex,
-    selectedArticle?.id,
-    selectedOptionIndex,
-    loadArticle,
-  ]);
 
   // --- Effects ---
 
@@ -667,17 +640,35 @@ const ReadingMode = () => {
     if (urlSourceId) {
       console.log("Cross-mode navigation to:", urlSourceId);
       void Promise.all([
-        loadArticle(urlSourceId, selectedOptionIndex),
+        loadArticle(urlSourceId),
         fetchBooks(preferredBookId || undefined),
-        fetchCalibrationLevel(),
       ]);
     } else {
-      void Promise.all([
-        fetchBooks(preferredBookId || undefined),
-        fetchCalibrationLevel(),
-      ]);
+      void Promise.all([fetchBooks(preferredBookId || undefined)]);
     }
-  }, [loadArticle, selectedOptionIndex, fetchBooks, fetchCalibrationLevel]);
+  }, [loadArticle, fetchBooks]);
+
+  useEffect(() => {
+    setSelectedArticle((prev) => {
+      if (!prev) {
+        return prev;
+      }
+
+      const nextHighlightSet = buildCustomHighlightSetForArticle(prev);
+      const prevHighlightSet = prev.highlightSet || new Set<string>();
+      if (
+        prevHighlightSet.size === nextHighlightSet.size &&
+        Array.from(nextHighlightSet).every((word) => prevHighlightSet.has(word))
+      ) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        highlightSet: nextHighlightSet,
+      };
+    });
+  }, [buildCustomHighlightSetForArticle]);
 
   useEffect(() => {
     isUnmountedRef.current = false;
@@ -984,7 +975,6 @@ const ReadingMode = () => {
     await shutdownTracker();
     setIsLoading(false);
     setSelectedArticle(null);
-    setLoadedHighlightOptionIndex(null);
     setLookupItems([]);
     setLookupSidebarMobileOpen(false);
     closeInspector();
@@ -1003,9 +993,7 @@ const ReadingMode = () => {
       <ArticleListView
         articles={articles}
         isLoading={isLoading}
-        onArticleClick={(sourceId) =>
-          loadArticle(sourceId, selectedOptionIndex)
-        }
+        onArticleClick={(sourceId) => loadArticle(sourceId)}
         books={books}
         selectedBookFilename={selectedBookFilename}
         onBookSelect={setSelectedBookFilename}
@@ -1019,10 +1007,10 @@ const ReadingMode = () => {
         article={selectedArticle}
         visibleCount={visibleCount}
         setVisibleCount={setVisibleCount}
-        selectedOptionIndex={selectedOptionIndex}
-        setSelectedOptionIndex={setSelectedOptionIndex}
         showWordlistHighlights={showWordlistHighlights}
         setShowWordlistHighlights={setShowWordlistHighlights}
+        wordbookSize={(settings.activeWordbookWords || []).length}
+        highlightedWordCount={selectedArticle.highlightSet?.size || 0}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
         markerModeEnabled={markerModeEnabled}

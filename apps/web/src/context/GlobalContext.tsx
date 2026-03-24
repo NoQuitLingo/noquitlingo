@@ -14,10 +14,12 @@ import {
   loadDesktopSettingsSnapshot,
   saveDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import { getActiveWordbookWords } from "../api/userSettings";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
   autoAddLookupToReview: boolean;
+  activeWordbookWords: string[];
   podcastSpeed: number;
   podcastKeymapMode: "standard" | "vim";
   focusListeningQuickMarkEnabled: boolean;
@@ -50,6 +52,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 export const DEFAULT_SETTINGS = {
   autoPronounce: true,
   autoAddLookupToReview: true,
+  activeWordbookWords: [] as string[],
   podcastSpeed: 1.0,
   podcastKeymapMode: "vim" as const,
   focusListeningQuickMarkEnabled: true,
@@ -78,7 +81,27 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const parsed = saved
         ? (JSON.parse(saved) as Partial<GlobalSettings>)
         : null;
-      return saved ? { ...DEFAULT_SETTINGS, ...parsed } : DEFAULT_SETTINGS;
+      const normalized = parsed
+        ? {
+            ...parsed,
+            activeWordbookWords: Array.isArray(parsed.activeWordbookWords)
+              ? parsed.activeWordbookWords
+              : Array.isArray(
+                    (
+                      parsed as unknown as {
+                        readingCustomWordbookWords?: string[];
+                      }
+                    ).readingCustomWordbookWords,
+                  )
+                ? (
+                    parsed as unknown as {
+                      readingCustomWordbookWords?: string[];
+                    }
+                  ).readingCustomWordbookWords || []
+                : [],
+          }
+        : null;
+      return saved ? { ...DEFAULT_SETTINGS, ...normalized } : DEFAULT_SETTINGS;
     } catch (e) {
       console.warn("Failed to load settings:", e);
       return DEFAULT_SETTINGS;
@@ -121,6 +144,49 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       cancelled = true;
     };
   }, [desktopRuntime]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const sameWords = (a: string[], b: string[]) => {
+      if (a.length !== b.length) {
+        return false;
+      }
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    (async () => {
+      try {
+        const data = await getActiveWordbookWords();
+        const nextWords = Array.isArray(data?.words) ? data.words : [];
+        if (cancelled) {
+          return;
+        }
+
+        setSettings((prev) => {
+          const prevWords = prev.activeWordbookWords || [];
+          if (sameWords(prevWords, nextWords)) {
+            return prev;
+          }
+          return {
+            ...prev,
+            activeWordbookWords: nextWords,
+          };
+        });
+      } catch {
+        // Not authenticated or transient network failure; keep local settings.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!desktopRuntime) {

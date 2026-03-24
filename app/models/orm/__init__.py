@@ -18,6 +18,9 @@ from app.models.learning.learning_orm import (
     StudyBasketState,
     ContentProgressCursor,
     UserActionEvent,
+    UserReadingWordbookSettings,
+    UserWordbook,
+    UserWordbookEntry,
 )
 from app.models.voice.voice_orm import VoiceSession, WordProficiency
 from app.models.ai_tools.cache_orm import (
@@ -47,6 +50,9 @@ __all__ = [
     "StudyBasketState",
     "ContentProgressCursor",
     "UserActionEvent",
+    "UserReadingWordbookSettings",
+    "UserWordbook",
+    "UserWordbookEntry",
     "VoiceSession",
     "WordProficiency",
     "ArticleOverviewCache",

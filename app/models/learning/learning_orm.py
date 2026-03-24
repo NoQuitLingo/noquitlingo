@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON,
     Index,
     UniqueConstraint,
+    ForeignKey,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -321,3 +322,65 @@ class UserActionEvent(Base):
 
     occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP)
     received_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+
+
+class UserReadingWordbookSettings(Base):
+    """Per-user custom wordbook settings for Reading highlights."""
+
+    __tablename__ = "user_reading_wordbook_settings"
+    __table_args__ = (Index("idx_user_reading_wordbook_updated", "updated_at"),)
+
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    words: Mapped[List[str]] = mapped_column(JSON, default=list)
+
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class UserWordbook(Base):
+    """Per-user reusable wordbook metadata across learning modes."""
+
+    __tablename__ = "user_wordbooks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_user_wordbooks_user_name"),
+        Index("idx_user_wordbooks_user_active", "user_id", "is_active"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    name: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class UserWordbookEntry(Base):
+    """Normalized words that belong to a user wordbook."""
+
+    __tablename__ = "user_wordbook_entries"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "book_id",
+            "word",
+            name="uq_user_wordbook_entries_user_book_word",
+        ),
+        Index("idx_user_wordbook_entries_book", "book_id"),
+        Index("idx_user_wordbook_entries_user_word", "user_id", "word"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    book_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("user_wordbooks.id", ondelete="CASCADE"),
+        index=True,
+    )
+    word: Mapped[str] = mapped_column(Text)
+
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())

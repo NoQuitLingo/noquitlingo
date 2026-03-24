@@ -13,7 +13,7 @@ import {
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
-import { HIGHLIGHT_OPTIONS, BATCH_SIZE } from "./constants";
+import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
 
@@ -34,10 +34,10 @@ interface ReaderViewProps {
   article: ReadingArticle;
   visibleCount: number;
   setVisibleCount: Dispatch<SetStateAction<number>>;
-  selectedOptionIndex: number;
-  setSelectedOptionIndex: (index: number) => void;
   showWordlistHighlights: boolean;
   setShowWordlistHighlights: (show: boolean) => void;
+  wordbookSize: number;
+  highlightedWordCount: number;
   selectedWord: string | null;
   onWordClick: (word: string, sentence: string) => void;
   markerModeEnabled: boolean;
@@ -60,10 +60,10 @@ const ReaderView = ({
   article,
   visibleCount,
   setVisibleCount,
-  selectedOptionIndex,
-  setSelectedOptionIndex,
   showWordlistHighlights,
   setShowWordlistHighlights,
+  wordbookSize,
+  highlightedWordCount,
   selectedWord,
   onWordClick,
   markerModeEnabled,
@@ -533,37 +533,29 @@ const ReaderView = ({
 
         {/* Highlight Controls */}
         <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
-          <div className="relative group">
-            <select
-              value={selectedOptionIndex}
-              onChange={(e) => setSelectedOptionIndex(Number(e.target.value))}
-              className="bg-transparent w-24 sm:w-auto text-text-primary text-xs font-mono font-bold uppercase py-1.5 pl-2 sm:pl-3 pr-7 sm:pr-8 focus:outline-none cursor-pointer transition-colors hover:text-text-primary appearance-none relative z-10"
-            >
-              {HIGHLIGHT_OPTIONS.map((opt, i) => (
-                <option
-                  key={i}
-                  value={i}
-                  className="bg-bg-surface text-text-primary"
-                >
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-text-muted group-hover:text-text-primary z-0">
-              <ChevronLeft className="w-3 h-3 rotate-[-90deg]" />
-            </div>
+          <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+            {wordbookSize > 0
+              ? `${highlightedWordCount} in article`
+              : "No wordbook"}
           </div>
 
           <div className="w-px h-4 bg-border" />
 
           <button
             onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
+            disabled={wordbookSize === 0}
             className={`p-1.5 rounded-lg transition-all duration-200 ${
-              showWordlistHighlights
-                ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
-                : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+              wordbookSize === 0
+                ? "text-text-muted/50 cursor-not-allowed"
+                : showWordlistHighlights
+                  ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
+                  : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
             }`}
-            title="Toggle Wordlist Highlights"
+            title={
+              wordbookSize > 0
+                ? "Toggle Custom Wordbook Highlights"
+                : "Import a custom wordbook in Settings"
+            }
           >
             <Zap className="w-3.5 h-3.5 fill-current" />
           </button>

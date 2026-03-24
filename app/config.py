@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     # WARNING: Setting to true is insecure for production!
     CORS_ALLOW_ALL: bool = False
 
+    # User Wordbook Limits
+    WORD_BOOK_MAX_BOOKS_PER_USER: int = 10
+    WORD_BOOK_MAX_WORDS_PER_BOOK: int = 30000
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
