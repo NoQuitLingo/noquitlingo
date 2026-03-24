@@ -203,6 +203,11 @@ export default class ReadingTracker {
   }
 
   private resetIdleTimer() {
+    if (!this.isActive) {
+      this.isActive = true;
+      this.activeStartTime = Date.now();
+    }
+
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
     }

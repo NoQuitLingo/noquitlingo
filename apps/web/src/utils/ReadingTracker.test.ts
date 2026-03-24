@@ -1,4 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+vi.mock("./analyticsTracker", () => ({
+  trackEvent: vi.fn(),
+}));
 import ReadingTracker from "./ReadingTracker";
 
 function deferred<T>() {
@@ -46,7 +49,9 @@ describe("ReadingTracker", () => {
         }
         return Promise.resolve({ success: true });
       }),
-      put: vi.fn(() => Promise.resolve({ success: true })),
+      put: vi.fn((_path: string, _payload: Record<string, unknown>) =>
+        Promise.resolve({ success: true }),
+      ),
     };
 
     const tracker = new ReadingTracker(
@@ -67,5 +72,56 @@ describe("ReadingTracker", () => {
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("resumes active time counting after idle when user interacts again", async () => {
+    const api = {
+      post: vi.fn((path: string) => {
+        if (path === "/api/reading/start") {
+          return Promise.resolve({ success: true, session_id: 7 });
+        }
+        return Promise.resolve({ success: true });
+      }),
+      put: vi.fn((_path: string, _payload: Record<string, unknown>) =>
+        Promise.resolve({ success: true }),
+      ),
+    };
+
+    const tracker = new ReadingTracker(
+      {
+        id: "epub:test:0",
+        source_type: "epub",
+        title: "Test",
+        sentences: ["one", "two"],
+      },
+      api,
+    );
+
+    await tracker.start();
+
+    // Let tracker enter idle state.
+    await vi.advanceTimersByTimeAsync(31_000);
+    const beforeResume = Number(
+      (
+        api.put.mock.calls.at(-1)?.[1] as
+          | { total_active_seconds?: number }
+          | undefined
+      )?.total_active_seconds ?? 0,
+    );
+
+    // User reads again (sentence visibility update).
+    tracker.onSentenceView(1);
+
+    // Next heartbeat should continue increasing active time.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const afterResume = Number(
+      (
+        api.put.mock.calls.at(-1)?.[1] as
+          | { total_active_seconds?: number }
+          | undefined
+      )?.total_active_seconds ?? 0,
+    );
+
+    expect(afterResume).toBeGreaterThan(beforeResume);
   });
 });
