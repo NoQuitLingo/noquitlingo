@@ -2,7 +2,6 @@
  * Sentence Study API Client
  * Unified API calls for the SentenceStudy module
  */
-import { HIGHLIGHT_OPTIONS } from "../reading/constants";
 import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
 
 const BASE_URL = "";
@@ -50,24 +49,9 @@ export const sentenceStudyApi = {
     );
   },
 
-  async getArticle(sourceId: string, optionIndex: number) {
-    const opt = HIGHLIGHT_OPTIONS[optionIndex] || HIGHLIGHT_OPTIONS[0];
-    const [minSeq, maxSeq] = opt.range ?? [0, 99999];
-    const params = new URLSearchParams({
-      source_id: sourceId,
-      book_code: String(opt.value || ""),
-      min_sequence: String(minSeq),
-      max_sequence: String(maxSeq),
-    });
+  async getArticle(sourceId: string) {
+    const params = new URLSearchParams({ source_id: sourceId });
     return apiGet(`${BASE_URL}/api/content/bundle?${params}`);
-  },
-
-  async getCalibration() {
-    try {
-      return await apiGet(`${BASE_URL}/api/proficiency/calibration/level`);
-    } catch {
-      return null;
-    }
   },
 
   async getOverview(

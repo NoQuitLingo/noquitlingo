@@ -81,6 +81,10 @@ import {
   resolveReplayWindowForSegment,
   resolveUnclearMarkAnchorTime,
 } from "./focusMarking";
+import {
+  extractCustomWordbookHighlights,
+  toCustomWordbookSet,
+} from "../../utils/customWordbook";
 
 interface AudioSegment {
   index: number;
@@ -695,6 +699,26 @@ export default function UnifiedPlayerView() {
       };
     });
   }, [segments, subtitleOffsetSeconds]);
+
+  const activeWordbookSet = useMemo(
+    () => toCustomWordbookSet(settings.activeWordbookWords),
+    [settings.activeWordbookWords],
+  );
+
+  const activeWordbookHighlights = useMemo(() => {
+    if (activeWordbookSet.size === 0 || segments.length === 0) {
+      return new Set<string>();
+    }
+
+    const sourceText = segments
+      .map((segment) =>
+        segment.sentences.length > 0
+          ? segment.sentences.join(" ")
+          : segment.text,
+      )
+      .join(" ");
+    return extractCustomWordbookHighlights(sourceText, activeWordbookSet);
+  }, [activeWordbookSet, segments]);
 
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
@@ -1747,7 +1771,7 @@ export default function UnifiedPlayerView() {
     if (!bundle) return null;
     return {
       bundle,
-      highlightSet: new Set<string>(),
+      highlightSet: activeWordbookHighlights,
       studyWordSet: globalStudyWordSet,
       studyPhraseSet: globalStudyPhraseSet,
       knownWords: sessionKnownWords,
@@ -1783,6 +1807,7 @@ export default function UnifiedPlayerView() {
     };
   }, [
     bundle,
+    activeWordbookHighlights,
     globalStudyWordSet,
     globalStudyPhraseSet,
     sessionKnownWords,

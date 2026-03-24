@@ -18,7 +18,6 @@ import { useNavigate } from "react-router-dom";
 import sentenceStudyApi from "./api";
 import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
-import { mapLevelToOptionIndex } from "../reading/constants";
 import WordInspector from "../reading/WordInspector";
 import { useWordExplainer } from "@nce/shared";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -26,6 +25,10 @@ import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
+import {
+  extractCustomWordbookHighlights,
+  toCustomWordbookSet,
+} from "../../utils/customWordbook";
 
 // View components
 import {
@@ -230,6 +233,11 @@ const SentenceStudy = () => {
     state: { settings },
   } = useGlobalState();
 
+  const activeWordbookSet = useMemo(
+    () => toCustomWordbookSet(settings.activeWordbookWords),
+    [settings.activeWordbookWords],
+  );
+
   const { addToast } = useToast();
 
   // Refs
@@ -249,9 +257,6 @@ const SentenceStudy = () => {
   const advanceToNextRef = useRef<
     (result: "clear" | "unclear") => Promise<void>
   >(async () => {});
-
-  // Highlight settings
-  const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
 
   const cancelOverviewRequest = useCallback(() => {
     overviewAbortRef.current?.abort();
@@ -280,6 +285,37 @@ const SentenceStudy = () => {
     if (!currentArticle?.blocks?.length) return [];
     return extractSentencesFromBlocks(currentArticle.blocks) as FlatSentence[];
   }, [currentArticle]);
+
+  const collectArticleSentences = useCallback((article: CurrentArticle) => {
+    if (Array.isArray(article.sentences) && article.sentences.length > 0) {
+      return article.sentences
+        .map((sentence) =>
+          typeof sentence === "string" ? sentence : sentence?.text || "",
+        )
+        .filter((sentence) => sentence.trim().length > 0);
+    }
+
+    if (Array.isArray(article.blocks) && article.blocks.length > 0) {
+      return extractSentencesFromBlocks(article.blocks)
+        .map((sentence) => sentence.text)
+        .filter((sentence) => sentence.trim().length > 0);
+    }
+
+    return [];
+  }, []);
+
+  const buildHighlightSetForArticle = useCallback(
+    (article: CurrentArticle | null): Set<string> => {
+      if (!article || activeWordbookSet.size === 0) {
+        return new Set<string>();
+      }
+
+      const sourceText =
+        article.full_text || collectArticleSentences(article).join(" ");
+      return extractCustomWordbookHighlights(sourceText, activeWordbookSet);
+    },
+    [activeWordbookSet, collectArticleSentences],
+  );
 
   // === Helper: Sort articles by recent activity (status already in API response) ===
   const sortArticlesByActivity = useCallback((articlesList: ArticleItem[]) => {
@@ -364,15 +400,10 @@ const SentenceStudy = () => {
             console.error("Failed to load global unfamiliar items:", e),
           );
 
-        const [booksData, calibrationData, lastSession] = (await Promise.all([
+        const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks(),
-          sentenceStudyApi.getCalibration(),
           sentenceStudyApi.getLastSession(),
-        ])) as [
-          { items?: BookItem[] },
-          { level?: number } | null,
-          LastSession | null,
-        ];
+        ])) as [{ items?: BookItem[] }, LastSession | null];
 
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
@@ -427,10 +458,6 @@ const SentenceStudy = () => {
           const sorted = sortArticlesByActivity(filtered);
           setArticles(sorted);
           setView(VIEW_STATES.ARTICLE_LIST);
-        }
-
-        if (calibrationData?.level !== undefined) {
-          setHighlightOptionIndex(mapLevelToOptionIndex(calibrationData.level));
         }
 
         // URL parameter navigation
@@ -506,6 +533,28 @@ const SentenceStudy = () => {
         : null;
     setExtraContext({ prevSentence, nextSentence });
   }, [currentIndex, flatSentences, setExtraContext]);
+
+  useEffect(() => {
+    setCurrentArticle((prev) => {
+      if (!prev) {
+        return prev;
+      }
+
+      const nextHighlightSet = buildHighlightSetForArticle(prev);
+      const prevHighlightSet = prev.highlightSet || new Set<string>();
+      if (
+        prevHighlightSet.size === nextHighlightSet.size &&
+        Array.from(nextHighlightSet).every((word) => prevHighlightSet.has(word))
+      ) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        highlightSet: nextHighlightSet,
+      };
+    });
+  }, [buildHighlightSetForArticle]);
 
   // === Collocations Effect ===
   useEffect(() => {
@@ -583,7 +632,7 @@ const SentenceStudy = () => {
 
     try {
       const [article, progressData] = (await Promise.all([
-        sentenceStudyApi.getArticle(sourceId, highlightOptionIndex),
+        sentenceStudyApi.getArticle(sourceId),
         sentenceStudyApi.getProgress(sourceId),
       ])) as [CurrentArticle, ProgressState];
 
@@ -591,6 +640,7 @@ const SentenceStudy = () => {
         return;
       }
 
+      article.highlightSet = buildHighlightSetForArticle(article);
       setCurrentArticle(article);
       setProgress({
         studied_count: progressData.studied_count ?? 0,
