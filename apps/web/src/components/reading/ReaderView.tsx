@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from "react";
+import { useRef, useEffect, useCallback, useState } from "react";
 import type { Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -8,6 +8,7 @@ import {
   CheckCheck,
   GraduationCap,
   Highlighter,
+  ArrowUp,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
@@ -82,6 +83,15 @@ const ReaderView = ({
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  const handleScrollToTop = useCallback(() => {
+    const container = mainRef.current;
+    if (!container) {
+      return;
+    }
+    container.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  }, []);
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
@@ -282,6 +292,26 @@ const ReaderView = ({
       body.style.overscrollBehavior = prevBodyOverscroll;
     };
   }, []);
+
+  useEffect(() => {
+    const container = mainRef.current;
+    if (!container) {
+      setShowBackToTop(false);
+      return;
+    }
+
+    const updateVisibility = () => {
+      const next = container.scrollTop > 260;
+      setShowBackToTop((prev) => (prev === next ? prev : next));
+    };
+
+    updateVisibility();
+    container.addEventListener("scroll", updateVisibility, { passive: true });
+
+    return () => {
+      container.removeEventListener("scroll", updateVisibility);
+    };
+  }, [article.id]);
 
   useEffect(() => {
     const resumeRaw = Number(
@@ -665,6 +695,17 @@ const ReaderView = ({
             )}
           </article>
         </main>
+
+        {showBackToTop && (
+          <button
+            onClick={handleScrollToTop}
+            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-bg-surface/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-bg-elevated hover:text-text-primary"
+            title="Back to top"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Top</span>
+          </button>
+        )}
       </div>
     </div>
   );
