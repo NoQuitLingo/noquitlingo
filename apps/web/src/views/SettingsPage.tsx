@@ -17,6 +17,7 @@ import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
 import {
   createWordbook,
+  deleteWordbook,
   getActiveWordbookWords,
   getWordbooks,
   importWordsToWordbook,
@@ -384,6 +385,8 @@ const SettingsPage = () => {
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookMessage, setWordbookMessage] = useState("");
   const [wordbookBusy, setWordbookBusy] = useState(false);
+  const [wordbookDeleteTarget, setWordbookDeleteTarget] =
+    useState<WordbookSummary | null>(null);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -495,6 +498,34 @@ const SettingsPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!wordbookDeleteTarget) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [wordbookDeleteTarget]);
+
+  useEffect(() => {
+    if (!wordbookDeleteTarget || wordbookBusy) {
+      return;
+    }
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setWordbookDeleteTarget(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [wordbookDeleteTarget, wordbookBusy]);
+
   const handleProbeTranscriptionService = async () => {
     const provider = settings.transcriptionRemoteProvider || "aliyun_official";
     const remoteUrl = settings.transcriptionRemoteUrl.trim();
@@ -602,6 +633,29 @@ const SettingsPage = () => {
       console.error("Failed to update active wordbook:", error);
       setWordbookMessage(
         error instanceof Error ? error.message : "Update failed.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleDeleteWordbook = async () => {
+    if (!wordbookDeleteTarget) {
+      return;
+    }
+
+    const target = wordbookDeleteTarget;
+    setWordbookBusy(true);
+    try {
+      await deleteWordbook(target.id);
+      await refreshWordbooks();
+      await syncActiveWordsToGlobal();
+      setWordbookMessage(`Deleted "${target.name}".`);
+      setWordbookDeleteTarget(null);
+    } catch (error) {
+      console.error("Failed to delete wordbook:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Delete failed.",
       );
     } finally {
       setWordbookBusy(false);
@@ -729,20 +783,32 @@ const SettingsPage = () => {
                                 {book.word_count} words
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleSetActiveWordbook(book.id);
-                              }}
-                              disabled={wordbookBusy || book.is_active}
-                              className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
-                                book.is_active
-                                  ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary"
-                                  : "border-border text-text-muted hover:text-text-primary hover:bg-bg-surface"
-                              } disabled:cursor-not-allowed`}
-                            >
-                              {book.is_active ? "Active" : "Use"}
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleSetActiveWordbook(book.id);
+                                }}
+                                disabled={wordbookBusy || book.is_active}
+                                className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                                  book.is_active
+                                    ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary"
+                                    : "border-border text-text-muted hover:text-text-primary hover:bg-bg-surface"
+                                } disabled:cursor-not-allowed`}
+                              >
+                                {book.is_active ? "Active" : "Use"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setWordbookDeleteTarget(book);
+                                }}
+                                disabled={wordbookBusy}
+                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:border-semantic-danger/40 hover:bg-semantic-danger/10 hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1153,6 +1219,66 @@ const SettingsPage = () => {
           </div>
         </div>
       </div>
+
+      {wordbookDeleteTarget
+        ? createPortal(
+            <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+              <button
+                type="button"
+                aria-label="Close delete confirmation"
+                onClick={() => {
+                  if (!wordbookBusy) {
+                    setWordbookDeleteTarget(null);
+                  }
+                }}
+                className="absolute inset-0 bg-bg-base/60 backdrop-blur-sm"
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-wordbook-title"
+                className="relative w-full max-w-md rounded-2xl border border-border bg-bg-surface shadow-2xl"
+              >
+                <div className="border-b border-border px-5 py-4">
+                  <h3
+                    id="delete-wordbook-title"
+                    className="text-lg font-semibold text-text-primary"
+                  >
+                    Delete Wordbook
+                  </h3>
+                </div>
+                <div className="px-5 py-4 text-sm text-text-muted leading-relaxed">
+                  Delete wordbook{" "}
+                  <span className="text-text-primary">
+                    {wordbookDeleteTarget.name}
+                  </span>
+                  ? This cannot be undone.
+                </div>
+                <div className="flex justify-end gap-2 border-t border-border bg-bg-elevated/40 px-5 py-4">
+                  <button
+                    type="button"
+                    onClick={() => setWordbookDeleteTarget(null)}
+                    disabled={wordbookBusy}
+                    className="rounded-lg border border-border bg-bg-surface px-3 py-2 text-sm text-text-primary transition-colors hover:bg-bg-elevated disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleDeleteWordbook();
+                    }}
+                    disabled={wordbookBusy}
+                    className="rounded-lg border border-semantic-danger/40 bg-semantic-danger/10 px-3 py-2 text-sm text-semantic-danger transition-colors hover:bg-semantic-danger/15 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {wordbookBusy ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 };
