@@ -1,8 +1,10 @@
 import type { ChangeEvent, ComponentType, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import {
   ChevronLeft,
+  ChevronDown,
   Volume2,
   Gauge,
   Cloud,
@@ -15,7 +17,6 @@ import { useGlobalState } from "../context/GlobalContext";
 import { probeTranscriptionService } from "../api/podcast";
 import {
   createWordbook,
-  deleteWordbook,
   getActiveWordbookWords,
   getWordbooks,
   importWordsToWordbook,
@@ -45,17 +46,19 @@ const SettingsSection = ({
   icon: Icon,
   children,
 }: SettingsSectionProps) => (
-  <div className="bg-bg-surface/95 backdrop-blur-xl border border-border p-8 rounded-2xl relative overflow-hidden group shadow-xl">
+  <div className="bg-bg-surface/95 backdrop-blur-xl border border-border p-4 sm:p-6 md:p-8 rounded-xl sm:rounded-2xl relative overflow-hidden group shadow-xl">
     <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/30 to-accent-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
-    <h2 className="mb-8 flex items-center gap-3 text-xl font-serif font-bold text-text-primary">
-      <div className="p-2 rounded-lg bg-accent-primary/10 border border-accent-primary/20 text-accent-primary">
-        <Icon className="w-5 h-5" />
+    <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
+      <div className="p-1.5 sm:p-2 rounded-lg bg-accent-primary/10 border border-accent-primary/20 text-accent-primary">
+        <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
       </div>
       {title}
     </h2>
 
-    <div className="space-y-8 divide-y divide-border-default">{children}</div>
+    <div className="space-y-5 sm:space-y-8 divide-y divide-border-default">
+      {children}
+    </div>
   </div>
 );
 
@@ -63,19 +66,55 @@ interface SettingsRowProps {
   title: string;
   description: string;
   children: ReactNode;
+  layout?: "stacked" | "inline";
+  contentMode?: "split" | "full";
 }
 
-const SettingsRow = ({ title, description, children }: SettingsRowProps) => (
-  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-6 first:pt-0">
-    <div className="flex-1">
-      <h3 className="text-base font-medium tracking-wide text-text-primary">
-        {title}
-      </h3>
-      <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
-        {description}
-      </p>
-    </div>
-    <div className="shrink-0 flex items-center">{children}</div>
+const SettingsRow = ({
+  title,
+  description,
+  children,
+  layout = "stacked",
+  contentMode = "split",
+}: SettingsRowProps) => (
+  <div className="pt-5 sm:pt-6 first:pt-0">
+    {layout === "inline" ? (
+      <>
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="text-base font-medium tracking-wide text-text-primary">
+            {title}
+          </h3>
+          <div className="shrink-0">{children}</div>
+        </div>
+        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+          {description}
+        </p>
+      </>
+    ) : contentMode === "full" ? (
+      <>
+        <h3 className="text-base font-medium tracking-wide text-text-primary">
+          {title}
+        </h3>
+        <p className="mt-1.5 text-sm font-light leading-relaxed text-text-muted break-words">
+          {description}
+        </p>
+        <div className="mt-4 w-full">{children}</div>
+      </>
+    ) : (
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 sm:gap-6">
+        <div className="flex-1">
+          <h3 className="text-base font-medium tracking-wide text-text-primary">
+            {title}
+          </h3>
+          <p className="mt-1.5 max-w-lg text-sm font-light leading-relaxed text-text-muted break-words">
+            {description}
+          </p>
+        </div>
+        <div className="w-full md:w-auto md:min-w-[220px] shrink-0 flex items-stretch md:justify-end">
+          {children}
+        </div>
+      </div>
+    )}
   </div>
 );
 
@@ -86,8 +125,10 @@ interface ToggleProps {
 
 const Toggle = ({ value, onChange }: ToggleProps) => (
   <button
+    type="button"
     onClick={() => onChange(!value)}
-    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-accent-primary/50 focus:ring-offset-2 focus:ring-offset-bg-base ${
+    aria-pressed={value}
+    className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-accent-primary/50 focus:ring-offset-2 focus:ring-offset-bg-base ${
       value
         ? "bg-accent-primary shadow-[0_0_15px_rgba(var(--color-accent-primary-rgb),0.4)]"
         : "bg-bg-surface border border-border"
@@ -95,8 +136,8 @@ const Toggle = ({ value, onChange }: ToggleProps) => (
   >
     <span
       className={`${
-        value ? "translate-x-6 bg-text-inverse" : "translate-x-1 bg-bg-elevated"
-      } inline-block h-5 w-5 transform rounded-full transition-transform duration-300`}
+        value ? "translate-x-7 bg-text-inverse" : "translate-x-1 bg-bg-elevated"
+      } inline-block h-6 w-6 transform rounded-full transition-transform duration-300`}
     />
   </button>
 );
@@ -105,6 +146,8 @@ interface SelectProps {
   options: Array<number | string>;
   value: number | string;
   onChange: (value: number | string) => void;
+  mode?: "segmented" | "dropdown";
+  getOptionLabel?: (value: number | string) => string;
 }
 
 interface WebSettings {
@@ -133,23 +176,197 @@ interface DesktopRuntimeInfo {
   logPath: string;
 }
 
-const Select = ({ options, value, onChange }: SelectProps) => (
-  <div className="flex flex-wrap items-center gap-2 bg-bg-elevated rounded-xl p-1.5 border border-border">
-    {options.map((opt) => (
-      <button
-        key={opt}
-        onClick={() => onChange(opt)}
-        className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
-          value === opt
-            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20 scale-105"
-            : "text-text-muted hover:bg-bg-base hover:text-text-primary"
-        }`}
-      >
-        {typeof opt === "number" ? `${opt}x` : opt}
-      </button>
-    ))}
-  </div>
-);
+const Select = ({
+  options,
+  value,
+  onChange,
+  mode = "segmented",
+  getOptionLabel,
+}: SelectProps) => {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+  const renderLabel =
+    getOptionLabel ||
+    ((opt: number | string) =>
+      typeof opt === "number" ? `${opt}x` : String(opt));
+
+  useEffect(() => {
+    if (mode !== "dropdown" || !open) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const targetNode = event.target as Node;
+      const isInsideTrigger = triggerRef.current?.contains(targetNode);
+      const isInsideMenu = menuRef.current?.contains(targetNode);
+      if (!isInsideTrigger && !isInsideMenu) {
+        setOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [mode, open]);
+
+  useEffect(() => {
+    if (mode === "dropdown") {
+      return;
+    }
+    setOpen(false);
+    setMenuPosition(null);
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "dropdown" || !open) {
+      return;
+    }
+
+    const updateMenuPosition = () => {
+      const triggerRect = triggerRef.current?.getBoundingClientRect();
+      if (!triggerRect) {
+        return;
+      }
+
+      const viewportPadding = 8;
+      const preferredWidth = Math.max(triggerRect.width, 200);
+      const width = Math.min(
+        preferredWidth,
+        window.innerWidth - viewportPadding * 2,
+      );
+      const left = Math.min(
+        Math.max(viewportPadding, triggerRect.left),
+        window.innerWidth - width - viewportPadding,
+      );
+
+      const spaceBelow =
+        window.innerHeight - triggerRect.bottom - viewportPadding;
+      const spaceAbove = triggerRect.top - viewportPadding;
+      const placeAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(
+        120,
+        placeAbove ? spaceAbove - 8 : spaceBelow - 8,
+      );
+      const top = placeAbove
+        ? Math.max(viewportPadding, triggerRect.top - maxHeight - 8)
+        : triggerRect.bottom + 8;
+
+      setMenuPosition({ top, left, width, maxHeight });
+    };
+
+    updateMenuPosition();
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+    return () => {
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+    };
+  }, [mode, open]);
+
+  if (mode === "dropdown") {
+    const selectedLabel = renderLabel(value);
+
+    return (
+      <div className="relative w-full md:w-[240px]">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((prev) => !prev)}
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-bg-elevated px-3 pr-9 text-left text-sm text-text-primary transition-colors hover:bg-bg-surface focus:outline-none focus:border-accent-primary/60 focus:ring-2 focus:ring-accent-primary/20"
+        >
+          <span className="flex h-full items-center">
+            <span className="truncate pr-2">{selectedLabel}</span>
+          </span>
+          <ChevronDown
+            className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {open && menuPosition
+          ? createPortal(
+              <div
+                ref={menuRef}
+                className="fixed z-[80] rounded-lg border border-border bg-bg-surface shadow-lg"
+                style={{
+                  top: menuPosition.top,
+                  left: menuPosition.left,
+                  width: menuPosition.width,
+                }}
+              >
+                <div
+                  className="overflow-y-auto p-1"
+                  style={{ maxHeight: menuPosition.maxHeight }}
+                >
+                  {options.map((opt) => {
+                    const isSelected = value === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          onChange(opt);
+                          setOpen(false);
+                        }}
+                        className={`flex w-full items-center rounded-md px-3 py-2 text-left text-sm transition-colors ${
+                          isSelected
+                            ? "bg-accent-primary/10 text-text-primary"
+                            : "text-text-primary hover:bg-bg-elevated"
+                        }`}
+                      >
+                        <span className="truncate">{renderLabel(opt)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>,
+              document.body,
+            )
+          : null}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`grid w-full gap-2 bg-bg-elevated rounded-xl p-1.5 border border-border sm:w-auto sm:flex sm:flex-wrap sm:items-center ${
+        options.length <= 2 ? "grid-cols-2" : "grid-cols-3"
+      }`}
+    >
+      {options.map((opt) => (
+        <button
+          type="button"
+          key={opt}
+          onClick={() => onChange(opt)}
+          className={`w-full sm:w-auto px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+            value === opt
+              ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
+              : "text-text-muted hover:bg-bg-base hover:text-text-primary"
+          }`}
+        >
+          {renderLabel(opt)}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 // --- Main Page ---
 
@@ -165,10 +382,6 @@ const SettingsPage = () => {
   const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
-  const [selectedWordbookId, setSelectedWordbookId] = useState<number | null>(
-    null,
-  );
-  const [newWordbookName, setNewWordbookName] = useState("");
   const [wordbookMessage, setWordbookMessage] = useState("");
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const {
@@ -182,6 +395,15 @@ const SettingsPage = () => {
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
+  const getReplayCountLabel = (value: number | string) => {
+    const count =
+      typeof value === "number" ? value : Number.parseInt(String(value), 10);
+    if (!Number.isFinite(count) || count <= 0) {
+      return "0 (mark only)";
+    }
+    return `${count} ${count === 1 ? "loop" : "loops"}`;
+  };
+  const activeWordbook = wordbooks.find((book) => book.is_active) || null;
   const contentDownloadDir = settings.desktopContentDownloadDir?.trim() || "";
   const effectiveDownloadDir =
     contentDownloadDir || desktopDownloadsPath || "system Downloads folder";
@@ -202,15 +424,6 @@ const SettingsPage = () => {
     const response = await getWordbooks();
     const items = Array.isArray(response?.items) ? response.items : [];
     setWordbooks(items);
-
-    if (items.length === 0) {
-      setSelectedWordbookId(null);
-    } else {
-      const hasCurrent = items.some((item) => item.id === selectedWordbookId);
-      if (!hasCurrent) {
-        setSelectedWordbookId(items[0].id);
-      }
-    }
   };
 
   useEffect(() => {
@@ -331,39 +544,18 @@ const SettingsPage = () => {
     }
   };
 
-  const handleCreateWordbook = async () => {
-    const name = newWordbookName.trim();
-    if (!name) {
-      setWordbookMessage("Please enter a wordbook name.");
-      return;
-    }
-
-    setWordbookBusy(true);
-    try {
-      const created = await createWordbook(name);
-      await refreshWordbooks();
-      setSelectedWordbookId(created.item.id);
-      setNewWordbookName("");
-      setWordbookMessage(`Wordbook \"${created.item.name}\" created.`);
-    } catch (error) {
-      console.error("Failed to create wordbook:", error);
-      setWordbookMessage(
-        error instanceof Error ? error.message : "Create failed.",
-      );
-    } finally {
-      setWordbookBusy(false);
-    }
+  const deriveWordbookNameFromFile = (fileName: string) => {
+    const withoutExtension = fileName.replace(/\.[^.]+$/, "").trim();
+    const normalized = withoutExtension
+      .replace(/[\s_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return normalized || "Imported Wordbook";
   };
 
   const handleImportWordbookFile = async (
     event: ChangeEvent<HTMLInputElement>,
   ) => {
-    if (!selectedWordbookId) {
-      setWordbookMessage("Please create or select a wordbook first.");
-      event.currentTarget.value = "";
-      return;
-    }
-
     const file = event.target.files?.[0];
     event.currentTarget.value = "";
     if (!file) {
@@ -372,11 +564,22 @@ const SettingsPage = () => {
 
     setWordbookBusy(true);
     try {
-      const result = await importWordsToWordbook(selectedWordbookId, file);
+      const expectedName = deriveWordbookNameFromFile(file.name);
+      let targetBook = wordbooks.find(
+        (book) => book.name.toLowerCase() === expectedName.toLowerCase(),
+      );
+
+      if (!targetBook) {
+        const created = await createWordbook(expectedName);
+        targetBook = created.item;
+      }
+
+      const result = await importWordsToWordbook(targetBook.id, file);
+      await setActiveWordbooks([targetBook.id]);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(
-        `Imported ${result.imported_count} new words. Total ${result.total_count}.`,
+        `Imported ${result.imported_count} new words into "${targetBook.name}".`,
       );
     } catch (error) {
       console.error("Failed to import wordbook file:", error);
@@ -388,41 +591,17 @@ const SettingsPage = () => {
     }
   };
 
-  const handleToggleWordbookActive = async (bookId: number, next: boolean) => {
-    const currentActive = wordbooks
-      .filter((book) => book.is_active)
-      .map((book) => book.id);
-    const nextActive = next
-      ? Array.from(new Set([...currentActive, bookId]))
-      : currentActive.filter((id) => id !== bookId);
-
+  const handleSetActiveWordbook = async (bookId: number) => {
     setWordbookBusy(true);
     try {
-      await setActiveWordbooks(nextActive);
+      await setActiveWordbooks([bookId]);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
-      setWordbookMessage("Active wordbooks updated.");
+      setWordbookMessage("Active wordbook updated.");
     } catch (error) {
-      console.error("Failed to update active wordbooks:", error);
+      console.error("Failed to update active wordbook:", error);
       setWordbookMessage(
         error instanceof Error ? error.message : "Update failed.",
-      );
-    } finally {
-      setWordbookBusy(false);
-    }
-  };
-
-  const handleDeleteWordbook = async (bookId: number) => {
-    setWordbookBusy(true);
-    try {
-      await deleteWordbook(bookId);
-      await refreshWordbooks();
-      await syncActiveWordsToGlobal();
-      setWordbookMessage("Wordbook deleted.");
-    } catch (error) {
-      console.error("Failed to delete wordbook:", error);
-      setWordbookMessage(
-        error instanceof Error ? error.message : "Delete failed.",
       );
     } finally {
       setWordbookBusy(false);
@@ -447,22 +626,22 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
+        <div className="relative z-10 mx-auto max-w-3xl p-4 sm:p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           {/* Header */}
-          <header className="mb-12 flex items-center gap-6">
+          <header className="mb-8 sm:mb-12 flex items-start gap-3 sm:gap-6">
             <button
               onClick={() => navigateBackOr(navigate)}
-              className="w-12 h-12 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
+              className="mt-0.5 h-10 w-10 sm:h-12 sm:w-12 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
             >
-              <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
+              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
-            <div>
-              <h1 className="flex items-center gap-4 text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-4xl md:text-5xl font-serif font-bold tracking-tight text-text-primary leading-tight">
                 System Settings
               </h1>
-              <div className="flex items-center gap-3 mt-3">
-                <div className="h-px w-8 bg-accent-primary/50" />
-                <p className="text-xs text-accent-primary font-mono uppercase tracking-widest">
+              <div className="flex items-center gap-2 sm:gap-3 mt-2 sm:mt-3">
+                <div className="h-px w-6 sm:w-8 bg-accent-primary/50" />
+                <p className="text-[10px] sm:text-xs text-accent-primary font-mono uppercase tracking-[0.18em] sm:tracking-widest leading-tight">
                   Configuration & Preferences
                 </p>
               </div>
@@ -475,6 +654,7 @@ const SettingsPage = () => {
               <SettingsRow
                 title="Auto-Pronunciation"
                 description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
+                layout="inline"
               >
                 <Toggle
                   value={settings.autoPronounce}
@@ -484,6 +664,7 @@ const SettingsPage = () => {
               <SettingsRow
                 title="Auto Add Lookup to Review"
                 description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
+                layout="inline"
               >
                 <Toggle
                   value={settings.autoAddLookupToReview}
@@ -495,95 +676,76 @@ const SettingsPage = () => {
 
               <SettingsRow
                 title="Shared Wordbooks"
-                description="Manage reusable wordbooks for all learning modes. Import txt/csv files and choose active books."
+                description="Import a txt/csv file to create or update a wordbook. The file name is used as the wordbook name."
+                contentMode="full"
               >
-                <div className="w-full max-w-xl space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="w-full space-y-3">
+                  <label
+                    className={`h-10 w-full inline-flex items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                      wordbookBusy
+                        ? "cursor-not-allowed border-border bg-bg-surface/70 text-text-muted"
+                        : "cursor-pointer border-border bg-bg-elevated text-text-primary hover:bg-bg-surface"
+                    }`}
+                  >
+                    <FileUp className="h-4 w-4" />
+                    {wordbookBusy ? "Importing..." : "Import Wordbook File"}
                     <input
-                      value={newWordbookName}
-                      onChange={(e) => setNewWordbookName(e.target.value)}
-                      placeholder="New wordbook name"
-                      className="h-9 min-w-52 rounded-lg border border-border bg-bg-elevated px-3 text-sm text-text-primary focus:outline-none focus:border-accent-primary"
-                    />
-                    <button
-                      onClick={() => {
-                        void handleCreateWordbook();
-                      }}
+                      type="file"
+                      accept=".txt,.csv,text/plain,text/csv"
+                      onChange={handleImportWordbookFile}
                       disabled={wordbookBusy}
-                      className="inline-flex items-center gap-2 rounded-lg border border-accent-primary/40 bg-accent-primary/20 px-3 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/30"
-                    >
-                      {wordbookBusy ? "Working..." : "Create"}
-                    </button>
-                  </div>
+                      className="hidden"
+                    />
+                  </label>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={selectedWordbookId ?? ""}
-                      onChange={(e) =>
-                        setSelectedWordbookId(
-                          e.target.value ? Number(e.target.value) : null,
-                        )
-                      }
-                      className="h-9 min-w-52 rounded-lg border border-border bg-bg-elevated px-3 text-sm text-text-primary focus:outline-none focus:border-accent-primary"
-                    >
-                      <option value="">Select wordbook</option>
-                      {wordbooks.map((book) => (
-                        <option key={book.id} value={book.id}>
-                          {book.name} ({book.word_count})
-                        </option>
-                      ))}
-                    </select>
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-bg-surface px-3 py-2 text-xs font-semibold text-text-primary transition-colors hover:bg-bg-elevated">
-                      <FileUp className="h-3.5 w-3.5" />
-                      Import txt/csv
-                      <input
-                        type="file"
-                        accept=".txt,.csv,text/plain,text/csv"
-                        onChange={handleImportWordbookFile}
-                        disabled={wordbookBusy}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
+                  <p className="text-xs text-text-muted">
+                    File name becomes wordbook name automatically. Re-importing
+                    the same file name updates that wordbook.
+                  </p>
 
-                  <div className="max-h-48 overflow-auto rounded-lg border border-border bg-bg-elevated/40 p-2">
+                  {activeWordbook ? (
+                    <div className="rounded-lg border border-border bg-bg-elevated/40 px-3 py-2 text-xs text-text-muted">
+                      Active wordbook: {activeWordbook.name}
+                    </div>
+                  ) : null}
+
+                  <div className="rounded-lg border border-border bg-bg-elevated/30 overflow-hidden">
                     {wordbooks.length === 0 ? (
-                      <div className="text-xs text-text-muted px-2 py-1">
-                        No wordbooks yet.
+                      <div className="px-3 py-3 text-sm text-text-muted">
+                        No wordbooks yet. Import a file to create one.
                       </div>
                     ) : (
-                      wordbooks.map((book) => (
-                        <div
-                          key={book.id}
-                          className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-bg-surface"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-sm text-text-primary truncate">
-                              {book.name}
+                      <div className="max-h-64 overflow-y-auto divide-y divide-border">
+                        {wordbooks.map((book) => (
+                          <div
+                            key={book.id}
+                            className="px-3 py-2.5 flex items-center gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm text-text-primary">
+                                {book.name}
+                              </div>
+                              <div className="text-xs text-text-muted">
+                                {book.word_count} words
+                              </div>
                             </div>
-                            <div className="text-[11px] text-text-muted">
-                              {book.word_count} words
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Toggle
-                              value={book.is_active}
-                              onChange={(next) => {
-                                void handleToggleWordbookActive(book.id, next);
-                              }}
-                            />
                             <button
+                              type="button"
                               onClick={() => {
-                                void handleDeleteWordbook(book.id);
+                                void handleSetActiveWordbook(book.id);
                               }}
-                              disabled={wordbookBusy}
-                              className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:text-text-primary hover:bg-bg-surface"
+                              disabled={wordbookBusy || book.is_active}
+                              className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                                book.is_active
+                                  ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary"
+                                  : "border-border text-text-muted hover:text-text-primary hover:bg-bg-surface"
+                              } disabled:cursor-not-allowed`}
                             >
-                              Delete
+                              {book.is_active ? "Active" : "Use"}
                             </button>
                           </div>
-                        </div>
-                      ))
+                        ))}
+                      </div>
                     )}
                   </div>
 
@@ -591,6 +753,7 @@ const SettingsPage = () => {
                     Active words total:{" "}
                     {settings.activeWordbookWords?.length || 0}
                   </div>
+
                   {wordbookMessage ? (
                     <div className="text-xs text-accent-primary">
                       {wordbookMessage}
@@ -609,6 +772,7 @@ const SettingsPage = () => {
                 <Select
                   options={SPEED_OPTIONS}
                   value={settings.podcastSpeed}
+                  mode="dropdown"
                   onChange={(val) =>
                     updateSetting(
                       "podcastSpeed",
@@ -637,6 +801,7 @@ const SettingsPage = () => {
               <SettingsRow
                 title="Focus Listening Quick Mark"
                 description="Enable M shortcut to mark unclear sentences and trigger auto replay in Focus Listening mode."
+                layout="inline"
               >
                 <Toggle
                   value={settings.focusListeningQuickMarkEnabled ?? true}
@@ -653,6 +818,8 @@ const SettingsPage = () => {
                 <Select
                   options={REPLAY_COUNT_OPTIONS}
                   value={settings.unclearMarkAutoReplayCount ?? 2}
+                  mode="dropdown"
+                  getOptionLabel={getReplayCountLabel}
                   onChange={(val) =>
                     updateSetting(
                       "unclearMarkAutoReplayCount",
@@ -665,6 +832,7 @@ const SettingsPage = () => {
               <SettingsRow
                 title="Transcript On-Demand In Review"
                 description="Keep transcript hidden by default in unclear-mark review and reveal only when needed."
+                layout="inline"
               >
                 <Toggle
                   value={
@@ -682,6 +850,7 @@ const SettingsPage = () => {
               <SettingsRow
                 title="Remote Transcription"
                 description="Offload transcription to a remote GPU server. Useful if running on a low-power device."
+                layout="inline"
               >
                 <Toggle
                   value={settings.transcriptionRemoteEnabled}
@@ -697,46 +866,49 @@ const SettingsPage = () => {
                     title="Provider"
                     description="Choose self-hosted endpoint, Aliyun official API, or local faster-whisper override."
                   >
-                    <div className="flex items-center gap-2 rounded-xl border border-border-default bg-bg-base p-1.5">
+                    <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-border-default bg-bg-base p-1.5">
                       <button
+                        type="button"
                         onClick={() =>
                           updateSetting("transcriptionRemoteProvider", "custom")
                         }
-                        className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider === "custom"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20 scale-105"
+                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
                         Custom Server
                       </button>
                       <button
+                        type="button"
                         onClick={() =>
                           updateSetting(
                             "transcriptionRemoteProvider",
                             "aliyun_official",
                           )
                         }
-                        className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider ===
                           "aliyun_official"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20 scale-105"
+                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
                         Aliyun Official
                       </button>
                       <button
+                        type="button"
                         onClick={() =>
                           updateSetting(
                             "transcriptionRemoteProvider",
                             "faster_whisper",
                           )
                         }
-                        className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-all active:scale-95 ${
+                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider ===
                           "faster_whisper"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20 scale-105"
+                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
@@ -760,7 +932,7 @@ const SettingsPage = () => {
                           )
                         }
                         placeholder="http://server:port/transcribe"
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
                       />
                     </SettingsRow>
                   )}
@@ -801,7 +973,7 @@ const SettingsPage = () => {
                           }
                         }}
                         placeholder="sk-..."
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
                       />
                     </SettingsRow>
                   )}
@@ -822,7 +994,7 @@ const SettingsPage = () => {
                           )
                         }
                         placeholder="fun-asr"
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full max-w-xs font-mono"
+                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
                       />
                     </SettingsRow>
                   )}
