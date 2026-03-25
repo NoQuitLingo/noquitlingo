@@ -533,10 +533,23 @@ const ReaderView = ({
 
         {/* Highlight Controls */}
         <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
-          <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            {wordbookSize > 0
-              ? `${highlightedWordCount} in article`
-              : "No wordbook"}
+          <div className="px-2 min-w-0">
+            {wordbookSize > 0 ? (
+              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider whitespace-nowrap">
+                <span className="text-text-muted">Wordbook</span>
+                <span className="font-bold text-accent-primary">
+                  {highlightedWordCount}
+                </span>
+                <span className="text-text-muted hidden sm:inline">
+                  matches in article
+                </span>
+                <span className="text-text-muted sm:hidden">matches</span>
+              </div>
+            ) : (
+              <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                No wordbook imported
+              </span>
+            )}
           </div>
 
           <div className="w-px h-4 bg-border" />

@@ -406,7 +406,9 @@ const SettingsPage = () => {
     }
     return `${count} ${count === 1 ? "loop" : "loops"}`;
   };
-  const activeWordbook = wordbooks.find((book) => book.is_active) || null;
+  const activeWordbooks = wordbooks.filter((book) => book.is_active);
+  const activeWordbookCount = activeWordbooks.length;
+  const activeWordbookNames = activeWordbooks.map((book) => book.name);
   const contentDownloadDir = settings.desktopContentDownloadDir?.trim() || "";
   const effectiveDownloadDir =
     contentDownloadDir || desktopDownloadsPath || "system Downloads folder";
@@ -606,7 +608,13 @@ const SettingsPage = () => {
       }
 
       const result = await importWordsToWordbook(targetBook.id, file);
-      await setActiveWordbooks([targetBook.id]);
+      const currentActiveIds = wordbooks
+        .filter((book) => book.is_active)
+        .map((book) => book.id);
+      const nextActiveIds = Array.from(
+        new Set([...currentActiveIds, targetBook.id]),
+      );
+      await setActiveWordbooks(nextActiveIds);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(
@@ -622,15 +630,23 @@ const SettingsPage = () => {
     }
   };
 
-  const handleSetActiveWordbook = async (bookId: number) => {
+  const handleToggleActiveWordbook = async (bookId: number) => {
+    const currentActiveIds = wordbooks
+      .filter((book) => book.is_active)
+      .map((book) => book.id);
+    const isCurrentlyActive = currentActiveIds.includes(bookId);
+    const nextActiveIds = isCurrentlyActive
+      ? currentActiveIds.filter((id) => id !== bookId)
+      : [...currentActiveIds, bookId];
+
     setWordbookBusy(true);
     try {
-      await setActiveWordbooks([bookId]);
+      await setActiveWordbooks(nextActiveIds);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
-      setWordbookMessage("Active wordbook updated.");
+      setWordbookMessage("Active wordbooks updated.");
     } catch (error) {
-      console.error("Failed to update active wordbook:", error);
+      console.error("Failed to update active wordbooks:", error);
       setWordbookMessage(
         error instanceof Error ? error.message : "Update failed.",
       );
@@ -757,9 +773,15 @@ const SettingsPage = () => {
                     the same file name updates that wordbook.
                   </p>
 
-                  {activeWordbook ? (
-                    <div className="rounded-lg border border-border bg-bg-elevated/40 px-3 py-2 text-xs text-text-muted">
-                      Active wordbook: {activeWordbook.name}
+                  {activeWordbookCount > 0 ? (
+                    <div className="rounded-lg border border-border bg-bg-elevated/40 px-3 py-2 text-xs text-text-muted break-words">
+                      <span className="text-text-primary">
+                        {activeWordbookCount}
+                      </span>{" "}
+                      active wordbook{activeWordbookCount > 1 ? "s" : ""}:{" "}
+                      <span className="text-text-primary">
+                        {activeWordbookNames.join(", ")}
+                      </span>
                     </div>
                   ) : null}
 
@@ -787,16 +809,16 @@ const SettingsPage = () => {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  void handleSetActiveWordbook(book.id);
+                                  void handleToggleActiveWordbook(book.id);
                                 }}
-                                disabled={wordbookBusy || book.is_active}
+                                disabled={wordbookBusy}
                                 className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
                                   book.is_active
                                     ? "border-accent-primary/30 bg-accent-primary/10 text-accent-primary"
                                     : "border-border text-text-muted hover:text-text-primary hover:bg-bg-surface"
                                 } disabled:cursor-not-allowed`}
                               >
-                                {book.is_active ? "Active" : "Use"}
+                                {book.is_active ? "Enabled" : "Enable"}
                               </button>
                               <button
                                 type="button"

@@ -335,7 +335,8 @@ export const SentenceBlock = memo(function SentenceBlock({
           className +=
             "study-highlight study-highlight-warm text-text-primary rounded hover:text-text-primary";
         } else if (isVocabHighlighted) {
-          className += "text-accent-primary border-b border-accent-primary/50";
+          className +=
+            "text-text-primary border-b-[1.5px] border-dotted border-accent-primary/70 bg-accent-primary/5 rounded-[2px]";
         } else {
           className += "hover:text-accent-primary hover:bg-accent-primary/10";
         }
@@ -349,7 +350,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             title={
               isStudyWordHighlighted
                 ? "📚 You looked this up during study"
-                : undefined
+                : isVocabHighlighted
+                  ? "📘 From your imported wordbook"
+                  : undefined
             }
           >
             {token}
