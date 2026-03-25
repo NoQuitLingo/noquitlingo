@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.orm import (
-    UserReadingWordbookSettings,
     UserWordbook,
     UserWordbookEntry,
 )
@@ -60,50 +59,11 @@ class WordbookSettingsService:
             cells.extend(row)
         return self._normalize_many(cells)
 
-    async def _ensure_legacy_migrated(self, db: AsyncSession, user_id: str) -> None:
-        count_stmt = select(func.count(UserWordbook.id)).where(
-            UserWordbook.user_id == user_id
-        )
-        count_result = await db.execute(count_stmt)
-        if int(count_result.scalar_one() or 0) > 0:
-            return
-
-        legacy_stmt = select(UserReadingWordbookSettings).where(
-            UserReadingWordbookSettings.user_id == user_id
-        )
-        legacy_result = await db.execute(legacy_stmt)
-        legacy_state = legacy_result.scalar_one_or_none()
-        if legacy_state is None:
-            return
-
-        normalized_words = self._normalize_many(legacy_state.words or [])
-        if not normalized_words:
-            return
-
-        book = UserWordbook(
-            user_id=user_id,
-            name="Legacy Imported",
-            is_active=True,
-        )
-        db.add(book)
-        await db.flush()
-
-        cap_words = normalized_words[: self.max_words_per_book]
-        db.add_all(
-            [
-                UserWordbookEntry(user_id=user_id, book_id=book.id, word=word)
-                for word in cap_words
-            ]
-        )
-        await db.commit()
-
     async def list_wordbooks_with_counts(
         self,
         db: AsyncSession,
         user_id: str,
     ) -> list[tuple[UserWordbook, int]]:
-        await self._ensure_legacy_migrated(db, user_id)
-
         count_subquery = (
             select(
                 UserWordbookEntry.book_id,
@@ -261,8 +221,6 @@ class WordbookSettingsService:
         await db.commit()
 
     async def get_active_words(self, db: AsyncSession, user_id: str) -> list[str]:
-        await self._ensure_legacy_migrated(db, user_id)
-
         stmt = (
             select(UserWordbookEntry.word)
             .distinct()

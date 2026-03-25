@@ -324,21 +324,6 @@ class UserActionEvent(Base):
     received_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
 
 
-class UserReadingWordbookSettings(Base):
-    """Per-user custom wordbook settings for Reading highlights."""
-
-    __tablename__ = "user_reading_wordbook_settings"
-    __table_args__ = (Index("idx_user_reading_wordbook_updated", "updated_at"),)
-
-    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    words: Mapped[List[str]] = mapped_column(JSON, default=list)
-
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
-    )
-
-
 class UserWordbook(Base):
     """Per-user reusable wordbook metadata across learning modes."""
 

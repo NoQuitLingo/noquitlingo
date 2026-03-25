@@ -18,7 +18,6 @@ from app.models.learning.learning_orm import (
     StudyBasketState,
     ContentProgressCursor,
     UserActionEvent,
-    UserReadingWordbookSettings,
     UserWordbook,
     UserWordbookEntry,
 )
@@ -50,7 +49,6 @@ __all__ = [
     "StudyBasketState",
     "ContentProgressCursor",
     "UserActionEvent",
-    "UserReadingWordbookSettings",
     "UserWordbook",
     "UserWordbookEntry",
     "VoiceSession",
