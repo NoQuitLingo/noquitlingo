@@ -110,6 +110,28 @@ export const SentenceBlock = memo(function SentenceBlock({
 }: SentenceBlockProps) {
   const sentenceText = text || "";
 
+  const normalizedKnownSet = useMemo(() => {
+    const set = new Set<string>();
+    (knownWords || new Set<string>()).forEach((entry) => {
+      const raw = String(entry || "")
+        .toLowerCase()
+        .trim();
+      if (!raw) return;
+      set.add(raw.replace(/\s+/g, " "));
+
+      const phraseNormalized = normalizePhrase(raw);
+      if (phraseNormalized) {
+        set.add(phraseNormalized);
+      }
+
+      const wordNormalized = normalizeWordToken(raw);
+      if (wordNormalized) {
+        set.add(wordNormalized);
+      }
+    });
+    return set;
+  }, [knownWords]);
+
   const studiedPhraseMeta = useMemo(
     () =>
       Array.from(studyPhraseSet || [])
@@ -234,6 +256,12 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 检查搭配词组
       const collocInfo = wordToCollocation[wordIdx];
+      const collocationTextRaw = (collocInfo?.text || "").toLowerCase().trim();
+      const collocationLookupKey = collocationTextRaw.replace(/\s+/g, " ");
+      const isKnownCollocation =
+        !!collocInfo &&
+        (normalizedKnownSet.has(collocationLookupKey) ||
+          normalizedKnownSet.has(normalizePhrase(collocationTextRaw)));
       const suppressCollocationForStudyWord =
         !!collocInfo &&
         showHighlights &&
@@ -257,7 +285,8 @@ export const SentenceBlock = memo(function SentenceBlock({
       if (
         collocInfo &&
         wordIdx === collocInfo.start_word_idx &&
-        !suppressCollocationForStudyWord
+        !suppressCollocationForStudyWord &&
+        !isKnownCollocation
       ) {
         // 渲染整个搭配词组
         const collocationTokens: string[] = [];
@@ -277,7 +306,7 @@ export const SentenceBlock = memo(function SentenceBlock({
         }
 
         const collocationText = collocationTokens.join("");
-        const phraseText = collocInfo.text.toLowerCase();
+        const phraseText = collocationLookupKey;
         const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
@@ -309,7 +338,11 @@ export const SentenceBlock = memo(function SentenceBlock({
       }
 
       // 跳过已在搭配中的词
-      if (collocInfo && !suppressCollocationForStudyWord) {
+      if (
+        collocInfo &&
+        !suppressCollocationForStudyWord &&
+        !isKnownCollocation
+      ) {
         wordIdx++;
         i++;
         continue;
@@ -322,7 +355,7 @@ export const SentenceBlock = memo(function SentenceBlock({
       if (!isWord) {
         result.push(<span key={`tok-${i}`}>{token}</span>);
       } else {
-        const isKnown = knownWords.has(clean);
+        const isKnown = normalizedKnownSet.has(clean);
         const isVocabHighlighted =
           !isKnown && showHighlights && highlightSet?.has(clean);
         const isStudyWordHighlighted =
@@ -372,7 +405,7 @@ export const SentenceBlock = memo(function SentenceBlock({
     showHighlights,
     highlightSet,
     studyWordSet,
-    knownWords,
+    normalizedKnownSet,
     sentenceText,
   ]);
 

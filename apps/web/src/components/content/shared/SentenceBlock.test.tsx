@@ -22,4 +22,24 @@ describe("SentenceBlock collocation precedence", () => {
 
     expect(html).toContain("study-highlight");
   });
+
+  it("does not render collocation highlight for known phrases", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="In response, she smiled."
+        showHighlights={true}
+        knownWords={new Set(["in response"])}
+        collocations={[
+          {
+            text: "In response",
+            key_word: "response",
+            start_word_idx: 0,
+            end_word_idx: 1,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).not.toContain('data-collocation="true"');
+  });
 });
