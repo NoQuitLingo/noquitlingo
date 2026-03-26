@@ -1,0 +1,78 @@
+import asyncio
+import copy
+import time
+from typing import Any, Optional
+
+from app.config import settings
+from app.services.core.log_collector import (
+    LogCategory,
+    LogLevel,
+    LogSource,
+    log_collector,
+)
+
+
+class CacheService:
+    def __init__(self) -> None:
+        self._backend = (settings.CACHE_BACKEND or "memory").strip().lower()
+        self._prefix = (settings.CACHE_KEY_PREFIX or "v1").strip() or "v1"
+        self._default_ttl = max(int(settings.CACHE_DEFAULT_TTL_SECONDS or 120), 1)
+        self._memory_store: dict[str, tuple[float, Any]] = {}
+        self._version_store: dict[str, int] = {}
+        self._lock = asyncio.Lock()
+
+        if self._backend != "memory":
+            log_collector.log(
+                f"Unsupported CACHE_BACKEND '{self._backend}', fallback to memory",
+                level=LogLevel.WARN,
+                category=LogCategory.GENERAL,
+                source=LogSource.BACKEND,
+            )
+            self._backend = "memory"
+
+    def namespaced(self, *parts: str) -> str:
+        normalized = [self._prefix]
+        for part in parts:
+            token = (part or "").strip()
+            if token:
+                normalized.append(token)
+        return ":".join(normalized)
+
+    async def get(self, key: str) -> Optional[Any]:
+        now = time.time()
+        async with self._lock:
+            entry = self._memory_store.get(key)
+            if not entry:
+                return None
+            expires_at, value = entry
+            if expires_at <= now:
+                self._memory_store.pop(key, None)
+                return None
+            return copy.deepcopy(value)
+
+    async def set(
+        self, key: str, value: Any, ttl_seconds: Optional[int] = None
+    ) -> None:
+        ttl = max(int(ttl_seconds or self._default_ttl), 1)
+        expires_at = time.time() + ttl
+        async with self._lock:
+            self._memory_store[key] = (expires_at, copy.deepcopy(value))
+
+    async def delete(self, key: str) -> None:
+        async with self._lock:
+            self._memory_store.pop(key, None)
+
+    async def get_version(self, domain: str, user_id: str) -> int:
+        key = self.namespaced("ver", domain, "u", user_id)
+        async with self._lock:
+            return self._version_store.get(key, 0)
+
+    async def bump_version(self, domain: str, user_id: str) -> int:
+        key = self.namespaced("ver", domain, "u", user_id)
+        async with self._lock:
+            current = self._version_store.get(key, 0) + 1
+            self._version_store[key] = current
+            return current
+
+
+cache_service = CacheService()

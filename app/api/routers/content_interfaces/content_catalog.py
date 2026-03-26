@@ -15,6 +15,7 @@ from app.models.orm import (
     ReviewItem,
     SentenceLearningRecord,
 )
+from app.services.core.cache_service import cache_service
 from app.services.content import source_subscription_service
 
 router = APIRouter()
@@ -103,15 +104,34 @@ async def get_content_units_with_status(
     if not resolved:
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
+    content_ver = await cache_service.get_version("content", user_id)
+    cache_key = cache_service.namespaced(
+        "content",
+        "units_status",
+        "u",
+        user_id,
+        "ver",
+        str(content_ver),
+        "st",
+        source_type,
+        "item",
+        resolved,
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
+
     data = await list_epub_articles_with_status(
         filename=resolved, user_id=user_id, db=db
     )
-    return {
+    response = {
         "source_type": source_type,
         "item_id": resolved,
         "total_units": data.get("total_articles", 0),
         "units": data.get("articles", []),
     }
+    await cache_service.set(cache_key, response, ttl_seconds=60)
+    return response
 
 
 def list_epub_books(allowed_filenames: Optional[set[str]] = None):

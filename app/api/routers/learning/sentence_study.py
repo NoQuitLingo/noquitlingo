@@ -42,6 +42,7 @@ from app.models.learning.sentence_study_schemas import (
     CollocationItem,
 )
 from app.api.deps.auth import get_current_user_id
+from app.services.core.cache_service import cache_service
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
@@ -317,6 +318,9 @@ async def record_learning(
         )
 
     await db.commit()
+    await cache_service.bump_version("vocab", user_id)
+    await cache_service.bump_version("review", user_id)
+    await cache_service.bump_version("content", user_id)
     await db.refresh(record)
 
     return {

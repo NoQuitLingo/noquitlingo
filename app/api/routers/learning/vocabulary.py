@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func, desc
 from typing import Any, Dict, List, Literal, Optional, Set
 from datetime import datetime
+import hashlib
 
 from app.core.db import get_db
 from app.models.orm import (
@@ -28,8 +29,16 @@ from app.models.learning.vocabulary_schemas import (
     VocabularyLogRequest,
 )
 from app.api.deps.auth import get_current_user
+from app.services.core.cache_service import cache_service
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
+
+
+def _hash_token(value: Optional[str]) -> str:
+    normalized = (value or "").strip().lower()
+    if not normalized:
+        return "_"
+    return hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:12]
 
 
 @router.post("/log", status_code=201)
@@ -73,6 +82,10 @@ async def log_vocabulary_lookup(
     )
     db.add(log_entry)
     await db.commit()
+
+    await cache_service.bump_version("vocab", current_user.user_id_str)
+    await cache_service.bump_version("content", current_user.user_id_str)
+
     return {"status": "logged", "id": log_entry.id}
 
 
@@ -125,6 +138,10 @@ async def delete_lookup_log(
 
     await db.delete(log_entry)
     await db.commit()
+
+    await cache_service.bump_version("vocab", current_user.user_id_str)
+    await cache_service.bump_version("review", current_user.user_id_str)
+    await cache_service.bump_version("content", current_user.user_id_str)
 
     return VocabularyDeleteResponse(
         status="deleted",
@@ -215,13 +232,36 @@ async def get_word_usages(
     """
     Explore other usages for a word/collocation, regardless of prior lookup history.
     """
-    return await fetch_word_usages(
+    vocab_ver = await cache_service.get_version("vocab", current_user.user_id_str)
+    key = cache_service.namespaced(
+        "vocab",
+        "usages",
+        "u",
+        current_user.user_id_str,
+        "ver",
+        str(vocab_ver),
+        "w",
+        _hash_token(word),
+        "ex",
+        _hash_token(exclude_sentence),
+        "lim",
+        str(limit),
+    )
+
+    cached = await cache_service.get(key)
+    if cached is not None:
+        return cached
+
+    usages = await fetch_word_usages(
         db=db,
         user_id=current_user.user_id_str,
         word=word,
         limit=limit,
         exclude_sentence=exclude_sentence,
     )
+    payload = [item.model_dump(mode="json") for item in usages]
+    await cache_service.set(key, payload, ttl_seconds=300)
+    return payload
 
 
 @router.get("/difficult-words", response_model=DifficultWordsResponse)
@@ -354,8 +394,31 @@ async def get_unfamiliar_items(
     4. WordProficiency difficulty signals
     """
 
-    max_scan_rows = 3000
     user_id = current_user.user_id_str
+    vocab_ver = await cache_service.get_version("vocab", user_id)
+    key = cache_service.namespaced(
+        "vocab",
+        "unfamiliar",
+        "u",
+        user_id,
+        "ver",
+        str(vocab_ver),
+        "item",
+        item_type,
+        "sort",
+        sort,
+        "q",
+        _hash_token(q),
+        "off",
+        str(offset),
+        "lim",
+        str(limit),
+    )
+    cached = await cache_service.get(key)
+    if cached is not None:
+        return cached
+
+    max_scan_rows = 3000
 
     items_map: Dict[str, Dict] = {}
 
@@ -656,9 +719,11 @@ async def get_unfamiliar_items(
     total = len(unfamiliar_items)
     paged_items = unfamiliar_items[offset : offset + limit]
 
-    return UnfamiliarItemsResponse(
+    response = UnfamiliarItemsResponse(
         items=paged_items,
         total=total,
         limit=limit,
         offset=offset,
     )
+    await cache_service.set(key, response.model_dump(mode="json"), ttl_seconds=90)
+    return response

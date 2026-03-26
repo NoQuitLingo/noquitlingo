@@ -30,6 +30,7 @@ from app.models.learning.review_schemas import (
     ReviewScheduleResponse,
 )
 from app.api.deps.auth import get_current_user_id
+from app.services.core.cache_service import cache_service
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 from app.services.core.log_collector import LogSource
 from app.services.learning.review_service import (
@@ -355,6 +356,8 @@ async def undo_last_review(
     # 4. Delete the log
     await db.delete(latest_log)
     await db.commit()
+    await cache_service.bump_version("review", user_id)
+    await cache_service.bump_version("vocab", user_id)
     await db.refresh(item)
 
     return ReviewQueueItem(
@@ -420,6 +423,8 @@ async def complete_review(
     item.next_review_at = now + timedelta(days=sm2_result["new_interval"])
 
     await db.commit()
+    await cache_service.bump_version("review", user_id)
+    await cache_service.bump_version("vocab", user_id)
 
     return CompleteReviewResponse(
         next_review_at=item.next_review_at.isoformat(),
@@ -479,6 +484,8 @@ async def create_review_item(
             current_items.update(filtered_highlighted_items)
             existing.highlighted_items = list(current_items)
             await db.commit()
+            await cache_service.bump_version("review", user_id)
+            await cache_service.bump_version("vocab", user_id)
 
         return CreateReviewResponse(
             id=existing.id, next_review_at=existing.next_review_at.isoformat()
@@ -502,6 +509,8 @@ async def create_review_item(
     db.add(item)
     try:
         await db.commit()
+        await cache_service.bump_version("review", user_id)
+        await cache_service.bump_version("vocab", user_id)
     except IntegrityError:
         # Concurrent create request may hit the unique constraint.
         # Treat it as idempotent: load existing row and return it.

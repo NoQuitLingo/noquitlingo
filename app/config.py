@@ -105,6 +105,11 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str = ""
     # In-memory cache TTL(seconds) for remote discover/items JSON fetches
     DISCOVER_REMOTE_CACHE_TTL_SECONDS: int = 300
+    # Unified app cache backend (currently memory, redis reserved for future)
+    CACHE_BACKEND: str = "memory"
+    CACHE_DEFAULT_TTL_SECONDS: int = 120
+    CACHE_KEY_PREFIX: str = "v1"
+    CACHE_REDIS_URL: str = ""
     # Builtin discover index for content-source subscriptions (v1)
     DISCOVER_SOURCES_INDEX_URL: str = "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/github-discover-sources.json"
 

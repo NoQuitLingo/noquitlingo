@@ -18,6 +18,7 @@ from app.database import (
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.orm import ReadingSession
+from app.services.core.cache_service import cache_service
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 router = APIRouter(prefix="/api/reading", tags=["reading"])
@@ -115,6 +116,7 @@ async def api_start_reading(
                 keep_max_position=True,
             )
             await db.commit()
+            await cache_service.bump_version("content", user_id)
         return {"success": True, "session_id": session_id}
     return {"success": False, "error": "Failed to create session"}
 
@@ -162,6 +164,7 @@ async def api_heartbeat(
                 keep_max_position=False,
             )
             await db.commit()
+            await cache_service.bump_version("content", user_id)
     return {"success": success}
 
 
@@ -222,6 +225,7 @@ async def api_end_reading(
             keep_max_position=False,
         )
         await db.commit()
+        await cache_service.bump_version("content", user_id)
     return result
 
 

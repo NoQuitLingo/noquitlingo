@@ -1,4 +1,5 @@
 from typing import Optional
+import copy
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
@@ -17,9 +18,63 @@ from app.services.core.log_collector import (
     LogSource,
     log_collector,
 )
+from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_epub_source_id, parse_source_id
 
 router = APIRouter()
+
+
+def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
+    payload = {
+        "id": bundle.id,
+        "source_type": bundle.source_type.value
+        if hasattr(bundle.source_type, "value")
+        else str(bundle.source_type),
+        "title": bundle.title,
+        "full_text": bundle.full_text,
+        "metadata": bundle.metadata,
+        "highlights": [],
+        "study_highlights": [],
+        "blocks": [
+            {
+                "type": block.type.value,
+                "text": block.text,
+                "sentences": block.sentences,
+                "image_path": block.image_path,
+                "alt": block.alt,
+                "caption": block.caption,
+                "level": block.level,
+            }
+            for block in bundle.blocks
+        ],
+    }
+
+    if include_sentences:
+        if bundle.blocks:
+            sentences = []
+            for block in bundle.blocks:
+                if block.type.value == "paragraph" and block.sentences:
+                    sentences.extend(
+                        [
+                            {"index": len(sentences) + i, "text": sentence}
+                            for i, sentence in enumerate(block.sentences)
+                        ]
+                    )
+            payload["sentences"] = sentences
+            payload["sentence_count"] = len(sentences)
+        else:
+            fallback_sentences = []
+            for i, sentence in enumerate(getattr(bundle, "sentences", []) or []):
+                text = (
+                    sentence
+                    if isinstance(sentence, str)
+                    else getattr(sentence, "text", "")
+                )
+                fallback_sentences.append({"index": i, "text": text})
+            payload["sentences"] = fallback_sentences
+            payload["sentence_count"] = len(fallback_sentences)
+
+    return payload
 
 
 @router.get("/api/content/bundle")
@@ -115,40 +170,33 @@ async def get_article_content(
                 status_code=404, detail="EPUB not found or not accessible"
             )
 
-        bundle = await content_service.get_content(
-            SourceType.EPUB, filename=resolved, chapter_index=chapter_index
+        canonical_source_id = f"epub:{resolved}:{chapter_index}"
+        core_cache_key = cache_service.namespaced(
+            "content",
+            "bundle_core",
+            "sid",
+            canonical_source_id,
+            "inc",
+            "1" if include_sentences else "0",
         )
+        core_cached = await cache_service.get(core_cache_key)
+        if core_cached is None:
+            bundle = await content_service.get_content(
+                SourceType.EPUB, filename=resolved, chapter_index=chapter_index
+            )
+            core_cached = _build_core_bundle_payload(
+                bundle, include_sentences=include_sentences
+            )
+            await cache_service.set(core_cache_key, core_cached, ttl_seconds=1200)
 
-        result = {
-            "id": bundle.id,
-            "source_type": bundle.source_type.value
-            if hasattr(bundle.source_type, "value")
-            else str(bundle.source_type),
-            "title": bundle.title,
-            "full_text": bundle.full_text,
-            "metadata": bundle.metadata,
-            "highlights": [],
-            "study_highlights": [],
-            "blocks": [
-                {
-                    "type": block.type.value,
-                    "text": block.text,
-                    "sentences": block.sentences,
-                    "image_path": block.image_path,
-                    "alt": block.alt,
-                    "caption": block.caption,
-                    "level": block.level,
-                }
-                for block in bundle.blocks
-            ],
-        }
+        result = copy.deepcopy(core_cached)
 
         if book_code:
             try:
                 from app.services.learning.word_list_service import word_list_service
 
                 highlights = await word_list_service.identify_words_in_text(
-                    text=bundle.full_text or "",
+                    text=result.get("full_text") or "",
                     book_code=book_code,
                     user_id=user_id,
                     min_sequence=min_sequence,
@@ -163,108 +211,114 @@ async def get_article_content(
                     source=LogSource.BACKEND,
                 )
 
-        try:
-            from app.models.orm import WordProficiency
+        content_ver = await cache_service.get_version("content", user_id)
+        overlay_cache_key = cache_service.namespaced(
+            "content",
+            "bundle_overlay",
+            "u",
+            user_id,
+            "ver",
+            str(content_ver),
+            "sid",
+            source_id,
+        )
+        overlay_cached = await cache_service.get(overlay_cache_key)
+        if overlay_cached is None:
+            try:
+                from app.models.orm import WordProficiency
 
-            max_scan_rows = 3000
+                max_scan_rows = 3000
 
-            global_words_stmt = select(
-                SentenceLearningRecord.word_clicks,
-                SentenceLearningRecord.phrase_clicks,
-            ).where(SentenceLearningRecord.user_id == user_id)
-            global_words_stmt = global_words_stmt.order_by(
-                SentenceLearningRecord.updated_at.desc()
-            ).limit(max_scan_rows)
-            global_records = await db.execute(global_words_stmt)
+                global_words_stmt = select(
+                    SentenceLearningRecord.word_clicks,
+                    SentenceLearningRecord.phrase_clicks,
+                ).where(SentenceLearningRecord.user_id == user_id)
+                global_words_stmt = global_words_stmt.order_by(
+                    SentenceLearningRecord.updated_at.desc()
+                ).limit(max_scan_rows)
+                global_records = await db.execute(global_words_stmt)
 
-            all_words = set()
-            all_phrases = set()
-            for row in global_records.fetchall():
-                word_clicks, phrase_clicks = row
-                if word_clicks:
-                    all_words.update(word_clicks)
-                if phrase_clicks:
-                    all_phrases.update(phrase_clicks)
+                all_words = set()
+                all_phrases = set()
+                for row in global_records.fetchall():
+                    word_clicks, phrase_clicks = row
+                    if word_clicks:
+                        all_words.update(word_clicks)
+                    if phrase_clicks:
+                        all_phrases.update(phrase_clicks)
 
-            unclear_stmt = (
-                select(
-                    SentenceLearningRecord.sentence_index,
-                    SentenceLearningRecord.initial_response,
-                    SentenceLearningRecord.unclear_choice,
-                    SentenceLearningRecord.interaction_log,
+                unclear_stmt = (
+                    select(
+                        SentenceLearningRecord.sentence_index,
+                        SentenceLearningRecord.initial_response,
+                        SentenceLearningRecord.unclear_choice,
+                        SentenceLearningRecord.interaction_log,
+                    )
+                    .where(SentenceLearningRecord.user_id == user_id)
+                    .where(SentenceLearningRecord.source_id == source_id)
+                    .where(SentenceLearningRecord.initial_response == "unclear")
                 )
-                .where(SentenceLearningRecord.user_id == user_id)
-                .where(SentenceLearningRecord.source_id == source_id)
-                .where(SentenceLearningRecord.initial_response == "unclear")
-            )
-            unclear_records = await db.execute(unclear_stmt)
+                unclear_records = await db.execute(unclear_stmt)
 
-            unclear_sentences = []
-            for row in unclear_records.fetchall():
-                sentence_index, _, unclear_choice, interaction_log = row
-                max_stage = 0
-                if interaction_log:
-                    for event in interaction_log:
-                        if event.get("action") == "simplify_stage":
-                            stage = event.get("stage", 0)
-                            if stage > max_stage:
-                                max_stage = stage
-                unclear_sentences.append(
-                    {
-                        "sentence_index": sentence_index,
-                        "unclear_choice": unclear_choice,
-                        "max_simplify_stage": max_stage,
+                unclear_sentences = []
+                for row in unclear_records.fetchall():
+                    sentence_index, _, unclear_choice, interaction_log = row
+                    max_stage = 0
+                    if interaction_log:
+                        for event in interaction_log:
+                            if event.get("action") == "simplify_stage":
+                                stage = event.get("stage", 0)
+                                if stage > max_stage:
+                                    max_stage = stage
+                    unclear_sentences.append(
+                        {
+                            "sentence_index": sentence_index,
+                            "unclear_choice": unclear_choice,
+                            "max_simplify_stage": max_stage,
+                        }
+                    )
+
+                all_study_words = all_words | all_phrases
+                if all_study_words:
+                    mastered_stmt = (
+                        select(WordProficiency.word)
+                        .where(WordProficiency.user_id == user_id)
+                        .where(WordProficiency.status == "mastered")
+                    )
+                    mastered_result = await db.execute(mastered_stmt)
+                    mastered_words = {
+                        row[0].lower() for row in mastered_result.fetchall()
                     }
-                )
+                    all_study_words = {
+                        word
+                        for word in all_study_words
+                        if word.lower() not in mastered_words
+                    }
 
-            all_study_words = all_words | all_phrases
-            if all_study_words:
-                mastered_stmt = (
-                    select(WordProficiency.word)
-                    .where(WordProficiency.user_id == user_id)
-                    .where(WordProficiency.status == "mastered")
+                overlay_cached = {
+                    "study_highlights": list(all_study_words),
+                    "unclear_sentences": unclear_sentences,
+                }
+                await cache_service.set(
+                    overlay_cache_key, overlay_cached, ttl_seconds=30
                 )
-                mastered_result = await db.execute(mastered_stmt)
-                mastered_words = {row[0].lower() for row in mastered_result.fetchall()}
-                all_study_words = {
-                    word
-                    for word in all_study_words
-                    if word.lower() not in mastered_words
+            except Exception as exc:
+                import traceback
+
+                traceback.print_exc()
+                log_collector.log(
+                    f"Study highlights fetch failed: {exc}",
+                    level=LogLevel.ERROR,
+                    category=LogCategory.GENERAL,
+                    source=LogSource.BACKEND,
+                )
+                overlay_cached = {
+                    "study_highlights": [],
+                    "unclear_sentences": [],
                 }
 
-            result["study_highlights"] = list(all_study_words)
-            result["unclear_sentences"] = unclear_sentences
-        except Exception as exc:
-            import traceback
-
-            traceback.print_exc()
-            log_collector.log(
-                f"Study highlights fetch failed: {exc}",
-                level=LogLevel.ERROR,
-                category=LogCategory.GENERAL,
-                source=LogSource.BACKEND,
-            )
-            result["unclear_sentences"] = []
-
-        if include_sentences:
-            if bundle.blocks:
-                sentences = []
-                for block in bundle.blocks:
-                    if block.type.value == "paragraph" and block.sentences:
-                        sentences.extend(
-                            [
-                                {"index": len(sentences) + i, "text": sentence}
-                                for i, sentence in enumerate(block.sentences)
-                            ]
-                        )
-                result["sentences"] = sentences
-                result["sentence_count"] = len(sentences)
-            else:
-                result["sentences"] = [
-                    {"index": i, "text": sentence.text}
-                    for i, sentence in enumerate(bundle.sentences)
-                ]
-                result["sentence_count"] = len(bundle.sentences)
+        result["study_highlights"] = overlay_cached.get("study_highlights", [])
+        result["unclear_sentences"] = overlay_cached.get("unclear_sentences", [])
 
         try:
             cursor_result = await db.execute(
