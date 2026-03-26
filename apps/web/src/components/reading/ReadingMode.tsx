@@ -151,6 +151,8 @@ const ReadingMode = () => {
 
   // Settings
   const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
+  const [calibrationBannerDismissed, setCalibrationBannerDismissed] =
+    useState(false);
 
   const {
     state: { settings },
@@ -358,6 +360,7 @@ const ReadingMode = () => {
   const initializedRef = useRef(false);
 
   const calibrationBanner =
+    calibrationBannerDismissed ||
     (settings.activeWordbookWords || []).length > 0
       ? null
       : "No custom wordbook imported yet. Go to Settings to import your own list.";
@@ -1028,6 +1031,7 @@ const ReadingMode = () => {
           >
         }
         calibrationBanner={calibrationBanner}
+        onDismissCalibrationBanner={() => setCalibrationBannerDismissed(true)}
         getCollocations={(sentence) =>
           filterCollocationsByLevel(
             (getCollocations(sentence) || []).map((item) => ({

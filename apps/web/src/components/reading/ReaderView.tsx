@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Highlighter,
   ArrowUp,
+  X,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
@@ -48,6 +49,7 @@ interface ReaderViewProps {
   onSweep: () => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   calibrationBanner?: string | null;
+  onDismissCalibrationBanner?: () => void;
   getCollocations?: (sentence: string) => Collocation[];
   loadCollocations?: (sentences: string[]) => void;
   prefetchCollocations?: (sentences: string[]) => void;
@@ -74,6 +76,7 @@ const ReaderView = ({
   onSweep,
   trackerRef,
   calibrationBanner,
+  onDismissCalibrationBanner,
   // Collocation support
   getCollocations,
   loadCollocations,
@@ -514,8 +517,21 @@ const ReaderView = ({
 
       {/* Calibration Suggestion Banner */}
       {calibrationBanner && (
-        <div className="bg-accent-primary/10 border-b border-accent-primary/30 px-4 py-2 text-center text-xs text-accent-primary font-mono">
-          {calibrationBanner}
+        <div className="bg-accent-primary/10 border-b border-accent-primary/30 px-4 py-2 text-xs text-accent-primary font-mono">
+          <div className="flex items-center justify-center gap-2">
+            <span className="text-center">{calibrationBanner}</span>
+            {onDismissCalibrationBanner && (
+              <button
+                type="button"
+                onClick={onDismissCalibrationBanner}
+                className="inline-flex h-5 w-5 items-center justify-center rounded border border-accent-primary/40 text-accent-primary hover:bg-accent-primary/15"
+                title="Dismiss"
+                aria-label="Dismiss calibration banner"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
