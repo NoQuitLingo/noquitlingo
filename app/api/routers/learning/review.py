@@ -583,6 +583,19 @@ async def get_review_stats(
     user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
 ):
     """Get overall review statistics for the user."""
+    review_ver = await cache_service.get_version("review", user_id)
+    cache_key = cache_service.namespaced(
+        "review",
+        "stats",
+        "u",
+        user_id,
+        "ver",
+        str(review_ver),
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
+
     # Total items
     total_stmt = (
         select(func.count())
@@ -620,9 +633,11 @@ async def get_review_stats(
     avg_ef_result = await db.execute(avg_ef_stmt)
     avg_ef = avg_ef_result.scalar() or 2.5
 
-    return {
+    payload = {
         "total_items": total_items,
         "due_items": due_items,
         "total_reviews": total_reviews,
         "average_easiness_factor": round(avg_ef, 2),
     }
+    await cache_service.set(cache_key, payload, ttl_seconds=45)
+    return payload

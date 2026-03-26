@@ -8,6 +8,7 @@ import asyncio
 from fastapi import APIRouter, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
+from app.services.core.cache_service import cache_service
 from app.database import (
     get_performance_data,
     get_memory_curve_data,
@@ -27,6 +28,24 @@ async def api_get_performance(
     Returns: study_time (Sentence Study + Reading), reading_stats, memory_curve.
     """
 
+    content_ver = await cache_service.get_version("content", user_id)
+    review_ver = await cache_service.get_version("review", user_id)
+    cache_key = cache_service.namespaced(
+        "stats",
+        "performance",
+        "u",
+        user_id,
+        "days",
+        str(days),
+        "cv",
+        str(content_ver),
+        "rv",
+        str(review_ver),
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
+
     # ⚡ OPTIMIZATION: Fetch performance data and memory curve in parallel
     # This reduces total latency by running independent DB queries concurrently
     async def load_performance():
@@ -40,6 +59,7 @@ async def api_get_performance(
     data, curve_data = await asyncio.gather(load_performance(), load_curve())
 
     data["memory_curve"] = curve_data
+    await cache_service.set(cache_key, data, ttl_seconds=45)
     return data
 
 
@@ -60,4 +80,26 @@ async def api_get_study_time_detail(
     Without this, early morning sessions (e.g., 7AM Beijing time) would be incorrectly
     attributed to the previous day (since 7AM Beijing = 23:00 UTC previous day).
     """
-    return await get_daily_study_time(days=days, user_id=user_id, timezone=tz, db=db)
+    content_ver = await cache_service.get_version("content", user_id)
+    review_ver = await cache_service.get_version("review", user_id)
+    cache_key = cache_service.namespaced(
+        "stats",
+        "study_time",
+        "u",
+        user_id,
+        "days",
+        str(days),
+        "tz",
+        tz,
+        "cv",
+        str(content_ver),
+        "rv",
+        str(review_ver),
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
+
+    payload = await get_daily_study_time(days=days, user_id=user_id, timezone=tz, db=db)
+    await cache_service.set(cache_key, payload, ttl_seconds=45)
+    return payload
