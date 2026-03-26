@@ -38,11 +38,30 @@ async def get_content_catalog(
             db, user_id=user_id
         )
     )
+    allowed_hash = hashlib.sha1(
+        "|".join(sorted(allowed_filenames)).encode("utf-8")
+    ).hexdigest()[:12]
+    cache_key = cache_service.namespaced(
+        "content",
+        "catalog",
+        "u",
+        user_id,
+        "st",
+        source_type,
+        "allow",
+        allowed_hash,
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
+
     data = list_epub_books(allowed_filenames=allowed_filenames)
-    return {
+    response = {
         "source_type": source_type,
         "items": data.get("books", []),
     }
+    await cache_service.set(cache_key, response, ttl_seconds=300)
+    return response
 
 
 @router.get("/api/content/units/{source_type}/{item_id}")

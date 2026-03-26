@@ -15,6 +15,7 @@ from app.models.orm import ContentProgressCursor
 from app.services.content.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_source_id
 
 from .content_catalog import list_epub_books
@@ -57,6 +58,21 @@ async def get_continue_items(
 ):
     items: list[dict[str, Any]] = []
     clamped_limit = max(1, min(limit, 20))
+
+    content_ver = await cache_service.get_version("content", user_id)
+    cache_key = cache_service.namespaced(
+        "content",
+        "continue",
+        "u",
+        user_id,
+        "ver",
+        str(content_ver),
+        "lim",
+        str(clamped_limit),
+    )
+    cached = await cache_service.get(cache_key)
+    if cached is not None:
+        return cached
 
     try:
         await db.execute(select(ContentProgressCursor.id).limit(1))
@@ -326,4 +342,6 @@ async def get_continue_items(
             return 0.0
 
     items.sort(key=_sort_key, reverse=True)
-    return {"items": items[:clamped_limit]}
+    response = {"items": items[:clamped_limit]}
+    await cache_service.set(cache_key, response, ttl_seconds=30)
+    return response
