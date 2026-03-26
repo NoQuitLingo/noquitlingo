@@ -954,19 +954,20 @@ const SettingsPage = () => {
                     title="Provider"
                     description="Choose self-hosted endpoint, Aliyun official API, or local faster-whisper override."
                   >
-                    <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-border-default bg-bg-base p-1.5">
+                    <div className="w-full grid grid-cols-3 gap-1.5 sm:gap-2 rounded-xl border border-border-default bg-bg-base p-1.5">
                       <button
                         type="button"
                         onClick={() =>
                           updateSetting("transcriptionRemoteProvider", "custom")
                         }
-                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider === "custom"
                             ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
-                        Custom Server
+                        <span className="sm:hidden">Custom</span>
+                        <span className="hidden sm:inline">Custom Server</span>
                       </button>
                       <button
                         type="button"
@@ -976,14 +977,17 @@ const SettingsPage = () => {
                             "aliyun_official",
                           )
                         }
-                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider ===
                           "aliyun_official"
                             ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
-                        Aliyun Official
+                        <span className="sm:hidden">Aliyun</span>
+                        <span className="hidden sm:inline">
+                          Aliyun Official
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -993,14 +997,15 @@ const SettingsPage = () => {
                             "faster_whisper",
                           )
                         }
-                        className={`w-full px-3 sm:px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-lg transition-colors active:scale-95 ${
+                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
                           settings.transcriptionRemoteProvider ===
                           "faster_whisper"
                             ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                             : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
                         }`}
                       >
-                        Faster Whisper
+                        <span className="sm:hidden">Faster</span>
+                        <span className="hidden sm:inline">Faster Whisper</span>
                       </button>
                     </div>
                   </SettingsRow>
