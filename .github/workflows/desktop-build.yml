@@ -2,14 +2,6 @@ name: Desktop Build
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "apps/desktop/**"
-      - "apps/web/**"
-      - "scripts/desktop_sidecar_backend.py"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "turbo.json"
 
 jobs:
   desktop-windows:
