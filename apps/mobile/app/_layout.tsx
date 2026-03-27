@@ -119,6 +119,7 @@ function RootContent() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />
+        <Stack.Screen name="sources" />
         <Stack.Screen name="reading/index" />
         <Stack.Screen name="sentence-study" />
         <Stack.Screen name="performance" />

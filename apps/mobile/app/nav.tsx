@@ -8,6 +8,7 @@ import {
   BookMarked,
   BookOpen,
   Brain,
+  Compass,
   Headphones,
   Mic,
   Radio,
@@ -27,6 +28,12 @@ export default function NavScreen() {
 
   const items = useMemo<NavItem[]>(
     () => [
+      {
+        title: "Source Library",
+        path: "/sources",
+        description: "Discover, subscribe, and open source content",
+        icon: Compass,
+      },
       {
         title: "Voice Mode",
         path: "/voice",
