@@ -14,6 +14,9 @@ export const useSettingsStore = create<SettingsState>()(
       reminderTime: "20:00",
       autoPronounce: true,
       collocationDisplayLevel: "core",
+      podcastSubtitleOffsetSeconds: 0,
+      audiobookSubtitleOffsetSeconds: 0,
+      unclearMarkAutoReplayCount: 2,
       transcriptionRemoteEnabled: false,
       transcriptionRemoteProvider: "aliyun_official",
       transcriptionRemoteUrl: "",
@@ -30,6 +33,12 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
         set({ collocationDisplayLevel }),
+      setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
+        set({ podcastSubtitleOffsetSeconds }),
+      setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>
+        set({ audiobookSubtitleOffsetSeconds }),
+      setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
+        set({ unclearMarkAutoReplayCount }),
       setTranscriptionRemoteEnabled: (transcriptionRemoteEnabled) =>
         set({ transcriptionRemoteEnabled }),
       setTranscriptionRemoteProvider: (transcriptionRemoteProvider) =>

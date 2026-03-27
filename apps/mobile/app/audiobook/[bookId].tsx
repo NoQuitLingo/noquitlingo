@@ -52,9 +52,13 @@ function resolveAudioUrl(
 }
 
 export default function AudiobookPlayerScreen() {
-  const { bookId } = useLocalSearchParams<{ bookId: string }>();
+  const { bookId, startAt } = useLocalSearchParams<{
+    bookId: string;
+    startAt?: string;
+  }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const initialSeekSeconds = Number(startAt ?? "");
   const [track, setTrack] = useState(0);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -275,7 +279,12 @@ export default function AudiobookPlayerScreen() {
       );
 
       soundRef.current = sound;
-      setPositionMillis(0);
+      if (Number.isFinite(initialSeekSeconds) && initialSeekSeconds >= 0) {
+        await sound.setPositionAsync(initialSeekSeconds * 1000);
+        setPositionMillis(initialSeekSeconds * 1000);
+      } else {
+        setPositionMillis(0);
+      }
       setDurationMillis(1);
       setIsPlaying(false);
     };
@@ -288,7 +297,7 @@ export default function AudiobookPlayerScreen() {
         soundRef.current = null;
       }
     };
-  }, [data, bookId, track]);
+  }, [data, bookId, initialSeekSeconds, track]);
 
   const togglePlay = async () => {
     if (!soundRef.current) return;

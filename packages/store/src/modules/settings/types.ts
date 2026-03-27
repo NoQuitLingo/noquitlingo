@@ -7,6 +7,9 @@ export interface SettingsState {
   reminderTime: string;
   autoPronounce: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
+  podcastSubtitleOffsetSeconds: number;
+  audiobookSubtitleOffsetSeconds: number;
+  unclearMarkAutoReplayCount: number;
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
@@ -21,6 +24,9 @@ export interface SettingsState {
   setReminderTime: (time: string) => void;
   setAutoPronounce: (enabled: boolean) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
+  setPodcastSubtitleOffsetSeconds: (seconds: number) => void;
+  setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
+  setUnclearMarkAutoReplayCount: (count: number) => void;
   setTranscriptionRemoteEnabled: (enabled: boolean) => void;
   setTranscriptionRemoteProvider: (
     provider: "custom" | "aliyun_official" | "faster_whisper",

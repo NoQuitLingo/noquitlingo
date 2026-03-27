@@ -41,11 +41,16 @@ type PlayerSegment = {
 };
 
 export default function PodcastIntensiveScreen() {
-  const { episodeId } = useLocalSearchParams<{ episodeId: string }>();
+  const { episodeId, startAt } = useLocalSearchParams<{
+    episodeId: string;
+    startAt?: string;
+  }>();
   const router = useRouter();
   const numericEpisodeId = Number(episodeId);
+  const initialSeekSeconds = Number(startAt ?? "");
   const [isTranscribing, setIsTranscribing] = useState(false);
   const wasPlayingBeforeInspectRef = useRef(false);
+  const hasAppliedInitialSeekRef = useRef(false);
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -135,6 +140,20 @@ export default function PodcastIntensiveScreen() {
       console.error("[Intensive] Failed to bootstrap playback", e);
     });
   }, [episodeData, data?.metadata?.current_position, currentEpisode?.id]);
+
+  useEffect(() => {
+    if (!Number.isFinite(initialSeekSeconds) || initialSeekSeconds < 0) {
+      return;
+    }
+    if (!currentEpisode || currentEpisode.id !== numericEpisodeId) {
+      return;
+    }
+    if (hasAppliedInitialSeekRef.current) {
+      return;
+    }
+    hasAppliedInitialSeekRef.current = true;
+    void audioService.seek(initialSeekSeconds * 1000);
+  }, [currentEpisode, initialSeekSeconds, numericEpisodeId]);
 
   useEffect(() => {
     if (selectedWord) {

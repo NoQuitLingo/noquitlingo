@@ -217,3 +217,10 @@ Every phase must satisfy all of the following:
 - Connected route into mobile shell/nav via `apps/mobile/app/_layout.tsx` and `apps/mobile/app/nav.tsx`.
 - Included discover/search/subscribe/unsubscribe/shelf/open/download baseline plus verify/remove controls and download-status polling.
 - Added Phase 2 MVP design spec at `docs/plans/2026-03-27-mobile-unified-player-phase2-design.md`.
+
+### 2026-03-27 - Phase 2 MVP baseline delivered
+
+- Replaced unified player redirect shell with an interactive container at `apps/mobile/app/player/[sourceType]/[contentId].tsx`.
+- Added source-scoped subtitle offset and unclear replay settings in shared settings store (`packages/store/src/modules/settings/types.ts`, `packages/store/src/modules/settings/store.ts`).
+- Added initial study basket / unclear marks / focus replay jump workflow in unified player shell.
+- Kept legacy players compatible and added initial seek handoff (`startAt`) in `apps/mobile/app/podcast/intensive.tsx` and `apps/mobile/app/audiobook/[bookId].tsx`.
