@@ -345,7 +345,9 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
-  - Feed detail uses server-side `q` filtering and optional `resume_episode`; performance aggregation remains based on `podcast_listening_sessions.total_active_seconds`.
+  - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
+  - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
   - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the skill runbook.

@@ -36,9 +36,38 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Performance Aggregation Contracts
 
 - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 by study seconds with channel `image_url`).
-- Aggregation path: `podcast_listening_sessions` -> `podcast_episodes` -> `podcast_feeds`.
-- Single source for podcast time: `podcast_listening_sessions.total_active_seconds`.
-- `podcast_listening_sessions.listening_mode` tags `normal` vs `intensive`; totals remain unified under `podcast` for now.
+- Aggregation path remains `podcast -> episode -> feed`, but source differs by tracking version:
+  - v2 (`tracking_version=2`): aggregate from `podcast_listening_deltas.delta_seconds` grouped by `occurred_at` day in user timezone.
+  - v1 (`tracking_version=1`): fallback from `podcast_listening_sessions.total_active_seconds` grouped by `started_at`.
+- Do not double count: v2 sessions must not contribute via `podcast_listening_sessions.total_active_seconds` in performance queries.
+- `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; totals remain unified under `podcast` for now.
+
+## Session Tracking V2 Contracts
+
+- V2 endpoints:
+  - `POST /api/podcast/session/start-v2`
+  - `POST /api/podcast/session/ingest-v2`
+  - `POST /api/podcast/session/end-v2`
+- Start response provides `session_id`, `session_token`, `tracking_version=2`.
+- Ingest/end payload uses ordered snapshots: `session_id`, `session_token`, `seq`, `client_ts_ms`, `position_seconds`, `playback_rate`, `is_playing`, `reason`, optional `is_finished`.
+- Server-side rules:
+  - `seq` must be strictly increasing per session.
+  - duplicate/out-of-order (`seq <= last_seq`) are safe no-op and must never reduce totals.
+  - committed study time is derived from elapsed clock delta when previous snapshot was playing, then persisted to `podcast_listening_deltas`.
+  - `podcast_listening_sessions.total_active_seconds` is monotonic committed total.
+- Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+
+## Web Tracker Contract
+
+- Shared tracker: `apps/web/src/context/podcast/PodcastSessionTracker.ts`.
+- Both normal mode (`PodcastContext.tsx`) and intensive mode (`UnifiedPlayerView.tsx`) must use this tracker; avoid separate active-time implementations.
+- Trigger points to preserve:
+  - periodic heartbeat while playing
+  - pause
+  - `visibilitychange` hidden
+  - `pagehide` / `beforeunload`
+  - final end flush
+- Performance UI semantics are committed-only: do not merge client-estimated podcast study seconds into dashboard totals.
 
 ## Playlists and Downloads (Web)
 
