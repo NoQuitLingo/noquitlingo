@@ -307,6 +307,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       audioRef.current.addEventListener("play", () => {
         setIsPlaying(true);
         setIsLoading(false);
+
+        const tracker = sessionTrackerRef.current;
+        if (tracker) {
+          void tracker.ingest("manual").catch((error) => {
+            console.warn("[Podcast] Play session update failed:", error);
+          });
+        }
       });
 
       audioRef.current.addEventListener("playing", () => {

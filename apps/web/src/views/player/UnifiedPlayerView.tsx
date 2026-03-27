@@ -197,6 +197,7 @@ export default function UnifiedPlayerView() {
   const podcastLastPositionRef = useRef<number>(0);
   const podcastFinalizedRef = useRef(false);
   const podcastCurrentTimeRef = useRef(0);
+  const podcastSessionWasPlayingRef = useRef(false);
   const initialSeekAppliedRef = useRef<string | null>(null);
   const prevIsPlayingRef = useRef(false);
 
@@ -1559,6 +1560,15 @@ export default function UnifiedPlayerView() {
           setPodcastSessionId(res.session_id);
           podcastLastPositionRef.current = podcastCurrentTimeRef.current || 0;
           podcastActiveLastTickMsRef.current = Date.now();
+
+          if (audioState.isPlaying) {
+            void tracker.ingest("manual").catch((error: unknown) => {
+              console.warn(
+                "[UnifiedPlayer] Failed to anchor resumed playback:",
+                error,
+              );
+            });
+          }
         })
         .catch((error: unknown) => {
           podcastSessionTrackerRef.current = null;
@@ -1576,6 +1586,26 @@ export default function UnifiedPlayerView() {
     audioState.currentTime,
     accumulatePodcastActiveSeconds,
   ]);
+
+  useEffect(() => {
+    const episodeId = Number(bundle?.metadata?.episode_id || 0);
+    if (sourceType !== "podcast" || !episodeId) {
+      podcastSessionWasPlayingRef.current = audioState.isPlaying;
+      return;
+    }
+
+    const justResumed =
+      !podcastSessionWasPlayingRef.current && audioState.isPlaying;
+    podcastSessionWasPlayingRef.current = audioState.isPlaying;
+    if (!justResumed) return;
+
+    const tracker = podcastSessionTrackerRef.current;
+    if (!tracker) return;
+
+    void tracker.ingest("manual").catch((error: unknown) => {
+      console.warn("[UnifiedPlayer] Failed to anchor resumed playback:", error);
+    });
+  }, [sourceType, bundle?.metadata?.episode_id, audioState.isPlaying]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.metadata?.episode_id) {
@@ -1637,6 +1667,7 @@ export default function UnifiedPlayerView() {
     podcastActiveIdleUntilMsRef.current = 0;
     podcastLastPositionRef.current = 0;
     podcastFinalizedRef.current = false;
+    podcastSessionWasPlayingRef.current = false;
     initialSeekAppliedRef.current = null;
     sentenceNavIndexRef.current = null;
   }, [sourceType, bundle?.id]);
