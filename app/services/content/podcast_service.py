@@ -10,6 +10,8 @@ Uses the Shared Feed Model:
 
 import logging
 import hashlib
+import secrets
+from hmac import compare_digest
 from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
@@ -17,7 +19,7 @@ from xml.etree import ElementTree as ET
 import httpx
 import feedparser
 
-from sqlalchemy import select, func, and_, update
+from sqlalchemy import select, func, and_, update, case
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.concurrency import run_in_threadpool
@@ -29,6 +31,7 @@ from app.models.content.podcast_orm import (
     PodcastEpisode,
     UserEpisodeState,
     PodcastListeningSession,
+    PodcastListeningDelta,
     PodcastFavoriteEpisode,
 )
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
@@ -46,6 +49,9 @@ class PodcastService:
     _trending_cache: Dict[str, Dict[str, Any]] = {}  # key -> {timestamp, data}
     CACHE_TTL = 12 * 3600  # 12 hours
     CACHE_SIZE = 100  # Safe limit for both V1 and V2 APIs (V2 fails at 200)
+    PODCAST_V2_MAX_STEP_SECONDS = 30.0
+    PODCAST_V2_MAX_CLOCK_SKEW_SECONDS = 20.0
+    PODCAST_V2_TOKEN_REQUIRED_REASONS = {"hidden", "pagehide"}
 
     # Categories for background refresh (ID only)
     CATEGORY_IDS = [
@@ -1248,6 +1254,7 @@ class PodcastService:
         device_type: Optional[str] = None,
         timestamp: Optional[datetime] = None,
         playback_rate: float = 1.0,
+        commit: bool = True,
     ) -> Optional[UserEpisodeState]:
         """
         Update or create user's episode state (UPSERT).
@@ -1290,8 +1297,9 @@ class PodcastService:
                 "current_position_seconds": position,
                 # Make is_finished sticky: once true, stays true (unless we add specific un-finish logic later)
                 # This prevents playback updates (is_finished=False) from overwriting "Played" status
-                "is_finished": func.greatest(
-                    UserEpisodeState.is_finished, stmt.excluded.is_finished
+                "is_finished": case(
+                    (UserEpisodeState.is_finished.is_(True), True),
+                    else_=stmt.excluded.is_finished,
                 ),
                 "listened_at": timestamp,
                 "updated_at": datetime.utcnow(),
@@ -1330,7 +1338,10 @@ class PodcastService:
             keep_max_position=not is_finished,
         )
 
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
 
         # Return the state
         state_stmt = select(UserEpisodeState).where(
@@ -1387,6 +1398,245 @@ class PodcastService:
         return devices
 
     # --- Listening Session (Analytics) ---
+
+    @staticmethod
+    def _hash_session_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def _verify_session_token(
+        cls, stored_hash: Optional[str], provided_token: Optional[str]
+    ) -> bool:
+        if not stored_hash or not provided_token:
+            return False
+        return compare_digest(stored_hash, cls._hash_session_token(provided_token))
+
+    @staticmethod
+    def _clamp_seconds(value: Optional[float], max_seconds: float) -> float:
+        if value is None:
+            return 0.0
+        return max(0.0, min(float(value), max_seconds))
+
+    @classmethod
+    def _resolve_elapsed_seconds_v2(
+        cls,
+        previous_client_ts_ms: Optional[int],
+        current_client_ts_ms: int,
+        previous_server_ts: Optional[datetime],
+        now_utc: datetime,
+    ) -> float:
+        dt_client = None
+        if previous_client_ts_ms is not None:
+            dt_client = cls._clamp_seconds(
+                (float(current_client_ts_ms) - float(previous_client_ts_ms)) / 1000.0,
+                cls.PODCAST_V2_MAX_STEP_SECONDS,
+            )
+
+        dt_server = None
+        if previous_server_ts is not None:
+            dt_server = cls._clamp_seconds(
+                (now_utc - previous_server_ts).total_seconds(),
+                cls.PODCAST_V2_MAX_STEP_SECONDS,
+            )
+
+        if dt_client is None and dt_server is None:
+            return 0.0
+        if dt_client is None:
+            return float(dt_server or 0.0)
+        if dt_server is None:
+            return float(dt_client)
+
+        if abs(dt_client - dt_server) <= cls.PODCAST_V2_MAX_CLOCK_SKEW_SECONDS:
+            return float(dt_client)
+        return float(dt_server)
+
+    @staticmethod
+    def _coerce_occurred_at(client_ts_ms: int, fallback_now: datetime) -> datetime:
+        try:
+            if client_ts_ms <= 0:
+                return fallback_now
+            return datetime.utcfromtimestamp(client_ts_ms / 1000.0)
+        except (OverflowError, OSError, ValueError):
+            return fallback_now
+
+    async def start_listening_session_v2(
+        self,
+        db: AsyncSession,
+        user_id: str,
+        episode_id: int,
+        listening_mode: str = "normal",
+    ) -> Tuple[PodcastListeningSession, str]:
+        session_token = secrets.token_urlsafe(32)
+        now_utc = datetime.utcnow()
+        session = PodcastListeningSession(
+            user_id=user_id,
+            episode_id=episode_id,
+            listening_mode=listening_mode,
+            tracking_version=2,
+            session_token_hash=self._hash_session_token(session_token),
+            last_seq=0,
+            last_client_ts_ms=None,
+            last_server_ts=now_utc,
+            last_position_seconds=0.0,
+            last_is_playing=False,
+            last_playback_rate=1.0,
+        )
+        db.add(session)
+
+        await upsert_progress_cursor(
+            db,
+            user_id=user_id,
+            source_type="podcast",
+            content_id=str(episode_id),
+            track_index=0,
+            position_seconds=None,
+            duration_seconds=None,
+            is_finished=None,
+            last_mode=(
+                "podcast_intensive"
+                if listening_mode == "intensive"
+                else "podcast_normal"
+            ),
+            keep_max_position=True,
+        )
+
+        await db.commit()
+        await db.refresh(session)
+        return session, session_token
+
+    async def ingest_listening_snapshot_v2(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: int,
+        session_token: Optional[str],
+        seq: int,
+        client_ts_ms: int,
+        position_seconds: float,
+        playback_rate: float,
+        is_playing: bool,
+        reason: str,
+        is_finished: bool = False,
+        user_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if seq <= 0:
+            raise PermissionError("Invalid sequence")
+
+        stmt = select(PodcastListeningSession).where(
+            PodcastListeningSession.id == session_id
+        )
+        if user_id is not None:
+            stmt = stmt.where(PodcastListeningSession.user_id == user_id)
+        stmt = stmt.with_for_update()
+
+        result = await db.execute(stmt)
+        session = result.scalar_one_or_none()
+        if session is None:
+            return None
+
+        token_required = (
+            user_id is None or reason in self.PODCAST_V2_TOKEN_REQUIRED_REASONS
+        )
+        if token_required and not self._verify_session_token(
+            session.session_token_hash, session_token
+        ):
+            raise PermissionError("Invalid session token")
+
+        if int(seq) <= int(session.last_seq or 0):
+            return {
+                "accepted": False,
+                "applied_delta_seconds": 0,
+                "server_total_active_seconds": int(session.total_active_seconds or 0),
+                "last_seq": int(session.last_seq or 0),
+            }
+
+        now_utc = datetime.utcnow()
+        elapsed_seconds = self._resolve_elapsed_seconds_v2(
+            previous_client_ts_ms=session.last_client_ts_ms,
+            current_client_ts_ms=int(client_ts_ms),
+            previous_server_ts=session.last_server_ts,
+            now_utc=now_utc,
+        )
+        applied_delta_seconds = (
+            int(round(elapsed_seconds)) if bool(session.last_is_playing) else 0
+        )
+        applied_delta_seconds = max(0, applied_delta_seconds)
+
+        occurred_at = self._coerce_occurred_at(int(client_ts_ms), fallback_now=now_utc)
+
+        delta = PodcastListeningDelta(
+            session_id=session.id,
+            user_id=session.user_id,
+            episode_id=session.episode_id,
+            seq=int(seq),
+            delta_seconds=applied_delta_seconds,
+            occurred_at=occurred_at,
+            ingest_source=str(reason or "manual"),
+        )
+        db.add(delta)
+
+        session.total_active_seconds = int(session.total_active_seconds or 0) + int(
+            applied_delta_seconds
+        )
+        session.last_seq = int(seq)
+        session.last_client_ts_ms = int(client_ts_ms)
+        session.last_server_ts = now_utc
+        session.last_position_seconds = max(0.0, float(position_seconds or 0.0))
+        session.last_is_playing = bool(is_playing)
+        session.last_playback_rate = float(playback_rate or 1.0)
+
+        if reason == "end" or is_finished:
+            session.ended_at = session.ended_at or now_utc
+
+        await self.update_episode_state(
+            db,
+            session.user_id,
+            session.episode_id,
+            position=max(0.0, float(position_seconds or 0.0)),
+            is_finished=is_finished,
+            timestamp=now_utc,
+            playback_rate=float(playback_rate or 1.0),
+            commit=False,
+        )
+
+        await db.commit()
+        await db.refresh(session)
+
+        return {
+            "accepted": True,
+            "applied_delta_seconds": int(applied_delta_seconds),
+            "server_total_active_seconds": int(session.total_active_seconds or 0),
+            "last_seq": int(session.last_seq or 0),
+        }
+
+    async def end_listening_session_v2(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: int,
+        session_token: Optional[str],
+        seq: int,
+        client_ts_ms: int,
+        position_seconds: float,
+        playback_rate: float,
+        is_playing: bool,
+        reason: str,
+        is_finished: bool = False,
+        user_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        return await self.ingest_listening_snapshot_v2(
+            db,
+            session_id=session_id,
+            session_token=session_token,
+            seq=seq,
+            client_ts_ms=client_ts_ms,
+            position_seconds=position_seconds,
+            playback_rate=playback_rate,
+            is_playing=is_playing,
+            reason=reason or "end",
+            is_finished=True if reason == "end" else is_finished,
+            user_id=user_id,
+        )
 
     @staticmethod
     def _resolve_total_active_seconds(
@@ -1462,8 +1712,10 @@ class PodcastService:
         is_finished: bool = False,
     ) -> Optional[PodcastListeningSession]:
         """Update listening session with progress."""
-        stmt = select(PodcastListeningSession).where(
-            PodcastListeningSession.id == session_id
+        stmt = (
+            select(PodcastListeningSession)
+            .where(PodcastListeningSession.id == session_id)
+            .with_for_update()
         )
         result = await db.execute(stmt)
         session = result.scalar_one_or_none()
@@ -1504,8 +1756,10 @@ class PodcastService:
         is_finished: bool = False,
     ) -> Optional[PodcastListeningSession]:
         """End a listening session."""
-        stmt = select(PodcastListeningSession).where(
-            PodcastListeningSession.id == session_id
+        stmt = (
+            select(PodcastListeningSession)
+            .where(PodcastListeningSession.id == session_id)
+            .with_for_update()
         )
         result = await db.execute(stmt)
         session = result.scalar_one_or_none()

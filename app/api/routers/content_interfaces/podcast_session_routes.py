@@ -1,15 +1,19 @@
 import time
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.auth import get_current_user_id
+from app.api.deps.auth import get_current_user, get_current_user_id
 from app.core.db import get_db
+from app.models.orm import User
 from app.models.content.podcast_schemas import (
     DeviceInfo,
     DeviceListResponse,
     ListeningSessionRequest,
+    ListeningSessionStartV2Response,
+    ListeningSnapshotIngestV2Request,
+    ListeningSnapshotIngestV2Response,
     ListeningSessionUpdateRequest,
     PositionSyncRequest,
     PositionSyncResponse,
@@ -17,6 +21,84 @@ from app.models.content.podcast_schemas import (
 from app.services.content.podcast_service import podcast_service
 
 router = APIRouter()
+
+
+@router.post("/session/start-v2", response_model=ListeningSessionStartV2Response)
+async def start_session_v2(
+    req: ListeningSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    session, session_token = await podcast_service.start_listening_session_v2(
+        db,
+        user_id,
+        req.episode_id,
+        listening_mode=req.listening_mode,
+    )
+    return {
+        "session_id": session.id,
+        "session_token": session_token,
+        "tracking_version": 2,
+        "started_at": session.started_at.isoformat(),
+    }
+
+
+@router.post("/session/ingest-v2", response_model=ListeningSnapshotIngestV2Response)
+async def ingest_session_v2(
+    req: ListeningSnapshotIngestV2Request,
+    user: User | None = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    user_id = str(user.id) if user else None
+    try:
+        result = await podcast_service.ingest_listening_snapshot_v2(
+            db,
+            session_id=req.session_id,
+            session_token=req.session_token,
+            seq=req.seq,
+            client_ts_ms=req.client_ts_ms,
+            position_seconds=req.position_seconds,
+            playback_rate=req.playback_rate,
+            is_playing=req.is_playing,
+            reason=req.reason,
+            is_finished=req.is_finished,
+            user_id=user_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return result
+
+
+@router.post("/session/end-v2", response_model=ListeningSnapshotIngestV2Response)
+async def end_session_v2(
+    req: ListeningSnapshotIngestV2Request,
+    user: User | None = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    user_id = str(user.id) if user else None
+    try:
+        result = await podcast_service.end_listening_session_v2(
+            db,
+            session_id=req.session_id,
+            session_token=req.session_token,
+            seq=req.seq,
+            client_ts_ms=req.client_ts_ms,
+            position_seconds=req.position_seconds,
+            playback_rate=req.playback_rate,
+            is_playing=req.is_playing,
+            reason=req.reason,
+            is_finished=req.is_finished,
+            user_id=user_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    if not result:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return result
 
 
 @router.post("/session/start")

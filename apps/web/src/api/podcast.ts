@@ -43,6 +43,40 @@ interface PositionSyncData {
   playbackRate?: number;
 }
 
+export interface ListeningSessionStartV2Response {
+  session_id: number;
+  session_token: string;
+  tracking_version: number;
+  started_at: string;
+}
+
+export type ListeningSnapshotReason =
+  | "heartbeat"
+  | "pause"
+  | "hidden"
+  | "pagehide"
+  | "end"
+  | "manual";
+
+export interface ListeningSnapshotIngestV2Request {
+  session_id: number;
+  session_token?: string;
+  seq: number;
+  client_ts_ms: number;
+  position_seconds: number;
+  playback_rate: number;
+  is_playing: boolean;
+  reason: ListeningSnapshotReason;
+  is_finished?: boolean;
+}
+
+export interface ListeningSnapshotIngestV2Response {
+  accepted: boolean;
+  applied_delta_seconds: number;
+  server_total_active_seconds: number;
+  last_seq: number;
+}
+
 interface ApiLikeError {
   status?: number;
   message?: string;
@@ -236,6 +270,28 @@ export async function startListeningSession(
     episode_id: episodeId,
     listening_mode: listeningMode,
   });
+}
+
+export async function startListeningSessionV2(
+  episodeId: number,
+  listeningMode: "normal" | "intensive" = "normal",
+): Promise<ListeningSessionStartV2Response> {
+  return apiPost(`${BASE_URL}/session/start-v2`, {
+    episode_id: episodeId,
+    listening_mode: listeningMode,
+  });
+}
+
+export async function ingestListeningSessionV2(
+  payload: ListeningSnapshotIngestV2Request,
+): Promise<ListeningSnapshotIngestV2Response> {
+  return apiPost(`${BASE_URL}/session/ingest-v2`, payload);
+}
+
+export async function endListeningSessionV2(
+  payload: ListeningSnapshotIngestV2Request,
+): Promise<ListeningSnapshotIngestV2Response> {
+  return apiPost(`${BASE_URL}/session/end-v2`, payload);
 }
 
 export async function updateListeningSession(

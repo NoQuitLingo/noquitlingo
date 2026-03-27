@@ -35,6 +35,7 @@ import {
   shouldAttemptAutoResume,
   shouldMarkResumePendingOnPause,
 } from "./podcast/playbackRecovery";
+import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
 
 interface PodcastEpisode {
   id: number;
@@ -126,9 +127,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [listenedSeconds, setListenedSeconds] = useState(0);
   const activeListeningSinceRef = useRef<number | null>(null);
+  const sessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
+
+  useEffect(() => {
+    return () => {
+      sessionTrackerRef.current?.dispose();
+      sessionTrackerRef.current = null;
+    };
+  }, []);
 
   // Refs for use in ended event (avoids stale closures)
-  const sessionIdRef = useRef<number | null>(null);
   const currentEpisodeRef = useRef<PodcastEpisode | null>(null);
   const listenedSecondsRef = useRef(0);
   const isFinishingRef = useRef(false);
@@ -168,10 +176,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Keep refs in sync with state
   useEffect(() => {
-    sessionIdRef.current = sessionId;
-  }, [sessionId]);
-
-  useEffect(() => {
     currentEpisodeRef.current = currentEpisode;
   }, [currentEpisode]);
 
@@ -195,31 +199,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const getReportedActiveSeconds = useCallback(() => {
-    const baseSeconds = listenedSecondsRef.current;
-    const startedAt = activeListeningSinceRef.current;
-    if (startedAt === null) return baseSeconds;
-
-    const pendingSeconds = Math.max(0, (performance.now() - startedAt) / 1000);
-    return baseSeconds + pendingSeconds;
-  }, []);
-
   const sendSessionUpdateBeacon = useCallback(
-    (isFinished = false) => {
-      const activeSessionId = sessionIdRef.current;
-      if (!activeSessionId) return;
-
-      const currentPos = audioRef.current?.currentTime || 0;
-      const payload = JSON.stringify({
-        session_id: activeSessionId,
-        active_seconds: getReportedActiveSeconds(),
-        position_seconds: currentPos,
-        is_finished: isFinished,
-      });
-
-      navigator.sendBeacon("/api/podcast/session/update-beacon", payload);
+    (reason: "hidden" | "pagehide", isFinished = false) => {
+      sessionTrackerRef.current?.sendBeacon(reason, isFinished);
     },
-    [getReportedActiveSeconds],
+    [],
   );
 
   useEffect(() => {
@@ -281,17 +265,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       ).catch(console.error);
 
       // Best-effort server updates (may fail offline)
-      const activeSessionId = sessionIdRef.current;
-      if (activeSessionId) {
-        const reportActiveSeconds = getReportedActiveSeconds();
-        podcastApi
-          .endListeningSession(
-            activeSessionId,
-            reportActiveSeconds,
-            finalPosition,
-            true,
-          )
+      const tracker = sessionTrackerRef.current;
+      if (tracker) {
+        tracker
+          .end(true)
           .then(() => {
+            sessionTrackerRef.current = null;
+            setSessionId(null);
             console.log(`[Podcast] Episode marked completed (${reason})`);
           })
           .catch((error) => {
@@ -311,7 +291,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           );
       }
     },
-    [getReportedActiveSeconds],
+    [],
   );
 
   useEffect(() => {
@@ -615,19 +595,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     // 2. Lower-frequency Cloud Sync (5s)
     const cloudSyncInterval = setInterval(async () => {
-      if (isPlaying && sessionId) {
-        // 1. Sync Analytics (Time Spent)
-        // We use refs to get latest values without restarting the interval
-        const reportActiveSeconds = getReportedActiveSeconds();
-        if (reportActiveSeconds > 0) {
-          podcastApi
-            .updateListeningSession(
-              sessionId,
-              reportActiveSeconds,
-              audioRef.current?.currentTime || 0,
-            )
-            .catch((e) => console.warn("[Podcast] Session update failed:", e));
-        }
+      if (isPlaying && sessionTrackerRef.current) {
+        void sessionTrackerRef.current
+          .ingest("heartbeat")
+          .catch((e) => console.warn("[Podcast] Session update failed:", e));
 
         // 2. Sync Position (Resume State)
         const localPos = await getLocalPosition(currentEpisode.id);
@@ -655,14 +626,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const isFinishing = isFinishingRef.current;
         const dur = audioRef.current.duration;
 
-        if (sessionIdRef.current) {
-          podcastApi
-            .updateListeningSession(
-              sessionIdRef.current,
-              getReportedActiveSeconds(),
-              pos,
-              isFinishing,
-            )
+        if (sessionTrackerRef.current) {
+          void sessionTrackerRef.current
+            .ingest("pause", isFinishing)
             .catch((e) =>
               console.warn("[Podcast] Pause session update failed:", e),
             );
@@ -688,16 +654,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     // Save on beforeunload using sendBeacon for reliability
     const handleBeforeUnload = () => {
-      sendSessionUpdateBeacon(isFinishingRef.current);
+      sendSessionUpdateBeacon("pagehide", isFinishingRef.current);
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
-      sendSessionUpdateBeacon(false);
+      sendSessionUpdateBeacon("hidden", false);
     };
 
     const handlePageHide = () => {
-      sendSessionUpdateBeacon(false);
+      sendSessionUpdateBeacon("pagehide", false);
     };
 
     audioRef.current?.addEventListener("pause", handlePause);
@@ -718,7 +684,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     isPlaying,
     sessionId,
     playbackRate,
-    getReportedActiveSeconds,
     sendSessionUpdateBeacon,
   ]); // Removed listenedSeconds to avoid restarting interval
 
@@ -741,17 +706,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       finalizedEpisodeIdRef.current = null;
 
       // End previous session if exists
-      if (sessionId && currentEpisode) {
-        const reportActiveSeconds = getReportedActiveSeconds();
+      if (sessionTrackerRef.current) {
         try {
-          await podcastApi.endListeningSession(
-            sessionId,
-            reportActiveSeconds,
-            audioRef.current?.currentTime || 0,
-          );
+          await sessionTrackerRef.current.end(false);
         } catch (e) {
           console.error("Failed to end previous session:", e);
         }
+        sessionTrackerRef.current.dispose();
+        sessionTrackerRef.current = null;
       }
 
       // Set new episode
@@ -811,12 +773,25 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
         // Start session
         try {
-          const { session_id } = await podcastApi.startListeningSession(
-            episode.id,
-            "normal",
-          );
-          setSessionId(session_id);
+          const tracker = new PodcastSessionTracker({
+            episodeId: episode.id,
+            listeningMode: "normal",
+            getSnapshot: () => {
+              const node = audioRef.current;
+              return {
+                positionSeconds: node?.currentTime || 0,
+                playbackRate: playbackRateRef.current || 1,
+                isPlaying: Boolean(node && !node.paused),
+              };
+            },
+          });
+          sessionTrackerRef.current = tracker;
+
+          const started = await tracker.start();
+          setSessionId(started.session_id);
         } catch (e) {
+          sessionTrackerRef.current = null;
+          setSessionId(null);
           console.error("Failed to start session:", e);
         }
 
@@ -866,7 +841,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         resumePosition,
       );
     },
-    [sessionId, currentEpisode, getReportedActiveSeconds, playbackRate],
+    [playbackRate],
   );
 
   const playNextInQueue = useCallback(async () => {
@@ -975,17 +950,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Stop and cleanup
   const stop = useCallback(async () => {
-    if (sessionId) {
-      const reportActiveSeconds = getReportedActiveSeconds();
+    if (sessionTrackerRef.current) {
       try {
-        await podcastApi.endListeningSession(
-          sessionId,
-          reportActiveSeconds,
-          audioRef.current?.currentTime || 0,
-        );
+        await sessionTrackerRef.current.end(false);
       } catch (e) {
         console.error("Failed to end session:", e);
       }
+      sessionTrackerRef.current.dispose();
+      sessionTrackerRef.current = null;
     }
 
     if (audioRef.current) {
@@ -1005,7 +977,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     activeListeningSinceRef.current = null;
     playbackQueueRef.current = null;
     queueIndexRef.current = -1;
-  }, [sessionId, getReportedActiveSeconds]);
+  }, []);
 
   const value: PodcastContextValue = {
     // Playback State

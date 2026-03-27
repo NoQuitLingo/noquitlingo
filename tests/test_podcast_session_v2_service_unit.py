@@ -1,0 +1,231 @@
+from datetime import datetime
+
+import pytest
+from sqlalchemy import select
+
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastFeed,
+    PodcastListeningDelta,
+    PodcastListeningSession,
+)
+from app.services.content.podcast_service import podcast_service
+
+
+async def _create_episode(db_session, suffix: str) -> PodcastEpisode:
+    feed = PodcastFeed(
+        rss_url=f"https://example.com/{suffix}.xml",
+        title=f"Feed {suffix}",
+    )
+    episode = PodcastEpisode(
+        feed=feed,
+        guid=f"guid-{suffix}",
+        title=f"Episode {suffix}",
+        audio_url=f"https://example.com/{suffix}.mp3",
+        transcript_status="none",
+    )
+    db_session.add(feed)
+    db_session.add(episode)
+    await db_session.commit()
+    await db_session.refresh(episode)
+    return episode
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_in_order_accumulates(db_session):
+    episode = await _create_episode(db_session, "in-order")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    r1 = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=10,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    r2 = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=15,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    r3 = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=3,
+        client_ts_ms=11_000,
+        position_seconds=20,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    assert r1 is not None and r1["applied_delta_seconds"] == 0
+    assert r2 is not None and r2["applied_delta_seconds"] == 5
+    assert r3 is not None and r3["applied_delta_seconds"] == 5
+    assert r3["server_total_active_seconds"] == 10
+
+    stmt = (
+        select(PodcastListeningDelta)
+        .where(PodcastListeningDelta.session_id == session.id)
+        .order_by(PodcastListeningDelta.seq.asc())
+    )
+    rows = (await db_session.execute(stmt)).scalars().all()
+    assert [row.seq for row in rows] == [1, 2, 3]
+    assert [row.delta_seconds for row in rows] == [0, 5, 5]
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_duplicate_and_out_of_order_are_noop(db_session):
+    episode = await _create_episode(db_session, "dedupe")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=5,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=3,
+        client_ts_ms=11_000,
+        position_seconds=15,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+
+    duplicate = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=3,
+        client_ts_ms=12_000,
+        position_seconds=16,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    out_of_order = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=10,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+
+    assert duplicate is not None and duplicate["accepted"] is False
+    assert out_of_order is not None and out_of_order["accepted"] is False
+
+    session_row = await db_session.get(PodcastListeningSession, session.id)
+    assert session_row is not None
+    assert session_row.last_seq == 3
+
+    delta_stmt = select(PodcastListeningDelta).where(
+        PodcastListeningDelta.session_id == session.id
+    )
+    delta_count = len((await db_session.execute(delta_stmt)).scalars().all())
+    assert delta_count == 2
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_previous_not_playing_yields_zero_delta(db_session):
+    episode = await _create_episode(db_session, "not-playing")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+    )
+
+    first = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=1,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="manual",
+        user_id="u1",
+    )
+    second = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=2,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="manual",
+        user_id="u1",
+    )
+
+    assert first is not None and first["applied_delta_seconds"] == 0
+    assert second is not None and second["applied_delta_seconds"] == 0
+    assert second["server_total_active_seconds"] == 0
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_rejects_other_user_session(db_session):
+    episode = await _create_episode(db_session, "ownership")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="owner",
+        episode_id=episode.id,
+    )
+
+    result = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=int(datetime.utcnow().timestamp() * 1000),
+        position_seconds=10,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="other-user",
+    )
+
+    assert result is None

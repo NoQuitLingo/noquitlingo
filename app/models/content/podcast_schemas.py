@@ -3,7 +3,7 @@ Podcast Pydantic Schemas.
 Moved from app/api/routers/podcast.py to separate concerns.
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
@@ -117,6 +117,32 @@ class ListeningSessionUpdateRequest(BaseModel):
     total_active_seconds: int
     last_position_seconds: float
     is_finished: bool = False
+
+
+class ListeningSessionStartV2Response(BaseModel):
+    session_id: int
+    session_token: str
+    tracking_version: int = 2
+    started_at: str
+
+
+class ListeningSnapshotIngestV2Request(BaseModel):
+    session_id: int
+    session_token: str | None = None
+    seq: int = Field(ge=1)
+    client_ts_ms: int
+    position_seconds: float = 0.0
+    playback_rate: float = 1.0
+    is_playing: bool
+    reason: Literal["heartbeat", "pause", "hidden", "pagehide", "end", "manual"]
+    is_finished: bool = False
+
+
+class ListeningSnapshotIngestV2Response(BaseModel):
+    accepted: bool
+    applied_delta_seconds: int
+    server_total_active_seconds: int
+    last_seq: int
 
 
 class CheckSizeRequest(BaseModel):

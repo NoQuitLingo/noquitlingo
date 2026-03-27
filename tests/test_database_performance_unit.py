@@ -67,7 +67,8 @@ async def test_get_daily_study_time_and_channels_success():
             _ExecResult(rows=[(d1, 60)]),
             _ExecResult(rows=[(d2, 30)]),
             _ExecResult(rows=[(d1, 2000)]),
-            _ExecResult(rows=[(d2, 120)]),
+            _ExecResult(rows=[(d2, 100)]),
+            _ExecResult(rows=[(d2, 20)]),
             _ExecResult(
                 rows=[
                     SimpleNamespace(

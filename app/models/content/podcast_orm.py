@@ -8,6 +8,7 @@ Schema Design (2026-01-22):
 - PodcastEpisode: Episodes belong to Feed
 - UserEpisodeState: User's playback position & finished status per episode
 - PodcastListeningSession: Analytics logs for listening history
+- PodcastListeningDelta: Ordered committed deltas for v2 tracking
 """
 
 from datetime import datetime
@@ -15,6 +16,7 @@ from typing import Optional, List
 from sqlalchemy import (
     String,
     Integer,
+    BigInteger,
     Text,
     Boolean,
     TIMESTAMP,
@@ -142,6 +144,11 @@ class PodcastEpisode(Base):
         back_populates="episode",
         cascade="all, delete-orphan",
     )
+    listening_deltas: Mapped[List["PodcastListeningDelta"]] = relationship(
+        "PodcastListeningDelta",
+        back_populates="episode",
+        cascade="all, delete-orphan",
+    )
     favorites: Mapped[List["PodcastFavoriteEpisode"]] = relationship(
         "PodcastFavoriteEpisode",
         back_populates="episode",
@@ -236,9 +243,28 @@ class PodcastListeningSession(Base):
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
     ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    tracking_version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+    )
+    session_token_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_client_ts_ms: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    last_server_ts: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
 
     # Playback position at end of session
     last_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    last_is_playing: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+    )
+    last_playback_rate: Mapped[float] = mapped_column(
+        Float,
+        default=1.0,
+        server_default="1.0",
+    )
 
     # Analytics tag: normal podcast playback vs intensive listening player
     listening_mode: Mapped[str] = mapped_column(
@@ -248,4 +274,36 @@ class PodcastListeningSession(Base):
     # Relationships
     episode: Mapped["PodcastEpisode"] = relationship(
         "PodcastEpisode", back_populates="listening_sessions"
+    )
+    deltas: Mapped[List["PodcastListeningDelta"]] = relationship(
+        "PodcastListeningDelta",
+        back_populates="session",
+        cascade="all, delete-orphan",
+    )
+
+
+class PodcastListeningDelta(Base):
+    """Committed per-snapshot delta rows for podcast tracking v2."""
+
+    __tablename__ = "podcast_listening_deltas"
+    __table_args__ = (
+        UniqueConstraint("session_id", "seq", name="uq_pld_session_seq"),
+        Index("idx_pld_user_occurred", "user_id", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("podcast_listening_sessions.id"))
+    user_id: Mapped[str] = mapped_column(Text)
+    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
+    seq: Mapped[int] = mapped_column(Integer)
+    delta_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False)
+    ingest_source: Mapped[str] = mapped_column(String(20), default="heartbeat")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+
+    session: Mapped["PodcastListeningSession"] = relationship(
+        "PodcastListeningSession", back_populates="deltas"
+    )
+    episode: Mapped["PodcastEpisode"] = relationship(
+        "PodcastEpisode", back_populates="listening_deltas"
     )

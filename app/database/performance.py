@@ -7,7 +7,7 @@ from typing import Dict, Any
 from datetime import datetime, timedelta
 import math
 import logging
-from sqlalchemy import select, func, case, and_
+from sqlalchemy import select, func, case, and_, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
 
@@ -18,7 +18,12 @@ from app.database.core import (
     SentenceLearningRecord,
 )
 from app.models.orm import VoiceSession, ReviewLog, ReviewItem
-from app.models.content.podcast_orm import PodcastListeningSession, PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import (
+    PodcastListeningSession,
+    PodcastEpisode,
+    PodcastFeed,
+    PodcastListeningDelta,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -128,21 +133,42 @@ async def get_performance_data(
                 .subquery()
             )
 
-            # 5. Podcast Listening Sessions Subquery
-            podcast_subq = (
+            # 5. Podcast Listening (v2 deltas + legacy v1 fallback)
+            podcast_v1_scalar = (
                 select(
-                    func.sum(PodcastListeningSession.total_active_seconds).label(
-                        "p_time"
+                    func.coalesce(
+                        func.sum(PodcastListeningSession.total_active_seconds), 0
                     )
                 )
                 .where(
                     and_(
                         PodcastListeningSession.started_at >= cutoff,
                         PodcastListeningSession.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 1,
                     )
                 )
-                .subquery()
+                .scalar_subquery()
             )
+            podcast_v2_scalar = (
+                select(func.coalesce(func.sum(PodcastListeningDelta.delta_seconds), 0))
+                .select_from(PodcastListeningDelta)
+                .join(
+                    PodcastListeningSession,
+                    PodcastListeningDelta.session_id == PodcastListeningSession.id,
+                )
+                .where(
+                    and_(
+                        PodcastListeningDelta.occurred_at >= cutoff,
+                        PodcastListeningDelta.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 2,
+                    )
+                )
+                .scalar_subquery()
+            )
+
+            podcast_subq = select(
+                (podcast_v1_scalar + podcast_v2_scalar).label("p_time")
+            ).subquery()
 
             # Combined Query
             # Selecting columns from multiple subqueries creates a Cartesian product (cross join).
@@ -353,7 +379,7 @@ async def get_daily_study_time(
             }
 
             # 5. Podcast Listening by Day
-            podcast_stmt = (
+            podcast_v1_stmt = (
                 select(
                     day_trunc_tz(PodcastListeningSession.started_at).label("day"),
                     func.sum(PodcastListeningSession.total_active_seconds),
@@ -362,17 +388,42 @@ async def get_daily_study_time(
                     and_(
                         PodcastListeningSession.started_at >= cutoff,
                         PodcastListeningSession.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 1,
                     )
                 )
                 .group_by("day")
                 .order_by("day")
             )
-            podcast_res = await session.execute(podcast_stmt)
+            podcast_v1_res = await session.execute(podcast_v1_stmt)
             podcast_days = {
-                row[0].date().isoformat(): row[1] or 0 for row in podcast_res
+                row[0].date().isoformat(): row[1] or 0 for row in podcast_v1_res
             }
 
-            podcast_channel_stmt = (
+            podcast_v2_stmt = (
+                select(
+                    day_trunc_tz(PodcastListeningDelta.occurred_at).label("day"),
+                    func.sum(PodcastListeningDelta.delta_seconds),
+                )
+                .join(
+                    PodcastListeningSession,
+                    PodcastListeningDelta.session_id == PodcastListeningSession.id,
+                )
+                .where(
+                    and_(
+                        PodcastListeningDelta.occurred_at >= cutoff,
+                        PodcastListeningDelta.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 2,
+                    )
+                )
+                .group_by("day")
+                .order_by("day")
+            )
+            podcast_v2_res = await session.execute(podcast_v2_stmt)
+            for row in podcast_v2_res:
+                day_key = row[0].date().isoformat()
+                podcast_days[day_key] = podcast_days.get(day_key, 0) + (row[1] or 0)
+
+            podcast_channel_v1_stmt = (
                 select(
                     PodcastFeed.id.label("feed_id"),
                     PodcastFeed.title.label("feed_title"),
@@ -390,10 +441,60 @@ async def get_daily_study_time(
                     and_(
                         PodcastListeningSession.started_at >= cutoff,
                         PodcastListeningSession.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 1,
                     )
                 )
-                .group_by(PodcastFeed.id, PodcastFeed.title)
-                .order_by(func.sum(PodcastListeningSession.total_active_seconds).desc())
+                .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
+            )
+
+            podcast_channel_v2_stmt = (
+                select(
+                    PodcastFeed.id.label("feed_id"),
+                    PodcastFeed.title.label("feed_title"),
+                    PodcastFeed.image_url.label("feed_image_url"),
+                    func.sum(PodcastListeningDelta.delta_seconds).label(
+                        "total_seconds"
+                    ),
+                )
+                .join(
+                    PodcastListeningSession,
+                    PodcastListeningDelta.session_id == PodcastListeningSession.id,
+                )
+                .join(
+                    PodcastEpisode,
+                    PodcastListeningSession.episode_id == PodcastEpisode.id,
+                )
+                .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+                .where(
+                    and_(
+                        PodcastListeningDelta.occurred_at >= cutoff,
+                        PodcastListeningDelta.user_id == user_id,
+                        PodcastListeningSession.tracking_version == 2,
+                    )
+                )
+                .group_by(PodcastFeed.id, PodcastFeed.title, PodcastFeed.image_url)
+            )
+
+            podcast_channel_union = union_all(
+                podcast_channel_v1_stmt,
+                podcast_channel_v2_stmt,
+            ).subquery()
+
+            podcast_channel_stmt = (
+                select(
+                    podcast_channel_union.c.feed_id,
+                    podcast_channel_union.c.feed_title,
+                    podcast_channel_union.c.feed_image_url,
+                    func.sum(podcast_channel_union.c.total_seconds).label(
+                        "total_seconds"
+                    ),
+                )
+                .group_by(
+                    podcast_channel_union.c.feed_id,
+                    podcast_channel_union.c.feed_title,
+                    podcast_channel_union.c.feed_image_url,
+                )
+                .order_by(func.sum(podcast_channel_union.c.total_seconds).desc())
                 .limit(10)
             )
             podcast_channel_res = await session.execute(podcast_channel_stmt)
