@@ -1388,6 +1388,35 @@ class PodcastService:
 
     # --- Listening Session (Analytics) ---
 
+    @staticmethod
+    def _resolve_total_active_seconds(
+        previous_total_active_seconds: int,
+        previous_last_position_seconds: float,
+        reported_total_active_seconds: int,
+        reported_last_position_seconds: float,
+    ) -> int:
+        """Merge reported active seconds with server state conservatively.
+
+        We trust client-reported active time first, then recover missed foreground/
+        background intervals from positive playback position delta after the first
+        meaningful checkpoint in this session.
+        """
+
+        previous_total = max(0, int(previous_total_active_seconds or 0))
+        previous_position = max(0.0, float(previous_last_position_seconds or 0.0))
+        reported_total = max(0, int(reported_total_active_seconds or 0))
+        reported_position = max(0.0, float(reported_last_position_seconds or 0.0))
+
+        merged_total = max(previous_total, reported_total)
+
+        has_checkpoint = previous_total > 0 or previous_position > 0
+        if has_checkpoint:
+            position_gain = max(0.0, reported_position - previous_position)
+            if position_gain > 0:
+                merged_total = max(merged_total, previous_total + int(position_gain))
+
+        return merged_total
+
     async def start_listening_session(
         self,
         db: AsyncSession,
@@ -1442,8 +1471,16 @@ class PodcastService:
         if not session:
             return None
 
-        session.total_active_seconds = total_active_seconds
-        session.last_position_seconds = last_position_seconds
+        session.total_active_seconds = self._resolve_total_active_seconds(
+            previous_total_active_seconds=session.total_active_seconds,
+            previous_last_position_seconds=session.last_position_seconds,
+            reported_total_active_seconds=total_active_seconds,
+            reported_last_position_seconds=last_position_seconds,
+        )
+        session.last_position_seconds = max(
+            float(session.last_position_seconds or 0.0),
+            float(last_position_seconds or 0.0),
+        )
         await db.commit()
         await db.refresh(session)
 
@@ -1477,8 +1514,16 @@ class PodcastService:
             return None
 
         session.ended_at = datetime.utcnow()
-        session.total_active_seconds = total_active_seconds
-        session.last_position_seconds = last_position_seconds
+        session.total_active_seconds = self._resolve_total_active_seconds(
+            previous_total_active_seconds=session.total_active_seconds,
+            previous_last_position_seconds=session.last_position_seconds,
+            reported_total_active_seconds=total_active_seconds,
+            reported_last_position_seconds=last_position_seconds,
+        )
+        session.last_position_seconds = max(
+            float(session.last_position_seconds or 0.0),
+            float(last_position_seconds or 0.0),
+        )
         await db.commit()
         await db.refresh(session)
 

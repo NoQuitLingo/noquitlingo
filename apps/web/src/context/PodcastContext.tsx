@@ -204,6 +204,24 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     return baseSeconds + pendingSeconds;
   }, []);
 
+  const sendSessionUpdateBeacon = useCallback(
+    (isFinished = false) => {
+      const activeSessionId = sessionIdRef.current;
+      if (!activeSessionId) return;
+
+      const currentPos = audioRef.current?.currentTime || 0;
+      const payload = JSON.stringify({
+        session_id: activeSessionId,
+        active_seconds: getReportedActiveSeconds(),
+        position_seconds: currentPos,
+        is_finished: isFinished,
+      });
+
+      navigator.sendBeacon("/api/podcast/session/update-beacon", payload);
+    },
+    [getReportedActiveSeconds],
+  );
+
   useEffect(() => {
     if (!isPlaying) {
       commitActiveListeningElapsed();
@@ -637,6 +655,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const isFinishing = isFinishingRef.current;
         const dur = audioRef.current.duration;
 
+        if (sessionIdRef.current) {
+          podcastApi
+            .updateListeningSession(
+              sessionIdRef.current,
+              getReportedActiveSeconds(),
+              pos,
+              isFinishing,
+            )
+            .catch((e) =>
+              console.warn("[Podcast] Pause session update failed:", e),
+            );
+        }
+
         await savePositionLocal(
           currentEpisode.id,
           pos,
@@ -657,38 +688,30 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     // Save on beforeunload using sendBeacon for reliability
     const handleBeforeUnload = () => {
-      const currentPos = audioRef.current?.currentTime || 0;
+      sendSessionUpdateBeacon(isFinishingRef.current);
+    };
 
-      // If we are finishing, we should report completed status
-      const isFinishing = isFinishingRef.current;
-      const finalPos = isFinishing
-        ? audioRef.current?.duration || currentPos
-        : currentPos;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "hidden") return;
+      sendSessionUpdateBeacon(false);
+    };
 
-      if (currentPos > 0 || isFinishing) {
-        // Legacy session update
-        const data = JSON.stringify({
-          session_id: sessionId,
-          active_seconds: getReportedActiveSeconds(),
-          position_seconds: finalPos,
-          is_finished: isFinishing,
-        });
-        navigator.sendBeacon("/api/podcast/session/update-beacon", data);
-
-        // Also try to save locally (synchronously might not work well, but worth a try)
-        // IndexedDB is async, so we can't guarantee it works in beforeunload.
-        // We rely on the 1s interval having saved recently.
-      }
+    const handlePageHide = () => {
+      sendSessionUpdateBeacon(false);
     };
 
     audioRef.current?.addEventListener("pause", handlePause);
     window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
 
     return () => {
       clearInterval(localSaveInterval);
       clearInterval(cloudSyncInterval);
       audioRef.current?.removeEventListener("pause", handlePause);
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
     };
   }, [
     currentEpisode,
@@ -696,6 +719,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     sessionId,
     playbackRate,
     getReportedActiveSeconds,
+    sendSessionUpdateBeacon,
   ]); // Removed listenedSeconds to avoid restarting interval
 
   // Play an episode
