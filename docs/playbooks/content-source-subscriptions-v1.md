@@ -37,7 +37,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 
 ## Storage Root and Path Contracts
 
-- Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.english_tense_practice/downloads`).
+- Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.lumoralingo/downloads`, auto-migrates legacy `~/.english_tense_practice`).
 - Native reading path: `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}`.
 - Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__lumoralingo_shared_download__/...`.
 - EPUB provider catalog root defaults to `<CONTENT_DOWNLOAD_DIR>/epub` (or `EPUB_LIBRARY_DIR` override).
@@ -57,7 +57,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 - Built-in local subscriptions are always active and cannot be unsubscribed (`DELETE /api/subscriptions/{id}` returns 400).
 - Storage split:
   - remote downloads stay under `CONTENT_DOWNLOAD_DIR`
-  - built-in local scans `LOCAL_EPUB_LIBRARY_DIR` / `LOCAL_AUDIOBOOK_LIBRARY_DIR` (default `<home>/.english_tense_practice/local-resources/{epub|audiobooks}`)
+  - built-in local scans `LOCAL_EPUB_LIBRARY_DIR` / `LOCAL_AUDIOBOOK_LIBRARY_DIR` (default `<home>/.lumoralingo/local-resources/{epub|audiobooks}`)
 
 ## Web UX Contracts for Podcast Source in Library
 
