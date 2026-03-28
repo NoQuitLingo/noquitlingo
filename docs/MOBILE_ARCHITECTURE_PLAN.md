@@ -8,27 +8,27 @@
 
 ## Quick Status Overview
 
-| Metric                    | Current | Target | Notes                                        |
-| ------------------------- | ------- | ------ | -------------------------------------------- |
-| **Mobile 屏幕数**         | 19      | 20     | 仅缺 VoiceLab (可选)                         |
-| **共享 Hooks 使用率**     | 100%    | 100%   | ✅ 所有11个hooks已被Mobile使用               |
-| **API 复用率**            | 100%    | 100%   | ✅ 全部通过@lumoralingo/api                          |
-| **业务逻辑复用率**        | 95%+    | 95%+   | ✅ 仅UI层平台特定                            |
+| Metric                            | Current | Target | Notes                                        |
+| --------------------------------- | ------- | ------ | -------------------------------------------- |
+| **Mobile 屏幕数**                 | 19      | 20     | 仅缺 VoiceLab (可选)                         |
+| **共享 Hooks 使用率**             | 100%    | 100%   | ✅ 所有11个hooks已被Mobile使用               |
+| **API 复用率**                    | 100%    | 100%   | ✅ 全部通过@lumoralingo/api                  |
+| **业务逻辑复用率**                | 95%+    | 95%+   | ✅ 仅UI层平台特定                            |
 | **@lumoralingo/ui-tokens 使用率** | 75%     | 90%    | ⚠️ Tailwind preset 已集成，个别组件需调整    |
-| **Web 功能对等度**        | 95%     | 95%    | ✅ 核心功能全部完成，仅缺开发者工具/VoiceLab |
+| **Web 功能对等度**                | 95%     | 95%    | ✅ 核心功能全部完成，仅缺开发者工具/VoiceLab |
 
 ---
 
 ## Implementation Status (Infrastructure)
 
-| Component                | Status   | Location                                 |
-| ------------------------ | -------- | ---------------------------------------- |
-| `@lumoralingo/store`             | **DONE** | `packages/store/`                        |
-| `@lumoralingo/ui-tokens`         | **DONE** | `packages/ui-tokens/`                    |
-| `@lumoralingo/api` endpoints     | **DONE** | `packages/api/src/endpoints/`            |
-| Platform Adapter         | **DONE** | `packages/shared/src/platform/`          |
-| Mobile initialization    | **DONE** | `apps/mobile/src/lib/platform-init.ts`   |
-| SSE Parser (with buffer) | **DONE** | `packages/shared/src/utils/sseParser.ts` |
+| Component                    | Status   | Location                                 |
+| ---------------------------- | -------- | ---------------------------------------- |
+| `@lumoralingo/store`         | **DONE** | `packages/store/`                        |
+| `@lumoralingo/ui-tokens`     | **DONE** | `packages/ui-tokens/`                    |
+| `@lumoralingo/api` endpoints | **DONE** | `packages/api/src/endpoints/`            |
+| Platform Adapter             | **DONE** | `packages/shared/src/platform/`          |
+| Mobile initialization        | **DONE** | `apps/mobile/src/lib/platform-init.ts`   |
+| SSE Parser (with buffer)     | **DONE** | `packages/shared/src/utils/sseParser.ts` |
 
 ## Implementation Status (Shared Hooks)
 
@@ -99,14 +99,14 @@
 
 ### Current State Analysis (Updated 2026-01-29)
 
-| Aspect         | Web (`apps/web`)  | Mobile (`apps/mobile`) | Gap              |
-| -------------- | ----------------- | ---------------------- | ---------------- |
-| **Views**      | 18 complete views | 19 screens             | ✅ 仅缺 VoiceLab |
-| **Components** | 50+ components    | 8 components           | ✅ 核心组件完成  |
-| **Hooks**      | 11 shared hooks   | 100% 复用 @lumoralingo/shared  | ✅ 完全复用      |
-| **API Layer**  | `@lumoralingo/api`        | 100% 复用 @lumoralingo/api     | ✅ 完全复用      |
-| **State**      | `@lumoralingo/store`      | 100% 复用 @lumoralingo/store   | ✅ 完全复用      |
-| **Styling**    | Tailwind + tokens | NativeWind + tokens    | ✅ 共享 preset   |
+| Aspect         | Web (`apps/web`)     | Mobile (`apps/mobile`)        | Gap              |
+| -------------- | -------------------- | ----------------------------- | ---------------- |
+| **Views**      | 18 complete views    | 19 screens                    | ✅ 仅缺 VoiceLab |
+| **Components** | 50+ components       | 8 components                  | ✅ 核心组件完成  |
+| **Hooks**      | 11 shared hooks      | 100% 复用 @lumoralingo/shared | ✅ 完全复用      |
+| **API Layer**  | `@lumoralingo/api`   | 100% 复用 @lumoralingo/api    | ✅ 完全复用      |
+| **State**      | `@lumoralingo/store` | 100% 复用 @lumoralingo/store  | ✅ 完全复用      |
+| **Styling**    | Tailwind + tokens    | NativeWind + tokens           | ✅ 共享 preset   |
 
 ### Achieved Architecture
 
@@ -567,8 +567,8 @@ setPlatformAdapter({
 
 ### Complete Feature Comparison
 
-| Feature                 | Web Status  | Mobile Status | Shared Hook/Logic                   | Notes              |
-| ----------------------- | ----------- | ------------- | ----------------------------------- | ------------------ |
+| Feature                 | Web Status  | Mobile Status | Shared Hook/Logic                           | Notes              |
+| ----------------------- | ----------- | ------------- | ------------------------------------------- | ------------------ |
 | **Login**               | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useAuthStore`           |                    |
 | **Register**            | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useAuthStore`           | 密码强度验证完成   |
 | **Article List**        | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useArticleList`        |                    |
@@ -586,13 +586,13 @@ setPlatformAdapter({
 | **Voice Mode**          | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useNegotiationSession` | PTT WebSocket实现  |
 | **Dictionary (Screen)** | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useWordExplainer`      | 独立搜索页面       |
 | **Settings**            | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useSettingsStore`       | 偏好+通知+密码修改 |
-| **Image Lightbox**      | ✅ Complete | ✅ Complete   | -                                   | 点击放大           |
+| **Image Lightbox**      | ✅ Complete | ✅ Complete   | -                                           | 点击放大           |
 | **Sweep (Bulk Mark)**   | ✅ Complete | ✅ Complete   | `@lumoralingo/api/proficiencyApi`           | 阅读设置中实现     |
 | **Proficiency Lab**     | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useProficiencyTest`    | 能力校准完成       |
-| **Voice Lab**           | ✅ Complete | ❌ Missing    | Platform-specific                   | **Task M-08** (P3) |
-| **AUI Demo**            | ✅ Complete | ❌ Missing    | -                                   | **Task M-10** (P3) |
-| **Debug Views**         | ✅ Complete | ❌ Missing    | -                                   | **Task M-11** (P3) |
-| **OPML Import**         | ✅ Complete | ❌ Missing    | -                                   | **Task M-12** (P3) |
+| **Voice Lab**           | ✅ Complete | ❌ Missing    | Platform-specific                           | **Task M-08** (P3) |
+| **AUI Demo**            | ✅ Complete | ❌ Missing    | -                                           | **Task M-10** (P3) |
+| **Debug Views**         | ✅ Complete | ❌ Missing    | -                                           | **Task M-11** (P3) |
+| **OPML Import**         | ✅ Complete | ❌ Missing    | -                                           | **Task M-12** (P3) |
 
 ### Task Backlog for Mobile Feature Parity
 
@@ -796,7 +796,7 @@ pnpm turbo test --filter=@lumoralingo/shared
 ## File Structure Summary (Target State)
 
 ```
-nce-english-practices/
+lumoralingo-practices/
 ├── apps/
 │   ├── web/                          # Vite + React
 │   │   ├── src/
@@ -1059,8 +1059,8 @@ export default function AUIDemo() {
 
 ### Code Reuse Breakdown
 
-| Package          | Web Usage | Mobile Usage | Reuse Rate |
-| ---------------- | --------- | ------------ | ---------- |
+| Package                  | Web Usage | Mobile Usage | Reuse Rate |
+| ------------------------ | --------- | ------------ | ---------- |
 | `@lumoralingo/api`       | ✅        | ✅           | 100%       |
 | `@lumoralingo/shared`    | ✅        | ✅           | 100%       |
 | `@lumoralingo/store`     | ✅        | ✅           | 100%       |

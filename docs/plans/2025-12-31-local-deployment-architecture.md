@@ -29,7 +29,7 @@ This project is a comprehensive English learning platform with multiple features
 ### Directory Structure
 
 ```
-nce-english-practices/
+lumoralingo-practices/
 ├── Dockerfile                    # Multi-stage build (React + FastAPI)
 ├── deploy/
 │   ├── docker-compose.yml       # Service orchestration
@@ -300,13 +300,13 @@ set -e
 
 BACKUP_DIR="/backups"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-FILENAME="nce_backup_${TIMESTAMP}.sql.gz"
+FILENAME="lumoralingo_backup_${TIMESTAMP}.sql.gz"
 
 # Execute backup
 pg_dump -h postgres -U ${PGUSER} ${PGDATABASE} | gzip > ${BACKUP_DIR}/${FILENAME}
 
 # Cleanup old backups (7 days retention)
-find ${BACKUP_DIR} -name "nce_backup_*.sql.gz" -mtime +7 -delete
+find ${BACKUP_DIR} -name "lumoralingo_backup_*.sql.gz" -mtime +7 -delete
 
 echo "✅ Backup complete: ${FILENAME}"
 ```
@@ -322,7 +322,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ./scripts/restore.sh list
 
 # Restore specific backup
-./scripts/restore.sh nce_backup_20250101_020000.sql.gz
+./scripts/restore.sh lumoralingo_backup_20250101_020000.sql.gz
 ```
 
 **Workflow**:
@@ -465,7 +465,7 @@ logging:
 docker compose down
 
 # Step 2: Restore backup
-./scripts/restore.sh nce_backup_20250101_020000.sql.gz
+./scripts/restore.sh lumoralingo_backup_20250101_020000.sql.gz
 
 # Step 3: Redeploy
 ./scripts/deploy.sh

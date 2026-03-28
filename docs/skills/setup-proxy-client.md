@@ -28,7 +28,7 @@ services:
       - ./config.json:/etc/xray/config.json
     ports:
       # Expose SOCKS5 port
-      # 0.0.0.0 is required so other Docker containers (like nce-app) can access it
+      # 0.0.0.0 is required so other Docker containers (like lumoralingo-app) can access it
       - "0.0.0.0:7890:1080"
       # Expose HTTP port (optional)
       - "0.0.0.0:7891:1081"
@@ -127,7 +127,7 @@ docker logs proxy-client
 
 ## 5. Configure the Application
 
-Now, connect the `nce-english-practices` application to this proxy.
+Now, connect the `lumoralingo-practices` application to this proxy.
 
 Since the proxy is running on the host machine (mapped to port 7890) and the app is in a Docker container, you need to use the Docker Host IP.
 
@@ -146,7 +146,7 @@ PROXY_URL=socks5://172.17.0.1:7890
 **Restart the application:**
 
 ```bash
-cd /path/to/nce-english-practices/deploy
+cd /path/to/lumoralingo-practices/deploy
 ./scripts/deploy.sh
 ```
 

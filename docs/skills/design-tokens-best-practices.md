@@ -725,7 +725,7 @@ Style Dictionary 的强大之处在于能够从同一套 Tokens 定义中生成�
     "css": {
       "transformGroup": "css",
       "buildPath": "dist/css/",
-      "prefix": "nce",
+      "prefix": "lumoralingo",
       "files": [
         {
           "destination": "variables.css",
@@ -2711,7 +2711,7 @@ fun AppTheme(
     "css": {
       "transformGroup": "css",
       "buildPath": "dist/css/",
-      "prefix": "nce",
+      "prefix": "lumoralingo",
       "files": [
         {
           "destination": "variables.css",

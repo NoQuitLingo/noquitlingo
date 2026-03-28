@@ -69,18 +69,18 @@
 
 ### Proposed Changes
 
-#### [MODIFY] [SentenceStudy.jsx](file:///C:/workspace/nce-english-practices/frontend/src/components/sentence-study/SentenceStudy.jsx)
+#### [MODIFY] [SentenceStudy.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/sentence-study/SentenceStudy.jsx)
 
 1. 在组件挂载时解析 `window.location.search` 获取 `source_id` 和 `sentence` 参数
 2. 如果有参数，跳过 BookShelf/ArticleList，直接调用 `startStudying(sourceId)`
 3. 在 `COMPLETED` 视图添加 "Read Full Article" 按钮，使用 `window.location.href` 跳转
 
-#### [MODIFY] [ReadingMode.jsx](file:///C:/workspace/nce-english-practices/frontend/src/components/reading/ReadingMode.jsx)
+#### [MODIFY] [ReadingMode.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/reading/ReadingMode.jsx)
 
 1. 在组件挂载时解析 URL 参数
 2. 如果有 `source_id`，跳过 ArticleListView，直接调用 `loadArticle(sourceId)`
 
-#### [MODIFY] [ReaderView.jsx](file:///C:/workspace/nce-english-practices/frontend/src/components/reading/ReaderView.jsx)
+#### [MODIFY] [ReaderView.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/reading/ReaderView.jsx)
 
 1. 在工具栏区域添加 "Deep Study" 按钮
 2. 点击后跳转到 `/sentence-study?source_id=${article.id}`

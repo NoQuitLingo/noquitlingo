@@ -58,7 +58,7 @@
 
 ```bash
 git clone <repository-url>
-cd nce-english-practices
+cd lumoralingo-practices
 ```
 
 ### 2. 安装依赖
