@@ -51,7 +51,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
       <ScrollView className="flex-1 mb-6 bg-bg-surface p-4 rounded-xl border border-border-default">
         {isLoading && !hasOverview ? (
           <View className="items-center py-8">
-            <ActivityIndicator color="#C8D0DC" size="large" />
+            <ActivityIndicator color="#1b1f24" size="large" />
             <Text className="text-text-muted mt-4 text-sm">
               Generating overview...
             </Text>
@@ -96,7 +96,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
         disabled={isLoading}
         style={{ opacity: isLoading ? 0.5 : 1 }}
       >
-        <Play size={20} color="#050505" fill="#050505" />
+        <Play size={20} color="#ffffff" fill="#ffffff" />
         <Text className="text-bg-base font-bold ml-2 text-lg">
           START STUDYING
         </Text>
@@ -184,7 +184,7 @@ const MobileExplanationCard = ({
       {/* Content */}
       <View className="p-4 min-h-[100px]">
         {simplifiedText ? (
-          <SimpleMarkdown style={{ color: "#E0E0E0", fontSize: 16 }}>
+          <SimpleMarkdown style={{ color: "#1b1f24", fontSize: 16 }}>
             {simplifiedText}
           </SimpleMarkdown>
         ) : (
@@ -241,11 +241,11 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("accent-success")) return "#C8D0DC";
+  if (className.includes("accent-success")) return "#1b1f24";
   if (className.includes("category-blue")) return "#60A5FA";
   if (className.includes("category-indigo")) return "#818CF8";
   if (className.includes("category-red")) return "#F87171";
-  return "#E0E0E0";
+  return "#1b1f24";
 };
 
 const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
@@ -386,7 +386,7 @@ const StudyingView = ({
               className="flex-1 bg-bg-elevated py-4 rounded-xl items-center border border-border-default flex-row justify-center"
               onPress={onUnclear}
             >
-              <HelpCircle size={20} color="#E0E0E0" className="mr-2" />
+              <HelpCircle size={20} color="#1b1f24" className="mr-2" />
               <Text className="text-text-primary font-bold uppercase text-sm">
                 Unclear
               </Text>
@@ -409,7 +409,7 @@ const StudyingView = ({
 
 const CompletedView = ({ stats, onFinish }: any) => (
   <View className="flex-1 p-6 items-center justify-center">
-    <CheckCircle size={64} color="#C8D0DC" />
+    <CheckCircle size={64} color="#1b1f24" />
     <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
       Session Complete!
     </Text>
@@ -867,7 +867,7 @@ export default function StudyScreen() {
 
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#D6D6DA" size={24} />
+          <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-sm">
           Sentence Study
@@ -877,7 +877,7 @@ export default function StudyScreen() {
       <View className="flex-1">
         {view === "LOADING" && (
           <View className="flex-1 justify-center items-center">
-            <ActivityIndicator color="#C8D0DC" size="large" />
+            <ActivityIndicator color="#1b1f24" size="large" />
           </View>
         )}
 

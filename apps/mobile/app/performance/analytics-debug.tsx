@@ -63,7 +63,7 @@ export default function AnalyticsDebugScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#D6D6DA" size={24} />
+          <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           Analytics Debug
@@ -79,7 +79,7 @@ export default function AnalyticsDebugScreen() {
             onPress={() => trackSampleAnalyticsEvent()}
             className="px-3 py-2 rounded-lg border border-accent-primary/30 bg-accent-primary/10 flex-row items-center"
           >
-            <Send size={14} color="#C8D0DC" />
+            <Send size={14} color="#1b1f24" />
             <Text className="text-accent-primary text-[11px] font-bold uppercase ml-1">
               Sample
             </Text>
@@ -237,7 +237,7 @@ export default function AnalyticsDebugScreen() {
 
           {eventsLoading ? (
             <View className="py-8 items-center">
-              <ActivityIndicator size="small" color="#C8D0DC" />
+              <ActivityIndicator size="small" color="#1b1f24" />
             </View>
           ) : serverEvents.length === 0 ? (
             <Text className="text-text-muted text-xs">

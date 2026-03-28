@@ -107,7 +107,7 @@ export default function PlayerBar() {
         </TouchableOpacity>
 
         <TouchableOpacity onPress={closePlayer} className="p-1">
-          <X size={16} color="#666" />
+          <X size={16} color="#6b7280" />
         </TouchableOpacity>
       </Pressable>
     </View>

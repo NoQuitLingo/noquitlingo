@@ -66,7 +66,7 @@ export default function PodcastOpmlScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#1b1f24" />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           OPML Import/Export
@@ -79,7 +79,7 @@ export default function PodcastOpmlScreen() {
       >
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center mb-2">
-            <Upload size={16} color="#00FF94" />
+            <Upload size={16} color="#1b1f24" />
             <Text className="text-text-primary font-bold ml-2">
               Import OPML
             </Text>
@@ -93,7 +93,7 @@ export default function PodcastOpmlScreen() {
             multiline
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             placeholder={'<?xml version="1.0" ...>'}
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
           />
           <TouchableOpacity
             onPress={handleImport}
@@ -101,7 +101,7 @@ export default function PodcastOpmlScreen() {
             className="mt-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30 items-center"
           >
             {importing ? (
-              <ActivityIndicator size="small" color="#00FF94" />
+              <ActivityIndicator size="small" color="#1b1f24" />
             ) : (
               <Text className="text-accent-primary text-xs font-bold uppercase">
                 Import
@@ -112,7 +112,7 @@ export default function PodcastOpmlScreen() {
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4">
           <View className="flex-row items-center mb-2">
-            <Download size={16} color="#00E0FF" />
+            <Download size={16} color="#2563eb" />
             <Text className="text-text-primary font-bold ml-2">
               Export OPML
             </Text>
@@ -123,7 +123,7 @@ export default function PodcastOpmlScreen() {
             className="py-2 rounded-lg bg-accent-info/10 border border-accent-info/30 items-center mb-3"
           >
             {exporting ? (
-              <ActivityIndicator size="small" color="#00E0FF" />
+              <ActivityIndicator size="small" color="#2563eb" />
             ) : (
               <Text className="text-accent-info text-xs font-bold uppercase">
                 Generate Export
@@ -137,7 +137,7 @@ export default function PodcastOpmlScreen() {
             multiline
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             placeholder="Exported XML will appear here"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
           />
         </View>
       </ScrollView>

@@ -110,7 +110,7 @@ export default function PodcastFavoritesScreen() {
           })
         }
       >
-        <PlayCircle size={22} color="#00FF94" />
+        <PlayCircle size={22} color="#1b1f24" />
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -119,7 +119,7 @@ export default function PodcastFavoritesScreen() {
         onPress={() => handleRemove(item.episode.id)}
       >
         {removing[item.episode.id] ? (
-          <ActivityIndicator size="small" color="#A0A0A0" />
+          <ActivityIndicator size="small" color="#6b7280" />
         ) : (
           <Trash2 size={18} color="#FF4D6D" />
         )}
@@ -131,7 +131,7 @@ export default function PodcastFavoritesScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
           Favorites
@@ -182,7 +182,7 @@ export default function PodcastFavoritesScreen() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#00FF94" />
+          <ActivityIndicator size="large" color="#1b1f24" />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -197,7 +197,7 @@ export default function PodcastFavoritesScreen() {
               contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
               ListEmptyComponent={
                 <View className="mt-20 items-center">
-                  <Heart size={42} color="#666" />
+                  <Heart size={42} color="#6b7280" />
                   <Text className="text-text-muted mt-3">
                     No favorite episodes yet
                   </Text>

@@ -74,10 +74,10 @@ export default function VoiceLabRoute() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center ml-2">
-          <Beaker size={16} color="#00FF94" />
+          <Beaker size={16} color="#1b1f24" />
           <Text className="text-text-primary font-bold ml-2 text-base">
             Voice Lab
           </Text>
@@ -115,7 +115,7 @@ export default function VoiceLabRoute() {
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center mb-3">
-            <Volume2 size={16} color="#00FF94" />
+            <Volume2 size={16} color="#1b1f24" />
             <Text className="text-text-primary font-bold ml-2">
               Quick TTS Check
             </Text>
@@ -125,7 +125,7 @@ export default function VoiceLabRoute() {
             onChangeText={setTtsText}
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
             placeholder="Enter text"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             multiline
           />
           <TouchableOpacity
@@ -134,7 +134,7 @@ export default function VoiceLabRoute() {
             className="mt-3 bg-accent-primary/10 border border-accent-primary/30 rounded-lg py-2 items-center"
           >
             {loadingTts ? (
-              <ActivityIndicator size="small" color="#00FF94" />
+              <ActivityIndicator size="small" color="#1b1f24" />
             ) : (
               <Text className="text-accent-primary text-xs font-bold uppercase">
                 Validate Text Path ({provider})
@@ -145,7 +145,7 @@ export default function VoiceLabRoute() {
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center mb-3">
-            <Bot size={16} color="#00E0FF" />
+            <Bot size={16} color="#2563eb" />
             <Text className="text-text-primary font-bold ml-2">
               LLM Loop Test
             </Text>
@@ -155,7 +155,7 @@ export default function VoiceLabRoute() {
             onChangeText={setLlmInput}
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
             placeholder="Ask something"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             multiline
           />
           <TouchableOpacity
@@ -164,7 +164,7 @@ export default function VoiceLabRoute() {
             className="mt-3 bg-accent-info/10 border border-accent-info/30 rounded-lg py-2 items-center"
           >
             {loadingLlm ? (
-              <ActivityIndicator size="small" color="#00E0FF" />
+              <ActivityIndicator size="small" color="#2563eb" />
             ) : (
               <Text className="text-accent-info text-xs font-bold uppercase">
                 Run LLM Test
@@ -184,7 +184,7 @@ export default function VoiceLabRoute() {
           onPress={() => router.push("/voice")}
           className="bg-bg-surface border border-border-default rounded-xl p-4 flex-row items-center justify-center"
         >
-          <Mic size={16} color="#00FF94" />
+          <Mic size={16} color="#1b1f24" />
           <Text className="text-text-primary font-bold ml-2">
             Open Voice Mode Conversation
           </Text>

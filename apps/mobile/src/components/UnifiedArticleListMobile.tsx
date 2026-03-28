@@ -172,7 +172,7 @@ export default function UnifiedArticleListMobile({
         <View className="flex-row items-center">
           <CheckCircle
             size={14}
-            color="#C8D0DC"
+            color="#1b1f24"
             style={{
               display: sectionTitle.includes("Completed") ? "flex" : "none",
             }}
@@ -218,7 +218,7 @@ export default function UnifiedArticleListMobile({
                     </View>
                     {item.status === "completed" && (
                       <View className="flex-row items-center">
-                        <CheckCircle size={12} color="#C8D0DC" />
+                        <CheckCircle size={12} color="#1b1f24" />
                         <Text className="text-accent-primary text-[10px] ml-1 font-mono">
                           COMPLETED
                         </Text>
@@ -234,7 +234,7 @@ export default function UnifiedArticleListMobile({
                     )}
                     {item.status === "read" && (
                       <View className="flex-row items-center">
-                        <BookOpen size={12} color="#888888" />
+                        <BookOpen size={12} color="#6b7280" />
                         <Text className="text-text-secondary text-[10px] ml-1 font-mono">
                           READ
                         </Text>
@@ -263,7 +263,7 @@ export default function UnifiedArticleListMobile({
   if (isLoadingBooks || isLoadingArticles) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#C8D0DC" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
@@ -285,7 +285,7 @@ export default function UnifiedArticleListMobile({
               </Text>
               <ChevronDown
                 size={16}
-                color="#666666"
+                color="#6b7280"
                 style={{ marginLeft: 4 }}
               />
             </TouchableOpacity>
@@ -295,7 +295,7 @@ export default function UnifiedArticleListMobile({
               className="bg-bg-surface p-2 rounded-full border border-border"
               onPress={onSettingsPress}
             >
-              <Settings size={20} color="#D6D6DA" />
+              <Settings size={20} color="#4b5563" />
             </TouchableOpacity>
           )}
         </View>

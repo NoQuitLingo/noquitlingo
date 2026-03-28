@@ -25,7 +25,7 @@ import { useState } from "react";
 const IntroView = ({ onStart }: { onStart: () => void }) => (
   <View className="flex-1 items-center justify-center p-6 bg-bg-base">
     <View className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20">
-      <Brain size={48} color="#00FF94" />
+      <Brain size={48} color="#1b1f24" />
     </View>
     <Text className="text-3xl font-serif font-bold text-text-primary mb-4 text-center">
       Calibration Mission
@@ -42,7 +42,7 @@ const IntroView = ({ onStart }: { onStart: () => void }) => (
       <Text className="text-bg-base font-bold text-lg mr-2">
         START SEQUENCE
       </Text>
-      <ArrowRight size={20} color="#050505" />
+      <ArrowRight size={20} color="#ffffff" />
     </TouchableOpacity>
   </View>
 );
@@ -109,7 +109,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
           className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-primary/10 active:border-accent-primary"
           onPress={() => onResult("clear")}
         >
-          <Check size={24} color="#00FF94" className="mb-2" />
+          <Check size={24} color="#1b1f24" className="mb-2" />
           <Text className="text-accent-primary text-xs font-bold uppercase">
             Clear
           </Text>
@@ -123,7 +123,7 @@ const LevelingView = ({ level }: { level: number }) => (
   <View className="flex-1 items-center justify-center bg-bg-base">
     <View className="relative mb-8 items-center justify-center">
       <View className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping" />
-      <Zap size={48} color="#00FF94" />
+      <Zap size={48} color="#1b1f24" />
     </View>
     <Text className="text-2xl font-serif font-bold text-text-primary mb-2">
       Adjusting Difficulty
@@ -136,7 +136,7 @@ const LevelingView = ({ level }: { level: number }) => (
 
 const ProcessingView = () => (
   <View className="flex-1 items-center justify-center bg-bg-base">
-    <ActivityIndicator size="large" color="#00FF94" className="mb-6" />
+    <ActivityIndicator size="large" color="#1b1f24" className="mb-6" />
     <Text className="font-mono text-xs uppercase tracking-widest text-text-muted">
       Analyzing Neural Patterns...
     </Text>
@@ -239,7 +239,7 @@ const CompleteView = ({
             </View>
           ) : (
             <View className="flex-row items-center">
-              <Check size={16} color="#00FF94" />
+              <Check size={16} color="#1b1f24" />
               <Text className="text-text-secondary text-sm ml-2">
                 No significant syntax gaps detected.
               </Text>
@@ -252,7 +252,7 @@ const CompleteView = ({
         className="bg-accent-primary w-full py-4 rounded-full flex-row items-center justify-center mb-4"
         onPress={onApply}
       >
-        <BookOpen size={20} color="#050505" />
+        <BookOpen size={20} color="#ffffff" />
         <Text className="text-bg-base font-bold text-lg ml-2">
           APPLY TO READING
         </Text>
@@ -287,7 +287,7 @@ export default function CalibrationScreen() {
             onPress={() => router.back()}
             className="p-2 rounded-full bg-bg-base/50"
           >
-            <ChevronLeft size={24} color="#E0E0E0" />
+            <ChevronLeft size={24} color="#1b1f24" />
           </TouchableOpacity>
         </View>
       )}

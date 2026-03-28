@@ -53,7 +53,7 @@ export default function LoginScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="user@example.com"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
@@ -68,7 +68,7 @@ export default function LoginScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="••••••••"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             secureTextEntry
             value={password}
             onChangeText={setPassword}

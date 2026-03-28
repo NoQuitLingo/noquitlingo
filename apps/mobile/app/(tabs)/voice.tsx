@@ -126,7 +126,7 @@ export default function VoiceLabScreen() {
       {/* Header */}
       <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface">
         <View className="flex-row items-center">
-          <Zap size={20} color="#00FF94" fill={status === "disconnected" ? "none" : "#00FF94"} />
+          <Zap size={20} color="#1b1f24" fill={status === "disconnected" ? "none" : "#1b1f24"} />
           <Text className="text-text-primary font-bold ml-2 font-mono">
             NEURAL LINK
           </Text>
@@ -246,7 +246,7 @@ export default function VoiceLabScreen() {
             className="w-full bg-accent-primary py-4 rounded-full flex-row items-center justify-center shadow-lg shadow-accent-primary/20"
             onPress={toggleSession}
           >
-            <Mic size={24} color="#050505" />
+            <Mic size={24} color="#ffffff" />
             <Text className="text-bg-base font-bold text-lg ml-2">
               CONNECT
             </Text>
@@ -278,9 +278,9 @@ export default function VoiceLabScreen() {
               {status === "listening" ? (
                 <Mic size={40} color="#FF0055" />
               ) : status === "speaking" ? (
-                <Volume2 size={40} color="#00E0FF" />
+                <Volume2 size={40} color="#2563eb" />
               ) : (
-                <Mic size={40} color="#00FF94" />
+                <Mic size={40} color="#1b1f24" />
               )}
             </TouchableOpacity>
              

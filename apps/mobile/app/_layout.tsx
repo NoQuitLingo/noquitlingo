@@ -109,7 +109,7 @@ function RootContent() {
   if (!fontsLoaded || !isInitialized) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator size="large" color="#C8D0DC" />
+        <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }

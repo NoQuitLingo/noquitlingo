@@ -67,7 +67,7 @@ export default function PodcastScreen() {
                 onPress={() => router.push("/podcast/downloads")}
                 className="bg-bg-surface p-2 rounded-full border border-border-default mr-2"
               >
-                  <Download size={20} color="#00FF94" />
+                  <Download size={20} color="#1b1f24" />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push("/podcast/favorites")}
@@ -79,30 +79,30 @@ export default function PodcastScreen() {
                 onPress={() => router.push("/podcast/playlists")}
                 className="bg-bg-surface p-2 rounded-full border border-border-default mr-2"
               >
-                  <ListMusic size={20} color="#00E0FF" />
+                  <ListMusic size={20} color="#2563eb" />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push("/podcast/opml")}
                 className="bg-bg-surface p-2 rounded-full border border-border-default mr-2"
               >
-                  <Upload size={20} color="#A0A0A0" />
+                  <Upload size={20} color="#6b7280" />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push("/(tabs)/voice")}
                 className="bg-bg-surface p-2 rounded-full border border-border-default"
               >
-                  <Mic size={20} color="#00FF94" />
+                  <Mic size={20} color="#1b1f24" />
               </TouchableOpacity>
             </View>
         </View>
 
         {/* Search Bar */}
         <View className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-4 py-3 mb-6">
-            <Search size={20} color="#666" />
+            <Search size={20} color="#6b7280" />
             <TextInput 
                 className="flex-1 ml-3 text-text-primary font-sans"
                 placeholder="Search podcasts..."
-                placeholderTextColor="#666"
+                placeholderTextColor="#6b7280"
                 value={searchQuery}
                 onChangeText={setSearchQuery}
             />
@@ -121,7 +121,7 @@ export default function PodcastScreen() {
                 renderItem={({ item }) => <PodcastCard item={item} onPress={() => handlePress(item)} />}
                 ListEmptyComponent={
                     searchLoading ? (
-                        <ActivityIndicator color="#00FF94" className="mt-10" />
+                        <ActivityIndicator color="#1b1f24" className="mt-10" />
                     ) : (
                         <Text className="text-text-muted text-center mt-10">No results found.</Text>
                     )
@@ -147,7 +147,7 @@ export default function PodcastScreen() {
                 <View className="mb-20">
                     <Text className="text-text-primary font-bold mb-4 uppercase text-xs tracking-wider">Trending Now</Text>
                     {trendingLoading ? (
-                        <ActivityIndicator color="#00FF94" />
+                        <ActivityIndicator color="#1b1f24" />
                     ) : (
                         trending.map((item) => (
                             <PodcastCard

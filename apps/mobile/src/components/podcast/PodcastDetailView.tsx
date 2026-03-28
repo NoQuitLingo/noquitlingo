@@ -44,7 +44,7 @@ const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
         onPress={() => downloadService.deleteDownload(episode.id)}
         className="p-2"
       >
-        <CheckCircle size={20} color="#C8D0DC" />
+        <CheckCircle size={20} color="#1b1f24" />
       </TouchableOpacity>
     );
   }
@@ -52,7 +52,7 @@ const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
   if (active) {
     return (
       <View className="flex-row items-center p-2">
-        <ActivityIndicator size="small" color="#C8D0DC" />
+        <ActivityIndicator size="small" color="#1b1f24" />
         <Text className="text-text-muted text-[10px] ml-1">
           {Math.round(active.progress * 100)}%
         </Text>
@@ -65,7 +65,7 @@ const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
       onPress={() => downloadService.downloadEpisode(episode)}
       className="p-2"
     >
-      <Download size={20} color="#666" />
+      <Download size={20} color="#6b7280" />
     </TouchableOpacity>
   );
 };
@@ -119,7 +119,7 @@ export const PodcastDetailView = ({
                 />
               ) : is_subscribed ? (
                 <>
-                  <Check size={16} color="#A0A0A0" />
+                  <Check size={16} color="#6b7280" />
                   <Text className="text-text-muted text-xs font-bold ml-2">
                     SUBSCRIBED
                   </Text>
@@ -176,7 +176,7 @@ export const PodcastDetailView = ({
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <View className="bg-bg-elevated rounded-full p-1 mr-2">
-                <PlayCircle size={16} color="#C8D0DC" />
+                <PlayCircle size={16} color="#1b1f24" />
               </View>
               <Text className="text-accent-primary text-xs font-bold">
                 PLAY
@@ -209,7 +209,7 @@ export const PodcastDetailView = ({
                   <Heart
                     size={16}
                     color={
-                      favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "#8A8A8A"
+                      favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "#6b7280"
                     }
                     fill={favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "none"}
                   />
@@ -224,7 +224,7 @@ export const PodcastDetailView = ({
                     onAddToPlaylist(item.id);
                   }}
                 >
-                  <ListPlus size={16} color="#8A8A8A" />
+                  <ListPlus size={16} color="#6b7280" />
                 </TouchableOpacity>
               )}
 

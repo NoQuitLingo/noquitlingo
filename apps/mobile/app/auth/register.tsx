@@ -76,7 +76,7 @@ export default function RegisterScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="user@example.com"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
@@ -91,7 +91,7 @@ export default function RegisterScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="Display Name"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             autoCapitalize="none"
             value={username}
             onChangeText={setUsername}
@@ -105,7 +105,7 @@ export default function RegisterScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="Minimum 8 characters"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -119,7 +119,7 @@ export default function RegisterScreen() {
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
             placeholder="Re-enter password"
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             secureTextEntry
             value={confirmPassword}
             onChangeText={setConfirmPassword}

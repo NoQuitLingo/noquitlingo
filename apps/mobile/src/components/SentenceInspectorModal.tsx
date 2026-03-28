@@ -74,7 +74,7 @@ export const SentenceInspectorModal = ({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} className="p-2">
-              <X size={24} color="#888888" />
+              <X size={24} color="#6b7280" />
             </TouchableOpacity>
           </View>
 
@@ -106,14 +106,14 @@ export const SentenceInspectorModal = ({
           {/* Content */}
           <View className="flex-1 p-4">
             <View className="flex-row items-center mb-4">
-              <Sparkles size={14} color="#C8D0DC" />
+              <Sparkles size={14} color="#1b1f24" />
               <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
                 {STAGE_LABELS[currentStage]}
               </Text>
               {isLoading && (
                 <ActivityIndicator
                   size="small"
-                  color="#C8D0DC"
+                  color="#1b1f24"
                   className="ml-auto"
                 />
               )}
@@ -151,7 +151,7 @@ export const SentenceInspectorModal = ({
                 <Text className="text-text-secondary font-bold text-xs uppercase mr-2">
                   Still Unclear? Go Deeper
                 </Text>
-                <ChevronRight size={16} color="#888888" />
+                <ChevronRight size={16} color="#6b7280" />
               </TouchableOpacity>
             ) : (
               <Text className="text-center text-text-muted text-xs">

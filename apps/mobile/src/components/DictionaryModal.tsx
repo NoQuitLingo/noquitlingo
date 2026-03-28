@@ -93,7 +93,7 @@ export function DictionaryModal({
                   onPress={() => onPlayAudio(selectedWord)}
                   className="p-2 bg-bg-surface rounded-full border border-border"
                 >
-                  <Volume2 size={18} color={isPlaying ? "#C8D0DC" : "#888"} />
+                  <Volume2 size={18} color={isPlaying ? "#1b1f24" : "#6b7280"} />
                 </TouchableOpacity>
               )}
             </View>
@@ -101,7 +101,7 @@ export function DictionaryModal({
               onPress={onClose}
               className="p-2 bg-bg-surface rounded-full border border-border"
             >
-              <X size={20} color="#666" />
+              <X size={20} color="#6b7280" />
             </TouchableOpacity>
           </View>
 
@@ -116,14 +116,14 @@ export function DictionaryModal({
             {(contextExplanation || isExplaining) && (
               <View className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30">
                 <View className="flex-row items-center gap-2 mb-3">
-                  <Sparkles size={14} color="#C8D0DC" />
+                  <Sparkles size={14} color="#1b1f24" />
                   <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
                     {isPhrase ? "Phrase Explanation" : "In This Context"}
                   </Text>
                   {isExplaining && (
                     <ActivityIndicator
                       size="small"
-                      color="#C8D0DC"
+                      color="#1b1f24"
                       className="ml-auto"
                     />
                   )}
@@ -209,7 +209,7 @@ export function DictionaryModal({
             {/* Dictionary Loading */}
             {(isInspecting || isExplaining) && !inspectorData && (
               <View className="flex-row items-center justify-center py-8 space-x-2">
-                <ActivityIndicator size="large" color="#C8D0DC" />
+                <ActivityIndicator size="large" color="#1b1f24" />
                 <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
                   Consulting Dictionary...
                 </Text>

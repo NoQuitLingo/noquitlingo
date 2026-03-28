@@ -22,7 +22,7 @@ export default function MemoryCurveDebugScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#D6D6DA" size={24} />
+          <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">
           Memory Curve Debug
@@ -31,7 +31,7 @@ export default function MemoryCurveDebugScreen() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#C8D0DC" />
+          <ActivityIndicator size="large" color="#1b1f24" />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">

@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     marginBottom: 8,
     marginTop: 12,
-    color: "#E0E0E0",
+    color: "#1b1f24",
   },
   h1: { fontSize: 24 },
   h2: { fontSize: 20 },

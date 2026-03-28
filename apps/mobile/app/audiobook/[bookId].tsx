@@ -412,7 +412,7 @@ export default function AudiobookPlayerScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#C8D0DC" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
@@ -441,7 +441,7 @@ export default function AudiobookPlayerScreen() {
 
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#D6D6DA" />
+          <ChevronLeft size={24} color="#4b5563" />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 flex-1"
@@ -521,7 +521,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime - 10)}
             className="p-2"
           >
-            <SkipBack size={24} color="#D6D6DA" />
+            <SkipBack size={24} color="#4b5563" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -530,11 +530,11 @@ export default function AudiobookPlayerScreen() {
             disabled={isBuffering}
           >
             {isBuffering ? (
-              <ActivityIndicator size="small" color="#050505" />
+              <ActivityIndicator size="small" color="#ffffff" />
             ) : isPlaying ? (
-              <Pause size={28} color="#050505" />
+              <Pause size={28} color="#ffffff" />
             ) : (
-              <Play size={28} color="#050505" />
+              <Play size={28} color="#ffffff" />
             )}
           </TouchableOpacity>
 
@@ -542,7 +542,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime + 15)}
             className="p-2"
           >
-            <SkipForward size={24} color="#D6D6DA" />
+            <SkipForward size={24} color="#4b5563" />
           </TouchableOpacity>
         </View>
       </View>

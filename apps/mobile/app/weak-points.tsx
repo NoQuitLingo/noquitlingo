@@ -60,7 +60,7 @@ export default function WeakPointsRoute() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
           Weak Points
@@ -69,11 +69,11 @@ export default function WeakPointsRoute() {
 
       <View className="px-4 pt-4 pb-3 border-b border-border-default">
         <View className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-3 mb-3">
-          <Search size={16} color="#888" />
+          <Search size={16} color="#6b7280" />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
             placeholder="Search weak points..."
-            placeholderTextColor="#666"
+            placeholderTextColor="#6b7280"
             value={query}
             onChangeText={setQuery}
           />
@@ -134,7 +134,7 @@ export default function WeakPointsRoute() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#00FF94" />
+          <ActivityIndicator size="large" color="#1b1f24" />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -207,7 +207,7 @@ export default function WeakPointsRoute() {
                 </Text>
                 {item.difficulty_score != null && (
                   <View className="flex-row items-center gap-1">
-                    <Link2 size={12} color="#00E0FF" />
+                    <Link2 size={12} color="#2563eb" />
                     <Text className="text-accent-info text-xs font-mono">
                       {item.difficulty_score.toFixed(2)}
                     </Text>

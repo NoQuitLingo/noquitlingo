@@ -74,11 +74,11 @@ const InspectorModal = ({
              <View className="flex-row items-baseline space-x-2">
                <Text className="text-3xl font-serif font-bold text-accent-primary">{data.headword || word}</Text>
                <TouchableOpacity onPress={() => onPlayAudio(data.headword || word)}>
-                 <Volume2 size={20} color="#00FF94" />
+                 <Volume2 size={20} color="#1b1f24" />
                </TouchableOpacity>
              </View>
              <TouchableOpacity onPress={onClose} className="p-2 bg-bg-surface rounded-full">
-               <X size={24} color="#A0A0A0" />
+               <X size={24} color="#6b7280" />
              </TouchableOpacity>
            </View>
 
@@ -170,15 +170,18 @@ export default function ReviewScreen() {
   if (loading) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
 
   if (queue.length === 0) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center p-6">
-        <CheckCircle size={64} color="#00FF94" />
+      <SafeAreaView
+        edges={["top", "left", "right"]}
+        className="flex-1 bg-bg-base items-center justify-center p-6"
+      >
+        <CheckCircle size={64} color="#1b1f24" />
         <Text className="text-text-primary text-xl font-serif mt-4">All Caught Up!</Text>
         <Text className="text-text-secondary text-center mt-2 mb-8">
           You've finished your reviews for now.
@@ -187,7 +190,7 @@ export default function ReviewScreen() {
           className="flex-row items-center bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
           onPress={refreshQueue}
         >
-          <RefreshCw size={16} color="#00FF94" />
+          <RefreshCw size={16} color="#1b1f24" />
           <Text className="text-accent-primary font-bold ml-2">Refresh Queue</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -197,7 +200,7 @@ export default function ReviewScreen() {
   if (!currentItem) return null;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
       {/* Header */}
       <View className="flex-row justify-between items-center px-6 py-4 border-b border-border-default bg-bg-surface">
         <View>
@@ -209,13 +212,13 @@ export default function ReviewScreen() {
         <View className="flex-row space-x-4">
            {undoState && (
              <TouchableOpacity onPress={handleUndoRedo}>
-               <RotateCcw size={20} color={undoState.mode === 'redo' ? "#00FF94" : "#A0A0A0"} 
+               <RotateCcw size={20} color={undoState.mode === 'redo' ? "#1b1f24" : "#6b7280"} 
                  style={undoState.mode === 'redo' ? { transform: [{ scaleX: -1 }] } : undefined} 
                />
              </TouchableOpacity>
            )}
            <TouchableOpacity onPress={refreshQueue}>
-             <RefreshCw size={20} color="#A0A0A0" />
+             <RefreshCw size={20} color="#6b7280" />
            </TouchableOpacity>
         </View>
       </View>
@@ -231,13 +234,13 @@ export default function ReviewScreen() {
                className="bg-bg-elevated p-2 rounded-lg"
                onPress={() => playAudio(currentItem.sentence_text)}
              >
-               <Volume2 size={16} color="#E0E0E0" />
+               <Volume2 size={16} color="#1b1f24" />
              </TouchableOpacity>
              <TouchableOpacity 
                className={`p-2 rounded-lg ${showContext ? 'bg-accent-info/20' : 'bg-bg-elevated'}`}
                onPress={toggleContext}
              >
-               {loadingContext ? <ActivityIndicator size="small" color="#00E0FF" /> : <BookOpen size={16} color={showContext ? "#00E0FF" : "#E0E0E0"} />}
+               {loadingContext ? <ActivityIndicator size="small" color="#2563eb" /> : <BookOpen size={16} color={showContext ? "#2563eb" : "#1b1f24"} />}
              </TouchableOpacity>
           </View>
 
@@ -330,7 +333,7 @@ export default function ReviewScreen() {
                  className="flex-1 bg-accent-primary/10 py-4 rounded-2xl items-center justify-center border border-accent-primary/30"
                  onPress={() => handleRating(3)}
               >
-                 <CheckCircle color="#00FF94" size={24} />
+                 <CheckCircle color="#1b1f24" size={24} />
                  <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Good</Text>
               </TouchableOpacity>
 

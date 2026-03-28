@@ -47,15 +47,15 @@ const MemoryCurveChart = ({ data }: { data: any }) => {
         <Svg width={width + 40} height={height}>
             <Defs>
                 <LinearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#C8D0DC" stopOpacity="0.3" />
-                    <Stop offset="1" stopColor="#C8D0DC" stopOpacity="0" />
+                    <Stop offset="0" stopColor="#1b1f24" stopOpacity="0.3" />
+                    <Stop offset="1" stopColor="#1b1f24" stopOpacity="0" />
                 </LinearGradient>
             </Defs>
             
             {/* Ebbinghaus Curve (Dashed/Gray) */}
             <Path 
                 d={ebbinghausPath} 
-                stroke="#666666" 
+                stroke="#6b7280" 
                 strokeWidth="2" 
                 strokeDasharray="5, 5" 
                 fill="none" 
@@ -64,7 +64,7 @@ const MemoryCurveChart = ({ data }: { data: any }) => {
             {/* Actual Curve (Green) */}
             <Path 
                 d={actualPath} 
-                stroke="#C8D0DC" 
+                stroke="#1b1f24" 
                 strokeWidth="3" 
                 fill="none"
             />
@@ -77,8 +77,8 @@ const MemoryCurveChart = ({ data }: { data: any }) => {
                         cx={getX(p.day)} 
                         cy={getY(p.retention)} 
                         r="3" 
-                        fill="#C8D0DC" 
-                        stroke="#050505"
+                        fill="#1b1f24" 
+                        stroke="#ffffff"
                         strokeWidth="1"
                     />
                 )
@@ -105,7 +105,7 @@ export default function StatsScreen() {
   if (isLoading || !stats) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator size="large" color="#C8D0DC" />
+        <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }
@@ -113,7 +113,7 @@ export default function StatsScreen() {
   const { study_time, reading_stats, memory_curve } = stats;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
       <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 100 }}>
         
         {/* Header */}
@@ -163,7 +163,7 @@ export default function StatsScreen() {
         <View className="flex-row flex-wrap justify-between gap-y-4 mb-6">
             {/* Time */}
             <View className="w-[48%] bg-bg-surface p-4 rounded-xl border border-border-default">
-                <Clock size={20} color="#C8D0DC" className="mb-2 opacity-70" />
+                <Clock size={20} color="#1b1f24" className="mb-2 opacity-70" />
                 <Text className="text-2xl font-mono font-bold text-accent-primary">
                     {formatDuration(study_time?.total_minutes || 0)}
                 </Text>
@@ -172,7 +172,7 @@ export default function StatsScreen() {
 
             {/* Words */}
             <View className="w-[48%] bg-bg-surface p-4 rounded-xl border border-border-default">
-                <BookOpen size={20} color="#C8D0DC" className="mb-2 opacity-70" />
+                <BookOpen size={20} color="#1b1f24" className="mb-2 opacity-70" />
                 <Text className="text-2xl font-mono font-bold text-accent-primary">
                     {formatWordCount(reading_stats?.total_words || 0)}
                 </Text>
@@ -181,7 +181,7 @@ export default function StatsScreen() {
 
             {/* Articles */}
             <View className="w-[48%] bg-bg-surface p-4 rounded-xl border border-border-default">
-                <FileText size={20} color="#C8D0DC" className="mb-2 opacity-70" />
+                <FileText size={20} color="#1b1f24" className="mb-2 opacity-70" />
                 <Text className="text-2xl font-mono font-bold text-accent-primary">
                     {reading_stats?.articles_count || 0}
                 </Text>
@@ -190,7 +190,7 @@ export default function StatsScreen() {
 
             {/* Clear Rate */}
             <View className="w-[48%] bg-bg-surface p-4 rounded-xl border border-border-default">
-                <Target size={20} color="#C8D0DC" className="mb-2 opacity-70" />
+                <Target size={20} color="#1b1f24" className="mb-2 opacity-70" />
                 <Text className="text-2xl font-mono font-bold text-accent-primary">
                     {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
                 </Text>
@@ -241,7 +241,7 @@ export default function StatsScreen() {
         {profile?.insights && profile.insights.length > 0 && (
              <View className="bg-accent-primary/5 p-4 rounded-2xl border border-accent-primary/20 mb-6">
                 <View className="flex-row items-center mb-2">
-                    <Lightbulb size={20} color="#C8D0DC" className="mr-2" />
+                    <Lightbulb size={20} color="#1b1f24" className="mr-2" />
                     <Text className="text-accent-primary font-bold">Insights</Text>
                 </View>
                 {profile.insights.map((insight: string, idx: number) => (

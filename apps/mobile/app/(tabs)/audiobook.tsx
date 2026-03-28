@@ -22,7 +22,7 @@ export default function AudiobookTabScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
@@ -65,7 +65,7 @@ export default function AudiobookTabScreen() {
             >
               <View className="flex-row items-start">
                 <View className="w-12 h-12 rounded-xl bg-accent-primary/15 items-center justify-center mr-3">
-                  <Headphones size={20} color="#00FF94" />
+                  <Headphones size={20} color="#1b1f24" />
                 </View>
                 <View className="flex-1">
                   <Text

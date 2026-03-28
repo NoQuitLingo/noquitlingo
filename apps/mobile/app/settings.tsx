@@ -193,13 +193,13 @@ export default function SettingsScreen() {
       className={`flex-row items-center justify-between p-4 ${!isLast ? "border-b border-border-subtle" : ""}`}
     >
       <View className="flex-row items-center">
-        <Icon size={20} color="#A0A0A0" />
+        <Icon size={20} color="#6b7280" />
         <Text className="text-text-primary ml-3 font-medium">{label}</Text>
       </View>
       <View className="flex-row items-center">
         {isSwitch ? (
           <Switch
-            trackColor={{ false: "#333", true: "#00FF94" }}
+            trackColor={{ false: "#333", true: "#1b1f24" }}
             thumbColor={switchValue ? "#ffffff" : "#f4f3f4"}
             onValueChange={onSwitch}
             value={switchValue}
@@ -209,7 +209,7 @@ export default function SettingsScreen() {
             {value && (
               <Text className="text-text-secondary text-sm mr-2">{value}</Text>
             )}
-            <ChevronRight size={16} color="#666" />
+            <ChevronRight size={16} color="#6b7280" />
           </>
         )}
       </View>
@@ -217,7 +217,10 @@ export default function SettingsScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      className="flex-1 bg-bg-base"
+    >
       <ScrollView className="flex-1 px-4 pt-4">
         <Text className="text-text-primary text-3xl font-serif font-bold mb-8">
           Settings
@@ -368,7 +371,7 @@ export default function SettingsScreen() {
                     onChangeText={setTranscriptionRemoteUrl}
                     className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
                     placeholder="http://server:port/transcribe"
-                    placeholderTextColor="#666"
+                    placeholderTextColor="#6b7280"
                     autoCapitalize="none"
                     autoCorrect={false}
                   />
@@ -395,7 +398,7 @@ export default function SettingsScreen() {
                       }
                       className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
                       placeholder="sk-..."
-                      placeholderTextColor="#666"
+                      placeholderTextColor="#6b7280"
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
@@ -412,7 +415,7 @@ export default function SettingsScreen() {
                     onChangeText={setTranscriptionRemoteModel}
                     className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
                     placeholder="fun-asr"
-                    placeholderTextColor="#666"
+                    placeholderTextColor="#6b7280"
                     autoCapitalize="none"
                     autoCorrect={false}
                   />
@@ -458,7 +461,7 @@ export default function SettingsScreen() {
                 Change Password
               </Text>
               <TouchableOpacity onPress={() => setPasswordModalVisible(false)}>
-                <X size={24} color="#666" />
+                <X size={24} color="#6b7280" />
               </TouchableOpacity>
             </View>
 
@@ -472,7 +475,7 @@ export default function SettingsScreen() {
                   value={oldPassword}
                   onChangeText={setOldPassword}
                   className="bg-bg-base border border-border-default rounded-xl p-4 text-text-primary"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#6b7280"
                 />
               </View>
               <View>
@@ -484,7 +487,7 @@ export default function SettingsScreen() {
                   value={newPassword}
                   onChangeText={setNewPassword}
                   className="bg-bg-base border border-border-default rounded-xl p-4 text-text-primary"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#6b7280"
                 />
               </View>
             </View>

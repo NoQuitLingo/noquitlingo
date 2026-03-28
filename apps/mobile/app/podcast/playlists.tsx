@@ -56,7 +56,7 @@ export default function PodcastPlaylistsScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#1b1f24" />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 flex-1">
           Playlists
@@ -66,7 +66,7 @@ export default function PodcastPlaylistsScreen() {
           className="px-3 py-1.5 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
         >
           <View className="flex-row items-center">
-            <Plus size={14} color="#00FF94" />
+            <Plus size={14} color="#1b1f24" />
             <Text className="text-accent-primary text-xs font-bold ml-1">
               New
             </Text>
@@ -80,7 +80,7 @@ export default function PodcastPlaylistsScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         ListEmptyComponent={
           <View className="items-center py-20">
-            <ListMusic size={40} color="#666" />
+            <ListMusic size={40} color="#6b7280" />
             <Text className="text-text-muted mt-3">No playlists yet</Text>
           </View>
         }
@@ -124,7 +124,7 @@ export default function PodcastPlaylistsScreen() {
               onChangeText={setName}
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
               placeholder="Playlist name"
-              placeholderTextColor="#666"
+              placeholderTextColor="#6b7280"
             />
             <TouchableOpacity
               onPress={handleCreate}

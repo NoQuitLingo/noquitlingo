@@ -60,7 +60,7 @@ export default function DownloadsScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="p-4 flex-row items-center border-b border-border-default">
         <TouchableOpacity onPress={() => router.back()} className="mr-4">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <Text className="text-xl font-bold text-text-primary">Downloads</Text>
       </View>
@@ -84,7 +84,7 @@ export default function DownloadsScreen() {
             >
               <View className="w-12 h-12 rounded bg-bg-elevated mr-3 items-center justify-center">
                 {item.status === "downloading" ? (
-                  <Download color="#00FF94" size={20} />
+                  <Download color="#1b1f24" size={20} />
                 ) : item.status === "paused" ? (
                   <Pause color="#F59E0B" size={20} />
                 ) : (
@@ -134,7 +134,7 @@ export default function DownloadsScreen() {
                   onPress={() => handleRetryDownload(item.episodeId)}
                   className="mr-2"
                 >
-                  <RefreshCw color="#00FF94" size={22} />
+                  <RefreshCw color="#1b1f24" size={22} />
                 </TouchableOpacity>
               )}
 
@@ -201,7 +201,7 @@ export default function DownloadsScreen() {
                   onPress={() => handlePlay(item.episode.id)}
                   className="mr-3"
                 >
-                  <PlayCircle color="#00FF94" size={28} />
+                  <PlayCircle color="#1b1f24" size={28} />
                 </TouchableOpacity>
 
                 <TouchableOpacity onPress={() => handleDelete(item.episode.id)}>

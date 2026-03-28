@@ -45,7 +45,7 @@ export default function PodcastDetailScreen() {
   if (isLoading || !data) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
         <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
       </View>
     );
@@ -121,7 +121,7 @@ export default function PodcastDetailScreen() {
       {/* Header */}
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm"

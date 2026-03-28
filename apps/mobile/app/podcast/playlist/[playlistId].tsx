@@ -137,7 +137,7 @@ export default function PodcastPlaylistDetailScreen() {
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
         >
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#1b1f24" />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold flex-1" numberOfLines={1}>
           {playlist.name}
@@ -149,13 +149,13 @@ export default function PodcastPlaylistDetailScreen() {
           }}
           className="p-2"
         >
-          <Pencil size={16} color="#A0A0A0" />
+          <Pencil size={16} color="#6b7280" />
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#00FF94" />
+          <ActivityIndicator size="large" color="#1b1f24" />
         </View>
       ) : (
         <FlatList
@@ -196,13 +196,13 @@ export default function PodcastPlaylistDetailScreen() {
                 onPress={() => handleMove(item.episode.id, "up")}
                 className="p-2"
               >
-                <ArrowUp size={16} color="#A0A0A0" />
+                <ArrowUp size={16} color="#6b7280" />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => handleMove(item.episode.id, "down")}
                 className="p-2"
               >
-                <ArrowDown size={16} color="#A0A0A0" />
+                <ArrowDown size={16} color="#6b7280" />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => handleRemove(item.episode.id)}
@@ -226,7 +226,7 @@ export default function PodcastPlaylistDetailScreen() {
               onChangeText={setRenameValue}
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
               placeholder="Playlist name"
-              placeholderTextColor="#666"
+              placeholderTextColor="#6b7280"
             />
             <View className="flex-row gap-2 mt-3">
               <TouchableOpacity
@@ -242,7 +242,7 @@ export default function PodcastPlaylistDetailScreen() {
                 className="flex-1 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30 items-center"
               >
                 <View className="flex-row items-center">
-                  <Check size={14} color="#00FF94" />
+                  <Check size={14} color="#1b1f24" />
                   <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
                     Save
                   </Text>

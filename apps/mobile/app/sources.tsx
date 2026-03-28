@@ -386,7 +386,10 @@ export function SourcesScreen({
     discoverQueryState.isLoading;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView
+      edges={hideBack ? ["top", "left", "right"] : undefined}
+      className="flex-1 bg-bg-base"
+    >
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         {hideBack ? null : (
           <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
@@ -447,7 +450,7 @@ export function SourcesScreen({
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#C8D0DC" />
+          <ActivityIndicator size="large" color="#1b1f24" />
         </View>
       ) : activeTab === "discover" ? (
         <ScrollView
@@ -455,11 +458,11 @@ export function SourcesScreen({
           contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         >
           <View className="bg-bg-surface border border-border-default rounded-xl px-3 mb-3 flex-row items-center">
-            <Search size={16} color="#888" />
+            <Search size={16} color="#6b7280" />
             <TextInput
               className="flex-1 ml-2 text-text-primary h-10"
               placeholder="Search source providers..."
-              placeholderTextColor="#666"
+              placeholderTextColor="#6b7280"
               value={discoverInput}
               onChangeText={setDiscoverInput}
               onSubmitEditing={() => setDiscoverQuery(discoverInput.trim())}
@@ -634,7 +637,7 @@ export function SourcesScreen({
                     }
                   }}
                 >
-                  <RefreshCw size={14} color="#C8D0DC" />
+                  <RefreshCw size={14} color="#1b1f24" />
                   <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
                     Refresh Shelf
                   </Text>
@@ -788,7 +791,7 @@ export function SourcesScreen({
                                 void startDownload(item.item_db_id)
                               }
                             >
-                              <Download size={12} color="#C8D0DC" />
+                              <Download size={12} color="#1b1f24" />
                               <Text className="text-accent-primary text-[11px] uppercase font-bold ml-1">
                                 {isDownloadBusy
                                   ? "Downloading"

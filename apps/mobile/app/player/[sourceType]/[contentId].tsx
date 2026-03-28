@@ -838,7 +838,7 @@ export default function UnifiedPlayerRoute() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-bg-base">
-        <ActivityIndicator size="large" color="#C8D0DC" />
+        <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }
@@ -861,7 +861,7 @@ export default function UnifiedPlayerRoute() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#D6D6DA" />
+          <ChevronLeft size={24} color="#4b5563" />
         </TouchableOpacity>
         <View className="ml-2 flex-1">
           <Text className="text-text-primary font-bold" numberOfLines={1}>
@@ -882,7 +882,7 @@ export default function UnifiedPlayerRoute() {
             <Text className="text-text-primary font-semibold">
               Subtitle Offset
             </Text>
-            <Settings2 size={14} color="#8A8A8A" />
+            <Settings2 size={14} color="#6b7280" />
           </View>
           <Text className="text-text-muted text-xs mb-3">
             Current: {subtitleOffsetSeconds >= 0 ? "+" : ""}
@@ -958,7 +958,7 @@ export default function UnifiedPlayerRoute() {
                   className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
                   onPress={() => void seekAudio(currentAudioSeconds - 10)}
                 >
-                  <SkipBack size={16} color="#D6D6DA" />
+                  <SkipBack size={16} color="#4b5563" />
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="w-12 h-12 rounded-full bg-accent-primary items-center justify-center"
@@ -966,18 +966,18 @@ export default function UnifiedPlayerRoute() {
                   disabled={isAudioBuffering}
                 >
                   {isAudioBuffering ? (
-                    <ActivityIndicator size="small" color="#050505" />
+                    <ActivityIndicator size="small" color="#ffffff" />
                   ) : isAudioPlaying ? (
-                    <Pause size={18} color="#050505" />
+                    <Pause size={18} color="#ffffff" />
                   ) : (
-                    <Play size={18} color="#050505" />
+                    <Play size={18} color="#ffffff" />
                   )}
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
                   onPress={() => void seekAudio(currentAudioSeconds + 10)}
                 >
-                  <SkipForward size={16} color="#D6D6DA" />
+                  <SkipForward size={16} color="#4b5563" />
                 </TouchableOpacity>
               </View>
             </>
@@ -1163,7 +1163,7 @@ export default function UnifiedPlayerRoute() {
               onPress={addSelectionToBasket}
             >
               <View className="flex-row items-center">
-                <Plus size={12} color="#C8D0DC" />
+                <Plus size={12} color="#1b1f24" />
                 <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
                   Add Selection
                 </Text>

@@ -1615,7 +1615,10 @@ export default function NavScreen() {
   const error = dashboardQuery.error;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      className="flex-1 bg-bg-base"
+    >
       <View pointerEvents="none" className="absolute inset-0">
         <View
           className="absolute -top-24 -right-20 h-64 w-64 rounded-full"

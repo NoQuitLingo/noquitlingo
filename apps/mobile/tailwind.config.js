@@ -32,8 +32,8 @@ module.exports = {
           inverse: "#ffffff",
         },
         border: {
-          DEFAULT: "#dde1e7",
-          subtle: "#e8ebf0",
+          DEFAULT: "#e8ebf0",
+          subtle: "#eef1f5",
           hover: "#1b1f24",
         },
         accent: {

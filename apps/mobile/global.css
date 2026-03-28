@@ -50,8 +50,8 @@
   --color-category-yellow: 234 179 8;
 
   /* Border RGB for opacity */
-  --color-border-default: 221 225 231;
-  --color-border-subtle: 232 235 240;
+  --color-border-default: 232 235 240;
+  --color-border-subtle: 238 241 245;
   --color-border-hover: 27 31 36;
 
   /* Glass Effect Variables */

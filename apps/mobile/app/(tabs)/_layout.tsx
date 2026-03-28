@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Home,
   BookOpen,
@@ -9,22 +10,27 @@ import {
 } from "lucide-react-native";
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 4);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: "#f4f5f7",
-          borderTopColor: "#dde1e7",
+          backgroundColor: "#f9fafb",
+          borderTopColor: "#e8ebf0",
           borderTopWidth: 1,
-          paddingTop: 6,
-          paddingBottom: 8,
-          height: 68,
+          paddingTop: 4,
+          paddingBottom: bottomInset,
+          height: 56 + bottomInset,
+          elevation: 0,
+          shadowOpacity: 0,
         },
         tabBarItemStyle: {
-          borderRadius: 12,
+          borderRadius: 10,
           marginHorizontal: 2,
-          marginVertical: 4,
+          marginVertical: 0,
         },
         tabBarActiveBackgroundColor: "#1b1f24",
         tabBarActiveTintColor: "#ffffff",
@@ -33,11 +39,12 @@ export default function TabsLayout() {
           fontFamily: "Inter",
           fontSize: 10,
           fontWeight: "600",
-          marginBottom: 1,
+          marginBottom: 0,
         },
         tabBarIconStyle: {
-          marginTop: 1,
+          marginTop: 0,
         },
+        tabBarHideOnKeyboard: true,
       }}
     >
       <Tabs.Screen

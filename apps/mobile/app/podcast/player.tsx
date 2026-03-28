@@ -112,7 +112,7 @@ export default function PodcastPlayerScreen() {
   if (isLoading && !displayEpisode) {
     return (
       <View className="flex-1 bg-bg-base justify-center items-center">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
@@ -126,18 +126,18 @@ export default function PodcastPlayerScreen() {
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
         <TouchableOpacity onPress={() => router.back()}>
-          <ChevronDown color="#E0E0E0" size={30} />
+          <ChevronDown color="#1b1f24" size={30} />
         </TouchableOpacity>
         <Text className="text-text-muted text-xs font-bold tracking-widest">
           NOW PLAYING
         </Text>
         <TouchableOpacity onPress={handleDownload}>
           {download ? (
-            <CheckCircle color="#00FF94" size={24} />
+            <CheckCircle color="#1b1f24" size={24} />
           ) : activeDownload ? (
-            <ActivityIndicator size="small" color="#00FF94" />
+            <ActivityIndicator size="small" color="#1b1f24" />
           ) : (
-            <Download color="#E0E0E0" size={24} />
+            <Download color="#1b1f24" size={24} />
           )}
         </TouchableOpacity>
       </View>
@@ -191,7 +191,7 @@ export default function PodcastPlayerScreen() {
         {/* Controls */}
         <View className="flex-row items-center justify-between w-full px-4">
           <TouchableOpacity onPress={() => seek(position - 15000)}>
-            <SkipBack color="#E0E0E0" size={32} />
+            <SkipBack color="#1b1f24" size={32} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -208,7 +208,7 @@ export default function PodcastPlayerScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity onPress={() => seek(position + 30000)}>
-            <SkipForward color="#E0E0E0" size={32} />
+            <SkipForward color="#1b1f24" size={32} />
           </TouchableOpacity>
         </View>
       </View>

@@ -343,7 +343,7 @@ function ReadingScreen() {
   if (isLoading || !article || !isInitialContentReady) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator size="large" color="#C8D0DC" />
+        <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }
@@ -355,7 +355,7 @@ function ReadingScreen() {
       {/* Custom Header */}
       <View className="h-14 flex-row items-center justify-between px-4 border-b border-border bg-bg-surface z-10">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#D6D6DA" size={24} />
+          <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
 
         <Text
@@ -410,7 +410,7 @@ function ReadingScreen() {
             className="p-2"
             onPress={() => setSettingsVisible(true)}
           >
-            <Settings color="#D6D6DA" size={24} />
+            <Settings color="#4b5563" size={24} />
           </TouchableOpacity>
         </View>
       </View>
@@ -424,8 +424,8 @@ function ReadingScreen() {
           javaScriptEnabled={true}
           domStorageEnabled={true}
           originWhitelist={["*"]}
-          style={{ backgroundColor: "#050505" }}
-          containerStyle={{ backgroundColor: "#050505" }}
+          style={{ backgroundColor: "#f4f5f7" }}
+          containerStyle={{ backgroundColor: "#f4f5f7" }}
         />
       </View>
 
@@ -443,7 +443,7 @@ function ReadingScreen() {
                 Reading Settings
               </Text>
               <TouchableOpacity onPress={() => setSettingsVisible(false)}>
-                <X size={24} color="#666" />
+                <X size={24} color="#6b7280" />
               </TouchableOpacity>
             </View>
 
@@ -505,7 +505,7 @@ function ReadingScreen() {
               onPress={handleSweep}
               className="bg-bg-elevated border border-border-default p-4 rounded-xl flex-row items-center justify-center mb-4"
             >
-              <CheckCheck size={20} color="#C8D0DC" />
+              <CheckCheck size={20} color="#1b1f24" />
               <Text className="text-text-primary font-bold ml-2">
                 Sweep Visible Highlights
               </Text>
