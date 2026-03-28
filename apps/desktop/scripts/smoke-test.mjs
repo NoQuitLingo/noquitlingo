@@ -30,7 +30,7 @@ function runDesktopPreview() {
       LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
     };
 
-    const child = spawn("pnpm --filter @nce/desktop preview", {
+    const child = spawn("pnpm --filter @lumoralingo/desktop preview", {
       env,
       shell: true,
       stdio: ["ignore", "pipe", "pipe"],

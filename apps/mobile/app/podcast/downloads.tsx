@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useDownloadStore } from "@nce/store";
+import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../src/services/DownloadService";
 import { useRouter } from "expo-router";
 import {
@@ -19,7 +19,7 @@ import {
   RefreshCw,
   Pause,
 } from "lucide-react-native";
-import { formatDuration } from "@nce/shared";
+import { formatDuration } from "@lumoralingo/shared";
 
 export default function DownloadsScreen() {
   const router = useRouter();

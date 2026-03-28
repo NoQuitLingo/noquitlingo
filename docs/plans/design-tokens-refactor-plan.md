@@ -1,6 +1,6 @@
 # Design Tokens 重构改造文档
 
-> 本文档指导将 `@nce/ui-tokens` 从当前实现重构为符合 DTCG 标准的多平台设计 tokens 系统。
+> 本文档指导将 `@lumoralingo/ui-tokens` 从当前实现重构为符合 DTCG 标准的多平台设计 tokens 系统。
 
 ## 一、当前状态分析
 
@@ -447,10 +447,10 @@ module.exports = {
 **改造后:**
 
 ```javascript
-const tokens = require("@nce/ui-tokens/generated/tailwind/colors");
+const tokens = require("@lumoralingo/ui-tokens/generated/tailwind/colors");
 
 module.exports = {
-  presets: [require("@nce/ui-tokens/tailwind.preset.js")],
+  presets: [require("@lumoralingo/ui-tokens/tailwind.preset.js")],
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   // 只添加 web 特有的扩展
   theme: {
@@ -480,7 +480,7 @@ module.exports = {
 **改造后:**
 
 ```css
-@import "@nce/ui-tokens/generated/css/variables.css";
+@import "@lumoralingo/ui-tokens/generated/css/variables.css";
 
 /* Web 特有的全局样式 */
 :root {
@@ -497,11 +497,11 @@ body {
 #### 3.6.3 改造 `apps/mobile/tailwind.config.js`
 
 ```javascript
-const tokens = require("@nce/ui-tokens/generated/rn/tokens");
+const tokens = require("@lumoralingo/ui-tokens/generated/rn/tokens");
 
 module.exports = {
   content: ["./app/**/*.{js,jsx,ts,tsx}", "./src/**/*.{js,jsx,ts,tsx}"],
-  presets: [require("@nce/ui-tokens/tailwind.preset.js")],
+  presets: [require("@lumoralingo/ui-tokens/tailwind.preset.js")],
   theme: {
     extend: {
       // NativeWind 兼容性处理
@@ -523,7 +523,7 @@ module.exports = {
 
 ```tsx
 // packages/ui/src/components/Button.tsx
-import { colors } from "@nce/ui-tokens";
+import { colors } from "@lumoralingo/ui-tokens";
 
 export function Button({ variant = "primary", children }) {
   const variants = {

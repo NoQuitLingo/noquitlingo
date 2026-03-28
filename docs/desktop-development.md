@@ -35,7 +35,7 @@ Build output is generated in `apps/desktop/out`.
 Build sidecar backend binary (used by packaged default `sidecar` mode):
 
 ```bash
-pnpm --filter @nce/desktop build:sidecar:backend
+pnpm --filter @lumoralingo/desktop build:sidecar:backend
 ```
 
 This command compiles `scripts/desktop_sidecar_backend.py` via PyInstaller and writes `apps/desktop/resources/backend/lumoralingo-backend(.exe)` with bundled `apps/web/dist`.

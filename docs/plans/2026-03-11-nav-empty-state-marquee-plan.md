@@ -6,7 +6,7 @@
 
 **Architecture:** Introduce a reusable `MarqueeDiscoverRail` component fed by discover sources (reading/audiobook) and podcast trending data. Add a small utility to detect the fully-empty state and integrate the component into `NavDashboard` with conditional data fetching and subscription callbacks.
 
-**Tech Stack:** React 19, Vite, Tailwind CSS, Vitest, existing `@nce/api` + `apps/web/src/api/podcast` APIs.
+**Tech Stack:** React 19, Vite, Tailwind CSS, Vitest, existing `@lumoralingo/api` + `apps/web/src/api/podcast` APIs.
 
 ---
 
@@ -55,7 +55,7 @@ describe("isNavFullyEmpty", () => {
 
 **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @nce/web test -- navEmptyState.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- navEmptyState.test.ts`
 Expected: FAIL with “isNavFullyEmpty is not defined”.
 
 **Step 3: Write minimal implementation**
@@ -83,7 +83,7 @@ export const isNavFullyEmpty = (input: NavEmptyStateInput) => {
 
 **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @nce/web test -- navEmptyState.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- navEmptyState.test.ts`
 Expected: PASS.
 
 **Step 5: Commit**
@@ -125,7 +125,7 @@ describe("MarqueeDiscoverRail", () => {
 
 **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @nce/web test -- MarqueeDiscoverRail.test.tsx`
+Run: `pnpm --filter @lumoralingo/web test -- MarqueeDiscoverRail.test.tsx`
 Expected: FAIL with “module not found” or missing component.
 
 **Step 3: Implement the component (minimal skeleton)**
@@ -176,7 +176,7 @@ Add keyframes and utility classes in `apps/web/src/index.css`:
 
 **Step 6: Run test to verify it passes**
 
-Run: `pnpm --filter @nce/web test -- MarqueeDiscoverRail.test.tsx`
+Run: `pnpm --filter @lumoralingo/web test -- MarqueeDiscoverRail.test.tsx`
 Expected: PASS.
 
 **Step 7: Commit**
@@ -233,7 +233,7 @@ git commit -m "feat: show marquee on empty nav"
 
 **Step 1: Manual UI check**
 
-Run: `pnpm --filter @nce/web dev`
+Run: `pnpm --filter @lumoralingo/web dev`
 Visit: `http://localhost:5173/nav`
 Expected: marquee visible when no sources and no continue items.
 

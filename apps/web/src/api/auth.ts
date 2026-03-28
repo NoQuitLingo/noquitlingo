@@ -7,7 +7,7 @@ import {
   apiDelete as sharedApiDelete,
   apiPatch as sharedApiPatch,
   ApiError,
-} from "@nce/api";
+} from "@lumoralingo/api";
 
 export const checkRegistrationStatus =
   authService.checkRegistrationStatus.bind(authService);

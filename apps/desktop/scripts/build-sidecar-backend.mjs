@@ -43,7 +43,7 @@ function main() {
 
   const dataSeparator = isWin ? ";" : ":";
 
-  runCommand("pnpm", ["--filter", "@nce/web", "build"]);
+  runCommand("pnpm", ["--filter", "@lumoralingo/web", "build"]);
   if (!existsSync(webDistDir)) {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }

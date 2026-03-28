@@ -19,9 +19,9 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react-native";
-import { audiobookApi, proficiencyApi, type AudiobookBundle } from "@nce/api";
-import { useCollocationLoader } from "@nce/shared";
-import { useSettingsStore } from "@nce/store";
+import { audiobookApi, proficiencyApi, type AudiobookBundle } from "@lumoralingo/api";
+import { useCollocationLoader } from "@lumoralingo/shared";
+import { useSettingsStore } from "@lumoralingo/store";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../src/components/DictionaryModal";

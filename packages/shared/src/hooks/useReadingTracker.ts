@@ -8,7 +8,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { readingApi } from "@nce/api";
+import { readingApi } from "@lumoralingo/api";
 import { getPlatformAdapter } from "../platform/adapter";
 
 const IDLE_THRESHOLD_MS = 30000; // 30 seconds

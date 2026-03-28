@@ -13,9 +13,9 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { proficiencyApi } from "@nce/api";
-import { useSentenceStudy } from "@nce/shared";
-import { useSettingsStore } from "@nce/store";
+import { proficiencyApi } from "@lumoralingo/api";
+import { useSentenceStudy } from "@lumoralingo/shared";
+import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import {
   ChevronLeft,
@@ -27,7 +27,7 @@ import {
   BookOpen,
   Brain,
 } from "lucide-react-native";
-import { filterCollocationsByLevel } from "@nce/shared";
+import { filterCollocationsByLevel } from "@lumoralingo/shared";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";

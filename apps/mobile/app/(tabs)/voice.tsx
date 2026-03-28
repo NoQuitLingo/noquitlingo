@@ -14,7 +14,7 @@ import {
   Zap,
 } from "lucide-react-native";
 import { mobileVoiceClient } from "../../src/services/voice/MobileVoiceClient";
-import { useSettingsStore } from "@nce/store";
+import { useSettingsStore } from "@lumoralingo/store";
 
 interface TranscriptItem {
   id: string;

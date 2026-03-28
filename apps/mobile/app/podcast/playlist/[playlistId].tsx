@@ -18,7 +18,7 @@ import {
   Pencil,
   Check,
 } from "lucide-react-native";
-import { podcastApi } from "@nce/api";
+import { podcastApi } from "@lumoralingo/api";
 import {
   getPlaylistById,
   moveEpisodeInPlaylist,

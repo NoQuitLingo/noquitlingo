@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { readingApi } from "@nce/api";
+import { readingApi } from "@lumoralingo/api";
 import { useReadingTracker } from "./useReadingTracker";
 import { useState, useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";

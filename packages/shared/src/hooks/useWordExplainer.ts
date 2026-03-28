@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
-import { apiPost, apiGet, authFetch } from "@nce/api";
+import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
 
 export interface ExtraContext {
   prevSentence: string | null;

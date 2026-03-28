@@ -28,8 +28,8 @@ uv sync
 pnpm turbo dev
 
 # Run specific parts
-pnpm turbo dev --filter=@nce/web      # Web only
-pnpm turbo dev --filter=@nce/backend  # Backend only
+pnpm turbo dev --filter=@lumoralingo/web      # Web only
+pnpm turbo dev --filter=@lumoralingo/backend  # Backend only
 pnpm dev:desktop                       # Desktop (Backend + Web + Electron)
 pnpm dist:desktop:win                  # Desktop installer (Windows)
 ```
@@ -88,7 +88,7 @@ The project follows a **Monorepo** structure using `pnpm workspaces` and `Turbor
 
 1. Backend: Update Pydantic models in `app/models/`.
 2. Root: Run `pnpm turbo gen:types`.
-3. Frontend: `@nce/api/src/schema.d.ts` is updated.
+3. Frontend: `@lumoralingo/api/src/schema.d.ts` is updated.
 4. Result: Types are available via `import { components } from '../schema'`.
 
 ### 2. Async Authentication & Token Storage

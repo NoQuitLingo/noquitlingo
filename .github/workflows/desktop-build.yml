@@ -31,22 +31,22 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @nce/desktop lint
+        run: pnpm --filter @lumoralingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @nce/desktop typecheck
+        run: pnpm --filter @lumoralingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @nce/desktop build
+        run: pnpm --filter @lumoralingo/desktop build
 
       - name: Run desktop smoke test
-        run: pnpm --filter @nce/desktop test:smoke
+        run: pnpm --filter @lumoralingo/desktop test:smoke
 
       - name: Run desktop runtime E2E
-        run: pnpm --filter @nce/desktop test:e2e
+        run: pnpm --filter @lumoralingo/desktop test:e2e
 
       - name: Package Windows installer
-        run: pnpm --filter @nce/desktop dist:win
+        run: pnpm --filter @lumoralingo/desktop dist:win
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -65,10 +65,10 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            dist_cmd: pnpm --filter @nce/desktop dist:mac
+            dist_cmd: pnpm --filter @lumoralingo/desktop dist:mac
             artifact_name: nce-desktop-mac
           - os: ubuntu-latest
-            dist_cmd: pnpm --filter @nce/desktop dist:linux
+            dist_cmd: pnpm --filter @lumoralingo/desktop dist:linux
             artifact_name: nce-desktop-linux
     steps:
       - name: Checkout
@@ -95,13 +95,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @nce/desktop lint
+        run: pnpm --filter @lumoralingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @nce/desktop typecheck
+        run: pnpm --filter @lumoralingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @nce/desktop build
+        run: pnpm --filter @lumoralingo/desktop build
 
       - name: Package desktop installer
         run: ${{ matrix.dist_cmd }}

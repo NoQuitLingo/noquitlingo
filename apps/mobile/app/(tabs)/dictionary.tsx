@@ -1,7 +1,7 @@
 import { View, TextInput, TouchableOpacity, Text, Keyboard } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState } from "react";
-import { useWordExplainer } from "@nce/shared";
+import { useWordExplainer } from "@lumoralingo/shared";
 import { DictionaryResultView } from "../../src/components/DictionaryResultView";
 import { Search, X } from "lucide-react-native";
 

@@ -23,7 +23,7 @@ Add regression tests that prove the tracker exposes readable debug snapshots for
 
 **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts`
 Expected: FAIL because the debug snapshot helpers do not exist yet.
 
 **Step 3: Write minimal implementation**
@@ -34,7 +34,7 @@ Expected: FAIL because the debug snapshot helpers do not exist yet.
 
 **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts`
 Expected: PASS
 
 ### Task 2: Add `/debug` Route Group and Redirects
@@ -103,13 +103,13 @@ Expected: PASS
 
 **Step 1: Run focused web tests**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts`
-Run: `pnpm --filter @nce/web test -- <new debug test files>`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- <new debug test files>`
 Expected: PASS
 
 **Step 2: Run web typecheck**
 
-Run: `pnpm --filter @nce/web typecheck`
+Run: `pnpm --filter @lumoralingo/web typecheck`
 Expected: PASS
 
 **Step 3: Commit**

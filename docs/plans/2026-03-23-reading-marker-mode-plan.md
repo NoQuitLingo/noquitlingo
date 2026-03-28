@@ -29,7 +29,7 @@ Define acceptance for this task: toolbar has a clear `Marker` toggle and togglin
 
 **Step 3: Verify UI behavior**
 
-Run: `pnpm turbo dev --filter=@nce/web`
+Run: `pnpm turbo dev --filter=@lumoralingo/web`
 
 Expected:
 
@@ -58,7 +58,7 @@ Define acceptance for this task: marker mode on -> clicking word does not open `
 
 **Step 3: Verify behavior**
 
-Run: `pnpm turbo dev --filter=@nce/web`
+Run: `pnpm turbo dev --filter=@lumoralingo/web`
 
 Expected:
 
@@ -83,7 +83,7 @@ Define acceptance for this task: lookup cards created in marker mode still jump 
 
 **Step 3: Verify behavior**
 
-Run: `pnpm turbo dev --filter=@nce/web`
+Run: `pnpm turbo dev --filter=@lumoralingo/web`
 
 Expected:
 
@@ -98,13 +98,13 @@ Expected:
 
 **Step 1: Run lint/type check for touched package**
 
-Run: `pnpm turbo lint --filter=@nce/web`
+Run: `pnpm turbo lint --filter=@lumoralingo/web`
 
 Expected: no new lint errors from touched files.
 
 **Step 2: Run web tests if available for quick safety**
 
-Run: `pnpm turbo test --filter=@nce/web`
+Run: `pnpm turbo test --filter=@lumoralingo/web`
 
 Expected: existing tests pass or unrelated pre-existing failures only.
 

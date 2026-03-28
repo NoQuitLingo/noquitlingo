@@ -12,9 +12,9 @@
 | ------------------------- | ------- | ------ | -------------------------------------------- |
 | **Mobile 屏幕数**         | 19      | 20     | 仅缺 VoiceLab (可选)                         |
 | **共享 Hooks 使用率**     | 100%    | 100%   | ✅ 所有11个hooks已被Mobile使用               |
-| **API 复用率**            | 100%    | 100%   | ✅ 全部通过@nce/api                          |
+| **API 复用率**            | 100%    | 100%   | ✅ 全部通过@lumoralingo/api                          |
 | **业务逻辑复用率**        | 95%+    | 95%+   | ✅ 仅UI层平台特定                            |
-| **@nce/ui-tokens 使用率** | 75%     | 90%    | ⚠️ Tailwind preset 已集成，个别组件需调整    |
+| **@lumoralingo/ui-tokens 使用率** | 75%     | 90%    | ⚠️ Tailwind preset 已集成，个别组件需调整    |
 | **Web 功能对等度**        | 95%     | 95%    | ✅ 核心功能全部完成，仅缺开发者工具/VoiceLab |
 
 ---
@@ -23,9 +23,9 @@
 
 | Component                | Status   | Location                                 |
 | ------------------------ | -------- | ---------------------------------------- |
-| `@nce/store`             | **DONE** | `packages/store/`                        |
-| `@nce/ui-tokens`         | **DONE** | `packages/ui-tokens/`                    |
-| `@nce/api` endpoints     | **DONE** | `packages/api/src/endpoints/`            |
+| `@lumoralingo/store`             | **DONE** | `packages/store/`                        |
+| `@lumoralingo/ui-tokens`         | **DONE** | `packages/ui-tokens/`                    |
+| `@lumoralingo/api` endpoints     | **DONE** | `packages/api/src/endpoints/`            |
 | Platform Adapter         | **DONE** | `packages/shared/src/platform/`          |
 | Mobile initialization    | **DONE** | `apps/mobile/src/lib/platform-init.ts`   |
 | SSE Parser (with buffer) | **DONE** | `packages/shared/src/utils/sseParser.ts` |
@@ -103,9 +103,9 @@
 | -------------- | ----------------- | ---------------------- | ---------------- |
 | **Views**      | 18 complete views | 19 screens             | ✅ 仅缺 VoiceLab |
 | **Components** | 50+ components    | 8 components           | ✅ 核心组件完成  |
-| **Hooks**      | 11 shared hooks   | 100% 复用 @nce/shared  | ✅ 完全复用      |
-| **API Layer**  | `@nce/api`        | 100% 复用 @nce/api     | ✅ 完全复用      |
-| **State**      | `@nce/store`      | 100% 复用 @nce/store   | ✅ 完全复用      |
+| **Hooks**      | 11 shared hooks   | 100% 复用 @lumoralingo/shared  | ✅ 完全复用      |
+| **API Layer**  | `@lumoralingo/api`        | 100% 复用 @lumoralingo/api     | ✅ 完全复用      |
+| **State**      | `@lumoralingo/store`      | 100% 复用 @lumoralingo/store   | ✅ 完全复用      |
 | **Styling**    | Tailwind + tokens | NativeWind + tokens    | ✅ 共享 preset   |
 
 ### Achieved Architecture
@@ -207,8 +207,8 @@ export const useAuthStore = create<AuthState>()(
 
 1. Create package structure
 2. Move `packages/api/src/auth.ts` logic into store
-3. Update `apps/web` to use `@nce/store`
-4. Update `apps/mobile` to use `@nce/store`
+3. Update `apps/web` to use `@lumoralingo/store`
+4. Update `apps/mobile` to use `@lumoralingo/store`
 5. Delete duplicated auth contexts
 
 ---
@@ -292,7 +292,7 @@ export const cyberNoirPreset = {
 
 ```javascript
 // apps/web/tailwind.config.js
-const { cyberNoirPreset } = require("@nce/ui-tokens");
+const { cyberNoirPreset } = require("@lumoralingo/ui-tokens");
 
 module.exports = {
   presets: [cyberNoirPreset],
@@ -300,7 +300,7 @@ module.exports = {
 };
 
 // apps/mobile/tailwind.config.ts
-import { cyberNoirPreset } from "@nce/ui-tokens";
+import { cyberNoirPreset } from "@lumoralingo/ui-tokens";
 
 export default {
   presets: [cyberNoirPreset],
@@ -408,7 +408,7 @@ packages/shared/
 ```typescript
 // packages/shared/src/hooks/useArticleList.ts
 import { useQuery } from "@tanstack/react-query";
-import { readingApi } from "@nce/api";
+import { readingApi } from "@lumoralingo/api";
 
 export interface UseArticleListOptions {
   bookId?: string;
@@ -448,7 +448,7 @@ export function useArticleList(options: UseArticleListOptions = {}) {
 
 ```tsx
 // apps/web/src/views/ReadingMode.jsx
-import { useArticleList } from "@nce/shared";
+import { useArticleList } from "@lumoralingo/shared";
 
 function ArticleListView() {
   const { articles, isLoading } = useArticleList({ bookId: selectedBook });
@@ -463,7 +463,7 @@ function ArticleListView() {
 }
 
 // apps/mobile/app/(tabs)/index.tsx
-import { useArticleList } from "@nce/shared";
+import { useArticleList } from "@lumoralingo/shared";
 
 function LibraryScreen() {
   const { articles, isLoading } = useArticleList();
@@ -497,7 +497,7 @@ function LibraryScreen() {
 ```typescript
 // packages/shared/src/hooks/useReadingTracker.ts
 import { useEffect, useRef, useState, useCallback } from "react";
-import { readingApi } from "@nce/api";
+import { readingApi } from "@lumoralingo/api";
 
 interface PlatformAdapter {
   onVisibilityChange: (callback: (isVisible: boolean) => void) => () => void;
@@ -537,7 +537,7 @@ export function useReadingTracker(props: UseReadingTrackerProps) {
 }
 
 // apps/mobile/_layout.tsx
-import { setPlatformAdapter } from "@nce/shared";
+import { setPlatformAdapter } from "@lumoralingo/shared";
 import { AppState } from "react-native";
 
 setPlatformAdapter({
@@ -550,7 +550,7 @@ setPlatformAdapter({
 });
 
 // apps/web/src/main.jsx
-import { setPlatformAdapter } from "@nce/shared";
+import { setPlatformAdapter } from "@lumoralingo/shared";
 
 setPlatformAdapter({
   onVisibilityChange: (callback) => {
@@ -569,26 +569,26 @@ setPlatformAdapter({
 
 | Feature                 | Web Status  | Mobile Status | Shared Hook/Logic                   | Notes              |
 | ----------------------- | ----------- | ------------- | ----------------------------------- | ------------------ |
-| **Login**               | ✅ Complete | ✅ Complete   | `@nce/store/useAuthStore`           |                    |
-| **Register**            | ✅ Complete | ✅ Complete   | `@nce/store/useAuthStore`           | 密码强度验证完成   |
-| **Article List**        | ✅ Complete | ✅ Complete   | `@nce/shared/useArticleList`        |                    |
-| **Article Reader**      | ✅ Complete | ✅ Complete   | `@nce/shared/useArticleReader`      | WebView实现        |
-| **Word Inspector**      | ✅ Complete | ✅ Complete   | `@nce/shared/useWordExplainer`      | Modal形式          |
-| **Sentence Inspector**  | ✅ Complete | ✅ Complete   | `@nce/shared/useSentenceExplainer`  | Modal形式          |
-| **Sentence Study**      | ✅ Complete | ✅ Complete   | `@nce/shared/useSentenceStudy`      | 4阶段AI辅助        |
-| **Review Queue**        | ✅ Complete | ✅ Complete   | `@nce/shared/useReviewQueue`        | SM-2算法           |
-| **Performance Stats**   | ✅ Complete | ✅ Complete   | `@nce/shared/usePerformanceStats`   |                    |
-| **Podcast Discovery**   | ✅ Complete | ✅ Complete   | `@nce/shared/usePodcast*`           | 搜索+订阅          |
-| **Podcast Detail**      | ✅ Complete | ✅ Complete   | `@nce/shared/usePodcastFeed`        |                    |
-| **Podcast Player**      | ✅ Complete | ✅ Complete   | `@nce/store/usePodcastStore`        | 全屏播放器         |
-| **Global Player Bar**   | ✅ Complete | ✅ Complete   | `@nce/store/usePodcastStore`        | 跨页面持久化播放条 |
-| **Podcast Downloads**   | ✅ Complete | ✅ Complete   | `@nce/store/useDownloadStore`       | expo-file-system   |
-| **Voice Mode**          | ✅ Complete | ✅ Complete   | `@nce/shared/useNegotiationSession` | PTT WebSocket实现  |
-| **Dictionary (Screen)** | ✅ Complete | ✅ Complete   | `@nce/shared/useWordExplainer`      | 独立搜索页面       |
-| **Settings**            | ✅ Complete | ✅ Complete   | `@nce/store/useSettingsStore`       | 偏好+通知+密码修改 |
+| **Login**               | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useAuthStore`           |                    |
+| **Register**            | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useAuthStore`           | 密码强度验证完成   |
+| **Article List**        | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useArticleList`        |                    |
+| **Article Reader**      | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useArticleReader`      | WebView实现        |
+| **Word Inspector**      | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useWordExplainer`      | Modal形式          |
+| **Sentence Inspector**  | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useSentenceExplainer`  | Modal形式          |
+| **Sentence Study**      | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useSentenceStudy`      | 4阶段AI辅助        |
+| **Review Queue**        | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useReviewQueue`        | SM-2算法           |
+| **Performance Stats**   | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/usePerformanceStats`   |                    |
+| **Podcast Discovery**   | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/usePodcast*`           | 搜索+订阅          |
+| **Podcast Detail**      | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/usePodcastFeed`        |                    |
+| **Podcast Player**      | ✅ Complete | ✅ Complete   | `@lumoralingo/store/usePodcastStore`        | 全屏播放器         |
+| **Global Player Bar**   | ✅ Complete | ✅ Complete   | `@lumoralingo/store/usePodcastStore`        | 跨页面持久化播放条 |
+| **Podcast Downloads**   | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useDownloadStore`       | expo-file-system   |
+| **Voice Mode**          | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useNegotiationSession` | PTT WebSocket实现  |
+| **Dictionary (Screen)** | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useWordExplainer`      | 独立搜索页面       |
+| **Settings**            | ✅ Complete | ✅ Complete   | `@lumoralingo/store/useSettingsStore`       | 偏好+通知+密码修改 |
 | **Image Lightbox**      | ✅ Complete | ✅ Complete   | -                                   | 点击放大           |
-| **Sweep (Bulk Mark)**   | ✅ Complete | ✅ Complete   | `@nce/api/proficiencyApi`           | 阅读设置中实现     |
-| **Proficiency Lab**     | ✅ Complete | ✅ Complete   | `@nce/shared/useProficiencyTest`    | 能力校准完成       |
+| **Sweep (Bulk Mark)**   | ✅ Complete | ✅ Complete   | `@lumoralingo/api/proficiencyApi`           | 阅读设置中实现     |
+| **Proficiency Lab**     | ✅ Complete | ✅ Complete   | `@lumoralingo/shared/useProficiencyTest`    | 能力校准完成       |
 | **Voice Lab**           | ✅ Complete | ❌ Missing    | Platform-specific                   | **Task M-08** (P3) |
 | **AUI Demo**            | ✅ Complete | ❌ Missing    | -                                   | **Task M-10** (P3) |
 | **Debug Views**         | ✅ Complete | ❌ Missing    | -                                   | **Task M-11** (P3) |
@@ -788,7 +788,7 @@ packages/
 Run shared tests:
 
 ```bash
-pnpm turbo test --filter=@nce/shared
+pnpm turbo test --filter=@lumoralingo/shared
 ```
 
 ---
@@ -803,7 +803,7 @@ nce-english-practices/
 │   │   │   ├── components/           # Web-specific UI components
 │   │   │   ├── views/                # Page views (use shared hooks)
 │   │   │   └── main.jsx              # Entry (sets platform adapter)
-│   │   └── tailwind.config.js        # Extends @nce/ui-tokens preset
+│   │   └── tailwind.config.js        # Extends @lumoralingo/ui-tokens preset
 │   │
 │   └── mobile/                       # Expo + React Native
 │       ├── app/                      # Expo Router screens
@@ -811,7 +811,7 @@ nce-english-practices/
 │       │   ├── components/           # RN-specific UI components
 │       │   └── lib/                  # Platform adapters
 │       ├── metro.config.js           # Module aliasing
-│       └── tailwind.config.ts        # Extends @nce/ui-tokens preset
+│       └── tailwind.config.ts        # Extends @lumoralingo/ui-tokens preset
 │
 ├── packages/
 │   ├── api/                          # Unified API layer
@@ -986,7 +986,7 @@ export default function AUIDemo() {
 **实现步骤**:
 
 1. 安装图表库: `npx expo install react-native-chart-kit react-native-svg`
-2. 创建 API 调用 (复用 `@nce/api` 或直接 authFetch)
+2. 创建 API 调用 (复用 `@lumoralingo/api` 或直接 authFetch)
 3. 实现图表渲染 (BarChart 用于 interval histogram)
 4. 添加到 Settings 页面的开发者选项中
 
@@ -1061,10 +1061,10 @@ export default function AUIDemo() {
 
 | Package          | Web Usage | Mobile Usage | Reuse Rate |
 | ---------------- | --------- | ------------ | ---------- |
-| `@nce/api`       | ✅        | ✅           | 100%       |
-| `@nce/shared`    | ✅        | ✅           | 100%       |
-| `@nce/store`     | ✅        | ✅           | 100%       |
-| `@nce/ui-tokens` | ✅        | ✅           | 75%\*      |
+| `@lumoralingo/api`       | ✅        | ✅           | 100%       |
+| `@lumoralingo/shared`    | ✅        | ✅           | 100%       |
+| `@lumoralingo/store`     | ✅        | ✅           | 100%       |
+| `@lumoralingo/ui-tokens` | ✅        | ✅           | 75%\*      |
 
 \*UI tokens 已通过 Tailwind preset 共享，但 Mobile 端仍有部分硬编码颜色需清理。
 
@@ -1110,7 +1110,7 @@ export interface VisibilityAdapter {
 }
 
 // apps/mobile/src/lib/platform-init.ts
-import { setPlatformAdapter } from "@nce/shared";
+import { setPlatformAdapter } from "@lumoralingo/shared";
 import { AppState } from "react-native";
 
 setPlatformAdapter({

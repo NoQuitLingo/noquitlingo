@@ -5,9 +5,9 @@
 /* ============================================
  * Design System: Mobile Neutral Slate
  *
- * Mobile version - uses tokens from @nce/ui-tokens
+ * Mobile version - uses tokens from @lumoralingo/ui-tokens
  * ============================================ */
-@import "@nce/ui-tokens/generated/css/variables.css";
+@import "@lumoralingo/ui-tokens/generated/css/variables.css";
 
 :root {
   /* Override accent colors for RGB format (required for opacity support) */

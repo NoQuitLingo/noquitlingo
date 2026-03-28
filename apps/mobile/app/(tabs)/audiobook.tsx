@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Headphones, BookOpen } from "lucide-react-native";
-import { audiobookApi, type AudiobookLibraryItem } from "@nce/api";
+import { audiobookApi, type AudiobookLibraryItem } from "@lumoralingo/api";
 
 export default function AudiobookTabScreen() {
   const router = useRouter();

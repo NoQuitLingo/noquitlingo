@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { authService, apiGet, apiPost } from "@nce/api";
+import { authService, apiGet, apiPost } from "@lumoralingo/api";
 import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
 
 export interface ReviewItem {

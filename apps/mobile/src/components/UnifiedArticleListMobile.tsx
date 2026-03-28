@@ -15,7 +15,7 @@ import {
   Settings,
   X,
 } from "lucide-react-native";
-import { sentenceStudyApi } from "@nce/api";
+import { sentenceStudyApi } from "@lumoralingo/api";
 
 type ArticleStatus = "completed" | "in_progress" | "read" | "new";
 

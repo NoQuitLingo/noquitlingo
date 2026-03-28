@@ -7,8 +7,8 @@ import {
   type DownloadResumable,
   type DownloadProgressData,
 } from "expo-file-system/legacy";
-import { useDownloadStore } from "@nce/store";
-import type { PodcastEpisode } from "@nce/api";
+import { useDownloadStore } from "@lumoralingo/store";
+import type { PodcastEpisode } from "@lumoralingo/api";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
 

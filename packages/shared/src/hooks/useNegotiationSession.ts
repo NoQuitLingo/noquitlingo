@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from "react";
-import { apiGet, apiPost } from "@nce/api";
+import { apiGet, apiPost } from "@lumoralingo/api";
 
 export interface NegotiationState {
   sessionId: string;

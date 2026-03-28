@@ -231,7 +231,7 @@ Test:
 
 **Step 2: Run test to verify fail**
 
-Run: `pnpm --filter @nce/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts`
 Expected: FAIL
 
 **Step 3: Implement tracker + normal mode wiring**
@@ -243,8 +243,8 @@ Expected: FAIL
 
 Run:
 
-- `pnpm --filter @nce/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts`
-- `pnpm --filter @nce/web exec eslint "src/context/PodcastContext.tsx" "src/context/podcast/PodcastSessionTracker.ts"`
+- `pnpm --filter @lumoralingo/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts`
+- `pnpm --filter @lumoralingo/web exec eslint "src/context/PodcastContext.tsx" "src/context/podcast/PodcastSessionTracker.ts"`
 
 Expected: PASS
 
@@ -273,7 +273,7 @@ Validate intensive mode:
 
 **Step 2: Run test to verify fail**
 
-Run: `pnpm --filter @nce/web exec vitest run src/views/player/UnifiedPlayerPodcastSession.test.tsx`
+Run: `pnpm --filter @lumoralingo/web exec vitest run src/views/player/UnifiedPlayerPodcastSession.test.tsx`
 Expected: FAIL
 
 **Step 3: Implement migration**
@@ -285,8 +285,8 @@ Expected: FAIL
 
 Run:
 
-- `pnpm --filter @nce/web exec vitest run src/views/player/UnifiedPlayerPodcastSession.test.tsx`
-- `pnpm --filter @nce/web exec eslint "src/views/player/UnifiedPlayerView.tsx"`
+- `pnpm --filter @lumoralingo/web exec vitest run src/views/player/UnifiedPlayerPodcastSession.test.tsx`
+- `pnpm --filter @lumoralingo/web exec eslint "src/views/player/UnifiedPlayerView.tsx"`
 
 Expected: PASS
 
@@ -314,8 +314,8 @@ git commit -m "refactor: migrate intensive podcast playback to v2 tracker"
 Run:
 
 - `uv run pytest tests/test_podcast_session_routes_unit.py tests/test_podcast_session_v2_routes_unit.py tests/test_podcast_session_v2_service_unit.py tests/test_performance_podcast_v2_aggregation_unit.py -v`
-- `pnpm --filter @nce/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts src/views/player/UnifiedPlayerPodcastSession.test.tsx`
-- `pnpm --filter @nce/web exec eslint "src/context/PodcastContext.tsx" "src/views/player/UnifiedPlayerView.tsx" "src/context/podcast/PodcastSessionTracker.ts"`
+- `pnpm --filter @lumoralingo/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts src/views/player/UnifiedPlayerPodcastSession.test.tsx`
+- `pnpm --filter @lumoralingo/web exec eslint "src/context/PodcastContext.tsx" "src/views/player/UnifiedPlayerView.tsx" "src/context/podcast/PodcastSessionTracker.ts"`
 
 Expected: PASS
 

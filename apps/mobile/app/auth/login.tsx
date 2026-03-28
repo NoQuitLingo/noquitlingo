@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { useAuthStore } from "@nce/store";
+import { useAuthStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LoginScreen() {

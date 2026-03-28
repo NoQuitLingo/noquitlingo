@@ -9,8 +9,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { usePerformanceStats, formatDuration, formatWordCount } from "@nce/shared";
-import { apiGet } from "@nce/api";
+import { usePerformanceStats, formatDuration, formatWordCount } from "@lumoralingo/shared";
+import { apiGet } from "@lumoralingo/api";
 import {
   AlertTriangle,
   BarChart2,

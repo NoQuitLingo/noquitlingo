@@ -1,4 +1,4 @@
-import type { PodcastEpisode } from "@nce/api";
+import type { PodcastEpisode } from "@lumoralingo/api";
 
 export interface PodcastPlayerState {
   // State

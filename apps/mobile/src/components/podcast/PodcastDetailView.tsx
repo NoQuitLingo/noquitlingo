@@ -6,7 +6,7 @@ import {
   FlatList,
   ActivityIndicator,
 } from "react-native";
-import { FeedDetailResponse, PodcastEpisode } from "@nce/api";
+import { FeedDetailResponse, PodcastEpisode } from "@lumoralingo/api";
 import {
   PlayCircle,
   Plus,
@@ -17,8 +17,8 @@ import {
   Heart,
   ListPlus,
 } from "lucide-react-native";
-import { formatDuration } from "@nce/shared";
-import { useDownloadStore } from "@nce/store";
+import { formatDuration } from "@lumoralingo/shared";
+import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
 
 interface Props {

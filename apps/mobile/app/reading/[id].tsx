@@ -13,10 +13,10 @@ import {
   useArticleReader,
   useCollocationLoader,
   filterCollocationsByLevel,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
-import { proficiencyApi } from "@nce/api";
-import { useSettingsStore } from "@nce/store";
+import { proficiencyApi } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 import { UniversalWebView } from "../../src/components/UniversalWebView";
 import { generateArticleHTML } from "../../src/utils/htmlGenerator";
 import { DictionaryModal } from "../../src/components/DictionaryModal";

@@ -73,7 +73,7 @@
 ### Basic Usage
 
 ```javascript
-import { apiGet, apiPost, apiPut, apiDelete } from "@nce/api";
+import { apiGet, apiPost, apiPut, apiDelete } from "@lumoralingo/api";
 
 // GET request
 const user = await apiGet("/api/user/profile");
@@ -91,7 +91,7 @@ await apiDelete("/api/data/1");
 ### Error Handling
 
 ```javascript
-import { apiGet, ApiError } from "@nce/api";
+import { apiGet, ApiError } from "@lumoralingo/api";
 
 try {
   const data = await apiGet("/api/data");
@@ -113,7 +113,7 @@ try {
 ### Request Cancellation
 
 ```javascript
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 
 const controller = new AbortController();
 
@@ -127,7 +127,7 @@ controller.abort();
 ### Timeout Control
 
 ```javascript
-import { authService } from "@nce/api";
+import { authService } from "@lumoralingo/api";
 
 // GET with 5 second timeout
 const data = await authService.getWithTimeout("/api/data", 5000);
@@ -145,7 +145,7 @@ const result = await authService.postWithTimeout(
 For streaming responses, use the low-level `authFetch`:
 
 ```javascript
-import { authFetch } from "@nce/api";
+import { authFetch } from "@lumoralingo/api";
 
 // Server-Sent Events (SSE)
 const response = await authFetch("/api/stream");
@@ -168,7 +168,7 @@ const blob = await response.blob();
 ### FormData Upload
 
 ```javascript
-import { authFetch } from "@nce/api";
+import { authFetch } from "@lumoralingo/api";
 
 const formData = new FormData();
 formData.append("file", fileInput.files[0]);
@@ -408,7 +408,7 @@ const created = await apiPost<User>("/api/users", {
 ### Complete CRUD Example
 
 ```javascript
-import { apiGet, apiPost, apiPut, apiDelete, ApiError } from "@nce/api";
+import { apiGet, apiPost, apiPut, apiDelete, ApiError } from "@lumoralingo/api";
 
 // List all items
 async function listItems() {
@@ -446,7 +446,7 @@ async function deleteItem(id) {
 ### Search with Cancellation
 
 ```javascript
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 
 let currentSearch = null;
 
@@ -478,7 +478,7 @@ async function search(query) {
 ### Retry with Exponential Backoff
 
 ```javascript
-import { apiGet, ApiError } from "@nce/api";
+import { apiGet, ApiError } from "@lumoralingo/api";
 
 async function fetchWithRetry(url, maxRetries = 3) {
   for (let i = 0; i < maxRetries; i++) {
@@ -502,7 +502,7 @@ async function fetchWithRetry(url, maxRetries = 3) {
 ### Parallel Requests
 
 ```javascript
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 
 // Fetch multiple resources in parallel
 const [user, posts, comments] = await Promise.all([
@@ -515,7 +515,7 @@ const [user, posts, comments] = await Promise.all([
 ### Conditional Requests (ETag)
 
 ```javascript
-import { authFetch } from "@nce/api";
+import { authFetch } from "@lumoralingo/api";
 
 let cachedData = null;
 let etag = null;
@@ -543,10 +543,10 @@ async function fetchWithCache(url) {
 
 ### Issue: "ApiError is not defined"
 
-**Solution**: Import `ApiError` from `@nce/api`:
+**Solution**: Import `ApiError` from `@lumoralingo/api`:
 
 ```javascript
-import { apiGet, ApiError } from "@nce/api";
+import { apiGet, ApiError } from "@lumoralingo/api";
 ```
 
 ### Issue: Request hangs forever

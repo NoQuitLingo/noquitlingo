@@ -1,4 +1,4 @@
-import { analyticsApi, authService } from "@nce/api";
+import { analyticsApi, authService } from "@lumoralingo/api";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
 

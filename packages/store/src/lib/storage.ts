@@ -4,7 +4,7 @@
  */
 
 import { StateStorage } from "zustand/middleware";
-import { TokenStorage, localStorageAdapter } from "@nce/api";
+import { TokenStorage, localStorageAdapter } from "@lumoralingo/api";
 
 let storageAdapter: TokenStorage = localStorageAdapter;
 

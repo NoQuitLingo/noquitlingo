@@ -5,7 +5,7 @@ import {
   usePodcastFeed,
   usePodcastMutations,
   useFavoriteEpisodeIds,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { TouchableOpacity } from "react-native";

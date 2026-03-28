@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ChevronLeft, Heart, PlayCircle, Trash2 } from "lucide-react-native";
-import { usePodcastFavorites, usePodcastMutations } from "@nce/shared";
+import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
 import { useMemo, useState } from "react";
 
 export default function PodcastFavoritesScreen() {

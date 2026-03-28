@@ -7,7 +7,7 @@ import {
   type SourceShelfItem,
   type SourceSubscriptionItem,
   sourcesApi,
-} from "@nce/api";
+} from "@lumoralingo/api";
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
 import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";

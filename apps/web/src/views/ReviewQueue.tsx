@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import ExplanationCard from "../components/sentence-study/views/ExplanationCard";
-import { useCollocationLoader, useWordExplainer } from "@nce/shared";
+import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import WordInspector from "../components/reading/WordInspector";
 import { SentenceBlock } from "../components/content/shared";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";

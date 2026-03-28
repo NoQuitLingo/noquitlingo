@@ -54,7 +54,7 @@ Add tests for:
 
 **Step 2: Run test to verify it fails**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts`
 Expected: FAIL on the new tracker regression tests.
 
 **Step 3: Write minimal implementation**
@@ -65,7 +65,7 @@ Expected: FAIL on the new tracker regression tests.
 
 **Step 4: Run test to verify it passes**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts`
 Expected: PASS
 
 ### Task 3: Fix Sentence Study Analytics Identity
@@ -133,8 +133,8 @@ Expected: PASS
 
 **Step 2: Run web verification**
 
-Run: `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts src/utils/ReadingTracker.test.ts`
-Run: `pnpm --filter @nce/web typecheck`
+Run: `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts src/utils/ReadingTracker.test.ts`
+Run: `pnpm --filter @lumoralingo/web typecheck`
 Expected: PASS
 
 **Step 3: Commit**

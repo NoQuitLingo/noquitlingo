@@ -19,7 +19,7 @@ pnpm install
 pnpm turbo dev
 
 # 单独启动 Mobile
-pnpm turbo dev --filter=@nce/mobile
+pnpm turbo dev --filter=@lumoralingo/mobile
 ```
 
 ### 3. 理解架构
@@ -104,7 +104,7 @@ export * from "./podcast"; // 添加这行
 
 ```tsx
 // apps/web 或 apps/mobile 都一样
-import { podcastApi } from "@nce/api";
+import { podcastApi } from "@lumoralingo/api";
 
 const subs = await podcastApi.getSubscriptions();
 ```
@@ -124,7 +124,7 @@ const subs = await podcastApi.getSubscriptions();
 ```typescript
 // packages/shared/src/hooks/usePodcastList.ts
 import { useState, useEffect } from "react";
-import { podcastApi } from "@nce/api";
+import { podcastApi } from "@lumoralingo/api";
 
 export function usePodcastList() {
   const [podcasts, setPodcasts] = useState([]);
@@ -156,7 +156,7 @@ export * from "./hooks/usePodcastList"; // 添加这行
 
 ```tsx
 // apps/web/src/views/PodcastPage.jsx
-import { usePodcastList } from "@nce/shared";
+import { usePodcastList } from "@lumoralingo/shared";
 
 function PodcastPage() {
   const { podcasts, isLoading } = usePodcastList();
@@ -164,7 +164,7 @@ function PodcastPage() {
 }
 
 // apps/mobile/app/podcast/index.tsx
-import { usePodcastList } from "@nce/shared";
+import { usePodcastList } from "@lumoralingo/shared";
 
 function PodcastScreen() {
   const { podcasts, isLoading } = usePodcastList();
@@ -300,7 +300,7 @@ export function useFeedback() {
 
 ```bash
 # 1. 在 Web 上调试 (更方便)
-pnpm turbo dev --filter=@nce/web
+pnpm turbo dev --filter=@lumoralingo/web
 
 # 2. 打开 Chrome DevTools
 # 3. 在 Sources 面板找 packages/shared 或 packages/api
@@ -309,7 +309,7 @@ pnpm turbo dev --filter=@nce/web
 
 ### 类型报错
 
-如果看到 `Cannot find module '@nce/xxx'`:
+如果看到 `Cannot find module '@lumoralingo/xxx'`:
 
 ```bash
 # 重新安装依赖
@@ -326,10 +326,10 @@ pnpm install
 
 ### P0 (核心体验)
 
-- [ ] 将 `apps/mobile/src/modules/study/api.ts` 删除 (已迁移到 @nce/api)
-- [ ] 将 `apps/mobile/src/modules/study/useReadingTracker.ts` 删除 (已迁移到 @nce/shared)
-- [ ] 将 `apps/mobile/src/context/AuthContext.tsx` 迁移到 `@nce/store`
-- [ ] 将 `apps/web/src/context/AuthContext.jsx` 迁移到 `@nce/store`
+- [ ] 将 `apps/mobile/src/modules/study/api.ts` 删除 (已迁移到 @lumoralingo/api)
+- [ ] 将 `apps/mobile/src/modules/study/useReadingTracker.ts` 删除 (已迁移到 @lumoralingo/shared)
+- [ ] 将 `apps/mobile/src/context/AuthContext.tsx` 迁移到 `@lumoralingo/store`
+- [ ] 将 `apps/web/src/context/AuthContext.jsx` 迁移到 `@lumoralingo/store`
 
 ### P1 (功能完善)
 
@@ -339,7 +339,7 @@ pnpm install
 
 ### P2 (体验优化)
 
-- [ ] 添加 `@nce/store` 中的 settings 模块
+- [ ] 添加 `@lumoralingo/store` 中的 settings 模块
 - [ ] 添加离线队列支持 (失败的 API 调用)
 - [ ] 添加乐观更新模式
 

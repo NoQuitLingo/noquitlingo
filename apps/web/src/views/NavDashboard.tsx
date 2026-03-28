@@ -7,7 +7,7 @@ import {
   type ComponentType,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { sourcesApi, type SourceDiscoverItem } from "@nce/api";
+import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
   BookOpen,
   ChevronLeft,

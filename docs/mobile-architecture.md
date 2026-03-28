@@ -1,6 +1,6 @@
 # Mobile Architecture & Guidelines
 
-The mobile app (`apps/mobile`) shares 95% of its business logic with the web app (`apps/web`) via `@nce/shared` and `@nce/store`.
+The mobile app (`apps/mobile`) shares 95% of its business logic with the web app (`apps/web`) via `@lumoralingo/shared` and `@lumoralingo/store`.
 
 ## 1. Audio & Background Tasks (Crucial)
 
@@ -75,7 +75,7 @@ Replace `react-native-fetch-api` with `react-native-sse@^1.2.1`
 
 | Issue                            | Symptom                                             | Fix                                                                       |
 | -------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
-| **Cross-platform Hook Conflict** | Mobile importing Web hooks from `@nce/shared` fails | Mobile must use local hooks with `react-native-sse`                       |
+| **Cross-platform Hook Conflict** | Mobile importing Web hooks from `@lumoralingo/shared` fails | Mobile must use local hooks with `react-native-sse`                       |
 | **Object as String**             | `TypeError: xxx.substring is not a function`        | Check data types, use correct access (e.g., `parsed.overview.summary_en`) |
 | **SSE Error Loading**            | Loading state stuck after parse error               | Call `setIsLoading(false)` in catch and error events                      |
 | **State Not Reset**              | Old content persists when advancing                 | Call `reset()` in `advance/handleClear`                                   |

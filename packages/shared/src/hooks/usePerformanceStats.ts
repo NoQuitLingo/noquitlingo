@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 
 export interface PerformanceData {
   study_time: {

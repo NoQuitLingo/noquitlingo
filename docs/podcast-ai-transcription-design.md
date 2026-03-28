@@ -440,5 +440,5 @@ def downgrade():
 
 - **AudiobookProvider**: 参考其 `ContentBundle` 构建逻辑
 - **AudioContentRenderer**: 统一播放页的渲染组件
-- **useAudioPlayer**: 共享的音频播放 Hook (`@nce/shared`)
+- **useAudioPlayer**: 共享的音频播放 Hook (`@lumoralingo/shared`)
 - **BackgroundTasks**: FastAPI 异步任务处理

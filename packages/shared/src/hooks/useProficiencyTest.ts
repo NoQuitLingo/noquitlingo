@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { proficiencyApi } from "@nce/api";
+import { proficiencyApi } from "@lumoralingo/api";
 
 export interface ProficiencyState {
   step: "intro" | "reading" | "leveling" | "processing" | "complete" | "error";

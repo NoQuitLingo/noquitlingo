@@ -2,12 +2,12 @@
  * Auth Store - Zustand implementation
  *
  * Cross-platform authentication state management.
- * Uses @nce/api AuthService for actual API calls.
+ * Uses @lumoralingo/api AuthService for actual API calls.
  */
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { authService } from "@nce/api";
+import { authService } from "@lumoralingo/api";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
 
@@ -16,7 +16,7 @@ import type { AuthState, User } from "./types";
  *
  * Usage:
  * ```tsx
- * import { useAuthStore } from '@nce/store';
+ * import { useAuthStore } from '@lumoralingo/store';
  *
  * function Component() {
  *   const { user, login, logout, isLoading } = useAuthStore();

@@ -1,5 +1,5 @@
 import { AppState } from "react-native";
-import { analyticsApi } from "@nce/api";
+import { analyticsApi } from "@lumoralingo/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";

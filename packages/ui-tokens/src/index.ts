@@ -1,5 +1,5 @@
 /**
- * @nce/ui-tokens - Shared Design System
+ * @lumoralingo/ui-tokens - Shared Design System
  *
  * This package provides the Cyber-Noir design tokens
  * that work across Web and React Native.
@@ -7,7 +7,7 @@
  * Usage:
  * ```js
  * // Tailwind config
- * const tokens = require('@nce/ui-tokens/generated/tailwind/colors');
+ * const tokens = require('@lumoralingo/ui-tokens/generated/tailwind/colors');
  * module.exports = {
  *   theme: {
  *     extend: {
@@ -19,7 +19,7 @@
  *
  * ```ts
  * // TypeScript
- * import { colors, typography } from '@nce/ui-tokens';
+ * import { colors, typography } from '@lumoralingo/ui-tokens';
  * const primaryColor = colors.accent.primary;
  * ```
  */

@@ -628,7 +628,7 @@ import type {
   ContentBundle,
 } from "../types";
 import { SentenceBlock } from "../shared";
-import { useAudioPlayer, AudioSegment } from "@nce/shared/hooks";
+import { useAudioPlayer, AudioSegment } from "@lumoralingo/shared/hooks";
 
 export class AudioContentRenderer implements ContentRenderer {
   readonly name = "AudioContentRenderer";

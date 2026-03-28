@@ -6,7 +6,7 @@
 
 **Architecture:** Add a unified frontend `trackEvent()` SDK that batches events to a dedicated backend analytics endpoint. The backend performs auth, validation, idempotent writes into `user_action_events`, and provides basic timeline/stat endpoints for future voice agent or tutor usage.
 
-**Tech Stack:** FastAPI, SQLAlchemy, Alembic, React/TypeScript, `@nce/api`, PostgreSQL (JSON/JSONB)
+**Tech Stack:** FastAPI, SQLAlchemy, Alembic, React/TypeScript, `@lumoralingo/api`, PostgreSQL (JSON/JSONB)
 
 ---
 

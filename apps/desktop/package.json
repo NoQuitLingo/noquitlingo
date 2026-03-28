@@ -1,5 +1,5 @@
 {
-  "name": "@nce/desktop",
+  "name": "@lumoralingo/desktop",
   "version": "0.1.0",
   "description": "LumoraLingo desktop shell",
   "author": "LumoraLingo Team",
@@ -8,7 +8,7 @@
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "dev:full": "concurrently -k \"pnpm --filter @nce/backend dev\" \"pnpm --filter @nce/web exec vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
+    "dev:full": "concurrently -k \"pnpm --filter @lumoralingo/backend dev\" \"pnpm --filter @lumoralingo/web exec vite --host 127.0.0.1 --port 5173 --strictPort\" \"wait-on tcp:5173 tcp:8000 && electron-vite dev\"",
     "build": "electron-vite build",
     "build:sidecar:backend": "node scripts/build-sidecar-backend.mjs",
     "dist": "pnpm build && pnpm build:sidecar:backend && electron-builder",

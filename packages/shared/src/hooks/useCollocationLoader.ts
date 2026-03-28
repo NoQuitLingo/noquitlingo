@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { sentenceStudyApi } from "@nce/api";
+import { sentenceStudyApi } from "@lumoralingo/api";
 
 /**
  * Collocation data structure returned by the API

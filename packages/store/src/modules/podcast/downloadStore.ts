@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
-import type { PodcastEpisode } from "@nce/api";
+import type { PodcastEpisode } from "@lumoralingo/api";
 
 export interface DownloadedEpisode {
   episode: PodcastEpisode;

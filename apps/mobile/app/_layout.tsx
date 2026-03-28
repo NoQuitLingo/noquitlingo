@@ -14,7 +14,7 @@ import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
-import { useAuthStore, useCurrentUser, useSettingsStore } from "@nce/store";
+import { useAuthStore, useCurrentUser, useSettingsStore } from "@lumoralingo/store";
 import {
   initializePlatformAdapters,
   setApiBaseUrl,

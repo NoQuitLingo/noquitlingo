@@ -1,5 +1,5 @@
-import { ContentBlock, ArticleDetail } from "@nce/shared";
-import { normalizePhrase } from "@nce/shared";
+import { ContentBlock, ArticleDetail } from "@lumoralingo/shared";
+import { normalizePhrase } from "@lumoralingo/shared";
 
 interface CollocationItem {
   text: string;

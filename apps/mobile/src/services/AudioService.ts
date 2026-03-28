@@ -1,6 +1,6 @@
 import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from "expo-av";
-import { usePodcastStore, useDownloadStore } from "@nce/store";
-import { PodcastEpisode, podcastApi } from "@nce/api";
+import { usePodcastStore, useDownloadStore } from "@lumoralingo/store";
+import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";

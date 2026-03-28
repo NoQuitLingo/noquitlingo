@@ -44,7 +44,7 @@ High-impact gaps:
 
 1. Ship in small, independent increments; avoid big-bang rewrites.
 2. Prioritize system capabilities before polish.
-3. Reuse existing `@nce/api`, `@nce/shared`, and store contracts whenever possible.
+3. Reuse existing `@lumoralingo/api`, `@lumoralingo/shared`, and store contracts whenever possible.
 4. Preserve existing mobile stability in reading/podcast/audiobook flows while layering parity.
 5. Treat each phase as releasable.
 
@@ -187,7 +187,7 @@ Every phase must satisfy all of the following:
    - Mitigation: add phase-end hardening checklist and targeted scenario tests.
 
 4. **Hidden dependency on web-only assumptions**
-   - Mitigation: favor shared-domain logic in `@nce/shared` and isolate platform UI only.
+   - Mitigation: favor shared-domain logic in `@lumoralingo/shared` and isolate platform UI only.
 
 ## 10. Operating Rhythm
 

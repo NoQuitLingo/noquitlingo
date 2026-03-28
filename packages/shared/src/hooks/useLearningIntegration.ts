@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { proficiencyApi, reviewApi } from "@nce/api";
+import { proficiencyApi, reviewApi } from "@lumoralingo/api";
 
 export interface UseLearningIntegrationOptions {
   /** 文章 ID */

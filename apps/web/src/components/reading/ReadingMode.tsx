@@ -41,7 +41,7 @@ import {
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
-import { useCollocationLoader, useWordExplainer } from "@nce/shared";
+import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 import {
   extractCustomWordbookHighlights,

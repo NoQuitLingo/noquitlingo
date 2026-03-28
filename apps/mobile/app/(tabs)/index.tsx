@@ -1,7 +1,7 @@
 import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Image, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useReviewQueue, useWordExplainer } from "@nce/shared";
-import { useSettingsStore } from "@nce/store";
+import { useReviewQueue, useWordExplainer } from "@lumoralingo/shared";
+import { useSettingsStore } from "@lumoralingo/store";
 import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward } from "lucide-react-native";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Audio } from 'expo-av';

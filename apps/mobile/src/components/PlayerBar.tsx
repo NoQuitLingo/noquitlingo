@@ -4,7 +4,7 @@ import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
-} from "@nce/store";
+} from "@lumoralingo/store";
 import { Play, Pause, X } from "lucide-react-native";
 import { audioService } from "../services/AudioService";
 

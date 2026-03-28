@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { BookOpenText, Check, Headphones, Plus, Radio } from "lucide-react";
-import type { SourceDiscoverItem } from "@nce/api";
+import type { SourceDiscoverItem } from "@lumoralingo/api";
 
 export type MarqueePodcastItem = {
   itunes_id: number;

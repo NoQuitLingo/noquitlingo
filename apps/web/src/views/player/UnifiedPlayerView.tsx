@@ -41,7 +41,7 @@ import {
   useAudioPlayer,
   useCollocationLoader,
   useWordExplainer,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 import CollocationDifficultySwitch from "../../components/content/shared/CollocationDifficultySwitch";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import type {

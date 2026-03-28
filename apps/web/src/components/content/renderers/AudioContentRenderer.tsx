@@ -16,7 +16,7 @@ import {
   type AudioSegment,
   type AudioPlayerState,
   type AudioPlayerActions,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 import type {
   ContentRenderer,
   ContentRendererProps,

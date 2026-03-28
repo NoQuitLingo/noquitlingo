@@ -10,7 +10,7 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 ## Runtime Modes & Sidecar Build
 
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
-- Desktop `dist:*` scripts auto-run `pnpm --filter @nce/desktop build:sidecar:backend`.
+- Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)`.
 
 ## CI / Release / Verification

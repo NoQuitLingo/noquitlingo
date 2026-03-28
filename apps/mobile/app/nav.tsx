@@ -32,7 +32,7 @@ import {
   type PodcastFeed,
   type SourceDiscoverItem,
   type SourceShelfItem,
-} from "@nce/api";
+} from "@lumoralingo/api";
 import { useQuery } from "@tanstack/react-query";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";

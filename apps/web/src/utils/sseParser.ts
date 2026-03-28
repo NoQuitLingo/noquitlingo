@@ -2,7 +2,7 @@ import {
   isSSEResponse,
   parseJSONSSEStream,
   parseTextSSEStream,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 
 const sseParser = {
   parseJSONSSEStream,

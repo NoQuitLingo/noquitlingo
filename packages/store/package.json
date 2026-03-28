@@ -1,5 +1,5 @@
 {
-  "name": "@nce/store",
+  "name": "@lumoralingo/store",
   "version": "0.1.0",
   "private": true,
   "main": "./src/index.ts",
@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "zustand": "^4.5.2",
-    "@nce/api": "workspace:*"
+    "@lumoralingo/api": "workspace:*"
   },
   "peerDependencies": {
     "react": ">=18.0.0"

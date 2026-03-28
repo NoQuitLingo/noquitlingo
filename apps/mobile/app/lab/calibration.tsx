@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, Stack } from "expo-router";
-import { useProficiencyTest } from "@nce/shared";
+import { useProficiencyTest } from "@lumoralingo/shared";
 import {
   ArrowRight,
   Brain,

@@ -6,9 +6,9 @@
  */
 
 import { AppState, AppStateStatus } from "react-native";
-import { setPlatformAdapter } from "@nce/shared";
-import { authService } from "@nce/api";
-import { setStorageAdapter, rehydratePersistedStores } from "@nce/store";
+import { setPlatformAdapter } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
+import { setStorageAdapter, rehydratePersistedStores } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 

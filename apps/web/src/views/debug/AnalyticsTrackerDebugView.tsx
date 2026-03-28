@@ -1,4 +1,4 @@
-import { analyticsApi, type AnalyticsEventRecord } from "@nce/api";
+import { analyticsApi, type AnalyticsEventRecord } from "@lumoralingo/api";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, RefreshCw, Send, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";

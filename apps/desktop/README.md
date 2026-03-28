@@ -10,9 +10,9 @@ pnpm dev:desktop
 
 This command starts:
 
-- backend (`@nce/backend`) on `http://127.0.0.1:8000`
-- web (`@nce/web`) on fixed `http://127.0.0.1:5173` (strict port)
-- desktop shell (`@nce/desktop`)
+- backend (`@lumoralingo/backend`) on `http://127.0.0.1:8000`
+- web (`@lumoralingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
+- desktop shell (`@lumoralingo/desktop`)
 
 ## Environment Variables
 
@@ -117,7 +117,7 @@ This builds Electron main/preload bundles under `apps/desktop/out`.
 To build packaged sidecar backend binary only:
 
 ```bash
-pnpm --filter @nce/desktop build:sidecar:backend
+pnpm --filter @lumoralingo/desktop build:sidecar:backend
 ```
 
 This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
@@ -133,7 +133,7 @@ The smoke script starts a local fixture page, boots desktop preview, verifies UR
 ## Runtime E2E Regression
 
 ```bash
-pnpm --filter @nce/desktop test:e2e
+pnpm --filter @lumoralingo/desktop test:e2e
 ```
 
 This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).

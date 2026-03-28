@@ -131,7 +131,7 @@ interface DailyStudyEntry {
 
 **Step 1: Run frontend dev server (or full stack)**
 
-Run: `pnpm turbo dev --filter=@nce/web`
+Run: `pnpm turbo dev --filter=@lumoralingo/web`
 Expected: web app starts and `/performance` loads.
 
 **Step 2: Verify graph rendering and level mapping**
@@ -151,7 +151,7 @@ Check:
 
 **Step 4: Run targeted lint/type checks for changed package**
 
-Run: `pnpm --filter @nce/web lint`
+Run: `pnpm --filter @lumoralingo/web lint`
 Expected: no lint errors in modified files.
 
 **Step 5: Commit**

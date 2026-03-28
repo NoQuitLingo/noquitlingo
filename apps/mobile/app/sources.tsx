@@ -16,7 +16,7 @@ import {
   type SourceDownloadItem,
   type SourceSubscriptionItem,
   sourcesApi,
-} from "@nce/api";
+} from "@lumoralingo/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,

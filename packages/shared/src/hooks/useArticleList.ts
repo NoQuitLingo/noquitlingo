@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { readingApi } from "@nce/api";
+import { readingApi } from "@lumoralingo/api";
 
 export interface Article {
   id?: string;

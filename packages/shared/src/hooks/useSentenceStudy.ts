@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { sentenceStudyApi, readingApi } from "@nce/api";
+import { sentenceStudyApi, readingApi } from "@lumoralingo/api";
 import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
 import { useWordExplainer } from "./useWordExplainer";
 

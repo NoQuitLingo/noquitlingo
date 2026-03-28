@@ -85,7 +85,7 @@ export interface ContentRendererProps {
 ```typescript
 // apps/web/src/components/content/registry.ts
 
-import { SourceType } from "@nce/api";
+import { SourceType } from "@lumoralingo/api";
 import { ContentRenderer } from "./types";
 
 /**

@@ -18,18 +18,18 @@ import {
   SkipForward,
   Loader2,
 } from "lucide-react-native";
-import { podcastApi } from "@nce/api";
-import { useCollocationLoader } from "@nce/shared";
+import { podcastApi } from "@lumoralingo/api";
+import { useCollocationLoader } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
-import { proficiencyApi } from "@nce/api";
-import { useSettingsStore } from "@nce/store";
+import { proficiencyApi } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
   selectProgress,
-} from "@nce/store";
+} from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { authFetch } from "@nce/api";
+import { authFetch } from "@lumoralingo/api";
 
 export interface ExplanationState {
   [stage: number]: string;

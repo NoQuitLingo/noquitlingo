@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   View,

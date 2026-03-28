@@ -70,7 +70,7 @@ Use this checklist in each parity increment PR:
   - [ ] End-to-end workflow succeeds on mobile for target module
   - [ ] Core error/empty/loading states handled
 - Contract
-  - [ ] Uses shared `@nce/api` and `@nce/shared` surfaces where applicable
+  - [ ] Uses shared `@lumoralingo/api` and `@lumoralingo/shared` surfaces where applicable
   - [ ] Route/query parameter behavior matches contract expectations
 - Quality
   - [ ] Manual check on Android

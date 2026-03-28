@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   shouldReloadAudioSource,
   shouldResumeAfterSourceSwap,
-} from "@nce/shared";
+} from "@lumoralingo/shared";
 
 describe("shouldResumeAfterSourceSwap", () => {
   it("resumes when the previous source was actively playing", () => {

@@ -7,7 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from "react-native";
-import { useSentenceExplainer } from "@nce/shared";
+import { useSentenceExplainer } from "@lumoralingo/shared";
 import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
 
 interface SentenceInspectorModalProps {

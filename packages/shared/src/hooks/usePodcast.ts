@@ -5,7 +5,7 @@ import {
   PodcastFeed,
   FeedDetailResponse,
   apiPost,
-} from "@nce/api";
+} from "@lumoralingo/api";
 
 export interface UsePodcastSearchOptions {
   limit?: number;

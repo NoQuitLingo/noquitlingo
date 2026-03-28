@@ -16,13 +16,13 @@ uv run pytest tests/test_podcast_schema_v2_unit.py tests/test_podcast_session_ro
 - [ ] Web tests pass:
 
 ```bash
-pnpm --filter @nce/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts src/views/player/UnifiedPlayerPodcastSession.test.tsx
+pnpm --filter @lumoralingo/web exec vitest run src/context/podcast/PodcastSessionTracker.test.ts src/views/player/UnifiedPlayerPodcastSession.test.tsx
 ```
 
 - [ ] Web lint has no new errors for touched files:
 
 ```bash
-pnpm --filter @nce/web exec eslint "src/context/PodcastContext.tsx" "src/views/player/UnifiedPlayerView.tsx" "src/context/podcast/PodcastSessionTracker.ts"
+pnpm --filter @lumoralingo/web exec eslint "src/context/PodcastContext.tsx" "src/views/player/UnifiedPlayerView.tsx" "src/context/podcast/PodcastSessionTracker.ts"
 ```
 
 ## 2. Deploy Sequence

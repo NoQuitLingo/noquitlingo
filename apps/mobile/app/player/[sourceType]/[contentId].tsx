@@ -10,11 +10,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { audiobookApi, podcastApi, reviewApi } from "@nce/api";
-import { useSettingsStore } from "@nce/store";
+import { audiobookApi, podcastApi, reviewApi } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
-import { useCollocationLoader } from "@nce/shared";
+import { useCollocationLoader } from "@lumoralingo/shared";
 import {
   trackEvent,
   trackScreenView,

@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, apiPost } from "@nce/api";
+import { apiGet, apiPost } from "@lumoralingo/api";
 import { ChevronLeft, Beaker, Mic, Volume2, Bot } from "lucide-react-native";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";

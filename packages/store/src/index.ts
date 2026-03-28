@@ -1,12 +1,12 @@
 /**
- * @nce/store - Cross-platform state management
+ * @lumoralingo/store - Cross-platform state management
  *
  * This package provides Zustand-based global state management
  * that works identically on Web and React Native.
  *
  * Usage:
  * ```tsx
- * import { useAuthStore, setStorageAdapter, rehydratePersistedStores } from '@nce/store';
+ * import { useAuthStore, setStorageAdapter, rehydratePersistedStores } from '@lumoralingo/store';
  *
  * // For React Native, set AsyncStorage early in app init
  * import AsyncStorage from '@react-native-async-storage/async-storage';

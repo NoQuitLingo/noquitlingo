@@ -21,7 +21,7 @@ const {
   storage: new Map<string, string>(),
 }));
 
-vi.mock("@nce/api", () => ({
+vi.mock("@lumoralingo/api", () => ({
   analyticsApi: {
     batchEvents: batchEventsMock,
   },

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { podcastApi } from "@nce/api";
+import { podcastApi } from "@lumoralingo/api";
 import {
   writeAsStringAsync,
   cacheDirectory,

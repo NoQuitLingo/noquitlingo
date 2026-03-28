@@ -10,7 +10,7 @@
 | 指标                | 值    | 说明                              |
 | ------------------- | ----- | --------------------------------- |
 | **共享 Hooks 使用** | 11/11 | ✅ 100% 业务逻辑已共享            |
-| **API 复用**        | 100%  | ✅ 全部通过 `@nce/api`            |
+| **API 复用**        | 100%  | ✅ 全部通过 `@lumoralingo/api`            |
 | **功能对等度**      | 80%   | ⚠️ 缺少注册、离线下载、全局播放条 |
 | **待完成任务**      | 12 个 | 见 MOBILE_ARCHITECTURE_PLAN.md    |
 
@@ -104,7 +104,7 @@ export const featureApi = {
 
 // 2. packages/shared/src/hooks/useFeatureList.ts
 import { useQuery } from '@tanstack/react-query';
-import { featureApi } from '@nce/api';
+import { featureApi } from '@lumoralingo/api';
 
 export function useFeatureList() {
   const query = useQuery({
@@ -121,7 +121,7 @@ export function useFeatureList() {
 }
 
 // 3a. apps/web/src/views/FeatureList.jsx
-import { useFeatureList } from '@nce/shared';
+import { useFeatureList } from '@lumoralingo/shared';
 
 export default function FeatureList() {
   const { items, isLoading } = useFeatureList();
@@ -130,7 +130,7 @@ export default function FeatureList() {
 }
 
 // 3b. apps/mobile/app/feature/index.tsx
-import { useFeatureList } from '@nce/shared';
+import { useFeatureList } from '@lumoralingo/shared';
 
 export default function FeatureScreen() {
   const { items, isLoading } = useFeatureList();
@@ -155,7 +155,7 @@ export const featureApi = {
 
 // 2. packages/shared/src/hooks/useFeatureCreate.ts
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { featureApi } from "@nce/api";
+import { featureApi } from "@lumoralingo/api";
 
 export function useFeatureCreate() {
   const queryClient = useQueryClient();
@@ -204,7 +204,7 @@ export function useFeedback() {
 }
 
 // apps/mobile/app/_layout.tsx
-import { setFeedbackAdapter } from "@nce/shared";
+import { setFeedbackAdapter } from "@lumoralingo/shared";
 import * as Haptics from "expo-haptics";
 import { Audio } from "expo-av";
 
@@ -292,7 +292,7 @@ A: 检查 Hook 是否使用了 Web-only API:
 A: 在 Web 上调试更方便:
 
 ```bash
-pnpm turbo dev --filter=@nce/web
+pnpm turbo dev --filter=@lumoralingo/web
 # 打开 Chrome DevTools，在 Hook 中打断点
 ```
 

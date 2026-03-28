@@ -123,7 +123,7 @@ export function useWordInteraction(
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { vocabularyApi } from "@nce/api";
+import { vocabularyApi } from "@lumoralingo/api";
 
 export interface HighlightOption {
   label: string;
@@ -211,7 +211,7 @@ export function useVocabularyHighlight(
 
 import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { reviewApi, proficiencyApi } from "@nce/api";
+import { reviewApi, proficiencyApi } from "@lumoralingo/api";
 
 export interface UseLearningIntegrationOptions {
   /** 文章 ID */

@@ -10,8 +10,8 @@ import {
   StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { podcastApi } from "@nce/api";
-import { useAuthStore, useSettingsStore } from "@nce/store";
+import { podcastApi } from "@lumoralingo/api";
+import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
   LogOut,

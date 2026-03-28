@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { podcastApi } from "@nce/api";
+import { podcastApi } from "@lumoralingo/api";
 import { useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -20,14 +20,14 @@ import {
   Download,
   CheckCircle,
 } from "lucide-react-native";
-import { formatDuration } from "@nce/shared";
+import { formatDuration } from "@lumoralingo/shared";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
   selectProgress,
   useDownloadStore,
-} from "@nce/store";
+} from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
 import { downloadService } from "../../src/services/DownloadService";
 

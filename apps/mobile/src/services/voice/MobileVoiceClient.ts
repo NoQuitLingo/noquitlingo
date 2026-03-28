@@ -7,7 +7,7 @@ import {
   cacheDirectory,
   EncodingType,
 } from "expo-file-system/legacy";
-import { useAuthStore } from "@nce/store";
+import { useAuthStore } from "@lumoralingo/store";
 import { addWavHeaderToBase64, OUTPUT_SAMPLE_RATE } from "./audioUtils";
 import { Platform } from "react-native";
 

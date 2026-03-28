@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@nce/api";
+import { apiGet } from "@lumoralingo/api";
 import { ChevronLeft, Search, BookOpen, Link2 } from "lucide-react-native";
 
 type ItemType = "all" | "word" | "phrase";

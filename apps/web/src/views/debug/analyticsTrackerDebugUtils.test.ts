@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AnalyticsEventRecord } from "@nce/api";
+import type { AnalyticsEventRecord } from "@lumoralingo/api";
 
 import { toDisplayEvents } from "./analyticsTrackerDebugUtils";
 

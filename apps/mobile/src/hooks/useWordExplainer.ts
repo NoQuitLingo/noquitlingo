@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { apiGet, apiPost } from "@nce/api";
+import { apiGet, apiPost } from "@lumoralingo/api";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../lib/platform-init";
 

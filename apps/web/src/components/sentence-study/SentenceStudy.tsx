@@ -19,7 +19,7 @@ import sentenceStudyApi from "./api";
 import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
-import { useWordExplainer } from "@nce/shared";
+import { useWordExplainer } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";

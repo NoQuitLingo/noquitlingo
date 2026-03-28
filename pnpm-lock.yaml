@@ -73,16 +73,16 @@ importers:
       '@expo-google-fonts/merriweather':
         specifier: ^0.4.2
         version: 0.4.2
-      '@nce/api':
+      '@lumoralingo/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@nce/shared':
+      '@lumoralingo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@nce/store':
+      '@lumoralingo/store':
         specifier: workspace:*
         version: link:../../packages/store
-      '@nce/ui-tokens':
+      '@lumoralingo/ui-tokens':
         specifier: workspace:^
         version: link:../../packages/ui-tokens
       '@react-native-async-storage/async-storage':
@@ -222,10 +222,10 @@ importers:
       '@eslint/js':
         specifier: ^9.39.1
         version: 9.39.2
-      '@nce/api':
+      '@lumoralingo/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@nce/shared':
+      '@lumoralingo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@types/node':
@@ -303,7 +303,7 @@ importers:
 
   packages/shared:
     dependencies:
-      '@nce/api':
+      '@lumoralingo/api':
         specifier: workspace:*
         version: link:../api
       '@tanstack/react-query':
@@ -328,7 +328,7 @@ importers:
 
   packages/store:
     dependencies:
-      '@nce/api':
+      '@lumoralingo/api':
         specifier: workspace:*
         version: link:../api
       react:

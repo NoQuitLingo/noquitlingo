@@ -1,6 +1,6 @@
 import { View, Text, FlatList, TouchableOpacity, Image, TextInput, ActivityIndicator, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@nce/shared";
+import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
 import {
   Search,
   Mic,

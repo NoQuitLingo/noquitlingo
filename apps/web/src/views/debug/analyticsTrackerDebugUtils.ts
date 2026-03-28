@@ -1,4 +1,4 @@
-import type { AnalyticsEventRecord } from "@nce/api";
+import type { AnalyticsEventRecord } from "@lumoralingo/api";
 
 export function toDisplayEvents(
   events: AnalyticsEventRecord[],

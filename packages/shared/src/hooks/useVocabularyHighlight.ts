@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { vocabularyApi } from "@nce/api";
+import { vocabularyApi } from "@lumoralingo/api";
 
 export interface HighlightOption {
   label: string;

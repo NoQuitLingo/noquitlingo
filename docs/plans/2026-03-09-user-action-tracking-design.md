@@ -104,5 +104,5 @@ Backend:
 
 Web:
 
-- `pnpm --filter @nce/web typecheck`
-- `pnpm --filter @nce/web test -- src/utils/analyticsTracker.test.ts src/utils/ReadingTracker.test.ts`
+- `pnpm --filter @lumoralingo/web typecheck`
+- `pnpm --filter @lumoralingo/web test -- src/utils/analyticsTracker.test.ts src/utils/ReadingTracker.test.ts`
