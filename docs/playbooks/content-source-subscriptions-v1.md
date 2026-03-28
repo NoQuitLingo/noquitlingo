@@ -30,7 +30,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 ## Download Record and Verify Contracts
 
 - `download_records` is status source of truth.
-- Native downloads use shared artifact record (`download_records.user_id="__nce_shared_download__"`) + shared local path per `(item_db_id, mode)`; each user still has personal status/history rows.
+- Native downloads use shared artifact record (`download_records.user_id="__lumoralingo_shared_download__"`) + shared local path per `(item_db_id, mode)`; each user still has personal status/history rows.
 - `GET /api/downloads*` performs fast file presence/size checks and auto-flips missing files to `missing`.
 - `POST /api/downloads/{download_id}/verify?strict=true` adds checksum verification (`sha256`) on top of fast checks.
 - Derivable `podcast_intensive` preparation writes mode-scoped `download_records` statuses (`queued/downloading/completed/failed`).
@@ -39,7 +39,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 
 - Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.english_tense_practice/downloads`).
 - Native reading path: `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}`.
-- Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__nce_shared_download__/...`.
+- Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__lumoralingo_shared_download__/...`.
 - EPUB provider catalog root defaults to `<CONTENT_DOWNLOAD_DIR>/epub` (or `EPUB_LIBRARY_DIR` override).
 - Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_DOWNLOAD_DIR` for managed runtime.
 
