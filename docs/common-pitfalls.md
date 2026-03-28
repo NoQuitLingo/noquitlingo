@@ -16,7 +16,7 @@ Running `uv run pytest tests` fails because `pytest-playwright` (Sync) and `http
 
 ### Database Connection
 
-- **Tests**: Require PostgreSQL running on `localhost:5432` with `nce_practice_test` database
+- **Tests**: Require PostgreSQL running on `localhost:5432` with `lumoralingo_practice_test` database
 - **Fixture**: `conftest.py` drops/creates all tables per test function for isolation
 - **Override**: Test fixtures override `get_db()` dependency to inject test session
 

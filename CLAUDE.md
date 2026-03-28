@@ -153,7 +153,7 @@ test environment account:
 - Memory contract (keep in mind):
   - `deploy.sh` auto-prunes dangling images (use `--no-prune` to keep intermediates).
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
-  - Deploy persistence depends on `/var/lib/nce` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
+  - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
 
 ## User Administration
@@ -194,7 +194,7 @@ GEMINI_API_KEY=your_key
 DASHSCOPE_API_KEY=your_key # Alibaba Cloud Dashscope (Qwen)
 
 # Database (defaults to local postgres)
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice
 SQL_ECHO=false  # Set true to log SQL statements and parameters
 
 # Network / TLS
@@ -250,7 +250,7 @@ Multi-user authentication with JWT tokens, token refresh strategy, and data migr
 - **Engine**: PostgreSQL with async support (`asyncpg`).
 - **ORM**: SQLAlchemy 2.0 with async sessions.
 - **Migrations**: Alembic for schema versioning.
-- **Test Isolation**: Tests use `nce_practice_test` database with transaction rollback per test.
+- **Test Isolation**: Tests use `lumoralingo_practice_test` database with transaction rollback per test.
 
 ### LLM Service Pattern
 

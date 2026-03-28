@@ -1,12 +1,13 @@
 # Design Document: Local/Intranet Deployment Architecture
 
 ## Date: 2025-12-31
-## Status: ✅ Implemented (2025-12-31)
 
+## Status: ✅ Implemented (2025-12-31)
 
 ## Context
 
 This project is a comprehensive English learning platform with multiple features:
+
 - Tense practice with LLM generation
 - Multi-dictionary support (MDX format)
 - Scenario roleplay and voice practice (requires HTTPS)
@@ -14,6 +15,7 @@ This project is a comprehensive English learning platform with multiple features
 - Real-time voice conversation using Gemini Native Audio API
 
 **Deployment Requirements**:
+
 - Target: Local/Intranet server
 - Protocol: HTTPS (required for voice features)
 - Database: PostgreSQL (containerized)
@@ -62,14 +64,15 @@ nce-english-practices/
 
 ### Data Persistence Strategy
 
-| Volume/Mount | Type | Purpose | Backup |
-|-------------|------|---------|--------|
-| `postgres-data` | Named volume | PostgreSQL data | ✅ Daily |
-| `app-backups` | Named volume | Backup files | Manual |
-| `app-logs` | Named volume | Application logs | Rotation |
-| `resources/` | Bind mount (ro) | Dictionaries + EPUB | User-managed |
+| Volume/Mount    | Type            | Purpose             | Backup       |
+| --------------- | --------------- | ------------------- | ------------ |
+| `postgres-data` | Named volume    | PostgreSQL data     | ✅ Daily     |
+| `app-backups`   | Named volume    | Backup files        | Manual       |
+| `app-logs`      | Named volume    | Application logs    | Rotation     |
+| `resources/`    | Bind mount (ro) | Dictionaries + EPUB | User-managed |
 
 **Key Decisions**:
+
 - **resources/ mounted read-only**: Prevents containers from modifying static assets
 - **Certificates not in image**: Users generate self-signed certs using existing `scripts/generate_cert.py`
 - **No dictionary bundling**: Keeps Docker image lightweight (<500MB)
@@ -99,6 +102,7 @@ postgres:
 ```
 
 **Features**:
+
 - Health check ensures database is ready before app starts
 - Auto-restart on failure
 - Initialization script for custom schema setup (optional)
@@ -116,7 +120,7 @@ app:
     GEMINI_API_KEY: ${GEMINI_API_KEY}
     DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
   volumes:
-    - ../resources:/app/resources:ro  # Read-only mount
+    - ../resources:/app/resources:ro # Read-only mount
     - app-logs:/app/logs
   depends_on:
     postgres:
@@ -130,6 +134,7 @@ app:
 ```
 
 **Features**:
+
 - Waits for PostgreSQL health check before starting
 - Read-only access to dictionaries/EPUB files
 - Persistent log storage
@@ -141,7 +146,7 @@ nginx:
   image: nginx:alpine
   ports:
     - "443:443"
-    - "80:80"  # Redirects to HTTPS
+    - "80:80" # Redirects to HTTPS
   volumes:
     - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     - ./nginx/ssl:/etc/nginx/ssl:ro
@@ -153,6 +158,7 @@ nginx:
 **nginx.conf Highlights**:
 
 **HTTPS & Certificate**:
+
 ```nginx
 server {
     listen 443 ssl http2;
@@ -168,6 +174,7 @@ server {
 ```
 
 **WebSocket Support** (critical for voice features):
+
 ```nginx
 location /ws/ {
     proxy_pass http://app:8000;
@@ -186,6 +193,7 @@ location /ws/ {
 ```
 
 **API & Static Assets**:
+
 ```nginx
 location /api/ {
     proxy_pass http://app:8000;
@@ -213,6 +221,7 @@ location / {
 ```
 
 **HTTP → HTTPS Redirect**:
+
 ```nginx
 server {
     listen 80;
@@ -222,6 +231,7 @@ server {
 ```
 
 **Security Headers**:
+
 ```nginx
 add_header X-Frame-Options "SAMEORIGIN" always;
 add_header X-Content-Type-Options "nosniff" always;
@@ -256,6 +266,7 @@ backup-cron:
 ### 1. deploy.sh - One-Command Deployment
 
 **Workflow**:
+
 ```bash
 1. Check prerequisites (Docker, certs, resources/, .env)
 2. Build Docker image (multi-stage: React + FastAPI)
@@ -266,6 +277,7 @@ backup-cron:
 ```
 
 **Usage**:
+
 ```bash
 cd deploy
 ./scripts/deploy.sh
@@ -275,11 +287,13 @@ cd deploy
 ### 2. backup.sh - Database Backup
 
 **Features**:
+
 - Uses `pg_dump` for hot backup (zero downtime)
 - Compresses with gzip
 - Automatic cleanup (keeps last 7 days)
 
 **Implementation**:
+
 ```bash
 #!/bin/bash
 set -e
@@ -302,6 +316,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ### 3. restore.sh - Restore from Backup
 
 **Usage**:
+
 ```bash
 # List available backups
 ./scripts/restore.sh list
@@ -311,6 +326,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ```
 
 **Workflow**:
+
 1. Stop app container (keep database running)
 2. Drop existing database (with confirmation)
 3. Restore from backup file
@@ -320,11 +336,13 @@ echo "✅ Backup complete: ${FILENAME}"
 ### 4. logs.sh - Log Viewer
 
 **Features**:
+
 - Colorized output
 - Filter by service
 - Real-time follow mode
 
 **Usage**:
+
 ```bash
 # View all logs (last 50 lines)
 ./scripts/logs.sh
@@ -339,6 +357,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ### 5. health-check.sh - System Diagnostics
 
 **Checks**:
+
 ```
 1. ✅ Docker container status (4/4 running)
 2. ✅ PostgreSQL connection (latency: 2ms)
@@ -349,6 +368,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ```
 
 **Output**:
+
 ```bash
 ./scripts/health-check.sh
 
@@ -365,11 +385,12 @@ echo "✅ Backup complete: ${FILENAME}"
 
 ### Automated Backup Schedule
 
-| Retention | Frequency | Cleanup |
-|-----------|-----------|---------|
+| Retention   | Frequency        | Cleanup                  |
+| ----------- | ---------------- | ------------------------ |
 | Last 7 days | Daily at 2:00 AM | Auto-delete after 7 days |
 
 **Backup Contents**:
+
 - ✅ PostgreSQL database (user data, sessions, progress)
 - ✅ `.env` file (manual backup, contains API keys)
 - ❌ Dictionaries (static, user-managed)
@@ -377,6 +398,7 @@ echo "✅ Backup complete: ${FILENAME}"
 - ❌ Docker images (rebuildable)
 
 **Backup Verification**:
+
 - Weekly integrity check (Sundays at 3:00 AM)
 - Verifies gzip file can be decompressed
 - Logs verification results
@@ -384,6 +406,7 @@ echo "✅ Backup complete: ${FILENAME}"
 ### Log Management
 
 **Log Files**:
+
 ```
 deploy/logs/
 ├── unified.log          # Frontend + Backend (via LogBridge)
@@ -393,6 +416,7 @@ deploy/logs/
 ```
 
 **Log Rotation** (Docker native):
+
 ```yaml
 logging:
   driver: "json-file"
@@ -402,6 +426,7 @@ logging:
 ```
 
 **Persistence**:
+
 - Logs persisted via volume to `deploy/logs/`
 - Accessible via `logs.sh` script
 - Ready for remote log aggregation (rsyslog, if needed)
@@ -409,16 +434,19 @@ logging:
 ### Health Monitoring
 
 **1. Docker Native Health Checks**:
+
 - **Postgres**: `pg_isready` every 10s
 - **App**: `curl /health` every 30s
 - **Nginx**: TCP port check
 
 **2. Manual Diagnostics**:
+
 - `health-check.sh` provides full system status
 - Recommended: Run daily via cron
 - Can integrate with alerting (email, webhook)
 
 **3. Alerting (Optional Extension)**:
+
 - `health-check.sh` output can pipe to enterprise chat (WeChat/DingTalk)
 - Cron can email reports on failure
 - Prometheus `/metrics` endpoint reserved for future integration
@@ -426,10 +454,12 @@ logging:
 ### Disaster Recovery
 
 **Recovery Time Objective (RTO)**:
+
 - Full outage → Service restored: **< 10 minutes**
 - Data corruption → Latest backup restored: **< 5 minutes**
 
 **Recovery Procedure**:
+
 ```bash
 # Step 1: Stop services
 docker compose down
@@ -444,6 +474,7 @@ docker compose down
 ```
 
 **Data Loss Prevention**:
+
 - Daily backups (maximum 24-hour data loss)
 - PostgreSQL WAL logs (point-in-time recovery, manual config)
 - Resource files safe via bind mount (never lost)
@@ -455,6 +486,7 @@ docker compose down
 Before running `./scripts/deploy.sh`, ensure:
 
 1. ✅ **SSL Certificates Generated**:
+
    ```bash
    cd scripts
    uv run python generate_cert.py
@@ -462,6 +494,7 @@ Before running `./scripts/deploy.sh`, ensure:
    ```
 
 2. ✅ **Resource Files Placed**:
+
    ```bash
    # Dictionaries
    ls resources/dictionaries/*.mdx  # Should show files
@@ -471,6 +504,7 @@ Before running `./scripts/deploy.sh`, ensure:
    ```
 
 3. ✅ **Environment Variables Configured**:
+
    ```bash
    cd deploy
    cp .env.example .env
@@ -478,6 +512,7 @@ Before running `./scripts/deploy.sh`, ensure:
    ```
 
 4. ✅ **Docker & Docker Compose Installed**:
+
    ```bash
    docker --version  # >= 20.10
    docker compose version  # >= 2.0
@@ -486,7 +521,7 @@ Before running `./scripts/deploy.sh`, ensure:
 5. ✅ **PostgreSQL Test Database Available** (for local testing):
    ```bash
    # Only needed for running tests locally before deployment
-   createdb nce_practice_test
+   createdb lumoralingo_practice_test
    ```
 
 ---
@@ -496,12 +531,14 @@ Before running `./scripts/deploy.sh`, ensure:
 After deployment:
 
 1. **Check Container Status**:
+
    ```bash
    docker compose ps
    # All services should be "Up (healthy)"
    ```
 
 2. **Test HTTPS Access**:
+
    ```bash
    curl -k https://localhost/health
    # Should return: {"status": "ok"}
@@ -513,6 +550,7 @@ After deployment:
    - Check for successful WebSocket connection to `wss://your-ip/ws/voice`
 
 4. **Test Database Connection**:
+
    ```bash
    docker compose exec postgres psql -U ${DB_USER} -d ${DB_NAME} -c "SELECT 1;"
    # Should return: 1
@@ -611,6 +649,6 @@ ls deploy/backups/
 
 ## Revision History
 
-| Date | Author | Changes |
-|------|--------|---------|
+| Date       | Author      | Changes                 |
+| ---------- | ----------- | ----------------------- |
 | 2025-12-31 | Claude Code | Initial design document |

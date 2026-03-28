@@ -57,7 +57,7 @@ cd deploy
 ./scripts/prod-rollback.sh latest
 
 # 3) 或指定某个备份文件回滚
-./scripts/prod-rollback.sh nce_nce_practice_20260222_163000.sql.gz
+./scripts/prod-rollback.sh lumoralingo_lumoralingo_practice_20260222_163000.sql.gz
 
 # 4) 非交互模式（自动确认，谨慎使用）
 ./scripts/prod-rollback.sh latest --yes

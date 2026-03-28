@@ -23,7 +23,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 
 ## Docker Persistence Defaults
 
-- `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/nce`.
+- `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/lumoralingo`.
 - Default `USER_HOME` / `CONTENT_DOWNLOAD_DIR` point to this mounted volume so downloaded libraries survive container recreation.
 
 ## Environment-Sourced DB Config

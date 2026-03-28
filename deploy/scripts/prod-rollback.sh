@@ -12,7 +12,7 @@ usage() {
     echo "Usage: $0 <backup_file|latest> [--yes]"
     echo "Examples:"
     echo "  $0 latest"
-    echo "  $0 nce_nce_practice_20260222_163000.sql.gz"
+    echo "  $0 lumoralingo_lumoralingo_practice_20260222_163000.sql.gz"
     echo "  $0 latest --yes"
     exit 1
 }

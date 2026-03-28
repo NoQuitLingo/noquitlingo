@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # Default to local postgres if not set. Users should set this in .env
 
     DATABASE_URL: str = (
-        "postgresql+asyncpg://postgres:postgres@localhost:5432/nce_practice"
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice"
     )
     # When true, SQLAlchemy logs executed SQL and bound parameters
     SQL_ECHO: bool = False
