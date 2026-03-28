@@ -54,7 +54,9 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml uv.lock .
 
 # Install uv (Python package manager)
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+RUN pip install --no-cache-dir --retries 3 --timeout 120 uv \
+    || (echo "[docker-build] pip install uv failed on default index, retrying with tuna mirror..." \
+        && pip install --no-cache-dir --retries 3 --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple uv)
 
 # Install Python dependencies with caching
 # This layer will be cached unless pyproject.toml or uv.lock changes
