@@ -4,6 +4,7 @@ import {
   DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
   MIN_FOCUS_REPLAY_WINDOW_SECONDS,
   pickSegmentForUnclearMark,
+  resolveUnclearMarkReplaySelection,
   resolveReplayWindowForSegment,
   resolveUnclearMarkAnchorTime,
 } from "./focusMarking";
@@ -67,5 +68,21 @@ describe("resolveReplayWindowForSegment", () => {
     );
     expect(window.startTime).toBe(0);
     expect(window.endTime).toBe(3.1);
+  });
+});
+
+describe("resolveUnclearMarkReplaySelection", () => {
+  it("keeps the active sentence even when rewind anchor is in previous subtitle", () => {
+    const selection = resolveUnclearMarkReplaySelection(segments, 7.05, 4);
+    expect(selection.targetSegment?.index).toBe(2);
+    expect(selection.replayWindow?.startTime).toBe(3.05);
+    expect(selection.replayWindow?.endTime).toBe(10.1);
+  });
+
+  it("returns null replay window when segment list is empty", () => {
+    const selection = resolveUnclearMarkReplaySelection([], 8.4, 4);
+    expect(selection.targetSegment).toBeNull();
+    expect(selection.replayWindow).toBeNull();
+    expect(selection.anchorTime).toBe(4.4);
   });
 });

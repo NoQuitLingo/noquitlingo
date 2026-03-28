@@ -78,9 +78,7 @@ import {
 } from "./focusReplayLeadIn";
 import {
   DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
-  pickSegmentForUnclearMark,
-  resolveReplayWindowForSegment,
-  resolveUnclearMarkAnchorTime,
+  resolveUnclearMarkReplaySelection,
 } from "./focusMarking";
 import {
   extractCustomWordbookHighlights,
@@ -1199,25 +1197,23 @@ export default function UnifiedPlayerView() {
 
     cancelFocusReplayFlow();
 
-    const markAnchorTime = resolveUnclearMarkAnchorTime(
-      Number(audioState.currentTime || 0),
+    const currentTime = Number(audioState.currentTime || 0);
+    const {
+      targetSegment: segment,
+      anchorTime: markAnchorTime,
+      replayWindow,
+    } = resolveUnclearMarkReplaySelection(
+      subtitleSyncedSegments,
+      currentTime,
       DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
     );
-    const segment = pickSegmentForUnclearMark(
-      subtitleSyncedSegments,
-      markAnchorTime,
-    );
 
-    if (!segment) {
+    if (!segment || !replayWindow) {
       addToast("No active subtitle sentence to mark.", "warning");
       return;
     }
 
     const sentence = getSentenceText(segment).trim() || segment.text || "";
-    const replayWindow = resolveReplayWindowForSegment(
-      subtitleSyncedSegments,
-      segment,
-    );
     trackUnclearMark({
       sentence,
       sentenceIndex: segment.index,
@@ -1277,7 +1273,6 @@ export default function UnifiedPlayerView() {
     focusQuickMarkEnabled,
     subtitleSyncedSegments,
     audioState.currentTime,
-    audioState.activeSegmentIndex,
     addToast,
     getSentenceText,
     trackUnclearMark,
@@ -1287,7 +1282,6 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow,
     clearPendingFocusReplayStart,
     playFocusReplayCue,
-    resolveReplayWindowForSegment,
   ]);
 
   useEffect(() => {

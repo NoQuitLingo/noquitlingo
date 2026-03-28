@@ -9,6 +9,12 @@ interface ReplayWindow {
   endTime: number;
 }
 
+export interface UnclearMarkReplaySelection<T extends SegmentTimeRange> {
+  targetSegment: T | null;
+  anchorTime: number;
+  replayWindow: ReplayWindow | null;
+}
+
 const SEGMENT_EDGE_EPSILON_SECONDS = 0.02;
 const SEGMENT_END_GRACE_SECONDS = 0.2;
 const PREVIOUS_SEGMENT_LOOKBACK_GRACE_SECONDS = 0.15;
@@ -140,4 +146,43 @@ export const resolveReplayWindowForSegment = <T extends SegmentTimeRange>(
   }
 
   return { startTime, endTime };
+};
+
+export const resolveUnclearMarkReplaySelection = <T extends SegmentTimeRange>(
+  segments: T[],
+  currentTime: number,
+  rewindSeconds = DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+  minWindowSeconds = MIN_FOCUS_REPLAY_WINDOW_SECONDS,
+): UnclearMarkReplaySelection<T> => {
+  const anchorTime = resolveUnclearMarkAnchorTime(currentTime, rewindSeconds);
+  const targetSegment = pickSegmentForUnclearMark(segments, currentTime);
+
+  if (!targetSegment) {
+    return {
+      targetSegment: null,
+      anchorTime,
+      replayWindow: null,
+    };
+  }
+
+  const baseWindow = resolveReplayWindowForSegment(
+    segments,
+    targetSegment,
+    minWindowSeconds,
+  );
+  const startTime = Math.max(0, Math.min(baseWindow.startTime, anchorTime));
+  const safeCurrent = Number.isFinite(currentTime)
+    ? Math.max(0, Number(currentTime))
+    : 0;
+  const rawEnd = Math.max(baseWindow.endTime, safeCurrent);
+  const endTime = rawEnd > startTime ? rawEnd : startTime + 0.05;
+
+  return {
+    targetSegment,
+    anchorTime,
+    replayWindow: {
+      startTime,
+      endTime,
+    },
+  };
 };
