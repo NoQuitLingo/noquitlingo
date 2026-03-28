@@ -280,7 +280,7 @@ def mount_frontend(app: FastAPI) -> None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="NCE English Practice", lifespan=lifespan)
+    app = FastAPI(title="LumoraLingo", lifespan=lifespan)
     register_exception_handlers(app)
     configure_cors(app)
     include_routers(app)

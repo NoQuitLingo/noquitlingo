@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Home,
   BookOpen,
@@ -13,10 +13,10 @@ import {
   Bookmark,
   Share2,
   MoreHorizontal,
-  Target,           // Added for Sentence Study icon
-  Subtitles,        // Added for Transcript Study icon
-  TextSelect        // Added for Text icon
-} from 'lucide-react';
+  Target, // Added for Sentence Study icon
+  Subtitles, // Added for Transcript Study icon
+  TextSelect, // Added for Text icon
+} from "lucide-react";
 
 /*
   ===========================================================================
@@ -58,100 +58,259 @@ import {
 */
 
 const App = () => {
-  const [activeTab, setActiveTab] = useState('home');
-  const [currentView, setCurrentView] = useState('home');
+  const [activeTab, setActiveTab] = useState("home");
+  const [currentView, setCurrentView] = useState("home");
   const [activeData, setActiveData] = useState(null);
 
   // Mock Data (Data remains unchanged)
   const continueLearningItems = [
-    { id: 11, title: "Atomic Habits", type: "Audiobook", author: "James Clear", cover: "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?q=80&w=400&auto=format&fit=crop", progress: 65, icon: <Headphones size={12}/>, description: "No matter your goals, Atomic Habits offers a proven framework for improving--every day. James Clear, one of the world's leading experts on habit formation, reveals practical strategies." },
-    { id: 12, title: "Daily Tech News", type: "Podcast", author: "Tech Daily", cover: "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?q=80&w=400&auto=format&fit=crop", progress: 30, icon: <Play size={12}/>, description: "Your daily dose of the latest technology news, trends, and breakthroughs. Stay updated with crisp, 15-minute episodes perfect for your morning commute." },
-    { id: 13, title: "Normal People", type: "Reading", author: "Sally Rooney", cover: "https://images.unsplash.com/photo-1512820790803-83ca734da794?q=80&w=400&auto=format&fit=crop", progress: 15, icon: <BookOpen size={12}/>, description: "At school Connell and Marianne pretend not to know each other. He's popular and well-adjusted, star of the school football team, while she is lonely, proud, and intensely private." },
-    { id: 14, title: "Sapiens", type: "Audiobook", author: "Yuval Noah Harari", cover: "https://images.unsplash.com/photo-1532012197267-da84d127e765?q=80&w=400&auto=format&fit=crop", progress: 80, icon: <Headphones size={12}/>, description: "A brief history of humankind. Earth is 4.5 billion years old. In just a fraction of that time, one species among countless others has conquered it: us." },
-    { id: 15, title: "1984", type: "Sentence Study", author: "George Orwell", cover: "https://images.unsplash.com/photo-1541963463532-d68292c34b19?q=80&w=400&auto=format&fit=crop", progress: 45, icon: <BookOpen size={12}/>, description: "Among the seminal texts of the 20th century, Nineteen Eighty-Four is a rare work that grows more haunting as its futuristic purgatory becomes more real." },
+    {
+      id: 11,
+      title: "Atomic Habits",
+      type: "Audiobook",
+      author: "James Clear",
+      cover:
+        "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?q=80&w=400&auto=format&fit=crop",
+      progress: 65,
+      icon: <Headphones size={12} />,
+      description:
+        "No matter your goals, Atomic Habits offers a proven framework for improving--every day. James Clear, one of the world's leading experts on habit formation, reveals practical strategies.",
+    },
+    {
+      id: 12,
+      title: "Daily Tech News",
+      type: "Podcast",
+      author: "Tech Daily",
+      cover:
+        "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?q=80&w=400&auto=format&fit=crop",
+      progress: 30,
+      icon: <Play size={12} />,
+      description:
+        "Your daily dose of the latest technology news, trends, and breakthroughs. Stay updated with crisp, 15-minute episodes perfect for your morning commute.",
+    },
+    {
+      id: 13,
+      title: "Normal People",
+      type: "Reading",
+      author: "Sally Rooney",
+      cover:
+        "https://images.unsplash.com/photo-1512820790803-83ca734da794?q=80&w=400&auto=format&fit=crop",
+      progress: 15,
+      icon: <BookOpen size={12} />,
+      description:
+        "At school Connell and Marianne pretend not to know each other. He's popular and well-adjusted, star of the school football team, while she is lonely, proud, and intensely private.",
+    },
+    {
+      id: 14,
+      title: "Sapiens",
+      type: "Audiobook",
+      author: "Yuval Noah Harari",
+      cover:
+        "https://images.unsplash.com/photo-1532012197267-da84d127e765?q=80&w=400&auto=format&fit=crop",
+      progress: 80,
+      icon: <Headphones size={12} />,
+      description:
+        "A brief history of humankind. Earth is 4.5 billion years old. In just a fraction of that time, one species among countless others has conquered it: us.",
+    },
+    {
+      id: 15,
+      title: "1984",
+      type: "Sentence Study",
+      author: "George Orwell",
+      cover:
+        "https://images.unsplash.com/photo-1541963463532-d68292c34b19?q=80&w=400&auto=format&fit=crop",
+      progress: 45,
+      icon: <BookOpen size={12} />,
+      description:
+        "Among the seminal texts of the 20th century, Nineteen Eighty-Four is a rare work that grows more haunting as its futuristic purgatory becomes more real.",
+    },
   ];
 
   const collections = [
     {
-      id: 'modern_classics',
+      id: "modern_classics",
       title: "Modern Classics",
       description: "Master vocabulary with timeless contemporary stories.",
       items: [
-        { id: 21, title: "A Little Life", type: "Reading", author: "Hanya Yanagihara", cover: "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "A beautifully written, intensely emotional story of four friends navigating life in New York City." },
-        { id: 22, title: "Pachinko", type: "Reading", author: "Min Jin Lee", cover: "https://images.unsplash.com/photo-1512820790803-83ca734da794?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "A sweeping saga of a Korean family's journey across generations, set in Korea and Japan." },
-        { id: 23, title: "The Goldfinch", type: "Reading", author: "Donna Tartt", cover: "https://images.unsplash.com/photo-1532012197267-da84d127e765?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "A young boy survives a tragedy and is drawn into the art underworld." },
-        { id: 24, title: "Educated", type: "Reading", author: "Tara Westover", cover: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "An unforgettable memoir about a young girl who, kept out of school, leaves her survivalist family and goes on to earn a PhD." },
-      ]
+        {
+          id: 21,
+          title: "A Little Life",
+          type: "Reading",
+          author: "Hanya Yanagihara",
+          cover:
+            "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description:
+            "A beautifully written, intensely emotional story of four friends navigating life in New York City.",
+        },
+        {
+          id: 22,
+          title: "Pachinko",
+          type: "Reading",
+          author: "Min Jin Lee",
+          cover:
+            "https://images.unsplash.com/photo-1512820790803-83ca734da794?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description:
+            "A sweeping saga of a Korean family's journey across generations, set in Korea and Japan.",
+        },
+        {
+          id: 23,
+          title: "The Goldfinch",
+          type: "Reading",
+          author: "Donna Tartt",
+          cover:
+            "https://images.unsplash.com/photo-1532012197267-da84d127e765?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description:
+            "A young boy survives a tragedy and is drawn into the art underworld.",
+        },
+        {
+          id: 24,
+          title: "Educated",
+          type: "Reading",
+          author: "Tara Westover",
+          cover:
+            "https://images.unsplash.com/photo-1544947950-fa07a98d237f?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description:
+            "An unforgettable memoir about a young girl who, kept out of school, leaves her survivalist family and goes on to earn a PhD.",
+        },
+      ],
     },
     {
-      id: 'podcast_spotlight',
+      id: "podcast_spotlight",
       title: "Podcast Spotlight",
       description: "Improve listening skills with synchronized subtitles.",
       items: [
-        { id: 31, title: "The Daily", type: "Podcast", author: "NYT", cover: "https://images.unsplash.com/photo-1478737270239-2f02b77fc618?q=80&w=400&auto=format&fit=crop", icon: <Play size={12}/>, description: "Twenty minutes a day, five days a week, hosted by Michael Barbaro and Sabrina Tavernise." },
-        { id: 32, title: "How I Built This", type: "Podcast", author: "NPR", cover: "https://images.unsplash.com/photo-1559523161-0fc0d6b28f7a?q=80&w=400&auto=format&fit=crop", icon: <Play size={12}/>, description: "Guy Raz dives into the stories behind some of the world's best known companies." },
-        { id: 33, title: "Freakonomics", type: "Podcast", author: "Stephen Dubner", cover: "https://images.unsplash.com/photo-1505685296765-3a2736de412f?q=80&w=400&auto=format&fit=crop", icon: <Play size={12}/>, description: "Discover the hidden side of everything with Stephen J. Dubner." },
-      ]
+        {
+          id: 31,
+          title: "The Daily",
+          type: "Podcast",
+          author: "NYT",
+          cover:
+            "https://images.unsplash.com/photo-1478737270239-2f02b77fc618?q=80&w=400&auto=format&fit=crop",
+          icon: <Play size={12} />,
+          description:
+            "Twenty minutes a day, five days a week, hosted by Michael Barbaro and Sabrina Tavernise.",
+        },
+        {
+          id: 32,
+          title: "How I Built This",
+          type: "Podcast",
+          author: "NPR",
+          cover:
+            "https://images.unsplash.com/photo-1559523161-0fc0d6b28f7a?q=80&w=400&auto=format&fit=crop",
+          icon: <Play size={12} />,
+          description:
+            "Guy Raz dives into the stories behind some of the world's best known companies.",
+        },
+        {
+          id: 33,
+          title: "Freakonomics",
+          type: "Podcast",
+          author: "Stephen Dubner",
+          cover:
+            "https://images.unsplash.com/photo-1505685296765-3a2736de412f?q=80&w=400&auto=format&fit=crop",
+          icon: <Play size={12} />,
+          description:
+            "Discover the hidden side of everything with Stephen J. Dubner.",
+        },
+      ],
     },
     {
-      id: 'grammar_essentials',
+      id: "grammar_essentials",
       title: "Grammar Essentials",
       description: "Clear up your sentence structures through guided readings.",
       items: [
-        { id: 41, title: "Elements of Style", type: "Sentence Study", author: "William Strunk", cover: "https://images.unsplash.com/photo-1456953180671-730de089aa14?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "The classic manual of English style." },
-        { id: 42, title: "On Writing Well", type: "Sentence Study", author: "William Zinsser", cover: "https://images.unsplash.com/photo-1455390582262-044cdead2708?q=80&w=400&auto=format&fit=crop", icon: <BookOpen size={12}/>, description: "The classic guide to writing nonfiction." },
-      ]
-    }
+        {
+          id: 41,
+          title: "Elements of Style",
+          type: "Sentence Study",
+          author: "William Strunk",
+          cover:
+            "https://images.unsplash.com/photo-1456953180671-730de089aa14?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description: "The classic manual of English style.",
+        },
+        {
+          id: 42,
+          title: "On Writing Well",
+          type: "Sentence Study",
+          author: "William Zinsser",
+          cover:
+            "https://images.unsplash.com/photo-1455390582262-044cdead2708?q=80&w=400&auto=format&fit=crop",
+          icon: <BookOpen size={12} />,
+          description: "The classic guide to writing nonfiction.",
+        },
+      ],
+    },
   ];
 
   // Navigation Handlers
   const handleOpenCollection = (collection) => {
     setActiveData(collection);
-    setCurrentView('collection');
+    setCurrentView("collection");
     window.scrollTo(0, 0);
   };
 
   const handleOpenItem = (item) => {
     setActiveData(item);
-    setCurrentView('item');
+    setCurrentView("item");
     window.scrollTo(0, 0);
   };
 
   const handleBack = () => {
-    if (currentView === 'item' && activeData && !continueLearningItems.find(i => i.id === activeData.id)) {
-      setCurrentView('collection');
+    if (
+      currentView === "item" &&
+      activeData &&
+      !continueLearningItems.find((i) => i.id === activeData.id)
+    ) {
+      setCurrentView("collection");
     } else {
-      setCurrentView('home');
+      setCurrentView("home");
     }
-    if (currentView === 'collection' || (currentView === 'item' && continueLearningItems.find(i => i.id === activeData.id))) {
-        setCurrentView('home');
-        setActiveData(null);
+    if (
+      currentView === "collection" ||
+      (currentView === "item" &&
+        continueLearningItems.find((i) => i.id === activeData.id))
+    ) {
+      setCurrentView("home");
+      setActiveData(null);
     }
     window.scrollTo(0, 0);
   };
 
   const goHome = () => {
-    setCurrentView('home');
+    setCurrentView("home");
     setActiveData(null);
     window.scrollTo(0, 0);
-  }
+  };
 
   // --- Sub-Renders ---
 
   const renderTopNav = (isDetailView = false) => (
-    <nav className={`hidden lg:flex items-center justify-between px-10 py-5 sticky top-0 z-50 transition-colors ${isDetailView ? 'bg-transparent absolute w-full' : 'bg-[#F5F5F7]'}`}>
+    <nav
+      className={`hidden lg:flex items-center justify-between px-10 py-5 sticky top-0 z-50 transition-colors ${isDetailView ? "bg-transparent absolute w-full" : "bg-[#F5F5F7]"}`}
+    >
       <div className="flex items-center gap-2 cursor-pointer" onClick={goHome}>
-        <div className="w-8 h-8 bg-[#1C1C1E] rounded-lg flex items-center justify-center text-white font-bold shadow-md">E</div>
-        {!isDetailView && <span className="text-xl font-bold tracking-tight text-[#1C1C1E]">English101</span>}
+        <div className="w-8 h-8 bg-[#1C1C1E] rounded-lg flex items-center justify-center text-white font-bold shadow-md">
+          E
+        </div>
+        {!isDetailView && (
+          <span className="text-xl font-bold tracking-tight text-[#1C1C1E]">
+            LumoraLingo
+          </span>
+        )}
       </div>
 
       {!isDetailView && (
         <div className="flex items-center gap-8 bg-white/80 backdrop-blur-md px-8 py-3 rounded-full shadow-sm border border-white">
-          {['Home', 'Library', 'Discover', 'Stats', 'Settings'].map((item) => (
+          {["Home", "Library", "Discover", "Stats", "Settings"].map((item) => (
             <button
               key={item}
               onClick={() => setActiveTab(item.toLowerCase())}
-              className={`text-sm font-medium transition-colors ${activeTab === item.toLowerCase() ? 'text-[#1C1C1E] font-bold' : 'text-[#8E8E93] hover:text-[#1C1C1E]'}`}
+              className={`text-sm font-medium transition-colors ${activeTab === item.toLowerCase() ? "text-[#1C1C1E] font-bold" : "text-[#8E8E93] hover:text-[#1C1C1E]"}`}
             >
               {item}
             </button>
@@ -160,7 +319,10 @@ const App = () => {
       )}
 
       {isDetailView ? (
-        <button onClick={handleBack} className="flex items-center gap-2 bg-white/80 backdrop-blur-md hover:bg-white text-[#1C1C1E] px-5 py-2.5 rounded-full font-semibold shadow-sm transition-all">
+        <button
+          onClick={handleBack}
+          className="flex items-center gap-2 bg-white/80 backdrop-blur-md hover:bg-white text-[#1C1C1E] px-5 py-2.5 rounded-full font-semibold shadow-sm transition-all"
+        >
           <ChevronLeft size={18} />
           <span>Back</span>
         </button>
@@ -196,12 +358,16 @@ const App = () => {
 
         <div className="flex overflow-x-auto gap-5 pb-4 -mx-2 px-2 snap-x hide-scrollbar">
           {continueLearningItems.map((item) => (
-            <div key={item.id} onClick={() => handleOpenItem(item)} className="group snap-start cursor-pointer min-w-[150px] lg:min-w-[160px]">
+            <div
+              key={item.id}
+              onClick={() => handleOpenItem(item)}
+              className="group snap-start cursor-pointer min-w-[150px] lg:min-w-[160px]"
+            >
               <div className="relative mb-3">
                 <img
                   src={item.cover}
                   alt={item.title}
-                  className={`w-full ${item.type === 'Podcast' ? 'aspect-square' : 'aspect-[2/3]'} object-cover rounded-xl shadow-sm border border-[#E5E5EA] group-hover:shadow-lg group-hover:-translate-y-1 transition-all duration-300`}
+                  className={`w-full ${item.type === "Podcast" ? "aspect-square" : "aspect-[2/3]"} object-cover rounded-xl shadow-sm border border-[#E5E5EA] group-hover:shadow-lg group-hover:-translate-y-1 transition-all duration-300`}
                 />
                 <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-[#1C1C1E] text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm uppercase tracking-wider">
                   {item.icon}
@@ -209,23 +375,37 @@ const App = () => {
                 </div>
                 {/* Progress Bar with Monochrome Theme */}
                 <div className="absolute bottom-0 left-0 w-full h-1.5 bg-white/60 rounded-b-xl overflow-hidden backdrop-blur-sm">
-                  <div className="h-full bg-[#1C1C1E]" style={{ width: `${item.progress}%` }}></div>
+                  <div
+                    className="h-full bg-[#1C1C1E]"
+                    style={{ width: `${item.progress}%` }}
+                  ></div>
                 </div>
                 <div className="absolute inset-0 bg-black/10 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <div className="w-12 h-12 bg-white rounded-full shadow-lg flex items-center justify-center text-[#1C1C1E] group-hover:scale-110 transition-transform">
-                    {item.type === 'Reading' || item.type === 'Sentence Study' ? <BookOpen size={20} /> : <Play size={20} className="ml-1" />}
+                    {item.type === "Reading" ||
+                    item.type === "Sentence Study" ? (
+                      <BookOpen size={20} />
+                    ) : (
+                      <Play size={20} className="ml-1" />
+                    )}
                   </div>
                 </div>
               </div>
-              <h4 className="font-bold text-[#1C1C1E] line-clamp-1 text-sm transition-colors">{item.title}</h4>
-              <p className="text-xs text-[#8E8E93] mt-0.5 truncate">{item.author}</p>
+              <h4 className="font-bold text-[#1C1C1E] line-clamp-1 text-sm transition-colors">
+                {item.title}
+              </h4>
+              <p className="text-xs text-[#8E8E93] mt-0.5 truncate">
+                {item.author}
+              </p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="mb-10">
-        <h3 className="text-xl font-bold tracking-tight mb-6 text-[#1C1C1E]">Explore Collections</h3>
+        <h3 className="text-xl font-bold tracking-tight mb-6 text-[#1C1C1E]">
+          Explore Collections
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {collections.map((collection) => (
             <div
@@ -234,24 +414,34 @@ const App = () => {
               className="group bg-white rounded-[2rem] p-6 shadow-sm border border-[#E5E5EA] flex items-center justify-between cursor-pointer hover:shadow-md transition-all duration-300"
             >
               <div className="pr-4 flex-1">
-                <h4 className="font-bold text-[#1C1C1E] text-lg mb-1 transition-colors">{collection.title}</h4>
-                <p className="text-sm text-[#8E8E93] line-clamp-2 leading-relaxed">{collection.description}</p>
+                <h4 className="font-bold text-[#1C1C1E] text-lg mb-1 transition-colors">
+                  {collection.title}
+                </h4>
+                <p className="text-sm text-[#8E8E93] line-clamp-2 leading-relaxed">
+                  {collection.description}
+                </p>
                 <div className="mt-4 flex items-center gap-2 text-xs font-bold text-[#C7C7CC] uppercase tracking-wider">
                   <span>{collection.items.length} Items</span>
-                  <ChevronRight size={14} className="text-[#8E8E93] group-hover:translate-x-1 transition-transform" />
+                  <ChevronRight
+                    size={14}
+                    className="text-[#8E8E93] group-hover:translate-x-1 transition-transform"
+                  />
                 </div>
               </div>
 
               <div className="flex -space-x-8 relative w-[100px] justify-end flex-shrink-0 mr-4">
-                {collection.items.slice(0, 3).reverse().map((item, idx) => (
-                  <img
-                    key={item.id}
-                    src={item.cover}
-                    alt="cover preview"
-                    className="w-16 aspect-[2/3] object-cover rounded-lg shadow-sm border-[3px] border-white relative group-hover:-translate-y-2 transition-transform duration-300 bg-white"
-                    style={{ zIndex: idx, transitionDelay: `${idx * 40}ms` }}
-                  />
-                ))}
+                {collection.items
+                  .slice(0, 3)
+                  .reverse()
+                  .map((item, idx) => (
+                    <img
+                      key={item.id}
+                      src={item.cover}
+                      alt="cover preview"
+                      className="w-16 aspect-[2/3] object-cover rounded-lg shadow-sm border-[3px] border-white relative group-hover:-translate-y-2 transition-transform duration-300 bg-white"
+                      style={{ zIndex: idx, transitionDelay: `${idx * 40}ms` }}
+                    />
+                  ))}
               </div>
             </div>
           ))}
@@ -264,13 +454,20 @@ const App = () => {
     if (!activeData) return null;
     return (
       <main className="max-w-5xl mx-auto px-5 lg:px-10 pt-4 pb-12 animate-in fade-in slide-in-from-right-8 duration-300">
-        <button onClick={handleBack} className="lg:hidden flex items-center gap-2 text-[#8E8E93] hover:text-[#1C1C1E] mb-6 font-semibold">
+        <button
+          onClick={handleBack}
+          className="lg:hidden flex items-center gap-2 text-[#8E8E93] hover:text-[#1C1C1E] mb-6 font-semibold"
+        >
           <ChevronLeft size={20} /> Back
         </button>
 
         <div className="mb-10 lg:mt-6">
-          <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-[#1C1C1E] mb-3">{activeData.title}</h1>
-          <p className="text-lg text-[#8E8E93] max-w-2xl">{activeData.description}</p>
+          <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-[#1C1C1E] mb-3">
+            {activeData.title}
+          </h1>
+          <p className="text-lg text-[#8E8E93] max-w-2xl">
+            {activeData.description}
+          </p>
           <div className="mt-4 inline-block bg-white px-3 py-1 rounded-full text-xs font-bold text-[#8E8E93] border border-[#E5E5EA]">
             {activeData.items.length} Items in Collection
           </div>
@@ -278,12 +475,16 @@ const App = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-y-8 gap-x-5">
           {activeData.items.map((item) => (
-            <div key={item.id} onClick={() => handleOpenItem(item)} className="group cursor-pointer">
+            <div
+              key={item.id}
+              onClick={() => handleOpenItem(item)}
+              className="group cursor-pointer"
+            >
               <div className="relative mb-3">
                 <img
                   src={item.cover}
                   alt={item.title}
-                  className={`w-full ${item.type === 'Podcast' ? 'aspect-square' : 'aspect-[2/3]'} object-cover rounded-xl shadow-sm border border-[#E5E5EA] group-hover:shadow-lg group-hover:-translate-y-1 transition-all duration-300`}
+                  className={`w-full ${item.type === "Podcast" ? "aspect-square" : "aspect-[2/3]"} object-cover rounded-xl shadow-sm border border-[#E5E5EA] group-hover:shadow-lg group-hover:-translate-y-1 transition-all duration-300`}
                 />
                 <div className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-[#1C1C1E] text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm uppercase tracking-wider">
                   {item.icon}
@@ -291,12 +492,21 @@ const App = () => {
                 </div>
                 <div className="absolute inset-0 bg-black/10 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <div className="w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-[#1C1C1E] group-hover:scale-110 transition-transform">
-                    {item.type === 'Reading' || item.type === 'Sentence Study' ? <BookOpen size={18} /> : <Play size={18} className="ml-1" />}
+                    {item.type === "Reading" ||
+                    item.type === "Sentence Study" ? (
+                      <BookOpen size={18} />
+                    ) : (
+                      <Play size={18} className="ml-1" />
+                    )}
                   </div>
                 </div>
               </div>
-              <h4 className="font-bold text-[#1C1C1E] line-clamp-1 text-sm transition-colors">{item.title}</h4>
-              <p className="text-xs text-[#8E8E93] mt-0.5 truncate">{item.author}</p>
+              <h4 className="font-bold text-[#1C1C1E] line-clamp-1 text-sm transition-colors">
+                {item.title}
+              </h4>
+              <p className="text-xs text-[#8E8E93] mt-0.5 truncate">
+                {item.author}
+              </p>
             </div>
           ))}
         </div>
@@ -306,7 +516,8 @@ const App = () => {
 
   const renderItemDetail = () => {
     if (!activeData) return null;
-    const isAudio = activeData.type === 'Podcast' || activeData.type === 'Audiobook';
+    const isAudio =
+      activeData.type === "Podcast" || activeData.type === "Audiobook";
 
     return (
       <main className="min-h-screen bg-white animate-in fade-in slide-in-from-right-8 duration-300 pb-20">
@@ -317,108 +528,145 @@ const App = () => {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-white via-white/10 to-transparent" />
 
-          <button onClick={handleBack} className="lg:hidden relative z-10 flex items-center justify-center w-10 h-10 bg-black/20 backdrop-blur-md rounded-full text-white hover:bg-black/40 transition-colors">
+          <button
+            onClick={handleBack}
+            className="lg:hidden relative z-10 flex items-center justify-center w-10 h-10 bg-black/20 backdrop-blur-md rounded-full text-white hover:bg-black/40 transition-colors"
+          >
             <ChevronLeft size={24} />
           </button>
         </div>
 
         <div className="max-w-4xl mx-auto px-6 lg:px-10 -mt-32 lg:-mt-40 relative z-10 flex flex-col md:flex-row gap-8 lg:gap-12">
-
           <div className="flex-shrink-0 mx-auto md:mx-0">
-             <img
-               src={activeData.cover}
-               alt={activeData.title}
-               className={`w-48 lg:w-64 ${isAudio ? 'aspect-square rounded-2xl' : 'aspect-[2/3] rounded-xl'} object-cover shadow-2xl border-4 border-white`}
-             />
+            <img
+              src={activeData.cover}
+              alt={activeData.title}
+              className={`w-48 lg:w-64 ${isAudio ? "aspect-square rounded-2xl" : "aspect-[2/3] rounded-xl"} object-cover shadow-2xl border-4 border-white`}
+            />
           </div>
 
           <div className="flex flex-col justify-end pt-4">
-             <div className="inline-flex items-center gap-1.5 bg-[#F5F5F7] text-[#1C1C1E] border border-[#E5E5EA] text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded mb-3 w-fit">
-               {activeData.icon} {activeData.type}
-             </div>
-             <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-[#1C1C1E] mb-2">{activeData.title}</h1>
-             <p className="text-xl text-[#8E8E93] font-medium mb-8">{activeData.author}</p>
+            <div className="inline-flex items-center gap-1.5 bg-[#F5F5F7] text-[#1C1C1E] border border-[#E5E5EA] text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded mb-3 w-fit">
+              {activeData.icon} {activeData.type}
+            </div>
+            <h1 className="text-3xl lg:text-5xl font-bold tracking-tight text-[#1C1C1E] mb-2">
+              {activeData.title}
+            </h1>
+            <p className="text-xl text-[#8E8E93] font-medium mb-8">
+              {activeData.author}
+            </p>
 
-             {/* Action Buttons - Primary Action */}
-             <div className="flex items-center gap-4 mb-10">
-               <button className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-[#1C1C1E] hover:bg-black text-white px-8 py-3.5 rounded-full font-bold text-lg transition-all hover:shadow-lg active:scale-95">
-                 {isAudio ? <Play fill="currentColor" size={20}/> : <BookOpen fill="currentColor" size={20}/>}
-                 <span>{isAudio ? 'Resume' : 'Continue'}</span>
-               </button>
-               <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors border border-[#E5E5EA]">
-                 <Bookmark size={20} />
-               </button>
-               <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors border border-[#E5E5EA]">
-                 <Share2 size={20} />
-               </button>
-               <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors ml-auto md:ml-0 border border-[#E5E5EA]">
-                 <MoreHorizontal size={20} />
-               </button>
-             </div>
+            {/* Action Buttons - Primary Action */}
+            <div className="flex items-center gap-4 mb-10">
+              <button className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-[#1C1C1E] hover:bg-black text-white px-8 py-3.5 rounded-full font-bold text-lg transition-all hover:shadow-lg active:scale-95">
+                {isAudio ? (
+                  <Play fill="currentColor" size={20} />
+                ) : (
+                  <BookOpen fill="currentColor" size={20} />
+                )}
+                <span>{isAudio ? "Resume" : "Continue"}</span>
+              </button>
+              <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors border border-[#E5E5EA]">
+                <Bookmark size={20} />
+              </button>
+              <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors border border-[#E5E5EA]">
+                <Share2 size={20} />
+              </button>
+              <button className="w-12 h-12 flex items-center justify-center rounded-full bg-[#F5F5F7] text-[#1C1C1E] hover:bg-[#E5E5EA] transition-colors ml-auto md:ml-0 border border-[#E5E5EA]">
+                <MoreHorizontal size={20} />
+              </button>
+            </div>
 
-             {/* NEW: Learning Modes Section */}
-             <div className="mb-10">
-               <div className="flex items-center justify-between mb-4">
-                 <h3 className="text-lg font-bold text-[#1C1C1E]">Study Modes</h3>
-                 <span className="text-xs font-semibold text-[#8E8E93] uppercase tracking-wider bg-[#F5F5F7] px-2 py-1 rounded">Select to start</span>
-               </div>
+            {/* NEW: Learning Modes Section */}
+            <div className="mb-10">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-[#1C1C1E]">
+                  Study Modes
+                </h3>
+                <span className="text-xs font-semibold text-[#8E8E93] uppercase tracking-wider bg-[#F5F5F7] px-2 py-1 rounded">
+                  Select to start
+                </span>
+              </div>
 
-               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                 {isAudio ? (
-                   <>
-                     {/* Audio Modes */}
-                     <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
-                       <div className="w-10 h-10 rounded-full bg-[#F5F5F7] group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] flex items-center justify-center flex-shrink-0 transition-colors">
-                         <Headphones size={20} />
-                       </div>
-                       <div>
-                         <h4 className="font-bold text-[#1C1C1E] mb-1">Casual Listening</h4>
-                         <p className="text-xs text-[#8E8E93] leading-relaxed">Standard playback for immersion. Perfect for commutes and background listening.</p>
-                       </div>
-                     </div>
-                     <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] hover:bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
-                       <div className="w-10 h-10 rounded-full bg-white group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] border border-[#E5E5EA] flex items-center justify-center flex-shrink-0 transition-colors">
-                         <Subtitles size={20} />
-                       </div>
-                       <div>
-                         <h4 className="font-bold text-[#1C1C1E] mb-1">Interactive Transcript</h4>
-                         <p className="text-xs text-[#8E8E93] leading-relaxed">Precision listening with synced subtitles. Tap any word to pause and translate.</p>
-                       </div>
-                     </div>
-                   </>
-                 ) : (
-                   <>
-                     {/* Reading Modes */}
-                     <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
-                       <div className="w-10 h-10 rounded-full bg-[#F5F5F7] group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] flex items-center justify-center flex-shrink-0 transition-colors">
-                         <TextSelect size={20} />
-                       </div>
-                       <div>
-                         <h4 className="font-bold text-[#1C1C1E] mb-1">Immersive Reading</h4>
-                         <p className="text-xs text-[#8E8E93] leading-relaxed">Continuous reading experience with AI-powered word lookup and context explanations.</p>
-                       </div>
-                     </div>
-                     <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] hover:bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
-                       <div className="w-10 h-10 rounded-full bg-white group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] border border-[#E5E5EA] flex items-center justify-center flex-shrink-0 transition-colors">
-                         <Target size={20} />
-                       </div>
-                       <div>
-                         <h4 className="font-bold text-[#1C1C1E] mb-1">Sentence Mastery</h4>
-                         <p className="text-xs text-[#8E8E93] leading-relaxed">Progressive i+1 learning. Break down complex sentences piece by piece.</p>
-                       </div>
-                     </div>
-                   </>
-                 )}
-               </div>
-             </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {isAudio ? (
+                  <>
+                    {/* Audio Modes */}
+                    <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
+                      <div className="w-10 h-10 rounded-full bg-[#F5F5F7] group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] flex items-center justify-center flex-shrink-0 transition-colors">
+                        <Headphones size={20} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-[#1C1C1E] mb-1">
+                          Casual Listening
+                        </h4>
+                        <p className="text-xs text-[#8E8E93] leading-relaxed">
+                          Standard playback for immersion. Perfect for commutes
+                          and background listening.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] hover:bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
+                      <div className="w-10 h-10 rounded-full bg-white group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] border border-[#E5E5EA] flex items-center justify-center flex-shrink-0 transition-colors">
+                        <Subtitles size={20} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-[#1C1C1E] mb-1">
+                          Interactive Transcript
+                        </h4>
+                        <p className="text-xs text-[#8E8E93] leading-relaxed">
+                          Precision listening with synced subtitles. Tap any
+                          word to pause and translate.
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Reading Modes */}
+                    <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
+                      <div className="w-10 h-10 rounded-full bg-[#F5F5F7] group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] flex items-center justify-center flex-shrink-0 transition-colors">
+                        <TextSelect size={20} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-[#1C1C1E] mb-1">
+                          Immersive Reading
+                        </h4>
+                        <p className="text-xs text-[#8E8E93] leading-relaxed">
+                          Continuous reading experience with AI-powered word
+                          lookup and context explanations.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="group flex items-start gap-4 p-4 rounded-2xl border border-[#E5E5EA] bg-[#F5F5F7] hover:bg-white hover:border-[#1C1C1E] cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md">
+                      <div className="w-10 h-10 rounded-full bg-white group-hover:bg-[#1C1C1E] group-hover:text-white text-[#1C1C1E] border border-[#E5E5EA] flex items-center justify-center flex-shrink-0 transition-colors">
+                        <Target size={20} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-[#1C1C1E] mb-1">
+                          Sentence Mastery
+                        </h4>
+                        <p className="text-xs text-[#8E8E93] leading-relaxed">
+                          Progressive i+1 learning. Break down complex sentences
+                          piece by piece.
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
 
-             {/* About Section */}
-             <div>
-               <h3 className="text-lg font-bold mb-2 text-[#1C1C1E]">About this {activeData.type.toLowerCase()}</h3>
-               <p className="text-[#8E8E93] leading-relaxed text-lg">
-                 {activeData.description || "Dive into this amazing content and improve your English skills with context-aware learning and intelligent spaced repetition."}
-               </p>
-             </div>
+            {/* About Section */}
+            <div>
+              <h3 className="text-lg font-bold mb-2 text-[#1C1C1E]">
+                About this {activeData.type.toLowerCase()}
+              </h3>
+              <p className="text-[#8E8E93] leading-relaxed text-lg">
+                {activeData.description ||
+                  "Dive into this amazing content and improve your English skills with context-aware learning and intelligent spaced repetition."}
+              </p>
+            </div>
           </div>
         </div>
       </main>
@@ -426,16 +674,17 @@ const App = () => {
   };
 
   return (
-    <div className={`min-h-screen text-[#1C1C1E] font-sans ${currentView === 'item' ? 'bg-white' : 'bg-[#F5F5F7]'} pb-28 lg:pb-0`}>
+    <div
+      className={`min-h-screen text-[#1C1C1E] font-sans ${currentView === "item" ? "bg-white" : "bg-[#F5F5F7]"} pb-28 lg:pb-0`}
+    >
+      {renderTopNav(currentView !== "home")}
 
-      {renderTopNav(currentView !== 'home')}
-
-      {currentView === 'home' && renderHome()}
-      {currentView === 'collection' && renderCollectionDetail()}
-      {currentView === 'item' && renderItemDetail()}
+      {currentView === "home" && renderHome()}
+      {currentView === "collection" && renderCollectionDetail()}
+      {currentView === "item" && renderItemDetail()}
 
       {/* --- Mobile Floating Action Button (Voice Lab) --- */}
-      {currentView === 'home' && (
+      {currentView === "home" && (
         <div className="lg:hidden fixed bottom-24 right-6 z-50">
           <button className="bg-[#1C1C1E] text-white w-14 h-14 rounded-full shadow-lg shadow-gray-400 flex items-center justify-center hover:bg-black transition-colors hover:scale-105 active:scale-95">
             <Mic size={24} />
@@ -444,20 +693,22 @@ const App = () => {
       )}
 
       {/* --- Mobile Bottom Navigation (Monochrome Theme) --- */}
-      {currentView === 'home' && (
+      {currentView === "home" && (
         <nav className="lg:hidden fixed bottom-0 w-full bg-[#1C1C1E] backdrop-blur-lg px-6 py-3 flex justify-between items-center z-50 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.1)]">
           {[
-            { id: 'home', icon: <Home size={22} />, label: 'Home' },
-            { id: 'library', icon: <BookOpen size={22} />, label: 'Library' },
-            { id: 'discover', icon: <Compass size={22} />, label: 'Discover' },
-            { id: 'stats', icon: <BarChart2 size={22} />, label: 'Stats' },
-            { id: 'settings', icon: <Settings size={22} />, label: 'Settings' },
+            { id: "home", icon: <Home size={22} />, label: "Home" },
+            { id: "library", icon: <BookOpen size={22} />, label: "Library" },
+            { id: "discover", icon: <Compass size={22} />, label: "Discover" },
+            { id: "stats", icon: <BarChart2 size={22} />, label: "Stats" },
+            { id: "settings", icon: <Settings size={22} />, label: "Settings" },
           ].map((item) => (
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               className={`flex flex-col items-center gap-1 transition-colors ${
-                activeTab === item.id ? 'text-white' : 'text-[#8E8E93] hover:text-[#C7C7CC]'
+                activeTab === item.id
+                  ? "text-white"
+                  : "text-[#8E8E93] hover:text-[#C7C7CC]"
               }`}
             >
               {item.icon}
@@ -467,7 +718,9 @@ const App = () => {
         </nav>
       )}
 
-      <style dangerouslySetInnerHTML={{__html: `
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         .hide-scrollbar::-webkit-scrollbar {
           display: none;
         }
@@ -478,7 +731,9 @@ const App = () => {
         .pb-safe {
           padding-bottom: env(safe-area-inset-bottom, 16px);
         }
-      `}} />
+      `,
+        }}
+      />
     </div>
   );
 };

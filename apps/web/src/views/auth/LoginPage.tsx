@@ -66,7 +66,7 @@ export default function LoginPage() {
             <div className="text-center mb-10">
               <div className="inline-flex p-3 rounded-2xl bg-accent-primary/10 border border-accent-primary/20 mb-6 shadow-[0_0_20px_rgba(var(--color-accent-primary-rgb),0.1)]">
                 <span className="text-2xl font-bold text-accent-primary tracking-tighter">
-                  NCE
+                  LumoraLingo
                 </span>
               </div>
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-3 tracking-tight">
@@ -174,7 +174,7 @@ export default function LoginPage() {
         {/* Footer */}
         <div className="text-center mt-8 space-y-2">
           <p className="text-text-muted text-[10px] font-mono tracking-[0.2em] uppercase">
-            NCE English Practice Platform
+            LumoraLingo English Platform
           </p>
           <p className="text-text-muted/80 text-[10px] font-mono">
             v2.0.0 • SYSTEM_READY

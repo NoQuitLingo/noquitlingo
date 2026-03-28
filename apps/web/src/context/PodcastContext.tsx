@@ -503,7 +503,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     mediaSession.metadata = new MediaMetadata({
       title: currentEpisode.title,
       artist: currentFeed?.title || "Podcast",
-      album: currentFeed?.title || "NCE Podcast",
+      album: currentFeed?.title || "LumoraLingo Podcast",
       artwork: currentEpisode.image_url
         ? [
             {

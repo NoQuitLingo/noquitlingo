@@ -188,7 +188,7 @@ export default function RegisterPage() {
             {/* Header */}
             <div className="text-center mb-8">
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-2 tracking-tight">
-                Join <span className="text-accent-primary">NCE</span> English
+                Join <span className="text-accent-primary">LumoraLingo</span>
               </h1>
               <p className="text-text-muted text-sm font-light">
                 Start your personalized learning journey today.

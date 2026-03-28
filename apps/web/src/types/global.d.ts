@@ -13,7 +13,7 @@ declare global {
   }
 
   interface Window {
-    __NCE_DEBUG__?: boolean;
+    __LUMORALINGO_DEBUG__?: boolean;
     nceDesktop?: DesktopApi;
   }
 }

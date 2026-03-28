@@ -491,10 +491,12 @@ const UnifiedDesignSystem = () => {
               <div className="w-8 h-8 bg-gradient-to-br from-[#6FE3B1] to-[#4ECDC4] rounded-lg flex items-center justify-center">
                 <Zap size={16} className="text-[#0A0F0D] fill-current" />
               </div>
-              <span className="text-lg font-semibold text-white">NCE</span>
+              <span className="text-lg font-semibold text-white">
+                LumoraLingo
+              </span>
             </div>
             <p className="text-sm text-[#8B9D93]">
-              © 2026 NCE English Practice. Built with precision.
+              © 2026 LumoraLingo. Built with precision.
             </p>
             <div className="flex items-center gap-4">
               <button className="p-2 text-[#8B9D93] hover:text-white transition-colors">

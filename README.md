@@ -1,4 +1,4 @@
-# NCE English Practice
+# LumoraLingo
 
 Full-stack English learning platform focused on reading, listening, and voice training.
 

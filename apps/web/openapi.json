@@ -1,15 +1,13 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "NCE English Practice",
+    "title": "LumoraLingo",
     "version": "0.1.0"
   },
   "paths": {
     "/api/auth/registration-status": {
       "get": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Get Registration Status",
         "description": "Check if public registration is allowed.\nUseful for frontend to show/hide registration link.",
         "operationId": "get_registration_status_api_auth_registration_status_get",
@@ -31,9 +29,7 @@
     },
     "/api/auth/register": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Register",
         "description": "Register a new user account.\nRegistration can be disabled via ALLOW_REGISTRATION setting.\nData migration is handled separately via admin CLI.",
         "operationId": "register_api_auth_register_post",
@@ -73,9 +69,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Login",
         "description": "Login with email and password.\nReturns access token and refresh token.",
         "operationId": "login_api_auth_login_post",
@@ -115,9 +109,7 @@
     },
     "/api/auth/token": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Login For Access Token",
         "description": "OAuth2 compatible token endpoint (uses username field for email).",
         "operationId": "login_for_access_token_api_auth_token_post",
@@ -157,9 +149,7 @@
     },
     "/api/auth/refresh": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Refresh Token",
         "description": "Get a new access token using refresh token.\nAccepts token from either request body or HttpOnly cookie.",
         "operationId": "refresh_token_api_auth_refresh_post",
@@ -224,9 +214,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Logout",
         "description": "Logout: clear refresh token cookie.\nClient should also discard the access token.",
         "operationId": "logout_api_auth_logout_post",
@@ -248,9 +236,7 @@
     },
     "/api/auth/me": {
       "get": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Get Current User Profile",
         "description": "Get the current user's profile.",
         "operationId": "get_current_user_profile_api_auth_me_get",
@@ -273,9 +259,7 @@
         ]
       },
       "patch": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Update Profile",
         "description": "Update the current user's profile.",
         "operationId": "update_profile_api_auth_me_patch",
@@ -320,9 +304,7 @@
     },
     "/api/auth/change-password": {
       "post": {
-        "tags": [
-          "auth"
-        ],
+        "tags": ["auth"],
         "summary": "Change Password",
         "description": "Change the current user's password.",
         "operationId": "change_password_api_auth_change_password_post",
@@ -665,10 +647,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "collins",
-                "ldoce"
-              ],
+              "enum": ["collins", "ldoce"],
               "type": "string",
               "title": "Source"
             }
@@ -1180,9 +1159,7 @@
     },
     "/api/voice-lab/config": {
       "get": {
-        "tags": [
-          "voice-lab"
-        ],
+        "tags": ["voice-lab"],
         "summary": "Get Config",
         "description": "Get available providers, voices, and models.",
         "operationId": "get_config_api_voice_lab_config_get",
@@ -1200,9 +1177,7 @@
     },
     "/api/voice-lab/tts": {
       "post": {
-        "tags": [
-          "voice-lab"
-        ],
+        "tags": ["voice-lab"],
         "summary": "Tts Endpoint",
         "description": "Generate speech from text.",
         "operationId": "tts_endpoint_api_voice_lab_tts_post",
@@ -1240,9 +1215,7 @@
     },
     "/api/voice-lab/stt": {
       "post": {
-        "tags": [
-          "voice-lab"
-        ],
+        "tags": ["voice-lab"],
         "summary": "Stt Endpoint",
         "description": "Transcribe audio file.",
         "operationId": "stt_endpoint_api_voice_lab_stt_post",
@@ -1280,9 +1253,7 @@
     },
     "/api/voice-lab/assess": {
       "post": {
-        "tags": [
-          "voice-lab"
-        ],
+        "tags": ["voice-lab"],
         "summary": "Assess Endpoint",
         "description": "Assess pronunciation quality.",
         "operationId": "assess_endpoint_api_voice_lab_assess_post",
@@ -1320,9 +1291,7 @@
     },
     "/api/voice-lab/llm": {
       "post": {
-        "tags": [
-          "voice-lab"
-        ],
+        "tags": ["voice-lab"],
         "summary": "Llm Endpoint",
         "description": "Simple LLM wrapper for Voice Lab Conversation Loop.",
         "operationId": "llm_endpoint_api_voice_lab_llm_post",
@@ -1360,9 +1329,7 @@
     },
     "/api/aui/debug/render": {
       "post": {
-        "tags": [
-          "AUI Debug"
-        ],
+        "tags": ["AUI Debug"],
         "summary": "Debug Render Ui",
         "description": "Simulate the Agent deciding to render a UI component.",
         "operationId": "debug_render_ui_api_aui_debug_render_post",
@@ -1402,9 +1369,7 @@
     },
     "/api/aui/input": {
       "post": {
-        "tags": [
-          "AUI Input"
-        ],
+        "tags": ["AUI Input"],
         "summary": "Submit User Input to Agent",
         "description": "Receives user interactions (clicks, form submits) and signals the waiting Agent.\nUsed for Human-in-the-Loop (HITL) flows where the agent pauses for user input.",
         "operationId": "handle_aui_input_api_aui_input_post",
@@ -1442,9 +1407,7 @@
     },
     "/api/context/{word}": {
       "get": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Get all context resources for a word",
         "description": "Get all saved context resources for a word.\nOptionally filter by context type.",
         "operationId": "get_word_contexts_api_context__word__get",
@@ -1505,9 +1468,7 @@
     },
     "/api/context/{word}/extract": {
       "post": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Extract contexts from dictionary and save",
         "description": "Extract example sentences from loaded dictionaries.\nOptionally save to database (default: True).",
         "operationId": "extract_and_save_contexts_api_context__word__extract_post",
@@ -1562,9 +1523,7 @@
     },
     "/api/context/{context_id}/audio": {
       "get": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Get TTS audio for a context",
         "description": "Generate TTS audio for a context resource.\nReturns MP3 audio stream.",
         "operationId": "get_context_audio_api_context__context_id__audio_get",
@@ -1614,9 +1573,7 @@
     },
     "/api/context/{context_id}/learn": {
       "post": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Update learning status for a context",
         "description": "Update the learning status (unseen/learning/mastered) for a context.",
         "operationId": "update_learning_status_api_context__context_id__learn_post",
@@ -1665,9 +1622,7 @@
     },
     "/api/context/{word}/progress": {
       "get": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Get learning progress for a word",
         "description": "Get learning progress statistics for a word.\nReturns total contexts and counts by status.",
         "operationId": "get_word_progress_api_context__word__progress_get",
@@ -1713,9 +1668,7 @@
     },
     "/api/context/id/{context_id}": {
       "get": {
-        "tags": [
-          "Context Resources"
-        ],
+        "tags": ["Context Resources"],
         "summary": "Get a single context by ID",
         "description": "Get a single context resource by its ID.",
         "operationId": "get_context_by_id_api_context_id__context_id__get",
@@ -1756,9 +1709,7 @@
     },
     "/api/tts": {
       "get": {
-        "tags": [
-          "TTS"
-        ],
+        "tags": ["TTS"],
         "summary": "Text To Speech",
         "description": "Convert text to speech and return audio stream.\n\nArgs:\n    text: Text to speak\n    voice: Optional voice name (defaults to en-US-AndrewMultilingualNeural)\n\nReturns:\n    Audio stream (MP3)",
         "operationId": "text_to_speech_api_tts_get",
@@ -1810,9 +1761,7 @@
     },
     "/api/negotiation/interact": {
       "post": {
-        "tags": [
-          "negotiation"
-        ],
+        "tags": ["negotiation"],
         "summary": "Interact",
         "description": "Handle user interaction in the Recursive Negotiation Loop.\nUser sends intention (CONTINUE / HUH), and Server returns the next step and audio.",
         "operationId": "interact_api_negotiation_interact_post",
@@ -1852,9 +1801,7 @@
     },
     "/api/negotiation/next-content": {
       "get": {
-        "tags": [
-          "negotiation"
-        ],
+        "tags": ["negotiation"],
         "summary": "Get Next Content",
         "description": "Get the next piece of content from the content feeder.\n\nArgs:\n    word: Optional specific word to look up.\n    book: Optional book code (e.g. 'cet4', 'coca') to select words from.\n    book_start: Optional min sequence number (inclusive)\n    book_end: Optional max sequence number (inclusive)\n    exclude: Optional word to exclude (for SKIP functionality)\n    rss_url: Optional RSS feed URL (for Reading Mode)\n    epub_file: Optional EPUB filename (for EPUB Mode)\n    article_idx: Optional article index for sequential reading\n    sentence_idx: Optional sentence index within article\n\nReturns:\n    FeedContent with a real dictionary example.",
         "operationId": "get_next_content_api_negotiation_next_content_get",
@@ -1967,9 +1914,7 @@
     },
     "/api/negotiation/difficult-words": {
       "get": {
-        "tags": [
-          "negotiation"
-        ],
+        "tags": ["negotiation"],
         "summary": "Get Difficult Words",
         "description": "Get the user's most difficult words (highest HUH? rate).\n\nReturns:\n    List of words sorted by difficulty score.",
         "operationId": "get_difficult_words_api_negotiation_difficult_words_get",
@@ -2015,9 +1960,7 @@
     },
     "/api/negotiation/word-examples": {
       "get": {
-        "tags": [
-          "negotiation"
-        ],
+        "tags": ["negotiation"],
         "summary": "Get Word Examples",
         "description": "Get ALL examples for a word, grouped by sense.\n\nArgs:\n    word: The word to look up.\n\nReturns:\n    WordExampleSet with all senses and examples.",
         "operationId": "get_word_examples_api_negotiation_word_examples_get",
@@ -2056,9 +1999,7 @@
     },
     "/api/negotiation/context": {
       "post": {
-        "tags": [
-          "negotiation"
-        ],
+        "tags": ["negotiation"],
         "summary": "Generate Context",
         "description": "Generate a micro-scenario for a given word/example.",
         "operationId": "generate_context_api_negotiation_context_post",
@@ -2098,9 +2039,7 @@
     },
     "/api/books/": {
       "get": {
-        "tags": [
-          "books"
-        ],
+        "tags": ["books"],
         "summary": "Get Books",
         "description": "Get list of available word books.",
         "operationId": "get_books_api_books__get",
@@ -2124,9 +2063,7 @@
     },
     "/api/books/{code}": {
       "get": {
-        "tags": [
-          "books"
-        ],
+        "tags": ["books"],
         "summary": "Get Book",
         "description": "Get details of a specific word book.",
         "operationId": "get_book_api_books__code__get",
@@ -2167,9 +2104,7 @@
     },
     "/api/books/{code}/next": {
       "get": {
-        "tags": [
-          "books"
-        ],
+        "tags": ["books"],
         "summary": "Get Next Word",
         "description": "Get the next recommended word from the book.\nOptional query params:\n- start: min sequence (inclusive)\n- end: max sequence (inclusive)",
         "operationId": "get_next_word_api_books__code__next_get",
@@ -2245,9 +2180,7 @@
     },
     "/api/inspect": {
       "get": {
-        "tags": [
-          "inspect"
-        ],
+        "tags": ["inspect"],
         "summary": "Inspect Word",
         "description": "Inspect a word: look up definition AND record learning context.\n\nThis endpoint:\n1. Returns dictionary definition (Collins + LDOCE if available)\n2. Records the source context in VocabLearningLog for later review\n\nExample:\n    GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot",
         "operationId": "inspect_word_api_inspect_get",
@@ -2364,9 +2297,7 @@
     },
     "/api/inspect/history": {
       "get": {
-        "tags": [
-          "inspect"
-        ],
+        "tags": ["inspect"],
         "summary": "Get Word History",
         "description": "Get learning history for a word: all contexts where it was encountered.\n\nEnables \"Where did I learn this word?\" feature during review.",
         "operationId": "get_word_history_api_inspect_history_get",
@@ -2410,9 +2341,7 @@
     },
     "/api/reading/start": {
       "post": {
-        "tags": [
-          "reading"
-        ],
+        "tags": ["reading"],
         "summary": "Api Start Reading",
         "description": "Start a new reading session.",
         "operationId": "api_start_reading_api_reading_start_post",
@@ -2455,9 +2384,7 @@
     },
     "/api/reading/heartbeat": {
       "put": {
-        "tags": [
-          "reading"
-        ],
+        "tags": ["reading"],
         "summary": "Api Heartbeat",
         "description": "Update reading progress (called periodically by frontend).",
         "operationId": "api_heartbeat_api_reading_heartbeat_put",
@@ -2500,9 +2427,7 @@
     },
     "/api/reading/word-click": {
       "post": {
-        "tags": [
-          "reading"
-        ],
+        "tags": ["reading"],
         "summary": "Api Word Click",
         "description": "Increment word click count for high-confidence reading signal.",
         "operationId": "api_word_click_api_reading_word_click_post",
@@ -2545,9 +2470,7 @@
     },
     "/api/reading/end": {
       "post": {
-        "tags": [
-          "reading"
-        ],
+        "tags": ["reading"],
         "summary": "Api End Reading",
         "description": "End reading session and calculate validated word count.",
         "operationId": "api_end_reading_api_reading_end_post",
@@ -2590,9 +2513,7 @@
     },
     "/api/reading/stats": {
       "get": {
-        "tags": [
-          "reading"
-        ],
+        "tags": ["reading"],
         "summary": "Api Reading Stats",
         "description": "Get reading statistics with validated word count.",
         "operationId": "api_reading_stats_api_reading_stats_get",
@@ -2615,9 +2536,7 @@
     },
     "/api/proficiency/word": {
       "put": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Update Word Proficiency",
         "description": "Explicitly update a word's status (e.g., Mark as Known).",
         "operationId": "update_word_proficiency_api_proficiency_word_put",
@@ -2660,9 +2579,7 @@
     },
     "/api/proficiency/sweep": {
       "post": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Sweep Words",
         "description": "Batch mark words as known (Sweep) and analyze frequency bands.",
         "operationId": "sweep_words_api_proficiency_sweep_post",
@@ -2705,9 +2622,7 @@
     },
     "/api/proficiency/calibrate": {
       "post": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Calibrate Proficiency",
         "description": "Process a calibration session to update proficiency and diagnose syntax gaps.",
         "operationId": "calibrate_proficiency_api_proficiency_calibrate_post",
@@ -2750,9 +2665,7 @@
     },
     "/api/proficiency/calibration/session": {
       "get": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Get Calibration Session",
         "description": "Get a new batch of sentences for the calibration session.",
         "operationId": "get_calibration_session_api_proficiency_calibration_session_get",
@@ -2802,9 +2715,7 @@
     },
     "/api/proficiency/calibration/level": {
       "get": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Get Calibration Level",
         "description": "Get user's saved calibration level.\nUsed by Reading Mode to auto-select highlight band.",
         "operationId": "get_calibration_level_api_proficiency_calibration_level_get",
@@ -2825,9 +2736,7 @@
         ]
       },
       "put": {
-        "tags": [
-          "Proficiency"
-        ],
+        "tags": ["Proficiency"],
         "summary": "Save Calibration Level",
         "description": "Save user's calibration level.\nCalled after calibration is complete.",
         "operationId": "save_calibration_level_api_proficiency_calibration_level_put",
@@ -2870,9 +2779,7 @@
     },
     "/api/sentence-study/last-session": {
       "get": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Get Last Session",
         "description": "Get the user's last studied article/session.",
         "operationId": "get_last_session_api_sentence_study_last_session_get",
@@ -2905,9 +2812,7 @@
     },
     "/api/sentence-study/{source_id}/progress": {
       "get": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Get Study Progress",
         "description": "Get study progress for an article.",
         "operationId": "get_study_progress_api_sentence_study__source_id__progress_get",
@@ -2953,9 +2858,7 @@
     },
     "/api/sentence-study/{source_id}/study-highlights": {
       "get": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Get Study Highlights",
         "description": "Get all words/phrases looked up during study of an article.\n\nUsed for the 'COMPLETED' view to highlight all looked-up items in the full article.",
         "operationId": "get_study_highlights_api_sentence_study__source_id__study_highlights_get",
@@ -3011,9 +2914,7 @@
     },
     "/api/sentence-study/record": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Record Learning",
         "description": "Record a sentence learning result.",
         "operationId": "record_learning_api_sentence_study_record_post",
@@ -3056,9 +2957,7 @@
     },
     "/api/sentence-study/simplify": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Simplify Sentence",
         "description": "Generate simplified version of a sentence using streaming LLM.",
         "operationId": "simplify_sentence_api_sentence_study_simplify_post",
@@ -3096,9 +2995,7 @@
     },
     "/api/sentence-study/overview": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Generate Overview",
         "description": "Generate article overview with English summary and Chinese translation.\nCache priority: in-memory -> DB -> LLM generation.",
         "operationId": "generate_overview_api_sentence_study_overview_post",
@@ -3136,9 +3033,7 @@
     },
     "/api/sentence-study/explain-word": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Explain Word In Context",
         "description": "Stream LLM explanation of a word in its sentence context.",
         "operationId": "explain_word_in_context_api_sentence_study_explain_word_post",
@@ -3176,9 +3071,7 @@
     },
     "/api/sentence-study/explain-word-sync": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Explain Word Sync",
         "description": "Non-streaming version for React Native mobile app.\nReturns complete JSON response with explanation.",
         "operationId": "explain_word_sync_api_sentence_study_explain_word_sync_post",
@@ -3216,9 +3109,7 @@
     },
     "/api/sentence-study/detect-collocations": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Detect Collocations",
         "description": "Detect common collocations/phrases in a sentence using LLM.",
         "operationId": "detect_collocations_api_sentence_study_detect_collocations_post",
@@ -3258,9 +3149,7 @@
     },
     "/api/sentence-study/prefetch-collocations": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Prefetch Collocations",
         "description": "Background prefetch collocations for upcoming sentences (lookahead).",
         "operationId": "prefetch_collocations_api_sentence_study_prefetch_collocations_post",
@@ -3298,9 +3187,7 @@
     },
     "/api/sentence-study/detect-collocations-batch": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Detect Collocations Batch",
         "description": "Detect collocations for multiple sentences at once (max 10).\nUseful for batch loading when scrolling through content.\nBackend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.",
         "operationId": "detect_collocations_batch_api_sentence_study_detect_collocations_batch_post",
@@ -3340,9 +3227,7 @@
     },
     "/api/sentence-study/queue": {
       "get": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Get Review Queue",
         "description": "Get sentences due for review (scheduled_review <= now).",
         "operationId": "get_review_queue_api_sentence_study_queue_get",
@@ -3371,9 +3256,7 @@
     },
     "/api/sentence-study/review": {
       "post": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Complete Review",
         "description": "Complete a review and reschedule the sentence.",
         "operationId": "complete_review_api_sentence_study_review_post",
@@ -3416,9 +3299,7 @@
     },
     "/api/sentence-study/profile": {
       "get": {
-        "tags": [
-          "sentence-study"
-        ],
+        "tags": ["sentence-study"],
         "summary": "Get User Profile",
         "operationId": "get_user_profile_api_sentence_study_profile_get",
         "responses": {
@@ -3442,9 +3323,7 @@
     },
     "/api/voice-session/start": {
       "post": {
-        "tags": [
-          "Voice Session"
-        ],
+        "tags": ["Voice Session"],
         "summary": "Start Voice Session",
         "description": "Start a new voice learning session.",
         "operationId": "start_voice_session_api_voice_session_start_post",
@@ -3489,9 +3368,7 @@
     },
     "/api/voice-session/heartbeat": {
       "put": {
-        "tags": [
-          "Voice Session"
-        ],
+        "tags": ["Voice Session"],
         "summary": "Update Voice Session",
         "description": "Update voice session with current metrics (called periodically).",
         "operationId": "update_voice_session_api_voice_session_heartbeat_put",
@@ -3534,9 +3411,7 @@
     },
     "/api/voice-session/end": {
       "post": {
-        "tags": [
-          "Voice Session"
-        ],
+        "tags": ["Voice Session"],
         "summary": "End Voice Session",
         "description": "End a voice learning session.",
         "operationId": "end_voice_session_api_voice_session_end_post",
@@ -3579,9 +3454,7 @@
     },
     "/api/review/debug/schedule": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Review Schedule Debug",
         "description": "Get detailed review schedule for debugging purposes.\nReturns items grouped by date (YYYY-MM-DD), including logic trace.",
         "operationId": "get_review_schedule_debug_api_review_debug_schedule_get",
@@ -3628,9 +3501,7 @@
     },
     "/api/review/debug/memory-curve": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Memory Curve Debug",
         "description": "Get detailed debug info for memory curve analysis.\nShows ReviewLog data, interval distribution, and bucket statistics.",
         "operationId": "get_memory_curve_debug_api_review_debug_memory_curve_get",
@@ -3677,9 +3548,7 @@
     },
     "/api/review/context/{item_id}": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Review Context",
         "description": "Get context (surrounding sentences) for a review item.\nResolves the source content via ContentService.",
         "operationId": "get_review_context_api_review_context__item_id__get",
@@ -3725,9 +3594,7 @@
     },
     "/api/review/queue": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Review Queue",
         "description": "Get review items that are due for review (next_review_at <= now).",
         "operationId": "get_review_queue_api_review_queue_get",
@@ -3774,9 +3641,7 @@
     },
     "/api/review/random": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Random Review",
         "description": "Get random review items for extra practice (does not affect SM-2 schedule).",
         "operationId": "get_random_review_api_review_random_get",
@@ -3823,9 +3688,7 @@
     },
     "/api/review/undo": {
       "post": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Undo Last Review",
         "description": "Undo the last review action for the user.\nRestores the item's state (interval, rep, EF) and deletes the log.",
         "operationId": "undo_last_review_api_review_undo_post",
@@ -3850,9 +3713,7 @@
     },
     "/api/review/complete": {
       "post": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Complete Review",
         "description": "Complete a review and update SM-2 scheduling parameters.",
         "operationId": "complete_review_api_review_complete_post",
@@ -3897,9 +3758,7 @@
     },
     "/api/review/create": {
       "post": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Create Review Item",
         "description": "Create a new review item (typically called when user studies a sentence).",
         "operationId": "create_review_item_api_review_create_post",
@@ -3944,9 +3803,7 @@
     },
     "/api/review/memory-curve": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Memory Curve",
         "description": "Get memory curve statistics comparing theoretical Ebbinghaus curve\nwith user's actual retention rate at key time points.\n\nDelegates to shared function in app.database.performance.",
         "operationId": "get_memory_curve_api_review_memory_curve_get",
@@ -3971,9 +3828,7 @@
     },
     "/api/review/stats": {
       "get": {
-        "tags": [
-          "review"
-        ],
+        "tags": ["review"],
         "summary": "Get Review Stats",
         "description": "Get overall review statistics for the user.",
         "operationId": "get_review_stats_api_review_stats_get",
@@ -3996,9 +3851,7 @@
     },
     "/api/verify/health": {
       "get": {
-        "tags": [
-          "verification"
-        ],
+        "tags": ["verification"],
         "summary": "Get Health",
         "description": "Get system health status for autonomous verification.\n\nReturns recent errors from both frontend and backend,\nplus system connectivity status.",
         "operationId": "get_health_api_verify_health_get",
@@ -4018,9 +3871,7 @@
     },
     "/api/generated-images/{word}": {
       "get": {
-        "tags": [
-          "images"
-        ],
+        "tags": ["images"],
         "summary": "Get Generated Image",
         "description": "Get cached image by word and context hash.",
         "operationId": "get_generated_image_api_generated_images__word__get",
@@ -4070,9 +3921,7 @@
     },
     "/api/generated-images/generate": {
       "post": {
-        "tags": [
-          "images"
-        ],
+        "tags": ["images"],
         "summary": "Generate Image",
         "description": "Generate or retrieve cached image.",
         "operationId": "generate_image_api_generated_images_generate_post",
@@ -4110,9 +3959,7 @@
     },
     "/api/podcast/proxy/image": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Proxy External Image",
         "operationId": "proxy_external_image_api_podcast_proxy_image_get",
         "parameters": [
@@ -4150,9 +3997,7 @@
     },
     "/api/podcast/feed/{feed_id}/image": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Feed Image",
         "operationId": "get_feed_image_api_podcast_feed__feed_id__image_get",
         "parameters": [
@@ -4190,9 +4035,7 @@
     },
     "/api/podcast/episode/{episode_id}/image": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Episode Image",
         "operationId": "get_episode_image_api_podcast_episode__episode_id__image_get",
         "parameters": [
@@ -4230,9 +4073,7 @@
     },
     "/api/podcast/search": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Search Podcasts",
         "operationId": "search_podcasts_api_podcast_search_get",
         "security": [
@@ -4301,9 +4142,7 @@
     },
     "/api/podcast/categories": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Categories",
         "operationId": "get_categories_api_podcast_categories_get",
         "responses": {
@@ -4326,9 +4165,7 @@
     },
     "/api/podcast/preview": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Preview Podcast",
         "operationId": "preview_podcast_api_podcast_preview_post",
         "requestBody": {
@@ -4372,9 +4209,7 @@
     },
     "/api/podcast/trending": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Trending Podcasts",
         "operationId": "get_trending_podcasts_api_podcast_trending_get",
         "security": [
@@ -4440,9 +4275,7 @@
     },
     "/api/podcast/subscribe": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Subscribe To Podcast",
         "operationId": "subscribe_to_podcast_api_podcast_subscribe_post",
         "requestBody": {
@@ -4486,9 +4319,7 @@
     },
     "/api/podcast/feed/{feed_id}": {
       "delete": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Unsubscribe From Podcast",
         "operationId": "unsubscribe_from_podcast_api_podcast_feed__feed_id__delete",
         "security": [
@@ -4529,9 +4360,7 @@
         }
       },
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Feed Detail",
         "operationId": "get_feed_detail_api_podcast_feed__feed_id__get",
         "security": [
@@ -4612,9 +4441,7 @@
     },
     "/api/podcast/feeds": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Subscriptions",
         "operationId": "get_subscriptions_api_podcast_feeds_get",
         "responses": {
@@ -4642,9 +4469,7 @@
     },
     "/api/podcast/episodes/batch": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Episodes Batch",
         "operationId": "get_episodes_batch_api_podcast_episodes_batch_post",
         "requestBody": {
@@ -4686,9 +4511,7 @@
     },
     "/api/podcast/feed/{feed_id}/refresh": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Refresh Feed",
         "operationId": "refresh_feed_api_podcast_feed__feed_id__refresh_post",
         "security": [
@@ -4731,9 +4554,7 @@
     },
     "/api/podcast/episodes/check-size": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Check Episode Sizes",
         "operationId": "check_episode_sizes_api_podcast_episodes_check_size_post",
         "requestBody": {
@@ -4775,9 +4596,7 @@
     },
     "/api/podcast/opml/import": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Import Opml",
         "operationId": "import_opml_api_podcast_opml_import_post",
         "requestBody": {
@@ -4821,9 +4640,7 @@
     },
     "/api/podcast/opml/import/stream": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Import Opml Streaming",
         "operationId": "import_opml_streaming_api_podcast_opml_import_stream_post",
         "requestBody": {
@@ -4865,9 +4682,7 @@
     },
     "/api/podcast/opml/export": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Export Opml",
         "operationId": "export_opml_api_podcast_opml_export_get",
         "responses": {
@@ -4889,9 +4704,7 @@
     },
     "/api/podcast/recently-played": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Recently Played",
         "operationId": "get_recently_played_api_podcast_recently_played_get",
         "security": [
@@ -4935,9 +4748,7 @@
     },
     "/api/podcast/favorites": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Favorites",
         "operationId": "get_favorites_api_podcast_favorites_get",
         "security": [
@@ -4997,9 +4808,7 @@
     },
     "/api/podcast/favorites/ids": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Favorite Ids",
         "operationId": "get_favorite_ids_api_podcast_favorites_ids_get",
         "responses": {
@@ -5023,9 +4832,7 @@
     },
     "/api/podcast/episode/{episode_id}/favorite": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Add Episode Favorite",
         "operationId": "add_episode_favorite_api_podcast_episode__episode_id__favorite_post",
         "security": [
@@ -5068,9 +4875,7 @@
         }
       },
       "delete": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Remove Episode Favorite",
         "operationId": "remove_episode_favorite_api_podcast_episode__episode_id__favorite_delete",
         "security": [
@@ -5115,9 +4920,7 @@
     },
     "/api/podcast/session/start": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Start Session",
         "operationId": "start_session_api_podcast_session_start_post",
         "requestBody": {
@@ -5159,9 +4962,7 @@
     },
     "/api/podcast/session/update": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Update Session",
         "operationId": "update_session_api_podcast_session_update_post",
         "requestBody": {
@@ -5203,9 +5004,7 @@
     },
     "/api/podcast/session/update-beacon": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Update Session Beacon",
         "operationId": "update_session_beacon_api_podcast_session_update_beacon_post",
         "responses": {
@@ -5222,9 +5021,7 @@
     },
     "/api/podcast/session/end": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "End Session",
         "operationId": "end_session_api_podcast_session_end_post",
         "requestBody": {
@@ -5266,9 +5063,7 @@
     },
     "/api/podcast/episode/{episode_id}/position": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Get Episode Position",
         "operationId": "get_episode_position_api_podcast_episode__episode_id__position_get",
         "security": [
@@ -5311,9 +5106,7 @@
     },
     "/api/podcast/episode/{episode_id}/position/sync": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Sync Position",
         "operationId": "sync_position_api_podcast_episode__episode_id__position_sync_post",
         "security": [
@@ -5366,9 +5159,7 @@
     },
     "/api/podcast/devices": {
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "List Devices",
         "operationId": "list_devices_api_podcast_devices_get",
         "responses": {
@@ -5390,9 +5181,7 @@
     },
     "/api/podcast/episode/{episode_id}/position/resolve": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Resolve Position",
         "operationId": "resolve_position_api_podcast_episode__episode_id__position_resolve_post",
         "security": [
@@ -5445,9 +5234,7 @@
     },
     "/api/podcast/episode/{episode_id}/download": {
       "head": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Download Episode Head",
         "operationId": "download_episode_head_api_podcast_episode__episode_id__download_head",
         "security": [
@@ -5488,9 +5275,7 @@
         }
       },
       "get": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Download Episode",
         "operationId": "download_episode_api_podcast_episode__episode_id__download_get",
         "security": [
@@ -5533,9 +5318,7 @@
     },
     "/api/podcast/transcription/probe": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Probe Transcription Service",
         "operationId": "probe_transcription_service_api_podcast_transcription_probe_post",
         "requestBody": {
@@ -5579,9 +5362,7 @@
     },
     "/api/podcast/episode/{episode_id}/transcribe": {
       "post": {
-        "tags": [
-          "podcast"
-        ],
+        "tags": ["podcast"],
         "summary": "Transcribe Episode",
         "operationId": "transcribe_episode_api_podcast_episode__episode_id__transcribe_post",
         "security": [
@@ -5653,9 +5434,7 @@
     },
     "/api/vocabulary/log": {
       "post": {
-        "tags": [
-          "vocabulary"
-        ],
+        "tags": ["vocabulary"],
         "summary": "Log Vocabulary Lookup",
         "description": "Log a vocabulary lookup event.\nPrevents duplicate logs for the same word AND same sentence within a short window (1 minute).\nDifferent sentences with the same word are always logged.",
         "operationId": "log_vocabulary_lookup_api_vocabulary_log_post",
@@ -5698,9 +5477,7 @@
     },
     "/api/vocabulary/contexts": {
       "get": {
-        "tags": [
-          "vocabulary"
-        ],
+        "tags": ["vocabulary"],
         "summary": "Get Word Contexts",
         "description": "Lookup history for a specific item.\nThis endpoint is dedicated to explicit user lookups (VocabLearningLog).",
         "operationId": "get_word_contexts_api_vocabulary_contexts_get",
@@ -5760,9 +5537,7 @@
     },
     "/api/vocabulary/usages": {
       "get": {
-        "tags": [
-          "vocabulary"
-        ],
+        "tags": ["vocabulary"],
         "summary": "Get Word Usages",
         "description": "Explore other usages for a word/collocation, regardless of prior lookup history.",
         "operationId": "get_word_usages_api_vocabulary_usages_get",
@@ -5838,9 +5613,7 @@
     },
     "/api/vocabulary/difficult-words": {
       "get": {
-        "tags": [
-          "vocabulary"
-        ],
+        "tags": ["vocabulary"],
         "summary": "Get Difficult Words",
         "description": "Get a list of words/phrases the user has struggled with.\nCombines:\n1. Active Review Items (where difficulty_type='vocabulary' or 'both')\n2. WordProficiency entries with high difficulty score or 'learning' status\n\nExcludes words marked as 'mastered' in WordProficiency.",
         "operationId": "get_difficult_words_api_vocabulary_difficult_words_get",
@@ -5865,9 +5638,7 @@
     },
     "/api/vocabulary/unfamiliar-items": {
       "get": {
-        "tags": [
-          "vocabulary"
-        ],
+        "tags": ["vocabulary"],
         "summary": "Get Unfamiliar Items",
         "description": "Get user's unfamiliar items (words + collocations/phrases) with related signals.\n\nAggregates from:\n1. SentenceLearningRecord.word_clicks / phrase_clicks\n2. VocabLearningLog lookup history\n3. ReviewItem queue metadata\n4. WordProficiency difficulty signals",
         "operationId": "get_unfamiliar_items_api_vocabulary_unfamiliar_items_get",
@@ -5905,11 +5676,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "all",
-                "word",
-                "phrase"
-              ],
+              "enum": ["all", "word", "phrase"],
               "type": "string",
               "default": "all",
               "title": "Item Type"
@@ -5920,11 +5687,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "recent",
-                "count",
-                "difficulty"
-              ],
+              "enum": ["recent", "count", "difficulty"],
               "type": "string",
               "default": "recent",
               "title": "Sort"
@@ -5974,9 +5737,7 @@
     },
     "/api/content/audiobook/": {
       "get": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "List Audiobooks",
         "description": "List all available audiobooks.",
         "operationId": "list_audiobooks_api_content_audiobook__get",
@@ -5994,9 +5755,7 @@
     },
     "/api/content/audiobook/{book_id}": {
       "get": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "Get Audiobook",
         "description": "Get audiobook content with subtitle segments for a specific track.",
         "operationId": "get_audiobook_api_content_audiobook__book_id__get",
@@ -6046,9 +5805,7 @@
     },
     "/api/content/audiobook/{book_id}/tracks": {
       "get": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "Get Tracks",
         "description": "Get list of tracks for an audiobook.",
         "operationId": "get_tracks_api_content_audiobook__book_id__tracks_get",
@@ -6087,9 +5844,7 @@
     },
     "/api/content/audiobook/{book_id}/audio": {
       "get": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "Get Audio",
         "description": "Stream the audio file for a specific track.",
         "operationId": "get_audio_api_content_audiobook__book_id__audio_get",
@@ -6137,9 +5892,7 @@
         }
       },
       "head": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "Head Audio",
         "description": "HEAD request for audio file (for range request support).",
         "operationId": "head_audio_api_content_audiobook__book_id__audio_head",
@@ -6189,9 +5942,7 @@
     },
     "/api/content/audiobook/{book_id}/transcribe": {
       "post": {
-        "tags": [
-          "audiobook"
-        ],
+        "tags": ["audiobook"],
         "summary": "Transcribe Audiobook",
         "description": "Trigger AI transcription for an audiobook track.\nGenerates an SRT subtitle file in the book's directory.",
         "operationId": "transcribe_audiobook_api_content_audiobook__book_id__transcribe_post",
@@ -6263,9 +6014,7 @@
     },
     "/api/transcribe": {
       "post": {
-        "tags": [
-          "transcription"
-        ],
+        "tags": ["transcription"],
         "summary": "Transcribe Audio",
         "description": "Accept an audio file and return transcription results.\n\nThis endpoint is designed to be called by other instances of this application\nconfigured with RemoteTranscriptionEngine.",
         "operationId": "transcribe_audio_api_transcribe_post",
@@ -6320,9 +6069,7 @@
     },
     "/api/transcribe/jobs": {
       "post": {
-        "tags": [
-          "transcription"
-        ],
+        "tags": ["transcription"],
         "summary": "Submit Transcription Job",
         "description": "Submit an async transcription job.\n\nReturns quickly with a job_id. Clients should poll GET /api/transcribe/jobs/{job_id}.",
         "operationId": "submit_transcription_job_api_transcribe_jobs_post",
@@ -6377,9 +6124,7 @@
     },
     "/api/transcribe/jobs/{job_id}": {
       "get": {
-        "tags": [
-          "transcription"
-        ],
+        "tags": ["transcription"],
         "summary": "Get Transcription Job Status",
         "description": "Poll an async transcription job status.\n\nReturns one of: pending, processing, completed, failed.",
         "operationId": "get_transcription_job_status_api_transcribe_jobs__job_id__get",
@@ -6434,9 +6179,7 @@
     },
     "/api/study-basket/{source_type}/{content_id}": {
       "get": {
-        "tags": [
-          "study-basket"
-        ],
+        "tags": ["study-basket"],
         "summary": "Get Study Basket",
         "operationId": "get_study_basket_api_study_basket__source_type___content_id__get",
         "security": [
@@ -6450,10 +6193,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "podcast",
-                "audiobook"
-              ],
+              "enum": ["podcast", "audiobook"],
               "type": "string",
               "title": "Source Type"
             }
@@ -6492,9 +6232,7 @@
         }
       },
       "put": {
-        "tags": [
-          "study-basket"
-        ],
+        "tags": ["study-basket"],
         "summary": "Save Study Basket",
         "operationId": "save_study_basket_api_study_basket__source_type___content_id__put",
         "security": [
@@ -6508,10 +6246,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "enum": [
-                "podcast",
-                "audiobook"
-              ],
+              "enum": ["podcast", "audiobook"],
               "type": "string",
               "title": "Source Type"
             }
@@ -6649,9 +6384,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "component"
-        ],
+        "required": ["component"],
         "title": "AUIComponent",
         "description": "Base model for any UI component payload."
       },
@@ -6691,11 +6424,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "intention",
-          "ui",
-          "fallback_text"
-        ],
+        "required": ["intention", "ui", "fallback_text"],
         "title": "AUIRenderPacket",
         "description": "The standard envelope for Agent-to-UI communication."
       },
@@ -6731,10 +6460,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id",
-          "action"
-        ],
+        "required": ["session_id", "action"],
         "title": "AUIUserInput",
         "description": "Schema for user input sent from frontend to agent."
       },
@@ -6749,9 +6475,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "episode_ids"
-        ],
+        "required": ["episode_ids"],
         "title": "BatchEpisodesRequest"
       },
       "Body_assess_endpoint_api_voice_lab_assess_post": {
@@ -6772,10 +6496,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "reference_text",
-          "file"
-        ],
+        "required": ["reference_text", "file"],
         "title": "Body_assess_endpoint_api_voice_lab_assess_post"
       },
       "Body_import_opml_api_podcast_opml_import_post": {
@@ -6787,9 +6508,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "file"
-        ],
+        "required": ["file"],
         "title": "Body_import_opml_api_podcast_opml_import_post"
       },
       "Body_import_opml_streaming_api_podcast_opml_import_stream_post": {
@@ -6801,9 +6520,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "file"
-        ],
+        "required": ["file"],
         "title": "Body_import_opml_streaming_api_podcast_opml_import_stream_post"
       },
       "Body_llm_endpoint_api_voice_lab_llm_post": {
@@ -6818,9 +6535,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "title": "Body_llm_endpoint_api_voice_lab_llm_post"
       },
       "Body_login_for_access_token_api_auth_token_post": {
@@ -6876,10 +6591,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "username",
-          "password"
-        ],
+        "required": ["username", "password"],
         "title": "Body_login_for_access_token_api_auth_token_post"
       },
       "Body_stt_endpoint_api_voice_lab_stt_post": {
@@ -6895,10 +6607,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "provider",
-          "file"
-        ],
+        "required": ["provider", "file"],
         "title": "Body_stt_endpoint_api_voice_lab_stt_post"
       },
       "Body_submit_transcription_job_api_transcribe_jobs_post": {
@@ -6980,11 +6689,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "provider",
-          "text",
-          "voice_id"
-        ],
+        "required": ["provider", "text", "voice_id"],
         "title": "Body_tts_endpoint_api_voice_lab_tts_post"
       },
       "CalibrationItem": {
@@ -7007,10 +6712,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentence_text",
-          "status"
-        ],
+        "required": ["sentence_text", "status"],
         "title": "CalibrationItem"
       },
       "CalibrationLevelPayload": {
@@ -7021,9 +6723,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "level"
-        ],
+        "required": ["level"],
         "title": "CalibrationLevelPayload"
       },
       "CalibrationPayload": {
@@ -7037,9 +6737,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_data"
-        ],
+        "required": ["session_data"],
         "title": "CalibrationPayload"
       },
       "Category": {
@@ -7054,10 +6752,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
+        "required": ["id", "name"],
         "title": "Category"
       },
       "CheckSizeRequest": {
@@ -7071,9 +6766,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "episode_ids"
-        ],
+        "required": ["episode_ids"],
         "title": "CheckSizeRequest"
       },
       "CollinsAudio": {
@@ -7090,10 +6783,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "original_path",
-          "api_url"
-        ],
+        "required": ["original_path", "api_url"],
         "title": "CollinsAudio",
         "description": "Audio resource with original path and API URL."
       },
@@ -7190,9 +6880,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "headword"
-        ],
+        "required": ["headword"],
         "title": "CollinsEntry",
         "description": "A complete dictionary entry for a word."
       },
@@ -7229,9 +6917,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "title": "CollinsExample",
         "description": "Example sentence with optional translation."
       },
@@ -7260,10 +6946,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "form",
-          "label"
-        ],
+        "required": ["form", "label"],
         "title": "CollinsInflection",
         "description": "Word inflection form (e.g., 3rd person singular, past tense)."
       },
@@ -7353,10 +7036,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "index",
-          "definition"
-        ],
+        "required": ["index", "definition"],
         "title": "CollinsSense",
         "description": "A single sense/meaning of a word."
       },
@@ -7397,19 +7077,14 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "found"
-        ],
+        "required": ["word", "found"],
         "title": "CollinsWord",
         "description": "Complete response for a dictionary lookup.",
         "example": {
           "entry": {
             "frequency": 2,
             "headword": "simmer",
-            "phrasal_verbs": [
-              "simmer down"
-            ],
+            "phrasal_verbs": ["simmer down"],
             "pronunciation_uk": "s\u026am\u0259\u02b3",
             "pronunciation_us": "\u02c8s\u026am\u0259r",
             "senses": [
@@ -7424,11 +7099,7 @@
                 ],
                 "index": 1,
                 "part_of_speech": "V-ERG",
-                "synonyms": [
-                  "bubble",
-                  "stew",
-                  "boil gently"
-                ]
+                "synonyms": ["bubble", "stew", "boil gently"]
               }
             ]
           },
@@ -7483,12 +7154,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "reasoning",
-          "text",
-          "start_word_idx",
-          "end_word_idx"
-        ],
+        "required": ["reasoning", "text", "start_word_idx", "end_word_idx"],
         "title": "CollocationItem",
         "description": "A detected collocation/phrase."
       },
@@ -7509,10 +7175,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "item_id",
-          "quality"
-        ],
+        "required": ["item_id", "quality"],
         "title": "CompleteReviewRequest"
       },
       "CompleteReviewResponse": {
@@ -7535,12 +7198,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "next_review_at",
-          "new_interval",
-          "new_ef",
-          "repetition"
-        ],
+        "required": ["next_review_at", "new_interval", "new_ef", "repetition"],
         "title": "CompleteReviewResponse"
       },
       "ContextRequest": {
@@ -7559,11 +7217,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "definition",
-          "target_sentence"
-        ],
+        "required": ["word", "definition", "target_sentence"],
         "title": "ContextRequest",
         "description": "Request to generate a micro-scenario context."
       },
@@ -7630,13 +7284,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "context_type",
-          "text_content",
-          "source",
-          "id"
-        ],
+        "required": ["word", "context_type", "text_content", "source", "id"],
         "title": "ContextResource",
         "description": "\u8bed\u5883\u8d44\u6e90\u5b8c\u6574\u6a21\u578b (\u5305\u542bID)"
       },
@@ -7719,13 +7367,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "context_type",
-          "text_content",
-          "source",
-          "id"
-        ],
+        "required": ["word", "context_type", "text_content", "source", "id"],
         "title": "ContextResourceWithAudio",
         "description": "\u5e26\u6709\u97f3\u9891\u4fe1\u606f\u7684\u8bed\u5883\u8d44\u6e90"
       },
@@ -7737,9 +7379,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "scenario"
-        ],
+        "required": ["scenario"],
         "title": "ContextResponse",
         "description": "Response containing the generated micro-scenario."
       },
@@ -7784,11 +7424,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "source_id",
-          "sentence_index",
-          "sentence_text"
-        ],
+        "required": ["source_id", "sentence_index", "sentence_text"],
         "title": "CreateReviewRequest"
       },
       "CreateReviewResponse": {
@@ -7803,10 +7439,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "id",
-          "next_review_at"
-        ],
+        "required": ["id", "next_review_at"],
         "title": "CreateReviewResponse"
       },
       "DebugRenderRequest": {
@@ -7827,10 +7460,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "intent",
-          "data"
-        ],
+        "required": ["intent", "data"],
         "title": "DebugRenderRequest"
       },
       "DetectCollocationsBatchRequest": {
@@ -7844,9 +7474,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentences"
-        ],
+        "required": ["sentences"],
         "title": "DetectCollocationsBatchRequest",
         "description": "Request to detect collocations for multiple sentences at once."
       },
@@ -7864,9 +7492,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "results"
-        ],
+        "required": ["results"],
         "title": "DetectCollocationsBatchResponse",
         "description": "Response with collocations for multiple sentences."
       },
@@ -7878,9 +7504,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentence"
-        ],
+        "required": ["sentence"],
         "title": "DetectCollocationsRequest",
         "description": "Request to detect collocations/phrases in a sentence."
       },
@@ -7895,9 +7519,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "collocations"
-        ],
+        "required": ["collocations"],
         "title": "DetectCollocationsResponse",
         "description": "Response with detected collocations."
       },
@@ -7913,10 +7535,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "sentence"
-        ],
+        "required": ["word", "sentence"],
         "title": "DictionaryContextRequest"
       },
       "DictionaryLookupRequest": {
@@ -7927,9 +7546,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word"
-        ],
+        "required": ["word"],
         "title": "DictionaryLookupRequest"
       },
       "DifficultWordsResponse": {
@@ -7943,9 +7560,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "words"
-        ],
+        "required": ["words"],
         "title": "DifficultWordsResponse"
       },
       "EpisodeResponse": {
@@ -8138,9 +7753,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentence"
-        ],
+        "required": ["sentence"],
         "title": "ExplainWordRequest",
         "description": "Request to explain a word or phrase in its sentence context via streaming LLM."
       },
@@ -8155,9 +7768,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "episode_ids"
-        ],
+        "required": ["episode_ids"],
         "title": "FavoriteEpisodeIdsResponse"
       },
       "FavoriteEpisodeItem": {
@@ -8190,10 +7801,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "episode",
-          "feed"
-        ],
+        "required": ["episode", "feed"],
         "title": "FavoriteEpisodeItem"
       },
       "FavoriteToggleResponse": {
@@ -8212,11 +7820,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "success",
-          "episode_id",
-          "is_favorite"
-        ],
+        "required": ["success", "episode_id", "is_favorite"],
         "title": "FavoriteToggleResponse"
       },
       "FeedContent": {
@@ -8355,10 +7959,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "text",
-          "source_word"
-        ],
+        "required": ["text", "source_word"],
         "title": "FeedContent",
         "description": "A piece of content to feed to the Voice Interface."
       },
@@ -8386,10 +7987,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "feed",
-          "episodes"
-        ],
+        "required": ["feed", "episodes"],
         "title": "FeedDetailResponse"
       },
       "FeedResponse": {
@@ -8489,11 +8087,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "sentence",
-          "image_prompt"
-        ],
+        "required": ["word", "sentence", "image_prompt"],
         "title": "GenerateImageRequest"
       },
       "HTTPValidationError": {
@@ -8513,10 +8107,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "healthy",
-              "unhealthy"
-            ],
+            "enum": ["healthy", "unhealthy"],
             "title": "Status"
           },
           "timestamp": {
@@ -8624,9 +8215,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id"
-        ],
+        "required": ["session_id"],
         "title": "HeartbeatRequest"
       },
       "ItunesSearchResult": {
@@ -8708,9 +8297,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "title": "ItunesSearchResult"
       },
       "LDOCEAudio": {
@@ -8773,9 +8360,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "pattern"
-        ],
+        "required": ["pattern"],
         "title": "LDOCECollocation",
         "description": "Word collocation pattern with examples."
       },
@@ -8936,9 +8521,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "headword"
-        ],
+        "required": ["headword"],
         "title": "LDOCEEntry",
         "description": "A complete dictionary entry for a word (one part of speech).\n\nA word like 'simmer' may have multiple entries: verb entry and noun entry."
       },
@@ -9030,9 +8613,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "title": "LDOCEExample",
         "description": "Example sentence with translation and optional audio."
       },
@@ -9050,10 +8631,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "text",
-          "source"
-        ],
+        "required": ["text", "source"],
         "title": "LDOCEExtraExample",
         "description": "Example from other dictionaries or corpus."
       },
@@ -9091,10 +8669,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "phrase",
-          "definition"
-        ],
+        "required": ["phrase", "definition"],
         "title": "LDOCEPhrasalVerb",
         "description": "Phrasal verb entry."
       },
@@ -9152,10 +8727,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "index",
-          "definition"
-        ],
+        "required": ["index", "definition"],
         "title": "LDOCESense",
         "description": "A single sense/meaning of a word."
       },
@@ -9223,9 +8795,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word"
-        ],
+        "required": ["word"],
         "title": "LDOCEThesaurusEntry",
         "description": "Related word from thesaurus."
       },
@@ -9260,11 +8830,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "tense",
-          "person",
-          "form"
-        ],
+        "required": ["tense", "person", "form"],
         "title": "LDOCEVerbForm",
         "description": "A single verb form in the conjugation table."
       },
@@ -9293,9 +8859,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "lemma"
-        ],
+        "required": ["lemma"],
         "title": "LDOCEVerbTable",
         "description": "Complete verb conjugation table."
       },
@@ -9333,10 +8897,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "found"
-        ],
+        "required": ["word", "found"],
         "title": "LDOCEWord",
         "description": "Complete response for an LDOCE dictionary lookup.\n\nContains multiple entries when a word has different parts of speech\n(e.g., 'simmer' as verb and as noun).",
         "example": {
@@ -9440,20 +9001,12 @@
           }
         },
         "type": "object",
-        "required": [
-          "source_id",
-          "source_type",
-          "last_studied_at"
-        ],
+        "required": ["source_id", "source_type", "last_studied_at"],
         "title": "LastSessionResponse"
       },
       "LearningStatus": {
         "type": "string",
-        "enum": [
-          "unseen",
-          "learning",
-          "mastered"
-        ],
+        "enum": ["unseen", "learning", "mastered"],
         "title": "LearningStatus",
         "description": "\u5b66\u4e60\u72b6\u6001"
       },
@@ -9465,18 +9018,13 @@
           },
           "listening_mode": {
             "type": "string",
-            "enum": [
-              "normal",
-              "intensive"
-            ],
+            "enum": ["normal", "intensive"],
             "title": "Listening Mode",
             "default": "normal"
           }
         },
         "type": "object",
-        "required": [
-          "episode_id"
-        ],
+        "required": ["episode_id"],
         "title": "ListeningSessionRequest"
       },
       "ListeningSessionUpdateRequest": {
@@ -9542,13 +9090,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "timestamp",
-          "source",
-          "level",
-          "category",
-          "message"
-        ],
+        "required": ["timestamp", "source", "level", "category", "message"],
         "title": "LogEntryResponse",
         "description": "A log entry in the health check response"
       },
@@ -9696,10 +9238,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "days_since_first_review",
-          "retention_rate"
-        ],
+        "required": ["days_since_first_review", "retention_rate"],
         "title": "MemoryCurvePoint"
       },
       "MemoryCurveResponse": {
@@ -9800,10 +9339,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "target_content",
-          "source_type"
-        ],
+        "required": ["target_content", "source_type"],
         "title": "NegotiationContext",
         "description": "The context of what is being negotiated."
       },
@@ -9839,10 +9375,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id",
-          "user_intention"
-        ],
+        "required": ["session_id", "user_intention"],
         "title": "NegotiationRequest",
         "description": "Request from the UI/Voice Layer."
       },
@@ -9884,21 +9417,13 @@
           }
         },
         "type": "object",
-        "required": [
-          "audio_text",
-          "next_step"
-        ],
+        "required": ["audio_text", "next_step"],
         "title": "NegotiationResponse",
         "description": "Response to the UI/Voice Layer."
       },
       "NegotiationStep": {
         "type": "string",
-        "enum": [
-          "original",
-          "explain_en",
-          "explain_cn",
-          "verify"
-        ],
+        "enum": ["original", "explain_en", "explain_cn", "verify"],
         "title": "NegotiationStep",
         "description": "The current step in the recursive negotiation loop."
       },
@@ -9926,12 +9451,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "total",
-          "imported",
-          "skipped",
-          "errors"
-        ],
+        "required": ["total", "imported", "skipped", "errors"],
         "title": "OPMLImportResult"
       },
       "OverviewRequest": {
@@ -9950,11 +9470,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "title",
-          "full_text",
-          "total_sentences"
-        ],
+        "required": ["title", "full_text", "total_sentences"],
         "title": "OverviewRequest",
         "description": "Request to generate article overview with context."
       },
@@ -9972,10 +9488,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "current_password",
-          "new_password"
-        ],
+        "required": ["current_password", "new_password"],
         "title": "PasswordChange",
         "description": "Change password while logged in."
       },
@@ -10028,11 +9541,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "position",
-          "timestamp",
-          "device_id"
-        ],
+        "required": ["position", "timestamp", "device_id"],
         "title": "PositionSyncRequest"
       },
       "PrefetchCollocationsRequest": {
@@ -10046,9 +9555,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentences"
-        ],
+        "required": ["sentences"],
         "title": "PrefetchCollocationsRequest",
         "description": "Request to prefetch collocations for upcoming sentences."
       },
@@ -10060,9 +9567,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "rss_url"
-        ],
+        "required": ["rss_url"],
         "title": "PreviewRequest"
       },
       "ProfileResponse": {
@@ -10266,9 +9771,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "refresh_token"
-        ],
+        "required": ["refresh_token"],
         "title": "RefreshTokenRequest",
         "description": "Request new access token using refresh token."
       },
@@ -10318,10 +9821,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "level",
-          "message"
-        ],
+        "required": ["level", "message"],
         "title": "RemoteLog",
         "description": "Log entry from frontend"
       },
@@ -10377,9 +9877,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "target_sentence"
-        ],
+        "required": ["target_sentence"],
         "title": "ReviewContextResponse"
       },
       "ReviewQueueResponse": {
@@ -10397,10 +9895,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "items",
-          "count"
-        ],
+        "required": ["items", "count"],
         "title": "ReviewQueueResponse"
       },
       "ReviewRequest": {
@@ -10415,10 +9910,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "record_id",
-          "result"
-        ],
+        "required": ["record_id", "result"],
         "title": "ReviewRequest",
         "description": "Request to complete a review."
       },
@@ -10487,9 +9979,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "schedule"
-        ],
+        "required": ["schedule"],
         "title": "ReviewScheduleResponse"
       },
       "SimplifyRequest": {
@@ -10531,10 +10021,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentence",
-          "simplify_type"
-        ],
+        "required": ["sentence", "simplify_type"],
         "title": "SimplifyRequest"
       },
       "StartSessionResponse": {
@@ -10545,9 +10032,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id"
-        ],
+        "required": ["session_id"],
         "title": "StartSessionResponse"
       },
       "StudyBasketLookupItem": {
@@ -10558,10 +10043,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "word",
-              "phrase"
-            ],
+            "enum": ["word", "phrase"],
             "title": "Kind"
           },
           "text": {
@@ -10589,12 +10071,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "key",
-          "kind",
-          "text",
-          "source_id"
-        ],
+        "required": ["key", "kind", "text", "source_id"],
         "title": "StudyBasketLookupItem"
       },
       "StudyBasketPayload": {
@@ -10635,10 +10112,7 @@
           },
           "source_type": {
             "type": "string",
-            "enum": [
-              "podcast",
-              "audiobook"
-            ],
+            "enum": ["podcast", "audiobook"],
             "title": "Source Type"
           },
           "content_id": {
@@ -10659,10 +10133,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "source_type",
-          "content_id"
-        ],
+        "required": ["source_type", "content_id"],
         "title": "StudyBasketResponse"
       },
       "StudyBasketSentenceItem": {
@@ -10685,12 +10156,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "key",
-          "sentence",
-          "sentence_index",
-          "source_id"
-        ],
+        "required": ["key", "sentence", "sentence_index", "source_id"],
         "title": "StudyBasketSentenceItem"
       },
       "StudyHighlightsResponse": {
@@ -10787,9 +10253,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "rss_url"
-        ],
+        "required": ["rss_url"],
         "title": "SubscribeRequest"
       },
       "SweepPayload": {
@@ -10821,10 +10285,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "swept_words",
-          "inspected_words"
-        ],
+        "required": ["swept_words", "inspected_words"],
         "title": "SweepPayload"
       },
       "TokenResponse": {
@@ -10848,11 +10309,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "access_token",
-          "refresh_token",
-          "expires_in"
-        ],
+        "required": ["access_token", "refresh_token", "expires_in"],
         "title": "TokenResponse",
         "description": "JWT token pair response."
       },
@@ -10868,10 +10325,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "status",
-          "message"
-        ],
+        "required": ["status", "message"],
         "title": "TranscribeResponse"
       },
       "TranscriptionProbeRequest": {
@@ -10893,9 +10347,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "remote_url"
-        ],
+        "required": ["remote_url"],
         "title": "TranscriptionProbeRequest"
       },
       "TranscriptionProbeResponse": {
@@ -10914,11 +10366,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "ok",
-          "status_code",
-          "message"
-        ],
+        "required": ["ok", "status_code", "message"],
         "title": "TranscriptionProbeResponse"
       },
       "UnclearSentenceInfo": {
@@ -10945,9 +10393,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "sentence_index"
-        ],
+        "required": ["sentence_index"],
         "title": "UnclearSentenceInfo",
         "description": "Info about an unclear sentence for highlighting."
       },
@@ -10959,10 +10405,7 @@
           },
           "item_type": {
             "type": "string",
-            "enum": [
-              "word",
-              "phrase"
-            ],
+            "enum": ["word", "phrase"],
             "title": "Item Type"
           },
           "encounter_count": {
@@ -11088,11 +10531,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "source_type",
-          "context_sentence",
-          "seen_at"
-        ],
+        "required": ["source_type", "context_sentence", "seen_at"],
         "title": "UnfamiliarItemContext"
       },
       "UnfamiliarItemsResponse": {
@@ -11118,12 +10557,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
+        "required": ["items", "total", "limit", "offset"],
         "title": "UnfamiliarItemsResponse"
       },
       "UpdateLearningStatusRequest": {
@@ -11138,9 +10572,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "title": "UpdateLearningStatusRequest",
         "description": "\u66f4\u65b0\u5b66\u4e60\u72b6\u6001\u7684\u8bf7\u6c42"
       },
@@ -11221,18 +10653,12 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id"
-        ],
+        "required": ["session_id"],
         "title": "UpdateSessionRequest"
       },
       "UserIntention": {
         "type": "string",
-        "enum": [
-          "continue",
-          "huh",
-          "abort"
-        ],
+        "enum": ["continue", "huh", "abort"],
         "title": "UserIntention",
         "description": "The user's non-verbal signal."
       },
@@ -11249,10 +10675,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
+        "required": ["email", "password"],
         "title": "UserLogin",
         "description": "User login request. Supports login via email."
       },
@@ -11304,10 +10727,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
+        "required": ["email", "password"],
         "title": "UserRegister",
         "description": "User registration request."
       },
@@ -11349,11 +10769,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "id",
-          "email",
-          "created_at"
-        ],
+        "required": ["id", "email", "created_at"],
         "title": "UserResponse",
         "description": "Public user information returned to client."
       },
@@ -11383,11 +10799,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
+        "required": ["loc", "msg", "type"],
         "title": "ValidationError"
       },
       "VocabularyContext": {
@@ -11444,12 +10856,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "source_type",
-          "context_sentence",
-          "created_at",
-          "word"
-        ],
+        "required": ["source_type", "context_sentence", "created_at", "word"],
         "title": "VocabularyContext"
       },
       "VocabularyLogRequest": {
@@ -11487,9 +10894,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word"
-        ],
+        "required": ["word"],
         "title": "VocabularyLogRequest"
       },
       "VoiceTokenRequest": {
@@ -11508,11 +10913,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "topic",
-          "mission_context",
-          "tense"
-        ],
+        "required": ["topic", "mission_context", "tense"],
         "title": "VoiceTokenRequest"
       },
       "WordBookResponse": {
@@ -11542,12 +10943,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "id",
-          "code",
-          "name",
-          "description"
-        ],
+        "required": ["id", "code", "name", "description"],
         "title": "WordBookResponse"
       },
       "WordClickRequest": {
@@ -11558,9 +10954,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id"
-        ],
+        "required": ["session_id"],
         "title": "WordClickRequest"
       },
       "WordContextProgress": {
@@ -11598,9 +10992,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word"
-        ],
+        "required": ["word"],
         "title": "WordContextProgress",
         "description": "\u5355\u8bcd\u8bed\u5883\u5b66\u4e60\u8fdb\u5ea6\u7edf\u8ba1"
       },
@@ -11653,11 +11045,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word",
-          "difficulty_score",
-          "exposure_count"
-        ],
+        "required": ["word", "difficulty_score", "exposure_count"],
         "title": "WordToReview",
         "description": "A word that needs practice."
       },
@@ -11674,9 +11062,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "word"
-        ],
+        "required": ["word"],
         "title": "WordUpdatePayload"
       },
       "app__api__routers__audiobook__TranscribeRequest": {
@@ -11768,9 +11154,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id"
-        ],
+        "required": ["session_id"],
         "title": "EndSessionRequest"
       },
       "app__api__routers__reading__StartSessionRequest": {
@@ -11824,10 +11208,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "session_id",
-          "total_active_seconds"
-        ],
+        "required": ["session_id", "total_active_seconds"],
         "title": "EndSessionRequest"
       },
       "app__api__routers__voice_session__StartSessionRequest": {

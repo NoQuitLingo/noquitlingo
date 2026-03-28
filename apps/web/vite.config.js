@@ -16,10 +16,10 @@ if (useHttps) {
 plugins.push(
   VitePWA({
     registerType: "autoUpdate",
-    includeAssets: ["favicon.ico", "apple-touch-icon.png", "mask-icon.svg"],
+    includeAssets: ["lumoralingo-icon-bubble.svg"],
     manifest: {
-      name: "NCE English Practice",
-      short_name: "NCE Practice",
+      name: "LumoraLingo",
+      short_name: "LumoraLingo",
       description:
         "English learning platform with podcast, reading, and vocabulary",
       theme_color: "#0f0f0f",
@@ -27,14 +27,15 @@ plugins.push(
       display: "standalone",
       icons: [
         {
-          src: "/pwa-192x192.png",
-          sizes: "192x192",
-          type: "image/png",
+          src: "/lumoralingo-icon-bubble.svg",
+          sizes: "any",
+          type: "image/svg+xml",
         },
         {
-          src: "/pwa-512x512.png",
-          sizes: "512x512",
-          type: "image/png",
+          src: "/lumoralingo-icon-bubble.svg",
+          sizes: "any",
+          type: "image/svg+xml",
+          purpose: "any maskable",
         },
       ],
     },

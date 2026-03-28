@@ -1531,7 +1531,7 @@ function rebuildTrayMenu(): void {
   }
 
   tray.setToolTip(
-    `NCE English Practice (${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed)`,
+    `LumoraLingo (${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed)`,
   );
 
   const menu = Menu.buildFromTemplate([
@@ -1596,7 +1596,7 @@ function setupTray(): void {
   }
 
   tray = new Tray(trayIcon);
-  tray.setToolTip("NCE English Practice");
+  tray.setToolTip("LumoraLingo");
   rebuildTrayMenu();
   tray.on("double-click", () => {
     if (!mainWindow) {
@@ -1922,7 +1922,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
 
     const drag = document.createElement('div');
     drag.id = 'nce-desktop-shell-drag';
-    drag.textContent = 'NCE English Practice';
+    drag.textContent = 'LumoraLingo';
 
     const controls = document.createElement('div');
     controls.id = 'nce-desktop-shell-controls';

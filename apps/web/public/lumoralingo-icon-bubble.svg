@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">LumoraLingo Bubble</title>
+  <desc id="desc">Speech bubble icon for LumoraLingo language learning.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f3c88" />
+      <stop offset="100%" stop-color="#0f8b8d" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#bg)" />
+  <path d="M30 34h68c8.8 0 16 7.2 16 16v20c0 8.8-7.2 16-16 16H70l-14 14V86H30c-8.8 0-16-7.2-16-16V50c0-8.8 7.2-16 16-16z" fill="#ffffff" opacity="0.18" />
+  <path d="M38 44h11v30h22v10H38V44z" fill="#ffffff" />
+  <path d="M76 50h10v24h14v10H76V50z" fill="#ffffff" opacity="0.95" />
+</svg>

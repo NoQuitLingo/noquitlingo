@@ -139,7 +139,7 @@ export default function AppTopNav({
                 <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </div>
               <span className="hidden text-lg font-bold tracking-tight text-text-primary sm:inline">
-                English101
+                LumoraLingo
               </span>
             </button>
           </div>
