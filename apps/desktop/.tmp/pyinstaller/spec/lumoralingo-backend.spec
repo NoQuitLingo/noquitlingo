@@ -1,12 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
+from pathlib import Path
+
 from PyInstaller.utils.hooks import collect_data_files
 
-datas = [('C:\\workspace\\nce-english-practices\\apps\\web\\dist', 'apps/web/dist')]
-datas += collect_data_files('app')
+
+ROOT = Path(__file__).resolve().parents[5]
+
+datas = [(str(ROOT / "apps" / "web" / "dist"), "apps/web/dist")]
+datas += collect_data_files("app")
 
 
 a = Analysis(
-    ['C:\\workspace\\nce-english-practices\\scripts\\desktop_sidecar_backend.py'],
+    [str(ROOT / "scripts" / "desktop_sidecar_backend.py")],
     pathex=[],
     binaries=[],
     datas=datas,
@@ -26,7 +31,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='nce-backend',
+    name="lumoralingo-backend",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
