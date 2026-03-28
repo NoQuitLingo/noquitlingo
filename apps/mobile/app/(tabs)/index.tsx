@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Image } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Image, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReviewQueue, useWordExplainer } from "@nce/shared";
 import { useSettingsStore } from "@nce/store";
@@ -6,6 +6,32 @@ import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, ChevronRight
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Audio } from 'expo-av';
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+
+const styles = StyleSheet.create({
+  surfaceStrong: {
+    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+  },
+  surfaceSoft: {
+    backgroundColor: "rgba(249, 250, 251, 0.92)",
+    borderWidth: 1,
+    borderColor: "#eef1f5",
+  },
+  baseOverlay: {
+    backgroundColor: "rgba(244, 245, 247, 0.95)",
+  },
+  reviewCardRadius: {
+    borderRadius: 26,
+  },
+  cardShadow: {
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+});
 
 // --- Components ---
 
@@ -68,7 +94,7 @@ const InspectorModal = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 justify-end bg-black/50">
-        <View className="bg-bg-elevated rounded-t-3xl h-[80%] p-6 w-full border-t border-border-default">
+        <View className="bg-bg-elevated rounded-t-3xl h-[80%] p-6 w-full">
            {/* Header */}
            <View className="flex-row justify-between items-center mb-6">
              <View className="flex-row items-baseline space-x-2">
@@ -85,7 +111,11 @@ const InspectorModal = ({
            <ScrollView showsVerticalScrollIndicator={false}>
              {/* Definitions */}
              {data.senses?.map((sense: any, idx: number) => (
-               <View key={idx} className="mb-6 bg-bg-surface p-4 rounded-xl border border-border-default">
+                <View
+                  key={idx}
+                  className="mb-6 bg-bg-surface p-4 rounded-2xl"
+                  style={[styles.surfaceStrong, styles.cardShadow]}
+                >
                  {sense.grammar && (
                    <Text className="text-accent-info text-xs font-mono mb-1 bg-accent-info/10 self-start px-2 py-0.5 rounded">
                      {sense.grammar}
@@ -202,7 +232,10 @@ export default function ReviewScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
       {/* Header */}
-      <View className="flex-row justify-between items-center px-6 py-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="flex-row justify-between items-center px-6 py-4 bg-bg-surface"
+        style={styles.surfaceStrong}
+      >
         <View>
            <Text className="text-text-primary font-bold">REVIEW QUEUE</Text>
            <Text className="text-text-muted text-[10px]">
@@ -226,7 +259,10 @@ export default function ReviewScreen() {
       <ScrollView className="flex-1 px-6 pt-6" contentContainerStyle={{ paddingBottom: 100 }}>
         
         {/* Card */}
-        <View className="bg-bg-surface p-6 rounded-2xl border border-border-default min-h-[300px]">
+        <View
+          className="bg-bg-surface p-6 min-h-[300px]"
+          style={[styles.surfaceStrong, styles.reviewCardRadius, styles.cardShadow]}
+        >
           
           {/* Context Toggle */}
           <View className="flex-row justify-end mb-4 space-x-2">
@@ -246,7 +282,7 @@ export default function ReviewScreen() {
 
           {/* Context View */}
           {showContext && contextData && (
-             <View className="mb-6 p-4 bg-bg-elevated rounded-xl border border-border-subtle">
+             <View className="mb-6 p-4 bg-bg-elevated rounded-2xl">
                 {contextData.previous_sentence && <Text className="text-text-muted text-sm mb-2">{contextData.previous_sentence}</Text>}
                 <View className="border-l-2 border-accent-info pl-2 my-2">
                   <Text className="text-text-primary font-medium">{contextData.target_sentence}</Text>
@@ -271,7 +307,7 @@ export default function ReviewScreen() {
           </View>
 
           {/* Interval Info */}
-          <View className="border-t border-border-subtle pt-4 items-center">
+          <View className="pt-4 items-center">
             <Text className="text-text-muted text-xs">
               Review #{currentItem.repetition + 1} • Interval: {Math.round(currentItem.interval_days)} days
             </Text>
@@ -280,7 +316,10 @@ export default function ReviewScreen() {
 
         {/* Help Panel Content */}
         {showHelpPanel && (
-           <View className="mt-6 bg-bg-elevated p-4 rounded-xl border border-border-default">
+           <View
+             className="mt-6 bg-bg-elevated p-4 rounded-2xl"
+             style={[styles.surfaceStrong, styles.cardShadow]}
+           >
               <View className="flex-row items-center mb-2">
                  <Zap size={16} color="#F59E0B" />
                  <Text className="text-accent-warning font-bold ml-2 uppercase text-xs">AI Assistance (Stage {helpStage}/4)</Text>
@@ -296,12 +335,15 @@ export default function ReviewScreen() {
       </ScrollView>
 
       {/* Buttons Area */}
-      <View className="absolute bottom-0 left-0 right-0 p-6 bg-bg-base border-t border-border-default">
+      <View
+        className="absolute bottom-0 left-0 right-0 p-6 bg-bg-base"
+        style={styles.baseOverlay}
+      >
          {showHelpPanel ? (
-           <View>
+           <View className="rounded-2xl bg-bg-surface p-2" style={styles.surfaceSoft}>
               <View className="flex-row space-x-4 mb-3">
                  <TouchableOpacity 
-                   className="flex-1 bg-bg-surface border border-border-default py-4 rounded-xl items-center"
+                   className="flex-1 bg-bg-surface py-4 rounded-xl items-center"
                    onPress={() => handleHelpResponse(false)} // Still Unclear / Next Stage
                  >
                     <Text className="text-text-primary font-bold">Still Unclear</Text>
@@ -320,7 +362,10 @@ export default function ReviewScreen() {
               </TouchableOpacity>
            </View>
          ) : (
-           <View className="flex-row justify-between space-x-4">
+           <View
+             className="flex-row justify-between space-x-4 rounded-2xl bg-bg-surface p-2"
+             style={styles.surfaceSoft}
+           >
               <TouchableOpacity 
                  className="flex-1 bg-accent-danger/10 py-4 rounded-2xl items-center justify-center border border-accent-danger/30"
                  onPress={handleForgot}

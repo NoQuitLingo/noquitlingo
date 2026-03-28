@@ -311,3 +311,9 @@ Every phase must satisfy all of the following:
 - Reworked mobile tab structure to align with web AppTopNav mobile bottom rail semantics (6 entries): `Home`, `Library`, `Discover`, `Review`, `Stats`, `Settings`.
 - Added tab wrappers `apps/mobile/app/(tabs)/discover.tsx` and `apps/mobile/app/(tabs)/settings.tsx`; `apps/mobile/app/(tabs)/library.tsx` now reuses `SourcesScreen` in library mode for route-level parity with web `/sources?tab=library`.
 - Updated mobile route mapping so backend paths (`/nav`, `/sources`, `/settings`, `/review-queue`, `/performance`) resolve to tab-contained routes, keeping bottom navigation persistent and consistent.
+
+### 2026-03-28 - Card-style parity troubleshooting closure
+
+- Root-cause confirmed for "changes not visible" reports: NativeWind class-based alpha/conditional card-shell styling was partially ignored at runtime, and Metro cache masked updates.
+- Final mitigation: moved critical card-shell visuals (surface rgba, radius, border, optional shadow/elevation) to React Native `StyleSheet` in tab-priority screens (`sources`, `review`, `stats`, `settings`).
+- Validation rule added for parity work: after token/class refactors run mobile with cleared cache (`expo start --clear`) before declaring visual no-op or regression.

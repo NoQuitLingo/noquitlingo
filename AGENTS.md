@@ -567,6 +567,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
   - Mobile reading collocations must keep shared loader + `htmlGenerator.ts` rendering, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
+  - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
   - Mobile podcast playlists/OPML routes and unified player deep-link shape (`/player/[sourceType]/[contentId]`) must remain aligned.
   - Mobile review debug routes (`/performance/debug`, `/performance/memory-debug`) remain exposed via stats tab.
 

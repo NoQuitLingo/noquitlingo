@@ -7,6 +7,7 @@ import {
   Alert,
   Modal,
   TextInput,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { podcastApi } from "@nce/api";
@@ -26,6 +27,43 @@ import {
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+
+const styles = StyleSheet.create({
+  sectionShell: {
+    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    borderRadius: 24,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  rowShell: {
+    backgroundColor: "rgba(244, 245, 247, 0.6)",
+    borderRadius: 12,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: "#eef1f5",
+  },
+  textInputShell: {
+    backgroundColor: "rgba(244, 245, 247, 0.8)",
+    borderWidth: 1,
+    borderColor: "#eef1f5",
+  },
+  strongSurface: {
+    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+});
 
 export default function SettingsScreen() {
   const { logout, user, changePassword, isLoading } = useAuthStore();
@@ -171,7 +209,7 @@ export default function SettingsScreen() {
       <Text className="text-text-muted text-xs font-bold uppercase tracking-wider mb-2 ml-4">
         {title}
       </Text>
-      <View className="bg-bg-surface rounded-xl border border-border-default overflow-hidden">
+      <View className="bg-bg-surface" style={styles.sectionShell}>
         {children}
       </View>
     </View>
@@ -190,7 +228,8 @@ export default function SettingsScreen() {
     <TouchableOpacity
       onPress={onPress}
       disabled={isSwitch}
-      className={`flex-row items-center justify-between p-4 ${!isLast ? "border-b border-border-subtle" : ""}`}
+      className="flex-row items-center justify-between p-4 rounded-xl"
+      style={styles.rowShell}
     >
       <View className="flex-row items-center">
         <Icon size={20} color="#6b7280" />
@@ -216,6 +255,8 @@ export default function SettingsScreen() {
     </TouchableOpacity>
   );
 
+  const formInputClass = "rounded-xl p-3 text-text-primary";
+
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -227,7 +268,10 @@ export default function SettingsScreen() {
         </Text>
 
         <Section title="Account">
-          <View className="flex-row items-center p-4 border-b border-border-subtle">
+          <View
+            className="flex-row items-center p-4 rounded-xl"
+            style={styles.rowShell}
+          >
             <View className="w-12 h-12 rounded-full bg-accent-primary/20 items-center justify-center">
               <Text className="text-accent-primary font-bold text-lg">
                 {user?.username?.[0]?.toUpperCase() || "U"}
@@ -294,7 +338,7 @@ export default function SettingsScreen() {
             isLast={!transcriptionRemoteEnabled}
           />
           {transcriptionRemoteEnabled && (
-            <View className="p-4 border-t border-border-subtle gap-3">
+            <View className="p-4 gap-3">
               <View>
                 <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
                   Provider
@@ -305,7 +349,7 @@ export default function SettingsScreen() {
                     className={`px-3 py-2 rounded-lg border ${
                       transcriptionRemoteProvider === "custom"
                         ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-default"
+                        : "bg-bg-base border-border-subtle"
                     }`}
                   >
                     <Text
@@ -325,7 +369,7 @@ export default function SettingsScreen() {
                     className={`px-3 py-2 rounded-lg border ${
                       transcriptionRemoteProvider === "aliyun_official"
                         ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-default"
+                        : "bg-bg-base border-border-subtle"
                     }`}
                   >
                     <Text
@@ -345,7 +389,7 @@ export default function SettingsScreen() {
                     className={`px-3 py-2 rounded-lg border ${
                       transcriptionRemoteProvider === "faster_whisper"
                         ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-default"
+                        : "bg-bg-base border-border-subtle"
                     }`}
                   >
                     <Text
@@ -369,7 +413,8 @@ export default function SettingsScreen() {
                   <TextInput
                     value={transcriptionRemoteUrl}
                     onChangeText={setTranscriptionRemoteUrl}
-                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    className={formInputClass}
+                    style={styles.textInputShell}
                     placeholder="http://server:port/transcribe"
                     placeholderTextColor="#6b7280"
                     autoCapitalize="none"
@@ -396,7 +441,8 @@ export default function SettingsScreen() {
                           ? setTranscriptionRemoteAliyunApiKey
                           : setTranscriptionRemoteApiKey
                       }
-                      className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                      className={formInputClass}
+                      style={styles.textInputShell}
                       placeholder="sk-..."
                       placeholderTextColor="#6b7280"
                       autoCapitalize="none"
@@ -413,7 +459,8 @@ export default function SettingsScreen() {
                   <TextInput
                     value={transcriptionRemoteModel || "fun-asr"}
                     onChangeText={setTranscriptionRemoteModel}
-                    className="bg-bg-base border border-border-default rounded-xl p-3 text-text-primary"
+                    className={formInputClass}
+                    style={styles.textInputShell}
                     placeholder="fun-asr"
                     placeholderTextColor="#6b7280"
                     autoCapitalize="none"
@@ -436,7 +483,8 @@ export default function SettingsScreen() {
 
         <TouchableOpacity
           onPress={handleLogout}
-          className="bg-bg-surface p-4 rounded-xl border border-accent-danger/30 flex-row items-center justify-center mb-10"
+          className="bg-bg-surface p-4 rounded-2xl flex-row items-center justify-center mb-10"
+          style={styles.strongSurface}
         >
           <LogOut size={20} color="#FF0055" />
           <Text className="text-accent-danger font-bold ml-2">Log Out</Text>
@@ -455,7 +503,10 @@ export default function SettingsScreen() {
         onRequestClose={() => setPasswordModalVisible(false)}
       >
         <View className="flex-1 justify-center items-center bg-black/80 p-4">
-          <View className="bg-bg-surface w-full max-w-sm rounded-2xl p-6 border border-border-default">
+          <View
+            className="bg-bg-surface w-full max-w-sm rounded-2xl p-6"
+            style={styles.strongSurface}
+          >
             <View className="flex-row justify-between items-center mb-6">
               <Text className="text-xl font-bold text-text-primary">
                 Change Password
@@ -474,7 +525,8 @@ export default function SettingsScreen() {
                   secureTextEntry
                   value={oldPassword}
                   onChangeText={setOldPassword}
-                  className="bg-bg-base border border-border-default rounded-xl p-4 text-text-primary"
+                  className="rounded-xl p-4 text-text-primary"
+                  style={styles.textInputShell}
                   placeholderTextColor="#6b7280"
                 />
               </View>
@@ -486,7 +538,8 @@ export default function SettingsScreen() {
                   secureTextEntry
                   value={newPassword}
                   onChangeText={setNewPassword}
-                  className="bg-bg-base border border-border-default rounded-xl p-4 text-text-primary"
+                  className="rounded-xl p-4 text-text-primary"
+                  style={styles.textInputShell}
                   placeholderTextColor="#6b7280"
                 />
               </View>

@@ -616,6 +616,44 @@ module.exports = {
 
 React Native 没有原生的 CSS `backdrop-filter: blur(...)` 支持。低透明度背景（< 10%）如果没有模糊效果衬托，在移动端复杂背景上几乎不可见。
 
+---
+
+## 17. "改了但看起来没变" 的卡片样式假成功
+
+### Symptom
+
+在 mobile parity 调整中，代码 diff 明显变更，但真机/模拟器视觉几乎没有变化，尤其是卡片壳层（Library/Discover/Review/Stats/Settings）。
+
+### Root Cause
+
+这是三个因素叠加造成的：
+
+1. **NativeWind 对部分 Tailwind 写法不稳定**
+   - alpha slash (`bg-*/95`, `bg-*/90`, `bg-*/50`) 在部分场景会被忽略或退化。
+   - 动态模板类名/复杂条件类名在 RN 侧提取不稳定，容易“编译通过但运行不生效”。
+2. **关键视觉样式放在 className 上**
+   - 卡片的核心属性（背景透明度、圆角细分、壳层边框）如果依赖上述不稳定 class，最终会回退到旧视觉。
+3. **Metro 缓存放大误判**
+   - 样式提取缓存导致你看到的是旧样式，误以为本次调整无效。
+
+### Fix
+
+1. 把**关键卡片壳层样式**迁移到 `StyleSheet` / inline style：
+   - `backgroundColor: "rgba(...)"`
+   - 明确 `borderRadius`, `borderWidth`, `borderColor`
+   - 需要时补 `shadow*/elevation`
+2. Tailwind class 仅保留布局语义（间距、flex、文字层级），不要承载关键视觉变量。
+3. 每次涉及 token/class 变更后，强制清理缓存验证：
+
+```bash
+npx expo start --clear
+```
+
+### Stability Rule (Recommended)
+
+- **Card-shell first rule**: 对“视觉差异判断最敏感”的组件（页面主卡片、列表卡片、section shell），优先使用 `StyleSheet` 固化视觉。
+- **Utility-class second**: className 用于结构/排版，不承担高风险视觉语义（alpha、复杂条件拼接、任意值）。
+
 ### Fix
 
 **Option A**: 使用实色背景（推荐，性能最好）

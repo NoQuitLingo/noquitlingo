@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -88,6 +89,26 @@ const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
   }
   return sub.title;
 };
+
+const styles = StyleSheet.create({
+  embeddedCardShell: {
+    backgroundColor: "rgba(249, 250, 251, 0.96)",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  embeddedInputShell: {
+    backgroundColor: "rgba(249, 250, 251, 0.98)",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+  },
+});
 
 export function SourcesScreen({
   forcedTab,
@@ -384,13 +405,18 @@ export function SourcesScreen({
     subscriptionsQuery.isLoading ||
     downloadsQuery.isLoading ||
     discoverQueryState.isLoading;
+  const embeddedInTabs = hideBack;
 
   return (
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
       className="flex-1 bg-bg-base"
     >
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className={`h-14 flex-row items-center px-4 bg-bg-surface ${
+          embeddedInTabs ? "" : "border-b border-border-default"
+        }`}
+      >
         {hideBack ? null : (
           <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
             <ChevronLeft color="#4b5563" size={22} />
@@ -457,7 +483,10 @@ export function SourcesScreen({
           className="flex-1"
           contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         >
-          <View className="bg-bg-surface border border-border-default rounded-xl px-3 mb-3 flex-row items-center">
+          <View
+            className="bg-bg-surface rounded-xl border border-border-default px-3 mb-3 flex-row items-center"
+            style={embeddedInTabs ? styles.embeddedInputShell : undefined}
+          >
             <Search size={16} color="#6b7280" />
             <TextInput
               className="flex-1 ml-2 text-text-primary h-10"
@@ -492,7 +521,9 @@ export function SourcesScreen({
                   className={`mr-2 px-3 py-2 rounded-full border ${
                     active
                       ? "bg-accent-info/12 border-accent-info/35"
-                      : "bg-bg-surface border-border-default"
+                      : embeddedInTabs
+                        ? "bg-bg-surface border-border-subtle"
+                        : "bg-bg-surface border-border-default"
                   }`}
                   onPress={() => setDiscoverSourceTypeFilter(filter.id)}
                 >
@@ -516,7 +547,8 @@ export function SourcesScreen({
             return (
               <View
                 key={item.source_id}
-                className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3"
+                className="bg-bg-surface rounded-xl border border-border-default p-4 mb-3"
+                style={embeddedInTabs ? styles.embeddedCardShell : undefined}
               >
                 <View className="flex-row items-start justify-between mb-1 gap-2">
                   <Text className="text-text-primary font-semibold flex-1">
@@ -562,7 +594,11 @@ export function SourcesScreen({
                   {linkedSubscription ? (
                     <TouchableOpacity
                       disabled={unsubscribeMutation.isPending}
-                      className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                      className={`px-3 py-2 rounded-lg bg-bg-elevated ${
+                        embeddedInTabs
+                          ? "border border-border-subtle"
+                          : "border border-border-default"
+                      }`}
                       onPress={() =>
                         unsubscribeMutation.mutate(
                           linkedSubscription.subscription_id,
@@ -580,7 +616,13 @@ export function SourcesScreen({
           })}
 
           {filteredDiscoverItems.length === 0 ? (
-            <View className="bg-bg-surface border border-dashed border-border-default rounded-xl p-4">
+            <View
+              className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
+                embeddedInTabs
+                  ? "border-border-subtle"
+                  : "border-border-default"
+              }`}
+            >
               <Text className="text-text-muted">
                 No discover sources found for this filter.
               </Text>
@@ -593,7 +635,9 @@ export function SourcesScreen({
             <>
               <ScrollView
                 horizontal
-                className="max-h-16 border-b border-border-default"
+                className={`max-h-16 ${
+                  embeddedInTabs ? "" : "border-b border-border-default"
+                }`}
                 contentContainerStyle={{
                   paddingHorizontal: 12,
                   paddingVertical: 10,
@@ -609,7 +653,9 @@ export function SourcesScreen({
                       className={`px-3 py-2 rounded-full border ${
                         active
                           ? "bg-accent-info/15 border-accent-info"
-                          : "bg-bg-surface border-border-default"
+                          : embeddedInTabs
+                            ? "bg-bg-surface border-border-subtle"
+                            : "bg-bg-surface border-border-default"
                       }`}
                       onPress={() => setActiveSubId(sub.subscription_id)}
                     >
@@ -625,7 +671,11 @@ export function SourcesScreen({
                 })}
               </ScrollView>
 
-              <View className="px-4 py-3 border-b border-border-default bg-bg-surface">
+              <View
+                className={`px-4 py-3 bg-bg-surface ${
+                  embeddedInTabs ? "" : "border-b border-border-default"
+                }`}
+              >
                 <TouchableOpacity
                   disabled={
                     activeSubId === null || refreshShelfMutation.isPending
@@ -670,7 +720,10 @@ export function SourcesScreen({
                   return (
                     <View
                       key={item.item_db_id}
-                      className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3"
+                      className="bg-bg-surface rounded-xl border border-border-default p-4 mb-3"
+                      style={
+                        embeddedInTabs ? styles.embeddedCardShell : undefined
+                      }
                     >
                       <View className="flex-row items-center justify-between gap-2 mb-1">
                         <Text className="text-text-primary font-semibold flex-1">
@@ -698,7 +751,9 @@ export function SourcesScreen({
                             disabled={capability === "unsupported"}
                             className={`px-2.5 py-1.5 rounded-lg border ${
                               capability === "unsupported"
-                                ? "bg-bg-elevated border-border-default"
+                                ? embeddedInTabs
+                                  ? "bg-bg-elevated border-border-subtle"
+                                  : "bg-bg-elevated border-border-default"
                                 : capability === "derivable"
                                   ? "bg-accent-warning/10 border-accent-warning/30"
                                   : "bg-accent-info/10 border-accent-info/30"
@@ -765,7 +820,11 @@ export function SourcesScreen({
                                 </Text>
                               </TouchableOpacity>
                               <TouchableOpacity
-                                className="flex-row items-center px-2.5 py-1.5 rounded-lg border border-border-default bg-bg-elevated"
+                                className={`flex-row items-center px-2.5 py-1.5 rounded-lg border bg-bg-elevated ${
+                                  embeddedInTabs
+                                    ? "border-border-subtle"
+                                    : "border-border-default"
+                                }`}
                                 disabled={
                                   verifyDownloadMutation.isPending ||
                                   deleteDownloadMutation.isPending
@@ -808,7 +867,13 @@ export function SourcesScreen({
                 })}
 
                 {!shelfQuery.isLoading && shelfItems.length === 0 ? (
-                  <View className="bg-bg-surface border border-dashed border-border-default rounded-xl p-4">
+                  <View
+                    className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
+                      embeddedInTabs
+                        ? "border-border-subtle"
+                        : "border-border-default"
+                    }`}
+                  >
                     <Text className="text-text-muted">
                       No items in this source shelf yet.
                     </Text>
