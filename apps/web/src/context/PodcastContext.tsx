@@ -36,6 +36,7 @@ import {
   shouldMarkResumePendingOnPause,
 } from "./podcast/playbackRecovery";
 import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
+import { applyTemporaryPageIcons } from "../utils/pageIcon";
 
 interface PodcastEpisode {
   id: number;
@@ -566,6 +567,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     currentEpisode?.image_url,
     currentEpisode?.title,
   ]);
+
+  useEffect(() => {
+    const imageUrl = currentEpisode?.image_url?.trim();
+    if (!isPlaying || !imageUrl) {
+      return;
+    }
+    return applyTemporaryPageIcons(imageUrl);
+  }, [isPlaying, currentEpisode?.id, currentEpisode?.image_url]);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {

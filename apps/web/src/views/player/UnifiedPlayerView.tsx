@@ -84,6 +84,7 @@ import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
 } from "../../utils/customWordbook";
+import { applyTemporaryPageIcons } from "../../utils/pageIcon";
 
 interface AudioSegment {
   index: number;
@@ -727,6 +728,26 @@ export default function UnifiedPlayerView() {
     segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
   });
+
+  useEffect(() => {
+    const imageUrl =
+      sourceType === "podcast"
+        ? typeof bundle?.metadata?.image_url === "string"
+          ? bundle.metadata.image_url.trim()
+          : ""
+        : "";
+
+    if (!audioState.isPlaying || !imageUrl) {
+      return;
+    }
+
+    return applyTemporaryPageIcons(imageUrl);
+  }, [
+    sourceType,
+    bundle?.id,
+    bundle?.metadata?.image_url,
+    audioState.isPlaying,
+  ]);
 
   useEffect(() => {
     if (sourceType !== "audiobook" || !contentId) {
