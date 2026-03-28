@@ -137,7 +137,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: "nce-auth-store",
+      name: "lumoralingo-auth-store",
       storage: createJSONStorage(() => zustandStorage),
       // Only persist user data, not loading states
       partialize: (state) => ({ user: state.user }),

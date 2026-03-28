@@ -60,7 +60,7 @@ def fetch_github_tree(
     api_url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{ref}?recursive=1"
     headers: dict[str, str] = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "nce-source-json-generator",
+        "User-Agent": "lumoralingo-source-json-generator",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"

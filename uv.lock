@@ -2575,7 +2575,7 @@ wheels = [
 ]
 
 [[package]]
-name = "nce-english-practices"
+name = "lumoralingo-practices"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -51,7 +51,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nce-desktop-win
+          name: lumoralingo-desktop-win
           path: |
             apps/desktop/release/*.exe
             apps/desktop/release/*.blockmap
@@ -66,10 +66,10 @@ jobs:
         include:
           - os: macos-latest
             dist_cmd: pnpm --filter @lumoralingo/desktop dist:mac
-            artifact_name: nce-desktop-mac
+            artifact_name: lumoralingo-desktop-mac
           - os: ubuntu-latest
             dist_cmd: pnpm --filter @lumoralingo/desktop dist:linux
-            artifact_name: nce-desktop-linux
+            artifact_name: lumoralingo-desktop-linux
     steps:
       - name: Checkout
         uses: actions/checkout@v4

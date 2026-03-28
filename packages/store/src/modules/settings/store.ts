@@ -53,7 +53,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({ transcriptionRemoteModel }),
     }),
     {
-      name: "nce-settings",
+      name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
     },
   ),

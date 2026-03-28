@@ -27,7 +27,7 @@ async function getDesktopMapFilePath(): Promise<string | null> {
 
   cachedDesktopMapFilePath = await getDesktopAppDataFilePath(
     DESKTOP_AUDIO_MAP_FILE,
-    "nce",
+    "lumoralingo",
   );
   return cachedDesktopMapFilePath;
 }
