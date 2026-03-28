@@ -20,6 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
+  ChevronDown,
   Download,
   ExternalLink,
   Trash2,
@@ -90,6 +91,25 @@ const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
   return sub.title;
 };
 
+const getBookTone = (seed: string) => {
+  const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const tones = [
+    { cover: "#8B5E34", spine: "#5A3D22", text: "#F7F3EB" },
+    { cover: "#3A678D", spine: "#274660", text: "#F2F7FC" },
+    { cover: "#2E7468", spine: "#1E4D44", text: "#EEF8F6" },
+    { cover: "#7B4C8A", spine: "#54335E", text: "#F6F0FA" },
+    { cover: "#6D4E3D", spine: "#473227", text: "#F9F2EB" },
+  ];
+  return tones[n % tones.length];
+};
+
+const getBookMonogram = (title: string) => {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "BK";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
+};
+
 const styles = StyleSheet.create({
   embeddedCardShell: {
     backgroundColor: "rgba(249, 250, 251, 0.96)",
@@ -129,6 +149,7 @@ export function SourcesScreen({
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] =
     useState<DiscoverSourceFilter>(() => parseSourceFilter(params.source_type));
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
+  const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
     Set<number>
   >(new Set());
@@ -196,6 +217,10 @@ export function SourcesScreen({
     }
   }, [activeSubId, subscriptions]);
 
+  useEffect(() => {
+    setIsSourceMenuOpen(false);
+  }, [activeSubId, activeTab]);
+
   const subscriptionsBySourceId = useMemo(() => {
     const map = new Map<string, SourceSubscriptionItem>();
     for (const item of subscriptions) {
@@ -207,6 +232,14 @@ export function SourcesScreen({
   const subscribedSourceIds = useMemo(() => {
     return new Set(subscriptions.map((item) => item.source_id));
   }, [subscriptions]);
+
+  const activeSub = useMemo(
+    () =>
+      subscriptions.find((item) => item.subscription_id === activeSubId) ??
+      null,
+    [activeSubId, subscriptions],
+  );
+  const isPodcastSourceActive = activeSub?.source_type === "podcast";
 
   const downloadByItemId = useMemo(() => {
     const map = new Map<number, SourceDownloadItem>();
@@ -481,406 +514,485 @@ export function SourcesScreen({
       ) : activeTab === "discover" ? (
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
         >
           <View
-            className="bg-bg-surface rounded-xl border border-border-default px-3 mb-3 flex-row items-center"
-            style={embeddedInTabs ? styles.embeddedInputShell : undefined}
+            className="bg-bg-surface rounded-2xl border border-border-default p-4"
+            style={embeddedInTabs ? styles.embeddedCardShell : undefined}
           >
-            <Search size={16} color="#6b7280" />
-            <TextInput
-              className="flex-1 ml-2 text-text-primary h-10"
-              placeholder="Search source providers..."
-              placeholderTextColor="#6b7280"
-              value={discoverInput}
-              onChangeText={setDiscoverInput}
-              onSubmitEditing={() => setDiscoverQuery(discoverInput.trim())}
-              returnKeyType="search"
-            />
-            <TouchableOpacity
-              className="px-2 py-1"
-              onPress={() => setDiscoverQuery(discoverInput.trim())}
-            >
-              <Text className="text-accent-primary text-xs font-bold uppercase">
-                Go
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="mb-3"
-            contentContainerStyle={{ paddingRight: 8 }}
-          >
-            {DISCOVER_FILTERS.map((filter) => {
-              const active = discoverSourceTypeFilter === filter.id;
-              return (
-                <TouchableOpacity
-                  key={filter.id}
-                  className={`mr-2 px-3 py-2 rounded-full border ${
-                    active
-                      ? "bg-accent-info/12 border-accent-info/35"
-                      : embeddedInTabs
-                        ? "bg-bg-surface border-border-subtle"
-                        : "bg-bg-surface border-border-default"
-                  }`}
-                  onPress={() => setDiscoverSourceTypeFilter(filter.id)}
-                >
-                  <Text
-                    className={`text-[11px] font-bold uppercase ${
-                      active ? "text-accent-info" : "text-text-secondary"
-                    }`}
-                  >
-                    {filter.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {filteredDiscoverItems.map((item: SourceDiscoverItem) => {
-            const subscribed = subscribedSourceIds.has(item.source_id);
-            const linkedSubscription = subscriptionsBySourceId.get(
-              item.source_id,
-            );
-            return (
+            <View className="flex-row gap-2 mb-4">
               <View
-                key={item.source_id}
-                className="bg-bg-surface rounded-xl border border-border-default p-4 mb-3"
-                style={embeddedInTabs ? styles.embeddedCardShell : undefined}
+                className="flex-1 bg-bg-elevated rounded-xl border border-border-default px-3 flex-row items-center"
+                style={embeddedInTabs ? styles.embeddedInputShell : undefined}
               >
-                <View className="flex-row items-start justify-between mb-1 gap-2">
-                  <Text className="text-text-primary font-semibold flex-1">
-                    {item.title}
-                  </Text>
-                  <Text className="text-text-muted text-[10px] uppercase">
-                    {item.source_type}
-                  </Text>
-                </View>
-                {item.summary ? (
-                  <Text className="text-text-secondary text-xs mb-2">
-                    {item.summary}
-                  </Text>
-                ) : null}
-                <View className="flex-row flex-wrap gap-2 mb-3">
-                  {(item.supports || []).slice(0, 4).map((mode) => (
-                    <View
-                      key={`${item.source_id}-${mode}`}
-                      className="px-2 py-0.5 rounded bg-accent-primary/15"
-                    >
-                      <Text className="text-accent-primary text-[10px] font-bold uppercase">
-                        {mode}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                <View className="flex-row gap-2">
+                <Search size={16} color="#6b7280" />
+                <TextInput
+                  className="flex-1 ml-2 text-text-primary h-10"
+                  placeholder="Search source providers..."
+                  placeholderTextColor="#6b7280"
+                  value={discoverInput}
+                  onChangeText={setDiscoverInput}
+                  onSubmitEditing={() => setDiscoverQuery(discoverInput.trim())}
+                  returnKeyType="search"
+                />
+              </View>
+              <TouchableOpacity
+                className="rounded-xl bg-accent-primary px-3 py-2.5 justify-center"
+                onPress={() => setDiscoverQuery(discoverInput.trim())}
+              >
+                <Text className="text-text-inverse text-xs font-semibold">
+                  Search
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text className="text-text-muted text-sm mb-3">
+              Discover handles subscribe/unsubscribe for each source.
+            </Text>
+
+            <View className="flex-row flex-wrap gap-2 mb-4">
+              {DISCOVER_FILTERS.map((filter) => {
+                const active = discoverSourceTypeFilter === filter.id;
+                return (
                   <TouchableOpacity
-                    disabled={subscribed || subscribeMutation.isPending}
-                    className={`px-3 py-2 rounded-lg ${
-                      subscribed ? "bg-bg-elevated" : "bg-accent-primary/15"
+                    key={filter.id}
+                    className={`px-3 py-1 rounded-full border ${
+                      active
+                        ? "border-accent-primary bg-accent-primary"
+                        : "border-border-default bg-bg-surface"
                     }`}
-                    onPress={() => subscribeMutation.mutate(item.source_id)}
+                    onPress={() => setDiscoverSourceTypeFilter(filter.id)}
                   >
                     <Text
-                      className={`text-xs font-bold uppercase ${
-                        subscribed ? "text-text-muted" : "text-accent-primary"
+                      className={`text-[11px] font-semibold ${
+                        active ? "text-text-inverse" : "text-text-secondary"
                       }`}
                     >
-                      {subscribed ? "Subscribed" : "Subscribe"}
+                      {filter.label}
                     </Text>
                   </TouchableOpacity>
-                  {linkedSubscription ? (
+                );
+              })}
+            </View>
+
+            {filteredDiscoverItems.map((item: SourceDiscoverItem) => {
+              const subscribed = subscribedSourceIds.has(item.source_id);
+              const linkedSubscription = subscriptionsBySourceId.get(
+                item.source_id,
+              );
+              return (
+                <View
+                  key={item.source_id}
+                  className="rounded-xl border border-border-default bg-bg-elevated p-4 mb-3"
+                >
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Text className="text-text-primary font-semibold flex-1">
+                      {item.title}
+                    </Text>
+                    <View className="rounded-full border border-border-default bg-bg-surface px-2 py-0.5">
+                      <Text className="text-text-muted text-[10px] font-semibold uppercase tracking-wide">
+                        {item.source_type}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {item.summary ? (
+                    <Text className="mt-1 text-sm text-text-muted">
+                      {item.summary}
+                    </Text>
+                  ) : null}
+
+                  <View className="mt-2 flex-row flex-wrap items-center gap-2">
+                    {(item.supports || []).slice(0, 4).map((mode) => (
+                      <View
+                        key={`${item.source_id}-${mode}`}
+                        className="rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5"
+                      >
+                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
+                          {mode}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <Text
+                    className="mt-2 text-[11px] text-text-muted"
+                    numberOfLines={1}
+                  >
+                    source_id: {item.source_id}
+                  </Text>
+
+                  <View className="mt-3 flex-row items-center gap-2">
                     <TouchableOpacity
-                      disabled={unsubscribeMutation.isPending}
-                      className={`px-3 py-2 rounded-lg bg-bg-elevated ${
-                        embeddedInTabs
-                          ? "border border-border-subtle"
-                          : "border border-border-default"
-                      }`}
-                      onPress={() =>
-                        unsubscribeMutation.mutate(
-                          linkedSubscription.subscription_id,
-                        )
-                      }
+                      disabled={subscribed || subscribeMutation.isPending}
+                      className="rounded-full bg-accent-primary px-3 py-1.5"
+                      onPress={() => subscribeMutation.mutate(item.source_id)}
                     >
-                      <Text className="text-text-secondary text-xs font-bold uppercase">
-                        Unsubscribe
+                      <Text className="text-text-inverse text-xs font-semibold">
+                        {subscribed ? "Subscribed" : "Subscribe"}
                       </Text>
                     </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-            );
-          })}
 
-          {filteredDiscoverItems.length === 0 ? (
-            <View
-              className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
-                embeddedInTabs
-                  ? "border-border-subtle"
-                  : "border-border-default"
-              }`}
-            >
-              <Text className="text-text-muted">
-                No discover sources found for this filter.
-              </Text>
-            </View>
-          ) : null}
+                    {linkedSubscription ? (
+                      <TouchableOpacity
+                        disabled={unsubscribeMutation.isPending}
+                        className="rounded-full border border-border-default px-3 py-1.5"
+                        onPress={() =>
+                          unsubscribeMutation.mutate(
+                            linkedSubscription.subscription_id,
+                          )
+                        }
+                      >
+                        <Text className="text-text-secondary text-xs font-semibold">
+                          Unsubscribe
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+
+            {filteredDiscoverItems.length === 0 ? (
+              <View
+                className={`rounded-xl border border-dashed p-4 ${
+                  embeddedInTabs
+                    ? "border-border-subtle"
+                    : "border-border-default"
+                }`}
+              >
+                <Text className="text-text-muted">
+                  No sources in this category.
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </ScrollView>
       ) : (
         <View className="flex-1">
           {subscriptions.length > 0 ? (
-            <>
-              <ScrollView
-                horizontal
-                className={`max-h-16 ${
-                  embeddedInTabs ? "" : "border-b border-border-default"
-                }`}
-                contentContainerStyle={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  gap: 8,
-                }}
-                showsHorizontalScrollIndicator={false}
-              >
-                {subscriptions.map((sub) => {
-                  const active = sub.subscription_id === activeSubId;
-                  return (
-                    <TouchableOpacity
-                      key={sub.subscription_id}
-                      className={`px-3 py-2 rounded-full border ${
-                        active
-                          ? "bg-accent-info/15 border-accent-info"
-                          : embeddedInTabs
-                            ? "bg-bg-surface border-border-subtle"
-                            : "bg-bg-surface border-border-default"
-                      }`}
-                      onPress={() => setActiveSubId(sub.subscription_id)}
-                    >
-                      <Text
-                        className={`text-xs font-bold ${
-                          active ? "text-accent-info" : "text-text-secondary"
-                        }`}
-                      >
-                        {getSubscriptionLabel(sub)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
+            >
               <View
-                className={`px-4 py-3 bg-bg-surface ${
-                  embeddedInTabs ? "" : "border-b border-border-default"
-                }`}
+                className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
+                style={embeddedInTabs ? styles.embeddedCardShell : undefined}
               >
+                <Text className="text-text-muted text-[11px] font-bold uppercase tracking-wide mb-2">
+                  Active Source
+                </Text>
                 <TouchableOpacity
-                  disabled={
-                    activeSubId === null || refreshShelfMutation.isPending
-                  }
-                  className="self-start flex-row items-center px-3 py-2 rounded-lg bg-accent-primary/15 border border-accent-primary/30"
-                  onPress={() => {
-                    if (activeSubId !== null) {
-                      refreshShelfMutation.mutate(activeSubId);
-                    }
-                  }}
+                  className="w-full rounded-xl border border-border-default bg-bg-elevated px-3 py-3"
+                  onPress={() => setIsSourceMenuOpen((prev) => !prev)}
                 >
-                  <RefreshCw size={14} color="#1b1f24" />
-                  <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
-                    Refresh Shelf
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                className="flex-1"
-                contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
-              >
-                {shelfItems.map((item) => {
-                  const entries = Object.entries(item.mode_capabilities ?? {});
-                  const download =
-                    downloadByItemId.get(item.item_db_id) ?? null;
-                  const isStarting = startingDownloadItemIds.has(
-                    item.item_db_id,
-                  );
-                  const isDownloadBusy =
-                    isStarting ||
-                    download?.status === "downloading" ||
-                    download?.status === "queued";
-                  const canDownload = Boolean(
-                    (item.resources?.native || []).some((resource) =>
-                      Boolean(
-                        resource.download_url &&
-                        resource.download_url.trim().length > 0,
-                      ),
-                    ),
-                  );
-                  return (
-                    <View
-                      key={item.item_db_id}
-                      className="bg-bg-surface rounded-xl border border-border-default p-4 mb-3"
-                      style={
-                        embeddedInTabs ? styles.embeddedCardShell : undefined
-                      }
-                    >
-                      <View className="flex-row items-center justify-between gap-2 mb-1">
-                        <Text className="text-text-primary font-semibold flex-1">
-                          {item.title}
-                        </Text>
-                        {download ? (
-                          <Text
-                            className={`text-[10px] font-bold uppercase ${getDownloadTone(download.status)}`}
-                          >
-                            {download.status}
-                          </Text>
-                        ) : null}
-                      </View>
-
-                      {item.summary ? (
-                        <Text className="text-text-secondary text-xs mb-2">
-                          {item.summary}
-                        </Text>
-                      ) : null}
-
-                      <View className="flex-row flex-wrap gap-2 mb-2">
-                        {entries.map(([mode, capability]) => (
-                          <TouchableOpacity
-                            key={`${item.item_db_id}-${mode}`}
-                            disabled={capability === "unsupported"}
-                            className={`px-2.5 py-1.5 rounded-lg border ${
-                              capability === "unsupported"
-                                ? embeddedInTabs
-                                  ? "bg-bg-elevated border-border-subtle"
-                                  : "bg-bg-elevated border-border-default"
-                                : capability === "derivable"
-                                  ? "bg-accent-warning/10 border-accent-warning/30"
-                                  : "bg-accent-info/10 border-accent-info/30"
-                            }`}
-                            onPress={() => void openItem(item.item_db_id, mode)}
-                          >
-                            <View className="flex-row items-center">
-                              <ExternalLink size={12} color="#3B82F6" />
-                              <Text className="ml-1 text-[11px] font-bold text-text-primary uppercase">
-                                {mode}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-
-                      {download?.total_bytes && download.total_bytes > 0 ? (
-                        <View className="mt-1 mb-2 h-1.5 w-full rounded-full bg-bg-elevated overflow-hidden">
-                          <View
-                            className="h-full bg-accent-primary"
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                Math.max(
-                                  0,
-                                  (download.progress_bytes /
-                                    download.total_bytes) *
-                                    100,
-                                ),
-                              )}%`,
-                            }}
-                          />
-                        </View>
-                      ) : null}
-
-                      <View className="flex-row items-center justify-between">
-                        <Text className="text-text-muted text-xs">
-                          {download
-                            ? `${download.progress_bytes}${
-                                download.total_bytes
-                                  ? ` / ${download.total_bytes}`
-                                  : ""
-                              }`
-                            : "Not downloaded yet"}
-                        </Text>
-                        <View className="flex-row items-center gap-2">
-                          {download ? (
-                            <>
-                              <TouchableOpacity
-                                className="flex-row items-center px-2.5 py-1.5 rounded-lg border border-accent-info/30 bg-accent-info/10"
-                                disabled={
-                                  verifyDownloadMutation.isPending ||
-                                  deleteDownloadMutation.isPending
-                                }
-                                onPress={() =>
-                                  verifyDownloadMutation.mutate(
-                                    download.download_id,
-                                  )
-                                }
-                              >
-                                <ShieldCheck size={12} color="#3B82F6" />
-                                <Text className="text-accent-info text-[11px] uppercase font-bold ml-1">
-                                  Verify
-                                </Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                className={`flex-row items-center px-2.5 py-1.5 rounded-lg border bg-bg-elevated ${
-                                  embeddedInTabs
-                                    ? "border-border-subtle"
-                                    : "border-border-default"
-                                }`}
-                                disabled={
-                                  verifyDownloadMutation.isPending ||
-                                  deleteDownloadMutation.isPending
-                                }
-                                onPress={() =>
-                                  deleteDownloadMutation.mutate(
-                                    download.download_id,
-                                  )
-                                }
-                              >
-                                <Trash2 size={12} color="#B8B8B8" />
-                                <Text className="text-text-secondary text-[11px] uppercase font-bold ml-1">
-                                  Remove
-                                </Text>
-                              </TouchableOpacity>
-                            </>
-                          ) : null}
-                          {canDownload ? (
-                            <TouchableOpacity
-                              className="flex-row items-center px-2.5 py-1.5 rounded-lg border border-accent-primary/30 bg-accent-primary/10"
-                              disabled={isDownloadBusy}
-                              onPress={() =>
-                                void startDownload(item.item_db_id)
-                              }
-                            >
-                              <Download size={12} color="#1b1f24" />
-                              <Text className="text-accent-primary text-[11px] uppercase font-bold ml-1">
-                                {isDownloadBusy
-                                  ? "Downloading"
-                                  : download?.status === "completed"
-                                    ? "Re-download"
-                                    : "Download"}
-                              </Text>
-                            </TouchableOpacity>
-                          ) : null}
-                        </View>
-                      </View>
+                  <View className="flex-row items-center justify-between gap-2">
+                    <View className="flex-1">
+                      <Text
+                        className="text-text-primary text-sm font-semibold"
+                        numberOfLines={1}
+                      >
+                        {activeSub?.title ?? "Select source"}
+                      </Text>
+                      <Text
+                        className="text-text-muted text-xs mt-0.5"
+                        numberOfLines={1}
+                      >
+                        {activeSub?.summary ||
+                          activeSub?.source_type ||
+                          "No source selected"}
+                      </Text>
                     </View>
-                  );
-                })}
+                    <ChevronDown
+                      size={16}
+                      color="#6b7280"
+                      style={{
+                        transform: [
+                          { rotate: isSourceMenuOpen ? "180deg" : "0deg" },
+                        ],
+                      }}
+                    />
+                  </View>
+                </TouchableOpacity>
 
-                {!shelfQuery.isLoading && shelfItems.length === 0 ? (
-                  <View
-                    className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
-                      embeddedInTabs
-                        ? "border-border-subtle"
-                        : "border-border-default"
-                    }`}
-                  >
-                    <Text className="text-text-muted">
-                      No items in this source shelf yet.
-                    </Text>
+                {isSourceMenuOpen ? (
+                  <View className="mt-2 rounded-xl border border-border-default bg-bg-surface p-1.5">
+                    {subscriptions.map((sub) => {
+                      const active = sub.subscription_id === activeSubId;
+                      return (
+                        <TouchableOpacity
+                          key={sub.subscription_id}
+                          className={`mb-1 rounded-lg border px-3 py-2 last:mb-0 ${
+                            active
+                              ? "border-accent-primary/40 bg-accent-primary/10"
+                              : "border-transparent bg-bg-surface"
+                          }`}
+                          onPress={() => {
+                            setActiveSubId(sub.subscription_id);
+                            setIsSourceMenuOpen(false);
+                          }}
+                        >
+                          <View className="flex-row items-center justify-between gap-2">
+                            <Text
+                              className="text-text-primary text-sm font-semibold flex-1"
+                              numberOfLines={1}
+                            >
+                              {getSubscriptionLabel(sub)}
+                            </Text>
+                            <Text className="text-text-muted text-[10px] uppercase">
+                              {sub.source_type}
+                            </Text>
+                          </View>
+                          {sub.summary ? (
+                            <Text
+                              className="text-text-muted text-xs mt-0.5"
+                              numberOfLines={1}
+                            >
+                              {sub.summary}
+                            </Text>
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 ) : null}
-              </ScrollView>
-            </>
+
+                {!isPodcastSourceActive ? (
+                  <TouchableOpacity
+                    disabled={
+                      activeSubId === null || refreshShelfMutation.isPending
+                    }
+                    className="self-start mt-3 flex-row items-center px-3 py-2 rounded-full bg-accent-primary border border-accent-primary/40"
+                    onPress={() => {
+                      if (activeSubId !== null) {
+                        refreshShelfMutation.mutate(activeSubId);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={14} color="#ffffff" />
+                    <Text className="text-text-inverse text-xs font-semibold ml-2">
+                      Refresh Shelf
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {shelfItems.map((item) => {
+                const entries = Object.entries(item.mode_capabilities ?? {});
+                const tone = getBookTone(item.title);
+                const download = downloadByItemId.get(item.item_db_id) ?? null;
+                const isStarting = startingDownloadItemIds.has(item.item_db_id);
+                const isDownloadBusy =
+                  isStarting ||
+                  download?.status === "downloading" ||
+                  download?.status === "queued";
+                const canDownload = Boolean(
+                  (item.resources?.native || []).some((resource) =>
+                    Boolean(
+                      resource.download_url &&
+                      resource.download_url.trim().length > 0,
+                    ),
+                  ),
+                );
+                const primaryStatus = isStarting
+                  ? "starting download..."
+                  : download
+                    ? `${download.status} • ${download.progress_bytes}${
+                        download.total_bytes ? ` / ${download.total_bytes}` : ""
+                      }`
+                    : "Not downloaded yet.";
+
+                return (
+                  <View
+                    key={item.item_db_id}
+                    className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
+                    style={
+                      embeddedInTabs ? styles.embeddedCardShell : undefined
+                    }
+                  >
+                    <View
+                      className="h-28 w-20 rounded-md overflow-hidden border border-border-default mb-4"
+                      style={{ backgroundColor: tone.cover }}
+                    >
+                      <View
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: 8,
+                          backgroundColor: tone.spine,
+                        }}
+                      />
+                      <View className="flex-1 justify-between py-2 pl-3 pr-2">
+                        <Text
+                          className="text-[9px] font-semibold uppercase tracking-wider"
+                          style={{ color: tone.text }}
+                        >
+                          Book
+                        </Text>
+                        <Text
+                          className="text-lg font-bold"
+                          style={{ color: tone.text }}
+                        >
+                          {getBookMonogram(item.title)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="flex-row items-start justify-between gap-2 mb-1">
+                      <Text
+                        className="text-text-primary text-base font-semibold flex-1"
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      {download ? (
+                        <Text
+                          className={`text-[10px] font-semibold uppercase ${getDownloadTone(download.status)}`}
+                        >
+                          {download.status}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {item.summary ? (
+                      <Text
+                        className="text-text-muted text-sm mb-2"
+                        numberOfLines={2}
+                      >
+                        {item.summary}
+                      </Text>
+                    ) : null}
+
+                    <View className="flex-row flex-wrap gap-2 mb-2">
+                      {entries.map(([mode, capability]) => (
+                        <TouchableOpacity
+                          key={`${item.item_db_id}-${mode}`}
+                          disabled={capability === "unsupported"}
+                          className={`px-3 py-1 rounded-full border ${
+                            capability === "unsupported"
+                              ? "border-border-default bg-bg-surface"
+                              : capability === "derivable"
+                                ? "border-accent-warning/40 bg-accent-warning/10"
+                                : "border-accent-primary/40 bg-accent-primary/10"
+                          }`}
+                          onPress={() => void openItem(item.item_db_id, mode)}
+                        >
+                          <View className="flex-row items-center">
+                            <ExternalLink size={12} color="#3B82F6" />
+                            <Text className="ml-1 text-[11px] font-semibold text-text-primary uppercase">
+                              {mode}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    {download?.total_bytes && download.total_bytes > 0 ? (
+                      <View className="mt-1 h-1.5 w-full rounded-full bg-bg-base overflow-hidden">
+                        <View
+                          className="h-full bg-accent-primary"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                0,
+                                (download.progress_bytes /
+                                  download.total_bytes) *
+                                  100,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </View>
+                    ) : null}
+
+                    <Text className="text-text-muted text-xs mt-2">
+                      {primaryStatus}
+                    </Text>
+
+                    {download?.last_error ? (
+                      <Text className="text-accent-danger text-xs mt-1">
+                        {download.last_error}
+                      </Text>
+                    ) : null}
+
+                    <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                      {canDownload ? (
+                        <TouchableOpacity
+                          className="flex-row items-center px-3 py-1 rounded-full border border-accent-primary/40 bg-accent-primary/10"
+                          disabled={isDownloadBusy}
+                          onPress={() => void startDownload(item.item_db_id)}
+                        >
+                          <Download size={12} color="#1b1f24" />
+                          <Text className="text-accent-primary text-[11px] font-semibold ml-1">
+                            {isDownloadBusy
+                              ? "Downloading..."
+                              : download?.status === "completed"
+                                ? "Re-download"
+                                : "Download"}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {download ? (
+                        <>
+                          <TouchableOpacity
+                            className="flex-row items-center px-2.5 py-1 rounded-full border border-border-default bg-bg-surface"
+                            disabled={
+                              verifyDownloadMutation.isPending ||
+                              deleteDownloadMutation.isPending
+                            }
+                            onPress={() =>
+                              verifyDownloadMutation.mutate(
+                                download.download_id,
+                              )
+                            }
+                          >
+                            <ShieldCheck size={12} color="#6b7280" />
+                            <Text className="text-text-secondary text-[11px] font-semibold ml-1">
+                              Verify
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            className="flex-row items-center px-2.5 py-1 rounded-full border border-border-default bg-bg-surface"
+                            disabled={
+                              verifyDownloadMutation.isPending ||
+                              deleteDownloadMutation.isPending
+                            }
+                            onPress={() =>
+                              deleteDownloadMutation.mutate(
+                                download.download_id,
+                              )
+                            }
+                          >
+                            <Trash2 size={12} color="#6b7280" />
+                            <Text className="text-text-secondary text-[11px] font-semibold ml-1">
+                              Remove
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+
+              {!shelfQuery.isLoading && shelfItems.length === 0 ? (
+                <View
+                  className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
+                    embeddedInTabs
+                      ? "border-border-subtle"
+                      : "border-border-default"
+                  }`}
+                >
+                  <Text className="text-text-muted">
+                    No items in this source shelf yet.
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
           ) : (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-semibold mb-2">

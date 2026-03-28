@@ -2,7 +2,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Ima
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReviewQueue, useWordExplainer } from "@nce/shared";
 import { useSettingsStore } from "@nce/store";
-import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, ChevronRight, X, PlayCircle } from "lucide-react-native";
+import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward } from "lucide-react-native";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Audio } from 'expo-av';
 import { getApiBaseUrl } from "../../src/lib/platform-init";
@@ -17,9 +17,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(249, 250, 251, 0.92)",
     borderWidth: 1,
     borderColor: "#eef1f5",
-  },
-  baseOverlay: {
-    backgroundColor: "rgba(244, 245, 247, 0.95)",
   },
   reviewCardRadius: {
     borderRadius: 26,
@@ -144,7 +141,7 @@ export default function ReviewScreen() {
   const { 
     queue, loading, currentItem, currentIndex, stats,
     handleRating, handleUndoRedo, undoState,
-    refreshQueue,
+    refreshQueue, startRandomReview, isRandomMode, isSubmitting,
     showContext, toggleContext, contextData, loadingContext,
     showHelpPanel, helpContent, helpStage, isLoadingHelp,
     handleForgot, handleHelpResponse, handleSkipHelp
@@ -201,6 +198,9 @@ export default function ReviewScreen() {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
         <ActivityIndicator color="#1b1f24" size="large" />
+        <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
+          Loading Queue...
+        </Text>
       </View>
     );
   }
@@ -211,18 +211,29 @@ export default function ReviewScreen() {
         edges={["top", "left", "right"]}
         className="flex-1 bg-bg-base items-center justify-center p-6"
       >
-        <CheckCircle size={64} color="#1b1f24" />
-        <Text className="text-text-primary text-xl font-serif mt-4">All Caught Up!</Text>
+        <View className="w-24 h-24 rounded-full bg-accent-primary/5 border border-accent-primary/20 items-center justify-center mb-6">
+          <CheckCircle size={48} color="#1b1f24" />
+        </View>
+        <Text className="text-text-primary text-3xl font-serif mt-2">All Caught Up</Text>
         <Text className="text-text-secondary text-center mt-2 mb-8">
-          You've finished your reviews for now.
+          You've completed your review queue for now. Outstanding effort!
         </Text>
-        <TouchableOpacity 
-          className="flex-row items-center bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
-          onPress={refreshQueue}
-        >
-          <RefreshCw size={16} color="#1b1f24" />
-          <Text className="text-accent-primary font-bold ml-2">Refresh Queue</Text>
-        </TouchableOpacity>
+        <View className="w-full gap-3">
+          <TouchableOpacity
+            className="flex-row items-center justify-center bg-accent-primary px-6 py-4 rounded-xl"
+            onPress={startRandomReview}
+          >
+            <Zap size={16} color="#ffffff" />
+            <Text className="text-text-inverse font-bold uppercase tracking-wide ml-2">Random Review</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            className="flex-row items-center justify-center bg-bg-surface px-6 py-4 rounded-xl border border-border-default"
+            onPress={refreshQueue}
+          >
+            <RefreshCw size={16} color="#6b7280" />
+            <Text className="text-text-primary font-bold uppercase tracking-wide ml-2">Refresh Queue</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -233,30 +244,21 @@ export default function ReviewScreen() {
     <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
       {/* Header */}
       <View
-        className="flex-row justify-between items-center px-6 py-4 bg-bg-surface"
+        className="flex-row justify-between items-center px-5 py-3 bg-bg-surface"
         style={styles.surfaceStrong}
       >
-        <View>
-           <Text className="text-text-primary font-bold">REVIEW QUEUE</Text>
-           <Text className="text-text-muted text-[10px]">
-             {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
+        <View className="flex-row items-center gap-2">
+           <Brain size={14} color="#1b1f24" />
+           <View>
+           <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">Review Queue</Text>
+           <Text className="text-text-muted text-[10px] uppercase tracking-wide">
+              {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
            </Text>
-        </View>
-        <View className="flex-row space-x-4">
-           {undoState && (
-             <TouchableOpacity onPress={handleUndoRedo}>
-               <RotateCcw size={20} color={undoState.mode === 'redo' ? "#1b1f24" : "#6b7280"} 
-                 style={undoState.mode === 'redo' ? { transform: [{ scaleX: -1 }] } : undefined} 
-               />
-             </TouchableOpacity>
-           )}
-           <TouchableOpacity onPress={refreshQueue}>
-             <RefreshCw size={20} color="#6b7280" />
-           </TouchableOpacity>
+           </View>
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-6 pt-6" contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 20 }}>
         
         {/* Card */}
         <View
@@ -264,52 +266,104 @@ export default function ReviewScreen() {
           style={[styles.surfaceStrong, styles.reviewCardRadius, styles.cardShadow]}
         >
           
-          {/* Context Toggle */}
-          <View className="flex-row justify-end mb-4 space-x-2">
-             <TouchableOpacity 
-               className="bg-bg-elevated p-2 rounded-lg"
-               onPress={() => playAudio(currentItem.sentence_text)}
-             >
-               <Volume2 size={16} color="#1b1f24" />
-             </TouchableOpacity>
-             <TouchableOpacity 
-               className={`p-2 rounded-lg ${showContext ? 'bg-accent-info/20' : 'bg-bg-elevated'}`}
-               onPress={toggleContext}
-             >
-               {loadingContext ? <ActivityIndicator size="small" color="#2563eb" /> : <BookOpen size={16} color={showContext ? "#2563eb" : "#1b1f24"} />}
-             </TouchableOpacity>
+          {/* Card Header */}
+          <View className="flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle">
+            <View className="flex-1 mr-2 items-start">
+              <View className="px-2 py-1 bg-bg-surface rounded-full border border-border-subtle flex-row items-center gap-1.5">
+                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                  Card <Text className="text-text-primary">{currentIndex + 1}</Text> / {queue.length}
+                </Text>
+                <View className="w-px h-3 bg-border-subtle" />
+                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                  Pending <Text className="text-text-primary">{queue.length}</Text>
+                </Text>
+              </View>
+            </View>
+            <View className="shrink-0 flex-row items-center gap-1.5">
+              <TouchableOpacity
+                className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+                onPress={() => playAudio(currentItem.sentence_text)}
+              >
+                <Volume2 size={15} color="#6b7280" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                className={`w-8 h-8 rounded-lg border items-center justify-center ${
+                  showContext
+                    ? "bg-accent-primary/10 border-accent-primary/30"
+                    : "bg-bg-surface border-border-subtle"
+                }`}
+                onPress={toggleContext}
+                disabled={loadingContext}
+              >
+                {loadingContext ? (
+                  <ActivityIndicator size="small" color="#2563eb" />
+                ) : (
+                  <BookOpen size={13} color={showContext ? "#2563eb" : "#6b7280"} />
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                className={`w-8 h-8 rounded-lg border items-center justify-center ${
+                  isRandomMode || !undoState
+                    ? "bg-bg-surface border-border-subtle opacity-45"
+                    : undoState.mode === "redo"
+                      ? "bg-accent-primary/10 border-accent-primary/30"
+                      : "bg-bg-surface border-border-subtle"
+                }`}
+                disabled={isRandomMode || !undoState || isSubmitting}
+                onPress={handleUndoRedo}
+              >
+                <RotateCcw
+                  size={15}
+                  color={undoState?.mode === "redo" ? "#1b1f24" : "#6b7280"}
+                  style={undoState?.mode === "redo" ? { transform: [{ scaleX: -1 }] } : undefined}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+                onPress={refreshQueue}
+              >
+                <RefreshCw size={15} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Context View */}
           {showContext && contextData && (
-             <View className="mb-6 p-4 bg-bg-elevated rounded-2xl">
-                {contextData.previous_sentence && <Text className="text-text-muted text-sm mb-2">{contextData.previous_sentence}</Text>}
-                <View className="border-l-2 border-accent-info pl-2 my-2">
-                  <Text className="text-text-primary font-medium">{contextData.target_sentence}</Text>
-                </View>
-                {contextData.next_sentence && <Text className="text-text-muted text-sm mt-2">{contextData.next_sentence}</Text>}
-             </View>
+             <View className="mb-6 p-4 bg-bg-elevated rounded-2xl border-b border-border-subtle">
+                 {contextData.previous_sentence && <Text className="text-text-muted text-sm mb-2 opacity-60">{contextData.previous_sentence}</Text>}
+                 <View className="border-l-2 border-accent-info pl-3 my-2">
+                   <Text className="text-text-primary font-medium leading-6">{contextData.target_sentence}</Text>
+                 </View>
+                 {contextData.next_sentence && <Text className="text-text-muted text-sm mt-2 opacity-60">{contextData.next_sentence}</Text>}
+              </View>
           )}
 
           {/* Target Sentence */}
-          <View className="flex-1 justify-center items-center py-8">
+          <View className="flex-1 justify-center py-8 min-h-[260px]">
+            {currentItem.highlighted_items.length > 0 && (
+              <View className="items-center mb-5">
+                <View className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 flex-row items-center gap-1.5">
+                  <Sparkles size={12} color="#1b1f24" />
+                  <Text className="text-accent-primary text-[10px] font-mono uppercase tracking-widest">
+                    Tap highlights for definition
+                  </Text>
+                </View>
+              </View>
+            )}
             <NativeHighlightedSentence 
                text={currentItem.sentence_text} 
                highlights={currentItem.highlighted_items}
                clickable={true}
                onWordClick={handleWordClick}
             />
-            {currentItem.highlighted_items.length > 0 && (
-              <Text className="text-accent-primary text-[10px] uppercase font-bold mt-4">
-                Tap highlighted words to look up
-              </Text>
-            )}
           </View>
 
           {/* Interval Info */}
           <View className="pt-4 items-center">
-            <Text className="text-text-muted text-xs">
-              Review #{currentItem.repetition + 1} • Interval: {Math.round(currentItem.interval_days)} days
+            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
+              {currentItem.repetition > 0
+                ? `Rep: ${currentItem.repetition} • Int: ${Math.round(currentItem.interval_days)}d`
+                : "First Review"}
             </Text>
           </View>
         </View>
@@ -320,25 +374,24 @@ export default function ReviewScreen() {
              className="mt-6 bg-bg-elevated p-4 rounded-2xl"
              style={[styles.surfaceStrong, styles.cardShadow]}
            >
-              <View className="flex-row items-center mb-2">
-                 <Zap size={16} color="#F59E0B" />
-                 <Text className="text-accent-warning font-bold ml-2 uppercase text-xs">AI Assistance (Stage {helpStage}/4)</Text>
-              </View>
-              {isLoadingHelp && !helpContent ? (
-                 <ActivityIndicator color="#F59E0B" className="py-4" />
-              ) : (
-                 <Text className="text-text-secondary leading-relaxed font-sans">{helpContent}</Text>
-              )}
+               <View className="flex-row items-center mb-2">
+                  <Zap size={16} color="#F59E0B" />
+                  <Text className="text-accent-warning font-bold ml-2 uppercase text-xs">AI Assistance (Stage {helpStage}/4)</Text>
+               </View>
+               {isLoadingHelp && !helpContent ? (
+                 <View className="py-4 items-center">
+                   <Loader2 size={20} color="#F59E0B" />
+                 </View>
+               ) : (
+                  <Text className="text-text-secondary leading-relaxed font-sans">{helpContent}</Text>
+               )}
            </View>
         )}
 
       </ScrollView>
 
       {/* Buttons Area */}
-      <View
-        className="absolute bottom-0 left-0 right-0 p-6 bg-bg-base"
-        style={styles.baseOverlay}
-      >
+      <View className="px-4 pt-2 pb-4">
          {showHelpPanel ? (
            <View className="rounded-2xl bg-bg-surface p-2" style={styles.surfaceSoft}>
               <View className="flex-row space-x-4 mb-3">
@@ -357,10 +410,11 @@ export default function ReviewScreen() {
                     <Text className="text-accent-primary/70 text-[10px] uppercase">Mark as Hard</Text>
                  </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={handleSkipHelp} className="items-center">
-                 <Text className="text-text-muted text-xs">Skip, I really forgot</Text>
+              <TouchableOpacity onPress={handleSkipHelp} className="items-center flex-row gap-1">
+                 <SkipForward size={12} color="#6b7280" />
+                 <Text className="text-text-muted text-xs uppercase tracking-wider">Skip for now</Text>
               </TouchableOpacity>
-           </View>
+            </View>
          ) : (
            <View
              className="flex-row justify-between space-x-4 rounded-2xl bg-bg-surface p-2"
@@ -374,13 +428,13 @@ export default function ReviewScreen() {
                  <Text className="text-accent-danger text-xs mt-2 font-bold uppercase">Forgot</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity 
-                 className="flex-1 bg-accent-primary/10 py-4 rounded-2xl items-center justify-center border border-accent-primary/30"
-                 onPress={() => handleRating(3)}
-              >
-                 <CheckCircle color="#1b1f24" size={24} />
-                 <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Good</Text>
-              </TouchableOpacity>
+               <TouchableOpacity 
+                  className="flex-1 bg-accent-primary/10 py-4 rounded-2xl items-center justify-center border border-accent-primary/30"
+                  onPress={() => handleRating(3)}
+               >
+                  <CheckCircle color="#1b1f24" size={24} />
+                  <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Remembered</Text>
+               </TouchableOpacity>
 
               <TouchableOpacity 
                  className="flex-1 bg-accent-warning/10 py-4 rounded-2xl items-center justify-center border border-accent-warning/30"
