@@ -208,7 +208,7 @@ async def test_download_without_mode_auto_picks_native(client, db_session, monke
     local_path = download_resp.json()["download"]["local_path"]
     assert isinstance(local_path, str)
     normalized = local_path.replace("\\", "/")
-    assert "/.english_tense_practice/downloads/epub/econ-2026-03-01" in normalized
+    assert "/.lumoralingo/downloads/epub/econ-2026-03-01" in normalized
 
     download_with_undefined = await client.post(
         f"/api/shelf/items/{item_db_id}/download",

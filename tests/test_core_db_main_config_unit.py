@@ -108,6 +108,24 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert "network" in msg3
 
 
+def test_settings_migrates_legacy_user_home(tmp_path):
+    legacy = tmp_path / ".english_tense_practice"
+    legacy_downloads = legacy / "downloads"
+    legacy_downloads.mkdir(parents=True)
+    (legacy_downloads / "state.json").write_text("legacy", encoding="utf-8")
+
+    target = tmp_path / ".lumoralingo"
+    s = Settings(USER_HOME=target)
+
+    # Limit candidate paths to this test sandbox
+    s._legacy_user_home_candidates = lambda: [legacy]
+
+    resolved = s.home_dir
+    assert resolved == target
+    assert (target / "downloads" / "state.json").read_text(encoding="utf-8") == "legacy"
+    assert not legacy.exists()
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
         SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"

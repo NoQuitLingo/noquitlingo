@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -6,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     # App Paths
-    USER_HOME: Path = Path(os.path.expanduser("~/.english_tense_practice"))
+    USER_HOME: Path = Path(os.path.expanduser("~/.lumoralingo"))
     # Unified content download root (used by source-subscription downloads)
     CONTENT_DOWNLOAD_DIR: str = ""
     EPUB_LIBRARY_DIR: str = ""
@@ -129,15 +130,71 @@ class Settings(BaseSettings):
     def home_dir(self) -> Path:
         """Ensure home directory exists and return it."""
         try:
-            self.USER_HOME.mkdir(parents=True, exist_ok=True)
-            return self.USER_HOME
+            target = self.USER_HOME.expanduser()
+            self._migrate_legacy_user_home(target)
+            target.mkdir(parents=True, exist_ok=True)
+            return target
         except PermissionError:
             # Fallback to local dir
-            fallback = (
-                Path(__file__).resolve().parent.parent / ".english_tense_practice"
-            )
+            fallback = Path(__file__).resolve().parent.parent / ".lumoralingo"
+            self._migrate_legacy_user_home(fallback)
             fallback.mkdir(parents=True, exist_ok=True)
             return fallback
+
+    def _legacy_user_home_candidates(self) -> list[Path]:
+        candidates = [
+            Path(os.path.expanduser("~/.english_tense_practice")),
+            Path(__file__).resolve().parent.parent / ".english_tense_practice",
+        ]
+        unique: list[Path] = []
+        seen: set[str] = set()
+        for path in candidates:
+            key = str(path.resolve(strict=False)).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(path)
+        return unique
+
+    def _migrate_legacy_user_home(self, target: Path) -> None:
+        target_resolved = target.resolve(strict=False)
+        for legacy in self._legacy_user_home_candidates():
+            legacy_resolved = legacy.resolve(strict=False)
+            if legacy_resolved == target_resolved or not legacy.exists():
+                continue
+            target.mkdir(parents=True, exist_ok=True)
+            self._merge_move_tree(legacy, target)
+            self._prune_empty_tree(legacy)
+
+    def _merge_move_tree(self, src: Path, dst: Path) -> None:
+        for child in src.iterdir():
+            destination = dst / child.name
+            if destination.exists():
+                if child.is_dir() and destination.is_dir():
+                    self._merge_move_tree(child, destination)
+                    if child.exists():
+                        try:
+                            child.rmdir()
+                        except OSError:
+                            pass
+                continue
+            shutil.move(str(child), str(destination))
+
+    def _prune_empty_tree(self, path: Path) -> None:
+        if not path.exists() or not path.is_dir():
+            return
+        for child in path.iterdir():
+            if child.is_dir():
+                self._prune_empty_tree(child)
+        try:
+            next(path.iterdir())
+            return
+        except StopIteration:
+            pass
+        try:
+            path.rmdir()
+        except OSError:
+            pass
 
     @property
     def content_download_dir(self) -> Path:
