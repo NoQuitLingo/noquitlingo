@@ -22,14 +22,14 @@ export default function PerformanceDebugScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#D6D6DA" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2">Review Debug</Text>
       </View>
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#00FF94" />
+          <ActivityIndicator size="large" color="#C8D0DC" />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">

@@ -26,6 +26,7 @@ import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
+import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 
 type SubtitleSegment = {
   text: string;
@@ -66,6 +67,11 @@ export default function AudiobookPlayerScreen() {
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(1);
   const soundRef = useRef<Audio.Sound | null>(null);
+
+  useEffect(() => {
+    if (!bookId) return;
+    trackScreenView("audiobook_player", { content_id: bookId });
+  }, [bookId]);
 
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
@@ -303,8 +309,24 @@ export default function AudiobookPlayerScreen() {
     if (!soundRef.current) return;
     if (isPlaying) {
       await soundRef.current.pauseAsync();
+      trackEvent({
+        event_name: "audiobook_pause",
+        module: "audiobook",
+        action: "pause",
+        source_type: "audiobook",
+        content_id: bookId,
+        position_seconds: currentTime,
+      });
     } else {
       await soundRef.current.playAsync();
+      trackEvent({
+        event_name: "audiobook_play",
+        module: "audiobook",
+        action: "play",
+        source_type: "audiobook",
+        content_id: bookId,
+        position_seconds: currentTime,
+      });
     }
   };
 
@@ -317,10 +339,25 @@ export default function AudiobookPlayerScreen() {
         "Transcription Started",
         "Subtitle generation is running in background. Refresh in a moment.",
       );
+      trackEvent({
+        event_name: "audiobook_transcribe",
+        module: "audiobook",
+        action: "transcribe",
+        source_type: "audiobook",
+        content_id: `${bookId}:${track}`,
+      });
       await queryClient.invalidateQueries({
         queryKey: ["audiobook", "detail", bookId, track],
       });
     } catch (e: any) {
+      trackEvent({
+        event_name: "audiobook_transcribe_failed",
+        module: "audiobook",
+        action: "transcribe",
+        source_type: "audiobook",
+        content_id: `${bookId}:${track}`,
+        success: false,
+      });
       Alert.alert("Transcription Failed", e?.message || "Please try again.");
     } finally {
       setIsTranscribing(false);
@@ -331,6 +368,14 @@ export default function AudiobookPlayerScreen() {
     if (!soundRef.current) return;
     const nextMillis = Math.max(0, Math.min(seconds * 1000, durationMillis));
     await soundRef.current.setPositionAsync(nextMillis);
+    trackEvent({
+      event_name: "audiobook_seek",
+      module: "audiobook",
+      action: "seek",
+      source_type: "audiobook",
+      content_id: bookId,
+      position_seconds: nextMillis / 1000,
+    });
   };
 
   const progress =
@@ -367,7 +412,7 @@ export default function AudiobookPlayerScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#C8D0DC" size="large" />
       </View>
     );
   }
@@ -396,7 +441,7 @@ export default function AudiobookPlayerScreen() {
 
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#D6D6DA" />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 flex-1"
@@ -476,7 +521,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime - 10)}
             className="p-2"
           >
-            <SkipBack size={24} color="#E0E0E0" />
+            <SkipBack size={24} color="#D6D6DA" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -497,7 +542,7 @@ export default function AudiobookPlayerScreen() {
             onPress={() => seekTo(currentTime + 15)}
             className="p-2"
           >
-            <SkipForward size={24} color="#E0E0E0" />
+            <SkipForward size={24} color="#D6D6DA" />
           </TouchableOpacity>
         </View>
       </View>

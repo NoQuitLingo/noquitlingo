@@ -1,5 +1,5 @@
 import { Redirect } from "expo-router";
 
 export default function Index() {
-  return <Redirect href="/nav" />;
+  return <Redirect href="/(tabs)/nav" />;
 }

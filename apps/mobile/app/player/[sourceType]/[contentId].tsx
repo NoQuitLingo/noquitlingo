@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,11 +12,24 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { audiobookApi, podcastApi, reviewApi } from "@nce/api";
 import { useSettingsStore } from "@nce/store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Audio } from "expo-av";
+import { useCollocationLoader } from "@nce/shared";
+import {
+  trackEvent,
+  trackScreenView,
+} from "../../../src/utils/analyticsTracker";
+import CollocationLevelSwitch from "../../../src/components/content/CollocationLevelSwitch";
+import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
   ChevronLeft,
   CircleAlert,
+  Pause,
+  Play,
   Plus,
   Repeat,
+  SkipBack,
+  SkipForward,
   Settings2,
   Trash2,
 } from "lucide-react-native";
@@ -36,8 +49,82 @@ type UnclearMark = {
   markTime: number;
 };
 
+type StudyBasketItem = {
+  id: string;
+  text: string;
+  startTime: number;
+  endTime: number;
+};
+
+const STORAGE_PREFIX = "mobile:unified-player";
+const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
+const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
+
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
+
+const formatSeconds = (seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
+  const totalSeconds = Math.floor(seconds);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+};
+
+const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
+  if (!audioUrl) return null;
+  if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
+    return audioUrl;
+  }
+  return `${getApiBaseUrl()}${audioUrl}`;
+};
+
+const parseStoredUnclearMarks = (raw: string | null): UnclearMark[] => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => ({
+        id: String(item?.id || ""),
+        text: String(item?.text || "").trim(),
+        markTime: Number(item?.markTime || 0),
+      }))
+      .filter((item) => item.id && item.text && Number.isFinite(item.markTime));
+  } catch {
+    return [];
+  }
+};
+
+const parseStoredStudyBasket = (raw: string | null): StudyBasketItem[] => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    if (parsed.every((item) => typeof item === "string")) {
+      return (parsed as string[])
+        .map((text, index) => ({
+          id: `legacy-${index}-${text.slice(0, 10)}`,
+          text: text.trim(),
+          startTime: 0,
+          endTime: 0,
+        }))
+        .filter((item) => item.text.length > 0);
+    }
+
+    return parsed
+      .map((item) => ({
+        id: String(item?.id || ""),
+        text: String(item?.text || "").trim(),
+        startTime: Number(item?.startTime || 0),
+        endTime: Number(item?.endTime || 0),
+      }))
+      .filter((item) => item.id && item.text);
+  } catch {
+    return [];
+  }
+};
 
 export default function UnifiedPlayerRoute() {
   const router = useRouter();
@@ -50,12 +137,37 @@ export default function UnifiedPlayerRoute() {
     null,
   );
   const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
-  const [studyBasket, setStudyBasket] = useState<string[]>([]);
+  const [studyBasket, setStudyBasket] = useState<StudyBasketItem[]>([]);
+  const [isAudioReady, setIsAudioReady] = useState(false);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [isAudioBuffering, setIsAudioBuffering] = useState(false);
+  const [audioPositionMillis, setAudioPositionMillis] = useState(0);
+  const [audioDurationMillis, setAudioDurationMillis] = useState(1);
+  const [activeReplayInfo, setActiveReplayInfo] = useState<{
+    targetId: string;
+    remainingLoops: number;
+    startSeconds: number;
+    endSeconds: number;
+  } | null>(null);
+
+  const soundRef = useRef<Audio.Sound | null>(null);
+  const replayTransitionRef = useRef(false);
 
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
       ? (sourceType as UnifiedSourceType)
       : null;
+
+  const storageScopeKey =
+    normalizedSourceType && contentId
+      ? `${normalizedSourceType}:${contentId}`
+      : null;
+  const unclearStorageKey = storageScopeKey
+    ? `${STORAGE_PREFIX}:unclear:${storageScopeKey}`
+    : null;
+  const basketStorageKey = storageScopeKey
+    ? `${STORAGE_PREFIX}:basket:${storageScopeKey}`
+    : null;
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -66,6 +178,9 @@ export default function UnifiedPlayerRoute() {
   const unclearMarkAutoReplayCount = useSettingsStore(
     (state) => state.unclearMarkAutoReplayCount,
   );
+  const collocationDisplayLevel = useSettingsStore(
+    (state) => state.collocationDisplayLevel,
+  );
   const setPodcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setPodcastSubtitleOffsetSeconds,
   );
@@ -75,6 +190,12 @@ export default function UnifiedPlayerRoute() {
   const setUnclearMarkAutoReplayCount = useSettingsStore(
     (state) => state.setUnclearMarkAutoReplayCount,
   );
+  const setCollocationDisplayLevel = useSettingsStore(
+    (state) => state.setCollocationDisplayLevel,
+  );
+
+  const { getCollocations, loadCollocations, prefetchCollocations } =
+    useCollocationLoader({ prefetchAhead: 10 });
 
   const subtitleOffsetSeconds =
     normalizedSourceType === "podcast"
@@ -88,6 +209,48 @@ export default function UnifiedPlayerRoute() {
     }
     setAudiobookSubtitleOffsetSeconds(value);
   };
+
+  useEffect(() => {
+    if (!normalizedSourceType || !contentId) return;
+    trackScreenView("unified_player", {
+      source_type: normalizedSourceType,
+      content_id: contentId,
+    });
+  }, [contentId, normalizedSourceType]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!unclearStorageKey || !basketStorageKey) {
+      setUnclearMarks([]);
+      setStudyBasket([]);
+      return;
+    }
+
+    void (async () => {
+      const [storedUnclear, storedBasket] = await Promise.all([
+        AsyncStorage.getItem(unclearStorageKey),
+        AsyncStorage.getItem(basketStorageKey),
+      ]);
+      if (cancelled) return;
+      setUnclearMarks(parseStoredUnclearMarks(storedUnclear));
+      setStudyBasket(parseStoredStudyBasket(storedBasket));
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [basketStorageKey, unclearStorageKey]);
+
+  useEffect(() => {
+    if (!unclearStorageKey) return;
+    void AsyncStorage.setItem(unclearStorageKey, JSON.stringify(unclearMarks));
+  }, [unclearMarks, unclearStorageKey]);
+
+  useEffect(() => {
+    if (!basketStorageKey) return;
+    void AsyncStorage.setItem(basketStorageKey, JSON.stringify(studyBasket));
+  }, [basketStorageKey, studyBasket]);
 
   const podcastQuery = useQuery({
     queryKey: ["mobile-unified-player", "podcast", contentId],
@@ -175,6 +338,181 @@ export default function UnifiedPlayerRoute() {
     });
   }, [segments, subtitleOffsetSeconds]);
 
+  const playbackUrl = useMemo(() => {
+    if (!normalizedSourceType || !contentId) return null;
+    if (normalizedSourceType === "podcast") {
+      return normalizeAudioUrl(podcastQuery.data?.audio_url);
+    }
+
+    const normalized = normalizeAudioUrl(audiobookQuery.data?.audio_url);
+    if (normalized) return normalized;
+    return `${getApiBaseUrl()}/api/content/audiobook/${encodeURIComponent(contentId)}/audio?track=0`;
+  }, [
+    audiobookQuery.data?.audio_url,
+    contentId,
+    normalizedSourceType,
+    podcastQuery.data?.audio_url,
+  ]);
+
+  const currentAudioSeconds = audioPositionMillis / 1000;
+  const totalAudioSeconds = audioDurationMillis / 1000;
+  const playbackProgressPercent =
+    audioDurationMillis > 0
+      ? clamp((audioPositionMillis / audioDurationMillis) * 100, 0, 100)
+      : 0;
+
+  const seekAudio = useCallback(
+    async (seconds: number, reason: "manual" | "replay" = "manual") => {
+      if (!soundRef.current) return;
+      const maxMillis = Math.max(audioDurationMillis, 1);
+      const nextMillis = clamp(seconds * 1000, 0, maxMillis);
+      await soundRef.current.setPositionAsync(nextMillis);
+      if (reason === "manual") {
+        setActiveReplayInfo(null);
+        trackEvent({
+          event_name: "unified_player_seek",
+          module: "player",
+          action: "seek",
+          source_type: normalizedSourceType || undefined,
+          content_id: contentId,
+          position_seconds: nextMillis / 1000,
+        });
+      }
+    },
+    [audioDurationMillis, contentId, normalizedSourceType],
+  );
+
+  const toggleAudioPlay = useCallback(async () => {
+    if (!soundRef.current || !normalizedSourceType || !contentId) {
+      return;
+    }
+    if (isAudioPlaying) {
+      await soundRef.current.pauseAsync();
+      trackEvent({
+        event_name: "unified_player_pause",
+        module: "player",
+        action: "pause",
+        source_type: normalizedSourceType,
+        content_id: contentId,
+        position_seconds: currentAudioSeconds,
+      });
+      return;
+    }
+
+    await soundRef.current.playAsync();
+    trackEvent({
+      event_name: "unified_player_play",
+      module: "player",
+      action: "play",
+      source_type: normalizedSourceType,
+      content_id: contentId,
+      position_seconds: currentAudioSeconds,
+    });
+  }, [contentId, currentAudioSeconds, isAudioPlaying, normalizedSourceType]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const setupAudio = async () => {
+      if (!normalizedSourceType || !contentId || !playbackUrl) {
+        setIsAudioReady(false);
+        setIsAudioBuffering(false);
+        setActiveReplayInfo(null);
+        return;
+      }
+
+      if (soundRef.current) {
+        await soundRef.current.unloadAsync().catch(() => undefined);
+        soundRef.current = null;
+      }
+
+      setIsAudioReady(false);
+      setIsAudioBuffering(true);
+      setAudioPositionMillis(0);
+      setAudioDurationMillis(1);
+      setIsAudioPlaying(false);
+
+      try {
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: playbackUrl },
+          { shouldPlay: false, progressUpdateIntervalMillis: 200 },
+          (status) => {
+            if (!status.isLoaded) return;
+            if (cancelled) return;
+            setIsAudioPlaying(status.isPlaying);
+            setIsAudioBuffering(status.isBuffering);
+            setAudioPositionMillis(status.positionMillis);
+            setAudioDurationMillis(status.durationMillis || 1);
+          },
+        );
+
+        if (cancelled) {
+          await sound.unloadAsync().catch(() => undefined);
+          return;
+        }
+
+        soundRef.current = sound;
+        setIsAudioReady(true);
+        setIsAudioBuffering(false);
+      } catch {
+        if (cancelled) return;
+        setIsAudioReady(false);
+        setIsAudioBuffering(false);
+      }
+    };
+
+    void setupAudio();
+
+    return () => {
+      cancelled = true;
+      const sound = soundRef.current;
+      soundRef.current = null;
+      if (sound) {
+        void sound.unloadAsync().catch(() => undefined);
+      }
+    };
+  }, [contentId, normalizedSourceType, playbackUrl]);
+
+  useEffect(() => {
+    if (!adjustedSegments.length) return;
+
+    const visible = adjustedSegments
+      .slice(0, 24)
+      .map((segment) => segment.text)
+      .filter((text) => text.trim().length > 0);
+    const ahead = adjustedSegments
+      .slice(24, 40)
+      .map((segment) => segment.text)
+      .filter((text) => text.trim().length > 0);
+
+    if (visible.length) {
+      void loadCollocations(visible);
+    }
+    if (ahead.length) {
+      prefetchCollocations(ahead);
+    }
+  }, [adjustedSegments, loadCollocations, prefetchCollocations]);
+
+  const collocationCountBySegmentId = useMemo(() => {
+    const minDifficulty =
+      collocationDisplayLevel === "basic"
+        ? 3
+        : collocationDisplayLevel === "core"
+          ? 2
+          : 1;
+
+    const next: Record<string, number> = {};
+    adjustedSegments.forEach((segment) => {
+      const collocations = getCollocations(segment.text) || [];
+      const filtered = collocations.filter((item: any) => {
+        const difficulty = Number(item?.difficulty || 2);
+        return difficulty >= minDifficulty;
+      });
+      next[segment.id] = filtered.length;
+    });
+    return next;
+  }, [adjustedSegments, collocationDisplayLevel, getCollocations]);
+
   const addToReviewMutation = useMutation({
     mutationFn: (text: string) => {
       const normalized = text.trim();
@@ -212,6 +550,14 @@ export default function UnifiedPlayerRoute() {
         : undefined;
 
     if (normalizedSourceType === "podcast") {
+      trackEvent({
+        event_name: "unified_player_open_native",
+        module: "player",
+        action: "open_native",
+        source_type: "podcast",
+        content_id: contentId,
+        position_seconds: startAtParam,
+      });
       router.push({
         pathname: "/podcast/intensive",
         params: {
@@ -224,6 +570,14 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
+    trackEvent({
+      event_name: "unified_player_open_native",
+      module: "player",
+      action: "open_native",
+      source_type: "audiobook",
+      content_id: contentId,
+      position_seconds: startAtParam,
+    });
     router.push({
       pathname: "/audiobook/[bookId]",
       params: {
@@ -242,16 +596,198 @@ export default function UnifiedPlayerRoute() {
     }
 
     const markId = `${selectedSegment.id}-${Date.now()}`;
-    setUnclearMarks((prev) =>
-      [
+    setUnclearMarks((prev) => {
+      const duplicate = prev.some(
+        (mark) =>
+          mark.text === selectedSegment.text &&
+          Math.abs(mark.markTime - selectedSegment.startTime) < 0.1,
+      );
+      if (duplicate) {
+        return prev;
+      }
+      return [
         ...prev,
         {
           id: markId,
           text: selectedSegment.text,
           markTime: selectedSegment.startTime,
         },
-      ].sort((a, b) => a.markTime - b.markTime),
+      ].sort((a, b) => a.markTime - b.markTime);
+    });
+    trackEvent({
+      event_name: "unified_player_mark_unclear",
+      module: "player",
+      action: "mark_unclear",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+      position_seconds: selectedSegment.startTime,
+    });
+  };
+
+  const findSegmentForMark = useCallback(
+    (mark: UnclearMark) => {
+      const byTime = adjustedSegments.find(
+        (segment) =>
+          mark.markTime >= segment.startTime - 0.2 &&
+          mark.markTime <= segment.endTime + 0.2,
+      );
+      if (byTime) return byTime;
+      return (
+        adjustedSegments.find((segment) => segment.text === mark.text) || null
+      );
+    },
+    [adjustedSegments],
+  );
+
+  const startSegmentReplay = useCallback(
+    async (segment: SegmentItem, targetId: string, offsetStart = true) => {
+      const replayStart = offsetStart
+        ? Math.max(0, segment.startTime - DEFAULT_UNCLEAR_REWIND_SECONDS)
+        : Math.max(0, segment.startTime);
+      const replayEnd = Math.max(
+        replayStart + 0.3,
+        segment.endTime || replayStart + DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
+      );
+
+      if (!soundRef.current) {
+        openNativePlayer(replayStart);
+        return;
+      }
+
+      const totalLoops = Math.max(1, unclearMarkAutoReplayCount + 1);
+      setSelectedSegmentId(segment.id);
+      setActiveReplayInfo({
+        targetId,
+        remainingLoops: totalLoops,
+        startSeconds: replayStart,
+        endSeconds: replayEnd,
+      });
+
+      await seekAudio(replayStart, "replay");
+      await soundRef.current.playAsync();
+
+      trackEvent({
+        event_name: "unified_player_replay_start",
+        module: "player",
+        action: "replay_start",
+        source_type: normalizedSourceType || undefined,
+        content_id: contentId,
+        position_seconds: replayStart,
+        attributes: {
+          target_id: targetId,
+          replay_end_seconds: replayEnd,
+          total_loops: totalLoops,
+        },
+      });
+    },
+    [contentId, normalizedSourceType, seekAudio, unclearMarkAutoReplayCount],
+  );
+
+  useEffect(() => {
+    if (!activeReplayInfo || !isAudioPlaying || replayTransitionRef.current) {
+      return;
+    }
+    const replaySegment = adjustedSegments.find(
+      (segment) => segment.id === activeReplayInfo.targetId,
     );
+    if (!replaySegment) {
+      setActiveReplayInfo(null);
+      return;
+    }
+
+    const replayStart = activeReplayInfo.startSeconds;
+    const replayEnd = activeReplayInfo.endSeconds;
+
+    if (currentAudioSeconds < replayEnd - 0.05) {
+      return;
+    }
+
+    replayTransitionRef.current = true;
+    if (activeReplayInfo.remainingLoops > 1) {
+      setActiveReplayInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              remainingLoops: prev.remainingLoops - 1,
+            }
+          : prev,
+      );
+      void seekAudio(replayStart, "replay").finally(() => {
+        setTimeout(() => {
+          replayTransitionRef.current = false;
+        }, 120);
+      });
+      return;
+    }
+
+    setActiveReplayInfo(null);
+    void soundRef.current
+      ?.pauseAsync()
+      .catch(() => undefined)
+      .finally(() => {
+        void seekAudio(replayStart, "replay").finally(() => {
+          setTimeout(() => {
+            replayTransitionRef.current = false;
+          }, 120);
+        });
+      });
+  }, [
+    activeReplayInfo,
+    adjustedSegments,
+    currentAudioSeconds,
+    isAudioPlaying,
+    seekAudio,
+  ]);
+
+  const replayNextUnclear = async () => {
+    if (unclearMarks.length === 0) {
+      Alert.alert("No unclear marks", "Mark unclear moments first.");
+      return;
+    }
+
+    const [nextMark, ...rest] = unclearMarks;
+    setUnclearMarks([...rest, nextMark]);
+    const targetSegment = findSegmentForMark(nextMark);
+
+    trackEvent({
+      event_name: "unified_player_replay_unclear",
+      module: "player",
+      action: "replay_unclear",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+      position_seconds: nextMark.markTime,
+    });
+
+    if (!targetSegment) {
+      openNativePlayer(
+        Math.max(0, nextMark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS),
+      );
+      return;
+    }
+    await startSegmentReplay(targetSegment, targetSegment.id);
+  };
+
+  const removeUnclearMark = (markId: string) => {
+    setUnclearMarks((prev) => prev.filter((mark) => mark.id !== markId));
+    trackEvent({
+      event_name: "unified_player_remove_unclear",
+      module: "player",
+      action: "remove_unclear",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+      attributes: { mark_id: markId },
+    });
+  };
+
+  const clearUnclearMarks = () => {
+    setUnclearMarks([]);
+    trackEvent({
+      event_name: "unified_player_clear_unclear",
+      module: "player",
+      action: "clear_unclear",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+    });
   };
 
   const addSelectionToBasket = () => {
@@ -260,10 +796,26 @@ export default function UnifiedPlayerRoute() {
       return;
     }
     setStudyBasket((prev) => {
-      if (prev.includes(selectedSegment.text)) {
+      if (prev.some((item) => item.id === selectedSegment.id)) {
         return prev;
       }
-      return [...prev, selectedSegment.text];
+      return [
+        ...prev,
+        {
+          id: selectedSegment.id,
+          text: selectedSegment.text,
+          startTime: selectedSegment.startTime,
+          endTime: selectedSegment.endTime,
+        },
+      ];
+    });
+    trackEvent({
+      event_name: "unified_player_basket_add",
+      module: "player",
+      action: "basket_add",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+      position_seconds: selectedSegment.startTime,
     });
   };
 
@@ -286,7 +838,7 @@ export default function UnifiedPlayerRoute() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-bg-base">
-        <ActivityIndicator size="large" color="#00FF94" />
+        <ActivityIndicator size="large" color="#C8D0DC" />
       </View>
     );
   }
@@ -309,7 +861,7 @@ export default function UnifiedPlayerRoute() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#D6D6DA" />
         </TouchableOpacity>
         <View className="ml-2 flex-1">
           <Text className="text-text-primary font-bold" numberOfLines={1}>
@@ -374,6 +926,71 @@ export default function UnifiedPlayerRoute() {
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-text-primary font-semibold">Transport</Text>
+            {activeReplayInfo ? (
+              <Text className="text-accent-info text-xs uppercase font-bold">
+                Replay x{Math.max(1, activeReplayInfo.remainingLoops)}
+              </Text>
+            ) : (
+              <Text className="text-text-muted text-xs">In-shell playback</Text>
+            )}
+          </View>
+
+          {isAudioReady ? (
+            <>
+              <View className="h-1.5 bg-bg-elevated rounded-full overflow-hidden mb-2">
+                <View
+                  className="h-full bg-accent-primary"
+                  style={{ width: `${playbackProgressPercent}%` }}
+                />
+              </View>
+              <View className="flex-row justify-between mb-3">
+                <Text className="text-text-muted text-xs">
+                  {formatSeconds(currentAudioSeconds)}
+                </Text>
+                <Text className="text-text-muted text-xs">
+                  {formatSeconds(totalAudioSeconds)}
+                </Text>
+              </View>
+
+              <View className="flex-row items-center justify-center gap-3">
+                <TouchableOpacity
+                  className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                  onPress={() => void seekAudio(currentAudioSeconds - 10)}
+                >
+                  <SkipBack size={16} color="#D6D6DA" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="w-12 h-12 rounded-full bg-accent-primary items-center justify-center"
+                  onPress={() => void toggleAudioPlay()}
+                  disabled={isAudioBuffering}
+                >
+                  {isAudioBuffering ? (
+                    <ActivityIndicator size="small" color="#050505" />
+                  ) : isAudioPlaying ? (
+                    <Pause size={18} color="#050505" />
+                  ) : (
+                    <Play size={18} color="#050505" />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                  onPress={() => void seekAudio(currentAudioSeconds + 10)}
+                >
+                  <SkipForward size={16} color="#D6D6DA" />
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <Text className="text-text-muted text-xs">
+              Audio source unavailable here. Use native intensive player
+              fallback.
+            </Text>
+          )}
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Focus + Unclear
             </Text>
@@ -392,20 +1009,32 @@ export default function UnifiedPlayerRoute() {
             </TouchableOpacity>
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
-              onPress={() => {
+              onPress={async () => {
                 if (!selectedSegment) {
                   Alert.alert("No selection", "Select a sentence first.");
                   return;
                 }
-                openNativePlayer(selectedSegment.startTime);
+                await startSegmentReplay(
+                  selectedSegment,
+                  selectedSegment.id,
+                  false,
+                );
               }}
             >
               <View className="flex-row items-center">
-                <Repeat size={12} color="#00E0FF" />
+                <Repeat size={12} color="#3B82F6" />
                 <Text className="text-accent-info text-xs font-bold uppercase ml-1">
                   Focus Replay
                 </Text>
               </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              onPress={replayNextUnclear}
+            >
+              <Text className="text-text-secondary text-xs font-bold uppercase">
+                Replay Next
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -438,8 +1067,24 @@ export default function UnifiedPlayerRoute() {
 
           {unclearMarks.length > 0 ? (
             <View className="mt-3 border-t border-border-default pt-3">
+              <View className="flex-row items-center justify-between mb-2">
+                <Text className="text-text-muted text-[10px] uppercase font-bold">
+                  Queue persists for this content
+                </Text>
+                <TouchableOpacity
+                  className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
+                  onPress={clearUnclearMarks}
+                >
+                  <Text className="text-text-secondary text-[10px] uppercase font-bold">
+                    Clear
+                  </Text>
+                </TouchableOpacity>
+              </View>
               {unclearMarks.map((mark) => (
-                <View key={mark.id} className="mb-2">
+                <View
+                  key={mark.id}
+                  className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+                >
                   <Text className="text-text-muted text-[10px] mb-0.5">
                     {Math.floor(mark.markTime)}s
                   </Text>
@@ -449,10 +1094,58 @@ export default function UnifiedPlayerRoute() {
                   >
                     {mark.text}
                   </Text>
+                  <View className="flex-row gap-2 mt-2">
+                    <TouchableOpacity
+                      className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                      onPress={async () => {
+                        const target = findSegmentForMark(mark);
+                        if (!target) {
+                          openNativePlayer(
+                            Math.max(
+                              0,
+                              mark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS,
+                            ),
+                          );
+                          return;
+                        }
+                        await startSegmentReplay(target, target.id);
+                      }}
+                    >
+                      <Text className="text-accent-info text-[10px] font-bold uppercase">
+                        Replay
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                      onPress={() => removeUnclearMark(mark.id)}
+                    >
+                      <Text className="text-text-secondary text-[10px] font-bold uppercase">
+                        Remove
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ))}
             </View>
           ) : null}
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-text-primary font-semibold">
+              Collocations
+            </Text>
+            <Text className="text-text-muted text-xs uppercase">
+              {collocationDisplayLevel}
+            </Text>
+          </View>
+          <CollocationLevelSwitch
+            value={collocationDisplayLevel}
+            onChange={setCollocationDisplayLevel}
+          />
+          <Text className="text-text-muted text-xs mt-3">
+            Applies level filtering to transcript collocation signals.
+          </Text>
         </View>
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
@@ -470,39 +1163,60 @@ export default function UnifiedPlayerRoute() {
               onPress={addSelectionToBasket}
             >
               <View className="flex-row items-center">
-                <Plus size={12} color="#00FF94" />
+                <Plus size={12} color="#C8D0DC" />
                 <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
                   Add Selection
                 </Text>
               </View>
             </TouchableOpacity>
+            {studyBasket.length > 0 ? (
+              <TouchableOpacity
+                className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                onPress={() => setStudyBasket([])}
+              >
+                <Text className="text-text-secondary text-xs font-bold uppercase">
+                  Clear Basket
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
           {studyBasket.map((item) => (
             <View
-              key={item}
+              key={item.id}
               className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
             >
+              <Text className="text-text-muted text-[10px] mb-1">
+                {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
+              </Text>
               <Text
                 className="text-text-secondary text-xs mb-2"
                 numberOfLines={2}
               >
-                {item}
+                {item.text}
               </Text>
               <View className="flex-row gap-2">
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
                   disabled={addToReviewMutation.isPending}
-                  onPress={() => addToReviewMutation.mutate(item)}
+                  onPress={() => addToReviewMutation.mutate(item.text)}
                 >
                   <Text className="text-accent-info text-[10px] font-bold uppercase">
                     Add to Review
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+                  onPress={() => openNativePlayer(item.startTime)}
+                >
+                  <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                    Focus
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
                   onPress={() =>
                     setStudyBasket((prev) =>
-                      prev.filter((entry) => entry !== item),
+                      prev.filter((entry) => entry.id !== item.id),
                     )
                   }
                 >
@@ -543,6 +1257,12 @@ export default function UnifiedPlayerRoute() {
                     {Math.floor(segment.startTime)}s -{" "}
                     {Math.floor(segment.endTime)}s
                   </Text>
+                  {(collocationCountBySegmentId[segment.id] || 0) > 0 ? (
+                    <Text className="text-accent-info text-[10px] mb-1 uppercase font-bold">
+                      {collocationCountBySegmentId[segment.id]} collocation
+                      {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
+                    </Text>
+                  ) : null}
                   <Text className="text-text-secondary text-sm">
                     {segment.text}
                   </Text>

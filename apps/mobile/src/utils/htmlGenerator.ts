@@ -14,14 +14,14 @@ type CollocationMap = Record<string, CollocationItem[]>;
 
 const CSS_STYLES = `
 :root {
-  --color-bg-base: #050505;
-  --color-bg-surface: #0A0A0A;
-  --color-text-primary: #E0E0E0;
-  --color-text-secondary: #888888;
-  --color-text-muted: #666666;
-  --color-accent-primary: 0 255 148;
-  --color-accent-warning: 245 158 11;
-  --color-accent-info: 6 182 212;
+  --color-bg-base: #f4f5f7;
+  --color-bg-surface: #ffffff;
+  --color-text-primary: #1b1f24;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-accent-primary: 28 28 30;
+  --color-accent-warning: 178 106 0;
+  --color-accent-info: 37 99 235;
 }
 
 body {
@@ -58,7 +58,7 @@ h3 { font-size: 20px; color: var(--color-text-secondary); }
   margin: 2rem 0;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid #333;
+  border: 1px solid #dde1e7;
   background: var(--color-bg-surface);
   text-align: center;
 }

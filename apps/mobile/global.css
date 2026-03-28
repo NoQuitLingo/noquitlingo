@@ -3,30 +3,42 @@
 @tailwind utilities;
 
 /* ============================================
- * Design System: "Cyber-Noir" - Modern Green Gradient
- * 
+ * Design System: Mobile Neutral Slate
+ *
  * Mobile version - uses tokens from @nce/ui-tokens
  * ============================================ */
 @import "@nce/ui-tokens/generated/css/variables.css";
 
 :root {
   /* Override accent colors for RGB format (required for opacity support) */
-  --color-accent-primary: 0 255 148;
-  --color-accent-secondary: 0 212 255;
+  --color-accent-primary: 28 28 30;
+  --color-accent-secondary: 142 142 147;
   --color-accent-danger: 255 68 68;
-  --color-accent-info: 59 130 246;
-  --color-accent-warning: 255 184 0;
-  --color-accent-success: 0 255 148;
+  --color-accent-info: 37 99 235;
+  --color-accent-warning: 178 106 0;
+  --color-accent-success: 22 101 52;
 
-  /* Neon Colors RGB */
-  --color-neon-green: 0 255 148;
-  --color-neon-cyan: 0 212 255;
-  --color-neon-purple: 155 89 182;
-  --color-neon-pink: 255 0 128;
-  --color-neon-lime: 180 255 0;
-  --color-neon-magenta: 255 0 255;
-  --color-neon-yellow: 255 230 0;
-  --color-neon-gold: 255 215 0;
+  /* Light foundation to align with web mobile semantics */
+  --color-bg-base: #f4f5f7;
+  --color-bg-subtle: #eef1f5;
+  --color-bg-surface: #f9fafb;
+  --color-bg-elevated: #ffffff;
+  --color-bg-gradient-start: #fafbfd;
+  --color-bg-gradient-end: #edf1f6;
+  --color-text-primary: #1b1f24;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-text-inverse: #ffffff;
+
+  /* Legacy accent aliases (kept for compatibility) */
+  --color-neon-green: 184 198 214;
+  --color-neon-cyan: 142 142 147;
+  --color-neon-purple: 136 150 176;
+  --color-neon-pink: 198 156 170;
+  --color-neon-lime: 170 188 154;
+  --color-neon-magenta: 176 146 182;
+  --color-neon-yellow: 200 186 152;
+  --color-neon-gold: 202 184 154;
 
   /* Category Colors RGB */
   --color-category-orange: 249 115 22;
@@ -38,19 +50,19 @@
   --color-category-yellow: 234 179 8;
 
   /* Border RGB for opacity */
-  --color-border-default: 26 26 26;
-  --color-border-subtle: 15 15 15;
-  --color-border-hover: 0 255 148;
+  --color-border-default: 221 225 231;
+  --color-border-subtle: 232 235 240;
+  --color-border-hover: 27 31 36;
 
   /* Glass Effect Variables */
-  --glass-bg: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-hover: rgba(255, 255, 255, 0.05);
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(28, 28, 30, 0.08);
+  --glass-hover: rgba(255, 255, 255, 0.96);
 
   /* Chart Colors */
-  --color-chart-primary: rgb(0 212 255);
-  --color-chart-secondary: rgb(139 157 147);
-  --color-chart-bg: rgb(10 15 13);
+  --color-chart-primary: rgb(28 28 30);
+  --color-chart-secondary: rgb(142 142 147);
+  --color-chart-bg: rgb(249 250 251);
 }
 
 @layer utilities {

@@ -136,10 +136,13 @@ Adapters:
 - Slice B baseline: in-session study basket add/remove, unclear mark list, and focus replay jump to native player at selected segment.
 - Slice C baseline: subtitle offset controls persisted in shared settings store with source-type-specific values.
 - Backward compatibility: legacy routes `/podcast/intensive` and `/audiobook/[bookId]` accept `startAt` and seek on initial load.
+- Follow-up hardening: unclear queue and study basket are now content-scoped persistent state (AsyncStorage) with replay/jump/remove controls to support multi-step revisit workflow.
+- Follow-up parity: collocation level control is now integrated directly in mobile unified shell and applies transcript collocation signal filtering.
+- Follow-up parity: unified shell now has in-screen transport controls (play/pause/seek/progress) and supports multi-loop replay for unclear/focus segments without mandatory native-route jump.
+- Follow-up observability: unified shell now emits play/pause/seek/replay-start events and participates in screen-view analytics tracking.
 
 ### Remaining for full Phase 2 closure
 
-- Replace jump-based replay with true in-shell multi-loop replay transport.
-- Align collocation-level controls directly inside the unified shell.
-- Add analytics instrumentation for basket/unclear/replay interactions.
-- Run focused hardening on background/foreground transport ownership.
+- Run focused hardening on background/foreground transport ownership and audio interruption recovery.
+- Add finer-grained replay diagnostics (loop completion/failure reasons) for long-session observability.
+- Verify cross-content audio URL fallback behavior for remote/offline variants.

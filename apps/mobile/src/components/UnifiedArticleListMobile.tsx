@@ -42,6 +42,7 @@ interface UnifiedArticleListMobileProps {
   emptyText: string;
   showSettings?: boolean;
   metricType: "words" | "sentences";
+  initialBookId?: string | null;
   onSettingsPress?: () => void;
   onArticlePress: (sourceId: string) => void;
 }
@@ -51,12 +52,15 @@ export default function UnifiedArticleListMobile({
   emptyText,
   showSettings = false,
   metricType,
+  initialBookId,
   onSettingsPress,
   onArticlePress,
 }: UnifiedArticleListMobileProps) {
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
-  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(
+    initialBookId ?? null,
+  );
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
@@ -67,9 +71,16 @@ export default function UnifiedArticleListMobile({
         const data = await sentenceStudyApi.getBooks();
         const items = (data.items || data.books || []) as BookItem[];
         setBooks(items);
-        if (items.length > 0) {
-          setSelectedBookId(items[0].id || items[0].filename || null);
-        }
+        setSelectedBookId((prev) => {
+          const ids = items.map((item) => item.id || item.filename || null);
+          if (prev && ids.includes(prev)) {
+            return prev;
+          }
+          if (initialBookId && ids.includes(initialBookId)) {
+            return initialBookId;
+          }
+          return ids[0] || null;
+        });
       } catch (error) {
         console.error("Failed to load books:", error);
       } finally {
@@ -77,7 +88,17 @@ export default function UnifiedArticleListMobile({
       }
     };
     void loadBooks();
-  }, []);
+  }, [initialBookId]);
+
+  useEffect(() => {
+    if (!initialBookId || books.length === 0) return;
+    const exists = books.some(
+      (item) => (item.id || item.filename || null) === initialBookId,
+    );
+    if (exists) {
+      setSelectedBookId(initialBookId);
+    }
+  }, [books, initialBookId]);
 
   useEffect(() => {
     if (!selectedBookId) {
@@ -151,7 +172,7 @@ export default function UnifiedArticleListMobile({
         <View className="flex-row items-center">
           <CheckCircle
             size={14}
-            color="#00FF94"
+            color="#C8D0DC"
             style={{
               display: sectionTitle.includes("Completed") ? "flex" : "none",
             }}
@@ -197,7 +218,7 @@ export default function UnifiedArticleListMobile({
                     </View>
                     {item.status === "completed" && (
                       <View className="flex-row items-center">
-                        <CheckCircle size={12} color="#00FF94" />
+                        <CheckCircle size={12} color="#C8D0DC" />
                         <Text className="text-accent-primary text-[10px] ml-1 font-mono">
                           COMPLETED
                         </Text>
@@ -242,7 +263,7 @@ export default function UnifiedArticleListMobile({
   if (isLoadingBooks || isLoadingArticles) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#C8D0DC" size="large" />
       </View>
     );
   }
@@ -274,7 +295,7 @@ export default function UnifiedArticleListMobile({
               className="bg-bg-surface p-2 rounded-full border border-border"
               onPress={onSettingsPress}
             >
-              <Settings size={20} color="#E0E0E0" />
+              <Settings size={20} color="#D6D6DA" />
             </TouchableOpacity>
           )}
         </View>

@@ -106,14 +106,14 @@ export const SentenceInspectorModal = ({
           {/* Content */}
           <View className="flex-1 p-4">
             <View className="flex-row items-center mb-4">
-              <Sparkles size={14} color="#00FF94" />
+              <Sparkles size={14} color="#C8D0DC" />
               <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
                 {STAGE_LABELS[currentStage]}
               </Text>
               {isLoading && (
                 <ActivityIndicator
                   size="small"
-                  color="#00FF94"
+                  color="#C8D0DC"
                   className="ml-auto"
                 />
               )}

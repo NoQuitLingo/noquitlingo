@@ -23,6 +23,7 @@ import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
+import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
@@ -49,6 +50,11 @@ function hashSentenceForCache(sentence: string): string {
 function ReadingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+
+  useEffect(() => {
+    if (!id) return;
+    trackScreenView("reading_detail", { content_id: id });
+  }, [id]);
 
   // Hooks
   const { article, isLoading, tracker, refetch } = useArticleReader(id);
@@ -213,6 +219,14 @@ function ReadingScreen() {
   };
 
   const handleWordClick = async (word: string, sentence: string) => {
+    trackEvent({
+      event_name: "reading_word_tap",
+      module: "reading",
+      action: "word_tap",
+      source_type: "reading",
+      content_id: id,
+      attributes: { word },
+    });
     tracker.onWordClick();
     setModalVisible(true);
 
@@ -224,6 +238,13 @@ function ReadingScreen() {
   };
 
   const handleSentenceClick = (text: string) => {
+    trackEvent({
+      event_name: "reading_sentence_tap",
+      module: "reading",
+      action: "sentence_tap",
+      source_type: "reading",
+      content_id: id,
+    });
     setSelectedSentence(text);
     setInspectorVisible(true);
   };
@@ -299,6 +320,14 @@ function ReadingScreen() {
             setSettingsVisible(false);
             try {
               await proficiencyApi.sweep(wordsToSweep, []);
+              trackEvent({
+                event_name: "reading_sweep_highlights",
+                module: "reading",
+                action: "sweep_highlights",
+                source_type: "reading",
+                content_id: id,
+                count: wordsToSweep.length,
+              });
               // Refresh article to clear highlights
               refetch();
             } catch (e) {
@@ -314,7 +343,7 @@ function ReadingScreen() {
   if (isLoading || !article || !isInitialContentReady) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator size="large" color="#00FF94" />
+        <ActivityIndicator size="large" color="#C8D0DC" />
       </View>
     );
   }
@@ -326,7 +355,7 @@ function ReadingScreen() {
       {/* Custom Header */}
       <View className="h-14 flex-row items-center justify-between px-4 border-b border-border bg-bg-surface z-10">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#D6D6DA" size={24} />
         </TouchableOpacity>
 
         <Text
@@ -365,6 +394,13 @@ function ReadingScreen() {
               }
 
               router.push(`/study/${encodeURIComponent(studySourceId)}`);
+              trackEvent({
+                event_name: "reading_open_sentence_study",
+                module: "reading",
+                action: "open_sentence_study",
+                source_type: "reading",
+                content_id: studySourceId,
+              });
             }}
           >
             <Text className="text-accent-primary font-bold text-xs">STUDY</Text>
@@ -374,7 +410,7 @@ function ReadingScreen() {
             className="p-2"
             onPress={() => setSettingsVisible(true)}
           >
-            <Settings color="#E0E0E0" size={24} />
+            <Settings color="#D6D6DA" size={24} />
           </TouchableOpacity>
         </View>
       </View>
@@ -469,7 +505,7 @@ function ReadingScreen() {
               onPress={handleSweep}
               className="bg-bg-elevated border border-border-default p-4 rounded-xl flex-row items-center justify-center mb-4"
             >
-              <CheckCheck size={20} color="#00FF94" />
+              <CheckCheck size={20} color="#C8D0DC" />
               <Text className="text-text-primary font-bold ml-2">
                 Sweep Visible Highlights
               </Text>

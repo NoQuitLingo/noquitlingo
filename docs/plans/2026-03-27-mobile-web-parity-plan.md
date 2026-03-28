@@ -78,8 +78,8 @@ Deliverables:
 - Nav information architecture uplift toward:
   - Continue Learning
   - Collections
-  - Source Grid
-  - Study Modes
+  - Source drilldown
+  - Study mode entry inside source detail
 
 Exit Criteria:
 
@@ -204,9 +204,9 @@ Every phase must satisfy all of the following:
 
 ## 12. Next Immediate Actions
 
-1. Freeze Phase 0 parity matrix as a tracked artifact.
-2. Start Phase 1 implementation slice for source discovery + subscribe + shelf entry.
-3. Define Phase 2 technical design for mobile unified player capability envelope.
+1. Execute Wave A shell parity polish on mobile `/nav` using continue-driven routing.
+2. Start Wave B theme/token convergence pass for high-traffic mobile routes.
+3. Continue Wave C unified player depth improvements (loop transport + control integration).
 
 ## 13. Execution Log
 
@@ -224,3 +224,90 @@ Every phase must satisfy all of the following:
 - Added source-scoped subtitle offset and unclear replay settings in shared settings store (`packages/store/src/modules/settings/types.ts`, `packages/store/src/modules/settings/store.ts`).
 - Added initial study basket / unclear marks / focus replay jump workflow in unified player shell.
 - Kept legacy players compatible and added initial seek handoff (`startAt`) in `apps/mobile/app/podcast/intensive.tsx` and `apps/mobile/app/audiobook/[bookId].tsx`.
+
+### 2026-03-27 - Context audit + shell parity foundation
+
+- Completed full web/mobile context pass for IA, route topology, theming, and feature-depth gaps.
+- Added refactor blueprint at `docs/plans/2026-03-27-mobile-web-refactor-blueprint.md` to drive from-scratch parity direction.
+- Rebuilt mobile `apps/mobile/app/nav.tsx` from flat module launcher into web-aligned section architecture:
+  - Continue Learning (live `/api/content/continue` feed)
+  - Collections
+  - Source Grid
+  - Study Modes
+- Added continue-path normalization to map backend web-oriented paths to valid mobile routes (`reading`, `study`, podcast player/intensive, audiobook player).
+
+### 2026-03-27 - Route orchestration follow-up (mobile)
+
+- Added shared mobile route mapper at `apps/mobile/src/utils/mobileRouteMapper.ts` to normalize backend web-oriented routes into valid mobile routes.
+- Wired source shelf open-flow to use route normalization in `apps/mobile/app/sources.tsx` (fixes `/podcast/feed/*` and query-mode route mismatches).
+- Added discover source-type filter chips on mobile source library to align web discover affordance.
+- Added URL-param-driven tab/source filter sync for mobile source library (`/sources?tab=...&source_type=...`) to align web discover deep-link behavior.
+- Added `book_id` preselection plumbing for reading/sentence-study entry lists (`apps/mobile/src/components/UnifiedArticleListMobile.tsx`, `apps/mobile/app/(tabs)/library.tsx`, `apps/mobile/app/sentence-study.tsx`) so source-open payloads land on intended book context.
+
+### 2026-03-27 - Unified player workflow hardening slice
+
+- Extended mobile unified player state model from text-only basket items to structured segment items (id/time/text) in `apps/mobile/app/player/[sourceType]/[contentId].tsx`.
+- Added content-scoped persistence for unclear marks and study basket via AsyncStorage (`mobile:unified-player:*`) so session context survives route switches/re-entry.
+- Added actionable unclear queue controls: replay-next, per-item jump/remove, and clear-all.
+- Added actionable study basket controls: per-item focus jump, add-to-review, remove, and clear-basket.
+
+### 2026-03-27 - Mobile analytics/debug baseline
+
+- Added mobile analytics tracker utility at `apps/mobile/src/utils/analyticsTracker.ts` (batched queue + periodic flush + background flush + debug snapshot subscription).
+- Initialized tracker at app bootstrap in `apps/mobile/app/_layout.tsx`.
+- Added mobile analytics debug route `apps/mobile/app/performance/analytics-debug.tsx` with queue state, flush history, sample event trigger, manual flush, and server-event inspection.
+- Linked analytics debug entry from `apps/mobile/app/(tabs)/stats.tsx`.
+- Added first-pass instrumentation in high-frequency mobile flows (`apps/mobile/app/nav.tsx`, `apps/mobile/app/sources.tsx`, `apps/mobile/app/player/[sourceType]/[contentId].tsx`).
+
+### 2026-03-27 - Theme convergence first pass
+
+- Started Wave B visual convergence by shifting mobile accent system from neon-green bias to neutral editorial accents (`apps/mobile/global.css`, `apps/mobile/tailwind.config.js`).
+- Updated high-traffic reading renderer CSS accent values to align with the new neutral accent baseline (`apps/mobile/src/utils/htmlGenerator.ts`).
+- Updated key shell/sources/unified-player/debug icon spinner color literals to match the new accent baseline.
+
+### 2026-03-28 - Transport + lifecycle hardening slice
+
+- Upgraded unified player transport in `apps/mobile/app/player/[sourceType]/[contentId].tsx` with in-shell audio controls (play/pause, seek, progress) and segment replay loops for unclear/focus workflows.
+- Added replay-loop state handling and automatic loop countdown completion for unclear queue replay to avoid mandatory native-player jump.
+- Hardened mobile analytics tracker lifecycle in `apps/mobile/src/utils/analyticsTracker.ts` by persisting pending queue events to AsyncStorage and restoring queue state on app bootstrap.
+- Added mobile screen-view tracking helper (`trackScreenView`) and wired it into high-traffic routes (`nav`, `sources`, `stats`, `reading`, `study`, `podcast/intensive`, `audiobook`, `unified player`).
+- Continued theme convergence on high-frequency analytics/reading/player surfaces by replacing remaining neon-biased literals with neutral token-aligned accents.
+
+### 2026-03-28 - Nav home layout/style uplift
+
+- Reworked mobile `apps/mobile/app/nav.tsx` toward web-style dashboard structure with atmospheric background layers, elevated hero banner, quick-start chips, richer continue cards, and collection-first orchestration.
+- Upgraded continue section from plain list cards to visual cover-style cards with mode/chapter badges, glyph identity, and progress rails to reduce visual gap versus web `/nav`.
+- Introduced modular two-column tiles for `Source Grid` and `Study Modes`, and card-based `Explore Collections` rows with stacked-cover affordance for clearer IA hierarchy.
+
+### 2026-03-28 - Nav behavior parity pass
+
+- Extended mobile `apps/mobile/app/nav.tsx` from single-page launcher into multi-view dashboard flow (`home -> collection -> source`) to mirror web nav interaction depth.
+- Wired mobile nav with source-subscription data (`subscriptions`, `shelf`, `downloads`) so collection counts and source cards are data-driven instead of static shortcuts.
+- Added collection and source drill-down states with source-specific learning mode entry cards (reading/sentence, podcast/channel, audiobook/casual+timeline) for closer web parity.
+- Added no-history discover suggestions block using `sourcesApi.discoverSources` for empty continue state, aligning web's discover-first guidance behavior.
+
+### 2026-03-28 - Nav visual parity pass (mobile)
+
+- Refined mobile `apps/mobile/app/nav.tsx` visual hierarchy to mirror web mobile semantics more closely: large section hero titles, tighter typography rhythm, and clearer badge/title/content ordering.
+- Reworked no-history discover experience from static grouped lists to mixed multi-row marquee-style horizontal rails (reading/podcast/audiobook interleaved cards).
+- Upgraded discover cards with source/channel labeling, visual cover-first layout, support tags, and one-tap subscribe/follow controls with refresh-on-success behavior.
+- Improved source-detail study mode layout to responsive two-column cards on wider phones, aligning web's `Study Modes` grid feel.
+
+### 2026-03-28 - Nav interaction/theme parity follow-up
+
+- Added mobile discover-card interaction depth in `apps/mobile/app/nav.tsx`: per-card details toggle (`Details/Hide details`) with contextual summary and support tags, improving parity with web hover/preview behavior.
+- Tuned nav tone palette and icon color constants toward web token mood (less neon, more neutral editorial accent balance).
+- Fixed EPUB/mobile cover URL resolution in nav by normalizing relative asset paths with mobile API base URL (`resolveAssetUrl`) and catalog key mapping for both `filename` and `id`, improving source/continue cover rendering reliability.
+
+### 2026-03-28 - Theme base + protected-cover follow-up
+
+- Updated mobile base theme tokens in `apps/mobile/tailwind.config.js` and `apps/mobile/global.css` from dark/neon baseline to web-aligned light neutral palette (bg/text/border/accent/shadow/grid tone).
+- Updated mobile tab bar shell colors in `apps/mobile/app/(tabs)/_layout.tsx` to match the new web-aligned light token direction.
+- Added auth-aware image source handling in `apps/mobile/app/nav.tsx` for protected EPUB asset URLs (`/api/content/asset`) by attaching `Authorization` header when token is available, resolving a key cover-image loading blocker on mobile.
+- Updated mobile reading WebView HTML style baseline in `apps/mobile/src/utils/htmlGenerator.ts` to web-aligned light neutral tokens, reducing visual mismatch between nav shell and reading detail surfaces.
+
+### 2026-03-28 - Mobile bottom-nav parity alignment
+
+- Reworked mobile tab structure to align with web AppTopNav mobile bottom rail semantics (6 entries): `Home`, `Library`, `Discover`, `Review`, `Stats`, `Settings`.
+- Added tab wrappers `apps/mobile/app/(tabs)/discover.tsx` and `apps/mobile/app/(tabs)/settings.tsx`; `apps/mobile/app/(tabs)/library.tsx` now reuses `SourcesScreen` in library mode for route-level parity with web `/sources?tab=library`.
+- Updated mobile route mapping so backend paths (`/nav`, `/sources`, `/settings`, `/review-queue`, `/performance`) resolve to tab-contained routes, keeping bottom navigation persistent and consistent.

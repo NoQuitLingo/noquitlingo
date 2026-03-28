@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   type SourceDiscoverItem,
   type SourceDownloadItem,
@@ -26,8 +26,31 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react-native";
+import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
+import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
 
 type SourceTab = "discover" | "library";
+type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
+
+const DISCOVER_FILTERS: Array<{
+  id: DiscoverSourceFilter;
+  label: string;
+}> = [
+  { id: "all", label: "All" },
+  { id: "reading", label: "Reading" },
+  { id: "podcast", label: "Podcast" },
+  { id: "audiobook", label: "Audiobook" },
+];
+
+const parseSourceFilter = (value?: string): DiscoverSourceFilter => {
+  if (value === "reading" || value === "podcast" || value === "audiobook") {
+    return value;
+  }
+  return "all";
+};
+
+const parseSourceTab = (value?: string): SourceTab =>
+  value === "library" ? "library" : "discover";
 
 const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
@@ -66,17 +89,35 @@ const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
   return sub.title;
 };
 
-export default function SourcesRoute() {
+export function SourcesScreen({
+  forcedTab,
+  hideBack = false,
+}: {
+  forcedTab?: SourceTab;
+  hideBack?: boolean;
+} = {}) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string; source_type?: string }>();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<SourceTab>("discover");
+  const [activeTab, setActiveTab] = useState<SourceTab>(
+    () => forcedTab ?? parseSourceTab(params.tab),
+  );
   const [discoverInput, setDiscoverInput] = useState("");
   const [discoverQuery, setDiscoverQuery] = useState("");
+  const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] =
+    useState<DiscoverSourceFilter>(() => parseSourceFilter(params.source_type));
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
     Set<number>
   >(new Set());
+
+  useEffect(() => {
+    trackScreenView("sources", {
+      initial_tab: activeTab,
+      source_filter: discoverSourceTypeFilter,
+    });
+  }, [activeTab, discoverSourceTypeFilter]);
 
   const subscriptionsQuery = useQuery({
     queryKey: ["mobile-sources", "subscriptions"],
@@ -102,7 +143,24 @@ export default function SourcesRoute() {
 
   const subscriptions = subscriptionsQuery.data?.items ?? [];
   const discoverItems = discoverQueryState.data?.items ?? [];
+  const filteredDiscoverItems = useMemo(() => {
+    if (discoverSourceTypeFilter === "all") {
+      return discoverItems;
+    }
+    return discoverItems.filter(
+      (item) => item.source_type === discoverSourceTypeFilter,
+    );
+  }, [discoverItems, discoverSourceTypeFilter]);
   const shelfItems = shelfQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (forcedTab) {
+      setActiveTab(forcedTab);
+    } else {
+      setActiveTab(parseSourceTab(params.tab));
+    }
+    setDiscoverSourceTypeFilter(parseSourceFilter(params.source_type));
+  }, [forcedTab, params.source_type, params.tab]);
 
   useEffect(() => {
     if (subscriptions.length === 0) {
@@ -173,7 +231,14 @@ export default function SourcesRoute() {
 
   const subscribeMutation = useMutation({
     mutationFn: (sourceId: string) => sourcesApi.createSubscription(sourceId),
-    onSuccess: async () => {
+    onSuccess: async (_data, sourceId) => {
+      trackEvent({
+        event_name: "sources_subscribe",
+        module: "sources",
+        action: "subscribe",
+        source_type: "source_library",
+        content_id: sourceId,
+      });
       await refreshAll();
     },
     onError: (error) => {
@@ -187,7 +252,14 @@ export default function SourcesRoute() {
   const unsubscribeMutation = useMutation({
     mutationFn: (subscriptionId: number) =>
       sourcesApi.deleteSubscription(subscriptionId),
-    onSuccess: async () => {
+    onSuccess: async (_data, subscriptionId) => {
+      trackEvent({
+        event_name: "sources_unsubscribe",
+        module: "sources",
+        action: "unsubscribe",
+        source_type: "source_library",
+        content_id: String(subscriptionId),
+      });
       await refreshAll();
     },
     onError: (error) => {
@@ -244,10 +316,25 @@ export default function SourcesRoute() {
   const openItem = async (itemDbId: number, mode: string) => {
     try {
       const data = await sourcesApi.openItem(itemDbId, mode);
-      const query = new URLSearchParams(data.query ?? {}).toString();
-      const targetPath = query ? `${data.path}?${query}` : data.path;
+      const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
+      trackEvent({
+        event_name: "sources_open_item",
+        module: "sources",
+        action: "open_item",
+        source_type: mode,
+        content_id: String(itemDbId),
+        attributes: { target_path: targetPath },
+      });
       router.push(targetPath as never);
     } catch (error) {
+      trackEvent({
+        event_name: "sources_open_item_failed",
+        module: "sources",
+        action: "open_item",
+        source_type: mode,
+        content_id: String(itemDbId),
+        success: false,
+      });
       Alert.alert(
         "Open failed",
         error instanceof Error ? error.message : "Failed to open content.",
@@ -264,7 +351,22 @@ export default function SourcesRoute() {
       });
       await sourcesApi.startDownload(itemDbId);
       await downloadsQuery.refetch();
+      trackEvent({
+        event_name: "sources_start_download",
+        module: "sources",
+        action: "start_download",
+        source_type: "source_library",
+        content_id: String(itemDbId),
+      });
     } catch (error) {
+      trackEvent({
+        event_name: "sources_start_download_failed",
+        module: "sources",
+        action: "start_download",
+        source_type: "source_library",
+        content_id: String(itemDbId),
+        success: false,
+      });
       Alert.alert(
         "Download failed",
         error instanceof Error ? error.message : "Failed to start download.",
@@ -286,15 +388,25 @@ export default function SourcesRoute() {
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
-        </TouchableOpacity>
-        <Text className="text-text-primary font-bold ml-2 text-base">
+        {hideBack ? null : (
+          <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+            <ChevronLeft color="#4b5563" size={22} />
+          </TouchableOpacity>
+        )}
+        <Text
+          className={`text-text-primary font-bold text-base ${
+            hideBack ? "" : "ml-2"
+          }`}
+        >
           Source Library
         </Text>
       </View>
 
-      <View className="px-4 pt-3 pb-2 border-b border-border-default bg-bg-surface">
+      <View
+        className={`px-4 pt-3 pb-2 border-b border-border-default bg-bg-surface ${
+          forcedTab ? "hidden" : ""
+        }`}
+      >
         <View className="flex-row gap-2">
           <TouchableOpacity
             className={`px-3 py-2 rounded-lg border ${
@@ -335,7 +447,7 @@ export default function SourcesRoute() {
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#00FF94" />
+          <ActivityIndicator size="large" color="#C8D0DC" />
         </View>
       ) : activeTab === "discover" ? (
         <ScrollView
@@ -363,7 +475,37 @@ export default function SourcesRoute() {
             </TouchableOpacity>
           </View>
 
-          {discoverItems.map((item: SourceDiscoverItem) => {
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="mb-3"
+            contentContainerStyle={{ paddingRight: 8 }}
+          >
+            {DISCOVER_FILTERS.map((filter) => {
+              const active = discoverSourceTypeFilter === filter.id;
+              return (
+                <TouchableOpacity
+                  key={filter.id}
+                  className={`mr-2 px-3 py-2 rounded-full border ${
+                    active
+                      ? "bg-accent-info/12 border-accent-info/35"
+                      : "bg-bg-surface border-border-default"
+                  }`}
+                  onPress={() => setDiscoverSourceTypeFilter(filter.id)}
+                >
+                  <Text
+                    className={`text-[11px] font-bold uppercase ${
+                      active ? "text-accent-info" : "text-text-secondary"
+                    }`}
+                  >
+                    {filter.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {filteredDiscoverItems.map((item: SourceDiscoverItem) => {
             const subscribed = subscribedSourceIds.has(item.source_id);
             const linkedSubscription = subscriptionsBySourceId.get(
               item.source_id,
@@ -434,10 +576,10 @@ export default function SourcesRoute() {
             );
           })}
 
-          {discoverItems.length === 0 ? (
+          {filteredDiscoverItems.length === 0 ? (
             <View className="bg-bg-surface border border-dashed border-border-default rounded-xl p-4">
               <Text className="text-text-muted">
-                No discover sources found.
+                No discover sources found for this filter.
               </Text>
             </View>
           ) : null}
@@ -492,7 +634,7 @@ export default function SourcesRoute() {
                     }
                   }}
                 >
-                  <RefreshCw size={14} color="#00FF94" />
+                  <RefreshCw size={14} color="#C8D0DC" />
                   <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
                     Refresh Shelf
                   </Text>
@@ -561,7 +703,7 @@ export default function SourcesRoute() {
                             onPress={() => void openItem(item.item_db_id, mode)}
                           >
                             <View className="flex-row items-center">
-                              <ExternalLink size={12} color="#9FE8FF" />
+                              <ExternalLink size={12} color="#3B82F6" />
                               <Text className="ml-1 text-[11px] font-bold text-text-primary uppercase">
                                 {mode}
                               </Text>
@@ -614,7 +756,7 @@ export default function SourcesRoute() {
                                   )
                                 }
                               >
-                                <ShieldCheck size={12} color="#00E0FF" />
+                                <ShieldCheck size={12} color="#3B82F6" />
                                 <Text className="text-accent-info text-[11px] uppercase font-bold ml-1">
                                   Verify
                                 </Text>
@@ -646,7 +788,7 @@ export default function SourcesRoute() {
                                 void startDownload(item.item_db_id)
                               }
                             >
-                              <Download size={12} color="#00FF94" />
+                              <Download size={12} color="#C8D0DC" />
                               <Text className="text-accent-primary text-[11px] uppercase font-bold ml-1">
                                 {isDownloadBusy
                                   ? "Downloading"
@@ -693,4 +835,8 @@ export default function SourcesRoute() {
       )}
     </SafeAreaView>
   );
+}
+
+export default function SourcesRoute() {
+  return <SourcesScreen />;
 }

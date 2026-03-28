@@ -23,6 +23,7 @@ import PlayerBar from "../src/components/PlayerBar";
 import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
+import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -63,6 +64,7 @@ function RootContent() {
     initializeAuth();
     audioService.init();
     downloadService.init();
+    initAnalyticsTracker();
 
     // Sync podcast progress when app goes to background
     const subscription = AppState.addEventListener("change", (nextAppState) => {
@@ -94,7 +96,7 @@ function RootContent() {
       router.replace("/auth/login");
     } else if (user && inAuthGroup) {
       // Redirect to the home screen
-      router.replace("/nav");
+      router.replace("/(tabs)/nav");
     }
   }, [user, segments, isInitialized, fontsLoaded]);
 
@@ -107,7 +109,7 @@ function RootContent() {
   if (!fontsLoaded || !isInitialized) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator size="large" color="#00FF94" />
+        <ActivityIndicator size="large" color="#C8D0DC" />
       </View>
     );
   }
@@ -125,6 +127,7 @@ function RootContent() {
         <Stack.Screen name="performance" />
         <Stack.Screen name="performance/debug" />
         <Stack.Screen name="performance/memory-debug" />
+        <Stack.Screen name="performance/analytics-debug" />
         <Stack.Screen name="review-queue" />
         <Stack.Screen name="podcast/index" />
         <Stack.Screen name="podcast/opml" />

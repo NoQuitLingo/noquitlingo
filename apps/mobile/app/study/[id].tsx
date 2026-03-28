@@ -34,6 +34,7 @@ import CollocationLevelSwitch from "../../src/components/content/CollocationLeve
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -50,7 +51,7 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
       <ScrollView className="flex-1 mb-6 bg-bg-surface p-4 rounded-xl border border-border-default">
         {isLoading && !hasOverview ? (
           <View className="items-center py-8">
-            <ActivityIndicator color="#00FF94" size="large" />
+            <ActivityIndicator color="#C8D0DC" size="large" />
             <Text className="text-text-muted mt-4 text-sm">
               Generating overview...
             </Text>
@@ -240,7 +241,7 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("accent-success")) return "#00FF94";
+  if (className.includes("accent-success")) return "#C8D0DC";
   if (className.includes("category-blue")) return "#60A5FA";
   if (className.includes("category-indigo")) return "#818CF8";
   if (className.includes("category-red")) return "#F87171";
@@ -408,7 +409,7 @@ const StudyingView = ({
 
 const CompletedView = ({ stats, onFinish }: any) => (
   <View className="flex-1 p-6 items-center justify-center">
-    <CheckCircle size={64} color="#00FF94" />
+    <CheckCircle size={64} color="#C8D0DC" />
     <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
       Session Complete!
     </Text>
@@ -661,6 +662,11 @@ export default function StudyScreen() {
     }
   }
 
+  useEffect(() => {
+    if (!sourceId) return;
+    trackScreenView("sentence_study", { content_id: sourceId });
+  }, [sourceId]);
+
   if (!sourceId) {
     return (
       <SafeAreaView className="flex-1 bg-bg-base">
@@ -762,6 +768,17 @@ export default function StudyScreen() {
     explainer.closeInspector();
   };
 
+  const handleStartStudying = useCallback(() => {
+    trackEvent({
+      event_name: "sentence_study_start",
+      module: "sentence_study",
+      action: "start_session",
+      source_type: "sentence_study",
+      content_id: sourceId,
+    });
+    startStudying();
+  }, [sourceId, startStudying]);
+
   const handleMarkAsKnown = useCallback(async (word: string) => {
     const lowerWord = word.toLowerCase();
     try {
@@ -800,17 +817,32 @@ export default function StudyScreen() {
     };
 
     streamSimplify(params, () => {});
-  }, [currentSentence, simplifyStage, streamSimplify]);
+    trackEvent({
+      event_name: "sentence_study_mark_unclear",
+      module: "sentence_study",
+      action: "mark_unclear",
+      source_type: "sentence_study",
+      content_id: sourceId,
+      count: nextStage,
+    });
+  }, [currentSentence, simplifyStage, sourceId, streamSimplify]);
 
   // Wrapped handleClear to reset simplification state
   const handleClearWithReset = useCallback(async () => {
     try {
       await handleClear();
       resetSimplify();
+      trackEvent({
+        event_name: "sentence_study_mark_clear",
+        module: "sentence_study",
+        action: "mark_clear",
+        source_type: "sentence_study",
+        content_id: sourceId,
+      });
     } catch (e) {
       console.error("[StudyScreen] handleClearWithReset failed:", e);
     }
-  }, [handleClear, resetSimplify]);
+  }, [handleClear, resetSimplify, sourceId]);
 
   const handleUnclearResponse = useCallback(
     async (gotIt: boolean) => {
@@ -835,7 +867,7 @@ export default function StudyScreen() {
 
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#E0E0E0" size={24} />
+          <ChevronLeft color="#D6D6DA" size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-sm">
           Sentence Study
@@ -845,7 +877,7 @@ export default function StudyScreen() {
       <View className="flex-1">
         {view === "LOADING" && (
           <View className="flex-1 justify-center items-center">
-            <ActivityIndicator color="#00FF94" size="large" />
+            <ActivityIndicator color="#C8D0DC" size="large" />
           </View>
         )}
 
@@ -853,7 +885,7 @@ export default function StudyScreen() {
           <OverviewView
             data={streamingOverview || { overviewStream }}
             isLoading={isLoadingOverview}
-            onStart={startStudying}
+            onStart={handleStartStudying}
           />
         )}
 

@@ -14,7 +14,7 @@ export function DictionaryResultView({
   if (isLoading && !inspectorData) {
     return (
       <View className="flex-1 justify-center items-center p-8">
-        <ActivityIndicator size="large" color="#00FF94" />
+        <ActivityIndicator size="large" color="#C8D0DC" />
         <Text className="text-text-muted mt-4 font-mono text-xs">
           SEARCHING...
         </Text>

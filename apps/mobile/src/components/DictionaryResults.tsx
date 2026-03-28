@@ -35,8 +35,8 @@ const EntryHeader = ({ entry, source }: { entry: any; source: string }) => (
       <Text className="text-xs text-text-muted">#{entry.homnum}</Text>
     )}
     {entry.part_of_speech && (
-      <View className="px-2 py-0.5 bg-neon-purple/20 rounded">
-        <Text className="text-neon-purple text-xs">{entry.part_of_speech}</Text>
+      <View className="px-2 py-0.5 bg-accent-info/15 rounded">
+        <Text className="text-accent-info text-xs">{entry.part_of_speech}</Text>
       </View>
     )}
     {entry.pronunciation && (

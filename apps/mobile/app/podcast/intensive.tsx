@@ -32,6 +32,7 @@ import {
 } from "@nce/store";
 import { audioService } from "../../src/services/AudioService";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
+import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 
 type PlayerSegment = {
   text: string;
@@ -51,6 +52,13 @@ export default function PodcastIntensiveScreen() {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const wasPlayingBeforeInspectRef = useRef(false);
   const hasAppliedInitialSeekRef = useRef(false);
+
+  useEffect(() => {
+    if (!Number.isFinite(numericEpisodeId) || numericEpisodeId <= 0) return;
+    trackScreenView("podcast_intensive", {
+      content_id: String(numericEpisodeId),
+    });
+  }, [numericEpisodeId]);
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -314,14 +322,38 @@ export default function PodcastIntensiveScreen() {
   const togglePlay = async () => {
     if (isPlaying) {
       await audioService.pause();
+      trackEvent({
+        event_name: "podcast_intensive_pause",
+        module: "podcast",
+        action: "pause",
+        source_type: "podcast_intensive",
+        content_id: String(numericEpisodeId),
+        position_seconds: currentTime,
+      });
     } else {
       await audioService.resume();
+      trackEvent({
+        event_name: "podcast_intensive_play",
+        module: "podcast",
+        action: "play",
+        source_type: "podcast_intensive",
+        content_id: String(numericEpisodeId),
+        position_seconds: currentTime,
+      });
     }
   };
 
   const seekTo = async (seconds: number) => {
     const nextMillis = Math.max(0, Math.min(seconds * 1000, durationMillis));
     await audioService.seek(nextMillis);
+    trackEvent({
+      event_name: "podcast_intensive_seek",
+      module: "podcast",
+      action: "seek",
+      source_type: "podcast_intensive",
+      content_id: String(numericEpisodeId),
+      position_seconds: nextMillis / 1000,
+    });
   };
 
   const progress =
@@ -358,10 +390,25 @@ export default function PodcastIntensiveScreen() {
         "Transcription Started",
         "AI transcription has started in background. Please refresh in a moment.",
       );
+      trackEvent({
+        event_name: "podcast_intensive_transcribe",
+        module: "podcast",
+        action: "transcribe",
+        source_type: "podcast_intensive",
+        content_id: String(numericEpisodeId),
+      });
       setTimeout(() => {
         void refetch();
       }, 1500);
     } catch (e: any) {
+      trackEvent({
+        event_name: "podcast_intensive_transcribe_failed",
+        module: "podcast",
+        action: "transcribe",
+        source_type: "podcast_intensive",
+        content_id: String(numericEpisodeId),
+        success: false,
+      });
       Alert.alert("Failed", e?.message || "Could not start transcription.");
     } finally {
       setIsTranscribing(false);
@@ -399,7 +446,7 @@ export default function PodcastIntensiveScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#00FF94" size="large" />
+        <ActivityIndicator color="#C8D0DC" size="large" />
       </View>
     );
   }
@@ -434,7 +481,7 @@ export default function PodcastIntensiveScreen() {
 
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color="#E0E0E0" />
+          <ChevronLeft size={24} color="#D6D6DA" />
         </TouchableOpacity>
         <View className="ml-2 flex-1">
           <Text className="text-text-primary font-bold" numberOfLines={1}>
@@ -450,7 +497,7 @@ export default function PodcastIntensiveScreen() {
           className="px-3 py-2 rounded-lg border border-border-default"
         >
           {isTranscribing ? (
-            <Loader2 size={14} color="#A0A0A0" />
+            <Loader2 size={14} color="#8A8A8A" />
           ) : (
             <Text className="text-text-secondary text-[10px] font-bold">
               TRANSCRIBE
@@ -486,7 +533,7 @@ export default function PodcastIntensiveScreen() {
             onPress={() => seekTo(currentTime - 10)}
             className="p-2"
           >
-            <SkipBack size={24} color="#E0E0E0" />
+            <SkipBack size={24} color="#D6D6DA" />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={togglePlay}
@@ -504,7 +551,7 @@ export default function PodcastIntensiveScreen() {
             onPress={() => seekTo(currentTime + 10)}
             className="p-2"
           >
-            <SkipForward size={24} color="#E0E0E0" />
+            <SkipForward size={24} color="#D6D6DA" />
           </TouchableOpacity>
         </View>
       </View>

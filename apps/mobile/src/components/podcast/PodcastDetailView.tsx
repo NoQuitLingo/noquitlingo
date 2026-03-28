@@ -44,7 +44,7 @@ const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
         onPress={() => downloadService.deleteDownload(episode.id)}
         className="p-2"
       >
-        <CheckCircle size={20} color="#00FF94" />
+        <CheckCircle size={20} color="#C8D0DC" />
       </TouchableOpacity>
     );
   }
@@ -52,7 +52,7 @@ const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
   if (active) {
     return (
       <View className="flex-row items-center p-2">
-        <ActivityIndicator size="small" color="#00FF94" />
+        <ActivityIndicator size="small" color="#C8D0DC" />
         <Text className="text-text-muted text-[10px] ml-1">
           {Math.round(active.progress * 100)}%
         </Text>
@@ -176,7 +176,7 @@ export const PodcastDetailView = ({
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <View className="bg-bg-elevated rounded-full p-1 mr-2">
-                <PlayCircle size={16} color="#00FF94" />
+                <PlayCircle size={16} color="#C8D0DC" />
               </View>
               <Text className="text-accent-primary text-xs font-bold">
                 PLAY
