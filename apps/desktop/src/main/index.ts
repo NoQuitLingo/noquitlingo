@@ -1717,16 +1717,16 @@ function applyWindowSecurity(win: BrowserWindow): void {
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
-    --nce-shell-radius: 8px;
-    --nce-titlebar-height: env(titlebar-area-height, 0px);
-    --nce-titlebar-bg-start: color-mix(in srgb, var(--color-bg-elevated, #ffffff) 84%, var(--color-bg-surface, #f9fafb) 16%);
-    --nce-titlebar-bg-end: color-mix(in srgb, var(--color-bg-surface, #f9fafb) 78%, var(--color-bg-subtle, #eef1f5) 22%);
-    --nce-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.045);
-    --nce-titlebar-border: rgb(var(--color-border-default-rgb, 221 225 231) / 0.92);
-    --nce-titlebar-text: var(--color-text-primary, #1b1f24);
-    --nce-titlebar-btn-hover: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.08);
-    --nce-titlebar-btn-border: rgb(var(--color-border-hover-rgb, 27 31 36) / 0.18);
-    --nce-titlebar-btn-color: color-mix(in srgb, var(--color-text-secondary, #4b5563) 82%, var(--color-text-primary, #1b1f24) 18%);
+    --lumoralingo-shell-radius: 8px;
+    --lumoralingo-titlebar-height: env(titlebar-area-height, 0px);
+    --lumoralingo-titlebar-bg-start: color-mix(in srgb, var(--color-bg-elevated, #ffffff) 84%, var(--color-bg-surface, #f9fafb) 16%);
+    --lumoralingo-titlebar-bg-end: color-mix(in srgb, var(--color-bg-surface, #f9fafb) 78%, var(--color-bg-subtle, #eef1f5) 22%);
+    --lumoralingo-titlebar-glow-primary: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.045);
+    --lumoralingo-titlebar-border: rgb(var(--color-border-default-rgb, 221 225 231) / 0.92);
+    --lumoralingo-titlebar-text: var(--color-text-primary, #1b1f24);
+    --lumoralingo-titlebar-btn-hover: rgb(var(--color-accent-primary-rgb, 28 28 30) / 0.08);
+    --lumoralingo-titlebar-btn-border: rgb(var(--color-border-hover-rgb, 27 31 36) / 0.18);
+    --lumoralingo-titlebar-btn-color: color-mix(in srgb, var(--color-text-secondary, #4b5563) 82%, var(--color-text-primary, #1b1f24) 18%);
   }
 
   html {
@@ -1745,7 +1745,7 @@ const DESKTOP_SCROLLBAR_CSS = `
 
   #root {
     position: fixed;
-    top: var(--nce-titlebar-height);
+    top: var(--lumoralingo-titlebar-height);
     right: 0;
     bottom: 0;
     left: 0;
@@ -1762,21 +1762,21 @@ const DESKTOP_SCROLLBAR_CSS = `
     min-height: 100%;
   }
 
-  #nce-desktop-shell-titlebar {
+  #lumoralingo-desktop-shell-titlebar {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: var(--nce-titlebar-height);
+    height: var(--lumoralingo-titlebar-height);
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: 8px;
     padding: 0 6px 0 12px;
     background:
-      radial-gradient(circle at 18% -60%, var(--nce-titlebar-glow-primary), transparent 56%),
-      linear-gradient(180deg, var(--nce-titlebar-bg-start), var(--nce-titlebar-bg-end));
-    border-bottom: 1px solid var(--nce-titlebar-border);
+      radial-gradient(circle at 18% -60%, var(--lumoralingo-titlebar-glow-primary), transparent 56%),
+      linear-gradient(180deg, var(--lumoralingo-titlebar-bg-start), var(--lumoralingo-titlebar-bg-end));
+    border-bottom: 1px solid var(--lumoralingo-titlebar-border);
     border-radius: 0;
     box-shadow: inset 0 -1px 0 rgb(var(--color-border-subtle-rgb, 232 235 240) / 0.45);
     backdrop-filter: blur(6px);
@@ -1785,13 +1785,13 @@ const DESKTOP_SCROLLBAR_CSS = `
     z-index: 2147483000;
   }
 
-  #nce-desktop-shell-drag {
+  #lumoralingo-desktop-shell-drag {
     -webkit-app-region: drag;
     display: flex;
     align-items: center;
     min-width: 220px;
     height: 100%;
-    color: var(--nce-titlebar-text);
+    color: var(--lumoralingo-titlebar-text);
     font-family: "Avenir Next", "Segoe UI", "Noto Sans", sans-serif;
     font-size: 12px;
     letter-spacing: 0.02em;
@@ -1802,7 +1802,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     opacity: 0.86;
   }
 
-  #nce-desktop-shell-controls {
+  #lumoralingo-desktop-shell-controls {
     -webkit-app-region: no-drag;
     display: inline-flex;
     align-items: center;
@@ -1811,14 +1811,14 @@ const DESKTOP_SCROLLBAR_CSS = `
     padding-right: 2px;
   }
 
-  .nce-desktop-shell-btn {
+  .lumoralingo-desktop-shell-btn {
     -webkit-app-region: no-drag;
     width: 34px;
-    height: calc(var(--nce-titlebar-height) - 8px);
+    height: calc(var(--lumoralingo-titlebar-height) - 8px);
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: var(--nce-titlebar-btn-color);
+    color: var(--lumoralingo-titlebar-btn-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1826,22 +1826,22 @@ const DESKTOP_SCROLLBAR_CSS = `
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
 
-  .nce-desktop-shell-btn:hover {
-    background: var(--nce-titlebar-btn-hover);
-    border-color: var(--nce-titlebar-btn-border);
+  .lumoralingo-desktop-shell-btn:hover {
+    background: var(--lumoralingo-titlebar-btn-hover);
+    border-color: var(--lumoralingo-titlebar-btn-border);
   }
 
-  .nce-desktop-shell-btn:active {
+  .lumoralingo-desktop-shell-btn:active {
     transform: translateY(1px);
   }
 
-  .nce-desktop-shell-btn--close:hover {
+  .lumoralingo-desktop-shell-btn--close:hover {
     background: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.16);
     border-color: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.34);
     color: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.86);
   }
 
-  .nce-desktop-shell-btn svg {
+  .lumoralingo-desktop-shell-btn svg {
     width: 11px;
     height: 11px;
     stroke: currentColor;
@@ -1894,7 +1894,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
 
     const rootEl = document.getElementById('root');
     const rootStyle = window.getComputedStyle(document.documentElement);
-    const rawHeight = rootStyle.getPropertyValue('--nce-titlebar-height') || '0px';
+    const rawHeight = rootStyle.getPropertyValue('--lumoralingo-titlebar-height') || '0px';
     const fromVar = Number.parseFloat(rawHeight);
     const fromRootTop = rootEl ? rootEl.getBoundingClientRect().top : 0;
     let height = fromRootTop > 0 ? fromRootTop : fromVar;
@@ -1902,7 +1902,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       height = 38;
     }
     height = Math.max(34, Math.min(48, Math.round(height)));
-    document.documentElement.style.setProperty('--nce-titlebar-height', String(height) + 'px');
+    document.documentElement.style.setProperty('--lumoralingo-titlebar-height', String(height) + 'px');
 
     if (rootEl) {
       rootEl.style.position = 'fixed';
@@ -1914,7 +1914,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       rootEl.style.overflow = 'hidden';
     }
 
-    if (document.getElementById('nce-desktop-shell-titlebar')) {
+    if (document.getElementById('lumoralingo-desktop-shell-titlebar')) {
       return;
     }
 
@@ -1924,21 +1924,21 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     }
 
     const titlebar = document.createElement('div');
-    titlebar.id = 'nce-desktop-shell-titlebar';
+    titlebar.id = 'lumoralingo-desktop-shell-titlebar';
     titlebar.setAttribute('aria-hidden', 'true');
     titlebar.style.height = String(height) + 'px';
 
     const drag = document.createElement('div');
-    drag.id = 'nce-desktop-shell-drag';
+    drag.id = 'lumoralingo-desktop-shell-drag';
     drag.textContent = 'LumoraLingo';
 
     const controls = document.createElement('div');
-    controls.id = 'nce-desktop-shell-controls';
+    controls.id = 'lumoralingo-desktop-shell-controls';
 
     const mkBtn = (cls, title, svgPath, onClick) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'nce-desktop-shell-btn ' + cls;
+      btn.className = 'lumoralingo-desktop-shell-btn ' + cls;
       btn.setAttribute('title', title);
       btn.setAttribute('tabindex', '-1');
       btn.innerHTML = "<svg viewBox='0 0 12 12' aria-hidden='true'><path d='" + svgPath + "'/></svg>";
@@ -1951,13 +1951,13 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     };
 
     controls.appendChild(
-      mkBtn('nce-desktop-shell-btn--min', 'Minimize', 'M2 6h8', () => shell.minimizeWindow()),
+      mkBtn('lumoralingo-desktop-shell-btn--min', 'Minimize', 'M2 6h8', () => shell.minimizeWindow()),
     );
     controls.appendChild(
-      mkBtn('nce-desktop-shell-btn--max', 'Maximize', 'M2.5 2.5h7v7h-7z', () => shell.toggleMaximizeWindow()),
+      mkBtn('lumoralingo-desktop-shell-btn--max', 'Maximize', 'M2.5 2.5h7v7h-7z', () => shell.toggleMaximizeWindow()),
     );
     controls.appendChild(
-      mkBtn('nce-desktop-shell-btn--close', 'Close', 'M2.2 2.2l7.6 7.6M9.8 2.2L2.2 9.8', () => shell.closeWindow()),
+      mkBtn('lumoralingo-desktop-shell-btn--close', 'Close', 'M2.2 2.2l7.6 7.6M9.8 2.2L2.2 9.8', () => shell.closeWindow()),
     );
 
     titlebar.appendChild(drag);
@@ -2360,7 +2360,7 @@ ipcMain.handle(
 ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.exportDiagnosticsBundle);
   const iso = new Date().toISOString().replace(/[:.]/g, "-");
-  const defaultFileName = `nce-diagnostics-${iso}.zip`;
+  const defaultFileName = `lumoralingo-diagnostics-${iso}.zip`;
 
   const saveResult = mainWindow
     ? await dialog.showSaveDialog(mainWindow, {

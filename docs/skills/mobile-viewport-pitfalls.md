@@ -116,7 +116,7 @@ useEffect(() => {
 - 根容器应使用 fixed 壳（桌面壳需保留标题栏偏移）：
 
 ```tsx
-<div className="fixed inset-x-0 bottom-0 top-[var(--nce-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
+<div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none">
 ```
 
 - 同时在 mount 阶段锁定 `html/body` 滚动并在 unmount 恢复；必要时先执行 `window.scrollTo(0, 0)` 清理继承滚动位。

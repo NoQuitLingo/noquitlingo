@@ -511,7 +511,7 @@ const ReaderView = ({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--nce-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-bg-base text-text-primary font-mono selection:bg-accent-primary selection:text-text-inverse">
       {/* GLOBAL NOISE TEXTURE OVERLAY */}
       <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 bg-[url('https://grainy-gradients.vercel.app/noise.svg')]"></div>
 

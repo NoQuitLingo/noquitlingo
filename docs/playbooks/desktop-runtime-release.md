@@ -81,15 +81,15 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 When `frame: false` + custom titlebar are enabled, desktop layout must treat the titlebar as a viewport crop, not extra document spacing.
 
 - Do NOT use `body padding-top` as titlebar compensation while app content still uses `100vh/100dvh`; this double-counts height and creates ghost scrolling.
-- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--nce-titlebar-height); right: 0; bottom: 0; left: 0; }`.
+- Pin the app root to the usable rectangle: `#root { position: fixed; top: var(--lumoralingo-titlebar-height); right: 0; bottom: 0; left: 0; }`.
 - Keep document-level scrolling disabled (`html/body`) and let route content own scrolling inside the root viewport.
-- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--nce-titlebar-height, 0px)` to stay desktop-safe.
-- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--nce-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
+- Any `min-height: calc(100dvh-...)` formula in web routes must subtract `var(--lumoralingo-titlebar-height, 0px)` to stay desktop-safe.
+- Fullscreen route wrappers should use a titlebar-aware viewport utility (for example `height: calc(100dvh - var(--lumoralingo-titlebar-height, 0px))`) instead of raw `100dvh`/`h-safe-viewport`.
 - Renderer polish ordering matters: apply injected CSS first, then run geometry/titlebar script; parallel execution can trigger delayed root reflow and visible page jump.
 
 Quick debug checklist (desktop ghost scroll):
 
 - Confirm which layer scrolls (`html`, `body`, `#root`, or route container) via `scrollHeight > clientHeight`.
 - Verify titlebar offset is applied exactly once (either geometry crop or spacing, never both).
-- Check route-specific `100vh/100dvh` formulas for missing `--nce-titlebar-height` subtraction.
+- Check route-specific `100vh/100dvh` formulas for missing `--lumoralingo-titlebar-height` subtraction.
 - If layout shifts after initial paint (~1s), check desktop polish injection order (`insertCSS` before geometry `executeJavaScript`).

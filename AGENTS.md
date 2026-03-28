@@ -142,9 +142,9 @@ test environment account:
   - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.lumoraDesktop`).
   - Security boundaries remain strict (origin/frame checks + approved absolute-root file IPC).
   - Windows shell pitfalls (tray icon rasterization, native window shaping, scroll/titlebar constraints) are persistent and should be preserved.
-  - Frameless titlebar layout should use root viewport cropping (`#root` fixed with `top: var(--nce-titlebar-height); bottom: 0`) instead of `body` padding compensation to avoid ghost scrolling.
-  - Desktop routes that use `100dvh`/`100vh` formulas (especially `/nav` no-history min-height guards) must subtract `var(--nce-titlebar-height, 0px)`.
-  - Desktop fullscreen route wrappers should use a titlebar-aware viewport height (`100dvh - var(--nce-titlebar-height, 0px)`) instead of raw `h-safe-viewport` to avoid top overflow after shell inset changes.
+  - Frameless titlebar layout should use root viewport cropping (`#root` fixed with `top: var(--lumoralingo-titlebar-height); bottom: 0`) instead of `body` padding compensation to avoid ghost scrolling.
+  - Desktop routes that use `100dvh`/`100vh` formulas (especially `/nav` no-history min-height guards) must subtract `var(--lumoralingo-titlebar-height, 0px)`.
+  - Desktop fullscreen route wrappers should use a titlebar-aware viewport height (`100dvh - var(--lumoralingo-titlebar-height, 0px)`) instead of raw `h-safe-viewport` to avoid top overflow after shell inset changes.
   - Desktop renderer polish must apply injected CSS before geometry script execution; parallel injection can cause delayed (about 1s) root reflow and visible page jump.
 
 ## Deployment Script Notes
