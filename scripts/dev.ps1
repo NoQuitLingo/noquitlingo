@@ -2,7 +2,7 @@ param(
     [switch]$Https
 )
 
-Write-Host "Starting NCE English Practices Server..."
+Write-Host "Starting LumoraLingo Server..."
 if ($Https) {
     $env:USE_HTTPS = "true"
     Write-Host "Mode: HTTPS Enabled" -ForegroundColor Green

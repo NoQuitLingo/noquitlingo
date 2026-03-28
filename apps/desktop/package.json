@@ -1,8 +1,8 @@
 {
   "name": "@nce/desktop",
   "version": "0.1.0",
-  "description": "NCE desktop shell",
-  "author": "NCE Team",
+  "description": "LumoraLingo desktop shell",
+  "author": "LumoraLingo Team",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

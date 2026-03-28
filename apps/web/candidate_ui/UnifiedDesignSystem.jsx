@@ -29,7 +29,7 @@ import {
  * =============================================================================
  *
  * 核心理念 (Core Philosophy):
- * 融合 Pointer 的现代感与 NCE 的教育功能。
+ * 融合 Pointer 的现代感与 LumoraLingo 的教育功能。
  * 深绿色渐变背景 + 网格纹理 + 毛玻璃卡片 + 胶囊按钮。
  *
  * 1. 色彩策略 (Color Strategy):
@@ -88,7 +88,7 @@ const UnifiedDesignSystem = () => {
                 <Zap size={22} className="text-[#0A0F0D] fill-current" />
               </div>
               <span className="text-xl font-semibold text-white tracking-tight">
-                NCE
+                LumoraLingo
               </span>
             </div>
 

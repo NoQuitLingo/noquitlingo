@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NCE Desktop Diagnostics</title>
+    <title>LumoraLingo Desktop Diagnostics</title>
     <style>
       :root {
         --bg-1: #09203f;
@@ -123,7 +123,7 @@
   </head>
   <body>
     <section class="card">
-      <h1 id="title">NCE Desktop Diagnostics</h1>
+      <h1 id="title">LumoraLingo Desktop Diagnostics</h1>
       <p class="subtitle" id="message">
         Startup issue detected. Check details below, fix the dependency, and try
         loading again.
@@ -145,7 +145,7 @@
 
     <script>
       const params = new URLSearchParams(window.location.search);
-      const title = params.get("title") || "NCE Desktop Diagnostics";
+      const title = params.get("title") || "LumoraLingo Desktop Diagnostics";
       const message = params.get("message") || "Startup issue detected.";
 
       document.getElementById("title").textContent = title;
@@ -175,7 +175,7 @@
         details.appendChild(row);
       }
 
-      const desktopApi = window.nceDesktop || {};
+      const desktopApi = window.lumoraDesktop || {};
 
       document.getElementById("retry").addEventListener("click", () => {
         if (desktopApi.retryLoad) {

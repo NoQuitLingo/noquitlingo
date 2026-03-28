@@ -9,7 +9,9 @@ const __dirname = dirname(__filename);
 const repoRoot = join(__dirname, "..", "..", "..");
 
 const isWin = process.platform === "win32";
-const outputFileName = isWin ? "nce-backend.exe" : "nce-backend";
+const outputFileName = isWin
+  ? "lumoralingo-backend.exe"
+  : "lumoralingo-backend";
 const sidecarDir = join(repoRoot, "apps", "desktop", "resources", "backend");
 const outputPath = join(sidecarDir, outputFileName);
 const tmpDir = join(repoRoot, "apps", "desktop", ".tmp", "pyinstaller");
@@ -55,7 +57,7 @@ function main() {
     "--clean",
     "--onefile",
     "--name",
-    "nce-backend",
+    "lumoralingo-backend",
     "--distpath",
     sidecarDir,
     "--workpath",

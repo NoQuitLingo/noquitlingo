@@ -1,4 +1,4 @@
-# Product Roadmap: NCE Active Grammar Gym
+# Product Roadmap: LumoraLingo Active Grammar Gym
 
 > **Core Philosophy**: "Active Usage over Passive Memorization."
 > **Strategy**: A 4-Stage Learning Path (Context -> Drill -> Apply -> Speak).

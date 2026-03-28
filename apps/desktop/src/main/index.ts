@@ -84,7 +84,7 @@ type StartupIssue = {
   detail: string;
 };
 
-const DESKTOP_PROTOCOL = "nce";
+const DESKTOP_PROTOCOL = "lumoralingo";
 
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
@@ -103,7 +103,7 @@ const LOG_ROTATION_CHECK_INTERVAL = 200;
 const WINDOW_CORNER_RADIUS = 6;
 
 function getConfiguredExternalOrigins(): Set<string> | null {
-  const raw = process.env.NCE_DESKTOP_EXTERNAL_ORIGINS;
+  const raw = process.env.LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS;
   if (!raw || !raw.trim()) {
     return null;
   }
@@ -342,18 +342,25 @@ function toTaskRecord(input: DesktopTaskInput): DesktopTaskRecord {
 }
 
 function shouldEnableAutoUpdate(): boolean {
-  return app.isPackaged && parseBool(process.env.NCE_DESKTOP_AUTO_UPDATE);
+  return (
+    app.isPackaged && parseBool(process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE)
+  );
 }
 
 function shouldEnableTray(): boolean {
-  if (!Object.prototype.hasOwnProperty.call(process.env, "NCE_DESKTOP_TRAY")) {
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      process.env,
+      "LUMORALINGO_DESKTOP_TRAY",
+    )
+  ) {
     return true;
   }
-  return parseBool(process.env.NCE_DESKTOP_TRAY);
+  return parseBool(process.env.LUMORALINGO_DESKTOP_TRAY);
 }
 
 function getAutoUpdateFeedUrl(): string | null {
-  const value = process.env.NCE_DESKTOP_AUTO_UPDATE_FEED_URL;
+  const value = process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL;
   if (!value) {
     return null;
   }
@@ -369,13 +376,13 @@ function applyAutoLaunchSetting(): void {
   if (
     !Object.prototype.hasOwnProperty.call(
       process.env,
-      "NCE_DESKTOP_AUTO_LAUNCH",
+      "LUMORALINGO_DESKTOP_AUTO_LAUNCH",
     )
   ) {
     return;
   }
 
-  const openAtLogin = parseBool(process.env.NCE_DESKTOP_AUTO_LAUNCH);
+  const openAtLogin = parseBool(process.env.LUMORALINGO_DESKTOP_AUTO_LAUNCH);
   app.setLoginItemSettings({ openAtLogin });
   logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
 }
@@ -450,7 +457,8 @@ function assertTrustedIpcSender(
 
 function getBackendHealthUrl(): string {
   return (
-    process.env.NCE_DESKTOP_BACKEND_HEALTH_URL || DEFAULT_BACKEND_HEALTH_URL
+    process.env.LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL ||
+    DEFAULT_BACKEND_HEALTH_URL
   );
 }
 
@@ -472,16 +480,16 @@ function parseBackendMode(value: string | undefined): BackendMode {
 }
 
 function getBackendMode(): BackendMode {
-  if (process.env.NCE_DESKTOP_MANAGED_BACKEND) {
-    return parseBool(process.env.NCE_DESKTOP_MANAGED_BACKEND)
+  if (process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND) {
+    return parseBool(process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND)
       ? "managed"
       : "external";
   }
-  return parseBackendMode(process.env.NCE_DESKTOP_BACKEND_MODE);
+  return parseBackendMode(process.env.LUMORALINGO_DESKTOP_BACKEND_MODE);
 }
 
 function getBundledBackendCommand(): string | null {
-  const override = process.env.NCE_DESKTOP_BACKEND_SIDECAR_CMD;
+  const override = process.env.LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD;
   if (override) {
     return override;
   }
@@ -489,11 +497,11 @@ function getBundledBackendCommand(): string | null {
   const candidates =
     process.platform === "win32"
       ? [
-          join(process.resourcesPath, "backend", "nce-backend.exe"),
+          join(process.resourcesPath, "backend", "lumoralingo-backend.exe"),
           join(process.resourcesPath, "backend", "start-backend.cmd"),
         ]
       : [
-          join(process.resourcesPath, "backend", "nce-backend"),
+          join(process.resourcesPath, "backend", "lumoralingo-backend"),
           join(process.resourcesPath, "backend", "start-backend.sh"),
         ];
 
@@ -507,8 +515,8 @@ function getBundledBackendCommand(): string | null {
 }
 
 function getManagedBackendCommand(): string {
-  if (process.env.NCE_DESKTOP_BACKEND_CMD) {
-    return process.env.NCE_DESKTOP_BACKEND_CMD;
+  if (process.env.LUMORALINGO_DESKTOP_BACKEND_CMD) {
+    return process.env.LUMORALINGO_DESKTOP_BACKEND_CMD;
   }
   return "uv run python -m app.main";
 }
@@ -610,7 +618,7 @@ function createZipArchive(
 }
 
 function getSmokeExitDelayMs(): number | null {
-  const value = process.env.NCE_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS;
+  const value = process.env.LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS;
   if (!value) {
     return null;
   }
@@ -720,7 +728,7 @@ async function startManagedBackendIfNeeded(): Promise<
       title: "Backend launcher missing",
       message: `Backend mode '${mode}' is enabled, but no launcher command was resolved.`,
       detail:
-        "Provide a sidecar backend binary/script in resources/backend or set NCE_DESKTOP_BACKEND_SIDECAR_CMD.",
+        "Provide a sidecar backend binary/script in resources/backend or set LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
     };
   }
 
@@ -839,8 +847,8 @@ async function applyManagedBackendSettingsChange(
 }
 
 function resolveAppUrl() {
-  if (process.env.NCE_DESKTOP_WEB_URL) {
-    return process.env.NCE_DESKTOP_WEB_URL;
+  if (process.env.LUMORALINGO_DESKTOP_WEB_URL) {
+    return process.env.LUMORALINGO_DESKTOP_WEB_URL;
   }
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
@@ -1302,7 +1310,7 @@ async function checkForUpdatesFromMenu(): Promise<void> {
       type: "info",
       title: "Auto Update Disabled",
       message:
-        "Auto-update is not enabled. Set NCE_DESKTOP_AUTO_UPDATE=true in packaged runtime to activate update checks.",
+        "Auto-update is not enabled. Set LUMORALINGO_DESKTOP_AUTO_UPDATE=true in packaged runtime to activate update checks.",
     });
     return;
   }
@@ -1910,7 +1918,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       return;
     }
 
-    const shell = window.nceDesktop;
+    const shell = window.lumoraDesktop;
     if (!shell?.minimizeWindow || !shell?.toggleMaximizeWindow || !shell?.closeWindow) {
       return;
     }
@@ -2081,7 +2089,7 @@ function shouldUseCustomWindowShape(): boolean {
     return false;
   }
 
-  return process.env.NCE_DESKTOP_ENABLE_LEGACY_SHAPE === "true";
+  return process.env.LUMORALINGO_DESKTOP_ENABLE_LEGACY_SHAPE === "true";
 }
 
 function applyNativeRoundedShape(win: BrowserWindow): void {
@@ -2158,7 +2166,10 @@ function createMainWindow() {
     applyNativeRoundedShape(win);
   });
 
-  if (!app.isPackaged && process.env.NCE_DESKTOP_OPEN_DEVTOOLS === "true") {
+  if (
+    !app.isPackaged &&
+    process.env.LUMORALINGO_DESKTOP_OPEN_DEVTOOLS === "true"
+  ) {
     win.webContents.openDevTools({ mode: "detach" });
   }
 

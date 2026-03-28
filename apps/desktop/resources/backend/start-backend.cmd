@@ -1,11 +1,11 @@
 @echo off
 setlocal
 
-if defined NCE_DESKTOP_BACKEND_CMD (
-  cmd /c "%NCE_DESKTOP_BACKEND_CMD%"
+if defined LUMORALINGO_DESKTOP_BACKEND_CMD (
+  cmd /c "%LUMORALINGO_DESKTOP_BACKEND_CMD%"
   exit /b %ERRORLEVEL%
 )
 
-echo [nce-desktop] No bundled backend executable found.
-echo [nce-desktop] Set NCE_DESKTOP_BACKEND_CMD or provide nce-backend.exe.
+echo [lumoralingo-desktop] No bundled backend executable found.
+echo [lumoralingo-desktop] Set LUMORALINGO_DESKTOP_BACKEND_CMD or provide lumoralingo-backend.exe.
 exit /b 1

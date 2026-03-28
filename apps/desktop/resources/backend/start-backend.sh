@@ -1,10 +1,10 @@
 #!/usr/bin/env sh
 
-if [ -n "$NCE_DESKTOP_BACKEND_CMD" ]; then
-  sh -c "$NCE_DESKTOP_BACKEND_CMD"
+if [ -n "$LUMORALINGO_DESKTOP_BACKEND_CMD" ]; then
+  sh -c "$LUMORALINGO_DESKTOP_BACKEND_CMD"
   exit $?
 fi
 
-echo "[nce-desktop] No bundled backend executable found."
-echo "[nce-desktop] Set NCE_DESKTOP_BACKEND_CMD or provide nce-backend."
+echo "[lumoralingo-desktop] No bundled backend executable found."
+echo "[lumoralingo-desktop] Set LUMORALINGO_DESKTOP_BACKEND_CMD or provide lumoralingo-backend."
 exit 1

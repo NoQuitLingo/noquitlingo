@@ -9,7 +9,9 @@ const TIMEOUT_MS = 120000;
 function startFixtureServer() {
   const server = http.createServer((_, res) => {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end("<!doctype html><title>NCE Smoke</title><h1>desktop smoke ok</h1>");
+    res.end(
+      "<!doctype html><title>LumoraLingo Smoke</title><h1>desktop smoke ok</h1>",
+    );
   });
 
   return new Promise((resolve, reject) => {
@@ -22,10 +24,10 @@ function runDesktopPreview() {
   return new Promise((resolve, reject) => {
     const env = {
       ...process.env,
-      NCE_DESKTOP_WEB_URL: TARGET_URL,
-      NCE_DESKTOP_BACKEND_MODE: "off",
-      NCE_DESKTOP_TRAY: "false",
-      NCE_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
+      LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
+      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+      LUMORALINGO_DESKTOP_TRAY: "false",
+      LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
     };
 
     const child = spawn("pnpm --filter @nce/desktop preview", {

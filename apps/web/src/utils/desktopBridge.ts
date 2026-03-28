@@ -130,7 +130,7 @@ function getDesktopApi() {
   if (typeof window === "undefined") {
     return null;
   }
-  return window.nceDesktop ?? null;
+  return window.lumoraDesktop ?? null;
 }
 
 function base64ToFile(

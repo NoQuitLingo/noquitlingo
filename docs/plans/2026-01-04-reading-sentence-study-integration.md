@@ -30,9 +30,9 @@
 两个模式都支持通过 URL 直接打开指定文章：
 
 ```
-/reading?source_id=epub:NCE-Book4:15
-/sentence-study?source_id=epub:NCE-Book4:15
-/sentence-study?source_id=epub:NCE-Book4:15&sentence=5  # 从第5句开始
+/reading?source_id=epub:LumoraLingo-Book4:15
+/sentence-study?source_id=epub:LumoraLingo-Book4:15
+/sentence-study?source_id=epub:LumoraLingo-Book4:15&sentence=5  # 从第5句开始
 ```
 
 ### 1.2 跨模式按钮
@@ -98,7 +98,7 @@ GET /api/content/units/epub/{item_id}/with-status
 Response: {
   "units": [
     {
-      "source_id": "epub:NCE-Book4:15",
+      "source_id": "epub:LumoraLingo-Book4:15",
       "title": "The Universe",
       "reading_sessions": 3,
       "study_progress": { "current_index": 10, "total": 25 },

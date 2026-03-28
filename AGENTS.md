@@ -139,7 +139,7 @@ test environment account:
 - Memory contract (keep in mind):
   - Runtime mode default is `sidecar` and sidecar build is part of desktop `dist:*` pipeline.
   - Desktop verification commands are `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
-  - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.nceDesktop`).
+  - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.lumoraDesktop`).
   - Security boundaries remain strict (origin/frame checks + approved absolute-root file IPC).
   - Windows shell pitfalls (tray icon rasterization, native window shaping, scroll/titlebar constraints) are persistent and should be preserved.
   - Frameless titlebar layout should use root viewport cropping (`#root` fixed with `top: var(--nce-titlebar-height); bottom: 0`) instead of `body` padding compensation to avoid ghost scrolling.

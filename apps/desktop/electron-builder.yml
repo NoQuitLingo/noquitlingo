@@ -1,7 +1,7 @@
-appId: com.nce.desktop
-productName: NCE English Practice
-artifactName: nce-desktop-${version}-${os}-${arch}.${ext}
-copyright: Copyright (c) NCE Team
+appId: com.lumoralingo.desktop
+productName: LumoraLingo
+artifactName: lumoralingo-desktop-${version}-${os}-${arch}.${ext}
+copyright: Copyright (c) LumoraLingo Team
 electronVersion: 39.7.0
 npmRebuild: false
 buildDependenciesFromSource: false

@@ -6,8 +6,8 @@ from uvicorn.config import LOGGING_CONFIG
 
 
 def main() -> None:
-    host = os.getenv("NCE_DESKTOP_BACKEND_HOST", "127.0.0.1")
-    port = int(os.getenv("NCE_DESKTOP_BACKEND_PORT", "8000"))
+    host = os.getenv("LUMORALINGO_DESKTOP_BACKEND_HOST", "127.0.0.1")
+    port = int(os.getenv("LUMORALINGO_DESKTOP_BACKEND_PORT", "8000"))
 
     log_config = copy.deepcopy(LOGGING_CONFIG)
     log_config["formatters"]["default"]["fmt"] = (

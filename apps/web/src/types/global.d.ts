@@ -14,7 +14,7 @@ declare global {
 
   interface Window {
     __LUMORALINGO_DEBUG__?: boolean;
-    nceDesktop?: DesktopApi;
+    lumoraDesktop?: DesktopApi;
   }
 }
 

@@ -17,7 +17,7 @@ import type {
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
 
-contextBridge.exposeInMainWorld("nceDesktop", {
+contextBridge.exposeInMainWorld("lumoraDesktop", {
   platform: process.platform,
   retryLoad: () => {
     ipcRenderer.send(IPC_CHANNELS.retryLoad);

@@ -9,14 +9,14 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 ## Runtime Modes & Sidecar Build
 
-- Desktop backend modes: `NCE_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
+- Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop `dist:*` scripts auto-run `pnpm --filter @nce/desktop build:sidecar:backend`.
-- Sidecar build compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/nce-backend(.exe)`.
+- Sidecar build compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)`.
 
 ## CI / Release / Verification
 
 - Build workflow: `.github/workflows/desktop-build.yml` (Windows smoke+package on push; macOS/Linux via manual dispatch).
-- Release workflow: `.github/workflows/desktop-release.yml` signs Windows installers on `desktop-v*` tags using `NCE_WIN_CERT_BASE64` + `NCE_WIN_CERT_PASSWORD` and publishes `latest*.yml` updater metadata.
+- Release workflow: `.github/workflows/desktop-release.yml` signs Windows installers on `desktop-v*` tags using `LUMORALINGO_WIN_CERT_BASE64` + `LUMORALINGO_WIN_CERT_PASSWORD` and publishes `latest*.yml` updater metadata.
 - Verification commands:
   - `pnpm test:desktop:smoke`
   - `pnpm test:desktop:e2e`
@@ -28,14 +28,14 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.
 - Runtime options:
-  - auto-update: `NCE_DESKTOP_AUTO_UPDATE` (optional `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`)
-  - deep links: `nce://`
-  - auto launch: `NCE_DESKTOP_AUTO_LAUNCH=true|false`
-  - tray mode: `NCE_DESKTOP_TRAY=false` disables close-to-tray
+  - auto-update: `LUMORALINGO_DESKTOP_AUTO_UPDATE` (optional `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`)
+  - deep links: `lumoralingo://`
+  - auto launch: `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`
+  - tray mode: `LUMORALINGO_DESKTOP_TRAY=false` disables close-to-tray
 
 ## Preload IPC Contract
 
-- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.nceDesktop`.
+- Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
 - Settings snapshot APIs: `getSettingsSnapshot`, `saveSettingsSnapshot`.
@@ -52,7 +52,7 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 ## Security Guardrails
 
 - Permission requests (`media`, `notifications`) are app-origin only.
-- Optional external-link allowlist via `NCE_DESKTOP_EXTERNAL_ORIGINS`.
+- Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
 - File-system IPC only accepts absolute paths under approved roots (`downloads/documents/desktop/temp/userData`).
 

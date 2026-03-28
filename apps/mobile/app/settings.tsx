@@ -491,7 +491,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
 
         <Text className="text-text-muted text-xs text-center font-mono mb-8">
-          NCE Practice v1.0.0 (Mobile)
+          LumoraLingo v1.0.0 (Mobile)
         </Text>
       </ScrollView>
 

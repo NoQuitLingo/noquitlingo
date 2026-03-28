@@ -1,4 +1,4 @@
-# NCE Desktop
+# LumoraLingo Desktop
 
 Electron desktop shell for the existing web app.
 
@@ -16,22 +16,22 @@ This command starts:
 
 ## Environment Variables
 
-- `NCE_DESKTOP_WEB_URL`: override URL loaded by desktop app
-- `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
-- `NCE_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
-- `NCE_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `NCE_DESKTOP_BACKEND_MODE=managed`
-- `NCE_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python -m app.main`)
-- `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
-- `NCE_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
-- `NCE_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
-- `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
-- `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
-- `NCE_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
-- `NCE_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
+- `LUMORALINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
+- `LUMORALINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
+- `LUMORALINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
+- `LUMORALINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `LUMORALINGO_DESKTOP_BACKEND_MODE=managed`
+- `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python -m app.main`)
+- `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
+- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
+- `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
+- `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
 
 ## Desktop API Bridge (Preload)
 
-Renderer gets a scoped `window.nceDesktop` API:
+Renderer gets a scoped `window.lumoraDesktop` API:
 
 - `retryLoad()`
 - `upsertTask(task)` / `removeTask(taskId)` / `listTasks()` / `clearTasks()`
@@ -68,14 +68,14 @@ Desktop app now provides native menus:
 
 ## Deep Link Protocol
 
-Desktop registers `nce://` protocol on startup.
+Desktop registers `lumoralingo://` protocol on startup.
 
-- Example: `nce://player/podcast/123`
+- Example: `lumoralingo://player/podcast/123`
 - App maps protocol URL to the configured web base URL and focuses existing window
 
 ## Tray Mode (Optional)
 
-By default tray mode is enabled. Set `NCE_DESKTOP_TRAY=false` to disable it.
+By default tray mode is enabled. Set `LUMORALINGO_DESKTOP_TRAY=false` to disable it.
 
 When tray mode is enabled:
 
@@ -120,7 +120,7 @@ To build packaged sidecar backend binary only:
 pnpm --filter @nce/desktop build:sidecar:backend
 ```
 
-This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/nce-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
+This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
 
 ## Smoke Test
 
@@ -136,7 +136,7 @@ The smoke script starts a local fixture page, boots desktop preview, verifies UR
 pnpm --filter @nce/desktop test:e2e
 ```
 
-This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`nce://...`).
+This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).
 
 ## Package Installer
 
@@ -164,8 +164,8 @@ pnpm dist:desktop:win:signed
 
 - Workflow: `.github/workflows/desktop-release.yml`
 - Required repository secrets:
-  - `NCE_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
-  - `NCE_WIN_CERT_PASSWORD`: certificate password
+  - `LUMORALINGO_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
+  - `LUMORALINGO_WIN_CERT_PASSWORD`: certificate password
 - Tag-based release trigger: `desktop-v*` (for example `desktop-v0.2.0`)
 
 Build workflow `.github/workflows/desktop-build.yml`:
@@ -177,5 +177,5 @@ Build workflow `.github/workflows/desktop-build.yml`:
 
 Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
 
-- Sidecar mode expects `nce-backend.exe` (Windows) or `nce-backend` (macOS/Linux).
-- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `NCE_DESKTOP_BACKEND_CMD`.
+- Sidecar mode expects `lumoralingo-backend.exe` (Windows) or `lumoralingo-backend` (macOS/Linux).
+- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `LUMORALINGO_DESKTOP_BACKEND_CMD`.

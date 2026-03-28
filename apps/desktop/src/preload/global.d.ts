@@ -16,7 +16,7 @@ import type {
   WriteTextFileRequest,
 } from "../shared/ipc";
 
-type NceDesktopApi = {
+type LumoraDesktopApi = {
   platform: NodeJS.Platform;
   retryLoad: () => void;
   openLogDir: () => Promise<string>;
@@ -57,7 +57,7 @@ type NceDesktopApi = {
 
 declare global {
   interface Window {
-    nceDesktop?: NceDesktopApi;
+    lumoraDesktop?: LumoraDesktopApi;
   }
 }
 

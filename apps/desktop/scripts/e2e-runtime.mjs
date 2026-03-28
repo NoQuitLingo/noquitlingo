@@ -18,7 +18,7 @@ function startFixtureServer() {
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>NCE Desktop E2E</title>
+    <title>LumoraLingo Desktop E2E</title>
   </head>
   <body>
     <main id="app">desktop-e2e-ready</main>
@@ -49,10 +49,10 @@ async function run() {
     args: [mainEntry],
     env: {
       ...process.env,
-      NCE_DESKTOP_WEB_URL: BASE_URL,
-      NCE_DESKTOP_BACKEND_MODE: "off",
-      NCE_DESKTOP_AUTO_UPDATE: "false",
-      NCE_DESKTOP_TRAY: "true",
+      LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
+      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+      LUMORALINGO_DESKTOP_TRAY: "true",
     },
   });
 
@@ -61,8 +61,8 @@ async function run() {
     await window.waitForURL(`${BASE_URL}/`);
 
     const runtimeInfo = await window.evaluate(async () => {
-      return window.nceDesktop?.getRuntimeInfo
-        ? window.nceDesktop.getRuntimeInfo()
+      return window.lumoraDesktop?.getRuntimeInfo
+        ? window.lumoraDesktop.getRuntimeInfo()
         : null;
     });
 
@@ -71,8 +71,8 @@ async function run() {
     assert.equal(runtimeInfo.backendMode, "off");
 
     const saveOk = await window.evaluate(async () => {
-      return window.nceDesktop?.saveSettingsSnapshot
-        ? window.nceDesktop.saveSettingsSnapshot({
+      return window.lumoraDesktop?.saveSettingsSnapshot
+        ? window.lumoraDesktop.saveSettingsSnapshot({
             e2e: true,
             scope: "desktop-runtime",
             nested: { ok: 1 },
@@ -82,8 +82,8 @@ async function run() {
     assert.equal(saveOk, true, "settings snapshot should save successfully");
 
     const snapshot = await window.evaluate(async () => {
-      return window.nceDesktop?.getSettingsSnapshot
-        ? window.nceDesktop.getSettingsSnapshot()
+      return window.lumoraDesktop?.getSettingsSnapshot
+        ? window.lumoraDesktop.getSettingsSnapshot()
         : null;
     });
     assert(
@@ -92,12 +92,12 @@ async function run() {
     );
 
     const taskOpsAck = await window.evaluate(async () => {
-      if (!window.nceDesktop?.clearTasks) {
+      if (!window.lumoraDesktop?.clearTasks) {
         return false;
       }
 
-      await window.nceDesktop.clearTasks();
-      await window.nceDesktop.upsertTask({
+      await window.lumoraDesktop.clearTasks();
+      await window.lumoraDesktop.upsertTask({
         id: "podcast:dl-1",
         title: "Episode 1",
         category: "download",
@@ -105,13 +105,13 @@ async function run() {
         detail: "50%",
       });
 
-      const listed = await window.nceDesktop.listTasks();
+      const listed = await window.lumoraDesktop.listTasks();
       if (!Array.isArray(listed) || listed.length !== 1) {
         return false;
       }
 
-      await window.nceDesktop.removeTask("podcast:dl-1");
-      const listedAfterRemove = await window.nceDesktop.listTasks();
+      await window.lumoraDesktop.removeTask("podcast:dl-1");
+      const listedAfterRemove = await window.lumoraDesktop.listTasks();
       return Array.isArray(listedAfterRemove) && listedAfterRemove.length === 0;
     });
     assert.equal(
@@ -121,7 +121,7 @@ async function run() {
     );
 
     const fileOpsAck = await window.evaluate(async () => {
-      const shell = window.nceDesktop;
+      const shell = window.lumoraDesktop;
       if (
         !shell?.getSystemPath ||
         !shell?.writeTextFile ||
@@ -135,7 +135,7 @@ async function run() {
         return false;
       }
 
-      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}nce-desktop-e2e.txt`;
+      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}lumoralingo-desktop-e2e.txt`;
       const writeOk = await shell.writeTextFile({
         filePath,
         content: "desktop-fs-ok",
@@ -170,7 +170,7 @@ async function run() {
         },
         deepLink,
       );
-    }, "nce://player/podcast/123?from=e2e");
+    }, "lumoralingo://player/podcast/123?from=e2e");
 
     await delay(800);
     const currentUrl = await window.evaluate(() => window.location.href);

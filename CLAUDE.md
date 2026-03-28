@@ -139,7 +139,7 @@ test environment account:
 - Memory contract (keep in mind):
   - Runtime mode default is `sidecar` and sidecar build is part of desktop `dist:*` pipeline.
   - Desktop verification commands are `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
-  - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.nceDesktop`).
+  - Preload contract source stays in `apps/desktop/src/shared/ipc.ts` (`window.lumoraDesktop`).
   - Security boundaries remain strict (origin/frame checks + approved absolute-root file IPC).
   - Windows shell pitfalls (tray icon rasterization, native window shaping, scroll/titlebar constraints) are persistent and should be preserved.
   - Frameless titlebar layout should use root viewport cropping (`#root` fixed with `top: var(--nce-titlebar-height); bottom: 0`) instead of `body` padding compensation to avoid ghost scrolling.
@@ -436,15 +436,15 @@ A centralized logging system that collects both frontend and backend logs.
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category        | Description                   | Color  |
+| Category | Description | Color |
 | --------------- | ----------------------------- | ------ |
-| `user_input`    | User speech/text, STT results | Blue   |
-| `agent_output`  | AI responses, TTS             | Green  |
-| `function_call` | Tool/function executions      | Violet |
-| `audio`         | Audio processing, chunks      | Cyan   |
-| `network`       | API calls, WebSocket, latency | Yellow |
-| `lifecycle`     | Connect/disconnect/init       | White  |
-| `general`       | Default                       | White  |
+| `user_input` | User speech/text, STT results | Blue |
+| `agent_output` | AI responses, TTS | Green |
+| `function_call` | Tool/function executions | Violet |
+| `audio` | Audio processing, chunks | Cyan |
+| `network` | API calls, WebSocket, latency | Yellow |
+| `lifecycle` | Connect/disconnect/init | White |
+| `general` | Default | White |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 

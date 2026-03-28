@@ -38,7 +38,7 @@ Build sidecar backend binary (used by packaged default `sidecar` mode):
 pnpm --filter @nce/desktop build:sidecar:backend
 ```
 
-This command compiles `scripts/desktop_sidecar_backend.py` via PyInstaller and writes `apps/desktop/resources/backend/nce-backend(.exe)` with bundled `apps/web/dist`.
+This command compiles `scripts/desktop_sidecar_backend.py` via PyInstaller and writes `apps/desktop/resources/backend/lumoralingo-backend(.exe)` with bundled `apps/web/dist`.
 
 ## Smoke Test
 
@@ -76,17 +76,17 @@ pnpm dist:desktop:win:signed
 
 ## Environment Variables
 
-- `NCE_DESKTOP_WEB_URL`: override web entry URL loaded by Electron
-- `NCE_DESKTOP_OPEN_DEVTOOLS=true`: open DevTools automatically in development
-- `NCE_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off`
-- `NCE_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for managed mode
-- `NCE_DESKTOP_BACKEND_CMD`: backend command in managed mode
-- `NCE_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
-- `NCE_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
-- `NCE_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
-- `NCE_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
-- `NCE_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
-- `NCE_DESKTOP_TRAY=true|false`: control tray behavior (default enabled)
+- `LUMORALINGO_DESKTOP_WEB_URL`: override web entry URL loaded by Electron
+- `LUMORALINGO_DESKTOP_OPEN_DEVTOOLS=true`: open DevTools automatically in development
+- `LUMORALINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off`
+- `LUMORALINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for managed mode
+- `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend command in managed mode
+- `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
+- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: readiness probe URL before loading window
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE=true`: enable auto-updater in packaged app
+- `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic feed URL for updater
+- `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
+- `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray behavior (default enabled)
 
 Windows code signing env vars used by `electron-builder`:
 
@@ -107,7 +107,7 @@ Windows code signing env vars used by `electron-builder`:
 - Native application menu is enabled with desktop-oriented actions and shortcuts (`CmdOrCtrl+R`, `CmdOrCtrl+Shift+L`).
 - Auto-update checks are integrated via `electron-updater` (disabled by default; enabled by env in packaged builds).
 - Runtime crash recovery hooks handle renderer/main failures and offer relaunch flow with logged diagnostics.
-- Custom protocol deep links (`nce://...`) are registered and routed to app URLs in existing/single-instance window.
+- Custom protocol deep links (`lumoralingo://...`) are registered and routed to app URLs in existing/single-instance window.
 - Optional tray mode keeps app resident and exposes quick actions via tray menu.
 - Tray/window icons are loaded from desktop icon assets and packaged into `resources/icons`.
 
