@@ -5,24 +5,56 @@ import {
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
+  TextInput,
+  StyleSheet,
 } from "react-native";
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import type { TextStyle, ViewStyle } from "react-native";
 import { FeedDetailResponse, PodcastEpisode } from "@lumoralingo/api";
 import {
-  PlayCircle,
-  Plus,
+  Play,
+  Pause,
   Check,
-  Clock,
-  Download,
-  CheckCircle,
+  Music,
+  Plus,
+  CheckCircle2,
   Heart,
+  Info,
   ListPlus,
+  ExternalLink,
+  Search,
+  MinusCircle,
+  AlertCircle,
+  CloudOff,
+  RotateCcw,
+  Download,
+  BookOpen,
+  RefreshCw,
+  Trash2,
 } from "lucide-react-native";
-import { formatDuration } from "@lumoralingo/shared";
 import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
+import * as Linking from "expo-linking";
+import { resolveTranscriptStatus } from "./transcriptStatus";
+import {
+  ACCENT_PRIMARY_HEX,
+  ACCENT_PRIMARY_RGB,
+  STYLE_BORDER_DEFAULT,
+  STYLE_BORDER_PRIMARY,
+  STYLE_BORDER_SUBTLE,
+  STYLE_TINT_ACCENT_CARD,
+  STYLE_TINT_DANGER,
+  STYLE_TINT_DANGER_SOFT,
+  STYLE_TINT_PRIMARY,
+  STYLE_TINT_SUCCESS,
+} from "./podcastStyles";
 
 interface Props {
   data: FeedDetailResponse;
+  isRefreshing?: boolean;
+  autoRefreshing?: boolean;
+  onRefresh?: () => void;
   onSubscribe?: () => void;
   onUnsubscribe?: () => void;
   isSubscribing?: boolean;
@@ -32,46 +64,169 @@ interface Props {
   favoriteLoading?: Record<number, boolean>;
   onToggleFavorite?: (episodeId: number, nextFavorite: boolean) => void;
   onAddToPlaylist?: (episodeId: number) => void;
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  totalEpisodes?: number;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
+  transcriptStatus?: Record<number, string>;
+  currentEpisodeId?: number | null;
+  isCurrentEpisodePlaying?: boolean;
+  currentPositionSeconds?: number;
+  currentDurationSeconds?: number;
 }
 
-const DownloadButton = ({ episode }: { episode: PodcastEpisode }) => {
-  const download = useDownloadStore((s) => s.downloads[episode.id]);
-  const active = useDownloadStore((s) => s.activeDownloads[episode.id]);
+interface SwipeActionItem {
+  key: string;
+  icon: ReactNode;
+  onPress: () => void;
+  style?: ViewStyle;
+  disabled?: boolean;
+}
 
-  if (download) {
-    return (
-      <TouchableOpacity
-        onPress={() => downloadService.deleteDownload(episode.id)}
-        className="p-2"
-      >
-        <CheckCircle size={20} color="#1b1f24" />
-      </TouchableOpacity>
-    );
+interface TranscriptMeta {
+  label: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+  iconColor: string;
+  labelColor: string;
+  badgeStyle: ViewStyle;
+  actionStyle: ViewStyle;
+}
+
+const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
+
+const formatDurationLabel = (seconds?: number) => {
+  if (!seconds || seconds <= 0) return "";
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins} min`;
+};
+
+const formatDateLabel = (dateStr?: string) => {
+  if (!dateStr) return "";
+  return new Date(dateStr).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
+
+const getTranscriptMeta = (status?: string): TranscriptMeta => {
+  const normalized = resolveTranscriptStatus(status);
+  if (normalized === "completed") {
+    return {
+      label: "Transcript Ready",
+      icon: CheckCircle2,
+      iconColor: "#16a34a",
+      labelColor: "#16a34a",
+      badgeStyle: STYLE_TINT_SUCCESS,
+      actionStyle: STYLE_TINT_SUCCESS,
+    };
   }
-
-  if (active) {
-    return (
-      <View className="flex-row items-center p-2">
-        <ActivityIndicator size="small" color="#1b1f24" />
-        <Text className="text-text-muted text-[10px] ml-1">
-          {Math.round(active.progress * 100)}%
-        </Text>
-      </View>
-    );
+  if (normalized === "pending" || normalized === "processing") {
+    return {
+      label: "Transcribing",
+      icon: Info,
+      iconColor: ACCENT_PRIMARY_HEX,
+      labelColor: ACCENT_PRIMARY_HEX,
+      badgeStyle: STYLE_TINT_PRIMARY,
+      actionStyle: STYLE_TINT_PRIMARY,
+    };
   }
+  if (normalized === "failed") {
+    return {
+      label: "Transcript Failed",
+      icon: AlertCircle,
+      iconColor: "#dc2626",
+      labelColor: "#dc2626",
+      badgeStyle: STYLE_TINT_DANGER,
+      actionStyle: STYLE_TINT_DANGER,
+    };
+  }
+  return {
+    label: "No Transcript",
+    icon: MinusCircle,
+    iconColor: "#6b7280",
+    labelColor: "#6b7280",
+    badgeStyle: {},
+    actionStyle: {},
+  };
+};
 
+const styles = StyleSheet.create({
+  episodeCardShadow: {
+    shadowColor: "#111827",
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
+  },
+});
+
+function EpisodeCoverPlayButton({
+  imageUrl,
+  isCurrent,
+  isPlaying,
+  isFinished,
+  isDownloading,
+  onPress,
+}: {
+  imageUrl?: string;
+  isCurrent: boolean;
+  isPlaying: boolean;
+  isFinished: boolean;
+  isDownloading: boolean;
+  onPress: () => void;
+}) {
   return (
     <TouchableOpacity
-      onPress={() => downloadService.downloadEpisode(episode)}
-      className="p-2"
+      onPress={onPress}
+      disabled={isDownloading}
+      activeOpacity={0.9}
+      className="relative h-10 w-10 overflow-hidden rounded-xl border"
+      style={
+        isCurrent
+          ? { borderColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.5)` }
+          : STYLE_BORDER_DEFAULT
+      }
     >
-      <Download size={20} color="#6b7280" />
+      {imageUrl ? (
+        <Image source={{ uri: imageUrl }} className="h-full w-full" />
+      ) : (
+        <View className="h-full w-full items-center justify-center bg-bg-elevated">
+          <Music size={14} color="#6b7280" />
+        </View>
+      )}
+
+      <View
+        className="absolute inset-0 items-center justify-center"
+        style={{
+          backgroundColor: isCurrent
+            ? `rgba(${ACCENT_PRIMARY_RGB}, 0.35)`
+            : `rgba(${ACCENT_PRIMARY_RGB}, 0.55)`,
+        }}
+      >
+        {isDownloading ? (
+          <ActivityIndicator size="small" color="#ffffff" />
+        ) : isPlaying ? (
+          <Pause size={14} color="#ffffff" fill="#ffffff" />
+        ) : isFinished ? (
+          <Check size={14} color="#16a34a" strokeWidth={3} />
+        ) : (
+          <Play size={14} color="#ffffff" fill="#ffffff" />
+        )}
+      </View>
     </TouchableOpacity>
   );
-};
+}
 
 export const PodcastDetailView = ({
   data,
+  isRefreshing,
+  autoRefreshing,
+  onRefresh,
   onSubscribe,
   onUnsubscribe,
   isSubscribing,
@@ -81,166 +236,531 @@ export const PodcastDetailView = ({
   favoriteLoading,
   onToggleFavorite,
   onAddToPlaylist,
+  query,
+  onQueryChange,
+  totalEpisodes,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+  transcriptStatus,
+  currentEpisodeId,
+  isCurrentEpisodePlaying,
+  currentPositionSeconds,
+  currentDurationSeconds,
 }: Props) => {
   const { feed, episodes, is_subscribed } = data;
+  const [localSearchInput, setLocalSearchInput] = useState("");
+  const offlineDownloads = useDownloadStore((s) => s.downloads);
+  const activeDownloads = useDownloadStore((s) => s.activeDownloads);
+  const offlineEpisodeIds = useMemo(
+    () => new Set(Object.keys(offlineDownloads).map((key) => Number(key))),
+    [offlineDownloads],
+  );
+
+  const searchInput = typeof query === "string" ? query : localSearchInput;
+  const normalizedQuery = searchInput.trim().toLowerCase();
+
+  const visibleEpisodes = useMemo(() => {
+    if (onQueryChange) return episodes;
+    if (!normalizedQuery) return episodes;
+    return episodes.filter((episode) => {
+      const title = (episode.title || "").toLowerCase();
+      const description = stripHtml(episode.description).toLowerCase();
+      return (
+        title.includes(normalizedQuery) || description.includes(normalizedQuery)
+      );
+    });
+  }, [episodes, normalizedQuery, onQueryChange]);
+
+  const totalCount = totalEpisodes || episodes.length;
 
   const renderHeader = () => (
-    <View className="p-6 pb-2">
-      <View className="flex-row mb-6">
-        <Image
-          source={{ uri: feed.image_url || "https://via.placeholder.com/150" }}
-          className="w-32 h-32 rounded-xl border border-border-default bg-bg-surface"
-        />
-        <View className="flex-1 ml-4 justify-center">
-          <Text
-            className="text-text-primary text-xl font-bold font-serif mb-2"
-            numberOfLines={2}
-          >
-            {feed.title}
-          </Text>
-          <Text className="text-text-secondary text-sm mb-4" numberOfLines={1}>
-            {feed.author}
-          </Text>
+    <View className="p-4 pb-2">
+      <View
+        className="mb-4 rounded-3xl border bg-bg-surface p-4"
+        style={STYLE_BORDER_DEFAULT}
+      >
+        <View className="mb-4 flex-row">
+          <Image
+            source={{
+              uri: feed.image_url || "https://via.placeholder.com/150",
+            }}
+            className="h-28 w-28 rounded-2xl bg-bg-surface"
+          />
 
-          {onSubscribe && (
+          <View className="ml-4 flex-1 justify-center">
+            <Text
+              className="mb-1 text-text-primary text-xl font-bold font-serif"
+              numberOfLines={2}
+            >
+              {feed.title}
+            </Text>
+            {feed.author ? (
+              <Text className="text-text-secondary text-xs font-mono uppercase">
+                {feed.author}
+              </Text>
+            ) : null}
+
+            <View className="mt-3 flex-row items-center flex-wrap gap-2">
+              <View
+                className="rounded-md border bg-bg-elevated px-2 py-1"
+                style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
+              >
+                <Text className="text-accent-primary text-[10px] font-mono uppercase">
+                  {totalCount} episodes
+                </Text>
+              </View>
+              {offlineEpisodeIds.size > 0 ? (
+                <View
+                  className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-1"
+                  style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
+                >
+                  <CloudOff size={11} color="#16a34a" />
+                  <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                    {offlineEpisodeIds.size} offline
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        <View className="mb-3 flex-row flex-wrap gap-2">
+          <TouchableOpacity
+            onPress={onRefresh}
+            disabled={!!isRefreshing}
+            className="flex-row items-center rounded-xl border bg-bg-elevated px-3 py-2"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            {isRefreshing ? (
+              <ActivityIndicator size="small" color="#6b7280" />
+            ) : (
+              <RefreshCw size={13} color="#6b7280" />
+            )}
+            <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
+              {isRefreshing ? "Refreshing" : "Refresh"}
+            </Text>
+          </TouchableOpacity>
+
+          {onSubscribe ? (
             <TouchableOpacity
               onPress={is_subscribed ? onUnsubscribe : onSubscribe}
               disabled={isSubscribing}
-              className={`flex-row items-center justify-center py-2 px-4 rounded-full border ${
-                is_subscribed
-                  ? "bg-transparent border-border-default"
-                  : "bg-accent-primary border-accent-primary"
+              className={`flex-row items-center rounded-xl border px-3 py-2 ${
+                is_subscribed ? "bg-bg-elevated" : "bg-accent-primary"
               }`}
+              style={
+                is_subscribed
+                  ? [STYLE_BORDER_DEFAULT, STYLE_TINT_DANGER_SOFT]
+                  : STYLE_BORDER_PRIMARY
+              }
             >
               {isSubscribing ? (
                 <ActivityIndicator
                   size="small"
-                  color={is_subscribed ? "#FFF" : "#000"}
+                  color={is_subscribed ? "#dc2626" : "#000"}
                 />
               ) : is_subscribed ? (
                 <>
-                  <Check size={16} color="#6b7280" />
-                  <Text className="text-text-muted text-xs font-bold ml-2">
-                    SUBSCRIBED
+                  <Trash2 size={13} color="#dc2626" />
+                  <Text className="ml-1.5 text-semantic-danger text-[10px] font-bold uppercase">
+                    Unsubscribe
                   </Text>
                 </>
               ) : (
                 <>
-                  <Plus size={16} color="#000" />
-                  <Text className="text-bg-base text-xs font-bold ml-2">
-                    SUBSCRIBE
+                  <Plus size={13} color="#000" />
+                  <Text className="ml-1.5 text-bg-base text-[10px] font-bold uppercase">
+                    Subscribe
                   </Text>
                 </>
               )}
             </TouchableOpacity>
-          )}
+          ) : null}
+
+          {feed.website_url ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-xl border bg-bg-elevated px-3 py-2"
+              style={STYLE_BORDER_DEFAULT}
+              onPress={() => Linking.openURL(feed.website_url || "")}
+            >
+              <ExternalLink size={13} color="#6b7280" />
+              <Text className="ml-1.5 text-text-secondary text-[10px] font-bold uppercase">
+                Website
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {autoRefreshing ? (
+          <View
+            className="self-start rounded-md border bg-bg-elevated px-2 py-1"
+            style={[STYLE_BORDER_DEFAULT, STYLE_TINT_PRIMARY]}
+          >
+            <Text className="text-accent-primary text-[10px] font-mono uppercase">
+              Auto refreshing
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {feed.description ? (
+        <View
+          className="mb-4 rounded-2xl border bg-bg-surface p-4"
+          style={STYLE_BORDER_DEFAULT}
+        >
+          <Text
+            className="text-text-secondary text-sm leading-relaxed"
+            numberOfLines={6}
+          >
+            {stripHtml(feed.description)}
+          </Text>
+        </View>
+      ) : null}
+
+      <View
+        className="mb-2 flex-row items-center justify-between border-b pb-2"
+        style={STYLE_BORDER_SUBTLE}
+      >
+        <Text className="text-text-primary font-bold uppercase text-xs tracking-wider">
+          Episodes ({visibleEpisodes.length}/{totalCount})
+        </Text>
+        <View className="flex-row items-center">
+          <Info size={12} color="#6b7280" />
+          <Text className="ml-1 text-text-muted text-[10px] font-mono uppercase">
+            RSS limit
+          </Text>
         </View>
       </View>
 
-      <Text
-        className="text-text-secondary text-sm leading-relaxed mb-6"
-        numberOfLines={3}
+      <View
+        className="mb-2 flex-row items-center rounded-xl border bg-bg-surface px-3 py-2.5"
+        style={STYLE_BORDER_DEFAULT}
       >
-        {feed.description?.replace(/<[^>]*>/g, "")}
-      </Text>
+        <Search size={14} color="#6b7280" />
+        <TextInput
+          value={searchInput}
+          underlineColorAndroid="transparent"
+          style={{ paddingVertical: 0, borderWidth: 0 }}
+          onChangeText={(next) => {
+            if (onQueryChange) {
+              onQueryChange(next);
+              return;
+            }
+            setLocalSearchInput(next);
+          }}
+          placeholder="Search episodes by keyword"
+          placeholderTextColor="#6b7280"
+          className="ml-2 flex-1 text-text-primary text-sm"
+        />
+      </View>
 
-      <Text className="text-text-primary font-bold uppercase text-xs tracking-wider mb-2">
-        Episodes ({episodes.length})
-      </Text>
+      {normalizedQuery ? (
+        <Text className="mb-2 text-text-muted text-[10px] font-mono uppercase">
+          Search: "{normalizedQuery}"
+        </Text>
+      ) : null}
     </View>
   );
 
   return (
     <FlatList
-      data={episodes}
-      keyExtractor={(item) => item.guid}
+      data={visibleEpisodes}
+      keyExtractor={(item) => String(item.guid || item.id)}
       ListHeaderComponent={renderHeader}
-      renderItem={({ item }) => (
-        <TouchableOpacity
-          className="px-6 py-4 border-b border-border-subtle active:bg-bg-surface"
-          onPress={() => onPlayEpisode(item)}
-        >
-          <Text className="text-text-muted text-[10px] mb-1 font-mono">
-            {new Date(item.published_at || "").toLocaleDateString()} •{" "}
-            {formatDuration((item.duration_seconds || 0) / 60)}
+      contentContainerStyle={{ paddingBottom: 24 }}
+      refreshing={!!isRefreshing}
+      onRefresh={onRefresh}
+      ListEmptyComponent={
+        <View className="px-6 py-8">
+          <Text className="text-center text-text-muted text-sm">
+            {normalizedQuery
+              ? "No episodes match this keyword."
+              : "No episodes available in this feed."}
           </Text>
-          <Text
-            className="text-text-primary font-medium text-base mb-1"
-            numberOfLines={2}
-          >
-            {item.title}
-          </Text>
-          <Text className="text-text-secondary text-xs mb-3" numberOfLines={2}>
-            {item.description?.replace(/<[^>]*>/g, "")}
-          </Text>
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <View className="bg-bg-elevated rounded-full p-1 mr-2">
-                <PlayCircle size={16} color="#1b1f24" />
-              </View>
-              <Text className="text-accent-primary text-xs font-bold">
-                PLAY
+        </View>
+      }
+      ListFooterComponent={
+        hasMore ? (
+          <View className="px-4 pt-3">
+            <TouchableOpacity
+              onPress={onLoadMore}
+              disabled={!!loadingMore}
+              className="flex-row items-center justify-center rounded-xl border bg-bg-surface px-4 py-3"
+              style={STYLE_BORDER_DEFAULT}
+            >
+              {loadingMore ? (
+                <ActivityIndicator size="small" color="#6b7280" />
+              ) : null}
+              <Text className="ml-2 text-text-primary text-xs font-mono uppercase">
+                {loadingMore ? "Loading..." : "Load more episodes"}
               </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null
+      }
+      renderItem={({ item }) => {
+        const mergedTranscriptStatus =
+          transcriptStatus?.[item.id] || item.transcript_status;
+        const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
+        const TranscriptIcon = transcriptMeta.icon;
 
-              {onIntensiveEpisode && (
-                <TouchableOpacity
-                  className="ml-3 px-2 py-1 border border-accent-info/40 rounded"
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onIntensiveEpisode(item);
-                  }}
+        const isCurrentEpisode = currentEpisodeId === item.id;
+        const fallbackDuration = item.duration_seconds || 1;
+        const effectiveDuration =
+          isCurrentEpisode && (currentDurationSeconds || 0) > 0
+            ? currentDurationSeconds || 0
+            : fallbackDuration;
+        const effectivePosition =
+          isCurrentEpisode && (currentPositionSeconds || 0) >= 0
+            ? currentPositionSeconds || 0
+            : item.current_position || 0;
+        const progressPercent = Math.min(
+          100,
+          Math.round(
+            (effectivePosition / Math.max(1, effectiveDuration)) * 100,
+          ),
+        );
+        const isFinished =
+          !!item.is_finished ||
+          progressPercent >= 99 ||
+          (isCurrentEpisode &&
+            (currentDurationSeconds || 0) > 0 &&
+            (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 2);
+
+        const isOffline = offlineEpisodeIds.has(item.id);
+        const activeDownload = activeDownloads[item.id];
+        const isDownloading = activeDownload?.status === "downloading";
+        const isDownloadError = activeDownload?.status === "error";
+
+        const isFavorite = favoriteEpisodeIds?.has(item.id);
+        const actions: SwipeActionItem[] = [];
+
+        if (onToggleFavorite) {
+          actions.push({
+            key: "favorite",
+            icon: (
+              <Heart
+                size={16}
+                color={isFavorite ? "#FF5A7A" : "#6b7280"}
+                fill={isFavorite ? "#FF5A7A" : "none"}
+              />
+            ),
+            onPress: () => {
+              onToggleFavorite(item.id, !isFavorite);
+            },
+            style: isFavorite ? STYLE_TINT_DANGER : undefined,
+            disabled: !!favoriteLoading?.[item.id],
+          });
+        }
+
+        if (onAddToPlaylist) {
+          actions.push({
+            key: "playlist",
+            icon: <ListPlus size={16} color="#6b7280" />,
+            onPress: () => {
+              onAddToPlaylist(item.id);
+            },
+          });
+        }
+
+        if (onIntensiveEpisode) {
+          actions.push({
+            key: "intensive",
+            icon:
+              mergedTranscriptStatus === "pending" ||
+              mergedTranscriptStatus === "processing" ? (
+                <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+              ) : (
+                <BookOpen size={16} color={transcriptMeta.iconColor} />
+              ),
+            onPress: () => {
+              onIntensiveEpisode(item);
+            },
+            style: transcriptMeta.actionStyle,
+            disabled: mergedTranscriptStatus === "processing",
+          });
+        }
+
+        if (isOffline) {
+          actions.push({
+            key: "remove-download",
+            icon: <CloudOff size={16} color="#16a34a" />,
+            onPress: () => {
+              void downloadService.deleteDownload(item.id);
+            },
+            style: STYLE_TINT_PRIMARY,
+          });
+        } else if (isDownloading) {
+          actions.push({
+            key: "cancel-download",
+            icon: <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />,
+            onPress: () => {
+              void downloadService.cancelDownload(item.id);
+            },
+            style: STYLE_TINT_PRIMARY,
+          });
+        } else if (
+          activeDownload?.status === "error" ||
+          activeDownload?.status === "paused"
+        ) {
+          actions.push({
+            key: "retry-download",
+            icon: <RotateCcw size={16} color="#dc2626" />,
+            onPress: () => {
+              void downloadService.retryDownload(item.id);
+            },
+            style: STYLE_TINT_DANGER,
+          });
+        } else {
+          actions.push({
+            key: "download",
+            icon: <Download size={16} color="#6b7280" />,
+            onPress: () => {
+              void downloadService.downloadEpisode(item);
+            },
+          });
+        }
+
+        return (
+          <TouchableOpacity
+            className="mx-4 mb-1.5"
+            activeOpacity={0.9}
+            onPress={() => onPlayEpisode(item)}
+          >
+            <View
+              className={`rounded-2xl border p-3 ${
+                isCurrentEpisode
+                  ? "bg-bg-surface"
+                  : isFinished
+                    ? "bg-bg-elevated"
+                    : "bg-bg-surface"
+              }`}
+              style={
+                isCurrentEpisode
+                  ? [
+                      styles.episodeCardShadow,
+                      STYLE_BORDER_DEFAULT,
+                      STYLE_TINT_ACCENT_CARD,
+                    ]
+                  : [styles.episodeCardShadow, STYLE_BORDER_SUBTLE]
+              }
+            >
+              <View className="flex-row items-center gap-3">
+                <EpisodeCoverPlayButton
+                  imageUrl={item.image_url || feed.image_url || undefined}
+                  isCurrent={isCurrentEpisode}
+                  isPlaying={
+                    isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
+                  }
+                  isFinished={isFinished}
+                  isDownloading={isDownloading}
+                  onPress={() => onPlayEpisode(item)}
+                />
+
+                <View className="flex-1 min-w-0">
+                  <View className="flex-row items-start">
+                    <Text
+                      className={`flex-1 mb-1.5 text-sm font-medium leading-snug ${
+                        isCurrentEpisode
+                          ? "text-accent-primary"
+                          : isFinished
+                            ? "text-text-muted"
+                            : "text-text-primary"
+                      }`}
+                      numberOfLines={2}
+                    >
+                      {item.title}
+                    </Text>
+                  </View>
+
+                  <View className="flex-row flex-wrap items-center gap-2">
+                    {formatDateLabel(item.published_at) ? (
+                      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
+                        {formatDateLabel(item.published_at)}
+                      </Text>
+                    ) : null}
+                    {formatDurationLabel(item.duration_seconds) ? (
+                      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
+                        {formatDurationLabel(item.duration_seconds)}
+                      </Text>
+                    ) : null}
+                    {isOffline ? (
+                      <View
+                        className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-0.5"
+                        style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
+                      >
+                        <CloudOff size={10} color="#16a34a" />
+                        <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                          Offline
+                        </Text>
+                      </View>
+                    ) : null}
+                    {!isFinished && effectivePosition > 0 ? (
+                      <Text className="ml-auto text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+                        {progressPercent}% COMPLETE
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {isDownloading ? (
+                    <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+                      DOWNLOADING{" "}
+                      {Math.round((activeDownload?.progress || 0) * 100)}%
+                    </Text>
+                  ) : isDownloadError ? (
+                    <Text className="mt-1 text-semantic-danger text-[10px] font-mono uppercase tracking-wider">
+                      DOWNLOAD FAILED
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+
+              <View className="mt-2 flex-row items-center">
+                <View
+                  className="rounded-md border bg-bg-elevated px-2 py-0.5 flex-row items-center"
+                  style={[STYLE_BORDER_DEFAULT, transcriptMeta.badgeStyle]}
                 >
-                  <Text className="text-accent-info text-[10px] font-bold">
-                    INTENSIVE
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              {onToggleFavorite && (
-                <TouchableOpacity
-                  className="ml-3"
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    const nextFavorite = !favoriteEpisodeIds?.has(item.id);
-                    onToggleFavorite(item.id, nextFavorite);
-                  }}
-                  disabled={!!favoriteLoading?.[item.id]}
-                >
-                  <Heart
-                    size={16}
-                    color={
-                      favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "#6b7280"
-                    }
-                    fill={favoriteEpisodeIds?.has(item.id) ? "#FF5A7A" : "none"}
-                  />
-                </TouchableOpacity>
-              )}
-
-              {onAddToPlaylist && (
-                <TouchableOpacity
-                  className="ml-3"
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    onAddToPlaylist(item.id);
-                  }}
-                >
-                  <ListPlus size={16} color="#6b7280" />
-                </TouchableOpacity>
-              )}
-
-              {item.current_position > 0 && (
-                <View className="ml-4 flex-row items-center">
-                  <Clock size={12} color="#F59E0B" />
-                  <Text className="text-accent-warning text-[10px] ml-1">
-                    RESUME {Math.round(item.current_position / 60)}m
+                  <TranscriptIcon size={11} color={transcriptMeta.iconColor} />
+                  <Text
+                    className="ml-1 text-[10px] font-mono uppercase"
+                    style={{ color: transcriptMeta.labelColor } as TextStyle}
+                  >
+                    {transcriptMeta.label}
                   </Text>
                 </View>
-              )}
+                <View className="ml-auto flex-row items-center gap-1.5">
+                  {actions.map((action) => (
+                    <TouchableOpacity
+                      key={action.key}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        action.onPress();
+                      }}
+                      disabled={action.disabled}
+                      className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
+                        action.disabled ? "opacity-50" : ""
+                      }`}
+                      style={[STYLE_BORDER_DEFAULT, action.style]}
+                    >
+                      {action.icon}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {effectivePosition > 0 && !isFinished ? (
+                <View className="mt-2 h-1 rounded-full bg-bg-elevated overflow-hidden">
+                  <View
+                    className="h-full bg-accent-primary"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </View>
+              ) : null}
             </View>
-            <DownloadButton episode={item} />
-          </View>
-        </TouchableOpacity>
-      )}
+          </TouchableOpacity>
+        );
+      }}
     />
   );
 };
