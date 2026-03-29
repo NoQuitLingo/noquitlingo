@@ -12,6 +12,9 @@ import { useRouter } from "expo-router";
 import { ChevronLeft, Heart, PlayCircle, Trash2 } from "lucide-react-native";
 import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
 import { useMemo, useState } from "react";
+import { IconButton } from "../../src/components/ui";
+import { colorTokens } from "../../src/styles/tokens";
+import { STYLE_TINT_DANGER } from "../../src/components/podcast/podcastStyles";
 
 export default function PodcastFavoritesScreen() {
   const router = useRouter();
@@ -78,7 +81,7 @@ export default function PodcastFavoritesScreen() {
   };
 
   const renderFavoriteItem = ({ item }: { item: (typeof items)[number] }) => (
-    <View className="flex-row items-center bg-bg-surface p-3 rounded-xl border border-border-default mb-3">
+    <View className="mb-3 flex-row items-center rounded-2xl border border-border-default bg-bg-surface p-3">
       <Image
         source={{
           uri:
@@ -101,29 +104,30 @@ export default function PodcastFavoritesScreen() {
         </Text>
       </View>
 
-      <TouchableOpacity
-        className="p-2 mr-1"
-        onPress={() =>
-          router.push({
-            pathname: "/podcast/player",
-            params: { episodeId: item.episode.id.toString() },
-          })
-        }
-      >
-        <PlayCircle size={22} color="#1b1f24" />
-      </TouchableOpacity>
+      <View className="ml-2 flex-row items-center gap-1.5">
+        <IconButton
+          onPress={() =>
+            router.push({
+              pathname: "/podcast/player",
+              params: { episodeId: item.episode.id.toString() },
+            })
+          }
+          icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
+        />
 
-      <TouchableOpacity
-        className="p-2"
-        disabled={!!removing[item.episode.id]}
-        onPress={() => handleRemove(item.episode.id)}
-      >
-        {removing[item.episode.id] ? (
-          <ActivityIndicator size="small" color="#6b7280" />
-        ) : (
-          <Trash2 size={18} color="#FF4D6D" />
-        )}
-      </TouchableOpacity>
+        <IconButton
+          disabled={!!removing[item.episode.id]}
+          onPress={() => handleRemove(item.episode.id)}
+          style={STYLE_TINT_DANGER}
+          icon={
+            removing[item.episode.id] ? (
+              <ActivityIndicator size="small" color={colorTokens.text.muted} />
+            ) : (
+              <Trash2 size={16} color={colorTokens.semantic.danger} />
+            )
+          }
+        />
+      </View>
     </View>
   );
 
@@ -131,7 +135,7 @@ export default function PodcastFavoritesScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={colorTokens.text.primary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
           Favorites
@@ -182,7 +186,7 @@ export default function PodcastFavoritesScreen() {
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#1b1f24" />
+          <ActivityIndicator size="large" color={colorTokens.text.primary} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">

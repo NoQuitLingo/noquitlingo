@@ -20,6 +20,17 @@ import {
   Pause,
 } from "lucide-react-native";
 import { formatDuration } from "@lumoralingo/shared";
+import { IconButton } from "../../src/components/ui";
+import { colorTokens } from "../../src/styles/tokens";
+import {
+  STYLE_TINT_DANGER,
+  STYLE_TINT_PRIMARY,
+} from "../../src/components/podcast/podcastStyles";
+
+const STYLE_TINT_WARNING = {
+  borderColor: "rgba(178, 106, 0, 0.25)",
+  backgroundColor: "rgba(178, 106, 0, 0.10)",
+};
 
 export default function DownloadsScreen() {
   const router = useRouter();
@@ -60,7 +71,7 @@ export default function DownloadsScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <View className="p-4 flex-row items-center border-b border-border-default">
         <TouchableOpacity onPress={() => router.back()} className="mr-4">
-          <ChevronLeft color="#1b1f24" size={24} />
+          <ChevronLeft color={colorTokens.text.primary} size={24} />
         </TouchableOpacity>
         <Text className="text-xl font-bold text-text-primary">Downloads</Text>
       </View>
@@ -74,21 +85,22 @@ export default function DownloadsScreen() {
           {activeDownloads.map((item) => (
             <View
               key={item.episodeId}
-              className={`flex-row items-center bg-bg-surface p-3 rounded-lg mb-3 border ${
+              className="mb-3 flex-row items-center rounded-2xl border bg-bg-surface p-3"
+              style={
                 item.status === "error"
-                  ? "border-accent-danger/30"
+                  ? STYLE_TINT_DANGER
                   : item.status === "paused"
-                    ? "border-accent-warning/30"
-                    : "border-accent-primary/30"
-              }`}
+                    ? STYLE_TINT_WARNING
+                    : STYLE_TINT_PRIMARY
+              }
             >
               <View className="w-12 h-12 rounded bg-bg-elevated mr-3 items-center justify-center">
                 {item.status === "downloading" ? (
-                  <Download color="#1b1f24" size={20} />
+                  <Download color={colorTokens.text.primary} size={20} />
                 ) : item.status === "paused" ? (
-                  <Pause color="#F59E0B" size={20} />
+                  <Pause color={colorTokens.semantic.warning} size={20} />
                 ) : (
-                  <XCircle color="#FF4444" size={20} />
+                  <XCircle color={colorTokens.semantic.danger} size={20} />
                 )}
               </View>
 
@@ -128,22 +140,27 @@ export default function DownloadsScreen() {
                 </View>
               </View>
 
-              {/* Retry button for paused/error */}
-              {(item.status === "paused" || item.status === "error") && (
-                <TouchableOpacity
-                  onPress={() => handleRetryDownload(item.episodeId)}
-                  className="mr-2"
-                >
-                  <RefreshCw color="#1b1f24" size={22} />
-                </TouchableOpacity>
-              )}
-
-              {/* Cancel/Remove button */}
-              <TouchableOpacity
-                onPress={() => handleCancelDownload(item.episodeId)}
-              >
-                <XCircle color="#FF4444" size={24} />
-              </TouchableOpacity>
+              <View className="ml-2 flex-row items-center gap-1.5">
+                {(item.status === "paused" || item.status === "error") && (
+                  <IconButton
+                    onPress={() => handleRetryDownload(item.episodeId)}
+                    icon={
+                      <RefreshCw
+                        color={colorTokens.semantic.danger}
+                        size={16}
+                      />
+                    }
+                    style={STYLE_TINT_DANGER}
+                  />
+                )}
+                <IconButton
+                  onPress={() => handleCancelDownload(item.episodeId)}
+                  icon={
+                    <XCircle color={colorTokens.semantic.danger} size={16} />
+                  }
+                  style={STYLE_TINT_DANGER}
+                />
+              </View>
             </View>
           ))}
         </View>
@@ -174,7 +191,7 @@ export default function DownloadsScreen() {
               ) : null
             }
             renderItem={({ item }) => (
-              <View className="flex-row items-center bg-bg-surface p-3 rounded-lg mb-3 border border-border-default">
+              <View className="mb-3 flex-row items-center rounded-2xl border border-border-default bg-bg-surface p-3">
                 <Image
                   source={{
                     uri:
@@ -197,16 +214,22 @@ export default function DownloadsScreen() {
                   </Text>
                 </View>
 
-                <TouchableOpacity
-                  onPress={() => handlePlay(item.episode.id)}
-                  className="mr-3"
-                >
-                  <PlayCircle color="#1b1f24" size={28} />
-                </TouchableOpacity>
+                <View className="ml-2 flex-row items-center gap-1.5">
+                  <IconButton
+                    onPress={() => handlePlay(item.episode.id)}
+                    icon={
+                      <PlayCircle color={colorTokens.text.primary} size={17} />
+                    }
+                  />
 
-                <TouchableOpacity onPress={() => handleDelete(item.episode.id)}>
-                  <Trash2 color="#FF4444" size={20} />
-                </TouchableOpacity>
+                  <IconButton
+                    onPress={() => handleDelete(item.episode.id)}
+                    icon={
+                      <Trash2 color={colorTokens.semantic.danger} size={16} />
+                    }
+                    style={STYLE_TINT_DANGER}
+                  />
+                </View>
               </View>
             )}
           />

@@ -888,12 +888,20 @@ export default function PodcastScreen() {
                       </Text>
                     </View>
                   </View>
-                  <TouchableOpacity onPress={() => handleRetryDownload(item.episodeId)} className="mr-3">
-                    <RefreshCw color={colorTokens.text.muted} size={18} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => handleCancelDownload(item.episodeId)}>
-                    <XCircle color={colorTokens.semantic.danger} size={18} />
-                  </TouchableOpacity>
+                  <View className="ml-2 flex-row items-center gap-1.5">
+                    {(item.status === "paused" || item.status === "error") && (
+                      <IconButton
+                        onPress={() => handleRetryDownload(item.episodeId)}
+                        icon={<RefreshCw color={colorTokens.semantic.danger} size={16} />}
+                        style={statusToViewStyle("danger")}
+                      />
+                    )}
+                    <IconButton
+                      onPress={() => handleCancelDownload(item.episodeId)}
+                      icon={<XCircle color={colorTokens.semantic.danger} size={16} />}
+                      style={statusToViewStyle("danger")}
+                    />
+                  </View>
                 </View>
               ))}
             </View>
@@ -922,12 +930,17 @@ export default function PodcastScreen() {
                     {formatSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
                   </Text>
                 </View>
-                <TouchableOpacity className="mr-3" onPress={() => handlePlay(item.episode.id)}>
-                  <PlayCircle size={22} color={colorTokens.text.primary} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => handleDeleteDownload(item.episode.id)}>
-                  <Trash2 size={16} color={colorTokens.semantic.danger} />
-                </TouchableOpacity>
+                <View className="ml-2 flex-row items-center gap-1.5">
+                  <IconButton
+                    onPress={() => handlePlay(item.episode.id)}
+                    icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
+                  />
+                  <IconButton
+                    onPress={() => handleDeleteDownload(item.episode.id)}
+                    icon={<Trash2 size={16} color={colorTokens.semantic.danger} />}
+                    style={statusToViewStyle("danger")}
+                  />
+                </View>
               </View>
             )}
           />
@@ -986,19 +999,24 @@ export default function PodcastScreen() {
                       {item.feed.title}
                     </Text>
                   </View>
-                  <TouchableOpacity className="mr-3" onPress={() => handlePlay(item.episode.id)}>
-                    <PlayCircle size={20} color={colorTokens.text.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    disabled={!!removingFavorite[item.episode.id]}
-                    onPress={() => handleRemoveFavorite(item.episode.id)}
-                  >
-                    {removingFavorite[item.episode.id] ? (
-                      <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                    ) : (
-                      <Trash2 size={16} color={colorTokens.semantic.danger} />
-                    )}
-                  </TouchableOpacity>
+                  <View className="ml-2 flex-row items-center gap-1.5">
+                    <IconButton
+                      onPress={() => handlePlay(item.episode.id)}
+                      icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
+                    />
+                    <IconButton
+                      disabled={!!removingFavorite[item.episode.id]}
+                      onPress={() => handleRemoveFavorite(item.episode.id)}
+                      style={statusToViewStyle("danger")}
+                      icon={
+                        removingFavorite[item.episode.id] ? (
+                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                        ) : (
+                          <Trash2 size={16} color={colorTokens.semantic.danger} />
+                        )
+                      }
+                    />
+                  </View>
                 </View>
               )}
             />
@@ -1031,19 +1049,24 @@ export default function PodcastScreen() {
                       {item.episode.title}
                     </Text>
                   </View>
-                  <TouchableOpacity className="mr-3" onPress={() => handlePlay(item.episode.id)}>
-                    <PlayCircle size={20} color={colorTokens.text.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    disabled={!!removingFavorite[item.episode.id]}
-                    onPress={() => handleRemoveFavorite(item.episode.id)}
-                  >
-                    {removingFavorite[item.episode.id] ? (
-                      <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                    ) : (
-                      <Trash2 size={16} color={colorTokens.semantic.danger} />
-                    )}
-                  </TouchableOpacity>
+                  <View className="ml-2 flex-row items-center gap-1.5">
+                    <IconButton
+                      onPress={() => handlePlay(item.episode.id)}
+                      icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
+                    />
+                    <IconButton
+                      disabled={!!removingFavorite[item.episode.id]}
+                      onPress={() => handleRemoveFavorite(item.episode.id)}
+                      style={statusToViewStyle("danger")}
+                      icon={
+                        removingFavorite[item.episode.id] ? (
+                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                        ) : (
+                          <Trash2 size={16} color={colorTokens.semantic.danger} />
+                        )
+                      }
+                    />
+                  </View>
                 </View>
               )}
             />
