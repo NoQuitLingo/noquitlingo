@@ -1,0 +1,33 @@
+import { TouchableOpacity } from "react-native";
+import type { ReactNode } from "react";
+import type { ViewStyle } from "react-native";
+import { surfaceStyles } from "../../styles/surfaces";
+
+interface IconButtonProps {
+  icon: ReactNode;
+  onPress: () => void;
+  disabled?: boolean;
+  className?: string;
+  style?: ViewStyle | ViewStyle[];
+}
+
+export function IconButton({
+  icon,
+  onPress,
+  disabled,
+  className,
+  style,
+}: IconButtonProps) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
+        disabled ? "opacity-50" : ""
+      } ${className || ""}`.trim()}
+      style={[surfaceStyles.elevatedCard, style].flat()}
+    >
+      {icon}
+    </TouchableOpacity>
+  );
+}
