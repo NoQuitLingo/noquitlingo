@@ -25,6 +25,7 @@ import { downloadService } from "../../src/services/DownloadService";
 import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
 import { formatDuration } from "@lumoralingo/shared";
 import {
+  addEpisodeToPlaylist,
   createPlaylist,
   deletePlaylist,
   getPlaylists,
@@ -43,8 +44,10 @@ import {
   Download,
   Heart,
   Library,
+  ListPlus,
   ListMusic,
   Clock,
+  BookOpen,
   PlayCircle,
   RefreshCw,
   Rss,
@@ -158,36 +161,64 @@ const getProgressPercent = (position: number, duration: number) => {
   return Math.min(100, Math.round((position / duration) * 100));
 };
 
-const PodcastCard = ({
+const PodcastDiscoveryCard = ({
   item,
   onPress,
-  horizontal = false,
+  width,
 }: {
   item: PodcastCardItem;
   onPress: () => void;
-  horizontal?: boolean;
+  width: number;
 }) => {
   const imageUrl = getItemImageUrl(item);
-  const title = item.title;
-  const author = item.author || "Unknown Author";
-  const imageSizeClass = horizontal ? "h-28 w-28" : "h-20 w-20";
+  const isSubscribed =
+    "is_subscribed" in item && typeof item.is_subscribed === "boolean"
+      ? item.is_subscribed
+      : false;
+  const metaLabel =
+    item.episode_count && item.episode_count > 0
+      ? `${item.episode_count} episodes`
+      : ("genre" in item && item.genre ? item.genre : "podcast");
 
   return (
     <TouchableOpacity
       onPress={onPress}
-      className={`overflow-hidden rounded-xl border border-border-default bg-bg-surface ${horizontal ? "mr-3 w-28" : "mb-3 flex-row"}`}
+      className="mb-3 rounded-xl border border-border-default bg-bg-surface p-3"
+      style={[surfaceStyles.card, { width }]}
     >
-      <Image
-        source={{ uri: imageUrl || CARD_IMAGE_PLACEHOLDER }}
-        className={imageSizeClass}
-        resizeMode="cover"
-      />
-      <View className={horizontal ? "p-2" : "flex-1 justify-center p-3"}>
-        <Text className="text-text-primary text-sm font-bold" numberOfLines={2}>
-          {title}
+      <View className="items-center">
+        <Image
+          source={{ uri: imageUrl || CARD_IMAGE_PLACEHOLDER }}
+          className="h-20 w-20 rounded-md border border-border-default bg-bg-elevated"
+          resizeMode="cover"
+        />
+      </View>
+      <View className="mt-2.5 min-h-[58px]">
+        <Text
+          className="text-center text-text-primary text-sm font-semibold leading-snug"
+          numberOfLines={2}
+        >
+          {item.title}
         </Text>
-        <Text className="mt-1 text-text-secondary text-xs" numberOfLines={1}>
-          {author}
+        <Text className="mt-1 text-center text-text-muted text-xs" numberOfLines={1}>
+          {item.author || "Unknown author"}
+        </Text>
+        <Text
+          className="mt-1 text-center text-text-muted text-[10px] font-mono uppercase"
+          numberOfLines={1}
+        >
+          {metaLabel}
+        </Text>
+      </View>
+
+      <View
+        className="mt-2 rounded-lg border px-2 py-1.5"
+        style={isSubscribed ? statusToViewStyle("success") : surfaceStyles.input}
+      >
+        <Text
+          className={`text-center text-[10px] font-bold uppercase ${isSubscribed ? "text-semantic-success" : "text-text-secondary"}`}
+        >
+          {isSubscribed ? "Added" : "Preview"}
         </Text>
       </View>
     </TouchableOpacity>
@@ -216,7 +247,6 @@ const LibraryFeedCard = ({
           resizeMode="cover"
           className="h-full w-full"
         />
-        <View className="absolute inset-x-0 bottom-0 h-10 bg-bg-overlay/35" />
       </View>
 
       <View className="p-3">
@@ -275,7 +305,7 @@ export default function PodcastScreen() {
   );
   const { items: favoriteItems, isLoading: favoritesLoading } =
     usePodcastFavorites(200, 0);
-  const { removeFavorite } = usePodcastMutations();
+  const { addFavorite, removeFavorite } = usePodcastMutations();
 
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
@@ -312,6 +342,16 @@ export default function PodcastScreen() {
       return right - left;
     });
   }, [favoriteItems]);
+
+  const favoriteEpisodeIdSet = useMemo(
+    () => new Set(favoriteItems.map((item) => item.episode.id)),
+    [favoriteItems],
+  );
+
+  const downloadedEpisodeIdSet = useMemo(
+    () => new Set(downloads.map((item) => item.episode.id)),
+    [downloads],
+  );
 
   const groupedByFeed = useMemo(() => {
     const groups = new Map<
@@ -408,6 +448,10 @@ export default function PodcastScreen() {
   }, [activeTab, loadRecentlyPlayed]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
+  const discoveryCardWidth = Math.max(
+    148,
+    Math.floor((viewportWidth - 32 - 10) / 2),
+  );
 
   const switchTab = (nextTab: PodcastTopTab) => {
     setActiveTab(nextTab);
@@ -455,13 +499,47 @@ export default function PodcastScreen() {
     await downloadService.retryDownload(episodeId);
   };
 
-  const handleRemoveFavorite = async (episodeId: number) => {
+  const handleToggleFavorite = async (
+    episodeId: number,
+    nextFavorite: boolean,
+  ) => {
     try {
       setRemovingFavorite((prev) => ({ ...prev, [episodeId]: true }));
-      await removeFavorite(episodeId);
+      if (nextFavorite) {
+        await addFavorite(episodeId);
+      } else {
+        await removeFavorite(episodeId);
+      }
     } finally {
       setRemovingFavorite((prev) => ({ ...prev, [episodeId]: false }));
     }
+  };
+
+  const handleAddToPlaylist = async (episodeId: number) => {
+    const playlists = await getPlaylists();
+    if (playlists.length === 0) {
+      Alert.alert("No playlists", "Create a playlist first from Podcast > Playlists.");
+      return;
+    }
+
+    Alert.alert(
+      "Add to playlist",
+      "Choose destination",
+      [
+        ...playlists.slice(0, 6).map((playlist) => ({
+          text: playlist.name,
+          onPress: async () => {
+            await addEpisodeToPlaylist(playlist.id, episodeId);
+          },
+        })),
+        { text: "Cancel", style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  const handleOpenIntensive = (episodeId: number) => {
+    router.push(`/podcast/intensive?episodeId=${episodeId}`);
   };
 
   const handleCreatePlaylist = async () => {
@@ -643,7 +721,7 @@ export default function PodcastScreen() {
             </View>
           </View>
 
-          {recentlyPlayedLoading ? (
+          {!subsLoading && recentlyPlayedLoading ? (
             <View className="mb-4 items-center py-2">
               <ActivityIndicator size="small" color={colorTokens.text.primary} />
             </View>
@@ -777,81 +855,75 @@ export default function PodcastScreen() {
             />
           </View>
 
-          {searchQuery.trim().length > 0 ? (
-            <>
-              <View className="mb-3 flex-row items-center">
-                <View className="mr-2 h-5 w-1 rounded-full bg-accent-primary" />
-                <Text className="text-text-primary text-sm font-bold font-serif">Search Results</Text>
-              </View>
-              <FlatList
-                data={searchResults}
-                keyExtractor={(item, index) =>
-                  item.rss_url
-                    ? `rss-${item.rss_url}`
-                    : item.itunes_id
-                      ? `itunes-${item.itunes_id}`
-                      : `search-${item.title || "unknown"}-${index}`
-                }
-                renderItem={({ item }) => <PodcastCard item={item} onPress={() => openFeed(item)} />}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 24 }}
-                ListEmptyComponent={
-                  searchLoading ? (
-                    <View className="items-center py-8">
-                      <ActivityIndicator color={colorTokens.text.primary} />
-                    </View>
-                  ) : (
-                    <Text className="mt-4 text-center text-text-muted text-sm">
-                      {searchError || `No results found for "${searchQuery}".`}
-                    </Text>
-                  )
-                }
+          <FlatList
+            key={searchQuery.trim().length > 0 ? "search-results" : "search-trending"}
+            data={searchQuery.trim().length > 0 ? searchResults : trending}
+            numColumns={2}
+            columnWrapperStyle={{ justifyContent: "space-between" }}
+            keyExtractor={(item, index) =>
+              item.rss_url
+                ? `rss-${item.rss_url}`
+                : item.itunes_id
+                  ? `itunes-${item.itunes_id}`
+                  : `search-${item.title || "unknown"}-${index}`
+            }
+            renderItem={({ item }) => (
+              <PodcastDiscoveryCard
+                item={item}
+                width={discoveryCardWidth}
+                onPress={() => openFeed(item)}
               />
-            </>
-          ) : (
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+            )}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 24 }}
+            ListHeaderComponent={
               <View className="mb-3 flex-row items-center">
                 <View className="mr-2 h-5 w-1 rounded-full bg-accent-primary" />
-                <Text className="text-text-primary text-sm font-bold font-serif">Trending Podcasts</Text>
+                <Text className="text-text-primary text-sm font-bold font-serif">
+                  {searchQuery.trim().length > 0 ? "Search Results" : "Trending Podcasts"}
+                </Text>
               </View>
-              {trendingLoading ? (
+            }
+            ListEmptyComponent={
+              (searchQuery.trim().length > 0 ? searchLoading : trendingLoading) ? (
                 <View className="items-center py-8">
                   <ActivityIndicator color={colorTokens.text.primary} />
                 </View>
               ) : (
-                trending.map((item) => (
-                  <PodcastCard
-                    key={item.rss_url || `trend-${item.itunes_id || item.title}`}
-                    item={item}
-                    onPress={() => openFeed(item)}
-                  />
-                ))
-              )}
-
-              <View className="mb-2 mt-2 flex-row">
-                <TouchableOpacity
-                  onPress={() => switchTab("downloads")}
-                  className="mr-2 flex-1 rounded-xl border border-border-default bg-bg-surface px-3 py-3"
-                  style={surfaceStyles.input}
-                >
-                  <View className="flex-row items-center justify-center">
-                    <Download size={14} color={colorTokens.text.muted} />
-                    <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Downloads</Text>
-                  </View>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleOpenOpmlFromSearch}
-                  className="flex-1 rounded-xl border border-border-default bg-bg-surface px-3 py-3"
-                  style={surfaceStyles.input}
-                >
-                  <View className="flex-row items-center justify-center">
-                    <Upload size={14} color={colorTokens.text.muted} />
-                    <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Import OPML</Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          )}
+                <Text className="mt-4 text-center text-text-muted text-sm">
+                  {searchQuery.trim().length > 0
+                    ? searchError || `No results found for "${searchQuery}".`
+                    : "No trending podcasts right now."}
+                </Text>
+              )
+            }
+            ListFooterComponent={
+              searchQuery.trim().length === 0 ? (
+                <View className="mb-2 mt-1 flex-row">
+                  <TouchableOpacity
+                    onPress={() => switchTab("downloads")}
+                    className="mr-2 flex-1 rounded-xl border border-border-default bg-bg-surface px-3 py-3"
+                    style={surfaceStyles.input}
+                  >
+                    <View className="flex-row items-center justify-center">
+                      <Download size={14} color={colorTokens.text.muted} />
+                      <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Downloads</Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleOpenOpmlFromSearch}
+                    className="flex-1 rounded-xl border border-border-default bg-bg-surface px-3 py-3"
+                    style={surfaceStyles.input}
+                  >
+                    <View className="flex-row items-center justify-center">
+                      <Upload size={14} color={colorTokens.text.muted} />
+                      <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Import OPML</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              ) : null
+            }
+          />
         </View>
       ) : activeTab === "downloads" ? (
         <View className="flex-1 px-4 pt-4">
@@ -916,33 +988,77 @@ export default function PodcastScreen() {
                 <Text className="text-text-muted text-sm">No downloaded episodes</Text>
               </View>
             }
-            renderItem={({ item }) => (
-              <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3">
-                <Image
-                  source={{ uri: item.episode.image_url || CARD_IMAGE_PLACEHOLDER }}
-                  className="mr-3 h-12 w-12 rounded bg-bg-elevated"
-                />
-                <View className="flex-1">
-                  <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
-                    {item.episode.title}
-                  </Text>
-                  <Text className="mt-1 text-text-muted text-xs">
-                    {formatSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
-                  </Text>
-                </View>
-                <View className="ml-2 flex-row items-center gap-1.5">
-                  <IconButton
+            renderItem={({ item }) => {
+              const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
+
+              return (
+                <TouchableOpacity
+                  className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
+                  activeOpacity={0.92}
+                  onPress={() => handlePlay(item.episode.id)}
+                >
+                  <TouchableOpacity
                     onPress={() => handlePlay(item.episode.id)}
-                    icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
-                  />
-                  <IconButton
-                    onPress={() => handleDeleteDownload(item.episode.id)}
-                    icon={<Trash2 size={16} color={colorTokens.semantic.danger} />}
-                    style={statusToViewStyle("danger")}
-                  />
-                </View>
-              </View>
-            )}
+                    className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
+                  >
+                    <Image
+                      source={{ uri: item.episode.image_url || CARD_IMAGE_PLACEHOLDER }}
+                      className="h-full w-full"
+                    />
+                    <View
+                      className="absolute inset-0 items-center justify-center"
+                      style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                    >
+                      <PlayCircle size={16} color={colorTokens.text.inverse} />
+                    </View>
+                  </TouchableOpacity>
+
+                  <View className="flex-1">
+                    <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
+                      {item.episode.title}
+                    </Text>
+                    <Text className="mt-1 text-text-muted text-xs">
+                      {formatSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
+                    </Text>
+                  </View>
+
+                  <View className="ml-2 flex-row items-center gap-1.5">
+                    <IconButton
+                      disabled={!!removingFavorite[item.episode.id]}
+                      onPress={() =>
+                        handleToggleFavorite(item.episode.id, !isFavorite)
+                      }
+                      style={isFavorite ? statusToViewStyle("danger") : undefined}
+                      icon={
+                        removingFavorite[item.episode.id] ? (
+                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                        ) : (
+                          <Heart
+                            size={16}
+                            color={isFavorite ? colorTokens.semantic.danger : colorTokens.text.muted}
+                            fill={isFavorite ? colorTokens.semantic.danger : "none"}
+                          />
+                        )
+                      }
+                    />
+                    <IconButton
+                      onPress={() => handleAddToPlaylist(item.episode.id)}
+                      icon={<ListPlus size={16} color={colorTokens.text.muted} />}
+                    />
+                    <IconButton
+                      onPress={() => handleOpenIntensive(item.episode.id)}
+                      icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
+                      style={statusToViewStyle("primary")}
+                    />
+                    <IconButton
+                      onPress={() => handleDeleteDownload(item.episode.id)}
+                      icon={<CloudOff size={16} color={colorTokens.semantic.success} />}
+                      style={statusToViewStyle("success")}
+                    />
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
           />
         </View>
       ) : activeTab === "favorites" ? (
@@ -980,45 +1096,92 @@ export default function PodcastScreen() {
                   <Text className="text-text-muted text-sm">No favorite episodes yet</Text>
                 </View>
               }
-              renderItem={({ item }) => (
-                <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3">
-                  <Image
-                    source={{
-                      uri:
-                        item.episode.image_url ||
-                        item.feed.image_url ||
-                        CARD_IMAGE_PLACEHOLDER,
-                    }}
-                    className="mr-3 h-12 w-12 rounded bg-bg-elevated"
-                  />
-                  <View className="flex-1">
-                    <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
-                      {item.episode.title}
-                    </Text>
-                    <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-                      {item.feed.title}
-                    </Text>
-                  </View>
-                  <View className="ml-2 flex-row items-center gap-1.5">
-                    <IconButton
+              renderItem={({ item }) => {
+                const isOffline = downloadedEpisodeIdSet.has(item.episode.id);
+
+                return (
+                  <TouchableOpacity
+                    className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
+                    activeOpacity={0.92}
+                    onPress={() => handlePlay(item.episode.id)}
+                  >
+                    <TouchableOpacity
                       onPress={() => handlePlay(item.episode.id)}
-                      icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
-                    />
-                    <IconButton
-                      disabled={!!removingFavorite[item.episode.id]}
-                      onPress={() => handleRemoveFavorite(item.episode.id)}
-                      style={statusToViewStyle("danger")}
-                      icon={
-                        removingFavorite[item.episode.id] ? (
-                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                        ) : (
-                          <Trash2 size={16} color={colorTokens.semantic.danger} />
-                        )
-                      }
-                    />
-                  </View>
-                </View>
-              )}
+                      className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
+                    >
+                      <Image
+                        source={{
+                          uri:
+                            item.episode.image_url ||
+                            item.feed.image_url ||
+                            CARD_IMAGE_PLACEHOLDER,
+                        }}
+                        className="h-full w-full"
+                      />
+                      <View
+                        className="absolute inset-0 items-center justify-center"
+                        style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                      >
+                        <PlayCircle size={16} color={colorTokens.text.inverse} />
+                      </View>
+                    </TouchableOpacity>
+
+                    <View className="flex-1">
+                      <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
+                        {item.episode.title}
+                      </Text>
+                      <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
+                        {item.feed.title}
+                      </Text>
+                    </View>
+
+                    <View className="ml-2 flex-row items-center gap-1.5">
+                      <IconButton
+                        disabled={!!removingFavorite[item.episode.id]}
+                        onPress={() => handleToggleFavorite(item.episode.id, false)}
+                        style={statusToViewStyle("danger")}
+                        icon={
+                          removingFavorite[item.episode.id] ? (
+                            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                          ) : (
+                            <Heart
+                              size={16}
+                              color={colorTokens.semantic.danger}
+                              fill={colorTokens.semantic.danger}
+                            />
+                          )
+                        }
+                      />
+                      <IconButton
+                        onPress={() => handleAddToPlaylist(item.episode.id)}
+                        icon={<ListPlus size={16} color={colorTokens.text.muted} />}
+                      />
+                      <IconButton
+                        onPress={() => handleOpenIntensive(item.episode.id)}
+                        icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
+                        style={statusToViewStyle("primary")}
+                      />
+                      <IconButton
+                        onPress={() => {
+                          if (isOffline) {
+                            void handleDeleteDownload(item.episode.id);
+                          } else {
+                            void downloadService.downloadEpisode(item.episode);
+                          }
+                        }}
+                        icon={
+                          isOffline ? (
+                            <CloudOff size={16} color={colorTokens.semantic.success} />
+                          ) : (
+                            <Download size={16} color={colorTokens.text.muted} />
+                          )
+                        }
+                        style={isOffline ? statusToViewStyle("success") : undefined}
+                      />
+                    </View>
+                  </TouchableOpacity>
+                );
+              }}
             />
           ) : (
             <SectionList
@@ -1034,40 +1197,88 @@ export default function PodcastScreen() {
                 </View>
               )}
               renderItem={({ item }) => (
-                <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3">
-                  <Image
-                    source={{
-                      uri:
-                        item.episode.image_url ||
-                        item.feed.image_url ||
-                        CARD_IMAGE_PLACEHOLDER,
-                    }}
-                    className="mr-3 h-12 w-12 rounded bg-bg-elevated"
-                  />
+                <TouchableOpacity
+                  className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
+                  activeOpacity={0.92}
+                  onPress={() => handlePlay(item.episode.id)}
+                >
+                  <TouchableOpacity
+                    onPress={() => handlePlay(item.episode.id)}
+                    className="mr-3 h-12 w-12 overflow-hidden rounded bg-bg-elevated"
+                  >
+                    <Image
+                      source={{
+                        uri:
+                          item.episode.image_url ||
+                          item.feed.image_url ||
+                          CARD_IMAGE_PLACEHOLDER,
+                      }}
+                      className="h-full w-full"
+                    />
+                    <View
+                      className="absolute inset-0 items-center justify-center"
+                      style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                    >
+                      <PlayCircle size={16} color={colorTokens.text.inverse} />
+                    </View>
+                  </TouchableOpacity>
+
                   <View className="flex-1">
                     <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
                       {item.episode.title}
                     </Text>
                   </View>
+
                   <View className="ml-2 flex-row items-center gap-1.5">
                     <IconButton
-                      onPress={() => handlePlay(item.episode.id)}
-                      icon={<PlayCircle size={17} color={colorTokens.text.primary} />}
-                    />
-                    <IconButton
                       disabled={!!removingFavorite[item.episode.id]}
-                      onPress={() => handleRemoveFavorite(item.episode.id)}
+                      onPress={() => handleToggleFavorite(item.episode.id, false)}
                       style={statusToViewStyle("danger")}
                       icon={
                         removingFavorite[item.episode.id] ? (
                           <ActivityIndicator size="small" color={colorTokens.text.muted} />
                         ) : (
-                          <Trash2 size={16} color={colorTokens.semantic.danger} />
+                          <Heart
+                            size={16}
+                            color={colorTokens.semantic.danger}
+                            fill={colorTokens.semantic.danger}
+                          />
                         )
                       }
                     />
+                    <IconButton
+                      onPress={() => handleAddToPlaylist(item.episode.id)}
+                      icon={<ListPlus size={16} color={colorTokens.text.muted} />}
+                    />
+                    <IconButton
+                      onPress={() => handleOpenIntensive(item.episode.id)}
+                      icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
+                      style={statusToViewStyle("primary")}
+                    />
+                    <IconButton
+                      onPress={() => {
+                        const isOffline = downloadedEpisodeIdSet.has(item.episode.id);
+                        if (isOffline) {
+                          void handleDeleteDownload(item.episode.id);
+                        } else {
+                          void downloadService.downloadEpisode(item.episode);
+                        }
+                      }}
+                      icon={
+                        downloadedEpisodeIdSet.has(item.episode.id) ? (
+                          <CloudOff size={16} color={colorTokens.semantic.success} />
+                        ) : (
+                          <Download size={16} color={colorTokens.text.muted} />
+                        )
+                      }
+                      style={
+                        downloadedEpisodeIdSet.has(item.episode.id)
+                          ? statusToViewStyle("success")
+                          : undefined
+                      }
+                    />
                   </View>
-                </View>
+                </TouchableOpacity>
               )}
             />
           )}
