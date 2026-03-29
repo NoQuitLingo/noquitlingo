@@ -657,7 +657,7 @@ export default function NavScreen() {
     viewportWidth >= 420 ? Math.max(120, (contentWidth - 8) / 2) : contentWidth;
 
   useEffect(() => {
-    if (segments[0] !== "(tabs)") {
+    if (segments[0] === "nav") {
       router.replace("/(tabs)/nav");
     }
   }, [router, segments]);
