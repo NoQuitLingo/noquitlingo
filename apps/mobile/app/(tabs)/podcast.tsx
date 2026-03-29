@@ -44,6 +44,7 @@ import {
   Heart,
   Library,
   ListMusic,
+  Clock,
   PlayCircle,
   RefreshCw,
   Rss,
@@ -90,6 +91,21 @@ const normalizeTopTab = (value: string): PodcastTopTab => {
 
 type PodcastCardItem = PodcastFeed | ItunesSearchResult;
 
+interface RecentlyPlayedItem {
+  episode: {
+    id: number;
+    title: string;
+    duration_seconds?: number;
+    image_url?: string;
+  };
+  feed: {
+    id: number;
+    title: string;
+    image_url?: string;
+  };
+  last_position_seconds?: number;
+}
+
 const getItemImageUrl = (item: PodcastCardItem) => {
   if ("image_url" in item && item.image_url) {
     return item.image_url;
@@ -129,6 +145,18 @@ const getEpisodeLabel = (item: PodcastCardItem) => {
 };
 
 const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+const formatClockTime = (seconds: number) => {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+};
+
+const getProgressPercent = (position: number, duration: number) => {
+  if (!duration || duration <= 0) return 0;
+  return Math.min(100, Math.round((position / duration) * 100));
+};
 
 const PodcastCard = ({
   item,
@@ -257,6 +285,8 @@ export default function PodcastScreen() {
   const [deleteTarget, setDeleteTarget] = useState<PodcastPlaylist | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
+  const [recentlyPlayedLoading, setRecentlyPlayedLoading] = useState(false);
   const [importStatusText, setImportStatusText] = useState("");
   const [importReport, setImportReport] = useState<{
     imported: number;
@@ -323,6 +353,55 @@ export default function PodcastScreen() {
   useEffect(() => {
     void loadPlaylists();
   }, [loadPlaylists]);
+
+  const loadRecentlyPlayed = useCallback(async () => {
+    try {
+      setRecentlyPlayedLoading(true);
+      const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
+      const list = Array.isArray(payload) ? payload : [];
+      const normalized = list
+        .map((item) => {
+          const candidate = item as Partial<RecentlyPlayedItem>;
+          if (!candidate.episode || !candidate.feed || !candidate.episode.id) {
+            return null;
+          }
+          return {
+            episode: {
+              id: candidate.episode.id,
+              title: candidate.episode.title || `Episode ${candidate.episode.id}`,
+              duration_seconds: candidate.episode.duration_seconds,
+              image_url: candidate.episode.image_url,
+            },
+            feed: {
+              id: candidate.feed.id,
+              title: candidate.feed.title || "Unknown Feed",
+              image_url: candidate.feed.image_url,
+            },
+            last_position_seconds: candidate.last_position_seconds || 0,
+          } satisfies RecentlyPlayedItem;
+        })
+        .filter((item) => Boolean(item)) as RecentlyPlayedItem[];
+
+      const filtered = normalized.filter((item) => {
+          const duration = item.episode.duration_seconds || 0;
+          if (!duration) return true;
+          const remaining = Math.max(0, duration - (item.last_position_seconds || 0));
+          return remaining > 10;
+        });
+      setRecentlyPlayed(filtered);
+    } catch {
+      setRecentlyPlayed([]);
+    } finally {
+      setRecentlyPlayedLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "library") {
+      return;
+    }
+    void loadRecentlyPlayed();
+  }, [activeTab, loadRecentlyPlayed]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
@@ -555,6 +634,75 @@ export default function PodcastScreen() {
               />
             </View>
           </View>
+
+          {recentlyPlayedLoading ? (
+            <View className="mb-4 items-center py-2">
+              <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            </View>
+          ) : recentlyPlayed.length > 0 ? (
+            <View className="mb-5">
+              <View className="mb-2 flex-row items-center">
+                <Clock size={13} color={colorTokens.text.primary} />
+                <Text className="ml-2 text-text-muted text-xs font-bold uppercase">Continue Listening</Text>
+              </View>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 4 }}>
+                {recentlyPlayed.map((item) => {
+                  const position = item.last_position_seconds || 0;
+                  const duration = item.episode.duration_seconds || 0;
+                  const progress = getProgressPercent(position, duration);
+                  const remaining = Math.max(0, duration - position);
+
+                  return (
+                    <TouchableOpacity
+                      key={`${item.feed.id}-${item.episode.id}`}
+                      onPress={() => handlePlay(item.episode.id)}
+                      className="mr-3 w-36 overflow-hidden rounded-xl border bg-bg-surface"
+                      style={surfaceStyles.card}
+                    >
+                      <View className="relative" style={{ aspectRatio: 1 }}>
+                        <Image
+                          source={{
+                            uri:
+                              item.episode.image_url ||
+                              item.feed.image_url ||
+                              CARD_IMAGE_PLACEHOLDER,
+                          }}
+                          className="h-full w-full"
+                          resizeMode="cover"
+                        />
+                        <View
+                          className="absolute inset-0"
+                          style={{ backgroundColor: "rgba(28, 28, 30, 0.16)" }}
+                        />
+                        <View
+                          className="absolute bottom-0 left-0 right-0 h-1 overflow-hidden"
+                          style={{ backgroundColor: "rgba(244, 245, 247, 0.82)" }}
+                        >
+                          <View
+                            className="h-full bg-accent-primary"
+                            style={{ width: `${Math.max(3, progress)}%` }}
+                          />
+                        </View>
+                      </View>
+
+                      <View className="p-2.5">
+                        <Text className="text-text-primary text-xs font-semibold" numberOfLines={2}>
+                          {item.episode.title}
+                        </Text>
+                        <Text className="mt-0.5 text-text-muted text-[10px]" numberOfLines={1}>
+                          {item.feed.title}
+                        </Text>
+                        <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase">
+                          {remaining > 0 ? `${formatClockTime(remaining)} left` : "Completed"}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
 
           {subsLoading ? (
             <View className="items-center py-10">
