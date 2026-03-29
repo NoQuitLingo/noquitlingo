@@ -85,9 +85,9 @@ export default function LoginScreen() {
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color="black" />
+            <ActivityIndicator color="#ffffff" />
           ) : (
-            <Text className="text-black font-bold uppercase tracking-wider">
+            <Text className="text-text-inverse font-bold uppercase tracking-wider">
               Sign In
             </Text>
           )}
