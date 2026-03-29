@@ -825,7 +825,9 @@ export default function NavDashboard() {
         }
       }
 
+      const sourceTitle = safeTitle(record.title);
       let subtitle = safeTitle(record.subtitle, "Continue learning");
+      let chapterTitle: string | null = null;
       if (
         record.source_type === "epub" &&
         typeof record.subtitle === "string"
@@ -834,15 +836,23 @@ export default function NavDashboard() {
           /Chapter\s+\d+:\s*(.+)$/,
         );
         if (chapterTitleMatch?.[1]) {
-          subtitle = chapterTitleMatch[1].trim();
+          chapterTitle = chapterTitleMatch[1].trim();
+          subtitle = chapterTitle;
         }
       }
 
+      const title =
+        record.source_type === "epub" && chapterTitle
+          ? chapterTitle
+          : sourceTitle;
+      const detailSubtitle =
+        record.source_type === "epub" && chapterTitle ? sourceTitle : subtitle;
+
       return {
         id: record.id,
-        title: safeTitle(record.title),
+        title,
         type: typeLabel,
-        subtitle,
+        subtitle: detailSubtitle,
         modeBadge,
         chapterBadge,
         ...(typeof record.progress_percent === "number"
