@@ -8,6 +8,8 @@ interface SearchInputProps {
   onChangeText: (value: string) => void;
   placeholder?: string;
   className?: string;
+  onSubmitEditing?: () => void;
+  returnKeyType?: "search" | "done" | "next";
 }
 
 export function SearchInput({
@@ -15,6 +17,8 @@ export function SearchInput({
   onChangeText,
   placeholder = "Search",
   className,
+  onSubmitEditing,
+  returnKeyType = "search",
 }: SearchInputProps) {
   return (
     <View
@@ -27,6 +31,8 @@ export function SearchInput({
         underlineColorAndroid="transparent"
         style={{ paddingVertical: 0, borderWidth: 0 }}
         onChangeText={onChangeText}
+        onSubmitEditing={() => onSubmitEditing?.()}
+        returnKeyType={returnKeyType}
         placeholder={placeholder}
         placeholderTextColor={colorTokens.text.muted}
         className="ml-2 flex-1 text-text-primary text-sm"

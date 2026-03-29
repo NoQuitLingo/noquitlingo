@@ -248,11 +248,18 @@ export default function PodcastScreen() {
   const [activeTab, setActiveTab] = useState<PodcastTopTab>(
     normalizeTopTab(readStringParam(params.tab)),
   );
+  const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     setActiveTab(normalizeTopTab(readStringParam(params.tab)));
   }, [params.tab]);
+
+  useEffect(() => {
+    if (searchInput.trim().length === 0 && searchQuery.length > 0) {
+      setSearchQuery("");
+    }
+  }, [searchInput, searchQuery]);
 
   const { feeds: subscriptions, isLoading: subsLoading, refetch } =
     useSubscriptions();
@@ -553,6 +560,10 @@ export default function PodcastScreen() {
     }
   };
 
+  const handleSubmitSearch = () => {
+    setSearchQuery(searchInput.trim());
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-bg-base" edges={["top", "left", "right"]}>
       <View className="border-b bg-bg-base px-4 pb-2" style={surfaceStyles.headerBorder}>
@@ -740,41 +751,69 @@ export default function PodcastScreen() {
         </ScrollView>
       ) : activeTab === "search" ? (
         <View className="flex-1 px-4 pt-4">
-          <SearchInput
-            className="mb-4 px-4 py-3"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search podcasts..."
-          />
-
-          {searchQuery.trim().length > 0 ? (
-            <FlatList
-              data={searchResults}
-              keyExtractor={(item, index) =>
-                item.rss_url
-                  ? `rss-${item.rss_url}`
-                  : item.itunes_id
-                    ? `itunes-${item.itunes_id}`
-                    : `search-${item.title || "unknown"}-${index}`
-              }
-              renderItem={({ item }) => <PodcastCard item={item} onPress={() => openFeed(item)} />}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              ListEmptyComponent={
+          <View className="mb-4 flex-row items-center">
+            <SearchInput
+              className="flex-1 px-4 py-3.5"
+              value={searchInput}
+              onChangeText={setSearchInput}
+              placeholder="Search podcasts..."
+              onSubmitEditing={handleSubmitSearch}
+            />
+            <IconButton
+              onPress={handleSubmitSearch}
+              disabled={searchLoading}
+              className="ml-2 h-12 w-12 rounded-xl"
+              style={{
+                backgroundColor: colorTokens.accent.primaryHex,
+                borderColor: colorTokens.accent.primaryHex,
+              }}
+              icon={
                 searchLoading ? (
-                  <View className="items-center py-8">
-                    <ActivityIndicator color={colorTokens.text.primary} />
-                  </View>
+                  <ActivityIndicator size="small" color={colorTokens.text.inverse} />
                 ) : (
-                  <Text className="mt-4 text-center text-text-muted text-sm">
-                    {searchError || "No results found."}
-                  </Text>
+                  <Search size={15} color={colorTokens.text.inverse} />
                 )
               }
             />
+          </View>
+
+          {searchQuery.trim().length > 0 ? (
+            <>
+              <View className="mb-3 flex-row items-center">
+                <View className="mr-2 h-5 w-1 rounded-full bg-accent-primary" />
+                <Text className="text-text-primary text-sm font-bold font-serif">Search Results</Text>
+              </View>
+              <FlatList
+                data={searchResults}
+                keyExtractor={(item, index) =>
+                  item.rss_url
+                    ? `rss-${item.rss_url}`
+                    : item.itunes_id
+                      ? `itunes-${item.itunes_id}`
+                      : `search-${item.title || "unknown"}-${index}`
+                }
+                renderItem={({ item }) => <PodcastCard item={item} onPress={() => openFeed(item)} />}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: 24 }}
+                ListEmptyComponent={
+                  searchLoading ? (
+                    <View className="items-center py-8">
+                      <ActivityIndicator color={colorTokens.text.primary} />
+                    </View>
+                  ) : (
+                    <Text className="mt-4 text-center text-text-muted text-sm">
+                      {searchError || `No results found for "${searchQuery}".`}
+                    </Text>
+                  )
+                }
+              />
+            </>
           ) : (
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-              <Text className="mb-3 text-text-primary text-xs font-bold uppercase">Trending Now</Text>
+              <View className="mb-3 flex-row items-center">
+                <View className="mr-2 h-5 w-1 rounded-full bg-accent-primary" />
+                <Text className="text-text-primary text-sm font-bold font-serif">Trending Podcasts</Text>
+              </View>
               {trendingLoading ? (
                 <View className="items-center py-8">
                   <ActivityIndicator color={colorTokens.text.primary} />
