@@ -19,6 +19,7 @@ const HARD_COLOR_RE =
 
 const STRICT_NO_BORDER_ALPHA = [
   /app\/podcast\/\[id\]\.tsx$/,
+  /app\/\(tabs\)\/podcast\.tsx$/,
   /src\/components\/podcast\/PodcastDetailView\.tsx$/,
 ];
 

@@ -58,6 +58,7 @@ import {
 import { Chip, IconButton, SearchInput, SurfaceCard } from "../../src/components/ui";
 import { colorTokens } from "../../src/styles/tokens";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { statusToViewStyle } from "../../src/styles/status";
 
 type PodcastTopTab =
   | "library"
@@ -870,7 +871,8 @@ export default function PodcastScreen() {
             <Text className="text-text-muted text-xs">{playlists.length} playlists</Text>
             <TouchableOpacity
               onPress={() => setCreateOpen(true)}
-              className="rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-3 py-1.5"
+              className="rounded-lg border px-3 py-1.5"
+              style={statusToViewStyle("primary")}
             >
               <View className="flex-row items-center">
                 <Plus size={13} color={colorTokens.text.primary} />
@@ -944,7 +946,8 @@ export default function PodcastScreen() {
                   {(importReport?.errors || []).map((err, index) => (
                     <View
                       key={`${err.rss_url}-${index}`}
-                      className="mb-2 rounded-xl border border-accent-danger/25 bg-accent-danger/5 p-3"
+                      className="mb-2 rounded-xl border p-3"
+                      style={statusToViewStyle("dangerSoft")}
                     >
                       <Text className="text-text-primary text-sm font-semibold" numberOfLines={1}>
                         {err.title || "Unknown Feed"}
@@ -991,7 +994,8 @@ export default function PodcastScreen() {
             />
             <TouchableOpacity
               onPress={handleCreatePlaylist}
-              className="mt-3 items-center rounded-lg border border-accent-primary/30 bg-accent-primary/10 py-2"
+              className="mt-3 items-center rounded-lg border py-2"
+              style={statusToViewStyle("primary")}
             >
               <Text className="text-accent-primary text-xs font-bold uppercase">Create</Text>
             </TouchableOpacity>
@@ -1015,7 +1019,8 @@ export default function PodcastScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleDeletePlaylist}
-                className="flex-1 items-center rounded-lg border border-accent-danger/30 bg-accent-danger/10 py-2"
+                className="flex-1 items-center rounded-lg border py-2"
+                style={statusToViewStyle("danger")}
               >
                 <Text className="text-accent-danger text-xs font-bold uppercase">Delete</Text>
               </TouchableOpacity>
