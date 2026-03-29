@@ -65,6 +65,7 @@ export function usePodcastFeed(feedId: number, limit = 20) {
   return {
     data: q.data,
     isLoading: q.isLoading,
+    isFetching: q.isFetching,
     error: q.error ? (q.error as Error).message : null,
     refetch: q.refetch,
   };

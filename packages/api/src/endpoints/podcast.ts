@@ -18,6 +18,7 @@ export interface PodcastFeed {
   author?: string;
   image_url?: string;
   rss_url: string;
+  website_url?: string;
   episode_count?: number;
   category?: string;
 }
@@ -204,7 +205,18 @@ export const podcastApi = {
   },
 
   async getFavoriteEpisodeIds() {
-    return apiGet("/api/podcast/favorites/ids") as Promise<number[]>;
+    const result = await apiGet("/api/podcast/favorites/ids");
+    if (Array.isArray(result)) {
+      return result as number[];
+    }
+    if (
+      result &&
+      typeof result === "object" &&
+      Array.isArray((result as { episode_ids?: unknown }).episode_ids)
+    ) {
+      return (result as { episode_ids: number[] }).episode_ids;
+    }
+    return [];
   },
 
   async getFavorites(limit = 100, offset = 0) {

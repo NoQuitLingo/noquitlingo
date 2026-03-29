@@ -14,7 +14,11 @@ import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
-import { useAuthStore, useCurrentUser, useSettingsStore } from "@lumoralingo/store";
+import {
+  useAuthStore,
+  useCurrentUser,
+  useSettingsStore,
+} from "@lumoralingo/store";
 import {
   initializePlatformAdapters,
   setApiBaseUrl,
@@ -129,10 +133,26 @@ function RootContent() {
         <Stack.Screen name="performance/memory-debug" />
         <Stack.Screen name="performance/analytics-debug" />
         <Stack.Screen name="review-queue" />
-        <Stack.Screen name="podcast/index" />
-        <Stack.Screen name="podcast/opml" />
-        <Stack.Screen name="podcast/playlists" />
-        <Stack.Screen name="podcast/playlist/[playlistId]" />
+        <Stack.Screen name="podcast/index" options={{ animation: "none" }} />
+        <Stack.Screen name="podcast/opml" options={{ animation: "none" }} />
+        <Stack.Screen
+          name="podcast/playlists"
+          options={{ animation: "none" }}
+        />
+        <Stack.Screen
+          name="podcast/playlist/[playlistId]"
+          options={{ animation: "none" }}
+        />
+        <Stack.Screen
+          name="podcast/favorites"
+          options={{ animation: "none" }}
+        />
+        <Stack.Screen
+          name="podcast/downloads"
+          options={{ animation: "none" }}
+        />
+        <Stack.Screen name="podcast/[id]" options={{ animation: "none" }} />
+        <Stack.Screen name="podcast/preview" options={{ animation: "none" }} />
         <Stack.Screen name="audiobook/index" />
         <Stack.Screen name="weak-points" />
         <Stack.Screen name="auth/login" />

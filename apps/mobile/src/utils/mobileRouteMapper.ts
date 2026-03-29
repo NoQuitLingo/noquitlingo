@@ -98,6 +98,34 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     return "/podcast";
   }
 
+  if (pathname === "/podcast/search") {
+    const next = new URLSearchParams(params);
+    next.set("tab", "search");
+    return withQuery("/podcast", next);
+  }
+
+  if (pathname === "/podcast/downloads") {
+    const next = new URLSearchParams(params);
+    next.set("tab", "downloads");
+    return withQuery("/podcast", next);
+  }
+
+  if (pathname === "/podcast/favorites") {
+    const next = new URLSearchParams(params);
+    next.set("tab", "favorites");
+    return withQuery("/podcast", next);
+  }
+
+  if (pathname === "/podcast/playlists") {
+    const next = new URLSearchParams(params);
+    next.set("tab", "playlists");
+    return withQuery("/podcast", next);
+  }
+
+  if (pathname === "/podcast/opml") {
+    return withQuery("/podcast", params);
+  }
+
   if (pathname.startsWith("/player/podcast/")) {
     const episodeId = pathname.split("/").pop();
     if (episodeId) {
