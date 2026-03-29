@@ -217,9 +217,6 @@ const LibraryFeedCard = ({
           className="h-full w-full"
         />
         <View className="absolute inset-x-0 bottom-0 h-10 bg-bg-overlay/35" />
-        <View className="absolute bottom-2 left-2">
-          <Chip label="VIEW FEED" variant="primary" className="rounded-full" />
-        </View>
       </View>
 
       <View className="p-3">
