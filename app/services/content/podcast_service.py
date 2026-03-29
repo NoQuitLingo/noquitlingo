@@ -899,8 +899,16 @@ class PodcastService:
 
             else:
                 # Use V2 API for Global Top Charts
-                # https://rss.applemarketingtools.com/api/v2/us/podcasts/top/{limit}/podcasts.json
-                url = f"https://rss.applemarketingtools.com/api/v2/us/podcasts/top/{limit}/podcasts.json"
+                # Apple has migrated hosts over time; keep robust fallbacks.
+                # Old: https://rss.applemarketingtools.com/api/v2/us/podcasts/top/{limit}/podcasts.json
+                # New: https://rss.marketingtools.apple.com/api/v2/us/podcasts/top/{limit}/podcasts.json
+                url_candidates = [
+                    f"https://rss.marketingtools.apple.com/api/v2/us/podcasts/top/{limit}/podcasts.json",
+                    f"https://rss.applemarketingtools.com/api/v2/us/podcasts/top/{limit}/podcasts.json",
+                ]
+
+                data: Dict[str, Any] = {}
+                last_error: Optional[Exception] = None
 
                 async with httpx.AsyncClient(
                     timeout=10.0,
@@ -908,9 +916,28 @@ class PodcastService:
                     follow_redirects=True,
                     verify=settings.OUTBOUND_SSL_VERIFY,
                 ) as client:
-                    response = await client.get(url)
-                    response.raise_for_status()
-                    data = response.json()
+                    for candidate in url_candidates:
+                        try:
+                            response = await client.get(candidate)
+                            if response.status_code in (301, 302, 307, 308):
+                                location = response.headers.get("location")
+                                if location:
+                                    response = await client.get(location)
+                            response.raise_for_status()
+                            data = response.json()
+                            break
+                        except Exception as exc:
+                            last_error = exc
+                            logger.warning(
+                                "Trending upstream candidate failed (%s): %s",
+                                candidate,
+                                exc,
+                            )
+
+                if not data:
+                    if last_error:
+                        raise last_error
+                    raise RuntimeError("Trending upstream returned empty response")
 
                 feed = data.get("feed", {})
                 for item in feed.get("results", []):
