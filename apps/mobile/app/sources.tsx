@@ -22,7 +22,6 @@ import {
   ChevronLeft,
   ChevronDown,
   Download,
-  ExternalLink,
   Trash2,
   RefreshCw,
   Search,
@@ -127,6 +126,74 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: "#e8ebf0",
+  },
+  primaryButtonDisabled: {
+    opacity: 0.5,
+  },
+  discoverSourceCard: {
+    borderColor: "#dde1e7",
+    backgroundColor: "#ffffff",
+  },
+  discoverSourceBadge: {
+    borderColor: "#dde1e7",
+    backgroundColor: "#f9fafb",
+  },
+  neutralBorderButton: {
+    borderColor: "#dde1e7",
+  },
+  neutralBorderSurface: {
+    borderColor: "#dde1e7",
+    backgroundColor: "#ffffff",
+  },
+  discoverFilterActive: {
+    borderColor: "#1c1c1e",
+    backgroundColor: "#1c1c1e",
+  },
+  discoverFilterInactive: {
+    borderColor: "#dde1e7",
+    backgroundColor: "#f9fafb",
+  },
+  libraryItemShell: {
+    backgroundColor: "rgba(249, 250, 251, 0.97)",
+    borderColor: "#e8ebf0",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 3,
+  },
+  discoverTabActive: {
+    backgroundColor: "rgba(28, 28, 30, 0.1)",
+    borderColor: "#1c1c1e",
+  },
+  libraryTabActive: {
+    backgroundColor: "rgba(79, 70, 229, 0.1)",
+    borderColor: "#4f46e5",
+  },
+  subtlePrimaryChip: {
+    borderColor: "rgba(28, 28, 30, 0.2)",
+    backgroundColor: "rgba(28, 28, 30, 0.1)",
+  },
+  subtleWarningChip: {
+    borderColor: "rgba(178, 106, 0, 0.5)",
+    backgroundColor: "rgba(178, 106, 0, 0.12)",
+  },
+  subtleWarningText: {
+    color: "#b26a00",
+  },
+  subtleMutedText: {
+    color: "#6b7280",
+  },
+  primaryGhostButton: {
+    borderColor: "rgba(28, 28, 30, 0.5)",
+    backgroundColor: "rgba(28, 28, 30, 0.1)",
+  },
+  primarySolidBorder: {
+    borderColor: "rgba(28, 28, 30, 0.4)",
+  },
+  discoverEmptyButton: {
+    borderColor: "rgba(28, 28, 30, 0.3)",
+    backgroundColor: "rgba(28, 28, 30, 0.15)",
   },
 });
 
@@ -473,9 +540,12 @@ export function SourcesScreen({
           <TouchableOpacity
             className={`px-3 py-2 rounded-lg border ${
               activeTab === "discover"
-                ? "bg-accent-primary/10 border-accent-primary"
+                ? "bg-bg-elevated"
                 : "bg-bg-elevated border-border-default"
             }`}
+            style={
+              activeTab === "discover" ? styles.discoverTabActive : undefined
+            }
             onPress={() => setActiveTab("discover")}
           >
             <Text
@@ -491,9 +561,12 @@ export function SourcesScreen({
           <TouchableOpacity
             className={`px-3 py-2 rounded-lg border ${
               activeTab === "library"
-                ? "bg-accent-info/10 border-accent-info"
+                ? "bg-bg-elevated"
                 : "bg-bg-elevated border-border-default"
             }`}
+            style={
+              activeTab === "library" ? styles.libraryTabActive : undefined
+            }
             onPress={() => setActiveTab("library")}
           >
             <Text
@@ -556,11 +629,12 @@ export function SourcesScreen({
                 return (
                   <TouchableOpacity
                     key={filter.id}
-                    className={`px-3 py-1 rounded-full border ${
+                    className="px-3 py-1 rounded-full border"
+                    style={
                       active
-                        ? "border-accent-primary bg-accent-primary"
-                        : "border-border-default bg-bg-surface"
-                    }`}
+                        ? styles.discoverFilterActive
+                        : styles.discoverFilterInactive
+                    }
                     onPress={() => setDiscoverSourceTypeFilter(filter.id)}
                   >
                     <Text
@@ -580,16 +654,22 @@ export function SourcesScreen({
               const linkedSubscription = subscriptionsBySourceId.get(
                 item.source_id,
               );
+              const subscribeDisabled =
+                subscribed || subscribeMutation.isPending;
               return (
                 <View
                   key={item.source_id}
                   className="rounded-xl border border-border-default bg-bg-elevated p-4 mb-3"
+                  style={styles.discoverSourceCard}
                 >
                   <View className="flex-row items-start justify-between gap-2">
                     <Text className="text-text-primary font-semibold flex-1">
                       {item.title}
                     </Text>
-                    <View className="rounded-full border border-border-default bg-bg-surface px-2 py-0.5">
+                    <View
+                      className="rounded-full border bg-bg-surface px-2 py-0.5"
+                      style={styles.discoverSourceBadge}
+                    >
                       <Text className="text-text-muted text-[10px] font-semibold uppercase tracking-wide">
                         {item.source_type}
                       </Text>
@@ -606,7 +686,8 @@ export function SourcesScreen({
                     {(item.supports || []).slice(0, 4).map((mode) => (
                       <View
                         key={`${item.source_id}-${mode}`}
-                        className="rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5"
+                        className="rounded-full border px-2 py-0.5"
+                        style={styles.subtlePrimaryChip}
                       >
                         <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
                           {mode}
@@ -624,8 +705,13 @@ export function SourcesScreen({
 
                   <View className="mt-3 flex-row items-center gap-2">
                     <TouchableOpacity
-                      disabled={subscribed || subscribeMutation.isPending}
+                      disabled={subscribeDisabled}
                       className="rounded-full bg-accent-primary px-3 py-1.5"
+                      style={
+                        subscribeDisabled
+                          ? styles.primaryButtonDisabled
+                          : undefined
+                      }
                       onPress={() => subscribeMutation.mutate(item.source_id)}
                     >
                       <Text className="text-text-inverse text-xs font-semibold">
@@ -636,7 +722,8 @@ export function SourcesScreen({
                     {linkedSubscription ? (
                       <TouchableOpacity
                         disabled={unsubscribeMutation.isPending}
-                        className="rounded-full border border-border-default px-3 py-1.5"
+                        className="rounded-full border px-3 py-1.5"
+                        style={styles.neutralBorderButton}
                         onPress={() =>
                           unsubscribeMutation.mutate(
                             linkedSubscription.subscription_id,
@@ -684,6 +771,7 @@ export function SourcesScreen({
                 </Text>
                 <TouchableOpacity
                   className="w-full rounded-xl border border-border-default bg-bg-elevated px-3 py-3"
+                  style={styles.neutralBorderSurface}
                   onPress={() => setIsSourceMenuOpen((prev) => !prev)}
                 >
                   <View className="flex-row items-center justify-between gap-2">
@@ -716,17 +804,19 @@ export function SourcesScreen({
                 </TouchableOpacity>
 
                 {isSourceMenuOpen ? (
-                  <View className="mt-2 rounded-xl border border-border-default bg-bg-surface p-1.5">
+                  <View
+                    className="mt-2 rounded-xl border bg-bg-surface p-1.5"
+                    style={styles.neutralBorderSurface}
+                  >
                     {subscriptions.map((sub) => {
                       const active = sub.subscription_id === activeSubId;
                       return (
                         <TouchableOpacity
                           key={sub.subscription_id}
                           className={`mb-1 rounded-lg border px-3 py-2 last:mb-0 ${
-                            active
-                              ? "border-accent-primary/40 bg-accent-primary/10"
-                              : "border-transparent bg-bg-surface"
+                            active ? "" : "border-transparent bg-bg-surface"
                           }`}
+                          style={active ? styles.subtlePrimaryChip : undefined}
                           onPress={() => {
                             setActiveSubId(sub.subscription_id);
                             setIsSourceMenuOpen(false);
@@ -762,7 +852,8 @@ export function SourcesScreen({
                     disabled={
                       activeSubId === null || refreshShelfMutation.isPending
                     }
-                    className="self-start mt-3 flex-row items-center px-3 py-2 rounded-full bg-accent-primary border border-accent-primary/40"
+                    className="self-start mt-3 flex-row items-center px-3 py-2 rounded-full bg-accent-primary border"
+                    style={styles.primarySolidBorder}
                     onPress={() => {
                       if (activeSubId !== null) {
                         refreshShelfMutation.mutate(activeSubId);
@@ -806,9 +897,7 @@ export function SourcesScreen({
                   <View
                     key={item.item_db_id}
                     className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
-                    style={
-                      embeddedInTabs ? styles.embeddedCardShell : undefined
-                    }
+                    style={embeddedInTabs ? styles.libraryItemShell : undefined}
                   >
                     <View
                       className="h-28 w-20 rounded-md overflow-hidden border border-border-default mb-4"
@@ -874,17 +963,30 @@ export function SourcesScreen({
                             capability === "unsupported"
                               ? "border-border-default bg-bg-surface"
                               : capability === "derivable"
-                                ? "border-accent-warning/40 bg-accent-warning/10"
-                                : "border-accent-primary/40 bg-accent-primary/10"
+                                ? ""
+                                : ""
                           }`}
+                          style={
+                            capability === "unsupported"
+                              ? undefined
+                              : capability === "derivable"
+                                ? styles.subtleWarningChip
+                                : styles.subtlePrimaryChip
+                          }
                           onPress={() => void openItem(item.item_db_id, mode)}
                         >
-                          <View className="flex-row items-center">
-                            <ExternalLink size={12} color="#3B82F6" />
-                            <Text className="ml-1 text-[11px] font-semibold text-text-primary uppercase">
-                              {mode}
-                            </Text>
-                          </View>
+                          <Text
+                            className="text-[11px] font-semibold uppercase"
+                            style={
+                              capability === "unsupported"
+                                ? styles.subtleMutedText
+                                : capability === "derivable"
+                                  ? styles.subtleWarningText
+                                  : undefined
+                            }
+                          >
+                            {mode}
+                          </Text>
                         </TouchableOpacity>
                       ))}
                     </View>
@@ -921,7 +1023,8 @@ export function SourcesScreen({
                     <View className="mt-3 flex-row flex-wrap items-center gap-2">
                       {canDownload ? (
                         <TouchableOpacity
-                          className="flex-row items-center px-3 py-1 rounded-full border border-accent-primary/40 bg-accent-primary/10"
+                          className="flex-row items-center px-3 py-1 rounded-full border"
+                          style={styles.primaryGhostButton}
                           disabled={isDownloadBusy}
                           onPress={() => void startDownload(item.item_db_id)}
                         >
@@ -939,7 +1042,8 @@ export function SourcesScreen({
                       {download ? (
                         <>
                           <TouchableOpacity
-                            className="flex-row items-center px-2.5 py-1 rounded-full border border-border-default bg-bg-surface"
+                            className="flex-row items-center px-2.5 py-1 rounded-full border bg-bg-surface"
+                            style={styles.neutralBorderSurface}
                             disabled={
                               verifyDownloadMutation.isPending ||
                               deleteDownloadMutation.isPending
@@ -956,7 +1060,8 @@ export function SourcesScreen({
                             </Text>
                           </TouchableOpacity>
                           <TouchableOpacity
-                            className="flex-row items-center px-2.5 py-1 rounded-full border border-border-default bg-bg-surface"
+                            className="flex-row items-center px-2.5 py-1 rounded-full border bg-bg-surface"
+                            style={styles.neutralBorderSurface}
                             disabled={
                               verifyDownloadMutation.isPending ||
                               deleteDownloadMutation.isPending
@@ -1002,8 +1107,15 @@ export function SourcesScreen({
                 Subscribe from Discover, then open your content from Library.
               </Text>
               <TouchableOpacity
-                className="px-4 py-2 rounded-lg bg-accent-primary/15 border border-accent-primary/30"
-                onPress={() => setActiveTab("discover")}
+                className="px-4 py-2 rounded-lg border"
+                style={styles.discoverEmptyButton}
+                onPress={() => {
+                  if (forcedTab) {
+                    router.push("/(tabs)/discover");
+                    return;
+                  }
+                  setActiveTab("discover");
+                }}
               >
                 <Text className="text-accent-primary font-bold uppercase text-xs">
                   Go to Discover
