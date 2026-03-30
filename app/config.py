@@ -111,6 +111,10 @@ class Settings(BaseSettings):
     CACHE_DEFAULT_TTL_SECONDS: int = 120
     CACHE_KEY_PREFIX: str = "v1"
     CACHE_REDIS_URL: str = ""
+    # Context explanation cache housekeeping
+    EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED: bool = False
+    EXPLAIN_CACHE_RETENTION_DAYS: int = 14
+    EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS: int = 14
     # Builtin discover index for content-source subscriptions (v1)
     DISCOVER_SOURCES_INDEX_URL: str = "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/github-discover-sources.json"
 

@@ -9,10 +9,10 @@ import hashlib
 import json
 import logging
 from typing import Dict, List, Optional, Any
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 from app.models.orm import (
     ArticleOverviewCache,
     ContextExplanationCache,
@@ -511,6 +511,47 @@ class SentenceStudyService:
             await db.commit()
         except Exception:
             await db.rollback()
+
+    async def cleanup_stale_explain_cache(
+        self,
+        db: AsyncSession,
+        retention_days: int,
+    ) -> int:
+        """Delete stale context explanation cache rows older than retention days."""
+        days = max(int(retention_days), 1)
+        cutoff = datetime.utcnow() - timedelta(days=days)
+        try:
+            count_result = await db.execute(
+                select(func.count(ContextExplanationCache.id)).where(
+                    ContextExplanationCache.created_at < cutoff
+                )
+            )
+            to_delete = int(count_result.scalar() or 0)
+            result = await db.execute(
+                delete(ContextExplanationCache).where(
+                    ContextExplanationCache.created_at < cutoff
+                )
+            )
+            await db.commit()
+            return to_delete
+        except Exception:
+            await db.rollback()
+            raise
+
+    async def get_explain_cache_stats(self, db: AsyncSession) -> Dict[str, int]:
+        """Return cache entry count and rough payload size for startup diagnostics."""
+        result = await db.execute(
+            select(
+                func.count(ContextExplanationCache.id),
+                func.coalesce(
+                    func.sum(func.length(ContextExplanationCache.explanation)), 0
+                ),
+            )
+        )
+        row = result.first()
+        entries = int(row[0] or 0) if row else 0
+        approx_bytes = int(row[1] or 0) if row else 0
+        return {"entries": entries, "approx_bytes": approx_bytes}
 
     def _normalize_collocation_item(
         self, item: Dict[str, Any], words: List[str]

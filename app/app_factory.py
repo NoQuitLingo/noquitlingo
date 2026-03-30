@@ -47,6 +47,8 @@ async def lifespan(app: FastAPI):
     await input_service.start_listener()
 
     from app.services.content.podcast_service import podcast_service
+    from app.core.db import AsyncSessionLocal
+    from app.services.learning.sentence_study_service import sentence_study_service
 
     podcast_refresher_task = asyncio.create_task(
         podcast_service.start_cache_refresher(initial_delay=3600)
@@ -75,6 +77,69 @@ async def lifespan(app: FastAPI):
 
     discover_prewarm_task = asyncio.create_task(run_discover_prewarm())
     background_tasks.append(("discover_sources_prewarm", discover_prewarm_task))
+
+    async def log_context_explain_cache_status():
+        await asyncio.sleep(2)
+        try:
+            async with AsyncSessionLocal() as db:
+                stats = await sentence_study_service.get_explain_cache_stats(db)
+                entries = int(stats.get("entries", 0))
+                approx_bytes = int(stats.get("approx_bytes", 0))
+                approx_mb = approx_bytes / (1024 * 1024)
+                logger.info(
+                    "Context explanation cache status: entries=%s, approx_text_size=%.2f MB",
+                    entries,
+                    approx_mb,
+                )
+        except Exception as e:
+            logger.warning("Failed to read context explanation cache status: %s", e)
+
+        if not settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
+            logger.info(
+                "Context explanation cache auto-cleanup is disabled. Set EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED=true to enable periodic cleanup."
+            )
+
+    cache_status_task = asyncio.create_task(log_context_explain_cache_status())
+    background_tasks.append(("context_explain_cache_status", cache_status_task))
+
+    if settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
+        retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)
+        interval_days = max(int(settings.EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS or 14), 1)
+
+        logger.info(
+            "Context explanation cache auto-cleanup enabled: retention_days=%s, interval_days=%s",
+            retention_days,
+            interval_days,
+        )
+
+        async def run_context_explain_cache_cleanup():
+            await asyncio.sleep(300)
+            interval_seconds = interval_days * 24 * 60 * 60
+            while True:
+                try:
+                    async with AsyncSessionLocal() as db:
+                        deleted = (
+                            await sentence_study_service.cleanup_stale_explain_cache(
+                                db, retention_days=retention_days
+                            )
+                        )
+                        logger.info(
+                            "Context explanation cache cleanup finished: deleted=%s",
+                            deleted,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logger.warning("Context explanation cache cleanup failed: %s", e)
+
+                await asyncio.sleep(interval_seconds)
+
+        explain_cache_cleanup_task = asyncio.create_task(
+            run_context_explain_cache_cleanup()
+        )
+        background_tasks.append(
+            ("context_explain_cache_cleanup", explain_cache_cleanup_task)
+        )
 
     yield
 

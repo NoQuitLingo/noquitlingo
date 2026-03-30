@@ -20,11 +20,15 @@ class _ScalarList:
 
 
 class _ExecResult:
-    def __init__(self, *, scalar_one_or_none=None, scalars_all=None):
+    def __init__(self, *, scalar_one_or_none=None, scalars_all=None, rowcount=None):
         self._scalar_one_or_none = scalar_one_or_none
         self._scalars_all = scalars_all or []
+        self.rowcount = rowcount
 
     def scalar_one_or_none(self):
+        return self._scalar_one_or_none
+
+    def scalar(self):
         return self._scalar_one_or_none
 
     def scalars(self):
@@ -232,6 +236,23 @@ async def test_explain_word_sync_db_cache_and_persist():
     assert generated == "fresh explanation"
     assert db_miss_then_write.commits == 1
     assert db_miss_then_write.added
+
+
+@pytest.mark.asyncio
+async def test_cleanup_stale_explain_cache_returns_deleted_count():
+    service = ss_mod.SentenceStudyService()
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=4),
+            _ExecResult(rowcount=4),
+        ]
+    )
+
+    deleted = await service.cleanup_stale_explain_cache(db, retention_days=14)
+
+    assert deleted == 4
+    assert db.commits == 1
+    assert db.rollbacks == 0
 
 
 @pytest.mark.asyncio

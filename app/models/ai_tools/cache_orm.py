@@ -81,6 +81,7 @@ class ContextExplanationCache(Base):
             "model_signature",
             "prompt_version",
         ),
+        Index("idx_context_explain_created_at", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
