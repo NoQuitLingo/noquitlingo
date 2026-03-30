@@ -1412,7 +1412,7 @@ export default function PodcastFeedDetailView() {
 
                       <div className="flex-1 min-w-0 py-1">
                         <h3
-                          className={`text-sm sm:text-base font-medium line-clamp-2 mb-1.5 transition-colors leading-snug ${
+                          className={`text-sm sm:text-base font-medium line-clamp-3 mb-1.5 transition-colors leading-snug ${
                             isCurrentEpisode
                               ? "text-accent-primary"
                               : isFinished
