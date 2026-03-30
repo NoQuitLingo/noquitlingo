@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.models.orm import (
     ArticleOverviewCache,
+    ContextExplanationCache,
     SentenceCollocationCache,
     SentenceLearningRecord,
     UserComprehensionProfile,
@@ -41,6 +42,23 @@ _overview_cache: Dict[str, Dict] = {}
 
 # Cache for collocation detection (key: sentence hash, value: collocations list)
 _collocation_cache: Dict[str, List[dict]] = {}
+
+
+SUPPORTED_EXPLAIN_STYLES = {
+    "default",
+    "simple",
+    "chinese_deep",
+    "brief",
+    "detailed",
+    "english_structure",
+}
+
+DEPRECATED_EXPLAIN_STYLES = {
+    "detailed",
+    "english_structure",
+}
+
+EXPLAIN_PROMPT_VERSION = 1
 
 
 # =============================================================================
@@ -338,8 +356,18 @@ class SentenceStudyService:
     ) -> str:
         return hashlib.md5(f"{sentence}|{simplify_type}|{stage}".encode()).hexdigest()
 
-    def get_explain_cache_key(self, text: str, sentence: str, style: str) -> str:
-        return hashlib.md5(f"{text}|{sentence}|{style}".encode()).hexdigest()
+    def get_explain_cache_key(
+        self,
+        text: str,
+        sentence: str,
+        style: str,
+        model_signature: str,
+        prompt_version: int,
+    ) -> str:
+        # Context-based key is source-agnostic across reading/sentence/podcast/audiobook.
+        return hashlib.md5(
+            f"{text}|{sentence}|{style}|{model_signature}|pv:{prompt_version}".encode()
+        ).hexdigest()
 
     def get_overview_cache_key(self, title: str) -> str:
         return hashlib.md5(title.encode()).hexdigest()
@@ -415,6 +443,74 @@ class SentenceStudyService:
         if len(tokens) == 3:
             return 2
         return 2
+
+    def _resolve_explain_style(self, style: str) -> str:
+        normalized = (style or "default").strip()
+        if not normalized:
+            return "default"
+
+        if normalized in DEPRECATED_EXPLAIN_STYLES:
+            logger.warning(
+                "[explain_style] style='%s' is deprecated and kept for backward compatibility",
+                normalized,
+            )
+            return normalized
+
+        if normalized in SUPPORTED_EXPLAIN_STYLES:
+            return normalized
+
+        logger.info(
+            "[explain_style] unknown style='%s', fallback to 'default'",
+            normalized,
+        )
+        return "default"
+
+    def _get_model_signature(self) -> str:
+        model_name = getattr(self.llm, "model_name", None)
+        normalized = str(model_name or "unknown").strip()
+        return normalized or "unknown"
+
+    async def _load_explain_cache_from_db(
+        self,
+        db: AsyncSession,
+        cache_key: str,
+    ) -> Optional[str]:
+        result = await db.execute(
+            select(ContextExplanationCache).where(
+                ContextExplanationCache.cache_key == cache_key
+            )
+        )
+        cached = result.scalar_one_or_none()
+        if not cached:
+            return None
+        return cached.explanation
+
+    async def _persist_explain_cache_to_db(
+        self,
+        db: AsyncSession,
+        cache_key: str,
+        text: str,
+        sentence: str,
+        style: str,
+        model_signature: str,
+        prompt_version: int,
+        explanation: str,
+    ) -> None:
+        try:
+            db.add(
+                ContextExplanationCache(
+                    cache_key=cache_key,
+                    text=text,
+                    sentence_preview=sentence[:200],
+                    style=style,
+                    model_signature=model_signature,
+                    prompt_version=prompt_version,
+                    explanation=explanation,
+                )
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
 
     def _normalize_collocation_item(
         self, item: Dict[str, Any], words: List[str]
@@ -694,6 +790,7 @@ class SentenceStudyService:
         style: str = "default",
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        db: Optional[AsyncSession] = None,
     ):
         """
         Stream LLM explanation of a word/phrase with caching.
@@ -706,7 +803,16 @@ class SentenceStudyService:
         import json
         from app.config import settings
 
-        cache_key = self.get_explain_cache_key(text, sentence, style)
+        resolved_style = self._resolve_explain_style(style)
+        model_signature = self._get_model_signature()
+        prompt_version = EXPLAIN_PROMPT_VERSION
+        cache_key = self.get_explain_cache_key(
+            text,
+            sentence,
+            resolved_style,
+            model_signature,
+            prompt_version,
+        )
 
         # Start parallel image check ONLY if feature is enabled
         detect_task = None
@@ -734,74 +840,100 @@ class SentenceStudyService:
                 )
             yield json.dumps({"type": "done"})
         else:
-            # Build context for explanation
-            context_parts = []
-            if prev_sentence:
-                context_parts.append(f'Previous: "{prev_sentence}"')
-            context_parts.append(f'Current: "{sentence}"')
-            if next_sentence:
-                context_parts.append(f'Next: "{next_sentence}"')
-            context = "\n".join(context_parts)
+            db_cached: Optional[str] = None
+            if db is not None and hasattr(db, "execute"):
+                db_cached = await self._load_explain_cache_from_db(db, cache_key)
 
-            is_phrase = " " in text.strip()
-            item_type = "短语" if is_phrase else "单词"
-            item_type_en = "phrase" if is_phrase else "word"
-
-            max_gen_tokens = 1000
-            if style == "brief":
-                prompt = EXPLAIN_PROMPTS["brief"].format(text=text, context=context)
-                max_gen_tokens = 300
-            elif style == "detailed":
-                prompt = EXPLAIN_PROMPTS["detailed"].format(
-                    text=text, context=context, item_type=item_type
-                )
-                max_gen_tokens = 2000
-            elif style == "simple":
-                prompt = EXPLAIN_PROMPTS["simple"].format(
-                    text=text, context=context, item_type=item_type_en
-                )
-                max_gen_tokens = 500
-            elif style == "chinese_deep":
-                prompt = EXPLAIN_PROMPTS["chinese_deep"].format(
-                    text=text, context=context, item_type=item_type
-                )
-                max_gen_tokens = 2000
-            elif style == "english_structure":
-                prompt = EXPLAIN_PROMPTS["english_structure"].format(
-                    text=text, context=context
-                )
-                max_gen_tokens = 1000
+            if db_cached is not None:
+                _explain_cache[cache_key] = db_cached
+                chunk_size = 100
+                for i in range(0, len(db_cached), chunk_size):
+                    yield json.dumps(
+                        {"type": "chunk", "content": db_cached[i : i + chunk_size]}
+                    )
+                yield json.dumps({"type": "done"})
             else:
-                template = "default_phrase" if is_phrase else "default_word"
-                prompt = EXPLAIN_PROMPTS[template].format(text=text, context=context)
+                # Build context for explanation
+                context_parts = []
+                if prev_sentence:
+                    context_parts.append(f'Previous: "{prev_sentence}"')
+                context_parts.append(f'Current: "{sentence}"')
+                if next_sentence:
+                    context_parts.append(f'Next: "{next_sentence}"')
+                context = "\n".join(context_parts)
+
+                is_phrase = " " in text.strip()
+                item_type = "短语" if is_phrase else "单词"
+                item_type_en = "phrase" if is_phrase else "word"
+
                 max_gen_tokens = 1000
+                if resolved_style == "brief":
+                    prompt = EXPLAIN_PROMPTS["brief"].format(text=text, context=context)
+                    max_gen_tokens = 300
+                elif resolved_style == "detailed":
+                    prompt = EXPLAIN_PROMPTS["detailed"].format(
+                        text=text, context=context, item_type=item_type
+                    )
+                    max_gen_tokens = 2000
+                elif resolved_style == "simple":
+                    prompt = EXPLAIN_PROMPTS["simple"].format(
+                        text=text, context=context, item_type=item_type_en
+                    )
+                    max_gen_tokens = 500
+                elif resolved_style == "chinese_deep":
+                    prompt = EXPLAIN_PROMPTS["chinese_deep"].format(
+                        text=text, context=context, item_type=item_type
+                    )
+                    max_gen_tokens = 2000
+                elif resolved_style == "english_structure":
+                    prompt = EXPLAIN_PROMPTS["english_structure"].format(
+                        text=text, context=context
+                    )
+                    max_gen_tokens = 1000
+                else:
+                    template = "default_phrase" if is_phrase else "default_word"
+                    prompt = EXPLAIN_PROMPTS[template].format(
+                        text=text, context=context
+                    )
+                    max_gen_tokens = 1000
 
-            # DIRECT STREAM from LLM - CRITICAL for React Native SSE
-            full_text = ""
-            try:
-                stream = await self.llm.async_client.chat.completions.create(
-                    model=self.llm.model_name,
-                    messages=[{"role": "user", "content": prompt}],
-                    max_tokens=max_gen_tokens,
-                    temperature=0.3,
-                    stream=True,  # MUST be True for real streaming
-                )
+                # DIRECT STREAM from LLM - CRITICAL for React Native SSE
+                full_text = ""
+                try:
+                    stream = await self.llm.async_client.chat.completions.create(
+                        model=self.llm.model_name,
+                        messages=[{"role": "user", "content": prompt}],
+                        max_tokens=max_gen_tokens,
+                        temperature=0.3,
+                        stream=True,  # MUST be True for real streaming
+                    )
 
-                async for chunk in stream:
-                    if chunk.choices and chunk.choices[0].delta.content:
-                        content = chunk.choices[0].delta.content
-                        full_text += content
-                        yield json.dumps({"type": "chunk", "content": content})
+                    async for chunk in stream:
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            content = chunk.choices[0].delta.content
+                            full_text += content
+                            yield json.dumps({"type": "chunk", "content": content})
 
-                # Cache the complete response
-                _explain_cache[cache_key] = full_text
-                logger.info(
-                    f"[stream_word_explanation] Cached new explanation, length={len(full_text)}"
-                )
+                    # Cache the complete response
+                    _explain_cache[cache_key] = full_text
+                    if db is not None and hasattr(db, "execute"):
+                        await self._persist_explain_cache_to_db(
+                            db,
+                            cache_key,
+                            text,
+                            sentence,
+                            resolved_style,
+                            model_signature,
+                            prompt_version,
+                            full_text,
+                        )
+                    logger.info(
+                        f"[stream_word_explanation] Cached new explanation, length={len(full_text)}"
+                    )
 
-            except Exception as e:
-                logger.error(f"Stream word explanation error: {e}")
-                yield json.dumps({"type": "error", "message": str(e)})
+                except Exception as e:
+                    logger.error(f"Stream word explanation error: {e}")
+                    yield json.dumps({"type": "error", "message": str(e)})
 
         # Parallel Task Result: Check if image check completed
         if detect_task:
@@ -828,6 +960,7 @@ class SentenceStudyService:
         style: str = "default",
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        db: Optional[AsyncSession] = None,
     ) -> str:
         """
         Non-streaming version of word explanation for mobile/React Native.
@@ -835,13 +968,29 @@ class SentenceStudyService:
         """
         import json
 
-        cache_key = self.get_explain_cache_key(text, sentence, style)
+        resolved_style = self._resolve_explain_style(style)
+        model_signature = self._get_model_signature()
+        prompt_version = EXPLAIN_PROMPT_VERSION
+        cache_key = self.get_explain_cache_key(
+            text,
+            sentence,
+            resolved_style,
+            model_signature,
+            prompt_version,
+        )
         logger.info(f"[explain_word_sync] cache_key={cache_key}, text={text}")
 
         # Check cache first
         if cache_key in _explain_cache:
             logger.info(f"[explain_word_sync] Cache hit for {cache_key}")
             return _explain_cache[cache_key]
+
+        if db is not None and hasattr(db, "execute"):
+            db_cached = await self._load_explain_cache_from_db(db, cache_key)
+            if db_cached is not None:
+                _explain_cache[cache_key] = db_cached
+                logger.info(f"[explain_word_sync] DB cache hit for {cache_key}")
+                return db_cached
 
         logger.info(f"[explain_word_sync] Cache miss, calling LLM...")
 
@@ -861,25 +1010,25 @@ class SentenceStudyService:
         # Select prompt and max_tokens based on style
         max_gen_tokens = 1000
 
-        if style == "brief":
+        if resolved_style == "brief":
             prompt = EXPLAIN_PROMPTS["brief"].format(text=text, context=context)
             max_gen_tokens = 300
-        elif style == "detailed":
+        elif resolved_style == "detailed":
             prompt = EXPLAIN_PROMPTS["detailed"].format(
                 text=text, context=context, item_type=item_type
             )
             max_gen_tokens = 2000
-        elif style == "simple":
+        elif resolved_style == "simple":
             prompt = EXPLAIN_PROMPTS["simple"].format(
                 text=text, context=context, item_type=item_type_en
             )
             max_gen_tokens = 500
-        elif style == "chinese_deep":
+        elif resolved_style == "chinese_deep":
             prompt = EXPLAIN_PROMPTS["chinese_deep"].format(
                 text=text, context=context, item_type=item_type
             )
             max_gen_tokens = 2000
-        elif style == "english_structure":
+        elif resolved_style == "english_structure":
             prompt = EXPLAIN_PROMPTS["english_structure"].format(
                 text=text, context=context
             )
@@ -910,6 +1059,17 @@ class SentenceStudyService:
 
             # Cache result
             _explain_cache[cache_key] = full_text
+            if db is not None and hasattr(db, "execute"):
+                await self._persist_explain_cache_to_db(
+                    db,
+                    cache_key,
+                    text,
+                    sentence,
+                    resolved_style,
+                    model_signature,
+                    prompt_version,
+                    full_text,
+                )
 
             return full_text
 

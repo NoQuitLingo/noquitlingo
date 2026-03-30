@@ -26,6 +26,7 @@ from app.models.ai_tools.cache_orm import (
     ArticleOverviewCache,
     ArticleAnalysisFailure,
     SentenceCollocationCache,
+    ContextExplanationCache,
     GeneratedImage,
 )
 from app.models.learning.review_orm import ReviewItem, ReviewLog
@@ -56,6 +57,7 @@ __all__ = [
     "ArticleOverviewCache",
     "ArticleAnalysisFailure",
     "SentenceCollocationCache",
+    "ContextExplanationCache",
     "GeneratedImage",
     "ReviewItem",
     "ReviewLog",

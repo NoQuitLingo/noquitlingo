@@ -188,6 +188,53 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_explain_word_sync_db_cache_and_persist():
+    service = ss_mod.SentenceStudyService()
+
+    cache_key = service.get_explain_cache_key(
+        text="run",
+        sentence="I run daily.",
+        style="default",
+        model_signature="m",
+        prompt_version=ss_mod.EXPLAIN_PROMPT_VERSION,
+    )
+
+    db_cache = _FakeDB(
+        [
+            _ExecResult(
+                scalar_one_or_none=SimpleNamespace(
+                    cache_key=cache_key,
+                    explanation="persisted explanation",
+                )
+            )
+        ]
+    )
+    service.llm = SimpleNamespace(model_name="m", async_client=None)
+    from_db = await service.explain_word_sync(
+        "run", "I run daily.", style="default", db=db_cache
+    )
+    assert from_db == "persisted explanation"
+
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="fresh explanation"))]
+    )
+    create = AsyncMock(return_value=response)
+    service.llm = SimpleNamespace(
+        model_name="m",
+        async_client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        ),
+    )
+    db_miss_then_write = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    generated = await service.explain_word_sync(
+        "jump", "They jump high.", style="simple", db=db_miss_then_write
+    )
+    assert generated == "fresh explanation"
+    assert db_miss_then_write.commits == 1
+    assert db_miss_then_write.added
+
+
+@pytest.mark.asyncio
 async def test_detect_image_suitability_success_and_parse_failure():
     service = ss_mod.SentenceStudyService()
     response = SimpleNamespace(

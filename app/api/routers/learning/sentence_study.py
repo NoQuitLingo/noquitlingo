@@ -385,7 +385,9 @@ async def generate_overview(req: OverviewRequest, db: AsyncSession = Depends(get
 
 
 @router.post("/explain-word")
-async def explain_word_in_context(req: ExplainWordRequest):
+async def explain_word_in_context(
+    req: ExplainWordRequest, db: AsyncSession = Depends(get_db)
+):
     """Stream LLM explanation of a word in its sentence context."""
     text_to_explain = req.text or req.word
     if not text_to_explain:
@@ -400,6 +402,7 @@ async def explain_word_in_context(req: ExplainWordRequest):
             style=req.style,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            db=db,
         ):
             yield f"data: {chunk}\n\n"
 
@@ -416,7 +419,9 @@ async def explain_word_in_context(req: ExplainWordRequest):
 
 
 @router.post("/explain-word-sync")
-async def explain_word_sync(req: ExplainWordRequest):
+async def explain_word_sync(
+    req: ExplainWordRequest, db: AsyncSession = Depends(get_db)
+):
     """
     Non-streaming version for React Native mobile app.
     Returns complete JSON response with explanation.
@@ -446,6 +451,7 @@ async def explain_word_sync(req: ExplainWordRequest):
             style=req.style,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            db=db,
         )
 
         logger.info(

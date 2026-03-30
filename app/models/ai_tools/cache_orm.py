@@ -69,6 +69,31 @@ class SentenceCollocationCache(Base):
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
 
 
+class ContextExplanationCache(Base):
+    """Cached word/phrase explanations per context/style across learning scenarios."""
+
+    __tablename__ = "context_explanation_cache"
+    __table_args__ = (
+        Index("idx_context_explain_hash", "cache_key", unique=True),
+        Index(
+            "idx_context_explain_style_model_prompt",
+            "style",
+            "model_signature",
+            "prompt_version",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cache_key: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    text: Mapped[str] = mapped_column(Text)
+    sentence_preview: Mapped[str] = mapped_column(Text)
+    style: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_signature: Mapped[str] = mapped_column(String(128), nullable=False)
+    prompt_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    explanation: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+
+
 class GeneratedImage(Base):
     """
     Cache for AI-generated images for word/context pairs.
