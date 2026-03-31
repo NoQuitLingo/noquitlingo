@@ -118,4 +118,66 @@ describe("PodcastSessionTracker", () => {
       reason: "hidden",
     });
   });
+
+  it("reads fresh playback snapshot for each ingest", async () => {
+    const ingestMock = vi.fn(async (payload) => ({
+      accepted: true,
+      applied_delta_seconds: 0,
+      server_total_active_seconds: 0,
+      last_seq: payload.seq,
+    }));
+
+    const snapshot = {
+      positionSeconds: 10,
+      playbackRate: 1,
+      isPlaying: true,
+      clientTsMs: 1_700_000_100_000,
+    };
+
+    const tracker = new PodcastSessionTracker(
+      {
+        episodeId: 3,
+        listeningMode: "intensive",
+        getSnapshot: () => snapshot,
+      },
+      {
+        startListeningSessionV2: vi.fn(async () => ({
+          session_id: 12,
+          session_token: "token-12",
+          tracking_version: 2,
+          started_at: new Date().toISOString(),
+        })),
+        ingestListeningSessionV2: ingestMock,
+        endListeningSessionV2: vi.fn(async () => ({
+          accepted: true,
+          applied_delta_seconds: 0,
+          server_total_active_seconds: 0,
+          last_seq: 3,
+        })),
+      },
+    );
+
+    await tracker.start();
+    await tracker.ingest("manual");
+
+    snapshot.positionSeconds = 25;
+    snapshot.playbackRate = 0.8;
+    snapshot.isPlaying = false;
+    snapshot.clientTsMs += 5_000;
+    await tracker.ingest("pause");
+
+    expect(ingestMock).toHaveBeenCalledTimes(2);
+    expect(ingestMock.mock.calls[0][0]).toMatchObject({
+      position_seconds: 10,
+      playback_rate: 1,
+      is_playing: true,
+      reason: "manual",
+    });
+    expect(ingestMock.mock.calls[1][0]).toMatchObject({
+      position_seconds: 25,
+      playback_rate: 0.8,
+      is_playing: false,
+      reason: "pause",
+    });
+  });
 });

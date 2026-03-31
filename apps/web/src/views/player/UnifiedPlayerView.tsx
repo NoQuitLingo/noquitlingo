@@ -196,6 +196,8 @@ export default function UnifiedPlayerView() {
   const podcastLastPositionRef = useRef<number>(0);
   const podcastFinalizedRef = useRef(false);
   const podcastCurrentTimeRef = useRef(0);
+  const podcastIsPlayingRef = useRef(false);
+  const podcastPlaybackRateRef = useRef(1);
   const podcastSessionWasPlayingRef = useRef(false);
   const initialSeekAppliedRef = useRef<string | null>(null);
   const prevIsPlayingRef = useRef(false);
@@ -1461,6 +1463,13 @@ export default function UnifiedPlayerView() {
     prevIsPlayingRef.current = audioState.isPlaying;
     if (!justPaused) return;
 
+    const tracker = podcastSessionTrackerRef.current;
+    if (tracker) {
+      void tracker.ingest("pause").catch((error: unknown) => {
+        console.warn("[UnifiedPlayer] Failed to flush session:", error);
+      });
+    }
+
     const pauseAt = Date.now();
     accumulatePodcastActiveSeconds(pauseAt);
     podcastActiveIdleUntilMsRef.current = pauseAt;
@@ -1531,22 +1540,16 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     podcastCurrentTimeRef.current = audioState.currentTime || 0;
-  }, [audioState.currentTime]);
+    podcastIsPlayingRef.current = audioState.isPlaying;
+    podcastPlaybackRateRef.current = audioState.playbackRate;
+  }, [audioState.currentTime, audioState.isPlaying, audioState.playbackRate]);
 
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.metadata?.episode_id) {
       return;
     }
 
-    if (!audioState.isPlaying) {
-      const tracker = podcastSessionTrackerRef.current;
-      if (tracker) {
-        void tracker.ingest("pause").catch((error: unknown) => {
-          console.warn("[UnifiedPlayer] Failed to flush session:", error);
-        });
-      }
-      return;
-    }
+    if (!audioState.isPlaying) return;
 
     if (podcastFinalizedRef.current) return;
 
@@ -1561,8 +1564,8 @@ export default function UnifiedPlayerView() {
         listeningMode: "intensive",
         getSnapshot: () => ({
           positionSeconds: podcastCurrentTimeRef.current || 0,
-          playbackRate: audioState.playbackRate,
-          isPlaying: audioState.isPlaying,
+          playbackRate: podcastPlaybackRateRef.current || 1,
+          isPlaying: podcastIsPlayingRef.current,
         }),
       });
 
@@ -1598,8 +1601,6 @@ export default function UnifiedPlayerView() {
     bundle?.metadata?.episode_id,
     audioState.isPlaying,
     audioState.playbackRate,
-    audioState.currentTime,
-    accumulatePodcastActiveSeconds,
   ]);
 
   useEffect(() => {
@@ -1632,6 +1633,7 @@ export default function UnifiedPlayerView() {
     }
 
     const timer = window.setInterval(() => {
+      if (!podcastIsPlayingRef.current) return;
       podcastLastPositionRef.current = podcastCurrentTimeRef.current || 0;
 
       const tracker = podcastSessionTrackerRef.current;
@@ -1681,6 +1683,8 @@ export default function UnifiedPlayerView() {
     podcastActiveLastTickMsRef.current = 0;
     podcastActiveIdleUntilMsRef.current = 0;
     podcastLastPositionRef.current = 0;
+    podcastIsPlayingRef.current = false;
+    podcastPlaybackRateRef.current = 1;
     podcastFinalizedRef.current = false;
     podcastSessionWasPlayingRef.current = false;
     initialSeekAppliedRef.current = null;
