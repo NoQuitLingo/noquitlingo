@@ -486,6 +486,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   focusReplayCount?: number;
   focusMarkLeadSeconds?: number;
   focusUnclearCount?: number;
+  onFocusMark?: () => void;
   onTranscribe?: () => Promise<void>;
   isTranscribing?: boolean;
   bookmarkedSentenceKeys?: Set<string>;
@@ -502,6 +503,7 @@ export function AudioPlayerUI({
   focusReplayCount = 2,
   focusMarkLeadSeconds = 4,
   focusUnclearCount = 0,
+  onFocusMark,
   highlightSet,
   studyWordSet,
   studyPhraseSet,
@@ -674,12 +676,28 @@ export function AudioPlayerUI({
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <p className="mt-5 text-xs text-text-secondary">
-                  Press <span className="font-mono text-text-primary">M</span>{" "}
-                  to mark unclear moments. It rewinds {focusMarkLeadSeconds}s
-                  and auto-replays x{focusReplayCount}.
-                </p>
+              <div className="mx-auto mt-3 max-w-2xl rounded-2xl border border-border bg-bg-surface px-4 py-4 shadow-soft">
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-text-muted">
+                  Quick Action
+                </div>
+                <div className="mt-2 flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
+                  <button
+                    onClick={() => onFocusMark?.()}
+                    disabled={!onFocusMark}
+                    className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
+                      M
+                    </span>
+                    Mark Unclear
+                  </button>
+                  <p className="text-[11px] text-text-muted sm:text-right">
+                    Rewinds {focusMarkLeadSeconds}s and replays x
+                    {focusReplayCount}.
+                  </p>
+                </div>
               </div>
             </div>
           ) : segments.length > 0 ? (

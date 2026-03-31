@@ -16,6 +16,7 @@ import {
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  ArrowRight,
   Loader2,
   AlertCircle,
   ListChecks,
@@ -242,6 +243,7 @@ export default function UnifiedPlayerView() {
     contentId,
     addToast,
   });
+  const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
   const wasPlayingBeforeBasketRef = useRef(false);
   const [lastJumpPosition, setLastJumpPosition] = useState<{
@@ -1846,6 +1848,13 @@ export default function UnifiedPlayerView() {
         ...audioActions,
         setPlaybackRate: handlePlaybackRateChange,
       },
+      onFocusMark:
+        sourceType === "podcast" && focusListening && focusQuickMarkEnabled
+          ? () => {
+              markPodcastInteraction();
+              handleMarkUnclearAtCurrentSentence();
+            }
+          : undefined,
     };
   }, [
     bundle,
@@ -1867,6 +1876,9 @@ export default function UnifiedPlayerView() {
     audioState,
     audioActions,
     handlePlaybackRateChange,
+    focusQuickMarkEnabled,
+    markPodcastInteraction,
+    handleMarkUnclearAtCurrentSentence,
   ]);
 
   useEffect(() => {
@@ -2149,6 +2161,8 @@ export default function UnifiedPlayerView() {
     "inline-flex h-8 items-center rounded-md border border-border bg-bg-surface p-0.5";
   const toolbarSegmentButtonClass =
     "h-7 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
+  const toolbarModeSegmentButtonClass =
+    "h-7 min-w-0 flex-1 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
   const toolbarSubtitleButtonClass =
     "h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors";
   const mobileToolbarModeButtonClass =
@@ -2211,8 +2225,10 @@ export default function UnifiedPlayerView() {
             </button>
           </div>
         </div>
+      </header>
 
-        <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 space-y-2">
+      <section className="relative z-10 shrink-0 border-b border-border-default/70 bg-bg-base/70 backdrop-blur-sm">
+        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2 sm:py-3 space-y-2">
           <div className="rounded-lg border border-border bg-bg-surface/80 px-2 py-2 space-y-2">
             <div
               className={`sm:hidden grid items-center gap-1.5 ${
@@ -2222,7 +2238,13 @@ export default function UnifiedPlayerView() {
               }`}
             >
               {sourceType === "podcast" && (
-                <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/70 p-0.5">
+                <div
+                  className={`inline-flex h-8 min-w-0 items-center rounded-md border p-0.5 ${
+                    focusListening
+                      ? "border-accent-primary/35 bg-accent-primary/[0.08]"
+                      : "border-border bg-bg-base/70"
+                  }`}
+                >
                   <button
                     onClick={() => {
                       cancelFocusReplayFlow();
@@ -2254,7 +2276,7 @@ export default function UnifiedPlayerView() {
                 </div>
               )}
 
-              <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/70 p-0.5">
+              <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/65 p-0.5">
                 <button
                   onClick={() =>
                     adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
@@ -2305,15 +2327,15 @@ export default function UnifiedPlayerView() {
 
             <div className="hidden sm:flex items-stretch gap-2 min-w-0 flex-wrap">
               {sourceType === "podcast" && (
-                <div className={`${toolbarControlCardClass} sm:min-w-[320px]`}>
+                <div className={`${toolbarControlCardClass} sm:w-[320px]`}>
                   <span className={toolbarLabelClass}>Learning Mode</span>
-                  <div className={toolbarSegmentClass}>
+                  <div className={`${toolbarSegmentClass} w-full`}>
                     <button
                       onClick={() => {
                         cancelFocusReplayFlow();
                         setFocusListening(true);
                       }}
-                      className={`${toolbarSegmentButtonClass} ${
+                      className={`${toolbarModeSegmentButtonClass} ${
                         focusListening
                           ? "bg-accent-primary/15 text-accent-primary"
                           : "text-text-secondary hover:text-text-primary"
@@ -2327,7 +2349,7 @@ export default function UnifiedPlayerView() {
                         cancelFocusReplayFlow();
                         setFocusListening(false);
                       }}
-                      className={`${toolbarSegmentButtonClass} ${
+                      className={`${toolbarModeSegmentButtonClass} ${
                         !focusListening
                           ? "bg-bg-elevated text-text-primary"
                           : "text-text-secondary hover:text-text-primary"
@@ -2459,7 +2481,7 @@ export default function UnifiedPlayerView() {
             </div>
           )}
         </div>
-      </header>
+      </section>
 
       {/* Content with optional sidebar */}
       <div ref={playerShellRef} className="flex-1 flex min-h-0 relative">
@@ -2468,220 +2490,252 @@ export default function UnifiedPlayerView() {
           {rendererProps && <AudioPlayerUI {...rendererProps} />}
         </main>
 
-        <aside className="hidden lg:flex w-80 border-l border-border bg-bg-surface/95 backdrop-blur-xl flex-col shrink-0">
-          <div className="p-3 border-b border-border flex items-center justify-between">
-            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-              Study Basket
-            </div>
+        {!showStudySidebarDesktop && (
+          <button
+            onClick={() => setShowStudySidebarDesktop(true)}
+            className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
+            title="Expand study basket"
+          >
+            <ListChecks className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
+
+        {showStudySidebarDesktop && (
+          <>
             <button
-              onClick={handleAddAllToReviewQueue}
-              disabled={isAddingToReview}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-accent-primary/40 bg-accent-primary/15 text-accent-primary text-[11px] disabled:opacity-60"
-            >
-              <Plus className="w-3 h-3" />
-              {isAddingToReview ? "Adding..." : "Add All to Review"}
-            </button>
-          </div>
-
-          <div className="p-3 overflow-y-auto space-y-4">
-            <div className="text-[11px] text-text-muted leading-relaxed">
-              Batch add collected lookups and bookmarked sentences to your
-              review queue.
-            </div>
-            {lastJumpPosition && (
-              <button
-                onClick={returnToLastJumpPosition}
-                className="w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary hover:bg-bg-elevated"
-              >
-                Back to Previous Position
-              </button>
-            )}
-
-            <section>
-              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Lookups ({lookupItems.length})
-              </div>
-              <div className="space-y-2">
-                {lookupItems.map((item) => (
-                  <div
-                    key={item.key}
-                    onClick={() => jumpToSentence(item.sentenceIndex)}
-                    className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+              onClick={() => setShowStudySidebarDesktop(false)}
+              className="hidden lg:block fixed left-0 right-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] z-40 bg-text-primary/20"
+              aria-label="Close study basket"
+            />
+            <aside className="hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-80 max-w-[92vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 backdrop-blur-xl flex-col overflow-hidden shadow-2xl">
+              <div className="p-3 border-b border-border space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+                    Study Basket
+                  </div>
+                  <button
+                    onClick={() => setShowStudySidebarDesktop(false)}
+                    className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    title="Collapse study basket"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm text-text-primary font-medium truncate">
-                        {item.text}
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeLookupItem(item.key);
-                        }}
-                        className="text-text-muted hover:text-semantic-danger"
-                        title="Remove lookup"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
-                      {item.sentence || "(No context sentence)"}
-                    </div>
-                  </div>
-                ))}
-                {lookupItems.length === 0 && (
-                  <div className="text-xs text-text-muted">
-                    Click words/collocations in active subtitle lines.
-                  </div>
-                )}
-              </div>
-            </section>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
-            <section>
-              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Saved Sentences ({bookmarkedSentences.length})
+                <button
+                  onClick={handleAddAllToReviewQueue}
+                  disabled={isAddingToReview}
+                  className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-accent-primary/40 bg-accent-primary/15 text-accent-primary text-[11px] disabled:opacity-60"
+                >
+                  <Plus className="w-3 h-3" />
+                  {isAddingToReview ? "Adding..." : "Add All to Review"}
+                </button>
               </div>
-              <div className="space-y-2">
-                {bookmarkedSentences.map((item) => (
-                  <div
-                    key={item.key}
-                    onClick={() => jumpToSentence(item.sentenceIndex)}
-                    className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+
+              <div className="p-3 overflow-y-auto space-y-4 min-h-0">
+                <div className="text-[11px] text-text-muted leading-relaxed">
+                  Batch add collected lookups and bookmarked sentences to your
+                  review queue.
+                </div>
+                {lastJumpPosition && (
+                  <button
+                    onClick={returnToLastJumpPosition}
+                    className="w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary hover:bg-bg-elevated"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm text-text-secondary leading-snug">
-                        {item.sentence}
-                      </p>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeBookmarkedSentence(item.key);
-                        }}
-                        className="text-text-muted hover:text-semantic-danger mt-0.5"
-                        title="Remove sentence"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {bookmarkedSentences.length === 0 && (
-                  <div className="text-xs text-text-muted">
-                    Bookmark useful subtitle sentences first.
-                  </div>
+                    Back to Previous Position
+                  </button>
                 )}
-              </div>
-            </section>
 
-            <section>
-              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Unclear Marks ({sortedUnclearMarks.length})
-              </div>
-              <div className="space-y-2">
-                {sortedUnclearMarks.map((item) => {
-                  const showSentence =
-                    !focusTranscriptRevealOnDemand ||
-                    revealedUnclearKeys.has(item.key);
-                  return (
-                    <div
-                      key={item.key}
-                      onClick={() =>
-                        playUnclearMark({
-                          startTime: item.startTime,
-                          sentenceIndex: item.sentenceIndex,
-                        })
-                      }
-                      className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-text-muted font-mono">
-                          #{item.sentenceIndex} • x{item.markCount}
-                        </span>
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            removeUnclearMark(item.key);
-                          }}
-                          className="text-text-muted hover:text-semantic-danger"
-                          title="Mark resolved"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {showSentence ? (
-                        <p className="mt-1 text-sm text-text-secondary leading-snug">
-                          {item.sentence || "(No transcript text)"}
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-xs text-text-muted">
-                          Transcript hidden - click Show Transcript when needed.
-                        </p>
-                      )}
-
-                      <div className="mt-2 flex items-center gap-1.5">
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            playUnclearMark({
-                              startTime: item.startTime,
-                              sentenceIndex: item.sentenceIndex,
-                            });
-                          }}
-                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
-                        >
-                          Play
-                        </button>
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            playUnclearMark({
-                              startTime: item.startTime,
-                              sentenceIndex: item.sentenceIndex,
-                              playbackRate: 0.8,
-                            });
-                          }}
-                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
-                        >
-                          0.8x
-                        </button>
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            playUnclearMark({
-                              startTime: item.startTime,
-                              sentenceIndex: item.sentenceIndex,
-                              playbackRate: 0.6,
-                            });
-                          }}
-                          className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
-                        >
-                          0.6x
-                        </button>
-                        {focusTranscriptRevealOnDemand && (
+                <section>
+                  <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
+                    Lookups ({lookupItems.length})
+                  </div>
+                  <div className="space-y-2">
+                    {lookupItems.map((item) => (
+                      <div
+                        key={item.key}
+                        onClick={() => jumpToSentence(item.sentenceIndex)}
+                        className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm text-text-primary font-medium truncate">
+                            {item.text}
+                          </span>
                           <button
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleRevealUnclearSentence(item.key);
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeLookupItem(item.key);
                             }}
-                            className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                            className="text-text-muted hover:text-semantic-danger"
+                            title="Remove lookup"
                           >
-                            {showSentence ? "Hide" : "Show"} Transcript
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                        </div>
+                        <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
+                          {item.sentence || "(No context sentence)"}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-                {sortedUnclearMarks.length === 0 && (
-                  <div className="text-xs text-text-muted">
-                    In Focus mode, press M to mark unclear moments (rewinds{" "}
-                    {DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s).
+                    ))}
+                    {lookupItems.length === 0 && (
+                      <div className="text-xs text-text-muted">
+                        Click words/collocations in active subtitle lines.
+                      </div>
+                    )}
                   </div>
-                )}
+                </section>
+
+                <section>
+                  <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
+                    Saved Sentences ({bookmarkedSentences.length})
+                  </div>
+                  <div className="space-y-2">
+                    {bookmarkedSentences.map((item) => (
+                      <div
+                        key={item.key}
+                        onClick={() => jumpToSentence(item.sentenceIndex)}
+                        className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm text-text-secondary leading-snug">
+                            {item.sentence}
+                          </p>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeBookmarkedSentence(item.key);
+                            }}
+                            className="text-text-muted hover:text-semantic-danger mt-0.5"
+                            title="Remove sentence"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {bookmarkedSentences.length === 0 && (
+                      <div className="text-xs text-text-muted">
+                        Bookmark useful subtitle sentences first.
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <section>
+                  <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
+                    Unclear Marks ({sortedUnclearMarks.length})
+                  </div>
+                  <div className="space-y-2">
+                    {sortedUnclearMarks.map((item) => {
+                      const showSentence =
+                        !focusTranscriptRevealOnDemand ||
+                        revealedUnclearKeys.has(item.key);
+                      return (
+                        <div
+                          key={item.key}
+                          onClick={() =>
+                            playUnclearMark({
+                              startTime: item.startTime,
+                              sentenceIndex: item.sentenceIndex,
+                            })
+                          }
+                          className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-text-muted font-mono">
+                              #{item.sentenceIndex} • x{item.markCount}
+                            </span>
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                removeUnclearMark(item.key);
+                              }}
+                              className="text-text-muted hover:text-semantic-danger"
+                              title="Mark resolved"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {showSentence ? (
+                            <p className="mt-1 text-sm text-text-secondary leading-snug">
+                              {item.sentence || "(No transcript text)"}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs text-text-muted">
+                              Transcript hidden - click Show Transcript when
+                              needed.
+                            </p>
+                          )}
+
+                          <div className="mt-2 flex items-center gap-1.5">
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                playUnclearMark({
+                                  startTime: item.startTime,
+                                  sentenceIndex: item.sentenceIndex,
+                                });
+                              }}
+                              className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                            >
+                              Play
+                            </button>
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                playUnclearMark({
+                                  startTime: item.startTime,
+                                  sentenceIndex: item.sentenceIndex,
+                                  playbackRate: 0.8,
+                                });
+                              }}
+                              className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                            >
+                              0.8x
+                            </button>
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                playUnclearMark({
+                                  startTime: item.startTime,
+                                  sentenceIndex: item.sentenceIndex,
+                                  playbackRate: 0.6,
+                                });
+                              }}
+                              className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                            >
+                              0.6x
+                            </button>
+                            {focusTranscriptRevealOnDemand && (
+                              <button
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleRevealUnclearSentence(item.key);
+                                }}
+                                className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                              >
+                                {showSentence ? "Hide" : "Show"} Transcript
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {sortedUnclearMarks.length === 0 && (
+                      <div className="text-xs text-text-muted">
+                        In Focus mode, press M (desktop) or tap Mark (mobile) to
+                        mark unclear moments (rewinds{" "}
+                        {DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s).
+                      </div>
+                    )}
+                  </div>
+                </section>
               </div>
-            </section>
-          </div>
-        </aside>
+            </aside>
+          </>
+        )}
 
         {showStudySidebarMobile && (
           <button
@@ -2908,8 +2962,8 @@ export default function UnifiedPlayerView() {
               })}
               {sortedUnclearMarks.length === 0 && (
                 <div className="text-xs text-text-muted">
-                  In Focus mode, press M to mark unclear moments (rewinds{" "}
-                  {DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s).
+                  In Focus mode, press M (desktop) or tap Mark (mobile) to mark
+                  unclear moments.
                 </div>
               )}
             </section>
