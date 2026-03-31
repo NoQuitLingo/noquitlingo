@@ -18,6 +18,7 @@ export interface UnclearMarkReplaySelection<T extends SegmentTimeRange> {
 const SEGMENT_EDGE_EPSILON_SECONDS = 0.02;
 const SEGMENT_END_GRACE_SECONDS = 0.2;
 const PREVIOUS_SEGMENT_LOOKBACK_GRACE_SECONDS = 0.15;
+const MARK_REPLAY_TAIL_SECONDS = 2;
 
 export const DEFAULT_UNCLEAR_MARK_REWIND_SECONDS = 4;
 export const MIN_FOCUS_REPLAY_WINDOW_SECONDS = 2.4;
@@ -174,7 +175,11 @@ export const resolveUnclearMarkReplaySelection = <T extends SegmentTimeRange>(
   const safeCurrent = Number.isFinite(currentTime)
     ? Math.max(0, Number(currentTime))
     : 0;
-  const rawEnd = Math.max(baseWindow.endTime, safeCurrent);
+  const replayTailEnd = safeCurrent + MARK_REPLAY_TAIL_SECONDS;
+  const rawEnd = Math.max(
+    Math.min(baseWindow.endTime, replayTailEnd),
+    safeCurrent,
+  );
   const endTime = rawEnd > startTime ? rawEnd : startTime + 0.05;
 
   return {
