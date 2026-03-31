@@ -1,4 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useRef,
+} from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -379,37 +385,67 @@ const ReviewQueue = () => {
     }
   }, [currentItem?.sentence_text, contextData, loadCollocations]);
 
-  useEffect(() => {
-    const checkSentenceOverflow = () => {
-      const viewport = sentenceViewportRef.current;
-      const content = sentenceContentRef.current;
-      if (!viewport || !content) {
-        setIsSentenceOverflowing(false);
-        return;
-      }
-      setIsSentenceOverflowing(
-        content.offsetHeight > viewport.clientHeight + 1,
-      );
-    };
+  const resetSentenceViewportScroll = useCallback(() => {
+    const viewport = sentenceViewportRef.current;
+    if (!viewport) return;
+    viewport.scrollTop = 0;
+  }, []);
 
-    checkSentenceOverflow();
+  const measureSentenceOverflow = useCallback(() => {
+    const viewport = sentenceViewportRef.current;
+    const content = sentenceContentRef.current;
+    if (!viewport || !content) {
+      setIsSentenceOverflowing(false);
+      return;
+    }
 
-    const observer = new ResizeObserver(checkSentenceOverflow);
-    if (sentenceViewportRef.current)
-      observer.observe(sentenceViewportRef.current);
-    if (sentenceContentRef.current)
-      observer.observe(sentenceContentRef.current);
+    const isOverflowing = content.scrollHeight > viewport.clientHeight + 2;
+    setIsSentenceOverflowing(isOverflowing);
 
-    window.addEventListener("resize", checkSentenceOverflow);
+    if (isOverflowing && viewport.scrollTop !== 0) {
+      viewport.scrollTop = 0;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    resetSentenceViewportScroll();
+    measureSentenceOverflow();
+
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      measureSentenceOverflow();
+      raf2 = window.requestAnimationFrame(() => {
+        measureSentenceOverflow();
+      });
+    });
+
+    const observer = new ResizeObserver(() => {
+      measureSentenceOverflow();
+    });
+
+    const viewport = sentenceViewportRef.current;
+    const content = sentenceContentRef.current;
+    if (viewport) observer.observe(viewport);
+    if (content) observer.observe(content);
+
+    window.addEventListener("resize", measureSentenceOverflow);
+
     return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
       observer.disconnect();
-      window.removeEventListener("resize", checkSentenceOverflow);
+      window.removeEventListener("resize", measureSentenceOverflow);
     };
   }, [
+    currentItem?.id,
     currentItem?.sentence_text,
-    currentItem?.highlighted_items,
+    currentItem?.highlighted_items?.length,
+    filteredCollocations.length,
     showContext,
     showHelpPanel,
+    measureSentenceOverflow,
+    resetSentenceViewportScroll,
   ]);
 
   // Play TTS
@@ -968,7 +1004,7 @@ const ReviewQueue = () => {
           {/* Main Sentence View */}
           <div
             ref={sentenceViewportRef}
-            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center p-4 md:p-12 relative group min-h-[25vh] md:min-h-[400px] ${isSentenceOverflowing ? "justify-start" : "justify-center"}`}
+            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center relative group min-h-[25vh] md:min-h-[400px] ${isSentenceOverflowing ? "justify-start px-4 md:px-12 py-2 md:py-4" : "justify-center p-4 md:p-12"}`}
           >
             {/* Background Decoration */}
             <div className="absolute inset-0 bg-gradient-radial from-bg-elevated/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
@@ -988,6 +1024,7 @@ const ReviewQueue = () => {
 
               <div
                 className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
+                style={{ hyphens: "auto", overflowWrap: "break-word" }}
                 onClick={(e: MouseEvent<HTMLElement>) => {
                   const target = e.target as HTMLElement;
                   const word = target.dataset?.word;
