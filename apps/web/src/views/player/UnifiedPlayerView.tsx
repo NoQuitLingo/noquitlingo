@@ -1214,6 +1214,19 @@ export default function UnifiedPlayerView() {
     ],
   );
 
+  const closeStudySidebarMobile = useCallback(
+    (resumePlayback = true) => {
+      setShowStudySidebarMobile(false);
+      if (resumePlayback && wasPlayingBeforeBasketRef.current) {
+        wasPlayingBeforeBasketRef.current = false;
+        void audioActions.play();
+        return;
+      }
+      wasPlayingBeforeBasketRef.current = false;
+    },
+    [audioActions],
+  );
+
   const handleMarkUnclearAtCurrentSentence = useCallback(() => {
     if (sourceType !== "podcast") return;
     if (!focusListening || !focusQuickMarkEnabled) return;
@@ -2128,12 +2141,20 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
+  const toolbarControlCardClass =
+    "flex min-w-0 flex-col gap-1 rounded-md border border-border bg-bg-base/70 px-2.5 py-2";
   const toolbarLabelClass =
-    "text-[10px] font-mono uppercase tracking-wider text-text-muted whitespace-nowrap";
+    "text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted whitespace-nowrap";
   const toolbarSegmentClass =
-    "inline-flex h-7 items-center rounded-md border border-border bg-bg-surface p-0.5";
+    "inline-flex h-8 items-center rounded-md border border-border bg-bg-surface p-0.5";
   const toolbarSegmentButtonClass =
-    "h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
+    "h-7 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
+  const toolbarSubtitleButtonClass =
+    "h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors";
+  const mobileToolbarModeButtonClass =
+    "h-7 min-w-0 flex-1 px-1.5 rounded text-[10px] leading-none whitespace-nowrap font-mono uppercase tracking-wide transition-colors";
+  const mobileToolbarIconButtonClass =
+    "h-7 w-6 rounded text-[10px] leading-none text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors";
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
@@ -2193,9 +2214,98 @@ export default function UnifiedPlayerView() {
 
         <div className="max-w-4xl mx-auto px-3 sm:px-4 pb-2 sm:pb-3 space-y-2">
           <div className="rounded-lg border border-border bg-bg-surface/80 px-2 py-2 space-y-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <div
+              className={`sm:hidden grid items-center gap-1.5 ${
+                sourceType === "podcast"
+                  ? "grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]"
+                  : "grid-cols-[minmax(0,1fr)_auto]"
+              }`}
+            >
               {sourceType === "podcast" && (
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/70 p-0.5">
+                  <button
+                    onClick={() => {
+                      cancelFocusReplayFlow();
+                      setFocusListening(true);
+                    }}
+                    className={`${mobileToolbarModeButtonClass} ${
+                      focusListening
+                        ? "bg-accent-primary/15 text-accent-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Focus Listening"
+                  >
+                    Focus
+                  </button>
+                  <button
+                    onClick={() => {
+                      cancelFocusReplayFlow();
+                      setFocusListening(false);
+                    }}
+                    className={`${mobileToolbarModeButtonClass} ${
+                      !focusListening
+                        ? "bg-bg-elevated text-text-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Intensive Listening"
+                  >
+                    Intensive
+                  </button>
+                </div>
+              )}
+
+              <div className="inline-flex h-8 min-w-0 items-center rounded-md border border-border bg-bg-base/70 p-0.5">
+                <button
+                  onClick={() =>
+                    adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
+                  }
+                  className={mobileToolbarIconButtonClass}
+                  title="Shift subtitles earlier ([)"
+                >
+                  -
+                </button>
+                <span
+                  className="inline-flex h-7 min-w-[3.2rem] items-center justify-center px-1 text-[10px] font-mono text-text-secondary"
+                  title="Subtitle timing offset"
+                >
+                  {formatSubtitleOffset(subtitleOffsetSeconds)}
+                </span>
+                <button
+                  onClick={() =>
+                    adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
+                  }
+                  className={mobileToolbarIconButtonClass}
+                  title="Shift subtitles later (])"
+                >
+                  +
+                </button>
+                <button
+                  onClick={resetSubtitleOffset}
+                  className={`${mobileToolbarIconButtonClass} border-l border-border`}
+                  title="Reset subtitle offset (\\)"
+                >
+                  0
+                </button>
+              </div>
+
+              <button
+                onClick={() => setShowSessionSettings((prev) => !prev)}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+                  showSessionSettings
+                    ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                    : "border-border bg-bg-base/70 text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                }`}
+                title="Session controls"
+                aria-expanded={showSessionSettings}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="sr-only">Session controls</span>
+              </button>
+            </div>
+
+            <div className="hidden sm:flex items-stretch gap-2 min-w-0 flex-wrap">
+              {sourceType === "podcast" && (
+                <div className={`${toolbarControlCardClass} sm:min-w-[320px]`}>
                   <span className={toolbarLabelClass}>Learning Mode</span>
                   <div className={toolbarSegmentClass}>
                     <button
@@ -2230,20 +2340,22 @@ export default function UnifiedPlayerView() {
                 </div>
               )}
 
-              <div className="ml-auto flex items-center gap-2">
+              <div
+                className={`${toolbarControlCardClass} sm:min-w-[176px] sm:ml-auto`}
+              >
                 <span className={toolbarLabelClass}>Subtitle</span>
                 <div className={toolbarSegmentClass}>
                   <button
                     onClick={() =>
                       adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS)
                     }
-                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    className={toolbarSubtitleButtonClass}
                     title="Shift subtitles earlier ([)"
                   >
                     -
                   </button>
                   <span
-                    className="inline-flex h-6 items-center px-1.5 text-[10px] font-mono text-text-secondary"
+                    className="inline-flex h-7 items-center px-2 text-[10px] font-mono text-text-secondary"
                     title="Subtitle timing offset"
                   >
                     {formatSubtitleOffset(subtitleOffsetSeconds)}
@@ -2252,14 +2364,14 @@ export default function UnifiedPlayerView() {
                     onClick={() =>
                       adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS)
                     }
-                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+                    className={toolbarSubtitleButtonClass}
                     title="Shift subtitles later (])"
                   >
                     +
                   </button>
                   <button
                     onClick={resetSubtitleOffset}
-                    className="h-6 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors border-l border-border"
+                    className={`${toolbarSubtitleButtonClass} border-l border-border`}
                     title="Reset subtitle offset (\\)"
                   >
                     0
@@ -2267,19 +2379,22 @@ export default function UnifiedPlayerView() {
                 </div>
               </div>
 
-              <button
-                onClick={() => setShowSessionSettings((prev) => !prev)}
-                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
-                  showSessionSettings
-                    ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
-                    : "border-border bg-bg-base/80 text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
-                }`}
-                title="Show additional listening controls"
-                aria-expanded={showSessionSettings}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Session
-              </button>
+              <div className={toolbarControlCardClass}>
+                <span className={toolbarLabelClass}>Session</span>
+                <button
+                  onClick={() => setShowSessionSettings((prev) => !prev)}
+                  className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+                    showSessionSettings
+                      ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                      : "border-border bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                  }`}
+                  title="Show additional listening controls"
+                  aria-expanded={showSessionSettings}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {showSessionSettings ? "Hide Controls" : "Session"}
+                </button>
+              </div>
             </div>
 
             {showSessionSettings && (
@@ -2570,21 +2685,17 @@ export default function UnifiedPlayerView() {
 
         {showStudySidebarMobile && (
           <button
-            onClick={() => {
-              setShowStudySidebarMobile(false);
-              if (wasPlayingBeforeBasketRef.current) {
-                wasPlayingBeforeBasketRef.current = false;
-                void audioActions.play();
-              }
-            }}
-            className="lg:hidden absolute inset-0 z-20 bg-text-primary/20"
+            onClick={() => closeStudySidebarMobile()}
+            className="lg:hidden fixed inset-0 z-40 bg-text-primary/20"
             aria-label="Close study basket"
           />
         )}
 
         <aside
-          className={`lg:hidden absolute right-0 top-0 bottom-0 z-30 w-[88%] max-w-sm border-l border-border bg-bg-surface/95 backdrop-blur-xl transition-transform ${
-            showStudySidebarMobile ? "translate-x-0" : "translate-x-full"
+          className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform duration-200 ${
+            showStudySidebarMobile
+              ? "translate-y-0"
+              : "translate-y-[110%] pointer-events-none"
           }`}
         >
           <div className="p-3 border-b border-border flex items-center justify-between">
@@ -2592,19 +2703,13 @@ export default function UnifiedPlayerView() {
               Study Basket
             </div>
             <button
-              onClick={() => {
-                setShowStudySidebarMobile(false);
-                if (wasPlayingBeforeBasketRef.current) {
-                  wasPlayingBeforeBasketRef.current = false;
-                  void audioActions.play();
-                }
-              }}
+              onClick={() => closeStudySidebarMobile()}
               className="text-text-muted hover:text-text-primary"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-3 space-y-3">
+          <div className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
             <button
               onClick={handleAddAllToReviewQueue}
               disabled={isAddingToReview}
@@ -2631,7 +2736,7 @@ export default function UnifiedPlayerView() {
               </button>
             )}
 
-            <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
+            <section className="space-y-2 pr-1">
               <div className="text-[11px] text-text-muted uppercase tracking-wider">
                 Lookups
               </div>
@@ -2668,7 +2773,7 @@ export default function UnifiedPlayerView() {
               )}
             </section>
 
-            <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
+            <section className="space-y-2 pr-1">
               <div className="text-[11px] text-text-muted uppercase tracking-wider">
                 Saved Sentences
               </div>
@@ -2702,7 +2807,7 @@ export default function UnifiedPlayerView() {
               )}
             </section>
 
-            <section className="space-y-2 max-h-[34vh] overflow-y-auto pr-1">
+            <section className="space-y-2 pr-1">
               <div className="text-[11px] text-text-muted uppercase tracking-wider">
                 Unclear Marks
               </div>
