@@ -13,6 +13,7 @@ import json
 from app.services.aui import aui_streaming_service
 from app.services.aui.aui_input import input_service
 from app.core.db import AsyncSessionLocal
+from app.api.security.websocket_auth import require_websocket_auth
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +24,18 @@ router = APIRouter(prefix="/api/aui/ws", tags=["AUI WebSocket"])
 @router.websocket("/ping")
 async def websocket_ping(websocket: WebSocket):
     """Simple ping endpoint to test WebSocket connectivity."""
+    user_id = await require_websocket_auth(websocket)
+    if not user_id:
+        return
+
     await websocket.accept()
-    await websocket.send_json({"type": "pong", "message": "AUI WebSocket is alive"})
+    await websocket.send_json(
+        {
+            "type": "pong",
+            "message": "AUI WebSocket is alive",
+            "user_id": user_id,
+        }
+    )
     await websocket.close()
 
 
@@ -106,8 +117,12 @@ async def aui_websocket_stream(
 
     Server sends AUI events as JSON objects (same format as SSE).
     """
+    user_id = await require_websocket_auth(websocket)
+    if not user_id:
+        return
+
     await websocket.accept()
-    logger.info(f"WebSocket connected: stream_type={stream_type}")
+    logger.info(f"WebSocket connected: stream_type={stream_type}, user_id={user_id}")
 
     session_id = str(uuid.uuid4())
     params = {}

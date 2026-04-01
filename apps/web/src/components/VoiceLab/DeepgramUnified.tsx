@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle, Zap, Activity } from "lucide-react";
-import { resolveWsUrl } from "../../utils/backendEndpoint";
+import { getAccessToken } from "../../api/auth";
+import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type ModelType = "nova-3" | "flux";
@@ -78,9 +79,10 @@ const DeepgramUnified = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // 2. Connect to Backend Proxy
-      // Note: We don't need a token here, the backend handles it.
-      const wsUrl = resolveWsUrl(
+      const token = await getAccessToken();
+      const wsUrl = resolveAuthedWsUrl(
         `/api/voice-lab/deepgram/live-stt?model=${model}`,
+        token,
       );
 
       addEvent("info", `Connecting to Proxy: ${wsUrl}`);

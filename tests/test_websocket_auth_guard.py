@@ -1,0 +1,108 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from app.api.routers.aui import aui_websocket
+from app.api.routers.voice_interfaces import voice
+from app.api.routers.voice_interfaces.deepgram import router as deepgram_router
+from app.api.security import websocket_auth
+
+
+@pytest.fixture
+def client(monkeypatch) -> TestClient:
+    app = FastAPI()
+    app.include_router(voice.router)
+    app.include_router(aui_websocket.router)
+    app.include_router(deepgram_router)
+
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOWED_ORIGINS", [])
+    monkeypatch.setattr(websocket_auth.settings, "CORS_ALLOWED_ORIGINS", [])
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", True)
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def _mock_valid_token(monkeypatch):
+    monkeypatch.setattr(
+        websocket_auth,
+        "verify_token",
+        lambda token, expected_type="access": SimpleNamespace(user_id=1),
+    )
+
+
+def _mock_invalid_token(monkeypatch):
+    monkeypatch.setattr(
+        websocket_auth,
+        "verify_token",
+        lambda token, expected_type="access": None,
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/ws/voice",
+        "/api/voice-lab/deepgram/live-stt?model=nova-3",
+        "/api/aui/ws/ping",
+    ],
+)
+def test_ws_rejects_missing_token(client: TestClient, monkeypatch, path: str):
+    _mock_valid_token(monkeypatch)
+
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(path):
+            pass
+
+    assert exc_info.value.code == 4401
+
+
+def test_ws_rejects_invalid_token(client: TestClient, monkeypatch):
+    _mock_invalid_token(monkeypatch)
+
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect("/api/aui/ws/ping?token=bad-token"):
+            pass
+
+    assert exc_info.value.code == 4401
+
+
+def test_ws_rejects_disallowed_origin(client: TestClient, monkeypatch):
+    _mock_valid_token(monkeypatch)
+    monkeypatch.setattr(
+        websocket_auth.settings,
+        "WS_ALLOWED_ORIGINS",
+        ["https://allowed.example.com"],
+    )
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", False)
+
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with client.websocket_connect(
+            "/api/aui/ws/ping?token=ok",
+            headers={"origin": "https://blocked.example.com"},
+        ):
+            pass
+
+    assert exc_info.value.code == 4403
+
+
+def test_ws_allows_configured_origin_with_valid_token(client: TestClient, monkeypatch):
+    _mock_valid_token(monkeypatch)
+    monkeypatch.setattr(
+        websocket_auth.settings,
+        "WS_ALLOWED_ORIGINS",
+        ["https://allowed.example.com"],
+    )
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", False)
+
+    with client.websocket_connect(
+        "/api/aui/ws/ping?token=ok",
+        headers={"origin": "https://allowed.example.com"},
+    ) as websocket:
+        payload = websocket.receive_json()
+
+    assert payload["type"] == "pong"
+    assert payload["user_id"] == "1"

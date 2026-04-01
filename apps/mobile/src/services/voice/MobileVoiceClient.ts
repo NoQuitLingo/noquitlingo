@@ -1,6 +1,7 @@
 import { Audio } from "expo-av";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { createBackendResolver } from "@lumoralingo/shared";
+import { authService } from "@lumoralingo/api";
 import {
   readAsStringAsync,
   writeAsStringAsync,
@@ -8,7 +9,6 @@ import {
   cacheDirectory,
   EncodingType,
 } from "expo-file-system/legacy";
-import { useAuthStore } from "@lumoralingo/store";
 import { addWavHeaderToBase64, OUTPUT_SAMPLE_RATE } from "./audioUtils";
 import { Platform } from "react-native";
 
@@ -77,7 +77,14 @@ export class MobileVoiceClient {
       });
 
       const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
-      const url = createBackendResolver(apiBaseUrl).resolveWsUrl("/ws/voice");
+      const baseWsUrl =
+        createBackendResolver(apiBaseUrl).resolveWsUrl("/ws/voice");
+      const token = await authService.getAccessToken();
+      const parsedWsUrl = new URL(baseWsUrl);
+      if (token) {
+        parsedWsUrl.searchParams.set("token", token);
+      }
+      const url = parsedWsUrl.toString();
 
       console.log(`Connecting to Voice Lab: ${url}`);
       this.ws = new WebSocket(url);

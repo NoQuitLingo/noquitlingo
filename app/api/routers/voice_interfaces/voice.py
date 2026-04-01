@@ -2,6 +2,7 @@ from fastapi import APIRouter, WebSocket
 from pydantic import BaseModel
 from app.config import settings
 from app.services.voice.voice_session import VoiceSession
+from app.api.security.websocket_auth import require_websocket_auth
 
 router = APIRouter()
 
@@ -20,9 +21,13 @@ from app.services.core.log_collector import log_collector, LogLevel, LogCategory
 
 @router.websocket("/ws/voice")
 async def websocket_endpoint(websocket: WebSocket):
+    user_id = await require_websocket_auth(websocket)
+    if not user_id:
+        return
+
     await websocket.accept()
     log_collector.log(
-        "WS: Client Connected (Delegating to VoiceSession)",
+        f"WS: Client Connected (Delegating to VoiceSession), user_id={user_id}",
         level=LogLevel.INFO,
         category=LogCategory.LIFECYCLE,
         source="backend",

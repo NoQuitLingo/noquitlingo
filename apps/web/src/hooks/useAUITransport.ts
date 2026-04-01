@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { getAccessToken } from "../api/auth";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
 
 interface UseAUITransportConfig {
@@ -109,7 +110,7 @@ export function useAUITransport({
     connectWebSocketRef.current?.();
   }, []);
 
-  const connectImpl = useCallback(() => {
+  const connectImpl = useCallback(async () => {
     if (retryTimeoutRef.current) {
       clearTimeout(retryTimeoutRef.current);
       retryTimeoutRef.current = null;
@@ -121,10 +122,15 @@ export function useAUITransport({
     if (!currentUrl) return;
 
     const { url: wsUrl, extractedParams } = getWebSocketUrl(currentUrl);
+    const token = await getAccessToken().catch(() => null);
+    const parsedWsUrl = new URL(wsUrl);
+    if (token) {
+      parsedWsUrl.searchParams.set("token", token);
+    }
     const mergedParams = { ...extractedParams, ...currentParams };
 
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(parsedWsUrl.toString());
       connectionRef.current = ws;
 
       const thisConnection = ws;

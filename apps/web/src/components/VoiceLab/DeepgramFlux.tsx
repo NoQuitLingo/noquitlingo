@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Mic, MicOff, AlertCircle, Activity } from "lucide-react";
-import { resolveWsUrl } from "../../utils/backendEndpoint";
+import { getAccessToken } from "../../api/auth";
+import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -56,8 +57,10 @@ const DeepgramFlux = () => {
       });
 
       // 2. Setup WebSocket
-      const wsUrl = resolveWsUrl(
+      const token = await getAccessToken();
+      const wsUrl = resolveAuthedWsUrl(
         `/api/voice-lab/deepgram/live-stt?model=${model}`,
+        token,
       );
 
       const ws = new WebSocket(wsUrl);

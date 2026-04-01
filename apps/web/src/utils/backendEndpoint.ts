@@ -71,6 +71,32 @@ export function resolveWsUrl(
   return resolver.resolveWsUrl(path);
 }
 
+export function appendWsToken(
+  wsUrl: string,
+  token: string | null | undefined,
+): string {
+  const trimmedToken = token?.trim();
+  if (!trimmedToken) {
+    return wsUrl;
+  }
+
+  try {
+    const parsed = new URL(wsUrl);
+    parsed.searchParams.set("token", trimmedToken);
+    return parsed.toString();
+  } catch {
+    return wsUrl;
+  }
+}
+
+export function resolveAuthedWsUrl(
+  path: string,
+  token: string | null | undefined,
+  storage?: Pick<Storage, "getItem">,
+): string {
+  return appendWsToken(resolveWsUrl(path, storage), token);
+}
+
 export function buildVoiceWsUrl(baseOrigin: string): string {
   const resolver = createBackendResolver(baseOrigin);
   return resolver.resolveWsUrl("/ws/voice");

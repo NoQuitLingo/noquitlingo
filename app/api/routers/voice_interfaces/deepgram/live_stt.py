@@ -1,5 +1,6 @@
 from fastapi import WebSocket, WebSocketDisconnect, Query
 from app.config import settings
+from app.api.security.websocket_auth import require_websocket_auth
 import logging
 import json
 import asyncio
@@ -16,6 +17,10 @@ async def deepgram_live_stt_websocket(
     Real-time STT using Deepgram WebSocket API (Raw Proxy).
     Docs: https://developers.deepgram.com/docs/listen-live
     """
+    user_id = await require_websocket_auth(websocket)
+    if not user_id:
+        return
+
     await websocket.accept()
 
     if not settings.DEEPGRAM_API_KEY:
@@ -42,7 +47,7 @@ async def deepgram_live_stt_websocket(
     try:
         logger.info(f"Connecting to Deepgram URL: {dg_url}")
         async with websockets.connect(dg_url, additional_headers=headers) as dg_ws:
-            logger.info(f"Connected to Deepgram Live: {model}")
+            logger.info(f"Connected to Deepgram Live: {model}, user_id={user_id}")
             await websocket.send_json({"type": "ready", "model": model})
 
             async def receive_from_deepgram():

@@ -124,10 +124,22 @@ class Settings(BaseSettings):
     # Explicit browser origins allowed for cross-origin requests (CSV or list).
     # Example: CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
     CORS_ALLOWED_ORIGINS: list[str] = []
+    # Explicit origin allowlist for WebSocket browser clients.
+    # Falls back to CORS_ALLOWED_ORIGINS when empty.
+    WS_ALLOWED_ORIGINS: list[str] = []
+    # Native clients may not send Origin header; keep allowed unless hardened.
+    WS_ALLOW_MISSING_ORIGIN: bool = True
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_cors_allowed_origins(cls, v):
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
+
+    @field_validator("WS_ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def parse_ws_allowed_origins(cls, v):
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
