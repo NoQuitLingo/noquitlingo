@@ -6,6 +6,7 @@ import traceback
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -237,7 +238,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
 
 def configure_cors(app: FastAPI) -> None:
-    origins = [
+    dev_origins = [
         "http://localhost:3000",
         "http://localhost:5173",
         "http://localhost:8081",
@@ -249,7 +250,7 @@ def configure_cors(app: FastAPI) -> None:
     try:
         hostname = socket.gethostname()
         local_ip = socket.gethostbyname(hostname)
-        origins.extend(
+        dev_origins.extend(
             [
                 f"http://{local_ip}:8081",
                 f"http://{local_ip}:3000",
@@ -260,13 +261,49 @@ def configure_cors(app: FastAPI) -> None:
     except Exception:
         pass
 
+    def _normalize_origin(origin: str) -> str | None:
+        raw = (origin or "").strip()
+        if not raw:
+            return None
+
+        try:
+            parsed = urlparse(raw)
+        except Exception:
+            return None
+
+        if parsed.scheme not in {"http", "https", "exp"}:
+            return None
+        if not parsed.netloc:
+            return None
+
+        return f"{parsed.scheme}://{parsed.netloc}"
+
+    configured_origins: list[str] = []
+    for origin in settings.CORS_ALLOWED_ORIGINS:
+        normalized = _normalize_origin(origin)
+        if normalized:
+            configured_origins.append(normalized)
+
+    dev_origin_set = {
+        normalized
+        for normalized in (_normalize_origin(origin) for origin in dev_origins)
+        if normalized
+    }
+
     if settings.CORS_ALLOW_ALL:
         logging.warning(
             "CORS_ALLOW_ALL=true - WARNING: Allowing all origins is insecure for production!"
         )
         cors_origins = ["*"]
+    elif configured_origins:
+        cors_origins = sorted(set(configured_origins))
+    elif _is_debug_enabled():
+        cors_origins = sorted(dev_origin_set)
     else:
-        cors_origins = origins
+        cors_origins = []
+        logger.warning(
+            "CORS_ALLOWED_ORIGINS is empty while DEBUG is false; cross-origin browser requests are disabled."
+        )
 
     app.add_middleware(
         CORSMiddleware,

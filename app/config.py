@@ -121,6 +121,16 @@ class Settings(BaseSettings):
     # CORS Settings
     # WARNING: Setting to true is insecure for production!
     CORS_ALLOW_ALL: bool = False
+    # Explicit browser origins allowed for cross-origin requests (CSV or list).
+    # Example: CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
+    CORS_ALLOWED_ORIGINS: list[str] = []
+
+    @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_allowed_origins(cls, v):
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
 
     # User Wordbook Limits
     WORD_BOOK_MAX_BOOKS_PER_USER: int = 10
