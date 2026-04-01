@@ -1661,7 +1661,7 @@ class PodcastService:
             playback_rate=playback_rate,
             is_playing=is_playing,
             reason=reason or "end",
-            is_finished=True if reason == "end" else is_finished,
+            is_finished=is_finished,
             user_id=user_id,
         )
 

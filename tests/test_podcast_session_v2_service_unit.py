@@ -229,3 +229,46 @@ async def test_v2_ingest_rejects_other_user_session(db_session):
     )
 
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_v2_end_does_not_force_episode_finished(db_session):
+    episode = await _create_episode(db_session, "end-not-finished")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="intensive",
+    )
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=30,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+
+    await podcast_service.end_listening_session_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=40,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="end",
+        is_finished=False,
+        user_id="u1",
+    )
+
+    state = await podcast_service.get_episode_state(db_session, "u1", episode.id)
+    assert state is not None
+    assert state.current_position_seconds == pytest.approx(40.0)
+    assert state.is_finished is False
