@@ -7,6 +7,7 @@ import { ToastProvider } from "./components/ui";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeRenderers } from "./components/content";
 import { initAnalyticsTracker } from "./utils/analyticsTracker";
+import { initializeAuthBaseUrlFromStorage } from "./api/auth";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
@@ -15,6 +16,9 @@ if (import.meta.env.DEV) {
 
 // Initialize content renderers
 initializeRenderers();
+
+// Initialize auth API target from persisted settings
+initializeAuthBaseUrlFromStorage();
 
 // Initialize analytics tracker
 initAnalyticsTracker();

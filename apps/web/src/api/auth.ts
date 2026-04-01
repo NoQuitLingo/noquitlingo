@@ -8,6 +8,65 @@ import {
   apiPatch as sharedApiPatch,
   ApiError,
 } from "@lumoralingo/api";
+import { normalizeBackendOrigin } from "@lumoralingo/shared";
+
+const USER_SETTINGS_STORAGE_KEY = "user_settings";
+
+interface BackendOverrideSettingsLike {
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
+}
+
+export function getResolvedBackendOriginFromSettings(
+  settings?: BackendOverrideSettingsLike | null,
+): string {
+  if (!settings?.backendOverrideEnabled) {
+    return "";
+  }
+
+  const rawBaseUrl = settings.backendBaseUrl?.trim();
+  if (!rawBaseUrl) {
+    return "";
+  }
+
+  try {
+    return normalizeBackendOrigin(rawBaseUrl);
+  } catch {
+    return "";
+  }
+}
+
+export function initializeAuthBaseUrlFromSettings(
+  settings?: BackendOverrideSettingsLike | null,
+): string {
+  const targetOrigin = getResolvedBackendOriginFromSettings(settings);
+  authService.setBaseUrl(targetOrigin);
+  return targetOrigin;
+}
+
+export function initializeAuthBaseUrlFromStorage(
+  storage?: Pick<Storage, "getItem">,
+): string {
+  const resolvedStorage =
+    storage ??
+    (typeof window !== "undefined" ? window.localStorage : undefined);
+
+  if (!resolvedStorage) {
+    return initializeAuthBaseUrlFromSettings(null);
+  }
+
+  try {
+    const saved = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+    if (!saved) {
+      return initializeAuthBaseUrlFromSettings(null);
+    }
+
+    const parsed = JSON.parse(saved) as BackendOverrideSettingsLike;
+    return initializeAuthBaseUrlFromSettings(parsed);
+  } catch {
+    return initializeAuthBaseUrlFromSettings(null);
+  }
+}
 
 export const checkRegistrationStatus =
   authService.checkRegistrationStatus.bind(authService);

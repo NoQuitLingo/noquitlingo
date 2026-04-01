@@ -37,7 +37,14 @@ export class AuthService {
    * Should not end with slash
    */
   setBaseUrl(url: string) {
-    this.baseUrl = url.endsWith("/") ? url.slice(0, -1) : url;
+    const normalized = url.trim();
+    this.baseUrl = normalized.endsWith("/")
+      ? normalized.slice(0, -1)
+      : normalized;
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
   }
 
   private getFullUrl(path: string): string {
