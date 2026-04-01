@@ -6,16 +6,70 @@
  */
 
 import { AppState, AppStateStatus } from "react-native";
-import { setPlatformAdapter } from "@lumoralingo/shared";
+import {
+  normalizeBackendOrigin,
+  setPlatformAdapter,
+} from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
-import { setStorageAdapter, rehydratePersistedStores } from "@lumoralingo/store";
+import {
+  setStorageAdapter,
+  rehydratePersistedStores,
+  useSettingsStore,
+} from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+
+type BackendOverrideSettingsLike = {
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
+};
+
+let platformAdaptersInitialized = false;
+let settingsStoreUnsubscribe: (() => void) | null = null;
+
+function normalizeApiBaseUrl(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return "";
+  }
+
+  try {
+    return normalizeBackendOrigin(trimmed);
+  } catch {
+    return trimmed.replace(/\/$/, "");
+  }
+}
+
+function resolveApiBaseUrlFromSettings(
+  settings: BackendOverrideSettingsLike,
+  fallbackApiBaseUrl: string,
+): string {
+  if (!settings.backendOverrideEnabled) {
+    return fallbackApiBaseUrl;
+  }
+
+  const override = settings.backendBaseUrl?.trim();
+  if (!override) {
+    return fallbackApiBaseUrl;
+  }
+
+  try {
+    return normalizeBackendOrigin(override);
+  } catch {
+    console.warn("[Platform] Invalid backend override URL, using fallback.");
+    return fallbackApiBaseUrl;
+  }
+}
 
 /**
  * Initialize all platform adapters
  */
 export function initializePlatformAdapters() {
+  if (platformAdaptersInitialized) {
+    return;
+  }
+  platformAdaptersInitialized = true;
+
   // 1. Set storage adapter for auth tokens and store persistence
   const asyncStorageAdapter = {
     getItem: async (key: string) => AsyncStorage.getItem(key),
@@ -48,9 +102,25 @@ export function initializePlatformAdapters() {
 
   console.log("[Platform] Adapters initialized for React Native");
 
-  // 3. Auto-detect and set API URL
-  const url = detectApiUrl();
-  setApiBaseUrl(url);
+  // 3. Resolve API base URL from shared settings contract.
+  const fallbackApiBaseUrl = detectApiUrl();
+
+  const applyApiBaseUrl = (settings: BackendOverrideSettingsLike) => {
+    const resolvedApiBaseUrl = resolveApiBaseUrlFromSettings(
+      settings,
+      fallbackApiBaseUrl,
+    );
+    if (resolvedApiBaseUrl !== currentApiBaseUrl) {
+      setApiBaseUrl(resolvedApiBaseUrl);
+    }
+  };
+
+  applyApiBaseUrl(useSettingsStore.getState());
+
+  settingsStoreUnsubscribe?.();
+  settingsStoreUnsubscribe = useSettingsStore.subscribe((state) => {
+    applyApiBaseUrl(state);
+  });
 }
 
 export let currentApiBaseUrl = "";
@@ -63,9 +133,10 @@ export function getApiBaseUrl() {
  * Set the API base URL for mobile
  */
 export function setApiBaseUrl(url: string) {
-  currentApiBaseUrl = url;
-  authService.setBaseUrl(url);
-  console.log("[Platform] API base URL set to:", url);
+  const normalizedUrl = normalizeApiBaseUrl(url);
+  currentApiBaseUrl = normalizedUrl;
+  authService.setBaseUrl(normalizedUrl);
+  console.log("[Platform] API base URL set to:", normalizedUrl);
 }
 
 function detectApiUrl() {
@@ -74,7 +145,7 @@ function detectApiUrl() {
     process.env.EXPO_PUBLIC_API_BASE_URL ||
     (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined);
   if (configuredUrl) {
-    const normalized = configuredUrl.replace(/\/$/, "");
+    const normalized = normalizeApiBaseUrl(configuredUrl);
     console.log(`[Platform] Using configured API URL: ${normalized}`);
     return normalized;
   }
@@ -82,7 +153,7 @@ function detectApiUrl() {
   // 2. Use Expo's auto-detected host
   if (Constants.expoConfig?.hostUri) {
     const ip = Constants.expoConfig.hostUri.split(":")[0];
-    const url = `http://${ip}:8000`;
+    const url = normalizeApiBaseUrl(`http://${ip}:8000`);
     console.log(
       `[Platform] Auto-detected host: ${url} (from ${Constants.expoConfig.hostUri})`,
     );
@@ -90,7 +161,7 @@ function detectApiUrl() {
   }
 
   // 3. Fallback for simulators and local web
-  const fallbackUrl = "http://localhost:8000";
+  const fallbackUrl = normalizeApiBaseUrl("http://localhost:8000");
   console.log(`[Platform] Using fallback URL: ${fallbackUrl}`);
   return fallbackUrl;
 }

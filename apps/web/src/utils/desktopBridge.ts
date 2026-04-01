@@ -55,6 +55,11 @@ export type DesktopTaskRecord = {
 
 export type DesktopTaskInput = Omit<DesktopTaskRecord, "updatedAt">;
 
+export type DesktopSettingsSnapshot = Record<string, unknown> & {
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
+};
+
 type NativePathName =
   | "home"
   | "downloads"
@@ -243,15 +248,13 @@ export async function getDesktopSystemPath(
   return desktopApi.getSystemPath(name);
 }
 
-export async function loadDesktopSettingsSnapshot(): Promise<Record<
-  string,
-  unknown
-> | null> {
+export async function loadDesktopSettingsSnapshot(): Promise<DesktopSettingsSnapshot | null> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.getSettingsSnapshot) {
     return null;
   }
-  return desktopApi.getSettingsSnapshot();
+  const snapshot = await desktopApi.getSettingsSnapshot();
+  return snapshot as DesktopSettingsSnapshot | null;
 }
 
 export async function saveDesktopSettingsSnapshot(

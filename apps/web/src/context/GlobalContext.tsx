@@ -13,8 +13,10 @@ import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
   saveDesktopSettingsSnapshot,
+  type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { getActiveWordbookWords } from "../api/userSettings";
+import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
@@ -137,7 +139,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
         setSettings((prev) => ({
           ...prev,
-          ...(desktopSnapshot as Partial<GlobalSettings>),
+          ...(desktopSnapshot as DesktopSettingsSnapshot),
         }));
       } catch (e) {
         console.warn("Failed to load desktop settings snapshot:", e);
@@ -215,6 +217,13 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       }
     };
   }, [desktopRuntime, settings]);
+
+  useEffect(() => {
+    initializeAuthBaseUrlFromSettings({
+      backendOverrideEnabled: settings.backendOverrideEnabled,
+      backendBaseUrl: settings.backendBaseUrl,
+    });
+  }, [settings.backendBaseUrl, settings.backendOverrideEnabled]);
 
   const updateSetting = <K extends keyof GlobalSettings>(
     key: K,

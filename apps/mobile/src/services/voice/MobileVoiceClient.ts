@@ -1,5 +1,6 @@
 import { Audio } from "expo-av";
 import { getApiBaseUrl } from "../../lib/platform-init";
+import { createBackendResolver } from "@lumoralingo/shared";
 import {
   readAsStringAsync,
   writeAsStringAsync,
@@ -75,8 +76,8 @@ export class MobileVoiceClient {
         staysActiveInBackground: true,
       });
 
-      const baseUrl = getApiBaseUrl().replace(/^http/, "ws");
-      const url = `${baseUrl}/ws/voice`;
+      const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
+      const url = createBackendResolver(apiBaseUrl).resolveWsUrl("/ws/voice");
 
       console.log(`Connecting to Voice Lab: ${url}`);
       this.ws = new WebSocket(url);
