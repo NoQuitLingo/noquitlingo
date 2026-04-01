@@ -129,6 +129,12 @@ class Settings(BaseSettings):
     WS_ALLOWED_ORIGINS: list[str] = []
     # Native clients may not send Origin header; keep allowed unless hardened.
     WS_ALLOW_MISSING_ORIGIN: bool = True
+    # Expose /api/verify/health without auth only in debug sessions.
+    DEBUG_PUBLIC_HEALTH: bool = False
+    # Expose /api/logs without auth only in debug sessions.
+    DEBUG_PUBLIC_LOG_INGEST: bool = False
+    # Explicit origin allowlist for unauthenticated /api/logs ingest.
+    LOG_INGEST_ALLOWED_ORIGINS: list[str] = []
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -140,6 +146,13 @@ class Settings(BaseSettings):
     @field_validator("WS_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_ws_allowed_origins(cls, v):
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
+
+    @field_validator("LOG_INGEST_ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def parse_log_ingest_allowed_origins(cls, v):
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v

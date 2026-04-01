@@ -9,7 +9,9 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
+from fastapi import status as http_status
 from fastapi.exceptions import RequestValidationError
+from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
+from app.services.core.auth import verify_token
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.log_collector import (
     LogCategory,
@@ -319,8 +322,71 @@ def include_routers(app: FastAPI) -> None:
 
 
 def register_remote_log_route(app: FastAPI) -> None:
+    def _normalize_origin(origin: str) -> str | None:
+        raw = (origin or "").strip()
+        if not raw:
+            return None
+
+        try:
+            parsed = urlparse(raw)
+        except Exception:
+            return None
+
+        if parsed.scheme not in {"http", "https", "exp"}:
+            return None
+        if not parsed.netloc:
+            return None
+
+        return f"{parsed.scheme}://{parsed.netloc}"
+
+    def _can_accept_remote_log(request: Request, is_authenticated: bool) -> bool:
+        if _is_debug_enabled() and settings.DEBUG_PUBLIC_LOG_INGEST:
+            return True
+
+        if is_authenticated:
+            return True
+
+        request_origin = _normalize_origin(request.headers.get("origin", ""))
+        if not request_origin:
+            return False
+
+        request_base_origin = _normalize_origin(str(request.base_url))
+        if request_base_origin and request_origin == request_base_origin:
+            return True
+
+        allowed_origins = {
+            origin
+            for origin in (
+                _normalize_origin(item) for item in settings.LOG_INGEST_ALLOWED_ORIGINS
+            )
+            if origin
+        }
+        return request_origin in allowed_origins
+
+    def _request_has_valid_access_token(request: Request) -> bool:
+        authorization = request.headers.get("authorization", "")
+        if not authorization.lower().startswith("bearer "):
+            return False
+
+        token = authorization.split(" ", 1)[1].strip()
+        if not token:
+            return False
+
+        token_data = verify_token(token, expected_type="access")
+        return token_data is not None and token_data.user_id is not None
+
     @app.post("/api/logs")
-    async def receive_remote_log(log: RemoteLog):
+    async def receive_remote_log(
+        log: RemoteLog,
+        request: Request,
+    ):
+        is_authenticated = _request_has_valid_access_token(request)
+        if not _can_accept_remote_log(request, is_authenticated=is_authenticated):
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN,
+                detail="Remote log ingestion is not allowed",
+            )
+
         try:
             level = LogLevel(log.level.lower())
         except ValueError:
