@@ -1,4 +1,5 @@
 import { analyticsApi, authService } from "@lumoralingo/api";
+import { resolveApiUrl } from "./backendEndpoint";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
 
@@ -203,16 +204,19 @@ export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
   ): Promise<void> => {
     if (transportOptions.keepalive && typeof fetch === "function") {
       const token = await authService.getAccessToken();
-      const response = await fetch("/api/analytics/events/batch", {
-        method: "POST",
-        keepalive: true,
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      const response = await fetch(
+        resolveApiUrl("/api/analytics/events/batch"),
+        {
+          method: "POST",
+          keepalive: true,
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ events: batch }),
         },
-        body: JSON.stringify({ events: batch }),
-      });
+      );
       if (!response.ok) {
         throw new Error(`Analytics flush failed (${response.status})`);
       }

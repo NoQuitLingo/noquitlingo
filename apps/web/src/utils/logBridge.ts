@@ -3,6 +3,8 @@
  * Intercepts console logs and sends them to the backend.
  */
 
+import { resolveApiUrl } from "./backendEndpoint";
+
 type ConsoleLevel = "log" | "warn" | "error" | "info" | "debug";
 type LogCategory =
   | "user_input"
@@ -28,8 +30,6 @@ const originalConsole: Pick<Console, ConsoleLevel> = {
   info: console.info,
   debug: console.debug,
 };
-
-const BRIDGE_ENDPOINT = "/api/logs";
 
 function formatError(error: unknown) {
   if (error instanceof Error) {
@@ -217,14 +217,15 @@ function sendToBackend(
   };
 
   if (navigator.sendBeacon) {
+    const bridgeEndpoint = resolveApiUrl("/api/logs");
     const blob = new Blob([JSON.stringify(payload)], {
       type: "application/json",
     });
-    navigator.sendBeacon(BRIDGE_ENDPOINT, blob);
+    navigator.sendBeacon(bridgeEndpoint, blob);
     return;
   }
 
-  fetch(BRIDGE_ENDPOINT, {
+  fetch(resolveApiUrl("/api/logs"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

@@ -10,6 +10,7 @@ import {
   Radio,
   Wrench,
 } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type AgentState = "idle" | "listening" | "thinking" | "speaking";
@@ -152,7 +153,6 @@ const DeepgramVoiceAgent = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // 2. Connect to unified WebSocket endpoint
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const params = new URLSearchParams({
         voice: config.voice,
         llm_provider: config.llm_provider,
@@ -160,7 +160,9 @@ const DeepgramVoiceAgent = () => {
         greeting: config.greeting,
         functions_enabled: String(config.functions_enabled),
       }).toString();
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/deepgram/unified-voice-agent?${params}`;
+      const wsUrl = resolveWsUrl(
+        `/api/voice-lab/deepgram/unified-voice-agent?${params}`,
+      );
 
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";

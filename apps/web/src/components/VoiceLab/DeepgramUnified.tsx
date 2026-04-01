@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle, Zap, Activity } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 type ModelType = "nova-3" | "flux";
@@ -78,8 +79,9 @@ const DeepgramUnified = () => {
 
       // 2. Connect to Backend Proxy
       // Note: We don't need a token here, the backend handles it.
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/deepgram/live-stt?model=${model}`;
+      const wsUrl = resolveWsUrl(
+        `/api/voice-lab/deepgram/live-stt?model=${model}`,
+      );
 
       addEvent("info", `Connecting to Proxy: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);

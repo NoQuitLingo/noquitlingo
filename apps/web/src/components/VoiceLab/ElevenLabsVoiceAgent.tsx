@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Select } from "../ui";
 import { Mic, MicOff, Bot, User } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -145,7 +146,6 @@ const ElevenLabsVoiceAgent = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // 2. WebSocket
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const params = new URLSearchParams({
         voice_id: config.voice_id,
         model_id: config.model_id,
@@ -153,7 +153,9 @@ const ElevenLabsVoiceAgent = () => {
         system_prompt: config.system_prompt,
       }).toString();
       // Point to the correct endpoint
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/elevenlabs/voice-agent?${params}`;
+      const wsUrl = resolveWsUrl(
+        `/api/voice-lab/elevenlabs/voice-agent?${params}`,
+      );
 
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";

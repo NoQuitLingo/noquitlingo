@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -59,9 +60,7 @@ const ElevenLabsLive = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // 2. Connect to Backend Proxy
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      // Use the new endpoint
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/elevenlabs/live-stt`;
+      const wsUrl = resolveWsUrl("/api/voice-lab/elevenlabs/live-stt");
 
       addEvent("info", `Connecting to: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);

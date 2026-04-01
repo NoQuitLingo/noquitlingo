@@ -3,6 +3,8 @@
  * Connects to local backend /ws/voice which proxies to Gemini.
  */
 
+import { resolveWsUrl } from "../utils/backendEndpoint";
+
 interface ConnectOptions {
   systemInstruction: string;
   voiceName?: string;
@@ -41,8 +43,7 @@ export class GeminiLiveClient {
   onError: (error: unknown) => void = () => {};
 
   constructor(url = "") {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    this.wsUrl = url || `${protocol}//${window.location.host}/ws/voice`;
+    this.wsUrl = url || resolveWsUrl("/ws/voice");
   }
 
   async connect({ systemInstruction, voiceName = "Puck" }: ConnectOptions) {

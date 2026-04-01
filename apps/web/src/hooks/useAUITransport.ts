@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
 
 interface UseAUITransportConfig {
   url: string;
@@ -74,7 +75,7 @@ export function useAUITransport({
 
       const urlParams: Record<string, unknown> = {};
       try {
-        const parsedUrl = new URL(inputUrl, window.location.origin);
+        const parsedUrl = new URL(inputUrl, resolveApiUrl("/"));
         for (const [key, value] of parsedUrl.searchParams.entries()) {
           if (value === "true") urlParams[key] = true;
           else if (value === "false") urlParams[key] = false;
@@ -94,11 +95,8 @@ export function useAUITransport({
         // ignore
       }
 
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const host = window.location.host;
-
       return {
-        url: `${protocol}//${host}/api/aui/ws/${streamType}`,
+        url: resolveWsUrl(`/api/aui/ws/${streamType}`),
         extractedParams: urlParams,
       };
     },

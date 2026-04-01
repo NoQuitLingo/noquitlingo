@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Mic, MicOff, AlertCircle, Activity } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -55,8 +56,9 @@ const DeepgramFlux = () => {
       });
 
       // 2. Setup WebSocket
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/deepgram/live-stt?model=${model}`;
+      const wsUrl = resolveWsUrl(
+        `/api/voice-lab/deepgram/live-stt?model=${model}`,
+      );
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Radio, Activity, XCircle, Terminal } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 interface LiveProviderConfig {
   [key: string]: unknown;
@@ -137,8 +138,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
         }
       } else {
         // Fallback Echo / Other Providers
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const url = `${protocol}//${window.location.host}/api/voice-lab/live/${provider}`;
+        const url = resolveWsUrl(`/api/voice-lab/live/${provider}`);
 
         const ws = new WebSocket(url);
 

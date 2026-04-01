@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Play } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -113,8 +114,9 @@ const DeepgramStreamingTTS = () => {
       setConnectionState("connecting");
       setError(null);
 
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/deepgram/streaming-tts?voice=${voice}`;
+      const wsUrl = resolveWsUrl(
+        `/api/voice-lab/deepgram/streaming-tts?voice=${voice}`,
+      );
 
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
+import { resolveWsUrl } from "../../utils/backendEndpoint";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
@@ -30,9 +31,10 @@ const DeepgramLive = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
       // 2. Setup WebSocket Proxy
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       // Use nova-3 as default model
-      const wsUrl = `${protocol}//${window.location.host}/api/voice-lab/deepgram/live-stt?model=nova-3`;
+      const wsUrl = resolveWsUrl(
+        "/api/voice-lab/deepgram/live-stt?model=nova-3",
+      );
 
       const ws = new WebSocket(wsUrl);
       connectionRef.current = ws;
