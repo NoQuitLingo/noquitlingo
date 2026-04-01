@@ -37,6 +37,14 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
   - app-internal health: `app:8000/health`
   - ingress health: `https://localhost/health`
 
+## Ingress Rate Limiting Contract
+
+- `deploy/nginx/nginx.conf` applies HTTPS ingress limits on both API and WS paths:
+  - `/api/`: `limit_req zone=req_api burst=40 nodelay`
+  - `/ws/`: `limit_req zone=req_ws burst=20 nodelay` + stricter `limit_conn`
+- Expected behavior under abusive burst traffic is `429` on `/api` while normal traffic and WS handshakes remain stable.
+- Deployment verification after nginx reload should include `cd deploy && ./scripts/health-check.sh` and a brief burst smoke test against `/api`.
+
 ## Backup Script Safety
 
 - `deploy/scripts/backup.sh` enforces `PGUSER` / `PGDATABASE` checks.
