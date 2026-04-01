@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, HTTPException, Query
+from fastapi import APIRouter, Response, HTTPException, Query, Depends
 from pydantic import BaseModel
 import os
 from pathlib import Path
@@ -11,6 +11,7 @@ from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.dictionary.ldoce_schemas import LDOCEWord
 from typing import Literal, Union
 from app.config import settings
+from app.api.deps.auth import get_current_user_id
 import logging
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,11 @@ async def api_dict_lookup(payload: DictionaryLookupRequest):
 
 
 @router.post("/api/dictionary/context")
-async def api_dict_context(payload: DictionaryContextRequest):
+async def api_dict_context(
+    payload: DictionaryContextRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    _ = user_id
     try:
         client = llm_service.async_client
         if not client:

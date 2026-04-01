@@ -1,6 +1,6 @@
 import logging
-from fastapi import APIRouter, HTTPException
-from typing import List
+from fastapi import APIRouter, HTTPException, Depends
+from typing import List, Optional
 from pydantic import BaseModel
 from app.models.ai_tools.negotiation_schemas import (
     NegotiationRequest,
@@ -12,6 +12,7 @@ from app.services.ai_tools.negotiation_service import negotiation_service
 from app.services.content.content_feeder import content_feeder, FeedContent
 from app.services.learning.proficiency_service import proficiency_service
 from app.core.utils import validate_input
+from app.api.deps.auth import get_current_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +28,14 @@ class WordProficiencyResponse(BaseModel):
 
 
 @router.post("/interact", response_model=NegotiationResponse)
-async def interact(request: NegotiationRequest):
+async def interact(
+    request: NegotiationRequest, user_id: str = Depends(get_current_user_id)
+):
     """
     Handle user interaction in the Recursive Negotiation Loop.
     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
     """
+    _ = user_id
     try:
         response = await negotiation_service.handle_request(request)
         return response
@@ -45,15 +49,16 @@ async def interact(request: NegotiationRequest):
 
 @router.get("/next-content", response_model=FeedContent)
 async def get_next_content(
-    word: str = None,
-    book: str = None,
-    book_start: int = None,
-    book_end: int = None,
-    exclude: str = None,
-    rss_url: str = None,
-    epub_file: str = None,
-    article_idx: int = None,
-    sentence_idx: int = None,
+    word: Optional[str] = None,
+    book: Optional[str] = None,
+    book_start: Optional[int] = None,
+    book_end: Optional[int] = None,
+    exclude: Optional[str] = None,
+    rss_url: Optional[str] = None,
+    epub_file: Optional[str] = None,
+    article_idx: Optional[int] = None,
+    sentence_idx: Optional[int] = None,
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Get the next piece of content from the content feeder.
@@ -72,6 +77,7 @@ async def get_next_content(
     Returns:
         FeedContent with a real dictionary example.
     """
+    _ = user_id
     try:
         content = await content_feeder.get_next_content(
             word,
@@ -95,13 +101,16 @@ async def get_next_content(
 
 
 @router.get("/difficult-words", response_model=List[WordProficiencyResponse])
-async def get_difficult_words(limit: int = 20):
+async def get_difficult_words(
+    limit: int = 20, user_id: str = Depends(get_current_user_id)
+):
     """
     Get the user's most difficult words (highest HUH? rate).
 
     Returns:
         List of words sorted by difficulty score.
     """
+    _ = user_id
     try:
         words = await proficiency_service.get_difficult_words(limit=limit)
         return [
@@ -122,7 +131,7 @@ async def get_difficult_words(limit: int = 20):
 
 
 @router.get("/word-examples")
-async def get_word_examples(word: str):
+async def get_word_examples(word: str, user_id: str = Depends(get_current_user_id)):
     """
     Get ALL examples for a word, grouped by sense.
 
@@ -132,6 +141,7 @@ async def get_word_examples(word: str):
     Returns:
         WordExampleSet with all senses and examples.
     """
+    _ = user_id
     validate_input(word, "Word", max_length=100)
 
     try:
@@ -147,10 +157,13 @@ async def get_word_examples(word: str):
 
 
 @router.post("/context", response_model=ContextResponse)
-async def generate_context(request: ContextRequest):
+async def generate_context(
+    request: ContextRequest, user_id: str = Depends(get_current_user_id)
+):
     """
     Generate a micro-scenario for a given word/example.
     """
+    _ = user_id
     from app.models.ai_tools.negotiation_schemas import ContextResponse
 
     try:

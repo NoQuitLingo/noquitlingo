@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
+from app.api.deps.auth import get_current_user_id
 from app.services.ai_tools.image_generation import image_service
 
 router = APIRouter(tags=["images"])
@@ -18,8 +19,10 @@ async def get_generated_image(
     word: str,
     context_hash: str = Query(..., description="Context hash of the sentence"),
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Get cached image by word and context hash."""
+    _ = user_id
     image = await image_service.get_cached(word, context_hash, db)
     if not image:
         raise HTTPException(status_code=404, detail="Image not found")
@@ -29,9 +32,12 @@ async def get_generated_image(
 
 @router.post("/api/generated-images/generate")
 async def generate_image(
-    request: GenerateImageRequest, db: AsyncSession = Depends(get_db)
+    request: GenerateImageRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Generate or retrieve cached image."""
+    _ = user_id
     try:
         # This will verify or generate and cache the image
         await image_service.get_or_generate_image(

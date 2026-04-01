@@ -2,10 +2,11 @@
 TTS API Router - Text-to-Speech endpoints
 """
 
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Query, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 import io
 
+from app.api.deps.auth import get_current_user_id
 from app.services.voice.tts import tts_service
 
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/api/tts", tags=["TTS"])
 async def text_to_speech(
     text: str = Query(..., description="Text to convert to speech"),
     voice: str = Query(None, description="Optional voice name"),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Convert text to speech and return audio stream.
@@ -26,6 +28,7 @@ async def text_to_speech(
     Returns:
         Audio stream (MP3)
     """
+    _ = user_id
     if not text:
         raise HTTPException(status_code=400, detail="Text is required")
 

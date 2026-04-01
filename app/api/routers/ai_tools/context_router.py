@@ -33,11 +33,13 @@ async def get_word_contexts(
     word: str,
     context_type: Optional[ContextType] = None,
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Get all saved context resources for a word.
     Optionally filter by context type.
     """
+    _ = user_id
     contexts = await context_service.get_contexts_for_word(word, db, context_type)
 
     # Add audio endpoint info
@@ -60,11 +62,13 @@ async def extract_and_save_contexts(
     word: str,
     save: bool = True,
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Extract example sentences from loaded dictionaries.
     Optionally save to database (default: True).
     """
+    _ = user_id
     contexts = await context_service.extract_from_dictionary(word)
 
     if not contexts:
@@ -86,11 +90,13 @@ async def get_context_audio(
     context_id: int,
     voice: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Generate TTS audio for a context resource.
     Returns MP3 audio stream.
     """
+    _ = user_id
     context = await context_service.get_context_by_id(context_id, db)
 
     if not context:
@@ -116,6 +122,7 @@ async def update_learning_status(
     context_id: int,
     request: UpdateLearningStatusRequest,
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Update the learning status (unseen/learning/mastered) for a context.
@@ -127,7 +134,7 @@ async def update_learning_status(
 
     record = await context_service.update_learning_status(
         context_id=context_id,
-        user_id=request.user_id,
+        user_id=user_id,
         status=request.status,
         db=db,
     )
@@ -164,10 +171,12 @@ async def get_word_progress(
 async def get_context_by_id(
     context_id: int,
     db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Get a single context resource by its ID.
     """
+    _ = user_id
     context = await context_service.get_context_by_id(context_id, db)
 
     if not context:

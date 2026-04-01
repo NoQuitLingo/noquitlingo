@@ -334,8 +334,12 @@ async def record_learning(
 
 
 @router.post("/simplify")
-async def simplify_sentence(req: SimplifyRequest):
+async def simplify_sentence(
+    req: SimplifyRequest,
+    user_id: str = Depends(get_current_user_id),
+):
     """Generate simplified version of a sentence using streaming LLM."""
+    _ = user_id
 
     async def generate():
         async for chunk_json in sentence_study_service.stream_simplification(
@@ -359,11 +363,16 @@ async def simplify_sentence(req: SimplifyRequest):
 
 
 @router.post("/overview")
-async def generate_overview(req: OverviewRequest, db: AsyncSession = Depends(get_db)):
+async def generate_overview(
+    req: OverviewRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Generate article overview with English summary and Chinese translation.
     Cache priority: in-memory -> DB -> LLM generation.
     """
+    _ = user_id
 
     async def generate():
         async for chunk_json in sentence_study_service.stream_overview_generation(
@@ -386,9 +395,12 @@ async def generate_overview(req: OverviewRequest, db: AsyncSession = Depends(get
 
 @router.post("/explain-word")
 async def explain_word_in_context(
-    req: ExplainWordRequest, db: AsyncSession = Depends(get_db)
+    req: ExplainWordRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Stream LLM explanation of a word in its sentence context."""
+    _ = user_id
     text_to_explain = req.text or req.word
     if not text_to_explain:
         raise HTTPException(
@@ -420,12 +432,15 @@ async def explain_word_in_context(
 
 @router.post("/explain-word-sync")
 async def explain_word_sync(
-    req: ExplainWordRequest, db: AsyncSession = Depends(get_db)
+    req: ExplainWordRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Non-streaming version for React Native mobile app.
     Returns complete JSON response with explanation.
     """
+    _ = user_id
     import logging
 
     logger = logging.getLogger(__name__)
@@ -474,9 +489,12 @@ async def explain_word_sync(
 
 @router.post("/detect-collocations", response_model=DetectCollocationsResponse)
 async def detect_collocations(
-    req: DetectCollocationsRequest, db: AsyncSession = Depends(get_db)
+    req: DetectCollocationsRequest,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Detect common collocations/phrases in a sentence using LLM."""
+    _ = user_id
     collocations = await sentence_study_service.get_or_detect_collocations(
         db=db, sentence=req.sentence
     )
@@ -487,8 +505,12 @@ async def detect_collocations(
 
 
 @router.post("/prefetch-collocations")
-async def prefetch_collocations(req: PrefetchCollocationsRequest):
+async def prefetch_collocations(
+    req: PrefetchCollocationsRequest,
+    user_id: str = Depends(get_current_user_id),
+):
     """Background prefetch collocations for upcoming sentences (lookahead)."""
+    _ = user_id
     import asyncio
     from app.core.db import AsyncSessionLocal
 
@@ -513,12 +535,14 @@ async def prefetch_collocations(req: PrefetchCollocationsRequest):
 )
 async def detect_collocations_batch(
     req: DetectCollocationsBatchRequest,
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Detect collocations for multiple sentences at once (max 10).
     Useful for batch loading when scrolling through content.
     Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
     """
+    _ = user_id
     import asyncio
 
     sentences = req.sentences[:10]  # Limit to 10 sentences

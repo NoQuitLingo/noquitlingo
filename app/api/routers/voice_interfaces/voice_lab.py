@@ -1,7 +1,8 @@
-from fastapi import APIRouter, UploadFile, File, Form, WebSocket, HTTPException
+from fastapi import APIRouter, UploadFile, File, Form, WebSocket, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from app.services.voice.voice_lab import get_voice_lab_service
 from app.core.utils import validate_input
+from app.api.deps.auth import get_current_user_id
 import logging
 
 logger = logging.getLogger(__name__)
@@ -27,8 +28,10 @@ async def tts_endpoint(
     text: str = Form(...),
     voice_id: str = Form(...),
     model: str = Form("default"),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Generate speech from text."""
+    _ = user_id
     # Input validation
     validate_input(text, field_name="Text")
     validate_input(voice_id, field_name="Voice ID")
@@ -59,8 +62,13 @@ async def tts_endpoint(
 
 
 @router.post("/stt")
-async def stt_endpoint(provider: str = Form(...), file: UploadFile = File(...)):
+async def stt_endpoint(
+    provider: str = Form(...),
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+):
     """Transcribe audio file."""
+    _ = user_id
     try:
         logger.info(f"STT Request: {provider}")
         svc = get_voice_lab_service().get_provider(provider)
@@ -79,8 +87,10 @@ async def assess_endpoint(
     provider: str = Form("mock"),
     reference_text: str = Form(...),
     file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
 ):
     """Assess pronunciation quality."""
+    _ = user_id
     # Input validation
     validate_input(reference_text, field_name="Reference Text")
 
@@ -126,11 +136,16 @@ async def websocket_live(websocket: WebSocket, provider: str):
 
 
 @router.post("/llm")
-async def llm_endpoint(text: str = Form(...), model: str = Form(None)):
+async def llm_endpoint(
+    text: str = Form(...),
+    model: str = Form(None),
+    user_id: str = Depends(get_current_user_id),
+):
     """
     Simple LLM wrapper for Voice Lab Conversation Loop.
     """
     # Input validation
+    _ = user_id
     validate_input(text, field_name="Input Text")
 
     try:
