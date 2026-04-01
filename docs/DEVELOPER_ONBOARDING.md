@@ -318,6 +318,10 @@ uv run pytest tests/test_websocket_auth_guard.py -v
 
 # 运维端点生产策略检查
 uv run pytest tests/test_operational_endpoints_security.py -v
+
+# 审计脚本（CI 同步执行）
+uv run python scripts/security/route_auth_audit.py
+uv run python scripts/security/frontend_endpoint_audit.py
 ```
 
 新增客户端 API/WS 调用时，必须复用统一 endpoint resolver，禁止在业务代码中重新拼接 host/origin。

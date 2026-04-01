@@ -1,0 +1,48 @@
+name: Security Guardrails
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+
+jobs:
+  security-guardrails:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync
+
+      - name: Route auth policy tests
+        run: uv run pytest tests/security/test_route_auth_policy.py -v
+
+      - name: Route auth audit
+        run: uv run python scripts/security/route_auth_audit.py
+
+      - name: Frontend endpoint audit
+        run: uv run python scripts/security/frontend_endpoint_audit.py
