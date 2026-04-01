@@ -84,8 +84,12 @@ export interface VocabularyLookupLogItem {
 export const getVocabularyLookupLogs = async (
   sourceId?: string,
   limit: number = 100,
+  offset: number = 0,
 ) => {
-  const params = new URLSearchParams({ limit: String(limit) });
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(Math.max(0, Math.floor(offset))),
+  });
   if (sourceId && sourceId.trim()) {
     params.set("source_id", sourceId.trim());
   }

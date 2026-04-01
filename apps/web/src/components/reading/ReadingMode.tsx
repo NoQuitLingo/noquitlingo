@@ -41,6 +41,7 @@ import {
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
+import { mapVocabularyLookupLogsToItems } from "./lookupItems";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 import {
@@ -217,48 +218,6 @@ const ReadingMode = () => {
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
 
-  const mapLookupLogsToItems = useCallback(
-    (
-      logs: VocabularyLookupLogItem[],
-      article: ReadingArticleData,
-    ): ReadingLookupItem[] => {
-      const dedup = new Map<string, ReadingLookupItem>();
-
-      logs.forEach((log) => {
-        const normalizedText = (log.word || "").toLowerCase().trim();
-        if (!normalizedText) return;
-        const sentence = (log.context_sentence || "").trim();
-        const sentenceIndex = sentence
-          ? resolveSentenceIndex(article, sentence)
-          : 0;
-        const key = `id:${log.id}`;
-        const existing = dedup.get(key);
-        if (existing) {
-          existing.count += 1;
-          existing.isMastered = existing.isMastered || Boolean(log.is_mastered);
-          return;
-        }
-        dedup.set(key, {
-          key,
-          id: log.id,
-          text: normalizedText,
-          sentence,
-          sentenceIndex,
-          sourceId: (log.source_id || article.id || "").trim(),
-          createdAt: log.created_at,
-          count: 1,
-          isMastered: Boolean(log.is_mastered),
-        });
-      });
-
-      return Array.from(dedup.values()).sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
-    },
-    [resolveSentenceIndex],
-  );
-
   // Word explanation (shared hook)
   const {
     selectedWord,
@@ -353,6 +312,7 @@ const ReadingMode = () => {
   // Reading session tracking
   const trackerRef = useRef<ReadingTracker | null>(null);
   const articleLoadEpochRef = useRef(0);
+  const jumpRetryTimerRef = useRef<number | null>(null);
   const isUnmountedRef = useRef(false);
 
   // Track inspected words for Sweep
@@ -455,6 +415,26 @@ const ReadingMode = () => {
     }
   }, []);
 
+  const fetchAllLookupLogsForSource = useCallback(async (sourceId: string) => {
+    const pageSize = 500;
+    let offset = 0;
+    const allLogs: VocabularyLookupLogItem[] = [];
+
+    while (true) {
+      const page = await getVocabularyLookupLogs(sourceId, pageSize, offset);
+      if (!Array.isArray(page) || page.length === 0) {
+        break;
+      }
+      allLogs.push(...page);
+      if (page.length < pageSize) {
+        break;
+      }
+      offset += page.length;
+    }
+
+    return allLogs;
+  }, []);
+
   const loadArticle = useCallback(
     async (sourceId: string) => {
       const loadEpoch = ++articleLoadEpochRef.current;
@@ -536,7 +516,7 @@ const ReadingMode = () => {
             console.error("Failed to load global unfamiliar items:", error);
           });
 
-        void getVocabularyLookupLogs(sourceId, 200)
+        void fetchAllLookupLogsForSource(sourceId)
           .then((logs) => {
             if (
               isUnmountedRef.current ||
@@ -544,7 +524,11 @@ const ReadingMode = () => {
             ) {
               return;
             }
-            const mappedItemsAll = mapLookupLogsToItems(logs, data);
+            const mappedItemsAll = mapVocabularyLookupLogsToItems(
+              logs,
+              (sentence) => resolveSentenceIndex(data, sentence),
+              data.id,
+            );
             const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
             setLookupItems(mappedItems);
             if (mappedItemsAll.length > 0) {
@@ -626,7 +610,12 @@ const ReadingMode = () => {
         }
       }
     },
-    [buildCustomHighlightSetForArticle, mapLookupLogsToItems, shutdownTracker],
+    [
+      buildCustomHighlightSetForArticle,
+      fetchAllLookupLogsForSource,
+      resolveSentenceIndex,
+      shutdownTracker,
+    ],
   );
 
   // --- Effects ---
@@ -679,6 +668,10 @@ const ReadingMode = () => {
       isUnmountedRef.current = true;
       initializedRef.current = false;
       articleLoadEpochRef.current += 1;
+      if (jumpRetryTimerRef.current !== null) {
+        window.clearInterval(jumpRetryTimerRef.current);
+        jumpRetryTimerRef.current = null;
+      }
       void shutdownTracker();
     };
   }, [shutdownTracker]);
@@ -694,12 +687,43 @@ const ReadingMode = () => {
     audio.play().catch((e) => console.error(e));
   }, []);
 
-  const jumpToSentence = useCallback((sentenceIndex: number) => {
-    const target = document.querySelector<HTMLElement>(
-      `[data-sentence-idx="${sentenceIndex}"]`,
-    );
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, []);
+  const jumpToSentence = useCallback(
+    (sentenceIndex: number) => {
+      const targetIndex = Math.max(0, Math.floor(sentenceIndex));
+      setVisibleCount((prev) => Math.max(prev, targetIndex + 1));
+
+      const tryScroll = () => {
+        const target = document.querySelector<HTMLElement>(
+          `[data-sentence-idx="${targetIndex}"]`,
+        );
+        if (!target) {
+          return false;
+        }
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        return true;
+      };
+
+      if (tryScroll()) {
+        return;
+      }
+
+      if (jumpRetryTimerRef.current !== null) {
+        window.clearInterval(jumpRetryTimerRef.current);
+      }
+
+      let attempts = 0;
+      jumpRetryTimerRef.current = window.setInterval(() => {
+        attempts += 1;
+        if (tryScroll() || attempts >= 20) {
+          if (jumpRetryTimerRef.current !== null) {
+            window.clearInterval(jumpRetryTimerRef.current);
+            jumpRetryTimerRef.current = null;
+          }
+        }
+      }, 120);
+    },
+    [setVisibleCount],
+  );
 
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {

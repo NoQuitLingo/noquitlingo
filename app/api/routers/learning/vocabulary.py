@@ -155,13 +155,16 @@ async def delete_lookup_log(
 async def get_lookup_logs(
     source_id: Optional[str] = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    offset_value = int(getattr(offset, "default", offset))
     stmt = (
         select(VocabLearningLog)
         .where(VocabLearningLog.user_id == current_user.user_id_str)
         .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
+        .offset(offset_value)
         .limit(limit)
     )
 

@@ -198,6 +198,22 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
 
 
 @pytest.mark.asyncio
+async def test_get_lookup_logs_supports_offset_param():
+    user = SimpleNamespace(user_id_str="u1")
+    db = _FakeDB([_ExecResult(scalars_all=[])])
+
+    out = await router.get_lookup_logs(
+        source_id="epub:book:0",
+        limit=20,
+        offset=40,
+        db=db,
+        current_user=user,
+    )
+
+    assert out == []
+
+
+@pytest.mark.asyncio
 async def test_get_difficult_words_merges_and_excludes_mastered():
     user = SimpleNamespace(user_id_str="u1")
     review_rows = [(["Hard", "Mastered"],), (["phrase one"],), (None,)]
