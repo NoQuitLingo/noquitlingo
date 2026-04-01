@@ -10,10 +10,10 @@ const normalizePhrase = (text: string): string =>
     .toLowerCase()
     .trim()
     .replace(/\s+/g, " ")
-    .replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
+    .replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, "");
 
 const tokenizePhrase = (text: string): string[] => {
-  const matches = text.toLowerCase().match(/[a-zA-Z'-]+/g);
+  const matches = text.toLowerCase().match(/[a-zA-Z0-9'-]+/g);
   return matches || [];
 };
 
@@ -26,7 +26,7 @@ const areTokenArraysEqual = (a: string[], b: string[]): boolean => {
 };
 
 const normalizeWordToken = (token: string): string =>
-  token.replace(/[^a-zA-Z'-]/g, "").toLowerCase();
+  token.replace(/[^a-zA-Z0-9'-]/g, "").toLowerCase();
 
 const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
   if (!small.length || small.length > large.length) return false;
@@ -350,7 +350,7 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 普通单词
       const clean = normalizeWordToken(token);
-      const isWord = /^[a-zA-Z'-]+$/.test(clean);
+      const isWord = /^[a-zA-Z0-9'-]+$/.test(clean);
 
       if (!isWord) {
         result.push(<span key={`tok-${i}`}>{token}</span>);

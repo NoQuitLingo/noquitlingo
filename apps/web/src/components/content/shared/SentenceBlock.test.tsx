@@ -42,4 +42,16 @@ describe("SentenceBlock collocation precedence", () => {
 
     expect(html).not.toContain('data-collocation="true"');
   });
+
+  it("highlights studied hyphenated tokens that include digits", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="The 4-foot-tall humanoid robot waved."
+        showHighlights={true}
+        studyWordSet={new Set(["4-foot-tall"])}
+      />,
+    );
+
+    expect(html).toContain("study-highlight");
+  });
 });
