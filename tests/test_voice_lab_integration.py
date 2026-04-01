@@ -6,6 +6,7 @@ These tests make real API calls and require valid API keys.
 """
 
 import pytest
+import uuid
 from app.services.voice.voice_lab import get_voice_lab_service
 from app.config import settings
 from tests.verification.utils import (
@@ -216,11 +217,35 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
+_TEST_ACCESS_TOKEN: str | None = None
+
+
+def _auth_headers() -> dict[str, str]:
+    global _TEST_ACCESS_TOKEN
+
+    if not _TEST_ACCESS_TOKEN:
+        password = "111admin@test.com"
+        email = f"voice-lab-test-{uuid.uuid4().hex[:8]}@example.com"
+
+        register_response = client.post(
+            "/api/auth/register",
+            json={"email": email, "password": password, "username": "voice-lab"},
+        )
+        assert register_response.status_code in {200, 201}
+
+        login_response = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login_response.status_code == 200
+        _TEST_ACCESS_TOKEN = login_response.json()["access_token"]
+
+    return {"Authorization": f"Bearer {_TEST_ACCESS_TOKEN}"}
 
 
 def test_voice_lab_config_endpoint():
     """Test /api/voice-lab/config returns valid config."""
-    response = client.get("/api/voice-lab/config")
+    response = client.get("/api/voice-lab/config", headers=_auth_headers())
     assert response.status_code == 200
 
     data = response.json()
@@ -242,6 +267,7 @@ def test_voice_lab_tts_endpoint(has_deepgram_key):
             "voice_id": "aura-asteria-en",
             "model": "default",
         },
+        headers=_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -250,7 +276,11 @@ def test_voice_lab_tts_endpoint(has_deepgram_key):
 
 def test_voice_lab_stt_endpoint_requires_file():
     """Test /api/voice-lab/stt requires file upload."""
-    response = client.post("/api/voice-lab/stt", data={"provider": "deepgram"})
+    response = client.post(
+        "/api/voice-lab/stt",
+        data={"provider": "deepgram"},
+        headers=_auth_headers(),
+    )
 
     # Should return 422 for missing file
     assert response.status_code == 422

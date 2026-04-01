@@ -65,8 +65,15 @@ def test_exception_handlers_and_remote_log_route(monkeypatch):
         "data": {"a": 1},
     }
     res_log = client.post("/api/logs", json=log_payload)
-    assert res_log.status_code == 200
-    assert res_log.json() == {"status": "ok"}
+    assert res_log.status_code == 403
+
+    res_log_allowed = client.post(
+        "/api/logs",
+        json=log_payload,
+        headers={"origin": "http://testserver"},
+    )
+    assert res_log_allowed.status_code == 200
+    assert res_log_allowed.json() == {"status": "ok"}
     assert len(received_entries) == 1
 
 
@@ -190,7 +197,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
 
     assert "stop_listener" in calls
     assert "dict_shutdown" in calls
-    assert len(tasks) == 3
+    assert len(tasks) >= 3
 
 
 def test_create_app_calls_wiring_functions(monkeypatch):

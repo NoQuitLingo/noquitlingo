@@ -3,6 +3,7 @@ from fastapi.responses import StreamingResponse
 from app.services.voice.voice_lab import get_voice_lab_service
 from app.core.utils import validate_input
 from app.api.deps.auth import get_current_user_id
+from app.api.security.websocket_auth import require_websocket_auth
 import logging
 
 logger = logging.getLogger(__name__)
@@ -11,8 +12,9 @@ router = APIRouter(prefix="/api/voice-lab", tags=["voice-lab"])
 
 
 @router.get("/config")
-async def get_config():
+async def get_config(user_id: str = Depends(get_current_user_id)):
     """Get available providers, voices, and models."""
+    _ = user_id
     try:
         return get_voice_lab_service().get_all_configs()
     except HTTPException:
@@ -117,6 +119,10 @@ async def websocket_live(websocket: WebSocket, provider: str):
     Currently just establishes connection to verify routing.
     Full implementation requires robust bidirectional WS proxying.
     """
+    user_id = await require_websocket_auth(websocket)
+    if not user_id:
+        return
+
     await websocket.accept()
     await websocket.send_json(
         {"type": "status", "content": f"Connected to {provider} Lab Proxy (Echo Mode)"}

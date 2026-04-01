@@ -3,6 +3,7 @@ import base64
 import time
 from fastapi.testclient import TestClient
 from app.main import app
+from app.services.core.auth import create_access_token
 from tests.verification.utils import get_or_create_reference_audio
 
 
@@ -33,7 +34,8 @@ async def test_realtime_session_flow():
 
     # 2. Connect WebSocket
     # Note: TestClient.websocket_connect is a context manager
-    with client.websocket_connect("/ws/voice") as websocket:
+    token, _ = create_access_token({"sub": "1", "email": "test@example.com"})
+    with client.websocket_connect(f"/ws/voice?token={token}") as websocket:
         # 3. Handshake: Client sends Config
         config_payload = {
             "voiceName": "Puck",

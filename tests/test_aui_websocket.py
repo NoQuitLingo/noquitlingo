@@ -8,6 +8,12 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.main import app
+from app.services.core.auth import create_access_token
+
+
+def _ws_token() -> str:
+    token, _ = create_access_token({"sub": "1", "email": "test@example.com"})
+    return token
 
 
 class TestAUIWebSocketEndpoint:
@@ -17,7 +23,9 @@ class TestAUIWebSocketEndpoint:
         """Test WebSocket ping/pong health check."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/ping") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/ping?token={_ws_token()}"
+        ) as websocket:
             data = websocket.receive_json()
             assert data["type"] == "pong"
             assert "message" in data
@@ -26,7 +34,9 @@ class TestAUIWebSocketEndpoint:
         """Test story streaming via WebSocket."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/story") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/story?token={_ws_token()}"
+        ) as websocket:
             # Collect events
             events = []
             while True:
@@ -52,7 +62,9 @@ class TestAUIWebSocketEndpoint:
         """Test activity progress streaming via WebSocket."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/activity") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/activity?token={_ws_token()}"
+        ) as websocket:
             events = []
             while True:
                 try:
@@ -76,7 +88,9 @@ class TestAUIWebSocketEndpoint:
         """Test tool call lifecycle via WebSocket."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/tool-call") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/tool-call?token={_ws_token()}"
+        ) as websocket:
             events = []
             while True:
                 try:
@@ -98,7 +112,9 @@ class TestAUIWebSocketEndpoint:
         """Test agent run lifecycle via WebSocket."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/agent-run") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/agent-run?token={_ws_token()}"
+        ) as websocket:
             events = []
             while True:
                 try:
@@ -120,7 +136,9 @@ class TestAUIWebSocketEndpoint:
         """Test concurrent messages via WebSocket."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/multi-messages") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/multi-messages?token={_ws_token()}"
+        ) as websocket:
             events = []
             while True:
                 try:
@@ -142,7 +160,9 @@ class TestAUIWebSocketEndpoint:
         """Test invalid stream type returns error."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/invalid-type") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/invalid-type?token={_ws_token()}"
+        ) as websocket:
             data = websocket.receive_json()
 
             assert data["type"] == "aui_error"
@@ -152,7 +172,9 @@ class TestAUIWebSocketEndpoint:
         """Test WebSocket with initial params message."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/vocabulary") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/vocabulary?token={_ws_token()}"
+        ) as websocket:
             # Send params (optional)
             websocket.send_json(
                 {
@@ -182,7 +204,9 @@ class TestAUIWebSocketEventFormat:
         """Test that events have required base fields."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/activity") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/activity?token={_ws_token()}"
+        ) as websocket:
             data = websocket.receive_json()
 
             # All events should have these base fields
@@ -194,7 +218,9 @@ class TestAUIWebSocketEventFormat:
         """Test that all event types have aui_ prefix."""
         client = TestClient(app)
 
-        with client.websocket_connect("/api/aui/ws/story") as websocket:
+        with client.websocket_connect(
+            f"/api/aui/ws/story?token={_ws_token()}"
+        ) as websocket:
             events = []
             while True:
                 try:
