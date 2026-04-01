@@ -1,0 +1,86 @@
+export interface BackendResolver {
+  backendOrigin: string;
+  resolveApiUrl: (path: string) => string;
+  resolveWsUrl: (path: string) => string;
+  isSameOriginBackend: (currentOrigin?: string) => boolean;
+}
+
+function ensureLeadingSlash(path: string): string {
+  if (!path) {
+    return "/";
+  }
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
+function isAbsoluteHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
+}
+
+function isAbsoluteWsUrl(value: string): boolean {
+  return /^wss?:\/\//i.test(value);
+}
+
+function toWebSocketOrigin(httpOrigin: string): string {
+  const parsed = new URL(httpOrigin);
+  const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+  return `${wsProtocol}//${parsed.host}`;
+}
+
+export function normalizeBackendOrigin(input: string): string {
+  const trimmedInput = input.trim();
+  if (!trimmedInput) {
+    throw new Error("Backend origin must not be empty");
+  }
+
+  const url = new URL(trimmedInput);
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Backend origin must use http or https protocol");
+  }
+
+  return `${url.protocol}//${url.host}`;
+}
+
+export function createBackendResolver(inputOrigin: string): BackendResolver {
+  const backendOrigin = normalizeBackendOrigin(inputOrigin);
+  const wsOrigin = toWebSocketOrigin(backendOrigin);
+
+  return {
+    backendOrigin,
+    resolveApiUrl: (path: string) => {
+      const normalizedPath = path.trim();
+      if (isAbsoluteHttpUrl(normalizedPath)) {
+        return normalizedPath;
+      }
+      return `${backendOrigin}${ensureLeadingSlash(normalizedPath)}`;
+    },
+    resolveWsUrl: (path: string) => {
+      const normalizedPath = path.trim();
+      if (isAbsoluteWsUrl(normalizedPath)) {
+        return normalizedPath;
+      }
+
+      if (isAbsoluteHttpUrl(normalizedPath)) {
+        const parsed = new URL(normalizedPath);
+        parsed.protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+        return parsed.toString();
+      }
+
+      return `${wsOrigin}${ensureLeadingSlash(normalizedPath)}`;
+    },
+    isSameOriginBackend: (currentOrigin?: string) => {
+      const runtimeOrigin =
+        currentOrigin ??
+        (typeof window !== "undefined" ? window.location.origin : "");
+
+      if (!runtimeOrigin) {
+        return false;
+      }
+
+      try {
+        return normalizeBackendOrigin(runtimeOrigin) === backendOrigin;
+      } catch {
+        return false;
+      }
+    },
+  };
+}

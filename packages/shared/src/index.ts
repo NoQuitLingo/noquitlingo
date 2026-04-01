@@ -1,6 +1,7 @@
 // Utils
 export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";
+export * from "./utils/backendEndpointResolver";
 
 // Platform adapter
 export * from "./platform";
