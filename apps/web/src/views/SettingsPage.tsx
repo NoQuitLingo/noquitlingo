@@ -160,6 +160,8 @@ interface WebSettings {
   focusListeningQuickMarkEnabled?: boolean;
   unclearMarkAutoReplayCount?: number;
   focusListeningTranscriptRevealOnDemand?: boolean;
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
@@ -743,6 +745,36 @@ const SettingsPage = () => {
                   }
                 />
               </SettingsRow>
+
+              <SettingsRow
+                title="Backend Override"
+                description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
+                layout="inline"
+              >
+                <Toggle
+                  value={settings.backendOverrideEnabled ?? false}
+                  onChange={(val) =>
+                    updateSetting("backendOverrideEnabled", val)
+                  }
+                />
+              </SettingsRow>
+
+              {settings.backendOverrideEnabled ? (
+                <SettingsRow
+                  title="Backend Base URL"
+                  description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
+                >
+                  <input
+                    type="url"
+                    value={settings.backendBaseUrl || ""}
+                    onChange={(e) =>
+                      updateSetting("backendBaseUrl", e.target.value)
+                    }
+                    placeholder="https://your-domain.com"
+                    className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                  />
+                </SettingsRow>
+              ) : null}
 
               <SettingsRow
                 title="Shared Wordbooks"

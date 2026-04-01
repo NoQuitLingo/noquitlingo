@@ -74,6 +74,8 @@ export default function SettingsScreen() {
     notificationsEnabled,
     reminderTime,
     autoPronounce,
+    backendOverrideEnabled,
+    backendBaseUrl,
     transcriptionRemoteEnabled,
     transcriptionRemoteProvider,
     transcriptionRemoteUrl,
@@ -86,6 +88,8 @@ export default function SettingsScreen() {
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
+    setBackendOverrideEnabled,
+    setBackendBaseUrl,
     setTranscriptionRemoteEnabled,
     setTranscriptionRemoteProvider,
     setTranscriptionRemoteUrl,
@@ -320,6 +324,39 @@ export default function SettingsScreen() {
             onPress={toggleTheme}
             isLast
           />
+        </Section>
+
+        <Section title="Backend Connection">
+          <Item
+            icon={Cloud}
+            label="Backend Override"
+            isSwitch
+            switchValue={backendOverrideEnabled}
+            onSwitch={setBackendOverrideEnabled}
+            isLast={!backendOverrideEnabled}
+          />
+          {backendOverrideEnabled && (
+            <View className="p-4 gap-3">
+              <View>
+                <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
+                  Backend Base URL
+                </Text>
+                <TextInput
+                  value={backendBaseUrl}
+                  onChangeText={setBackendBaseUrl}
+                  className={formInputClass}
+                  style={styles.textInputShell}
+                  placeholder="https://your-domain.com"
+                  placeholderTextColor="#6b7280"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text className="text-text-muted text-xs mt-2">
+                  Use ingress origin only. Do not include /api.
+                </Text>
+              </View>
+            </View>
+          )}
         </Section>
 
         <Section title="Podcast & Transcription">

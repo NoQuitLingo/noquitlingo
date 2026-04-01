@@ -26,6 +26,8 @@ export interface GlobalSettings {
   unclearMarkAutoReplayCount: number;
   focusListeningTranscriptRevealOnDemand: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
+  backendOverrideEnabled: boolean;
+  backendBaseUrl: string;
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
@@ -59,6 +61,8 @@ export const DEFAULT_SETTINGS = {
   unclearMarkAutoReplayCount: 2,
   focusListeningTranscriptRevealOnDemand: true,
   collocationDisplayLevel: "core" as const,
+  backendOverrideEnabled: false,
+  backendBaseUrl: "",
   transcriptionRemoteEnabled: false,
   transcriptionRemoteProvider: "aliyun_official" as const,
   transcriptionRemoteUrl: "",

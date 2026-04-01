@@ -10,6 +10,8 @@ export interface SettingsState {
   podcastSubtitleOffsetSeconds: number;
   audiobookSubtitleOffsetSeconds: number;
   unclearMarkAutoReplayCount: number;
+  backendOverrideEnabled: boolean;
+  backendBaseUrl: string;
   transcriptionRemoteEnabled: boolean;
   transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
   transcriptionRemoteUrl: string;
@@ -27,6 +29,8 @@ export interface SettingsState {
   setPodcastSubtitleOffsetSeconds: (seconds: number) => void;
   setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
   setUnclearMarkAutoReplayCount: (count: number) => void;
+  setBackendOverrideEnabled: (enabled: boolean) => void;
+  setBackendBaseUrl: (url: string) => void;
   setTranscriptionRemoteEnabled: (enabled: boolean) => void;
   setTranscriptionRemoteProvider: (
     provider: "custom" | "aliyun_official" | "faster_whisper",

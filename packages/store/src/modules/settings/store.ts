@@ -17,6 +17,8 @@ export const useSettingsStore = create<SettingsState>()(
       podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
+      backendOverrideEnabled: false,
+      backendBaseUrl: "",
       transcriptionRemoteEnabled: false,
       transcriptionRemoteProvider: "aliyun_official",
       transcriptionRemoteUrl: "",
@@ -39,6 +41,9 @@ export const useSettingsStore = create<SettingsState>()(
         set({ audiobookSubtitleOffsetSeconds }),
       setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
         set({ unclearMarkAutoReplayCount }),
+      setBackendOverrideEnabled: (backendOverrideEnabled) =>
+        set({ backendOverrideEnabled }),
+      setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
       setTranscriptionRemoteEnabled: (transcriptionRemoteEnabled) =>
         set({ transcriptionRemoteEnabled }),
       setTranscriptionRemoteProvider: (transcriptionRemoteProvider) =>

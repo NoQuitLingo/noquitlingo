@@ -8,4 +8,9 @@ describe("DEFAULT_SETTINGS podcast focus listening", () => {
     expect(DEFAULT_SETTINGS.unclearMarkAutoReplayCount).toBe(2);
     expect(DEFAULT_SETTINGS.focusListeningTranscriptRevealOnDemand).toBe(true);
   });
+
+  it("defaults backend override to disabled and empty url", () => {
+    expect(DEFAULT_SETTINGS.backendOverrideEnabled).toBe(false);
+    expect(DEFAULT_SETTINGS.backendBaseUrl).toBe("");
+  });
 });
