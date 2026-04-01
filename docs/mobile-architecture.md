@@ -49,6 +49,13 @@ We use a **Push-to-Talk (PTT)** model for stability on Expo.
 | **Adapter**        | Must use `createJSONStorage(() => AsyncStorage)` adapter in `apps/mobile`. Standard `localStorage` will fail |
 | **Initialization** | Platform adapters initialized in `src/lib/platform-init.ts` called from `_layout.tsx`                        |
 
+Mobile backend endpoint routing also follows shared settings contract:
+
+- `backendOverrideEnabled`
+- `backendBaseUrl`
+
+`platform-init.ts` subscribes to settings changes and updates API base URL + auth client base URL in runtime. Voice WebSocket calls (`/ws/voice`) append access token in query for protected handshake.
+
 ## 5. React Native SSE Streaming (2026-01-30)
 
 ### Core Lesson
@@ -73,12 +80,12 @@ Replace `react-native-fetch-api` with `react-native-sse@^1.2.1`
 
 ### Common Issues
 
-| Issue                            | Symptom                                             | Fix                                                                       |
-| -------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------- |
+| Issue                            | Symptom                                                     | Fix                                                                       |
+| -------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
 | **Cross-platform Hook Conflict** | Mobile importing Web hooks from `@lumoralingo/shared` fails | Mobile must use local hooks with `react-native-sse`                       |
-| **Object as String**             | `TypeError: xxx.substring is not a function`        | Check data types, use correct access (e.g., `parsed.overview.summary_en`) |
-| **SSE Error Loading**            | Loading state stuck after parse error               | Call `setIsLoading(false)` in catch and error events                      |
-| **State Not Reset**              | Old content persists when advancing                 | Call `reset()` in `advance/handleClear`                                   |
+| **Object as String**             | `TypeError: xxx.substring is not a function`                | Check data types, use correct access (e.g., `parsed.overview.summary_en`) |
+| **SSE Error Loading**            | Loading state stuck after parse error                       | Call `setIsLoading(false)` in catch and error events                      |
+| **State Not Reset**              | Old content persists when advancing                         | Call `reset()` in `advance/handleClear`                                   |
 
 ## 6. NativeWind Styling Pitfalls (2026-01-31)
 

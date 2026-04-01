@@ -88,6 +88,13 @@ pnpm dist:desktop:win:signed
 - `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force open-at-login behavior on Windows/macOS
 - `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray behavior (default enabled)
 
+Desktop runtime settings sync now also includes backend override contract:
+
+- `backendOverrideEnabled` (boolean)
+- `backendBaseUrl` (origin only, no path)
+
+When override is enabled, desktop renderer resolves both API and WebSocket targets from this origin and appends auth token for protected WS routes.
+
 Windows code signing env vars used by `electron-builder`:
 
 - `CSC_LINK`: path/URL to `.pfx` certificate (`file:///...` in CI)

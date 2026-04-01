@@ -307,6 +307,21 @@ pnpm turbo dev --filter=@lumoralingo/web
 # 4. 打断点
 ```
 
+### 安全回归检查（新增 API/WS 功能时必跑）
+
+```bash
+# 高成本/敏感 HTTP 路由鉴权检查
+uv run pytest tests/test_sensitive_endpoints_auth_required.py -v
+
+# WebSocket 鉴权 + Origin 策略检查
+uv run pytest tests/test_websocket_auth_guard.py -v
+
+# 运维端点生产策略检查
+uv run pytest tests/test_operational_endpoints_security.py -v
+```
+
+新增客户端 API/WS 调用时，必须复用统一 endpoint resolver，禁止在业务代码中重新拼接 host/origin。
+
 ### 类型报错
 
 如果看到 `Cannot find module '@lumoralingo/xxx'`:
