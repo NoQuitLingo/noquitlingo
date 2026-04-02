@@ -156,7 +156,7 @@ test environment account:
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
   - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
-  - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; avoid empty-string compose defaults to prevent startup `SettingsError` and transient ingress `502`.
+  - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; because deploy scripts use `source .env`, wrap those JSON values with outer single quotes (for example `'["http://127.0.0.1:5173"]'`) so shell parsing does not strip inner JSON quotes and trigger startup `SettingsError`.
 
 ## User Administration
 
