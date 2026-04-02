@@ -95,6 +95,13 @@ Desktop runtime settings sync now also includes backend override contract:
 
 When override is enabled, desktop renderer resolves both API and WebSocket targets from this origin and appends auth token for protected WS routes.
 
+Remote backend override pitfalls (local desktop -> remote backend):
+
+- `backendBaseUrl` must be origin-only ingress (for example `http://1.2.3.4`), not internal container port like `:8000`.
+- Local web dev must not force `upgrade-insecure-requests` when backend override uses plain `http://` IP; otherwise requests are auto-upgraded to `https://` and fail with `ERR_CERT_COMMON_NAME_INVALID` on IP/cert mismatch.
+- Relative backend asset URLs (for example `/api/content/asset?...`) must be resolved through backend-origin helpers in UI rendering paths; direct use in renderer styles can fall back to local dev origin and produce `404` under override.
+- Cross-origin cover asset requests may not carry refresh cookies in IP-based HTTP override mode; nav cover URLs append access token query (`token=...`) for `/api/content/asset` to avoid `401`.
+
 Windows code signing env vars used by `electron-builder`:
 
 - `CSC_LINK`: path/URL to `.pfx` certificate (`file:///...` in CI)

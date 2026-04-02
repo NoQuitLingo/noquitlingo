@@ -146,6 +146,7 @@ test environment account:
   - Desktop routes that use `100dvh`/`100vh` formulas (especially `/nav` no-history min-height guards) must subtract `var(--lumoralingo-titlebar-height, 0px)`.
   - Desktop fullscreen route wrappers should use a titlebar-aware viewport height (`100dvh - var(--lumoralingo-titlebar-height, 0px)`) instead of raw `h-safe-viewport` to avoid top overflow after shell inset changes.
   - Desktop renderer polish must apply injected CSS before geometry script execution; parallel injection can cause delayed (about 1s) root reflow and visible page jump.
+  - Desktop local-dev web entry should not force `upgrade-insecure-requests` when backend override targets `http://` IP origins; forced HTTPS upgrade causes certificate CN mismatch failures (`ERR_CERT_COMMON_NAME_INVALID`).
 
 ## Deployment Script Notes
 
@@ -155,6 +156,7 @@ test environment account:
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
   - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
+  - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; avoid empty-string compose defaults to prevent startup `SettingsError` and transient ingress `502`.
 
 ## User Administration
 
@@ -298,6 +300,8 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
   - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
+  - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
+  - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
   - Performance heatmap mobile geometry must keep the horizontal scroller width-truthful (`w-max min-w-full`) and must not use `justify-center` wrappers that produce centered clipping and broken right-edge auto-alignment.
   - Performance heatmap right-edge auto-alignment must tolerate delayed layout (mobile real devices + StrictMode): do not depend on one-time guard refs; keep delayed retries with resize/mutation re-alignment.
 

@@ -39,6 +39,7 @@ import MarqueeDiscoverRail, {
   type MarqueeSubscribePayload,
 } from "../components/nav/MarqueeDiscoverRail";
 import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
+import { resolveApiUrl } from "../utils/backendEndpoint";
 import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 
@@ -220,6 +221,57 @@ const safeTitle = (value: unknown, fallback = "Untitled") => {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
   return trimmed || fallback;
+};
+
+const ACCESS_TOKEN_STORAGE_KEY = "access_token";
+
+const getStoredAccessToken = (): string => {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  try {
+    return window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+};
+
+const appendAssetAccessToken = (url: string): string => {
+  const token = getStoredAccessToken();
+  if (!token) {
+    return url;
+  }
+
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.endsWith("/api/content/asset")) {
+      return url;
+    }
+    if (
+      parsed.searchParams.has("token") ||
+      parsed.searchParams.has("access_token")
+    ) {
+      return parsed.toString();
+    }
+    parsed.searchParams.set("token", token);
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+};
+
+const resolveCoverImageUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (/^(data:|blob:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return appendAssetAccessToken(resolveApiUrl(trimmed));
 };
 
 const titleGlyph = (value: unknown) => {
@@ -438,10 +490,7 @@ export default function NavDashboard() {
             : typeof item.id === "string" && item.id.trim()
               ? item.id.trim()
               : "";
-        const thumb =
-          typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
-            ? item.thumbnail_url.trim()
-            : "";
+        const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
         if (key && thumb) {
           coverMap[key] = thumb;
         }
@@ -624,7 +673,9 @@ export default function NavDashboard() {
             coverGlyph: titleGlyph(item.title),
             coverTone: withTone(subIndex + itemIndex),
             coverImage:
-              item.cover_url || epubCoverByItemId[itemId] || undefined,
+              resolveCoverImageUrl(item.cover_url) ||
+              epubCoverByItemId[itemId] ||
+              undefined,
             isBuiltinLocal,
           };
         });
@@ -667,10 +718,7 @@ export default function NavDashboard() {
           : "Subscribed",
       coverGlyph: titleGlyph(feed.title),
       coverTone: withTone(index + 1),
-      coverImage:
-        typeof feed.image_url === "string" && feed.image_url.trim()
-          ? feed.image_url
-          : undefined,
+      coverImage: resolveCoverImageUrl(feed.image_url),
     }));
 
     const audiobookSources = subscriptions
@@ -688,7 +736,7 @@ export default function NavDashboard() {
           stat: "Ready",
           coverGlyph: titleGlyph(item.title),
           coverTone: withTone(subIndex + itemIndex + 2),
-          coverImage: item.cover_url || undefined,
+          coverImage: resolveCoverImageUrl(item.cover_url),
         }));
       });
 
@@ -860,7 +908,7 @@ export default function NavDashboard() {
           : {}),
         coverGlyph: titleGlyph(record.title),
         coverTone: withTone(index + 1),
-        coverImage: record.cover_image_url || undefined,
+        coverImage: resolveCoverImageUrl(record.cover_image_url),
         actionText: "Continue",
         path: record.path,
         icon,

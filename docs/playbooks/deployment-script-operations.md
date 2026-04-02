@@ -31,6 +31,13 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 - `deploy/scripts/restore.sh` reads `DB_USER` / `DB_PASSWORD` / `DB_NAME` from `deploy/.env`.
 - `deploy/scripts/health-check.sh` reads `DB_USER` from `deploy/.env` for `pg_isready`.
 
+## CORS / WS Env Format
+
+- `CORS_ALLOWED_ORIGINS` and `WS_ALLOWED_ORIGINS` are list settings. In deploy env files, use JSON array format, for example:
+  - `CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5173","http://localhost:5173"]`
+  - `WS_ALLOWED_ORIGINS=["http://127.0.0.1:5173","http://localhost:5173"]`
+- Avoid empty-string defaults for these list envs in `docker-compose.yml` (use `[]` instead). Empty strings can trigger `SettingsError` during app startup and surface as `502 Bad Gateway` at ingress while the app container fails/restarts.
+
 ## Health Check Scope
 
 - `deploy/scripts/health-check.sh` reports both:

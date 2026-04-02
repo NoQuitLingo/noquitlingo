@@ -1,6 +1,6 @@
 from typing import Optional, cast
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,19 +72,28 @@ async def get_current_user_id(
 
 async def get_current_user_id_with_access_or_refresh(
     token: Optional[str] = Depends(oauth2_scheme),
+    token_query: Optional[str] = Query(None, alias="token"),
+    access_token_query: Optional[str] = Query(None, alias="access_token"),
     refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
     db: AsyncSession = Depends(get_db),
 ) -> str:
     """
-    Resolve user id from access token header, or fallback to refresh-token cookie.
+    Resolve user id from access token header/query, or fallback to refresh-token cookie.
 
     This is intended for authenticated GET assets loaded via <img>, where
-    Authorization headers are unavailable but same-site cookies are sent.
+    Authorization headers are unavailable.
     """
     token_data = None
-    if token:
-        token_data = verify_token(token, expected_type="access")
-    elif refresh_token_cookie:
+
+    access_candidates = [token, token_query, access_token_query]
+    for candidate in access_candidates:
+        if not candidate:
+            continue
+        token_data = verify_token(candidate, expected_type="access")
+        if token_data:
+            break
+
+    if not token_data and refresh_token_cookie:
         token_data = verify_token(refresh_token_cookie, expected_type="refresh")
 
     if not token_data:
