@@ -43,12 +43,6 @@ interface ReviewQueueItem {
   interval_days: number;
 }
 
-interface ReviewStats {
-  total_items: number;
-  due_items: number;
-  total_reviews: number;
-}
-
 interface ReviewQueueResponse {
   items?: ReviewQueueItem[];
 }
@@ -120,9 +114,6 @@ const api = {
       duration_ms: durationMs,
     }) as Promise<ReviewCompleteResult>;
   },
-  async getStats(): Promise<ReviewStats> {
-    return apiGet(`/api/review/stats`) as Promise<ReviewStats>;
-  },
   async getContext(itemId: number): Promise<ReviewContextData> {
     return apiGet(
       `/api/review/context/${itemId}`,
@@ -136,28 +127,16 @@ const RATING_OPTIONS = [
     quality: 1,
     label: "Forgot",
     icon: RotateCcw,
-    color: "text-semantic-danger",
-    bgColor: "bg-semantic-danger/10",
-    hoverBg: "hover:bg-semantic-danger/20",
-    borderColor: "border-semantic-danger/30",
   },
   {
     quality: 3,
     label: "Remembered",
     icon: CheckCircle,
-    color: "text-accent-primary",
-    bgColor: "bg-accent-primary/10",
-    hoverBg: "hover:bg-accent-primary/20",
-    borderColor: "border-accent-primary/30",
   },
   {
     quality: 5,
     label: "Easy",
     icon: Zap,
-    color: "text-semantic-warning",
-    bgColor: "bg-semantic-warning/10",
-    hoverBg: "hover:bg-semantic-warning/20",
-    borderColor: "border-semantic-warning/30",
   },
 ];
 
@@ -243,11 +222,6 @@ const ReviewQueue = () => {
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
-  const [stats, setStats] = useState<ReviewStats>({
-    total_items: 0,
-    due_items: 0,
-    total_reviews: 0,
-  });
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -297,7 +271,6 @@ const ReviewQueue = () => {
   const [helpContent, setHelpContent] = useState("");
   const [isLoadingHelp, setIsLoadingHelp] = useState(false);
   const helpRequestIdRef = useRef(0);
-  const helpContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Word explainer hook for dictionary lookup in help panel
   const {
@@ -323,21 +296,16 @@ const ReviewQueue = () => {
   // Timer state
   const [startTime, setStartTime] = useState(Date.now());
 
-  // Track auto-play history to avoid duplicate playback on re-renders
   // Undo/Redo state
   const [undoState, setUndoState] = useState<UndoState | null>(null);
 
-  // Load queue and stats
+  // Load queue
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
-        const [queueData, statsData] = await Promise.all([
-          api.getQueue(),
-          api.getStats(),
-        ]);
+        const queueData = await api.getQueue();
         setQueue(queueData.items || []);
-        setStats(statsData);
       } catch (e) {
         console.error("Failed to load review data:", e);
       } finally {
@@ -711,14 +679,6 @@ const ReviewQueue = () => {
     [currentItem, contextData],
   );
 
-  // Auto-scroll help content
-  useEffect(() => {
-    if (helpContainerRef.current) {
-      helpContainerRef.current.scrollTop =
-        helpContainerRef.current.scrollHeight;
-    }
-  }, [helpContent]);
-
   const handleForgot = useCallback(() => {
     setShowHelpPanel(true);
     streamExplanation(1);
@@ -784,12 +744,8 @@ const ReviewQueue = () => {
     setLoading(true);
     setIsRandomMode(false);
     try {
-      const [queueData, statsData] = await Promise.all([
-        api.getQueue(),
-        api.getStats(),
-      ]);
+      const queueData = await api.getQueue();
       setQueue(queueData.items || []);
-      setStats(statsData);
       setCurrentIndex(0);
       setLastResult(null);
       setUndoState(null);
@@ -838,11 +794,6 @@ const ReviewQueue = () => {
             );
           }
           setLastResult(null);
-          setStats((prev) => ({
-            ...prev,
-            due_items: prev.due_items + 1,
-            total_reviews: Math.max(0, prev.total_reviews - 1),
-          }));
         } catch (error) {
           if (error instanceof ApiError && error.is(404)) {
             addToast("无可撤销的历史记录", "warning");
@@ -864,11 +815,6 @@ const ReviewQueue = () => {
         } else {
           setCurrentIndex((prev) => Math.min(queue.length - 1, prev + 1));
         }
-        setStats((prev) => ({
-          ...prev,
-          due_items: Math.max(0, prev.due_items - 1),
-          total_reviews: prev.total_reviews + 1,
-        }));
         setUndoState((prev) =>
           prev ? { ...prev, mode: "undo", restoredByInsertion: false } : prev,
         );
@@ -1044,7 +990,7 @@ const ReviewQueue = () => {
             className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center relative group min-h-[25vh] md:min-h-[400px] ${
               isSentenceOverflowing
                 ? "justify-start px-4 md:px-12 py-2 md:py-4"
-                : "justify-start px-4 py-2 md:justify-center md:p-12"
+                : "justify-center p-4 md:p-12"
             }`}
           >
             {/* Background Decoration */}
