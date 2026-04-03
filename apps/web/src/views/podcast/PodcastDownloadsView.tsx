@@ -865,8 +865,8 @@ export default function PodcastDownloadsView() {
                 No downloads yet
               </p>
               <p className="text-sm text-text-muted mt-2 font-light max-w-xs mx-auto">
-                Download episodes from your subscribed podcasts to listen
-                offline.
+                Downloads are stored on this device only. Download episodes from
+                your subscribed podcasts to listen offline.
               </p>
             </div>
             <button

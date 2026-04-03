@@ -77,7 +77,8 @@ function inferAudioExtension(url: string): string {
 function resolveDesktopEpisodeFileName(
   episode: PodcastOfflineEpisodeInput,
 ): string {
-  return `${sanitizeFileName(episode.title) || `episode-${episode.id}`}.${inferAudioExtension(episode.audio_url)}`;
+  const safeTitle = sanitizeFileName(episode.title) || "episode";
+  return `${episode.id}_${safeTitle}.${inferAudioExtension(episode.audio_url)}`;
 }
 
 function joinDesktopPath(basePath: string, fileName: string): string {

@@ -12,6 +12,7 @@ import {
   loadOfflineEpisodeIds,
   removeOfflineEpisodeForRuntime,
 } from "../../utils/podcastOfflineStorage";
+import { getPodcastOfflineScope } from "../../utils/podcastOfflineScope";
 
 export interface PodcastDownloadEpisode {
   id: number;
@@ -60,6 +61,7 @@ export const usePodcastDownloadManager = ({
     new Set(),
   );
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  const offlineScopeHash = getPodcastOfflineScope().scopeHash;
 
   const downloadTaskTitlesRef = useRef<Record<number, string>>({});
   const desktopDownloadTaskSyncReadyRef = useRef(false);
@@ -70,6 +72,7 @@ export const usePodcastDownloadManager = ({
 
   useEffect(() => {
     const abortControllers = abortControllersRef.current;
+    setDownloadState({});
 
     void (async () => {
       const ids = await loadOfflineEpisodeIds(desktopRuntime);
@@ -82,7 +85,7 @@ export const usePodcastDownloadManager = ({
         controller.abort(),
       );
     };
-  }, [desktopRuntime]);
+  }, [desktopRuntime, offlineScopeHash]);
 
   useEffect(() => {
     if (!desktopRuntime) {

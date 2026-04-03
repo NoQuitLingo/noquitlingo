@@ -3,7 +3,23 @@
  * Uses Cache API for audio storage and IndexedDB for metadata.
  */
 
-const PODCAST_AUDIO_CACHE = "podcast-audio-cache";
+import {
+  buildScopedCacheKey,
+  buildScopedCacheName,
+  buildScopedStorageKey,
+} from "./podcastOfflineScope";
+
+const PODCAST_AUDIO_CACHE_BASE = "podcast-audio-cache";
+const OFFLINE_EPISODES_KEY_BASE = "offline_episodes";
+
+async function openScopedPodcastCache() {
+  const cacheName = buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE);
+  return caches.open(cacheName);
+}
+
+function getScopedOfflineEpisodesStorageKey(): string {
+  return buildScopedStorageKey(OFFLINE_EPISODES_KEY_BASE);
+}
 
 type ProgressCallback = (received: number, total: number) => void;
 
@@ -16,8 +32,8 @@ interface StorageEstimateResult {
 
 export async function isEpisodeOffline(url: string) {
   try {
-    const cache = await caches.open(PODCAST_AUDIO_CACHE);
-    const response = await cache.match(url);
+    const cache = await openScopedPodcastCache();
+    const response = await cache.match(buildScopedCacheKey(url));
     if (!response) return false;
 
     // Opaque responses are not usable for audio playback — treat as not offline
@@ -34,8 +50,13 @@ export async function isEpisodeOffline(url: string) {
 
 export async function getCachedAudioUrl(url: string) {
   try {
-    const cache = await caches.open(PODCAST_AUDIO_CACHE);
-    const response = await cache.match(url);
+    const scopedKey = buildScopedCacheKey(url);
+    if (!scopedKey) {
+      return null;
+    }
+
+    const cache = await openScopedPodcastCache();
+    const response = await cache.match(scopedKey);
     if (!response) return null;
 
     if (response.type === "opaque") {
@@ -47,7 +68,7 @@ export async function getCachedAudioUrl(url: string) {
         "[Offline] Opaque response found in cache — treating as cache miss (unplayable)",
       );
       // Clean up the unusable opaque entry
-      await cache.delete(url);
+      await cache.delete(scopedKey);
       return null;
     }
 
@@ -67,12 +88,12 @@ export async function cacheAudioBlob(
   contentType?: string,
 ): Promise<boolean> {
   try {
-    const key = cacheKey.trim();
+    const key = buildScopedCacheKey(cacheKey);
     if (!key) {
       return false;
     }
 
-    const cache = await caches.open(PODCAST_AUDIO_CACHE);
+    const cache = await openScopedPodcastCache();
     const response = new Response(blob, {
       headers: {
         "content-length": blob.size.toString(),
@@ -245,6 +266,11 @@ async function performStreamDownload(
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
 ) {
+  const scopedKey = buildScopedCacheKey(cacheKey);
+  if (!scopedKey) {
+    throw new Error("Invalid cache key");
+  }
+
   const response = await fetch(sourceUrl, {
     signal: signal || undefined,
   });
@@ -263,8 +289,8 @@ async function performStreamDownload(
     },
   });
 
-  const cache = await caches.open(PODCAST_AUDIO_CACHE);
-  await cache.put(cacheKey, cacheResponse);
+  const cache = await openScopedPodcastCache();
+  await cache.put(scopedKey, cacheResponse);
   if (onProgress) onProgress(100, 100);
 }
 
@@ -276,6 +302,11 @@ async function performChunkedDownload(
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
 ) {
+  const scopedKey = buildScopedCacheKey(cacheKey);
+  if (!scopedKey) {
+    throw new Error("Invalid cache key");
+  }
+
   const CHUNK_SIZE = 3 * 1024 * 1024;
   const chunks: Blob[] = [];
   let received = 0;
@@ -333,17 +364,18 @@ async function performChunkedDownload(
     },
   });
 
-  const cache = await caches.open(PODCAST_AUDIO_CACHE);
-  await cache.put(cacheKey, cacheResponse);
+  const cache = await openScopedPodcastCache();
+  await cache.put(scopedKey, cacheResponse);
 }
 
 function updateOfflineIndex(episodeId: number) {
+  const storageKey = getScopedOfflineEpisodesStorageKey();
   const offlineEpisodes = JSON.parse(
-    localStorage.getItem("offline_episodes") || "[]",
+    localStorage.getItem(storageKey) || "[]",
   ) as number[];
   if (!offlineEpisodes.includes(episodeId)) {
     offlineEpisodes.push(episodeId);
-    localStorage.setItem("offline_episodes", JSON.stringify(offlineEpisodes));
+    localStorage.setItem(storageKey, JSON.stringify(offlineEpisodes));
   }
 }
 
@@ -352,14 +384,18 @@ export async function removeOfflineEpisode(
   audioUrl: string,
 ) {
   try {
-    const cache = await caches.open(PODCAST_AUDIO_CACHE);
-    await cache.delete(audioUrl);
+    const cache = await openScopedPodcastCache();
+    await cache.delete(buildScopedCacheKey(audioUrl));
+    await cache.delete(
+      buildScopedCacheKey(`/api/podcast/episode/${episodeId}/download`),
+    );
 
+    const storageKey = getScopedOfflineEpisodesStorageKey();
     const offlineEpisodes = JSON.parse(
-      localStorage.getItem("offline_episodes") || "[]",
+      localStorage.getItem(storageKey) || "[]",
     ) as number[];
     const updated = offlineEpisodes.filter((id) => id !== episodeId);
-    localStorage.setItem("offline_episodes", JSON.stringify(updated));
+    localStorage.setItem(storageKey, JSON.stringify(updated));
 
     console.log(`[Offline] Episode ${episodeId} removed from cache`);
     return true;
@@ -371,9 +407,8 @@ export async function removeOfflineEpisode(
 
 export function getOfflineEpisodeIds() {
   try {
-    return JSON.parse(
-      localStorage.getItem("offline_episodes") || "[]",
-    ) as number[];
+    const storageKey = getScopedOfflineEpisodesStorageKey();
+    return JSON.parse(localStorage.getItem(storageKey) || "[]") as number[];
   } catch {
     return [];
   }
@@ -394,8 +429,8 @@ export async function getStorageEstimate(): Promise<StorageEstimateResult> {
 
 export async function clearPodcastCache() {
   try {
-    await caches.delete(PODCAST_AUDIO_CACHE);
-    localStorage.removeItem("offline_episodes");
+    await caches.delete(buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE));
+    localStorage.removeItem(getScopedOfflineEpisodesStorageKey());
     console.log("[Offline] Podcast cache cleared");
     return true;
   } catch (error) {

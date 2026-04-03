@@ -107,7 +107,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadEpisodeMock).not.toHaveBeenCalled();
     expect(setDesktopExportedAudioPathMock).toHaveBeenCalledWith(
       30001,
-      "D:/Downloads/podcasts/Missing Index Episode.mp3",
+      "D:/Downloads/podcasts/30001_Missing Index Episode.mp3",
       {
         size: 2048,
         mtimeMs: 88,

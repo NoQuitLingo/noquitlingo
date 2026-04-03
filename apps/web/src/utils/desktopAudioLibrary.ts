@@ -4,9 +4,13 @@ import {
   readDesktopJsonFile,
   writeDesktopJsonFile,
 } from "./desktopFileSystem";
+import {
+  buildScopedStorageKey,
+  getPodcastOfflineScope,
+} from "./podcastOfflineScope";
 
-const STORAGE_KEY = "desktop_exported_audio_map";
-const DESKTOP_AUDIO_MAP_FILE = "desktop_exported_audio_map.json";
+const STORAGE_KEY_BASE = "desktop_exported_audio_map";
+const DESKTOP_AUDIO_MAP_FILE_BASE = "desktop_exported_audio_map";
 
 export type DesktopAudioRecord = {
   path: string;
@@ -18,18 +22,21 @@ export type DesktopAudioRecord = {
 type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
 type DesktopAudioMap = Record<string, DesktopAudioRecord>;
 
-let cachedDesktopMapFilePath: string | null | undefined;
+const cachedDesktopMapFilePathByScope = new Map<string, string | null>();
 
-async function getDesktopMapFilePath(): Promise<string | null> {
-  if (cachedDesktopMapFilePath !== undefined) {
-    return cachedDesktopMapFilePath;
+async function getDesktopMapFilePath(
+  scopeHash: string,
+): Promise<string | null> {
+  if (cachedDesktopMapFilePathByScope.has(scopeHash)) {
+    return cachedDesktopMapFilePathByScope.get(scopeHash) ?? null;
   }
 
-  cachedDesktopMapFilePath = await getDesktopAppDataFilePath(
-    DESKTOP_AUDIO_MAP_FILE,
+  const filePath = await getDesktopAppDataFilePath(
+    `${DESKTOP_AUDIO_MAP_FILE_BASE}_${scopeHash}.json`,
     "lumoralingo",
   );
-  return cachedDesktopMapFilePath;
+  cachedDesktopMapFilePathByScope.set(scopeHash, filePath);
+  return filePath;
 }
 
 function normalizeRecord(value: unknown): DesktopAudioRecord | null {
@@ -91,8 +98,9 @@ function normalizeMap(input: unknown): DesktopAudioMap {
 }
 
 function readMap(): DesktopAudioMap {
+  const storageKey = buildScopedStorageKey(STORAGE_KEY_BASE);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) {
       return {};
     }
@@ -104,7 +112,8 @@ function readMap(): DesktopAudioMap {
 }
 
 function writeMap(map: DesktopAudioMap): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  const storageKey = buildScopedStorageKey(STORAGE_KEY_BASE);
+  localStorage.setItem(storageKey, JSON.stringify(map));
 }
 
 async function persistDesktopMap(map: DesktopAudioMap): Promise<void> {
@@ -112,7 +121,8 @@ async function persistDesktopMap(map: DesktopAudioMap): Promise<void> {
     return;
   }
 
-  const filePath = await getDesktopMapFilePath();
+  const { scopeHash } = getPodcastOfflineScope();
+  const filePath = await getDesktopMapFilePath(scopeHash);
   if (!filePath) {
     return;
   }
@@ -125,7 +135,8 @@ async function loadDesktopMap(): Promise<DesktopAudioMap | null> {
     return null;
   }
 
-  const filePath = await getDesktopMapFilePath();
+  const { scopeHash } = getPodcastOfflineScope();
+  const filePath = await getDesktopMapFilePath(scopeHash);
   if (!filePath) {
     return null;
   }
