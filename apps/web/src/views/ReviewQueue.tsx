@@ -399,7 +399,7 @@ const ReviewQueue = () => {
       return;
     }
 
-    const isOverflowing = content.scrollHeight > viewport.clientHeight + 2;
+    const isOverflowing = viewport.scrollHeight > viewport.clientHeight + 2;
     setIsSentenceOverflowing(isOverflowing);
 
     if (isOverflowing && viewport.scrollTop !== 0) {
@@ -447,6 +447,44 @@ const ReviewQueue = () => {
     measureSentenceOverflow,
     resetSentenceViewportScroll,
   ]);
+
+  useEffect(() => {
+    if (!currentItem?.id) return;
+
+    let cancelled = false;
+    const remeasure = () => {
+      if (cancelled) return;
+      measureSentenceOverflow();
+    };
+
+    const rafId = window.requestAnimationFrame(remeasure);
+    const t1 = window.setTimeout(remeasure, 120);
+    const t2 = window.setTimeout(remeasure, 360);
+    const t3 = window.setTimeout(remeasure, 900);
+
+    const fontSet = document.fonts;
+    const onFontsLoaded = () => {
+      remeasure();
+    };
+
+    if (fontSet) {
+      fontSet.addEventListener("loadingdone", onFontsLoaded);
+      void fontSet.ready.then(onFontsLoaded).catch(() => {
+        // no-op
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      if (fontSet) {
+        fontSet.removeEventListener("loadingdone", onFontsLoaded);
+      }
+    };
+  }, [currentItem?.id, measureSentenceOverflow]);
 
   // Play TTS
   const playAudio = useCallback((text: string) => {
