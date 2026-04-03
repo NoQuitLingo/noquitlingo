@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, useState } from "react";
+import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import type { Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
+import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
@@ -98,14 +99,19 @@ const ReaderView = ({
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
+  const blocksForDisplay = useMemo(
+    () =>
+      removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
+    [article.blocks, article.title],
+  );
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =
-    article?.blocks?.length > 0
-      ? article.blocks.reduce(
+    blocksForDisplay.length > 0
+      ? blocksForDisplay.reduce(
           (acc, b) =>
             acc + (b.type === "paragraph" ? b.sentences?.length || 0 : 1),
           0,
@@ -421,10 +427,10 @@ const ReaderView = ({
   // Build elements for rendering - now uses blocks for proper ordering
   const renderContent = () => {
     // Use new blocks structure if available (preserves DOM order)
-    if (article.blocks && article.blocks.length > 0) {
+    if (blocksForDisplay.length > 0) {
       let globalSentenceIndex = 0; // Track global sentence index for reading tracker
 
-      return article.blocks.map((block, blockIdx) => {
+      return blocksForDisplay.map((block, blockIdx) => {
         switch (block.type) {
           case "heading": {
             // Dynamic heading level (h1-h4)
@@ -675,7 +681,10 @@ const ReaderView = ({
             {renderer ? (
               <div className="px-4">
                 {renderer.render({
-                  bundle: article,
+                  bundle: {
+                    ...article,
+                    blocks: blocksForDisplay,
+                  },
                   highlightSet: effectiveHighlightSet,
                   studyWordSet: article.studyWordSet,
                   studyPhraseSet: article.studyPhraseSet,
