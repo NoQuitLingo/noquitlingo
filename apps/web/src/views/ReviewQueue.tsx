@@ -17,7 +17,6 @@ import {
   RefreshCw,
   SkipForward,
   Volume2,
-  Sparkles,
   Brain,
 } from "lucide-react";
 
@@ -1055,15 +1054,6 @@ const ReviewQueue = () => {
               ref={sentenceContentRef}
               className="w-full max-w-3xl relative z-10"
             >
-              {(currentItem.highlighted_items?.length ?? 0) > 0 && (
-                <div className="flex justify-center mb-3 md:mb-6">
-                  <span className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-mono uppercase tracking-widest flex items-center gap-1.5">
-                    <Sparkles className="w-3 h-3" />
-                    Tap highlights for definition
-                  </span>
-                </div>
-              )}
-
               <div
                 className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
                 style={{ hyphens: "auto", overflowWrap: "break-word" }}
