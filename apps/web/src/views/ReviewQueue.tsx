@@ -1042,7 +1042,11 @@ const ReviewQueue = () => {
           {/* Main Sentence View */}
           <div
             ref={sentenceViewportRef}
-            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center relative group min-h-[25vh] md:min-h-[400px] ${isSentenceOverflowing ? "justify-start px-4 md:px-12 py-2 md:py-4" : "justify-center p-4 md:p-12"}`}
+            className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center relative group min-h-[25vh] md:min-h-[400px] ${
+              isSentenceOverflowing
+                ? "justify-start px-4 md:px-12 py-2 md:py-4"
+                : "justify-start px-4 py-2 md:justify-center md:p-12"
+            }`}
           >
             {/* Background Decoration */}
             <div className="absolute inset-0 bg-gradient-radial from-bg-elevated/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
@@ -1052,7 +1056,7 @@ const ReviewQueue = () => {
               className="w-full max-w-3xl relative z-10"
             >
               {(currentItem.highlighted_items?.length ?? 0) > 0 && (
-                <div className="flex justify-center mb-6 opacity-0 animate-fade-in">
+                <div className="flex justify-center mb-3 md:mb-6">
                   <span className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-mono uppercase tracking-widest flex items-center gap-1.5">
                     <Sparkles className="w-3 h-3" />
                     Tap highlights for definition
