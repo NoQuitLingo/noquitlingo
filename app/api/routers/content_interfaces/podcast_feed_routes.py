@@ -374,6 +374,14 @@ async def get_recently_played(
     return await podcast_service.get_recently_played(db, user_id, limit=limit)
 
 
+@router.post("/progress/cleanup-unsubscribed")
+async def cleanup_unsubscribed_progress(
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await podcast_service.cleanup_unsubscribed_progress(db, user_id)
+
+
 @router.get("/favorites")
 async def get_favorites(
     limit: int = 50,

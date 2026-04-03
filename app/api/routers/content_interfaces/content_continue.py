@@ -10,7 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastFeed,
+    PodcastFeedSubscription,
+)
 from app.models.orm import ContentProgressCursor
 from app.services.content.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
@@ -198,66 +202,85 @@ async def get_continue_items(
             ContentProgressCursor.is_finished.is_(False),
         )
         .order_by(ContentProgressCursor.updated_at.desc())
-        .limit(1)
+        .limit(20)
     )
-    podcast_cursor = podcast_result.scalar_one_or_none()
-    if podcast_cursor and podcast_cursor.content_id:
+
+    podcast_cursor: ContentProgressCursor | None = None
+    podcast_row: tuple[PodcastEpisode, PodcastFeed] | None = None
+
+    for candidate_cursor in podcast_result.scalars().all():
+        if not candidate_cursor.content_id:
+            continue
+
         try:
-            episode_id = int(podcast_cursor.content_id)
+            episode_id = int(candidate_cursor.content_id)
         except (TypeError, ValueError):
-            episode_id = 0
+            continue
 
-        if episode_id > 0:
-            row_result = await db.execute(
-                select(PodcastEpisode, PodcastFeed)
-                .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-                .where(PodcastEpisode.id == episode_id)
+        row_result = await db.execute(
+            select(PodcastEpisode, PodcastFeed)
+            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+            .join(
+                PodcastFeedSubscription,
+                PodcastFeedSubscription.feed_id == PodcastFeed.id,
             )
-            row = row_result.first()
-            if row:
-                episode, feed = row
-                mode = (
-                    "podcast_intensive"
-                    if podcast_cursor.last_mode == "podcast_intensive"
-                    else "podcast_normal"
-                )
+            .where(
+                PodcastEpisode.id == episode_id,
+                PodcastFeedSubscription.user_id == user_id,
+            )
+        )
+        row = row_result.first()
+        if row is None:
+            continue
 
-                progress_percent: int | None = None
-                duration_base = (
-                    podcast_cursor.duration_seconds
-                    if podcast_cursor.duration_seconds > 0
-                    else float(episode.duration_seconds or 0)
-                )
-                if duration_base > 0:
-                    ratio = podcast_cursor.position_seconds / max(duration_base, 1.0)
-                    progress_percent = int(max(0, min(100, round(ratio * 100))))
+        podcast_cursor = candidate_cursor
+        podcast_row = row
+        break
 
-                items.append(
-                    {
-                        "id": f"podcast:{episode.id}",
-                        "source_type": "podcast",
-                        "content_id": str(episode.id),
-                        "source_id": f"podcast:{feed.id}",
-                        "mode": mode,
-                        "title": episode.title,
-                        "subtitle": (
-                            "Resume in Intensive Listening"
-                            if mode == "podcast_intensive"
-                            else "Resume in Podcast"
-                        ),
-                        "cover_image_url": episode.image_url or feed.image_url,
-                        "progress_percent": progress_percent,
-                        "position_seconds": podcast_cursor.position_seconds,
-                        "updated_at": _iso(podcast_cursor.updated_at),
-                        "path": (
-                            f"/player/podcast/{episode.id}"
-                            if mode == "podcast_intensive"
-                            else f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
-                        ),
-                        "source_collection_id": "podcast",
-                        "source_card_id": f"podcast:{feed.id}",
-                    }
-                )
+    if podcast_cursor and podcast_row:
+        episode, feed = podcast_row
+        mode = (
+            "podcast_intensive"
+            if podcast_cursor.last_mode == "podcast_intensive"
+            else "podcast_normal"
+        )
+
+        progress_percent: int | None = None
+        duration_base = (
+            podcast_cursor.duration_seconds
+            if podcast_cursor.duration_seconds > 0
+            else float(episode.duration_seconds or 0)
+        )
+        if duration_base > 0:
+            ratio = podcast_cursor.position_seconds / max(duration_base, 1.0)
+            progress_percent = int(max(0, min(100, round(ratio * 100))))
+
+        items.append(
+            {
+                "id": f"podcast:{episode.id}",
+                "source_type": "podcast",
+                "content_id": str(episode.id),
+                "source_id": f"podcast:{feed.id}",
+                "mode": mode,
+                "title": episode.title,
+                "subtitle": (
+                    "Resume in Intensive Listening"
+                    if mode == "podcast_intensive"
+                    else "Resume in Podcast"
+                ),
+                "cover_image_url": episode.image_url or feed.image_url,
+                "progress_percent": progress_percent,
+                "position_seconds": podcast_cursor.position_seconds,
+                "updated_at": _iso(podcast_cursor.updated_at),
+                "path": (
+                    f"/player/podcast/{episode.id}"
+                    if mode == "podcast_intensive"
+                    else f"/podcast/feed/{feed.id}?resume_episode={episode.id}"
+                ),
+                "source_collection_id": "podcast",
+                "source_card_id": f"podcast:{feed.id}",
+            }
+        )
 
     # Audiobook cursor (shared progress across casual/timeline)
     audiobook_result = await db.execute(

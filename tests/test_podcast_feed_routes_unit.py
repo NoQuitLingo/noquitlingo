@@ -192,6 +192,12 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
     async def fake_recent(db, user_id, limit=10):
         return [{"id": 1}]
 
+    async def fake_cleanup(db, user_id):
+        return {
+            "removed_user_episode_states": 1,
+            "removed_content_progress_cursors": 2,
+        }
+
     monkeypatch.setattr(router.podcast_service, "get_subscriptions", fake_subscriptions)
     monkeypatch.setattr(router.podcast_service, "get_episodes_batch", fake_batch)
     monkeypatch.setattr(
@@ -200,6 +206,11 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
     monkeypatch.setattr(router.podcast_service, "refresh_feed", fake_refresh)
     monkeypatch.setattr(router.podcast_service, "update_episode_sizes", fake_sizes)
     monkeypatch.setattr(router.podcast_service, "get_recently_played", fake_recent)
+    monkeypatch.setattr(
+        router.podcast_service,
+        "cleanup_unsubscribed_progress",
+        fake_cleanup,
+    )
 
     feeds = await router.get_subscriptions(user_id="u1", db=object())
     assert feeds[0].title == "F"
@@ -224,6 +235,10 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
 
     recent = await router.get_recently_played(user_id="u1", db=object())
     assert recent[0]["id"] == 1
+
+    cleanup = await router.cleanup_unsubscribed_progress(user_id="u1", db=object())
+    assert cleanup["removed_user_episode_states"] == 1
+    assert cleanup["removed_content_progress_cursors"] == 2
 
 
 @pytest.mark.asyncio

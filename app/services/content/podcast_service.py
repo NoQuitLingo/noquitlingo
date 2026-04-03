@@ -34,6 +34,7 @@ from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastFavoriteEpisode,
 )
+from app.models.orm import ContentProgressCursor
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 logger = logging.getLogger(__name__)
@@ -1829,6 +1830,13 @@ class PodcastService:
         stmt = (
             select(PodcastEpisode, PodcastFeed, UserEpisodeState)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+            .join(
+                PodcastFeedSubscription,
+                and_(
+                    PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                    PodcastFeedSubscription.user_id == user_id,
+                ),
+            )
             .join(UserEpisodeState, UserEpisodeState.episode_id == PodcastEpisode.id)
             .where(
                 UserEpisodeState.user_id == user_id,
@@ -1865,6 +1873,65 @@ class PodcastService:
             )
 
         return recently_played
+
+    async def cleanup_unsubscribed_progress(
+        self, db: AsyncSession, user_id: str
+    ) -> Dict[str, int]:
+        """Remove podcast progress rows that belong to feeds user is not subscribed to."""
+        subscribed_feed_ids_result = await db.execute(
+            select(PodcastFeedSubscription.feed_id).where(
+                PodcastFeedSubscription.user_id == user_id
+            )
+        )
+        subscribed_feed_ids = {
+            int(feed_id)
+            for feed_id in subscribed_feed_ids_result.scalars().all()
+            if isinstance(feed_id, int)
+        }
+
+        episode_feed_rows_result = await db.execute(
+            select(PodcastEpisode.id, PodcastEpisode.feed_id)
+        )
+        episode_feed_map = {
+            int(episode_id): int(feed_id)
+            for episode_id, feed_id in episode_feed_rows_result.all()
+            if isinstance(episode_id, int) and isinstance(feed_id, int)
+        }
+
+        removed_state_count = 0
+        state_rows_result = await db.execute(
+            select(UserEpisodeState).where(UserEpisodeState.user_id == user_id)
+        )
+        for row in state_rows_result.scalars().all():
+            feed_id = episode_feed_map.get(int(row.episode_id))
+            if feed_id is None or feed_id not in subscribed_feed_ids:
+                await db.delete(row)
+                removed_state_count += 1
+
+        removed_cursor_count = 0
+        cursor_rows_result = await db.execute(
+            select(ContentProgressCursor).where(
+                ContentProgressCursor.user_id == user_id,
+                ContentProgressCursor.source_type == "podcast",
+            )
+        )
+        for cursor in cursor_rows_result.scalars().all():
+            try:
+                episode_id = int(cursor.content_id)
+            except (TypeError, ValueError):
+                episode_id = 0
+
+            feed_id = episode_feed_map.get(episode_id)
+            if feed_id is None or feed_id not in subscribed_feed_ids:
+                await db.delete(cursor)
+                removed_cursor_count += 1
+
+        await db.commit()
+
+        return {
+            "removed_user_episode_states": removed_state_count,
+            "removed_content_progress_cursors": removed_cursor_count,
+        }
 
     async def set_episode_favorite(
         self, db: AsyncSession, user_id: str, episode_id: int
