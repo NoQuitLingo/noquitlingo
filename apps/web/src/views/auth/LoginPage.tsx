@@ -3,10 +3,60 @@
  */
 import { useState, useEffect, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Mail, Lock } from "lucide-react";
+import { Mail, Lock, ChevronDown, Server } from "lucide-react";
+import { normalizeBackendOrigin } from "@lumoralingo/shared";
 import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
-import { checkRegistrationStatus } from "../../api/auth";
+import {
+  checkRegistrationStatus,
+  initializeAuthBaseUrlFromSettings,
+} from "../../api/auth";
+
+const USER_SETTINGS_STORAGE_KEY = "user_settings";
+
+interface BackendOverrideSettingsLike {
+  backendOverrideEnabled?: boolean;
+  backendBaseUrl?: string;
+}
+
+function readStoredBackendSettings(): Required<BackendOverrideSettingsLike> {
+  try {
+    const raw = localStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+    if (!raw) {
+      return { backendOverrideEnabled: false, backendBaseUrl: "" };
+    }
+
+    const parsed = JSON.parse(raw) as BackendOverrideSettingsLike;
+    return {
+      backendOverrideEnabled: Boolean(parsed.backendOverrideEnabled),
+      backendBaseUrl: parsed.backendBaseUrl || "",
+    };
+  } catch {
+    return { backendOverrideEnabled: false, backendBaseUrl: "" };
+  }
+}
+
+function persistBackendSettings(
+  settings: Required<BackendOverrideSettingsLike>,
+) {
+  const currentRaw = localStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+  let current: Record<string, unknown> = {};
+  if (currentRaw) {
+    try {
+      current = JSON.parse(currentRaw) as Record<string, unknown>;
+    } catch {
+      current = {};
+    }
+  }
+  localStorage.setItem(
+    USER_SETTINGS_STORAGE_KEY,
+    JSON.stringify({
+      ...current,
+      backendOverrideEnabled: settings.backendOverrideEnabled,
+      backendBaseUrl: settings.backendBaseUrl,
+    }),
+  );
+}
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -15,17 +65,92 @@ interface AuthContextValue {
 export default function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth() as AuthContextValue;
+  const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
+    () => readStoredBackendSettings(),
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [registrationAllowed, setRegistrationAllowed] = useState(true);
+  const [connectionPanelOpen, setConnectionPanelOpen] = useState(false);
+  const [backendOverrideEnabled, setBackendOverrideEnabled] = useState(
+    () => appliedConnectionSettings.backendOverrideEnabled,
+  );
+  const [backendBaseUrl, setBackendBaseUrl] = useState(
+    () => appliedConnectionSettings.backendBaseUrl,
+  );
+  const [connectionMessage, setConnectionMessage] = useState("");
+  const [connectionError, setConnectionError] = useState("");
 
   useEffect(() => {
-    checkRegistrationStatus().then((status) => {
-      setRegistrationAllowed(status.registration_allowed);
-    });
+    checkRegistrationStatus()
+      .then((status) => {
+        setRegistrationAllowed(status.registration_allowed);
+      })
+      .catch(() => {
+        setRegistrationAllowed(false);
+      });
   }, []);
+
+  const applyConnectionSettings = (
+    nextSettings: Required<BackendOverrideSettingsLike>,
+    successMessage: string,
+  ) => {
+    persistBackendSettings(nextSettings);
+    initializeAuthBaseUrlFromSettings(nextSettings);
+    setAppliedConnectionSettings(nextSettings);
+    setBackendOverrideEnabled(nextSettings.backendOverrideEnabled);
+    setBackendBaseUrl(nextSettings.backendBaseUrl);
+    setConnectionError("");
+    setConnectionMessage(successMessage);
+  };
+
+  const handleCommitCustomBackendUrl = () => {
+    setConnectionMessage("");
+    setConnectionError("");
+
+    if (!backendOverrideEnabled) {
+      return;
+    }
+
+    let normalizedBaseUrl = backendBaseUrl.trim();
+    if (!normalizedBaseUrl) {
+      setConnectionError("Please enter a backend base URL first.");
+      return;
+    }
+
+    try {
+      normalizedBaseUrl = normalizeBackendOrigin(normalizedBaseUrl);
+      applyConnectionSettings(
+        {
+          backendOverrideEnabled: true,
+          backendBaseUrl: normalizedBaseUrl,
+        },
+        `Connected to ${normalizedBaseUrl}`,
+      );
+    } catch {
+      setConnectionError(
+        "Invalid URL. Use an origin like https://your-domain.com",
+      );
+    }
+  };
+
+  const handleSwitchToDefaultBackend = () => {
+    applyConnectionSettings(
+      {
+        backendOverrideEnabled: false,
+        backendBaseUrl: "",
+      },
+      "Using default backend routing.",
+    );
+  };
+
+  const handleEnableCustomBackend = () => {
+    setConnectionMessage("");
+    setConnectionError("");
+    setBackendOverrideEnabled(true);
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -145,6 +270,126 @@ export default function LoginPage() {
                 Sign In
               </Button>
             </form>
+
+            <div className="mt-6 rounded-2xl border border-border bg-bg-elevated/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+              <button
+                type="button"
+                onClick={() => setConnectionPanelOpen((prev) => !prev)}
+                className="w-full px-4 py-3 text-left transition-colors"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Server className="h-4 w-4 text-text-muted" />
+                      <span className="text-xs font-mono uppercase tracking-wider text-text-primary">
+                        Connection Settings
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide ${
+                          backendOverrideEnabled
+                            ? "border-accent-primary/40 text-accent-primary bg-accent-primary/10"
+                            : "border-border text-text-muted"
+                        }`}
+                      >
+                        {backendOverrideEnabled ? "Custom" : "Default"}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                      {backendOverrideEnabled && backendBaseUrl.trim()
+                        ? backendBaseUrl.trim()
+                        : "Use current app origin"}
+                    </p>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 text-text-muted transition-transform duration-200 ${
+                      connectionPanelOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </div>
+              </button>
+              {connectionPanelOpen ? (
+                <div className="border-t border-border px-4 pb-4 pt-3 space-y-4">
+                  <div>
+                    <p className="mb-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
+                      Connection Mode
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-bg-base p-1">
+                      <button
+                        type="button"
+                        onClick={handleSwitchToDefaultBackend}
+                        className={`h-9 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-colors ${
+                          !backendOverrideEnabled
+                            ? "bg-accent-primary text-text-inverse"
+                            : "text-text-muted hover:text-text-primary"
+                        }`}
+                      >
+                        Default
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleEnableCustomBackend}
+                        className={`h-9 rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider transition-colors ${
+                          backendOverrideEnabled
+                            ? "bg-accent-primary text-text-inverse"
+                            : "text-text-muted hover:text-text-primary"
+                        }`}
+                      >
+                        Custom
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="backendBaseUrl"
+                      className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 tracking-widest"
+                    >
+                      Backend Base URL
+                    </label>
+                    <Input
+                      id="backendBaseUrl"
+                      type="url"
+                      value={backendBaseUrl}
+                      onChange={(e) => {
+                        setConnectionMessage("");
+                        setConnectionError("");
+                        setBackendBaseUrl(e.target.value);
+                      }}
+                      onBlur={handleCommitCustomBackendUrl}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleCommitCustomBackendUrl();
+                        }
+                      }}
+                      disabled={!backendOverrideEnabled}
+                      placeholder="https://your-domain.com"
+                      className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-10 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
+                    />
+                    <p className="mt-2 text-[10px] text-text-muted font-mono uppercase tracking-wide">
+                      Origin only. Do not include /api.
+                    </p>
+                  </div>
+
+                  <p className="text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                    Select Default to reset. In Custom mode, URL is applied on
+                    Enter or when the field loses focus.
+                  </p>
+
+                  {connectionError ? (
+                    <p className="text-[10px] font-mono uppercase tracking-wide text-semantic-danger">
+                      {connectionError}
+                    </p>
+                  ) : null}
+
+                  {connectionMessage ? (
+                    <p className="text-[10px] font-mono uppercase tracking-wide text-semantic-success">
+                      {connectionMessage}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
 
             {/* Register Link - Only show if registration is allowed */}
             {registrationAllowed && (
