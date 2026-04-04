@@ -10,7 +10,6 @@ from app.models.dictionary.collins_schemas import CollinsWord
 from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.dictionary.ldoce_schemas import LDOCEWord
 from typing import Literal, Union
-from app.config import settings
 from app.api.deps.auth import get_current_user_id
 import logging
 
@@ -100,10 +99,8 @@ async def api_dict_context(
 ):
     _ = user_id
     try:
-        client = llm_service.async_client
-        if not client:
+        if not llm_service.async_client:
             return {"explanation": "AI client is not configured (API Key missing)."}
-        assert client is not None
 
         prompt = f"""
         You are an English tutor. Analyze the following word/phrase in the context of the sentence.
@@ -125,14 +122,11 @@ async def api_dict_context(
         }}
         """
 
-        response = await client.chat.completions.create(
-            model=settings.MODEL_NAME,
+        content = await llm_service.create_primary_json_completion(
+            model=llm_service.model_name,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
-            response_format={"type": "json_object"},  # Force JSON if supported by model
-        )
-        content = (
-            response.choices[0].message.content.strip() if response.choices else ""
+            empty_content_retries=1,
         )
 
         # Parse JSON

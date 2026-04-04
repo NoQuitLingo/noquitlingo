@@ -1,7 +1,7 @@
 import os
 import shutil
 from pathlib import Path
-from pydantic import field_validator
+from pydantic import field_validator, Field, AliasChoices
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,10 +16,16 @@ class Settings(BaseSettings):
     LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
 
     # LLM Settings
+    LLM_PROVIDER: str = "deepseek"
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com/v1"
-
-    MODEL_NAME: str = "deepseek-chat"
+    DEEPSEEK_MODEL_NAME: str = Field(
+        default="deepseek-chat",
+        validation_alias=AliasChoices("DEEPSEEK_MODEL_NAME", "MODEL_NAME"),
+    )
+    MINIMAX_API_KEY: str = ""
+    MINIMAX_BASE_URL: str = "https://api.minimax.chat/v1"
+    MINIMAX_MODEL_NAME: str = "MiniMax-M2.7"
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
@@ -164,6 +170,28 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
+
+    @property
+    def llm_provider(self) -> str:
+        return (self.LLM_PROVIDER or "deepseek").strip().lower()
+
+    @property
+    def llm_api_key(self) -> str:
+        if self.llm_provider == "minimax":
+            return self.MINIMAX_API_KEY
+        return self.DEEPSEEK_API_KEY
+
+    @property
+    def llm_base_url(self) -> str:
+        if self.llm_provider == "minimax":
+            return self.MINIMAX_BASE_URL
+        return self.DEEPSEEK_BASE_URL
+
+    @property
+    def llm_model_name(self) -> str:
+        if self.llm_provider == "minimax":
+            return self.MINIMAX_MODEL_NAME
+        return self.DEEPSEEK_MODEL_NAME
 
     @property
     def home_dir(self) -> Path:
@@ -315,7 +343,7 @@ settings = Settings()
 def check_model_availability(client):
     """Probe the LLM API to confirm connectivity and return (ok, message)."""
     if client is None:
-        return False, "DEEPSEEK_API_KEY missing"
+        return False, "Primary LLM API key missing"
     try:
         data = client.models.list()
         count = len(getattr(data, "data", []))

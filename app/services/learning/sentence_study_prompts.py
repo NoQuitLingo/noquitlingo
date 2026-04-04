@@ -1,0 +1,272 @@
+SUPPORTED_EXPLAIN_STYLES = {
+    "default",
+    "simple",
+    "chinese_deep",
+    "brief",
+    "detailed",
+    "english_structure",
+}
+
+DEPRECATED_EXPLAIN_STYLES = {
+    "detailed",
+    "english_structure",
+}
+
+EXPLAIN_PROMPT_VERSION = 1
+
+
+SIMPLIFY_PROMPTS = {
+    "stage1": """Rewrite this sentence using simpler vocabulary (COCA 0-2000 most common words).
+Keep the sentence structure exactly the same, only replace difficult words with simpler synonyms.
+
+Original: "{sentence}"
+
+Return ONLY the simplified sentence, no explanation.""",
+    "stage2": """Break this sentence into shorter, simpler sentences (Subject-Verb-Object).
+Keep the meaning but remove complex clauses. Use simple connecting words if needed.
+
+Original: "{sentence}"
+
+Return ONLY the simplified structure (2-3 short sentences), no explanation.""",
+    "stage3": """The learner has seen the simplified vocabulary and grammar but still finds it unclear.
+Provide a clear ENGLISH analysis of the sentence structure and meaning.
+
+Sentence: "{sentence}"
+
+Context:
+{context}
+
+Respond in this format:
+1. **Analysis**: [Identify the main Subject, Verb, and Object. Explain how clauses are connected.]
+2. **Meaning**: [Simple English explanation of the overall meaning]
+3. **Key Terms**: [Briefly explain 1-2 difficult words/phrases]
+
+Keep it encouraging and simple.""",
+    "stage4": """学习者经过前面的英文解释仍然不理解。请用中文提供深度解析。
+
+句子："{sentence}"
+
+上下文：
+{context}
+
+请提供：
+1. **中文翻译**：准确顺畅的翻译
+2. **结构分析**：拆解句子成分
+3. **难点精讲**：重点讲解单词或语法难点
+4. **语境提示**：为什么这里用这个表达
+
+用中文回答，条理清晰。""",
+}
+
+
+EXPLAIN_PROMPTS = {
+    "default_word": """Explain the meaning of "{text}" in the following sentence using simple, colloquial English.
+
+{context}
+
+Requirements:
+1. Explain the meaning in simple, conversational English (as if talking to a friend).
+2. If there are multiple meanings, choose the one that fits the context.
+3. Provide 1-2 simple example sentences (do not use the original sentence).
+4. Keep it casual and easy to understand.
+
+Directly provide the explanation, no preamble.""",
+    "default_phrase": """Explain the meaning of the phrase "{text}" in the following sentence using simple, colloquial English.
+
+{context}
+
+Requirements:
+1. Explain the meaning in simple, conversational English.
+2. Explain when this phrase is typically used.
+3. Provide 1-2 daily life example sentences (do not use the original sentence).
+4. Keep it casual and easy to understand.
+
+Directly provide the explanation, no preamble.""",
+    "simple": """Explain the {item_type} "{text}" in the context of the sentence below.
+
+Explanation must be in SIMPLE ENGLISH, suitable for a beginner learner.
+Use simple vocabulary and short sentences.
+
+Context:
+{context}
+
+Target: "{text}"
+
+Give only the explanation, no preamble.""",
+    "brief": """Give a very brief (1 sentence) explanation of "{text}" in this context:
+
+Context:
+{context}
+
+Target: "{text}"
+
+Respond in simple English, one sentence only.""",
+    "detailed": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
+ 结合以下上下文进行全方位的中文讲解：
+
+ 上下文：
+ {context}
+
+ 讲解要求：
+ 1. 解释在当前语境下的确切含义
+ 2. 分析语法结构或搭配用法
+ 3. 给出一个类似用法的例句 (不要使用上面的原句)
+ 4. 为什么这个表达对中国学习者可能困难
+
+ 目标词汇："{text}"
+
+ 直接给出讲解内容，不要有多余的开场白。""",
+    "chinese_deep": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
+结合以下上下文进行全方位的中文讲解：
+
+上下文：
+{context}
+
+讲解要求：
+1. 解释在当前语境下的确切含义
+2. 分析语法结构或搭配用法
+3. 如果有引申义或特殊语气，请指出
+4. 使用中文回答，讲解要深入浅出
+
+目标词汇："{text}"
+
+直接给出讲解内容，不要有多余的开场白。""",
+    "english_structure": """Analyze the sentence structure and explain "{text}" in SIMPLE ENGLISH.
+
+Context:
+{context}
+
+Target: "{text}"
+
+Respond in this format:
+1. **Analysis**: Identify the subject, verb, and how "{text}" fits in the sentence.
+2. **Meaning**: Simple definition of "{text}" in this specific context.
+3. **Usage**: A short note on how to use this word/phrase.
+
+Keep English simple and clear.""",
+}
+
+
+COLLOCATION_PROMPT = """Analyze this sentence and identify useful English multi-word expressions for learners.
+
+Sentence: "{sentence}"
+
+Word list with indices:
+{word_list}
+
+Internal taxonomy for analysis (do not add extra output fields):
+- collocation: common lexical combination (e.g., make a decision)
+- phrasal_verb: verb + particle/preposition unit (e.g., carry out)
+- fixed_expression: semi-fixed discourse chunk (e.g., in terms of)
+- idiom: non-literal or strongly conventionalized phrase (e.g., break the ice)
+
+Return a JSON object with this exact shape:
+{{
+  "collocations": [
+    {{
+      "text": "...",
+      "key_word": "...",
+      "start_word_idx": 0,
+      "end_word_idx": 1,
+      "difficulty": 2
+    }}
+  ]
+}}
+
+For each collocation item, provide:
+- "text": the exact collocation text
+- "key_word": key dictionary word for lookup (single token from the collocation, optional)
+- "start_word_idx": starting word index
+- "end_word_idx": ending word index (inclusive)
+- "difficulty": integer level using this rubric:
+  - 1 = very common and transparent chunk (easy to infer from words)
+  - 2 = fixed or semi-fixed expression with moderate learning value
+  - 3 = idiomatic/formal/abstract expression likely hard for B1-B2 learners
+
+Selection constraints:
+- Keep only phrase-level units with clear learning value.
+- Include idioms when present, even if meaning is non-literal.
+- Include phrasal verbs when verb + particle acts as one semantic unit.
+- Include fixed expressions when they are reusable discourse/grammar chunks.
+- Skip low-value fragments (e.g., "in the", "of the", "at the", "there is", "it is").
+- Skip named entities, pure numbers, and punctuation-led spans.
+- Prefer 2-4 items per sentence; if sentence has few useful units, return fewer.
+- Ensure start/end indices exactly match the phrase tokens in the provided word list.
+- key_word should be a useful dictionary headword from the phrase, not an article/preposition.
+- Do not include a "reasoning" field.
+
+Only include genuine multi-word expressions that act as a unit.
+Return ONLY valid JSON object, no markdown fences, no explanation."""
+
+
+COLLOCATION_RETRY_PROMPT = """Return STRICT JSON object only:
+{{
+  "collocations": [
+    {{
+      "text": "...",
+      "key_word": "...",
+      "start_word_idx": 0,
+      "end_word_idx": 1,
+      "difficulty": 1
+    }}
+  ]
+}}
+
+Sentence: "{sentence}"
+Word list:
+{word_list}
+
+Rules:
+- include useful collocations, phrasal verbs, fixed expressions, and idioms
+- exclude trivial fragments ("in the", "of the", "at the", etc.)
+- key_word must not be an article or preposition unless unavoidable
+- max 4 collocations
+- no markdown, no commentary
+- do not include a "reasoning" field
+"""
+
+
+OVERVIEW_PROMPT = """Analyze this article and provide a brief overview to help a learner understand the context before studying it sentence by sentence.
+
+Article Title: {title}
+Total Sentences: {total_sentences}
+
+Article Excerpt:
+{excerpt}
+
+Respond in this exact JSON format:
+{{
+  "summary_en": "2-3 sentence summary of what this article is about",
+  "summary_zh": "中文翻译：2-3句话概括文章内容",
+  "key_topics": ["topic1", "topic2", "topic3"],
+  "difficulty_hint": "Brief note about vocabulary/grammar complexity"
+}}
+
+Return ONLY the JSON, no markdown formatting."""
+
+
+IMAGE_DETECTION_PROMPT = """You are helping an English learner understand the word "{word}" in the following sentence.
+
+Sentence: "{sentence}"
+
+Full Context:
+{context}
+
+**Task 1: Determine Visual Suitability**
+Decide if this word/phrase IN THIS SPECIFIC CONTEXT is suitable for visual illustration.
+- SUITABLE: Physical objects, visible actions, describable scenes (e.g., "volcanic eruption", "sprinting athlete", "glossy surface").
+- NOT SUITABLE: Abstract ideas, emotions, grammar words, very common words (e.g., "democracy", "however", "think", "book").
+
+**Task 2: Generate Educational Image Prompt (if suitable)**
+If suitable, create a detailed English prompt for an AI image generator. The goal is to help the learner UNDERSTAND the word's meaning in this context through visualization.
+- Describe a scene that illustrates the MEANING of the word as used in this sentence.
+- Be specific and visual. Use concrete details.
+- Do NOT just draw the word literally; show its meaning in action or context.
+- Max 60 words.
+
+Return strictly valid JSON:
+{{
+  "reasoning": "your thinking trajectory here, one or two sentences",
+  "suitable": true/false,
+  "image_prompt": "An educational illustration showing..." (or null if not suitable)
+}}"""

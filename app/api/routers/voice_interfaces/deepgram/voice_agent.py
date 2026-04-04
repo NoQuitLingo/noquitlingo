@@ -15,7 +15,7 @@ async def deepgram_voice_agent_websocket(
     stt_model: str = Query(default="nova-3"),
     tts_voice: str = Query(default="aura-2-asteria-en"),
     llm_provider: str = Query(
-        default="deepseek", description="deepseek, dashscope, or gemini"
+        default="primary", description="primary, dashscope, or gemini"
     ),
     system_prompt: str = Query(default="You are a helpful AI assistant."),
 ):
@@ -62,14 +62,15 @@ async def deepgram_voice_agent_websocket(
 
                     response_text: str = ""
                     if llm_provider == "dashscope":
-                        client = llm_service.get_dashscope_client()
-                        if not client:
+                        if not llm_service.get_dashscope_client():
                             response_text = "Dashscope client not configured."
                         else:
-                            response = await client.chat.completions.create(
-                                model=settings.DASHSCOPE_MODEL_NAME,
-                                messages=cast(Any, conversation_history),
-                                extra_body={"enable_thinking": False},
+                            response = (
+                                await llm_service.create_dashscope_chat_completion(
+                                    model=settings.DASHSCOPE_MODEL_NAME,
+                                    messages=cast(Any, conversation_history),
+                                    extra_body={"enable_thinking": False},
+                                )
                             )
                             response_text = response.choices[0].message.content or ""
                     elif llm_provider == "gemini":
@@ -77,15 +78,14 @@ async def deepgram_voice_agent_websocket(
                             "Gemini provider not implemented in raw mode yet."
                         )
                     else:
-                        llm_client = llm_service.get_async_client()
-                        if not llm_client:
-                            response_text = "DeepSeek client not configured."
+                        if not llm_service.get_async_client():
+                            response_text = "Primary LLM client not configured."
                         else:
-                            assert llm_client is not None
-                            response = await llm_client.chat.completions.create(
-                                model=settings.MODEL_NAME,
+                            response = await llm_service.create_primary_chat_completion(
+                                model=llm_service.model_name,
                                 messages=cast(Any, conversation_history),
                                 max_tokens=150,
+                                empty_content_retries=1,
                             )
                             response_text = response.choices[0].message.content or ""
 

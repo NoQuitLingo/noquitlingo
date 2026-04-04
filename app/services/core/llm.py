@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional, Dict, Any, List, AsyncGenerator
+from typing import Optional, Dict, Any, List, AsyncGenerator, cast
 from openai import AsyncOpenAI
 from google import genai
 from app.config import settings
@@ -9,9 +9,10 @@ from app.config import settings
 class LLMService:
     def __init__(self):
         # 1. Initialize OpenAI / DeepSeek Clients
-        self.api_key = settings.DEEPSEEK_API_KEY
-        self.base_url = settings.DEEPSEEK_BASE_URL
-        self.model_name = settings.MODEL_NAME
+        self.provider = settings.llm_provider
+        self.api_key = settings.llm_api_key
+        self.base_url = settings.llm_base_url
+        self.model_name = settings.llm_model_name
 
         # Sync Client (Removed)
         self.sync_client = None
@@ -59,30 +60,231 @@ class LLMService:
     def get_dashscope_client(self) -> Optional[AsyncOpenAI]:
         return self.dashscope_client
 
+    def build_deepgram_think_config(
+        self,
+        *,
+        llm_provider: str,
+        system_prompt: str,
+        temperature: float = 0.7,
+    ) -> Dict[str, Any]:
+        provider_name = (llm_provider or "").strip().lower()
+
+        if provider_name == "default":
+            return {
+                "provider": {
+                    "type": "open_ai",
+                    "model": "gpt-4o-mini",
+                    "temperature": temperature,
+                },
+                "prompt": system_prompt,
+            }
+
+        if provider_name == "dashscope":
+            if not self.dashscope_key:
+                raise RuntimeError("Dashscope API Key not configured")
+            return {
+                "provider": {
+                    "type": "open_ai",
+                    "model": self.dashscope_model or "qwen3-30b-a3b",
+                    "temperature": temperature,
+                },
+                "endpoint": {
+                    "url": f"{self.dashscope_base}/chat/completions",
+                    "headers": {"authorization": f"Bearer {self.dashscope_key}"},
+                },
+                "prompt": system_prompt,
+            }
+
+        if not self.api_key:
+            raise RuntimeError("Primary LLM API Key not configured")
+        return {
+            "provider": {
+                "type": "open_ai",
+                "model": self.model_name or "deepseek-chat",
+                "temperature": temperature,
+            },
+            "endpoint": {
+                "url": f"{self.base_url}/chat/completions",
+                "headers": {"authorization": f"Bearer {self.api_key}"},
+            },
+            "prompt": system_prompt,
+        }
+
+    async def create_dashscope_chat_completion(
+        self,
+        *,
+        messages: List[Dict[str, str]],
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        stream: bool = False,
+        extra_body: Optional[Dict[str, Any]] = None,
+    ):
+        if not self.dashscope_client:
+            raise RuntimeError("Dashscope client is not configured (API key missing).")
+
+        kwargs: Dict[str, Any] = {"model": model or self.dashscope_model}
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if stream:
+            kwargs["stream"] = True
+
+        merged_extra: Dict[str, Any] = {}
+        if extra_body:
+            merged_extra.update(extra_body)
+        if merged_extra:
+            kwargs["extra_body"] = merged_extra
+
+        return await self.dashscope_client.chat.completions.create(
+            messages=cast(Any, messages),
+            **kwargs,
+        )
+
+    def _provider_extra_body(self) -> Dict[str, Any]:
+        if self.provider == "minimax":
+            return {"reasoning_split": True}
+        return {}
+
+    def _build_primary_completion_kwargs(
+        self,
+        *,
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        stream: bool = False,
+        response_format: Optional[Dict[str, str]] = None,
+        extra_body: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        kwargs: Dict[str, Any] = {"model": model or self.model_name}
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            if self.provider == "minimax" and temperature <= 0:
+                temperature = 0.1
+            kwargs["temperature"] = temperature
+        if stream:
+            kwargs["stream"] = True
+        if response_format is not None:
+            kwargs["response_format"] = response_format
+
+        merged_extra = self._provider_extra_body()
+        if extra_body:
+            merged_extra.update(extra_body)
+        if merged_extra:
+            kwargs["extra_body"] = merged_extra
+
+        return kwargs
+
+    async def create_primary_chat_completion(
+        self,
+        *,
+        messages: List[Dict[str, str]],
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        stream: bool = False,
+        response_format: Optional[Dict[str, str]] = None,
+        extra_body: Optional[Dict[str, Any]] = None,
+        empty_content_retries: int = 0,
+    ):
+        if not self.async_client:
+            raise RuntimeError(
+                "Primary LLM client is not configured (API key missing)."
+            )
+
+        attempts = max(0, int(empty_content_retries)) + 1
+        last_response: Any = None
+
+        for attempt in range(attempts):
+            kwargs = self._build_primary_completion_kwargs(
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                stream=stream,
+                response_format=response_format,
+                extra_body=extra_body,
+            )
+
+            try:
+                response = await self.async_client.chat.completions.create(
+                    messages=cast(Any, messages),
+                    **kwargs,
+                )
+            except TypeError:
+                if response_format is None:
+                    raise
+                kwargs.pop("response_format", None)
+                response = await self.async_client.chat.completions.create(
+                    messages=cast(Any, messages),
+                    **kwargs,
+                )
+
+            last_response = response
+
+            if stream:
+                return response
+
+            content = None
+            if getattr(response, "choices", None):
+                content = getattr(response.choices[0].message, "content", None)
+            if content:
+                return response
+
+            if attempt >= attempts - 1:
+                return response
+
+        if last_response is None:
+            raise RuntimeError("Primary LLM returned no response")
+        return last_response
+
+    async def create_primary_json_completion(
+        self,
+        *,
+        messages: List[Dict[str, str]],
+        model: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        extra_body: Optional[Dict[str, Any]] = None,
+        empty_content_retries: int = 0,
+    ) -> str:
+        response = await self.create_primary_chat_completion(
+            messages=messages,
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            response_format={"type": "json_object"},
+            extra_body=extra_body,
+            empty_content_retries=empty_content_retries,
+        )
+        return (response.choices[0].message.content or "").strip()
+
     # --- Methods ---
 
     async def chat_complete(
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.7,
-        model: str = None,
+        model: Optional[str] = None,
     ) -> str:
         """
         Wrapper for asynchronous chat completion.
         """
         if not self.async_client:
             raise RuntimeError(
-                "OpenAI/DeepSeek client is not configured (API Key missing)."
+                "Primary LLM client is not configured (API key missing)."
             )
 
-        model = model or self.model_name
-        response = await self.async_client.chat.completions.create(
-            model=model, messages=messages, temperature=temperature
+        response = await self.create_primary_chat_completion(
+            messages=messages,
+            model=model,
+            temperature=temperature,
         )
-        return response.choices[0].message.content.strip()
+        return (response.choices[0].message.content or "").strip()
 
     async def stream_chat_with_reasoning(
-        self, messages: List[Dict[str, str]], model: str = None
+        self, messages: List[Dict[str, str]], model: Optional[str] = None
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Stream chat completion with Reasoning (Thinking) content.
@@ -96,7 +298,7 @@ class LLMService:
         # Qwen-DeepThinking requires extra_body={"enable_thinking": True}
         stream = await self.dashscope_client.chat.completions.create(
             model=model,
-            messages=messages,
+            messages=cast(Any, messages),
             extra_body={"enable_thinking": False},
             stream=True,
         )
@@ -120,7 +322,9 @@ class LLMService:
                     is_answering = True
                 yield {"type": "content", "content": delta.content}
 
-    async def polish_text(self, text: str, context: List[Dict[str, str]] = None) -> str:
+    async def polish_text(
+        self, text: str, context: Optional[List[Dict[str, str]]] = None
+    ) -> str:
         """
         Specific helper for polishing text (Grammar Coach).
         """

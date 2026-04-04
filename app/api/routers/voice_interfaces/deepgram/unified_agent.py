@@ -5,6 +5,7 @@ from app.services.ai_tools.agent_functions import (
     FUNCTION_MAP,
     is_special_function,
 )
+from app.services.core.llm import llm_service
 import logging
 import json
 import asyncio
@@ -22,7 +23,7 @@ async def deepgram_unified_voice_agent_websocket(
     voice: str = Query(default="aura-2-asteria-en", description="TTS voice model"),
     llm_provider: str = Query(
         default="default",
-        description="LLM provider: default (gpt-4o-mini), dashscope, or deepseek",
+        description="LLM provider: default (gpt-4o-mini), dashscope, or primary",
     ),
     system_prompt: str = Query(
         default="You are a helpful and concise AI assistant. Keep responses brief, and don't use markdown in your response."
@@ -45,50 +46,17 @@ async def deepgram_unified_voice_agent_websocket(
         await websocket.close()
         return
 
-    # Build LLM endpoint configuration
-    if llm_provider == "default":
-        think_config = {
-            "provider": {
-                "type": "open_ai",
-                "model": "gpt-4o-mini",
-                "temperature": 0.7,
-            },
-            "prompt": system_prompt,
-        }
-    elif llm_provider == "dashscope":
-        if not settings.DASHSCOPE_API_KEY:
-            await websocket.send_json(
-                {"type": "error", "message": "Dashscope API Key not configured"}
-            )
-            await websocket.close()
-            return
-        think_config = {
-            "provider": {
-                "type": "open_ai",
-                "model": settings.DASHSCOPE_MODEL_NAME or "qwen3-30b-a3b",
-                "temperature": 0.7,
-            },
-            "endpoint": {
-                "url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-                "headers": {"authorization": f"Bearer {settings.DASHSCOPE_API_KEY}"},
-            },
-            "prompt": system_prompt,
-        }
-    else:
-        think_config = {
-            "provider": {
-                "type": "open_ai",
-                "model": settings.MODEL_NAME or "deepseek-chat",
-                "temperature": 0.7,
-            },
-            "endpoint": {
-                "url": settings.DEEPSEEK_BASE_URL + "/chat/completions"
-                if settings.DEEPSEEK_BASE_URL
-                else "https://api.deepseek.com/v1/chat/completions",
-                "headers": {"authorization": f"Bearer {settings.DEEPSEEK_API_KEY}"},
-            },
-            "prompt": system_prompt,
-        }
+    # Build LLM endpoint configuration via centralized provider logic
+    try:
+        think_config = llm_service.build_deepgram_think_config(
+            llm_provider=llm_provider,
+            system_prompt=system_prompt,
+            temperature=0.7,
+        )
+    except RuntimeError as exc:
+        await websocket.send_json({"type": "error", "message": str(exc)})
+        await websocket.close()
+        return
 
     if functions_enabled:
         think_config["functions"] = FUNCTION_DEFINITIONS

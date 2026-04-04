@@ -16,7 +16,6 @@ from app.services.core.llm import llm_service
 from app.services.learning.user_activity_query_service import (
     user_activity_query_service,
 )
-from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -189,18 +188,18 @@ Example format:
 ..."""
 
         # Call LLM
-        client = llm_service.async_client
-        if not client:
+        if not llm_service.async_client:
             return {"word": word, "examples": [], "error": "LLM client not configured"}
 
-        response = await client.chat.completions.create(
-            model=settings.MODEL_NAME,
+        response = await llm_service.create_primary_chat_completion(
+            model=llm_service.model_name,
             messages=[
                 {"role": "system", "content": "You are a helpful English teacher."},
                 {"role": "user", "content": prompt},
             ],
             max_tokens=300,
             temperature=0.7,
+            empty_content_retries=1,
         )
 
         content = response.choices[0].message.content or ""

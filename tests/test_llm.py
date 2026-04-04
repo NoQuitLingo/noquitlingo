@@ -9,6 +9,7 @@ from app.services.core.llm import LLMService
 def test_llm_init_no_keys():
     # Patch the settings object in app.services.core.llm
     with (
+        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
         patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", ""),
         patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
     ):
@@ -20,6 +21,7 @@ def test_llm_init_no_keys():
 
 def test_llm_init_with_keys():
     with (
+        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
         patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
         patch("app.services.core.llm.settings.GEMINI_API_KEY", "gemini-test"),
     ):
@@ -31,6 +33,7 @@ def test_llm_init_with_keys():
 
 def test_llm_init_uses_longer_deepseek_timeout():
     with (
+        patch("app.services.core.llm.settings.LLM_PROVIDER", "deepseek"),
         patch("app.services.core.llm.settings.DEEPSEEK_API_KEY", "sk-test"),
         patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
         patch("app.services.core.llm.settings.DASHSCOPE_API_KEY", ""),
@@ -44,6 +47,29 @@ def test_llm_init_uses_longer_deepseek_timeout():
         ]
         assert deepseek_calls
         assert deepseek_calls[0]["timeout"] == 60.0
+
+
+def test_llm_init_with_minimax_provider():
+    with (
+        patch("app.services.core.llm.settings.LLM_PROVIDER", "minimax"),
+        patch("app.services.core.llm.settings.MINIMAX_API_KEY", "mm-test"),
+        patch(
+            "app.services.core.llm.settings.MINIMAX_BASE_URL",
+            "https://api.minimax.chat/v1",
+        ),
+        patch("app.services.core.llm.settings.MINIMAX_MODEL_NAME", "MiniMax-M2.7"),
+        patch("app.services.core.llm.settings.GEMINI_API_KEY", ""),
+        patch("app.services.core.llm.settings.DASHSCOPE_API_KEY", ""),
+        patch("app.services.core.llm.AsyncOpenAI") as mock_async_openai,
+    ):
+        service = LLMService()
+        assert service.provider == "minimax"
+        assert service.api_key == "mm-test"
+        assert service.base_url == "https://api.minimax.chat/v1"
+        assert service.model_name == "MiniMax-M2.7"
+        mock_async_openai.assert_any_call(
+            api_key="mm-test", base_url="https://api.minimax.chat/v1", timeout=60.0
+        )
 
 
 @pytest.mark.asyncio

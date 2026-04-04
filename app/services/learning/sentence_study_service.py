@@ -8,6 +8,7 @@ Contains LLM streaming, caching, and diagnosis utilities.
 import hashlib
 import json
 import logging
+import re
 from typing import Dict, List, Optional, Any
 from datetime import datetime, timedelta
 
@@ -23,6 +24,17 @@ from app.models.orm import (
 )
 
 from app.services.core.llm import llm_service
+from app.services.learning.sentence_study_prompts import (
+    SUPPORTED_EXPLAIN_STYLES,
+    DEPRECATED_EXPLAIN_STYLES,
+    EXPLAIN_PROMPT_VERSION,
+    SIMPLIFY_PROMPTS,
+    EXPLAIN_PROMPTS,
+    COLLOCATION_PROMPT,
+    COLLOCATION_RETRY_PROMPT,
+    OVERVIEW_PROMPT,
+    IMAGE_DETECTION_PROMPT,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,296 +54,6 @@ _overview_cache: Dict[str, Dict] = {}
 
 # Cache for collocation detection (key: sentence hash, value: collocations list)
 _collocation_cache: Dict[str, List[dict]] = {}
-
-
-SUPPORTED_EXPLAIN_STYLES = {
-    "default",
-    "simple",
-    "chinese_deep",
-    "brief",
-    "detailed",
-    "english_structure",
-}
-
-DEPRECATED_EXPLAIN_STYLES = {
-    "detailed",
-    "english_structure",
-}
-
-EXPLAIN_PROMPT_VERSION = 1
-
-
-# =============================================================================
-# LLM Prompt Templates
-# =============================================================================
-
-SIMPLIFY_PROMPTS = {
-    # Stage 1: Vocabulary Simplification
-    "stage1": """Rewrite this sentence using simpler vocabulary (COCA 0-2000 most common words).
-Keep the sentence structure exactly the same, only replace difficult words with simpler synonyms.
-
-Original: "{sentence}"
-
-Return ONLY the simplified sentence, no explanation.""",
-    # Stage 2: Grammar Simplification
-    "stage2": """Break this sentence into shorter, simpler sentences (Subject-Verb-Object).
-Keep the meaning but remove complex clauses. Use simple connecting words if needed.
-
-Original: "{sentence}"
-
-Return ONLY the simplified structure (2-3 short sentences), no explanation.""",
-    # Stage 3: English Breakdown (Context & Meaning)
-    "stage3": """The learner has seen the simplified vocabulary and grammar but still finds it unclear.
-Provide a clear ENGLISH analysis of the sentence structure and meaning.
-
-Sentence: "{sentence}"
-
-Context:
-{context}
-
-Respond in this format:
-1. **Analysis**: [Identify the main Subject, Verb, and Object. Explain how clauses are connected.]
-2. **Meaning**: [Simple English explanation of the overall meaning]
-3. **Key Terms**: [Briefly explain 1-2 difficult words/phrases]
-
-Keep it encouraging and simple.""",
-    # Stage 4: Chinese Deep Dive
-    "stage4": """学习者经过前面的英文解释仍然不理解。请用中文提供深度解析。
-    
-句子："{sentence}"
-
-上下文：
-{context}
-
-请提供：
-1. **中文翻译**：准确顺畅的翻译
-2. **结构分析**：拆解句子成分
-3. **难点精讲**：重点讲解单词或语法难点
-4. **语境提示**：为什么这里用这个表达
-
-用中文回答，条理清晰。""",
-}
-
-
-EXPLAIN_PROMPTS = {
-    "default_word": """Explain the meaning of "{text}" in the following sentence using simple, colloquial English.
-
-{context}
-
-Requirements:
-1. Explain the meaning in simple, conversational English (as if talking to a friend).
-2. If there are multiple meanings, choose the one that fits the context.
-3. Provide 1-2 simple example sentences (do not use the original sentence).
-4. Keep it casual and easy to understand.
-
-Directly provide the explanation, no preamble.""",
-    "default_phrase": """Explain the meaning of the phrase "{text}" in the following sentence using simple, colloquial English.
-
-{context}
-
-Requirements:
-1. Explain the meaning in simple, conversational English.
-2. Explain when this phrase is typically used.
-3. Provide 1-2 daily life example sentences (do not use the original sentence).
-4. Keep it casual and easy to understand.
-
-Directly provide the explanation, no preamble.""",
-    "simple": """Explain the {item_type} "{text}" in the context of the sentence below.
-
-Explanation must be in SIMPLE ENGLISH, suitable for a beginner learner.
-Use simple vocabulary and short sentences.
-
-Context:
-{context}
-
-Target: "{text}"
-
-Give only the explanation, no preamble.""",
-    # Brief style - Stage 1 for Review Queue (very concise, 1 sentence)
-    "brief": """Give a very brief (1 sentence) explanation of "{text}" in this context:
-
-Context:
-{context}
-
-Target: "{text}"
-
-Respond in simple English, one sentence only.""",
-    # Detailed style - Stage 3 for Review Queue (Chinese deep explanation)
-    "detailed": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
- 结合以下上下文进行全方位的中文讲解：
- 
- 上下文：
- {context}
- 
- 讲解要求：
- 1. 解释在当前语境下的确切含义
- 2. 分析语法结构或搭配用法
- 3. 给出一个类似用法的例句 (不要使用上面的原句)
- 4. 为什么这个表达对中国学习者可能困难
- 
- 目标词汇："{text}"
- 
- 直接给出讲解内容，不要有多余的开场白。""",
-    "chinese_deep": """请详细讲解句子中"{text}"这个{item_type}的含义和用法。
-结合以下上下文进行全方位的中文讲解：
-
-上下文：
-{context}
-
-讲解要求：
-1. 解释在当前语境下的确切含义
-2. 分析语法结构或搭配用法
-3. 如果有引申义或特殊语气，请指出
-4. 使用中文回答，讲解要深入浅出
-
-目标词汇："{text}"
-
-直接给出讲解内容，不要有多余的开场白。""",
-    "english_structure": """Analyze the sentence structure and explain "{text}" in SIMPLE ENGLISH.
-
-Context:
-{context}
-
-Target: "{text}"
-
-Respond in this format:
-1. **Analysis**: Identify the subject, verb, and how "{text}" fits in the sentence.
-2. **Meaning**: Simple definition of "{text}" in this specific context.
-3. **Usage**: A short note on how to use this word/phrase.
-
-Keep English simple and clear.""",
-}
-
-
-COLLOCATION_PROMPT = """Analyze this sentence and identify useful English multi-word expressions for learners.
-
-Sentence: "{sentence}"
-
-Word list with indices:
-{word_list}
-
-Internal taxonomy for analysis (do not add extra output fields):
-- collocation: common lexical combination (e.g., make a decision)
-- phrasal_verb: verb + particle/preposition unit (e.g., carry out)
-- fixed_expression: semi-fixed discourse chunk (e.g., in terms of)
-- idiom: non-literal or strongly conventionalized phrase (e.g., break the ice)
-
-Return a JSON object with this exact shape:
-{{
-  "collocations": [
-    {{
-      "reasoning": "...",
-      "text": "...",
-      "key_word": "...",
-      "start_word_idx": 0,
-      "end_word_idx": 1,
-      "difficulty": 2,
-      "confidence": 0.8
-    }}
-  ]
-}}
-
-For each collocation item, provide:
-- "reasoning": concise natural English rationale (ONE sentence, max 16 words)
-- "text": the exact collocation text
-- "key_word": key dictionary word for lookup (single token from the collocation, optional)
-- "start_word_idx": starting word index
-- "end_word_idx": ending word index (inclusive)
-- "difficulty": integer level using this rubric:
-  - 1 = very common and transparent chunk (easy to infer from words)
-  - 2 = fixed or semi-fixed expression with moderate learning value
-  - 3 = idiomatic/formal/abstract expression likely hard for B1-B2 learners
-- "confidence": float between 0 and 1
-
-Selection constraints:
-- Keep only phrase-level units with clear learning value.
-- Include idioms when present, even if meaning is non-literal.
-- Include phrasal verbs when verb + particle acts as one semantic unit.
-- Include fixed expressions when they are reusable discourse/grammar chunks.
-- Skip low-value fragments (e.g., "in the", "of the", "at the", "there is", "it is").
-- Skip named entities, pure numbers, and punctuation-led spans.
-- Prefer 2-8 items per sentence; if sentence has few useful units, return fewer.
-- Ensure start/end indices exactly match the phrase tokens in the provided word list.
-- key_word should be a useful dictionary headword from the phrase, not an article/preposition.
-
-Only include genuine multi-word expressions that act as a unit.
-Reasoning must be natural English (no score codes, no symbols-only labels).
-Return ONLY valid JSON object, no markdown fences, no explanation."""
-
-
-COLLOCATION_RETRY_PROMPT = """Return STRICT JSON object only:
-{{
-  "collocations": [
-    {{
-      "reasoning": "<=12 words, one sentence",
-      "text": "...",
-      "key_word": "...",
-      "start_word_idx": 0,
-      "end_word_idx": 1,
-      "difficulty": 1,
-      "confidence": 0.8
-    }}
-  ]
-}}
-
-Sentence: "{sentence}"
-Word list:
-{word_list}
-
-Rules:
-- include useful collocations, phrasal verbs, fixed expressions, and idioms
-- exclude trivial fragments ("in the", "of the", "at the", etc.)
-- key_word must not be an article or preposition unless unavoidable
-- max 6 collocations
-- no markdown, no commentary
-- reasoning must be short plain English
-"""
-
-
-OVERVIEW_PROMPT = """Analyze this article and provide a brief overview to help a learner understand the context before studying it sentence by sentence.
-
-Article Title: {title}
-Total Sentences: {total_sentences}
-
-Article Excerpt:
-{excerpt}
-
-Respond in this exact JSON format:
-{{
-  "summary_en": "2-3 sentence summary of what this article is about",
-  "summary_zh": "中文翻译：2-3句话概括文章内容",
-  "key_topics": ["topic1", "topic2", "topic3"],
-  "difficulty_hint": "Brief note about vocabulary/grammar complexity"
-}}
-
-Return ONLY the JSON, no markdown formatting."""
-
-
-IMAGE_DETECTION_PROMPT = """You are helping an English learner understand the word "{word}" in the following sentence.
-
-Sentence: "{sentence}"
-
-Full Context:
-{context}
-
-**Task 1: Determine Visual Suitability**
-Decide if this word/phrase IN THIS SPECIFIC CONTEXT is suitable for visual illustration.
-- SUITABLE: Physical objects, visible actions, describable scenes (e.g., "volcanic eruption", "sprinting athlete", "glossy surface").
-- NOT SUITABLE: Abstract ideas, emotions, grammar words, very common words (e.g., "democracy", "however", "think", "book").
-
-**Task 2: Generate Educational Image Prompt (if suitable)**
-If suitable, create a detailed English prompt for an AI image generator. The goal is to help the learner UNDERSTAND the word's meaning in this context through visualization.
-- Describe a scene that illustrates the MEANING of the word as used in this sentence.
-- Be specific and visual. Use concrete details.
-- Do NOT just draw the word literally; show its meaning in action or context.
-- Max 60 words.
-
-Return strictly valid JSON:
-{{
-  "reasoning": "your thinking trajectory here, one or two sentences",
-  "suitable": true/false,
-  "image_prompt": "An educational illustration showing..." (or null if not suitable)
-}}"""
 
 # =============================================================================
 # Service Class
@@ -688,12 +410,20 @@ class SentenceStudyService:
 
         return None
 
-    def _parse_collocation_payload(self, content: str) -> List[Dict[str, Any]]:
-        """Parse model payload into list-like collocation items."""
+    def _parse_collocation_payload(
+        self, content: str
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Parse model payload into list-like collocation items.
+
+        Returns:
+            - list (can be empty): payload parsed successfully
+            - None: payload invalid/unparseable
+        """
         if not content:
-            return []
+            return None
 
         raw = content.strip()
+        raw = re.sub(r"<think>[\s\S]*?</think>", "", raw, flags=re.IGNORECASE).strip()
         if raw.startswith("```"):
             raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
 
@@ -715,7 +445,7 @@ class SentenceStudyService:
                     candidate = None
 
         if candidate is None:
-            return []
+            return None
 
         if isinstance(candidate, list):
             return candidate
@@ -726,7 +456,105 @@ class SentenceStudyService:
                 if isinstance(value, list):
                     return value
 
-        return []
+        # 3) Salvage partially-truncated JSON (common when provider cuts tail)
+        decoder = json.JSONDecoder()
+        src = raw
+        anchor = src.find('"collocations"')
+        if anchor >= 0:
+            bracket = src.find("[", anchor)
+            if bracket >= 0:
+                src = src[bracket:]
+
+        list_start = src.find("[")
+        if list_start < 0:
+            return None
+
+        items: List[Dict[str, Any]] = []
+        i = list_start + 1
+        n = len(src)
+        while i < n:
+            while i < n and src[i] in " \t\r\n,":
+                i += 1
+            if i >= n or src[i] == "]":
+                break
+            try:
+                obj, end = decoder.raw_decode(src, i)
+            except json.JSONDecodeError:
+                break
+            if isinstance(obj, dict):
+                items.append(obj)
+            i = end
+
+        if items:
+            return items
+
+        return None
+
+    def _build_sentence_context(
+        self,
+        sentence: str,
+        prev_sentence: Optional[str] = None,
+        next_sentence: Optional[str] = None,
+    ) -> str:
+        parts: List[str] = []
+        if prev_sentence:
+            parts.append(f'Previous: "{prev_sentence}"')
+        parts.append(f'Current: "{sentence}"')
+        if next_sentence:
+            parts.append(f'Next: "{next_sentence}"')
+        return "\n".join(parts)
+
+    def _build_explain_prompt(
+        self,
+        *,
+        text: str,
+        context: str,
+        style: str,
+    ) -> tuple[str, int]:
+        is_phrase = " " in text.strip()
+        item_type = "短语" if is_phrase else "单词"
+        item_type_en = "phrase" if is_phrase else "word"
+
+        if style == "brief":
+            return EXPLAIN_PROMPTS["brief"].format(text=text, context=context), 300
+        if style == "detailed":
+            return (
+                EXPLAIN_PROMPTS["detailed"].format(
+                    text=text,
+                    context=context,
+                    item_type=item_type,
+                ),
+                2000,
+            )
+        if style == "simple":
+            return (
+                EXPLAIN_PROMPTS["simple"].format(
+                    text=text,
+                    context=context,
+                    item_type=item_type_en,
+                ),
+                500,
+            )
+        if style == "chinese_deep":
+            return (
+                EXPLAIN_PROMPTS["chinese_deep"].format(
+                    text=text,
+                    context=context,
+                    item_type=item_type,
+                ),
+                2000,
+            )
+        if style == "english_structure":
+            return (
+                EXPLAIN_PROMPTS["english_structure"].format(
+                    text=text,
+                    context=context,
+                ),
+                1000,
+            )
+
+        template = "default_phrase" if is_phrase else "default_word"
+        return EXPLAIN_PROMPTS[template].format(text=text, context=context), 1000
 
     # -------------------------------------------------------------------------
     # Simplify Streaming
@@ -796,7 +624,7 @@ class SentenceStudyService:
             else:  # Stage 1: Vocabulary simplification
                 max_gen_tokens = 300
 
-            stream = await self.llm.async_client.chat.completions.create(
+            stream = await self.llm.create_primary_chat_completion(
                 model=self.llm.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=max_gen_tokens,
@@ -894,54 +722,21 @@ class SentenceStudyService:
                     )
                 yield json.dumps({"type": "done"})
             else:
-                # Build context for explanation
-                context_parts = []
-                if prev_sentence:
-                    context_parts.append(f'Previous: "{prev_sentence}"')
-                context_parts.append(f'Current: "{sentence}"')
-                if next_sentence:
-                    context_parts.append(f'Next: "{next_sentence}"')
-                context = "\n".join(context_parts)
-
-                is_phrase = " " in text.strip()
-                item_type = "短语" if is_phrase else "单词"
-                item_type_en = "phrase" if is_phrase else "word"
-
-                max_gen_tokens = 1000
-                if resolved_style == "brief":
-                    prompt = EXPLAIN_PROMPTS["brief"].format(text=text, context=context)
-                    max_gen_tokens = 300
-                elif resolved_style == "detailed":
-                    prompt = EXPLAIN_PROMPTS["detailed"].format(
-                        text=text, context=context, item_type=item_type
-                    )
-                    max_gen_tokens = 2000
-                elif resolved_style == "simple":
-                    prompt = EXPLAIN_PROMPTS["simple"].format(
-                        text=text, context=context, item_type=item_type_en
-                    )
-                    max_gen_tokens = 500
-                elif resolved_style == "chinese_deep":
-                    prompt = EXPLAIN_PROMPTS["chinese_deep"].format(
-                        text=text, context=context, item_type=item_type
-                    )
-                    max_gen_tokens = 2000
-                elif resolved_style == "english_structure":
-                    prompt = EXPLAIN_PROMPTS["english_structure"].format(
-                        text=text, context=context
-                    )
-                    max_gen_tokens = 1000
-                else:
-                    template = "default_phrase" if is_phrase else "default_word"
-                    prompt = EXPLAIN_PROMPTS[template].format(
-                        text=text, context=context
-                    )
-                    max_gen_tokens = 1000
+                context = self._build_sentence_context(
+                    sentence=sentence,
+                    prev_sentence=prev_sentence,
+                    next_sentence=next_sentence,
+                )
+                prompt, max_gen_tokens = self._build_explain_prompt(
+                    text=text,
+                    context=context,
+                    style=resolved_style,
+                )
 
                 # DIRECT STREAM from LLM - CRITICAL for React Native SSE
                 full_text = ""
                 try:
-                    stream = await self.llm.async_client.chat.completions.create(
+                    stream = await self.llm.create_primary_chat_completion(
                         model=self.llm.model_name,
                         messages=[{"role": "user", "content": prompt}],
                         max_tokens=max_gen_tokens,
@@ -1035,49 +830,16 @@ class SentenceStudyService:
 
         logger.info(f"[explain_word_sync] Cache miss, calling LLM...")
 
-        # Build context for explanation
-        context_parts = []
-        if prev_sentence:
-            context_parts.append(f'Previous: "{prev_sentence}"')
-        context_parts.append(f'Current: "{sentence}"')
-        if next_sentence:
-            context_parts.append(f'Next: "{next_sentence}"')
-        context = "\n".join(context_parts)
-
-        is_phrase = " " in text.strip()
-        item_type = "短语" if is_phrase else "单词"
-        item_type_en = "phrase" if is_phrase else "word"
-
-        # Select prompt and max_tokens based on style
-        max_gen_tokens = 1000
-
-        if resolved_style == "brief":
-            prompt = EXPLAIN_PROMPTS["brief"].format(text=text, context=context)
-            max_gen_tokens = 300
-        elif resolved_style == "detailed":
-            prompt = EXPLAIN_PROMPTS["detailed"].format(
-                text=text, context=context, item_type=item_type
-            )
-            max_gen_tokens = 2000
-        elif resolved_style == "simple":
-            prompt = EXPLAIN_PROMPTS["simple"].format(
-                text=text, context=context, item_type=item_type_en
-            )
-            max_gen_tokens = 500
-        elif resolved_style == "chinese_deep":
-            prompt = EXPLAIN_PROMPTS["chinese_deep"].format(
-                text=text, context=context, item_type=item_type
-            )
-            max_gen_tokens = 2000
-        elif resolved_style == "english_structure":
-            prompt = EXPLAIN_PROMPTS["english_structure"].format(
-                text=text, context=context
-            )
-            max_gen_tokens = 1000
-        else:
-            template = "default_phrase" if is_phrase else "default_word"
-            prompt = EXPLAIN_PROMPTS[template].format(text=text, context=context)
-            max_gen_tokens = 1000
+        context = self._build_sentence_context(
+            sentence=sentence,
+            prev_sentence=prev_sentence,
+            next_sentence=next_sentence,
+        )
+        prompt, max_gen_tokens = self._build_explain_prompt(
+            text=text,
+            context=context,
+            style=resolved_style,
+        )
 
         # Get full response from LLM (non-streaming)
         try:
@@ -1085,12 +847,11 @@ class SentenceStudyService:
                 f"[explain_word_sync] Creating LLM request, model={self.llm.model_name}"
             )
 
-            response = await self.llm.async_client.chat.completions.create(
+            response = await self.llm.create_primary_chat_completion(
                 model=self.llm.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=max_gen_tokens,
                 temperature=0.3,
-                stream=False,
             )
 
             full_text = response.choices[0].message.content or ""
@@ -1127,14 +888,13 @@ class SentenceStudyService:
                 word=word, sentence=sentence, context=context
             )
 
-            response = await self.llm.async_client.chat.completions.create(
+            content = await self.llm.create_primary_json_completion(
                 model=self.llm.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=200,  # Increased for longer prompts
                 temperature=0.1,
-                response_format={"type": "json_object"},
+                empty_content_retries=1,
             )
-            content = response.choices[0].message.content
             if not content:
                 return {"suitable": False, "image_prompt": None}
 
@@ -1204,7 +964,7 @@ class SentenceStudyService:
 
         full_content = ""
         try:
-            stream = await self.llm.async_client.chat.completions.create(
+            stream = await self.llm.create_primary_chat_completion(
                 model=self.llm.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=500,
@@ -1317,7 +1077,7 @@ class SentenceStudyService:
 
         full_content = ""
         try:
-            stream = await self.llm.async_client.chat.completions.create(
+            stream = await self.llm.create_primary_chat_completion(
                 model=self.llm.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 max_tokens=500,
@@ -1427,37 +1187,42 @@ class SentenceStudyService:
         try:
 
             async def _request(prompt_text: str, max_tokens: int) -> str:
-                try:
-                    response = await self.llm.async_client.chat.completions.create(
-                        model=self.llm.model_name,
-                        messages=[{"role": "user", "content": prompt_text}],
-                        max_tokens=max_tokens,
-                        temperature=0.1,
-                        response_format={"type": "json_object"},
-                    )
-                except TypeError:
-                    # Backward compatibility for providers/SDK versions without response_format.
-                    response = await self.llm.async_client.chat.completions.create(
-                        model=self.llm.model_name,
-                        messages=[{"role": "user", "content": prompt_text}],
-                        max_tokens=max_tokens,
-                        temperature=0.1,
-                    )
-                return (response.choices[0].message.content or "").strip()
+                return await self.llm.create_primary_json_completion(
+                    messages=[{"role": "user", "content": prompt_text}],
+                    model=self.llm.model_name,
+                    max_tokens=max_tokens,
+                    temperature=0.1,
+                    empty_content_retries=1,
+                )
 
-            content = await _request(prompt, 600)
+            content = await _request(prompt, 1800)
 
             collocations = self._parse_collocation_payload(content)
-            if not collocations:
-                retry_content = await _request(retry_prompt, 320)
+            if collocations is None:
+                retry_content = await _request(retry_prompt, 900)
                 collocations = self._parse_collocation_payload(retry_content)
 
-            if not collocations:
+            if collocations is None:
                 logger.warning(
                     "Collocation JSON parse failed (empty/invalid), sentence preview: %s; response preview: %s",
                     sentence[:80],
                     content[:180].replace("\n", " "),
                 )
+                return []
+
+            if len(collocations) == 0:
+                _collocation_cache[cache_key] = []
+                try:
+                    db.add(
+                        SentenceCollocationCache(
+                            sentence_hash=cache_key,
+                            sentence_preview=sentence[:100],
+                            collocations=[],
+                        )
+                    )
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
                 return []
 
             # Validation and normalization
