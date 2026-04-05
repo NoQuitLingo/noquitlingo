@@ -67,4 +67,25 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain('data-word="the"');
     expect(html).not.toContain("actuatorsthe");
   });
+
+  it("keeps collocation alignment with curly apostrophes", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="It’s heating and building up pressure."
+        showHighlights={true}
+        collocations={[
+          {
+            text: "building up",
+            key_word: "build",
+            start_word_idx: 3,
+            end_word_idx: 4,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('data-collocation="true"');
+    expect(html).toContain(">building up<");
+    expect(html).not.toContain(">and building<");
+  });
 });

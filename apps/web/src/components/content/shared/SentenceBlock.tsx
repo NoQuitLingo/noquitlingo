@@ -5,15 +5,24 @@ interface RenderCollocation extends Collocation {
   isStudiedPhrase: boolean;
 }
 
+const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
+const WORD_TOKEN_REGEX = new RegExp(`^${WORD_TOKEN_PATTERN}$`, "u");
+const TOKEN_SPLIT_REGEX = new RegExp(`${WORD_TOKEN_PATTERN}|\\s+|[^\\s]`, "gu");
+
+const canonicalizeApostrophes = (text: string): string =>
+  text.replace(/[’]/g, "'");
+
 const normalizePhrase = (text: string): string =>
-  text
+  canonicalizeApostrophes(text)
     .toLowerCase()
     .trim()
     .replace(/\s+/g, " ")
-    .replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, "");
+    .replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
 
 const tokenizePhrase = (text: string): string[] => {
-  const matches = text.toLowerCase().match(/[a-zA-Z0-9'-]+/g);
+  const matches = canonicalizeApostrophes(text)
+    .toLowerCase()
+    .match(new RegExp(WORD_TOKEN_PATTERN, "gu"));
   return matches || [];
 };
 
@@ -26,13 +35,13 @@ const areTokenArraysEqual = (a: string[], b: string[]): boolean => {
 };
 
 const normalizeWordToken = (token: string): string =>
-  token
+  canonicalizeApostrophes(token)
     .trim()
     .toLowerCase()
-    .match(/^[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*$/)?.[0] || "";
+    .match(WORD_TOKEN_REGEX)?.[0] || "";
 
 const isWordToken = (token: string): boolean =>
-  /^[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*$/.test(token);
+  WORD_TOKEN_REGEX.test(canonicalizeApostrophes(token));
 
 const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
   if (!small.length || small.length > large.length) return false;
@@ -120,6 +129,7 @@ export const SentenceBlock = memo(function SentenceBlock({
     const set = new Set<string>();
     (knownWords || new Set<string>()).forEach((entry) => {
       const raw = String(entry || "")
+        .replace(/[’]/g, "'")
         .toLowerCase()
         .trim();
       if (!raw) return;
@@ -171,8 +181,7 @@ export const SentenceBlock = memo(function SentenceBlock({
 
   // 解析 tokens
   const tokens = useMemo(
-    () =>
-      sentenceText.match(/[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*|\s+|[^\s]/g) || [],
+    () => sentenceText.match(TOKEN_SPLIT_REGEX) || [],
     [sentenceText],
   );
 
