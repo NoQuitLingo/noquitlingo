@@ -154,6 +154,7 @@ interface SelectProps {
 interface WebSettings {
   autoPronounce: boolean;
   autoAddLookupToReview: boolean;
+  markerModePrefetchExplanation: boolean;
   activeWordbookWords?: string[];
   podcastSpeed: number;
   podcastKeymapMode?: "standard" | "vim";
@@ -742,6 +743,18 @@ const SettingsPage = () => {
                   value={settings.autoAddLookupToReview}
                   onChange={(val) =>
                     updateSetting("autoAddLookupToReview", val)
+                  }
+                />
+              </SettingsRow>
+              <SettingsRow
+                title="Marker Mode Prefetch Explanation"
+                description="In Reading Marker Mode, prefetch stage-1 context explanation for marked words/collocations so later click-to-learn opens faster."
+                layout="inline"
+              >
+                <Toggle
+                  value={settings.markerModePrefetchExplanation}
+                  onChange={(val) =>
+                    updateSetting("markerModePrefetchExplanation", val)
                   }
                 />
               </SettingsRow>

@@ -21,6 +21,7 @@ import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 export interface GlobalSettings {
   autoPronounce: boolean;
   autoAddLookupToReview: boolean;
+  markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
   podcastSpeed: number;
   podcastKeymapMode: "standard" | "vim";
@@ -56,6 +57,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 export const DEFAULT_SETTINGS = {
   autoPronounce: true,
   autoAddLookupToReview: true,
+  markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
   podcastSpeed: 1.0,
   podcastKeymapMode: "vim" as const,

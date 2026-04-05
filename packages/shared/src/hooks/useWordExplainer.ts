@@ -67,6 +67,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   // Request ID ref for cancelling stale streaming requests
   const explainRequestIdRef = useRef(0);
+  const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
 
   // Fetch dictionary data when lookupWord changes
   useEffect(() => {
@@ -438,6 +439,51 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     }
   }, [imagePrompt, selectedWord, currentSentenceContext]);
 
+  const prefetchContextExplanation = useCallback(
+    (word: string, sentence: string, style = "default") => {
+      const cleanWord = (word || "").toLowerCase().trim();
+      const cleanSentence = (sentence || "").trim();
+      const cleanStyle = (style || "default").trim() || "default";
+
+      if (!cleanWord || cleanWord.length < 2 || !cleanSentence) {
+        return;
+      }
+
+      const key = `${cleanWord}::${cleanSentence}::${cleanStyle}`;
+      if (prefetchInFlightRef.current.has(key)) {
+        return;
+      }
+
+      const prefetchPromise = (async () => {
+        try {
+          const res = await authFetch("/api/sentence-study/explain-word", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: cleanWord,
+              sentence: cleanSentence,
+              style: cleanStyle,
+            }),
+          });
+
+          if (!res.ok) {
+            return;
+          }
+
+          await parseJSONSSEStream(res);
+        } catch (e) {
+          console.error("[useWordExplainer] Prefetch explanation failed:", e);
+        }
+      })();
+
+      prefetchInFlightRef.current.set(key, prefetchPromise);
+      void prefetchPromise.finally(() => {
+        prefetchInFlightRef.current.delete(key);
+      });
+    },
+    [],
+  );
+
   return {
     selectedWord,
     isPhrase,
@@ -456,6 +502,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setCurrentSentenceContext,
     setExtraContext,
     generateImage,
+    prefetchContextExplanation,
   };
 }
 

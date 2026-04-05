@@ -240,6 +240,7 @@ const ReadingMode = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
+    prefetchContextExplanation,
   } = useWordExplainer({
     onLookupLogged: (payload) => {
       const normalizedText = (payload.selectedText || payload.lookupWord)
@@ -842,6 +843,10 @@ const ReadingMode = () => {
             console.error("Failed to log marker-mode lookup:", error);
             addToast("Lookup saved locally, sync failed", "warning");
           });
+
+        if (settings.markerModePrefetchExplanation) {
+          prefetchContextExplanation(normalizedText, sentence, "default");
+        }
         return;
       }
 
@@ -863,7 +868,9 @@ const ReadingMode = () => {
       selectedArticle?.id,
       selectedArticle,
       settings.autoPronounce,
+      settings.markerModePrefetchExplanation,
       addToast,
+      prefetchContextExplanation,
     ],
   );
 
