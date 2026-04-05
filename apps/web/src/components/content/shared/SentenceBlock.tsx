@@ -26,7 +26,13 @@ const areTokenArraysEqual = (a: string[], b: string[]): boolean => {
 };
 
 const normalizeWordToken = (token: string): string =>
-  token.replace(/[^a-zA-Z0-9'-]/g, "").toLowerCase();
+  token
+    .trim()
+    .toLowerCase()
+    .match(/^[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*$/)?.[0] || "";
+
+const isWordToken = (token: string): boolean =>
+  /^[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*$/.test(token);
 
 const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
   if (!small.length || small.length > large.length) return false;
@@ -164,7 +170,11 @@ export const SentenceBlock = memo(function SentenceBlock({
   );
 
   // 解析 tokens
-  const tokens = useMemo(() => sentenceText.split(/(\s+)/), [sentenceText]);
+  const tokens = useMemo(
+    () =>
+      sentenceText.match(/[a-zA-Z0-9]+(?:['-][a-zA-Z0-9]+)*|\s+|[^\s]/g) || [],
+    [sentenceText],
+  );
 
   // 构建词汇索引映射
   const { wordIndexMap } = useMemo(() => {
@@ -172,7 +182,7 @@ export const SentenceBlock = memo(function SentenceBlock({
     const wordIndexMap: Record<number, number> = {};
 
     tokens.forEach((token, tokenIdx) => {
-      if (/\S/.test(token)) {
+      if (isWordToken(token)) {
         wordIndexMap[wordCount] = tokenIdx;
         wordCount += 1;
       }
@@ -250,6 +260,13 @@ export const SentenceBlock = memo(function SentenceBlock({
       // 空白字符
       if (!/\S/.test(token)) {
         result.push(<span key={`ws-${i}`}>{token}</span>);
+        i++;
+        continue;
+      }
+
+      // 非单词标点等字符
+      if (!isWordToken(token)) {
+        result.push(<span key={`tok-${i}`}>{token}</span>);
         i++;
         continue;
       }
@@ -350,7 +367,7 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 普通单词
       const clean = normalizeWordToken(token);
-      const isWord = /^[a-zA-Z0-9'-]+$/.test(clean);
+      const isWord = isWordToken(clean);
 
       if (!isWord) {
         result.push(<span key={`tok-${i}`}>{token}</span>);
@@ -393,7 +410,9 @@ export const SentenceBlock = memo(function SentenceBlock({
         );
       }
 
-      wordIdx++;
+      if (isWord) {
+        wordIdx++;
+      }
       i++;
     }
 

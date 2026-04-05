@@ -54,4 +54,17 @@ describe("SentenceBlock collocation precedence", () => {
 
     expect(html).toContain("study-highlight");
   });
+
+  it("does not merge words across an em dash", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="Servo actuators—the hinge differs."
+        showHighlights={true}
+      />,
+    );
+
+    expect(html).toContain('data-word="actuators"');
+    expect(html).toContain('data-word="the"');
+    expect(html).not.toContain("actuatorsthe");
+  });
 });
