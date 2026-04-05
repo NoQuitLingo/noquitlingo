@@ -116,6 +116,35 @@ def test_collocation_normalization_and_json_helpers():
     assert service._parse_collocation_payload("bad payload") == []
 
 
+def test_collocation_normalization_realigns_shifted_word_indices():
+    service = ss_mod.SentenceStudyService()
+    sentence = (
+        "The company is also developing an AI-driven game, Zhaoyang Legend , "
+        "set in a fantasy realm where players must ascend to the throne "
+        "as a young crown prince and manage a kingdom."
+    )
+    words = service._tokenize_sentence_words(sentence)
+    assert words[25:28] == ["crown", "prince", "and"]
+
+    fixed = service._normalize_collocation_item(
+        {
+            "text": "crown prince",
+            "start_word_idx": 26,
+            "end_word_idx": 27,
+            "difficulty": 2,
+        },
+        words,
+    )
+
+    assert fixed is not None
+    assert fixed["start_word_idx"] == 25
+    assert fixed["end_word_idx"] == 26
+    assert words[fixed["start_word_idx"] : fixed["end_word_idx"] + 1] == [
+        "crown",
+        "prince",
+    ]
+
+
 @pytest.mark.asyncio
 async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     service = ss_mod.SentenceStudyService()

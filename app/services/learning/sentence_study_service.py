@@ -38,6 +38,8 @@ from app.services.learning.sentence_study_prompts import (
 
 logger = logging.getLogger(__name__)
 
+WORD_TOKEN_REGEX = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*", flags=re.UNICODE)
+
 
 # =============================================================================
 # In-Memory Caches
@@ -99,6 +101,50 @@ class SentenceStudyService:
 
     def get_image_suitability_cache_key(self, word: str, sentence: str) -> str:
         return hashlib.md5(f"{word}|{sentence}|image_check".encode()).hexdigest()
+
+    def _normalize_word_token(self, token: str) -> str:
+        token = str(token or "").replace("’", "'").strip().lower()
+        if not token:
+            return ""
+        matches = WORD_TOKEN_REGEX.findall(token)
+        if not matches:
+            return ""
+        return matches[0]
+
+    def _tokenize_sentence_words(self, sentence: str) -> List[str]:
+        if not sentence:
+            return []
+        return WORD_TOKEN_REGEX.findall(sentence)
+
+    def _find_phrase_span(
+        self,
+        words: List[str],
+        phrase_tokens: List[str],
+        preferred_start: Optional[int] = None,
+    ) -> Optional[tuple[int, int]]:
+        if not words or not phrase_tokens or len(phrase_tokens) > len(words):
+            return None
+
+        normalized_words = [self._normalize_word_token(w) for w in words]
+        normalized_phrase = [self._normalize_word_token(t) for t in phrase_tokens]
+        normalized_phrase = [t for t in normalized_phrase if t]
+        if not normalized_phrase:
+            return None
+
+        candidates: List[int] = []
+        window = len(normalized_phrase)
+        for idx in range(len(normalized_words) - window + 1):
+            if normalized_words[idx : idx + window] == normalized_phrase:
+                candidates.append(idx)
+
+        if not candidates:
+            return None
+
+        if preferred_start is None:
+            best_start = candidates[0]
+        else:
+            best_start = min(candidates, key=lambda idx: abs(idx - preferred_start))
+        return best_start, best_start + window - 1
 
     def _estimate_difficulty_from_phrase(self, phrase_text: str) -> int:
         phrase = (phrase_text or "").strip().lower()
@@ -298,6 +344,29 @@ class SentenceStudyService:
 
         if not words:
             return None
+
+        phrase_tokens = self._tokenize_sentence_words(text)
+        normalized_phrase_tokens = [
+            self._normalize_word_token(w) for w in phrase_tokens
+        ]
+        normalized_phrase_tokens = [w for w in normalized_phrase_tokens if w]
+
+        def _span_matches_phrase(start: int, end: int) -> bool:
+            if start < 0 or end < start or end >= len(words):
+                return False
+            if not normalized_phrase_tokens:
+                return True
+            span_tokens = [
+                self._normalize_word_token(w) for w in words[start : end + 1]
+            ]
+            span_tokens = [w for w in span_tokens if w]
+            return span_tokens == normalized_phrase_tokens
+
+        if not _span_matches_phrase(start_idx, end_idx):
+            found_span = self._find_phrase_span(words, phrase_tokens, start_idx)
+            if found_span:
+                start_idx, end_idx = found_span
+
         if start_idx < 0 or end_idx < start_idx or end_idx >= len(words):
             return None
 
@@ -1146,7 +1215,7 @@ class SentenceStudyService:
         Detect collocations with caching (Memory -> DB -> LLM).
         """
         cache_key = self.get_collocation_cache_key(sentence)
-        words = sentence.split()
+        words = self._tokenize_sentence_words(sentence)
 
         # 1. Check in-memory
         if cache_key in _collocation_cache:
