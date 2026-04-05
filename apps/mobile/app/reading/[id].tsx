@@ -25,6 +25,10 @@ import ImageLightbox from "../../src/components/ImageLightbox";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import {
+  playAuthenticatedTts,
+  stopTtsPlayback,
+} from "../../src/utils/ttsAudio";
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronLeft,
@@ -91,9 +95,8 @@ function ReadingScreen() {
   // Cleanup audio on unmount
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.unloadAsync();
-      }
+      void stopTtsPlayback(audioRef.current);
+      audioRef.current = null;
     };
   }, []);
 
@@ -251,16 +254,8 @@ function ReadingScreen() {
 
   const playTtsAudio = useCallback(async (text: string) => {
     if (!text) return;
-    if (audioRef.current) {
-      await audioRef.current.unloadAsync();
-    }
     try {
-      const url = `${getApiBaseUrl()}/api/tts?text=${encodeURIComponent(text)}`;
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true },
-      );
-      audioRef.current = sound;
+      audioRef.current = await playAuthenticatedTts(text, audioRef.current);
     } catch (e) {
       console.error("TTS playback failed", e);
     }

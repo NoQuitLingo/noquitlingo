@@ -66,6 +66,11 @@ import { sortUnclearMarks } from "./unclearMarks";
 import { mergePodcastResumePosition } from "./podcastResumePosition";
 import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTracker";
 import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
+import {
   clampReplayCount,
   createReplayTask,
   isOutsideReplayWindow,
@@ -277,7 +282,7 @@ export default function UnifiedPlayerView() {
       contentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
-  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
+  const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
   const focusReplayCueContextRef = useRef<AudioContext | null>(null);
   const focusReplayStartTimerRef = useRef<number | null>(null);
   const focusReplayStartTokenRef = useRef(0);
@@ -849,15 +854,23 @@ export default function UnifiedPlayerView() {
     (text: string) => {
       markPodcastInteraction();
       if (!text) return;
-      inspectorAudioRef.current?.pause();
-      const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
-      inspectorAudioRef.current = audio;
-      audio.play().catch((error) => {
-        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
-      });
+      playAuthenticatedTts(text, inspectorAudioRef.current)
+        .then((handle) => {
+          inspectorAudioRef.current = handle;
+        })
+        .catch((error) => {
+          console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+        });
     },
     [markPodcastInteraction],
   );
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(inspectorAudioRef.current);
+      inspectorAudioRef.current = null;
+    };
+  }, []);
 
   const handleMarkWordAsKnown = useCallback(
     async (word: string) => {

@@ -180,11 +180,6 @@ export function useCollocationLoader(
           // Incremental render: publish each finished chunk immediately
           setVersion((v) => v + 1);
         }
-
-        console.log(
-          "[useCollocationLoader] Cache updated, triggering re-render. Cache size:",
-          cacheRef.current.size,
-        );
       } catch (e) {
         console.error("[useCollocationLoader] Batch load failed:", e);
         // Clear pending on error

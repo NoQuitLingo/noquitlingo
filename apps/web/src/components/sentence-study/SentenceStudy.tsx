@@ -29,6 +29,11 @@ import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
 } from "../../utils/customWordbook";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
 
 // View components
 import {
@@ -241,7 +246,7 @@ const SentenceStudy = () => {
   const { addToast } = useToast();
 
   // Refs
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
   const initialLoadDoneRef = useRef(false);
@@ -620,10 +625,18 @@ const SentenceStudy = () => {
 
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    if (audioRef.current) audioRef.current.pause();
-    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
-    audioRef.current = audio;
-    audio.play().catch(console.error);
+    playAuthenticatedTts(text, ttsPlaybackRef.current)
+      .then((handle) => {
+        ttsPlaybackRef.current = handle;
+      })
+      .catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(ttsPlaybackRef.current);
+      ttsPlaybackRef.current = null;
+    };
   }, []);
 
   async function startStudying(sourceId: string) {

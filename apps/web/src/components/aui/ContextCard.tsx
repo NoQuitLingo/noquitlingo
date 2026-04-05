@@ -4,7 +4,7 @@
  * This component receives all data via props and emits actions via callbacks.
  * It should be registered in the AUI registry and rendered by AUIStreamHydrator.
  */
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Volume2,
   VolumeX,
@@ -13,6 +13,11 @@ import {
   BookOpen,
   Languages,
 } from "lucide-react";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
 
 type ContextStatus = "unseen" | "learning" | "mastered";
 
@@ -118,39 +123,48 @@ const ContextCard = ({
   // Local state for status - allows UI updates without backend
   const [localStatus, setLocalStatus] = useState<ContextStatus>(status);
   const [showTranslation, setShowTranslation] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<TtsPlaybackHandle | null>(null);
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(audioRef.current);
+      audioRef.current = null;
+    };
+  }, []);
 
   // Play TTS audio
   const handlePlayAudio = async () => {
     if (isPlaying) {
-      audioRef.current?.pause();
+      stopAndReleaseTts(audioRef.current);
+      audioRef.current = null;
       setIsPlaying(false);
       return;
     }
 
     setIsLoadingAudio(true);
     try {
-      // Use TTS API with text content directly
-      const audioUrl = `/api/tts?text=${encodeURIComponent(text_content)}`;
+      const playback = await playAuthenticatedTts(
+        text_content,
+        audioRef.current,
+      );
+      audioRef.current = playback;
 
-      if (audioRef.current) {
-        audioRef.current.src = audioUrl;
-      } else {
-        audioRef.current = new Audio(audioUrl);
-      }
-
-      audioRef.current.onplay = () => {
+      playback.audio.onplay = () => {
         setIsPlaying(true);
         setIsLoadingAudio(false);
       };
-      audioRef.current.onended = () => setIsPlaying(false);
-      audioRef.current.onerror = () => {
+      playback.audio.onended = () => {
+        playback.release();
+        setIsPlaying(false);
+      };
+      playback.audio.onerror = () => {
+        playback.release();
         setIsPlaying(false);
         setIsLoadingAudio(false);
         console.error("Failed to play audio");
       };
-
-      await audioRef.current.play();
+      setIsPlaying(!playback.audio.paused);
+      setIsLoadingAudio(false);
 
       // Emit AUI action
       onAction?.("audio_played", { context_id: id, word });

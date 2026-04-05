@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -15,6 +15,11 @@ import WordInspector from "../reading/WordInspector";
 import MemoizedSentence from "../reading/MemoizedSentence";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { navigateBackOr } from "../../utils/navigation";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
 
 /**
  * Proficiency Lab - Calibration Mission
@@ -22,6 +27,7 @@ import { navigateBackOr } from "../../utils/navigation";
  */
 const LabCalibration = () => {
   const navigate = useNavigate();
+  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
 
   type Step =
     | "intro"
@@ -64,6 +70,13 @@ const LabCalibration = () => {
   // Initial Load
   useEffect(() => {
     void fetchSession(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(ttsPlaybackRef.current);
+      ttsPlaybackRef.current = null;
+    };
   }, []);
 
   const fetchSession = async (level: number) => {
@@ -311,8 +324,16 @@ const LabCalibration = () => {
           currentSentenceContext={null}
           onClose={() => setSelectedWord(null)}
           onPlayAudio={(word: string) => {
-            const url = `/api/tts?text=${encodeURIComponent(word)}`;
-            new Audio(url).play();
+            playAuthenticatedTts(word, ttsPlaybackRef.current)
+              .then((handle) => {
+                ttsPlaybackRef.current = handle;
+              })
+              .catch((error) => {
+                console.error(
+                  "[LabCalibration] Failed to play pronunciation:",
+                  error,
+                );
+              });
           }}
           onMarkAsKnown={handleMarkAsKnown}
         />

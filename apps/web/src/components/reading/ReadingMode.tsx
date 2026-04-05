@@ -48,6 +48,11 @@ import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
 } from "../../utils/customWordbook";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
 
 import { useToast, Dialog, DialogButton } from "../ui";
 
@@ -302,7 +307,7 @@ const ReadingMode = () => {
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
 
   // Audio
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
 
   // Lightbox
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(
@@ -672,19 +677,23 @@ const ReadingMode = () => {
         window.clearInterval(jumpRetryTimerRef.current);
         jumpRetryTimerRef.current = null;
       }
+      stopAndReleaseTts(ttsPlaybackRef.current);
+      ttsPlaybackRef.current = null;
       void shutdownTracker();
     };
   }, [shutdownTracker]);
 
-  const playTtsAudio = useCallback((text: string) => {
+  const playTtsAudio = useCallback(async (text: string) => {
     if (!text) return;
-    if (audioRef.current) {
-      audioRef.current.pause();
+
+    try {
+      ttsPlaybackRef.current = await playAuthenticatedTts(
+        text,
+        ttsPlaybackRef.current,
+      );
+    } catch (e) {
+      console.error("[ReadingMode] Failed to play TTS audio:", e);
     }
-    const url = `/api/tts?text=${encodeURIComponent(text)}`;
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    audio.play().catch((e) => console.error(e));
   }, []);
 
   const jumpToSentence = useCallback(

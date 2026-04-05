@@ -32,6 +32,11 @@ import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
 import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../utils/ttsAudio";
 
 interface ReviewQueueItem {
   id: number;
@@ -291,7 +296,7 @@ const ReviewQueue = () => {
   } = useWordExplainer() as WordExplainerState;
 
   // Audio ref
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
 
   // Timer state
   const [startTime, setStartTime] = useState(Date.now());
@@ -456,20 +461,25 @@ const ReviewQueue = () => {
   // Play TTS
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-    const url = `/api/tts?text=${encodeURIComponent(text)}`;
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    audio.play().catch((e) => {
-      // Ignore autoplay blocks (NotAllowedError)
-      if (e.name === "NotAllowedError") {
-        console.debug("Autoplay blocked by browser policy");
-        return;
-      }
-      console.error(e);
-    });
+    playAuthenticatedTts(text, ttsPlaybackRef.current)
+      .then((handle) => {
+        ttsPlaybackRef.current = handle;
+      })
+      .catch((e) => {
+        // Ignore autoplay blocks (NotAllowedError)
+        if (e instanceof Error && e.name === "NotAllowedError") {
+          console.debug("Autoplay blocked by browser policy");
+          return;
+        }
+        console.error(e);
+      });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(ttsPlaybackRef.current);
+      ttsPlaybackRef.current = null;
+    };
   }, []);
 
   // Wrapper for word click to handle auto-pronounce

@@ -5,7 +5,10 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward } from "lucide-react-native";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Audio } from 'expo-av';
-import { getApiBaseUrl } from "../../src/lib/platform-init";
+import {
+  playAuthenticatedTts,
+  stopTtsPlayback,
+} from "../../src/utils/ttsAudio";
 
 const styles = StyleSheet.create({
   surfaceStrong: {
@@ -163,17 +166,10 @@ export default function ReviewScreen() {
 
   const playAudio = useCallback(async (text: string) => {
     try {
-      if (soundRef.current) {
-        await soundRef.current.unloadAsync();
-      }
-      const baseUrl = getApiBaseUrl();
-      const url = `${baseUrl}/api/tts?text=${encodeURIComponent(text)}`;
-      
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url }, 
-        { shouldPlay: true }
+      soundRef.current = await playAuthenticatedTts(
+        text,
+        soundRef.current,
       );
-      soundRef.current = sound;
     } catch (e) {
       console.error("Failed to play audio", e);
     }
@@ -188,9 +184,8 @@ export default function ReviewScreen() {
 
   useEffect(() => {
     return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync();
-      }
+      void stopTtsPlayback(soundRef.current);
+      soundRef.current = null;
     };
   }, []);
 

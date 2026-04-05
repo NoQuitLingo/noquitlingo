@@ -29,6 +29,11 @@ import { apiPut } from "../../api/auth";
 import { getUnfamiliarItems } from "../../api/client";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
+import {
+  playAuthenticatedTts,
+  stopAndReleaseTts,
+  type TtsPlaybackHandle,
+} from "../../utils/ttsAudio";
 
 interface AudiobookTrack {
   index: number;
@@ -82,7 +87,7 @@ export default function AudiobookPlayerView() {
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
-  const inspectorAudioRef = useRef<HTMLAudioElement | null>(null);
+  const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
   const { addToast } = useToast();
 
   // Word explanation
@@ -183,12 +188,20 @@ export default function AudiobookPlayerView() {
 
   const handlePlayInspectorAudio = useCallback((text: string) => {
     if (!text) return;
-    inspectorAudioRef.current?.pause();
-    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
-    inspectorAudioRef.current = audio;
-    audio.play().catch((error) => {
-      console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
-    });
+    playAuthenticatedTts(text, inspectorAudioRef.current)
+      .then((handle) => {
+        inspectorAudioRef.current = handle;
+      })
+      .catch((error) => {
+        console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
+      });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAndReleaseTts(inspectorAudioRef.current);
+      inspectorAudioRef.current = null;
+    };
   }, []);
 
   const handleMarkWordAsKnown = useCallback(
