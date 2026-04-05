@@ -58,6 +58,7 @@ function TextContentRendererComponent({
   onSentenceClick,
   onImageClick,
   tracker,
+  trackerRef,
   visibleCount: initialVisibleCount,
 }: ContentRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -118,7 +119,7 @@ function TextContentRendererComponent({
 
   // 句子可见性追踪
   useEffect(() => {
-    if (!tracker) return;
+    if (!tracker && !trackerRef) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -126,7 +127,11 @@ function TextContentRendererComponent({
           if (entry.isIntersecting) {
             const idx = (entry.target as HTMLElement).dataset.sentenceIdx;
             if (idx) {
-              tracker.onSentenceView(parseInt(idx, 10));
+              const parsedIdx = parseInt(idx, 10);
+              if (!Number.isNaN(parsedIdx)) {
+                trackerRef?.current?.onSentenceView(parsedIdx);
+                tracker?.onSentenceView(parsedIdx);
+              }
             }
           }
         });
@@ -141,7 +146,7 @@ function TextContentRendererComponent({
     sentenceEls.forEach((el) => observer.observe(el));
 
     return () => observer.disconnect();
-  }, [totalContentCount, visibleCount, tracker]);
+  }, [totalContentCount, visibleCount, tracker, trackerRef]);
 
   // 事件委托处理点击
   const handleClick = useCallback(
@@ -175,9 +180,10 @@ function TextContentRendererComponent({
       if (cleanWord.length < 2) return;
 
       onWordClick?.(cleanWord, sentence || "");
+      trackerRef?.current?.onWordClick();
       tracker?.onWordClick();
     },
-    [onWordClick, onSentenceClick, tracker],
+    [onWordClick, onSentenceClick, tracker, trackerRef],
   );
 
   // 构建图片 URL

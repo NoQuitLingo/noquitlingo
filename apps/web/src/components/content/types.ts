@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 // ============================================================
 // Source & Block Types (Mirror backend enums)
@@ -153,6 +153,9 @@ export interface ContentRendererProps {
 
   /** 阅读追踪器 */
   tracker?: ReadingTrackerRef;
+
+  /** 阅读追踪器 Ref（避免在父组件渲染阶段读取 ref.current） */
+  trackerRef?: RefObject<ReadingTrackerRef | null>;
 
   /** 可见内容数量（渐进加载） */
   visibleCount?: number;

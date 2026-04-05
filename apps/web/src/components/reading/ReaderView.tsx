@@ -695,7 +695,7 @@ const ReaderView = ({
                   onWordClick,
                   onSentenceClick,
                   onImageClick,
-                  tracker: trackerRef?.current ?? undefined,
+                  trackerRef,
                   visibleCount,
                   metadata: article.metadata,
                 })}
