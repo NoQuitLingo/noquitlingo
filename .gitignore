@@ -26,6 +26,8 @@ deploy/logs/
 
 node_modules/
 package-lock.json
+**/package-lock.json
+apps/**/pnpm-lock.yaml
 
 docs/voice/deepgram/examples
 
