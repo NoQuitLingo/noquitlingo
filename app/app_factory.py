@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import logging
 import os
 import socket
@@ -339,6 +340,40 @@ def register_remote_log_route(app: FastAPI) -> None:
 
         return f"{parsed.scheme}://{parsed.netloc}"
 
+    def _is_local_host(host: str | None) -> bool:
+        if not host:
+            return False
+
+        if host.lower() == "localhost":
+            return True
+
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            mapped = address.ipv4_mapped
+            return mapped.is_loopback or mapped.is_unspecified
+
+        return address.is_loopback or address.is_unspecified
+
+    def _is_loopback_origin(origin: str | None) -> bool:
+        normalized = _normalize_origin(origin or "")
+        if not normalized:
+            return False
+
+        try:
+            parsed = urlparse(normalized)
+        except Exception:
+            return False
+
+        host = parsed.hostname
+        if not host:
+            return False
+
+        return _is_local_host(host)
+
     def _can_accept_remote_log(request: Request, is_authenticated: bool) -> bool:
         if _is_debug_enabled() and settings.DEBUG_PUBLIC_LOG_INGEST:
             return True
@@ -347,11 +382,22 @@ def register_remote_log_route(app: FastAPI) -> None:
             return True
 
         request_origin = _normalize_origin(request.headers.get("origin", ""))
+        request_base_origin = _normalize_origin(str(request.base_url))
+        request_client_host = request.client.host if request.client else None
+
         if not request_origin:
+            if _is_loopback_origin(request_base_origin) and _is_local_host(
+                request_client_host
+            ):
+                return True
             return False
 
-        request_base_origin = _normalize_origin(str(request.base_url))
         if request_base_origin and request_origin == request_base_origin:
+            return True
+
+        if _is_loopback_origin(request_origin) and _is_loopback_origin(
+            request_base_origin
+        ):
             return True
 
         allowed_origins = {
@@ -382,6 +428,15 @@ def register_remote_log_route(app: FastAPI) -> None:
     ):
         is_authenticated = _request_has_valid_access_token(request)
         if not _can_accept_remote_log(request, is_authenticated=is_authenticated):
+            request_origin = request.headers.get("origin", "")
+            request_base_origin = str(request.base_url)
+            request_client_host = request.client.host if request.client else ""
+            logger.warning(
+                "Rejected /api/logs request: origin=%r base=%r client=%r",
+                request_origin,
+                request_base_origin,
+                request_client_host,
+            )
             raise HTTPException(
                 status_code=http_status.HTTP_403_FORBIDDEN,
                 detail="Remote log ingestion is not allowed",

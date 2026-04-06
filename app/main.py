@@ -1,6 +1,7 @@
 import copy
 import logging
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from uvicorn.config import LOGGING_CONFIG
@@ -43,12 +44,14 @@ if __name__ == "__main__":
     ssl_keyfile = "key.pem" if os.path.exists("key.pem") else None
     ssl_certfile = "cert.pem" if os.path.exists("cert.pem") else None
     use_https = os.getenv("USE_HTTPS", "false").lower() == "true"
+    app_dir = Path(__file__).resolve().parent
 
     run_kwargs = {
         "app": "app.main:app",
         "host": "0.0.0.0",
         "port": 8000,
         "reload": True,
+        "reload_dirs": [str(app_dir)],
         "reload_excludes": [".git", "__pycache__", "node_modules"],
         "log_config": log_config,
     }

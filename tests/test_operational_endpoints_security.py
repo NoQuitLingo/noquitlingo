@@ -81,6 +81,72 @@ def test_remote_log_allows_explicit_origin_allowlist(monkeypatch):
     assert response.json()["status"] == "ok"
 
 
+def test_remote_log_allows_loopback_cross_origin_in_local_dev(monkeypatch):
+    monkeypatch.setenv("DEBUG", "false")
+    app = _build_app(monkeypatch)
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+
+    response = client.post(
+        "/api/logs",
+        json=_sample_log_payload(),
+        headers={"origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_remote_log_allows_loopback_without_origin(monkeypatch):
+    monkeypatch.setenv("DEBUG", "false")
+    app = _build_app(monkeypatch)
+    client = TestClient(
+        app,
+        base_url="http://127.0.0.1:8000",
+        client=("127.0.0.1", 50000),
+    )
+
+    response = client.post(
+        "/api/logs",
+        json=_sample_log_payload(),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_remote_log_allows_ipv4_mapped_loopback_without_origin(monkeypatch):
+    monkeypatch.setenv("DEBUG", "false")
+    app = _build_app(monkeypatch)
+    client = TestClient(
+        app,
+        base_url="http://127.0.0.1:8000",
+        client=("::ffff:127.0.0.1", 50000),
+    )
+
+    response = client.post(
+        "/api/logs",
+        json=_sample_log_payload(),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_remote_log_allows_local_origin_when_base_is_unspecified(monkeypatch):
+    monkeypatch.setenv("DEBUG", "false")
+    app = _build_app(monkeypatch)
+    client = TestClient(app, base_url="http://0.0.0.0:8000")
+
+    response = client.post(
+        "/api/logs",
+        json=_sample_log_payload(),
+        headers={"origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
 def test_remote_log_allows_authenticated_request(monkeypatch):
     monkeypatch.setenv("DEBUG", "false")
     app = _build_app(monkeypatch)

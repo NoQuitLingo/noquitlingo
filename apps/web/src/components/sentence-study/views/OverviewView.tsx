@@ -2,7 +2,6 @@
  * OverviewView - Article Overview before studying
  * Shows summary, Chinese translation, key topics, and difficulty hint
  */
-import { motion } from "framer-motion";
 import { ChevronLeft, BookOpen, Loader2, GraduationCap } from "lucide-react";
 import { usePodcast } from "../../../context/PodcastContext";
 
@@ -142,12 +141,7 @@ const OverviewView = ({
               </p>
             </div>
           ) : (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, ease: "easeOut" }}
-              className="space-y-8"
-            >
+            <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
               {/* English Summary */}
               <div
                 className={`p-8 border border-border bg-bg-surface backdrop-blur-md rounded-2xl shadow-soft transition-all duration-500 hover:border-border-hover ${isStreaming ? "border-t-accent-primary/50 shadow-[0_-5px_20px_-5px_rgba(var(--color-accent-primary-rgb),0.1)]" : ""}`}
@@ -229,7 +223,7 @@ const OverviewView = ({
                   </button>
                 </div>
               )}
-            </motion.div>
+            </div>
           )}
         </div>
       </main>

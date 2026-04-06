@@ -144,7 +144,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
-          "ui-vendor": ["framer-motion", "lucide-react"],
+          "ui-vendor": ["lucide-react"],
           "chart-vendor": ["chart.js", "react-chartjs-2"],
           "markdown-vendor": ["react-markdown"],
         },

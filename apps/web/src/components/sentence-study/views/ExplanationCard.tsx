@@ -1,6 +1,5 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Sparkles,
   CheckCircle,
@@ -116,151 +115,135 @@ const ExplanationCard = ({
   if (!simplifiedText && !isSimplifying) return null;
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={simplifyStage}
-        initial={{ opacity: 0, y: 20, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-border shadow-card backdrop-blur-md bg-bg-surface/95`}
-      >
-        {/* Dynamic Gradient Background */}
-        <div
-          className={`absolute inset-0 bg-gradient-to-b ${config.gradient} opacity-20 pointer-events-none`}
-        />
+    <div
+      className={`w-full mt-4 md:mt-8 relative overflow-hidden rounded-xl border border-border shadow-card backdrop-blur-md bg-bg-surface/95 transition-all duration-300`}
+    >
+      {/* Dynamic Gradient Background */}
+      <div
+        className={`absolute inset-0 bg-gradient-to-b ${config.gradient} opacity-20 pointer-events-none`}
+      />
 
-        {/* Top Border Accent */}
-        <div
-          className={`absolute top-0 left-0 right-0 h-1 ${config.bgColor} shadow-[0_0_10px_currentColor] opacity-80`}
-        />
+      {/* Top Border Accent */}
+      <div
+        className={`absolute top-0 left-0 right-0 h-1 ${config.bgColor} shadow-[0_0_10px_currentColor] opacity-80`}
+      />
 
-        <div className="relative p-4 md:p-8">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-4 md:mb-6">
-            <div className="flex items-center gap-3">
-              <div
-                className={`p-2 rounded-lg bg-bg-elevated border border-border ${config.color}`}
+      <div className="relative p-4 md:p-8">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-4 md:mb-6">
+          <div className="flex items-center gap-3">
+            <div
+              className={`p-2 rounded-lg bg-bg-elevated border border-border ${config.color}`}
+            >
+              <Icon className="w-5 h-5" />
+            </div>
+            <div>
+              <h3
+                className={`font-bold uppercase tracking-wider text-sm ${config.color} drop-shadow-sm`}
               >
-                <Icon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3
-                  className={`font-bold uppercase tracking-wider text-sm ${config.color} drop-shadow-sm`}
-                >
-                  {config.label}
-                </h3>
-                <div className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
-                  <span>Stage {simplifyStage}/4</span>
-                  <span className="w-1 h-1 rounded-full bg-text-muted" />
-                  <span>AI Analysis</span>
-                </div>
+                {config.label}
+              </h3>
+              <div className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
+                <span>Stage {simplifyStage}/4</span>
+                <span className="w-1 h-1 rounded-full bg-text-muted" />
+                <span>AI Analysis</span>
               </div>
             </div>
+          </div>
 
-            {isSimplifying && (
-              <div className="flex items-center gap-1.5">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span
-                    className={`animate-ping absolute inline-flex h-full w-full rounded-full ${config.bgColor} opacity-75`}
-                  ></span>
-                  <span
-                    className={`relative inline-flex rounded-full h-2.5 w-2.5 ${config.bgColor}`}
-                  ></span>
+          {isSimplifying && (
+            <div className="flex items-center gap-1.5">
+              <span className="relative flex h-2.5 w-2.5">
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full ${config.bgColor} opacity-75`}
+                ></span>
+                <span
+                  className={`relative inline-flex rounded-full h-2.5 w-2.5 ${config.bgColor}`}
+                ></span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Content */}
+        <div
+          className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-light-surface/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
+        >
+          {simplifiedText ? (
+            <div className="animate-in fade-in duration-300">
+              <ReactMarkdown components={markdownComponents}>
+                {simplifiedText}
+              </ReactMarkdown>
+            </div>
+          ) : (
+            isSimplifying && (
+              <div className="flex flex-col items-center justify-center py-8 gap-4 opacity-50">
+                <div className="flex gap-2">
+                  <div
+                    className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
+                    style={{ animationDelay: "0ms" }}
+                  />
+                  <div
+                    className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
+                    style={{ animationDelay: "150ms" }}
+                  />
+                  <div
+                    className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
+                    style={{ animationDelay: "300ms" }}
+                  />
+                </div>
+                <span className="font-mono text-xs uppercase tracking-widest">
+                  Processing Context...
                 </span>
               </div>
-            )}
-          </div>
-
-          {/* Content */}
-          <div
-            className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-light-surface/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
-          >
-            {simplifiedText ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4 }}
+            )
+          )}
+          {!isSimplifying && simplifiedText === "加载失败，请重试" && (
+            <div className="flex flex-col items-center justify-center py-6 gap-4">
+              <button
+                onClick={() => onRetry?.()}
+                className="flex items-center gap-2 px-6 py-2.5 bg-semantic-danger/20 hover:bg-semantic-danger/30 text-semantic-danger border border-semantic-danger/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
               >
-                <ReactMarkdown components={markdownComponents}>
-                  {simplifiedText}
-                </ReactMarkdown>
-              </motion.div>
-            ) : (
-              isSimplifying && (
-                <div className="flex flex-col items-center justify-center py-8 gap-4 opacity-50">
-                  <div className="flex gap-2">
-                    <div
-                      className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
-                      style={{ animationDelay: "0ms" }}
-                    />
-                    <div
-                      className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
-                      style={{ animationDelay: "150ms" }}
-                    />
-                    <div
-                      className={`w-2 h-2 rounded-full ${config.bgColor} animate-bounce`}
-                      style={{ animationDelay: "300ms" }}
-                    />
-                  </div>
-                  <span className="font-mono text-xs uppercase tracking-widest">
-                    Processing Context...
-                  </span>
-                </div>
-              )
-            )}
-            {!isSimplifying && simplifiedText === "加载失败，请重试" && (
-              <div className="flex flex-col items-center justify-center py-6 gap-4">
-                <button
-                  onClick={() => onRetry?.()}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-semantic-danger/20 hover:bg-semantic-danger/30 text-semantic-danger border border-semantic-danger/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>重试加载</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Actions */}
-          {!isSimplifying &&
-            simplifiedText &&
-            simplifiedText !== "加载失败，请重试" && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6"
-              >
-                <button
-                  onClick={() => onSimplifiedResponse(true)}
-                  className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-accent-primary bg-accent-primary text-bg-base hover:bg-accent-primary/90 active:scale-95 shadow-sm"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  <span className="truncate">
-                    {simplifyStage === 4 ? "Understood" : "Got it"}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => onSimplifiedResponse(false)}
-                  className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
-                    simplifyStage < 4
-                      ? "border-border-default bg-bg-elevated text-text-secondary hover:bg-bg-surface hover:text-text-primary shadow-sm"
-                      : "border-border text-text-muted bg-bg-surface cursor-not-allowed opacity-50"
-                  }`}
-                  disabled={simplifyStage >= 4}
-                >
-                  <HelpCircle className="w-4 h-4" />
-                  <span className="truncate">
-                    {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
-                  </span>
-                </button>
-              </motion.div>
-            )}
+                <RefreshCw className="w-4 h-4" />
+                <span>重试加载</span>
+              </button>
+            </div>
+          )}
         </div>
-      </motion.div>
-    </AnimatePresence>
+
+        {/* Actions */}
+        {!isSimplifying &&
+          simplifiedText &&
+          simplifiedText !== "加载失败，请重试" && (
+            <div className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6 animate-in fade-in slide-in-from-bottom-1 duration-300">
+              <button
+                onClick={() => onSimplifiedResponse(true)}
+                className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-accent-primary bg-accent-primary text-bg-base hover:bg-accent-primary/90 active:scale-95 shadow-sm"
+              >
+                <CheckCircle className="w-4 h-4" />
+                <span className="truncate">
+                  {simplifyStage === 4 ? "Understood" : "Got it"}
+                </span>
+              </button>
+
+              <button
+                onClick={() => onSimplifiedResponse(false)}
+                className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
+                  simplifyStage < 4
+                    ? "border-border-default bg-bg-elevated text-text-secondary hover:bg-bg-surface hover:text-text-primary shadow-sm"
+                    : "border-border text-text-muted bg-bg-surface cursor-not-allowed opacity-50"
+                }`}
+                disabled={simplifyStage >= 4}
+              >
+                <HelpCircle className="w-4 h-4" />
+                <span className="truncate">
+                  {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
+                </span>
+              </button>
+            </div>
+          )}
+      </div>
+    </div>
   );
 };
 
