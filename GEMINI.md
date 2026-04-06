@@ -456,15 +456,15 @@ A centralized logging system that collects both frontend and backend logs.
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category        | Description                   | Color  |
+| Category | Description | Color |
 | --------------- | ----------------------------- | ------ |
-| `user_input`    | User speech/text, STT results | Blue   |
-| `agent_output`  | AI responses, TTS             | Green  |
-| `function_call` | Tool/function executions      | Violet |
-| `audio`         | Audio processing, chunks      | Cyan   |
-| `network`       | API calls, WebSocket, latency | Yellow |
-| `lifecycle`     | Connect/disconnect/init       | White  |
-| `general`       | Default                       | White  |
+| `user_input` | User speech/text, STT results | Blue |
+| `agent_output` | AI responses, TTS | Green |
+| `function_call` | Tool/function executions | Violet |
+| `audio` | Audio processing, chunks | Cyan |
+| `network` | API calls, WebSocket, latency | Yellow |
+| `lifecycle` | Connect/disconnect/init | White |
+| `general` | Default | White |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 
@@ -526,7 +526,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 **User Data**:
 
-- `~/.lumoralingo/` - Storage for user/runtime data (auto-migrates legacy `~/.english_tense_practice/`)
+- `~/.lumoralingo/` - Storage for user/runtime data
 - **PostgreSQL**: Primary storage for sessions, stories, attempts, and chat history
 
 ## Common Pitfalls

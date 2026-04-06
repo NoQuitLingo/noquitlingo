@@ -9,7 +9,6 @@ wheels/
 # Virtual environments
 .venv
 .env
-.english_tense_practice/
 .lumoralingo/
 
 # Resources (large dictionary files)

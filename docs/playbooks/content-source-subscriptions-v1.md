@@ -37,7 +37,7 @@ description: Use when changing discover/subscription/shelf/download flows, per-u
 
 ## Storage Root and Path Contracts
 
-- Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.lumoralingo/downloads`, auto-migrates legacy `~/.english_tense_practice`).
+- Unified download root: `CONTENT_DOWNLOAD_DIR` (default `~/.lumoralingo/downloads`).
 - Native reading path: `<CONTENT_DOWNLOAD_DIR>/epub/{item_id}`.
 - Native podcast shared artifact path: `<CONTENT_DOWNLOAD_DIR>/podcasts/__lumoralingo_shared_download__/...`.
 - EPUB provider catalog root defaults to `<CONTENT_DOWNLOAD_DIR>/epub` (or `EPUB_LIBRARY_DIR` override).

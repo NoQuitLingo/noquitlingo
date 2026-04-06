@@ -526,7 +526,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 **User Data**:
 
-- `~/.lumoralingo/` - Storage for user/runtime data (auto-migrates legacy `~/.english_tense_practice/`)
+- `~/.lumoralingo/` - Storage for user/runtime data
 - **PostgreSQL**: Primary storage for sessions, stories, attempts, and chat history
 
 ## Common Pitfalls
