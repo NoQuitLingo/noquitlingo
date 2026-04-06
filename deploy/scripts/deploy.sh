@@ -33,6 +33,8 @@ BUILD_PROXY_MODE="auto"
 UV_HTTP_TIMEOUT="180"
 UV_INDEX_URL=""
 UV_EXTRA_INDEX_URL=""
+UV_SYNC_RETRIES="4"
+UV_SYNC_RETRY_DELAY="15"
 
 CLI_APT_MIRROR=""
 CLI_BUILD_PROXY_MODE=""
@@ -70,6 +72,8 @@ help() {
     echo "  DEPLOY_UV_HTTP_TIMEOUT=180"
     echo "  DEPLOY_UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple"
     echo "  DEPLOY_UV_EXTRA_INDEX_URL=https://pypi.org/simple"
+    echo "  DEPLOY_UV_SYNC_RETRIES=4"
+    echo "  DEPLOY_UV_SYNC_RETRY_DELAY=15"
     echo "  DEPLOY_HTTP_PROXY=http://host:port"
     echo "  DEPLOY_HTTPS_PROXY=http://host:port"
     echo "  DEPLOY_NO_PROXY=localhost,127.0.0.1,.local"
@@ -140,6 +144,8 @@ BUILD_PROXY_MODE="auto"
 UV_HTTP_TIMEOUT="180"
 UV_INDEX_URL=""
 UV_EXTRA_INDEX_URL=""
+UV_SYNC_RETRIES="4"
+UV_SYNC_RETRY_DELAY="15"
 
 if [[ -n "$CLI_DEPLOY_CONFIG_FILE" ]]; then
     DEPLOY_CONFIG_FILE="$CLI_DEPLOY_CONFIG_FILE"
@@ -197,6 +203,12 @@ fi
 if [[ -n "${DEPLOY_UV_EXTRA_INDEX_URL:-}" ]]; then
     UV_EXTRA_INDEX_URL="$DEPLOY_UV_EXTRA_INDEX_URL"
 fi
+if [[ -n "${DEPLOY_UV_SYNC_RETRIES:-}" ]]; then
+    UV_SYNC_RETRIES="$DEPLOY_UV_SYNC_RETRIES"
+fi
+if [[ -n "${DEPLOY_UV_SYNC_RETRY_DELAY:-}" ]]; then
+    UV_SYNC_RETRY_DELAY="$DEPLOY_UV_SYNC_RETRY_DELAY"
+fi
 
 if [[ -n "$CLI_APT_MIRROR" ]]; then
     APT_MIRROR="$CLI_APT_MIRROR"
@@ -223,6 +235,16 @@ esac
 
 if ! [[ "$UV_HTTP_TIMEOUT" =~ ^[0-9]+$ ]]; then
     echo -e "${RED}Error: invalid DEPLOY_UV_HTTP_TIMEOUT '$UV_HTTP_TIMEOUT' (must be integer seconds).${NC}"
+    exit 1
+fi
+
+if ! [[ "$UV_SYNC_RETRIES" =~ ^[0-9]+$ ]] || [ "$UV_SYNC_RETRIES" -lt 1 ]; then
+    echo -e "${RED}Error: invalid DEPLOY_UV_SYNC_RETRIES '$UV_SYNC_RETRIES' (must be integer >= 1).${NC}"
+    exit 1
+fi
+
+if ! [[ "$UV_SYNC_RETRY_DELAY" =~ ^[0-9]+$ ]]; then
+    echo -e "${RED}Error: invalid DEPLOY_UV_SYNC_RETRY_DELAY '$UV_SYNC_RETRY_DELAY' (must be integer seconds).${NC}"
     exit 1
 fi
 
@@ -335,6 +357,8 @@ echo "  - NO_PROXY=${BUILD_NO_PROXY}"
 echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
 echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
 echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
+echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
+echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
 
 build_cmd=(compose build)
 if [[ -n "$BUILD_ARGS" ]]; then
@@ -346,6 +370,8 @@ build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
 build_cmd+=(--build-arg "UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT")
 build_cmd+=(--build-arg "UV_INDEX_URL=$UV_INDEX_URL")
 build_cmd+=(--build-arg "UV_EXTRA_INDEX_URL=$UV_EXTRA_INDEX_URL")
+build_cmd+=(--build-arg "UV_SYNC_RETRIES=$UV_SYNC_RETRIES")
+build_cmd+=(--build-arg "UV_SYNC_RETRY_DELAY=$UV_SYNC_RETRY_DELAY")
 
 if [[ "$PASS_PROXY" == true ]]; then
     echo -e "${YELLOW}Passing proxy build args to Docker build.${NC}"
@@ -369,6 +395,8 @@ echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
 echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
 echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
 echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
+echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
+echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
 echo "  - PROXY_BUILD_ARGS=$PASS_PROXY"
 
 # Build

@@ -52,6 +52,8 @@ ARG NO_PROXY=
 ARG UV_HTTP_TIMEOUT=180
 ARG UV_INDEX_URL=
 ARG UV_EXTRA_INDEX_URL=
+ARG UV_SYNC_RETRIES=4
+ARG UV_SYNC_RETRY_DELAY=15
 
 # Install system dependencies.
 RUN set -eux; \
@@ -99,14 +101,26 @@ RUN set -eux; \
 # Install Python dependencies with caching.
 # Runtime image does not include dictionary extra by default.
 RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
     export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then \
-        uv sync --frozen --no-dev --extra dictionary --no-install-project; \
-    else \
-        uv sync --frozen --no-dev --no-install-project; \
-    fi
+    sync_args="--frozen --no-dev --no-install-project"; \
+    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then sync_args="$sync_args --extra dictionary"; fi; \
+    attempt=1; \
+    while [ "$attempt" -le "$UV_SYNC_RETRIES" ]; do \
+        echo "[docker-build] uv sync attempt ${attempt}/${UV_SYNC_RETRIES}"; \
+        if uv sync $sync_args; then \
+            exit 0; \
+        fi; \
+        if [ "$attempt" -ge "$UV_SYNC_RETRIES" ]; then \
+            echo "[docker-build] uv sync failed after ${UV_SYNC_RETRIES} attempts"; \
+            exit 1; \
+        fi; \
+        attempt=$((attempt + 1)); \
+        echo "[docker-build] retrying in ${UV_SYNC_RETRY_DELAY}s..."; \
+        sleep "$UV_SYNC_RETRY_DELAY"; \
+    done
 
 # Copy application code (backend logic in root and app folder)
 COPY app ./app
