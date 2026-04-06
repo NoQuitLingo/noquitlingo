@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, Loader2, Search } from "lucide-react";
+import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 import {
   type SourceDiscoverItem,
   type SourceDownloadItem,
@@ -15,9 +15,17 @@ import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
 
+const DISCOVER_FILTER_OPTIONS = [
+  ["all", "All"],
+  ["reading", "Reading"],
+  ["podcast", "Podcast"],
+  ["audiobook", "Audiobook"],
+] as const;
+
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const discoverQueryParam = searchParams.get("q") ?? "";
   const [subscriptions, setSubscriptions] = useState<SourceSubscriptionItem[]>(
     [],
   );
@@ -28,7 +36,18 @@ export default function SourceSubscriptionsView() {
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
     Set<number>
   >(new Set());
-  const [discoverQuery, setDiscoverQuery] = useState("");
+  const [discoverQuery, setDiscoverQuery] = useState(() =>
+    discoverQueryParam.trim(),
+  );
+  const [discoverInput, setDiscoverInput] = useState(() => discoverQueryParam);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [pendingSubscribeSourceId, setPendingSubscribeSourceId] = useState<
+    string | null
+  >(null);
+  const [
+    pendingUnsubscribeSubscriptionId,
+    setPendingUnsubscribeSubscriptionId,
+  ] = useState<number | null>(null);
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
     "all" | "reading" | "podcast" | "audiobook"
   >(() => parseDiscoverSourceType(searchParams.get("source_type")));
@@ -107,12 +126,42 @@ export default function SourceSubscriptionsView() {
     );
   }, [discoverSourceTypeFilter, effectiveDiscoverItems]);
 
+  const discoverCountByType = useMemo(() => {
+    return effectiveDiscoverItems.reduce<
+      Record<"all" | "reading" | "podcast" | "audiobook", number>
+    >(
+      (acc, item) => {
+        acc.all += 1;
+        acc[item.source_type] += 1;
+        return acc;
+      },
+      {
+        all: 0,
+        reading: 0,
+        podcast: 0,
+        audiobook: 0,
+      },
+    );
+  }, [effectiveDiscoverItems]);
+
+  const subscribedVisibleDiscoverCount = useMemo(() => {
+    return filteredDiscoverItems.filter((item) =>
+      subscribedSourceIds.has(item.source_id),
+    ).length;
+  }, [filteredDiscoverItems, subscribedSourceIds]);
+
   useEffect(() => {
     if (!isDiscoverMode) return;
     setDiscoverSourceTypeFilter(
       parseDiscoverSourceType(discoverSourceTypeParam),
     );
   }, [discoverSourceTypeParam, isDiscoverMode]);
+
+  useEffect(() => {
+    if (!isDiscoverMode) return;
+    setDiscoverInput(discoverQueryParam);
+    setDiscoverQuery(discoverQueryParam.trim());
+  }, [discoverQueryParam, isDiscoverMode]);
 
   const downloadByItemId = useMemo(() => {
     const rank = (status: string) => {
@@ -176,6 +225,53 @@ export default function SourceSubscriptionsView() {
     return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
   };
 
+  const formatSourceTypeLabel = (
+    sourceType: SourceDiscoverItem["source_type"],
+  ) => {
+    if (sourceType === "reading") return "Reading";
+    if (sourceType === "podcast") return "Podcast";
+    return "Audiobook";
+  };
+
+  const formatModeLabel = (mode: string) => {
+    if (mode === "sentence_study") return "Sentence Study";
+    return mode.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  };
+
+  const formatStatusLabel = (status: string) => {
+    return status.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  };
+
+  const formatBytes = (value?: number | null) => {
+    if (!value || value <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let num = value;
+    let idx = 0;
+    while (num >= 1024 && idx < units.length - 1) {
+      num /= 1024;
+      idx += 1;
+    }
+    const digits = num >= 100 || idx === 0 ? 0 : 1;
+    return `${num.toFixed(digits)} ${units[idx]}`;
+  };
+
+  const getDownloadStatusDescription = (
+    download: SourceDownloadItem | null,
+    isStarting: boolean,
+  ) => {
+    if (isStarting) return "Starting download...";
+    if (!download) return "Not downloaded yet.";
+
+    const status = formatStatusLabel(download.status);
+    const transferred = formatBytes(download.progress_bytes);
+    const total = download.total_bytes
+      ? formatBytes(download.total_bytes)
+      : null;
+    return total
+      ? `${status} - ${transferred} / ${total}`
+      : `${status} - ${transferred}`;
+  };
+
   const loadSubscriptions = async () => {
     const data = await sourcesApi.listSubscriptions();
     const items = Array.isArray(data.items) ? data.items : [];
@@ -236,7 +332,10 @@ export default function SourceSubscriptionsView() {
   }, [activeSubId, effectiveSubscriptions]);
 
   const loadDiscover = async (query?: string) => {
-    const discover = await sourcesApi.discoverSources(query);
+    const normalizedQuery = query?.trim();
+    const discover = await sourcesApi.discoverSources(
+      normalizedQuery ? normalizedQuery : undefined,
+    );
     setDiscoverItems(Array.isArray(discover.items) ? discover.items : []);
   };
 
@@ -255,15 +354,7 @@ export default function SourceSubscriptionsView() {
       setLoading(true);
       setMessage(null);
       try {
-        if (isDiscoverMode) {
-          await Promise.all([
-            loadSubscriptions(),
-            loadDownloads(),
-            loadDiscover(discoverQuery),
-          ]);
-        } else {
-          await Promise.all([loadSubscriptions(), loadDownloads()]);
-        }
+        await Promise.all([loadSubscriptions(), loadDownloads()]);
       } catch (error) {
         setMessage(
           error instanceof Error ? error.message : "Failed to load sources.",
@@ -273,6 +364,31 @@ export default function SourceSubscriptionsView() {
       }
     })();
   }, [isDiscoverMode]);
+
+  useEffect(() => {
+    if (!isDiscoverMode) return;
+    let cancelled = false;
+    void (async () => {
+      setDiscoverLoading(true);
+      try {
+        await loadDiscover(discoverQuery);
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(
+            error instanceof Error ? error.message : "Failed to load sources.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setDiscoverLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [discoverQuery, isDiscoverMode]);
 
   useEffect(() => {
     if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) return;
@@ -288,7 +404,6 @@ export default function SourceSubscriptionsView() {
   }, [activeSubId, isDiscoverMode, isPodcastSourceActive]);
 
   const subscribeSource = async (sourceId: string) => {
-    setLoading(true);
     setMessage(null);
     try {
       const response = await sourcesApi.createSubscription(sourceId);
@@ -301,20 +416,62 @@ export default function SourceSubscriptionsView() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Subscribe failed.");
       return null;
-    } finally {
-      setLoading(false);
     }
   };
 
-  const handleSubscribe = async (sourceId: string) => {
-    await subscribeSource(sourceId);
+  const syncDiscoverParams = ({
+    sourceType = discoverSourceTypeFilter,
+    query = discoverQuery,
+  }: {
+    sourceType?: "all" | "reading" | "podcast" | "audiobook";
+    query?: string;
+  }) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", "discover");
+    if (sourceType === "all") {
+      nextParams.delete("source_type");
+    } else {
+      nextParams.set("source_type", sourceType);
+    }
+
+    const normalizedQuery = query.trim();
+    if (normalizedQuery) {
+      nextParams.set("q", normalizedQuery);
+    } else {
+      nextParams.delete("q");
+    }
+
+    setSearchParams(nextParams, { replace: true });
   };
 
-  const handleDiscoverSearch = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubscribe = async (sourceId: string) => {
+    setPendingSubscribeSourceId(sourceId);
+    try {
+      await subscribeSource(sourceId);
+    } finally {
+      setPendingSubscribeSourceId(null);
+    }
+  };
+
+  const handleDiscoverSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextQuery = discoverQuery.trim();
+    const nextQuery = discoverInput.trim();
     setDiscoverQuery(nextQuery);
-    await loadDiscover(nextQuery);
+    syncDiscoverParams({ query: nextQuery });
+  };
+
+  const handleClearDiscoverSearch = () => {
+    if (!discoverInput && !discoverQuery) return;
+    setDiscoverInput("");
+    setDiscoverQuery("");
+    syncDiscoverParams({ query: "" });
+  };
+
+  const handleDiscoverSourceTypeFilterChange = (
+    nextFilter: "all" | "reading" | "podcast" | "audiobook",
+  ) => {
+    setDiscoverSourceTypeFilter(nextFilter);
+    syncDiscoverParams({ sourceType: nextFilter });
   };
 
   const handleRefresh = async () => {
@@ -378,7 +535,7 @@ export default function SourceSubscriptionsView() {
     if (!subscriptionId) {
       return;
     }
-    setLoading(true);
+    setPendingUnsubscribeSubscriptionId(subscriptionId);
     setMessage(null);
     try {
       await sourcesApi.deleteSubscription(subscriptionId);
@@ -392,7 +549,7 @@ export default function SourceSubscriptionsView() {
         error instanceof Error ? error.message : "Unsubscribe failed.",
       );
     } finally {
-      setLoading(false);
+      setPendingUnsubscribeSubscriptionId(null);
     }
   };
 
@@ -495,22 +652,36 @@ export default function SourceSubscriptionsView() {
             <div className="rounded-2xl border border-border bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
               <form
                 onSubmit={(event) => void handleDiscoverSearch(event)}
-                className="mb-4 flex gap-2"
+                className="mb-4 flex flex-col gap-2 sm:flex-row"
               >
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                   <input
                     type="text"
-                    value={discoverQuery}
-                    onChange={(event) => setDiscoverQuery(event.target.value)}
+                    value={discoverInput}
+                    onChange={(event) => setDiscoverInput(event.target.value)}
                     placeholder="Search source providers..."
-                    className="w-full rounded-xl border border-border bg-bg-elevated py-2 pl-9 pr-3 text-sm text-text-primary"
+                    className="w-full rounded-xl border border-border bg-bg-elevated py-2 pl-9 pr-10 text-sm text-text-primary"
                   />
+                  {discoverInput || discoverQuery ? (
+                    <button
+                      type="button"
+                      onClick={handleClearDiscoverSearch}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-surface hover:text-text-primary"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
                 </div>
                 <button
                   type="submit"
-                  className="rounded-xl bg-accent-primary px-3 py-2 text-xs font-semibold text-text-inverse"
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-accent-primary px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  disabled={discoverLoading}
                 >
+                  {discoverLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : null}
                   Search
                 </button>
               </form>
@@ -519,91 +690,165 @@ export default function SourceSubscriptionsView() {
                 Discover handles subscribe/unsubscribe for each source.
               </p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    ["all", "All"],
-                    ["reading", "Reading"],
-                    ["podcast", "Podcast"],
-                    ["audiobook", "Audiobook"],
-                  ] as const
-                ).map(([value, label]) => (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                  {filteredDiscoverItems.length} visible
+                </span>
+                <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                  {subscribedVisibleDiscoverCount} subscribed
+                </span>
+                {discoverQuery ? (
+                  <span className="rounded-full border border-accent-primary/25 bg-accent-primary/10 px-2.5 py-1 font-semibold text-accent-primary">
+                    Query: {discoverQuery}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="mt-3 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+                {DISCOVER_FILTER_OPTIONS.map(([value, label]) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setDiscoverSourceTypeFilter(value)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                    onClick={() => handleDiscoverSourceTypeFilterChange(value)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${
                       discoverSourceTypeFilter === value
                         ? "border-accent-primary bg-accent-primary text-text-inverse"
                         : "border-border-default bg-bg-surface text-text-secondary"
                     }`}
                   >
-                    {label}
+                    {label} ({discoverCountByType[value]})
                   </button>
                 ))}
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {filteredDiscoverItems.map((item) => {
                   const linkedSubscription = subscriptionBySourceId.get(
                     item.source_id,
                   );
                   const subscribed = subscribedSourceIds.has(item.source_id);
                   const canUnsubscribe = Boolean(linkedSubscription);
+                  const isSubscribePending =
+                    pendingSubscribeSourceId === item.source_id;
+                  const isUnsubscribePending =
+                    pendingUnsubscribeSubscriptionId ===
+                    (linkedSubscription?.subscription_id ?? null);
+                  const isActionBusy =
+                    isSubscribePending || isUnsubscribePending;
+                  const modeOptions = (item.supports || []).filter(
+                    (mode) => mode !== item.source_type,
+                  );
+                  const visibleModeOptions = modeOptions.slice(0, 3);
+                  const hiddenModeCount = Math.max(
+                    0,
+                    modeOptions.length - visibleModeOptions.length,
+                  );
+                  const hasSingleVisibleMode =
+                    visibleModeOptions.length === 1 && hiddenModeCount === 0;
                   return (
                     <div
                       key={item.source_id}
-                      className="rounded-xl border border-border bg-bg-elevated p-4"
+                      className="group rounded-xl border border-border bg-bg-elevated p-4 transition-colors hover:border-accent-primary/30"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-semibold text-text-primary">
-                          {item.title}
-                        </p>
-                        <span className="rounded-full border border-border-default bg-bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                          {item.source_type}
-                        </span>
-                      </div>
-                      {item.summary ? (
-                        <p className="mt-1 text-sm text-text-muted">
-                          {item.summary}
-                        </p>
-                      ) : null}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {(item.supports || []).slice(0, 4).map((mode) => (
-                          <span
-                            key={`${item.source_id}-${mode}`}
-                            className="rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-primary"
-                          >
-                            {mode}
-                          </span>
-                        ))}
-                      </div>
-                      <p
-                        className="mt-2 truncate text-[11px] text-text-muted"
-                        title={item.source_id}
-                      >
-                        source_id: {item.source_id}
-                      </p>
-                      <div className="mt-3 flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={subscribed || loading}
-                          onClick={() => void handleSubscribe(item.source_id)}
-                          className="rounded-full bg-accent-primary px-3 py-1.5 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-50"
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`relative h-16 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-gradient-to-br ${getBookAccent(
+                            item.source_id,
+                          )} p-1 text-text-inverse shadow-sm`}
                         >
-                          {subscribed ? "Subscribed" : "Subscribe"}
-                        </button>
+                          <div className="absolute inset-y-0 left-0 w-1.5 bg-black/25" />
+                          <div className="flex h-full items-end justify-end pr-1">
+                            <span className="text-xs font-bold leading-none text-white">
+                              {getBookMonogram(item.title)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                            <p className="line-clamp-2 text-sm font-semibold leading-5 text-text-primary sm:text-base">
+                              {item.title}
+                            </p>
+                            <span className="self-start rounded-full border border-border-default bg-bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                              {formatSourceTypeLabel(item.source_type)}
+                            </span>
+                          </div>
+                          {item.summary ? (
+                            <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-text-muted sm:text-sm">
+                              {item.summary}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[13px] leading-5 text-text-muted sm:text-sm">
+                              No summary available.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                          Modes:
+                        </span>
+                        {visibleModeOptions.length > 0 ? (
+                          hasSingleVisibleMode ? (
+                            <span className="text-xs font-medium text-text-secondary">
+                              {formatModeLabel(visibleModeOptions[0])}
+                            </span>
+                          ) : (
+                            <>
+                              {visibleModeOptions.map((mode) => (
+                                <span
+                                  key={`${item.source_id}-${mode}`}
+                                  className="rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-semibold text-accent-primary"
+                                >
+                                  {formatModeLabel(mode)}
+                                </span>
+                              ))}
+                              {hiddenModeCount > 0 ? (
+                                <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                                  +{hiddenModeCount}
+                                </span>
+                              ) : null}
+                            </>
+                          )
+                        ) : (
+                          <span className="text-xs text-text-muted">
+                            Default {formatSourceTypeLabel(item.source_type)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {subscribed ? (
+                          <span className="inline-flex min-h-8 items-center gap-1 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 py-1.5 text-xs font-semibold text-accent-primary">
+                            <Check className="h-3 w-3" />
+                            Subscribed
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isActionBusy}
+                            onClick={() => void handleSubscribe(item.source_id)}
+                            className="inline-flex min-h-8 items-center justify-center gap-1 rounded-full bg-accent-primary px-3 py-1.5 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isSubscribePending ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : null}
+                            Subscribe
+                          </button>
+                        )}
                         {canUnsubscribe ? (
                           <button
                             type="button"
-                            disabled={loading}
+                            disabled={isActionBusy}
                             onClick={() =>
                               void handleUnsubscribe(
                                 linkedSubscription?.subscription_id ?? 0,
                               )
                             }
-                            className="rounded-full border border-border-default px-3 py-1.5 text-xs font-semibold text-text-secondary"
+                            className="inline-flex min-h-8 items-center justify-center gap-1 rounded-full border border-border-default px-2.5 py-1.5 text-[11px] font-semibold text-text-secondary transition-colors hover:border-border-hover hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                           >
+                            {isUnsubscribePending ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : null}
                             Unsubscribe
                           </button>
                         ) : null}
@@ -612,8 +857,10 @@ export default function SourceSubscriptionsView() {
                   );
                 })}
                 {filteredDiscoverItems.length === 0 ? (
-                  <div className="md:col-span-2 rounded-xl border border-dashed border-border-default bg-bg-surface p-4 text-sm text-text-muted">
-                    No sources in this category.
+                  <div className="md:col-span-2 lg:col-span-3 rounded-xl border border-dashed border-border-default bg-bg-surface p-4 text-sm text-text-muted">
+                    {discoverQuery
+                      ? "No sources matched this query. Try clearing search or switching source type."
+                      : "No sources in this category."}
                   </div>
                 ) : null}
               </div>
@@ -746,45 +993,50 @@ export default function SourceSubscriptionsView() {
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-start gap-2">
-                              <h3 className="truncate text-base font-semibold text-text-primary">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <h3 className="min-w-0 text-base font-semibold leading-6 text-text-primary sm:flex-1">
                                 {item.title}
                               </h3>
                               {download ? (
                                 <span
                                   className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${getStatusTone(download.status)}`}
                                 >
-                                  {download.status}
+                                  {formatStatusLabel(download.status)}
                                 </span>
                               ) : null}
                             </div>
 
                             {item.summary ? (
-                              <p className="mt-1 line-clamp-2 text-sm text-text-muted">
+                              <p className="mt-1 line-clamp-3 text-sm leading-5 text-text-muted">
                                 {item.summary}
                               </p>
                             ) : null}
 
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {entries.map(([mode, capability]) => (
-                                <button
-                                  key={`${item.item_db_id}-${mode}`}
-                                  type="button"
-                                  disabled={capability === "unsupported"}
-                                  onClick={() =>
-                                    void handleOpen(item.item_db_id, mode)
-                                  }
-                                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                                    capability === "unsupported"
-                                      ? "cursor-not-allowed border-border-default text-text-muted"
-                                      : capability === "derivable"
-                                        ? "border-semantic-warning/50 bg-semantic-warning/10 text-semantic-warning"
-                                        : "border-accent-primary/50 bg-accent-primary/10 text-accent-primary"
-                                  }`}
-                                >
-                                  {mode}
-                                </button>
-                              ))}
+                            <div className="mt-3">
+                              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                                Study Modes
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                {entries.map(([mode, capability]) => (
+                                  <button
+                                    key={`${item.item_db_id}-${mode}`}
+                                    type="button"
+                                    disabled={capability === "unsupported"}
+                                    onClick={() =>
+                                      void handleOpen(item.item_db_id, mode)
+                                    }
+                                    className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+                                      capability === "unsupported"
+                                        ? "cursor-not-allowed border-border-default text-text-muted"
+                                        : capability === "derivable"
+                                          ? "border-semantic-warning/50 bg-semantic-warning/10 text-semantic-warning"
+                                          : "border-accent-primary/50 bg-accent-primary/10 text-accent-primary"
+                                    }`}
+                                  >
+                                    {mode}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
 
                             {download?.total_bytes &&
@@ -807,16 +1059,11 @@ export default function SourceSubscriptionsView() {
                               </div>
                             ) : null}
 
-                            <p className="mt-2 text-xs text-text-muted">
-                              {isStarting
-                                ? "starting download..."
-                                : download
-                                  ? `${download.status} • ${download.progress_bytes}${
-                                      download.total_bytes
-                                        ? ` / ${download.total_bytes}`
-                                        : ""
-                                    }`
-                                  : "Not downloaded yet."}
+                            <p className="mt-2 text-xs text-text-secondary">
+                              {getDownloadStatusDescription(
+                                download,
+                                isStarting,
+                              )}
                             </p>
                             {download?.last_error ? (
                               <p className="mt-1 text-xs text-semantic-warning">
@@ -825,7 +1072,7 @@ export default function SourceSubscriptionsView() {
                             ) : null}
                           </div>
 
-                          <div className="mt-auto flex flex-wrap items-center gap-2">
+                          <div className="mt-auto flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                             {primaryNativeMode && hasDownloadableNative ? (
                               <button
                                 type="button"
@@ -833,7 +1080,7 @@ export default function SourceSubscriptionsView() {
                                   void handleDownload(item.item_db_id)
                                 }
                                 disabled={isDownloading}
-                                className="rounded-full border border-accent-primary/50 bg-accent-primary/10 px-3 py-1 text-xs font-semibold text-accent-primary"
+                                className="inline-flex w-full items-center justify-center rounded-full border border-accent-primary/50 bg-accent-primary/10 px-3 py-1.5 text-xs font-semibold text-accent-primary sm:w-auto"
                               >
                                 {isDownloading ? (
                                   <span className="inline-flex items-center gap-1">
@@ -856,7 +1103,7 @@ export default function SourceSubscriptionsView() {
                                       download.download_id,
                                     )
                                   }
-                                  className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                                  className="inline-flex w-full items-center justify-center rounded-full border border-border-default px-2.5 py-1.5 text-[11px] font-semibold text-text-secondary sm:w-auto"
                                 >
                                   Verify
                                 </button>
@@ -867,7 +1114,7 @@ export default function SourceSubscriptionsView() {
                                       download.download_id,
                                     )
                                   }
-                                  className="rounded-full border border-border-default px-2.5 py-1 text-[11px] font-semibold text-text-secondary"
+                                  className="inline-flex w-full items-center justify-center rounded-full border border-border-default px-2.5 py-1.5 text-[11px] font-semibold text-text-secondary sm:w-auto"
                                 >
                                   Remove
                                 </button>
