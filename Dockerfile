@@ -41,13 +41,16 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install system dependencies
-# liblzo2-dev is required for python-lzo (dictionary feature)
+# Optional dictionary toolchain toggle.
+# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
+ARG INSTALL_DICTIONARY_TOOLCHAIN=false
+
+# Install system dependencies.
 RUN apt-get update && apt-get install -y \
     build-essential \
     libpq-dev \
-    liblzo2-dev \
     curl \
+    && if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then apt-get install -y liblzo2-dev; fi \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy backend dependency files
@@ -58,9 +61,14 @@ RUN pip install --no-cache-dir --retries 3 --timeout 120 uv \
     || (echo "[docker-build] pip install uv failed on default index, retrying with tuna mirror..." \
         && pip install --no-cache-dir --retries 3 --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple uv)
 
-# Install Python dependencies with caching
-# This layer will be cached unless pyproject.toml or uv.lock changes
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --extra dictionary --no-install-project
+# Install Python dependencies with caching.
+# Runtime image does not include dictionary extra by default.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then \
+        uv sync --frozen --extra dictionary --no-install-project; \
+    else \
+        uv sync --frozen --no-install-project; \
+    fi
 
 # Copy application code (backend logic in root and app folder)
 COPY app ./app

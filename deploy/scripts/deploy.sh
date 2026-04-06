@@ -15,12 +15,14 @@ NC='\033[0m' # No Color
 MODE="quick"
 SEED_DATA=false
 PRUNE_DANGLING=true
+WITH_DICTIONARY_TOOLCHAIN=false
 
 help() {
     echo "Usage: $0 [OPTIONS]"
     echo "Options:"
     echo "  --quick     (Default) Incremental update using cache. Fast."
     echo "  --full      Clean install. Removes cache, prune resources, reseeds data. Slow."
+    echo "  --with-dict Build app image with dictionary toolchain (readmdict/python-lzo)."
     echo "  --no-prune  Keep dangling images after deploy (default is auto-prune)."
     echo "  --help      Show this help message."
     exit 0
@@ -30,6 +32,7 @@ while [[ "$#" -gt 0 ]]; do
     case $1 in
         --full) MODE="full"; SEED_DATA=true ;;
         --quick) MODE="quick" ;;
+        --with-dict) WITH_DICTIONARY_TOOLCHAIN=true ;;
         --no-prune) PRUNE_DANGLING=false ;;
         --help) help ;;
         *) echo "Unknown parameter passed: $1"; help ;;
@@ -119,8 +122,16 @@ if [ "$MODE" == "full" ]; then
     BUILD_ARGS="--no-cache"
 fi
 
+DICT_BUILD_ARG="--build-arg INSTALL_DICTIONARY_TOOLCHAIN=false"
+if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
+    DICT_BUILD_ARG="--build-arg INSTALL_DICTIONARY_TOOLCHAIN=true"
+    echo -e "${YELLOW}Dictionary toolchain enabled for this build (--with-dict).${NC}"
+else
+    echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
+fi
+
 # Build
-docker compose build $BUILD_ARGS
+docker compose build $BUILD_ARGS $DICT_BUILD_ARG
 
 # Start (recreate changed containers)
 docker compose up -d --remove-orphans
