@@ -146,15 +146,19 @@ test environment account:
   - Desktop routes that use `100dvh`/`100vh` formulas (especially `/nav` no-history min-height guards) must subtract `var(--lumoralingo-titlebar-height, 0px)`.
   - Desktop fullscreen route wrappers should use a titlebar-aware viewport height (`100dvh - var(--lumoralingo-titlebar-height, 0px)`) instead of raw `h-safe-viewport` to avoid top overflow after shell inset changes.
   - Desktop renderer polish must apply injected CSS before geometry script execution; parallel injection can cause delayed (about 1s) root reflow and visible page jump.
+  - Desktop local-dev web entry should not force `upgrade-insecure-requests` when backend override targets `http://` IP origins; forced HTTPS upgrade causes certificate CN mismatch failures (`ERR_CERT_COMMON_NAME_INVALID`).
 
 ## Deployment Script Notes
 
 - Deployment/rollback detailed runbook moved to `docs/playbooks/deployment-script-operations.md`.
 - Memory contract (keep in mind):
   - `deploy.sh` auto-prunes dangling images (use `--no-prune` to keep intermediates).
+  - `deploy.sh` defaults to preloaded-image deployment (`--no-build`); use `--build` only when server-side build is intentionally required.
+  - `deploy/.env.build` is the deploy-only config source (`DEPLOY_BUILD_ON_SERVER`, `DEPLOY_APP_IMAGE`, `DEPLOY_APP_TAG`), while runtime app settings stay in `deploy/.env`.
   - `prod-rollback.sh` always takes a `pre_rollback` snapshot and prioritizes app-internal health verification.
   - Deploy persistence depends on `/var/lib/lumoralingo` (`app-data` volume + default `USER_HOME`/`CONTENT_DOWNLOAD_DIR`).
   - `restore.sh` / `health-check.sh` read DB identity from `deploy/.env`; `backup.sh` enforces env checks and strict shell mode.
+  - CORS/WS allowlist envs (`CORS_ALLOWED_ORIGINS`, `WS_ALLOWED_ORIGINS`) are list fields and should use JSON array strings in `deploy/.env`; because deploy scripts use `source .env`, wrap those JSON values with outer single quotes (for example `'["http://127.0.0.1:5173"]'`) so shell parsing does not strip inner JSON quotes and trigger startup `SettingsError`.
 
 ## User Administration
 
@@ -298,6 +302,10 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
   - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
+  - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
+  - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
+  - Performance heatmap mobile geometry must keep the horizontal scroller width-truthful (`w-max min-w-full`) and must not use `justify-center` wrappers that produce centered clipping and broken right-edge auto-alignment.
+  - Performance heatmap right-edge auto-alignment must tolerate delayed layout (mobile real devices + StrictMode): do not depend on one-time guard refs; keep delayed retries with resize/mutation re-alignment.
 
 ### Vocabulary Context History
 
@@ -306,6 +314,16 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Metadata**: Includes `source_title` / `source_label` for source-aware display in WordInspector (uses `ReadingSession.article_title` and podcast episode titles when available).
 - **Usage Exploration API**: `GET /api/vocabulary/usages?word=...&limit=10&exclude_sentence=...` aggregates from `SentenceLearningRecord`, `ReviewItem`, lookup logs, and recent EPUB source text search for cross-article "other usages".
 - **Service Boundary**: context/usages aggregation logic is centralized in `app/services/learning/vocabulary_service.py`; router remains thin for request/response mapping.
+
+### Unified Unfamiliar Highlights
+
+- Detailed cross-material contract moved to `docs/playbooks/unified-unfamiliar-highlights.md`.
+- Memory contract (keep in mind):
+  - Unfamiliar item aggregation source of truth is `GET /api/vocabulary/unfamiliar-items` (SLR clicks + lookup logs + review highlights + proficiency signals).
+  - Cross-material highlighting is default-on for Reading, Sentence Study, Podcast intensive player, and Audiobook (casual + timeline); do not add per-page toggle.
+  - Lookup logging must preserve provenance (`source_type` + `source_id`) for later context tracing and recommendation features.
+  - `Mark Known` (`/api/proficiency/word`) must keep review queue clean: remove token from `ReviewItem.highlighted_items`, delete empty review items, and keep mastered tokens out of new `POST /api/review/create` payload persistence.
+  - Mastered tokens must not appear in unfamiliar aggregation outputs (`/api/vocabulary/unfamiliar-items`, `/api/vocabulary/difficult-words`).
 
 ### Collins Dictionary Parser
 
@@ -333,7 +351,9 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
 - Memory contract (keep in mind):
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
-  - Feed detail uses server-side `q` filtering and optional `resume_episode`; performance aggregation remains based on `podcast_listening_sessions.total_active_seconds`.
+  - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
+  - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
   - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the skill runbook.
@@ -436,15 +456,15 @@ A centralized logging system that collects both frontend and backend logs.
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category | Description | Color |
+| Category        | Description                   | Color  |
 | --------------- | ----------------------------- | ------ |
-| `user_input` | User speech/text, STT results | Blue |
-| `agent_output` | AI responses, TTS | Green |
-| `function_call` | Tool/function executions | Violet |
-| `audio` | Audio processing, chunks | Cyan |
-| `network` | API calls, WebSocket, latency | Yellow |
-| `lifecycle` | Connect/disconnect/init | White |
-| `general` | Default | White |
+| `user_input`    | User speech/text, STT results | Blue   |
+| `agent_output`  | AI responses, TTS             | Green  |
+| `function_call` | Tool/function executions      | Violet |
+| `audio`         | Audio processing, chunks      | Cyan   |
+| `network`       | API calls, WebSocket, latency | Yellow |
+| `lifecycle`     | Connect/disconnect/init       | White  |
+| `general`       | Default                       | White  |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 
@@ -513,6 +533,8 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 
 Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax limitations, podcast RSS limits, and Docker dependency management. See: [Common Pitfalls Documentation](docs/common-pitfalls.md)
 
+- JSON payload persistence pitfall: when writing Pydantic objects into SQLAlchemy `JSON/JSONB` columns (e.g., study basket payloads), use `model_dump(mode="json")` instead of plain `model_dump()` to avoid `datetime` serialization failures at DB commit.
+
 ### Content Renderer Pitfalls
 
 See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed pitfalls and solutions.
@@ -522,6 +544,10 @@ See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed p
 - Use `studyWordSet` + `studyPhraseSet` (NOT `studyHighlightSet`)
 - Use `getCollocations` callback (NOT static collocations array)
 - `MemoizedSentence.jsx` re-exports `SentenceBlock` - always use `SentenceBlock` for new code
+- Reading wordlist highlight toggle must only control `highlightSet` (CET/COCA); do not gate study highlights with the same flag
+- Reading study highlight baseline should hydrate from global `bundle.study_highlights` (SentenceStudy word/phrase clicks), then merge source-scoped lookup logs for sidebar/actions
+- If wordlist switching appears ineffective, first verify `/api/books/` is non-empty (seed via `uv run python scripts/seed_word_lists.py`)
+- Cross-mode continuity contract: Sentence Study unknown-word continuity into Reading depends on `bundle.study_highlights` global aggregation (from `SentenceLearningRecord` clicks)
 - When using renderer, pass custom logic via props (renderer handles all rendering internally)
 - Reading progressive collocation loading must keep container-scoped sentence re-observation (MutationObserver on the reading container, not global document). If removed, newly lazy-rendered sentences show text but never trigger collocation extraction/rendering.
 
@@ -534,8 +560,8 @@ Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览
 - `min-h-screen` 会杀死 `h-dvh` — `min-height: 100vh` 优先级高于 `height: 100dvh`，底部被裁
 - 整页可滑动 / 地址栏手势 — 需三层防御：`fixed inset-0` + body lock + `overscroll-y-contain`
 - 移动端控件堆叠溢出 — 时间贴进度条、播放行纯居中、冗余文字隐藏
-- **TopNav + Fullscreen Rule (Web)**: 使用 `AppTopNav` 的全屏页面（含 `/nav`、`/reading`）必须采用 `h-safe-viewport + flex` 外层，并将实际滚动放在内部 `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` 容器；避免 `AppTopNav + min-h-screen` 叠加导致“空页面也可上下滚动”。
-- **Fullscreen Container Rule (Web)**: 非 TopNav 的全屏学习页面（如 `sentence-study`、`voice`、`audiobook`、`podcast detail`）也应优先使用 `h-safe-viewport`（避免 `h-screen`/`min-h-screen`），并把滚动限制在内部内容区（`min-h-0 + overflow-y-auto + overscroll-y-contain`），减少移动端地址栏变化引发的空白滚动。
+- **TopNav + Fullscreen Rule (Web)**: 使用 `AppTopNav` 的全屏页面（如 `/nav`）必须采用 `h-safe-viewport + flex` 外层，并将实际滚动放在内部 `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` 容器；避免 `AppTopNav + min-h-screen` 叠加导致“空页面也可上下滚动”。
+- **Fullscreen Container Rule (Web)**: 非 TopNav 的全屏学习页面（如 `sentence-study`、`voice`、`audiobook`、`podcast detail`）应优先使用“内部滚动区隔离” (`min-h-0 + overflow-y-auto + overscroll-y-contain`)；当真机出现整页滑动/地址栏手势（例如 `/reading` 详情页首屏顶部工具栏消失、轻微滑动后才出现）时，升级为 `fixed inset-*` 根容器 + `html/body` scroll lock。
 
 ## Mobile Architecture & Guidelines
 
@@ -547,6 +573,9 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
   - Mobile reading collocations must keep shared loader + `htmlGenerator.ts` rendering, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
+  - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
+  - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
+  - Mobile style guardrail command is `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
   - Mobile podcast playlists/OPML routes and unified player deep-link shape (`/player/[sourceType]/[contentId]`) must remain aligned.
   - Mobile review debug routes (`/performance/debug`, `/performance/memory-debug`) remain exposed via stats tab.
 
@@ -572,6 +601,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 | Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)               | **部署运维** - deploy/backup/rollback/health-check 脚本约束           |
 | Web Nav Home Theme V2          | [docs/playbooks/web-nav-home-theme-v2.md](docs/playbooks/web-nav-home-theme-v2.md)                             | **Web 首页导航** - /nav IA、无历史态、Discover Rail、主题与热力图契约 |
 | Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                           | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约               |
+| Unified Unfamiliar Highlights  | [docs/playbooks/unified-unfamiliar-highlights.md](docs/playbooks/unified-unfamiliar-highlights.md)             | **跨材料词汇高亮** - 全局收集、来源保留、Mark Known 回收契约          |
 | Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md)         | 订阅源发现/订阅/书架/下载编排与访问控制契约                           |
 | Local Deployment               | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                                             | Docker 本地/内网部署                                                  |
 | Voice Integrations             | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                                         | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                    |

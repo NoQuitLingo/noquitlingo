@@ -27,6 +27,9 @@ MODE="quick"
 SEED_DATA=false
 PRUNE_DANGLING=true
 WITH_DICTIONARY_TOOLCHAIN=false
+BUILD_ON_SERVER="false"
+APP_IMAGE="deploy-app"
+APP_TAG="latest"
 APT_MIRROR="tuna"
 APT_FORCE_IPV4="true"
 BUILD_PROXY_MODE="auto"
@@ -38,6 +41,7 @@ UV_SYNC_RETRY_DELAY="15"
 
 CLI_APT_MIRROR=""
 CLI_BUILD_PROXY_MODE=""
+CLI_BUILD_ON_SERVER=""
 CLI_DEPLOY_CONFIG_FILE=""
 CLI_RUNTIME_ENV_FILE=""
 
@@ -56,6 +60,8 @@ help() {
     echo "  --quick     (Default) Incremental update using cache. Fast."
     echo "  --full      Clean install. Removes cache, prune resources, reseeds data. Slow."
     echo "  --with-dict Build app image with dictionary toolchain (readmdict/python-lzo)."
+    echo "  --build     Build app image on server before up (default: off)."
+    echo "  --no-build  Skip server build and use preloaded image (default)."
     echo "  --config <file>     Deploy config file (default: deploy/.env.build)."
     echo "  --env-file <file>   Runtime env file for docker compose (default: deploy/.env)."
     echo "  --apt-mirror <default|tuna|aliyun>  Choose apt mirror for image build (default: tuna)."
@@ -66,6 +72,9 @@ help() {
     echo ""
     echo "Deploy config file (optional): deploy/.env.build"
     echo "  DEPLOY_RUNTIME_ENV_FILE=.env"
+    echo "  DEPLOY_BUILD_ON_SERVER=false"
+    echo "  DEPLOY_APP_IMAGE=deploy-app"
+    echo "  DEPLOY_APP_TAG=latest"
     echo "  DEPLOY_APT_MIRROR=tuna|default|aliyun"
     echo "  DEPLOY_APT_FORCE_IPV4=true|false"
     echo "  DEPLOY_BUILD_PROXY_MODE=auto|force|off"
@@ -87,6 +96,8 @@ while [[ "$#" -gt 0 ]]; do
         --full) MODE="full"; SEED_DATA=true ;;
         --quick) MODE="quick" ;;
         --with-dict) WITH_DICTIONARY_TOOLCHAIN=true ;;
+        --build) CLI_BUILD_ON_SERVER="true" ;;
+        --no-build) CLI_BUILD_ON_SERVER="false" ;;
         --config)
             if [[ -z "${2:-}" ]]; then
                 echo "Missing value for --config"
@@ -188,6 +199,15 @@ echo -e "${YELLOW}Using runtime env file: ${RUNTIME_ENV_FILE}${NC}"
 if [[ -n "${DEPLOY_APT_MIRROR:-}" ]]; then
     APT_MIRROR="$DEPLOY_APT_MIRROR"
 fi
+if [[ -n "${DEPLOY_BUILD_ON_SERVER:-}" ]]; then
+    BUILD_ON_SERVER="$DEPLOY_BUILD_ON_SERVER"
+fi
+if [[ -n "${DEPLOY_APP_IMAGE:-}" ]]; then
+    APP_IMAGE="$DEPLOY_APP_IMAGE"
+fi
+if [[ -n "${DEPLOY_APP_TAG:-}" ]]; then
+    APP_TAG="$DEPLOY_APP_TAG"
+fi
 if [[ -n "${DEPLOY_APT_FORCE_IPV4:-}" ]]; then
     APT_FORCE_IPV4="$DEPLOY_APT_FORCE_IPV4"
 fi
@@ -216,6 +236,9 @@ fi
 if [[ -n "$CLI_BUILD_PROXY_MODE" ]]; then
     BUILD_PROXY_MODE="$CLI_BUILD_PROXY_MODE"
 fi
+if [[ -n "$CLI_BUILD_ON_SERVER" ]]; then
+    BUILD_ON_SERVER="$CLI_BUILD_ON_SERVER"
+fi
 
 case "$APT_MIRROR" in
     default|tuna|aliyun) ;;
@@ -224,6 +247,22 @@ case "$APT_MIRROR" in
         exit 1
         ;;
 esac
+
+case "$BUILD_ON_SERVER" in
+    true|false) ;;
+    *)
+        echo -e "${RED}Error: invalid DEPLOY_BUILD_ON_SERVER '$BUILD_ON_SERVER' (allowed: true, false).${NC}"
+        exit 1
+        ;;
+esac
+
+if [[ -z "$APP_IMAGE" || -z "$APP_TAG" ]]; then
+    echo -e "${RED}Error: APP_IMAGE and APP_TAG must be non-empty.${NC}"
+    exit 1
+fi
+
+echo -e "${YELLOW}Target app image: ${APP_IMAGE}:${APP_TAG}${NC}"
+export APP_IMAGE APP_TAG
 
 case "$APT_FORCE_IPV4" in
     true|false) ;;
@@ -282,128 +321,148 @@ else
 fi
 
 # 3. Build and Start
-echo -e "\n${YELLOW}3. Building and starting services...${NC}"
+echo -e "\n${YELLOW}3. Starting services...${NC}"
 
-# Ensure swap exists for low-memory VPS (Vite build needs ~1.5GB)
-if command -v swapon >/dev/null 2>&1; then
-    if [ "$(swapon --show | wc -l)" -le 1 ]; then
-        SWAPFILE="/swapfile"
-        if [ "$(id -u)" -ne 0 ]; then
-            echo -e "${YELLOW}Skipping swap setup (requires root).${NC}"
-        else
-            if [ ! -f "$SWAPFILE" ]; then
-                echo -e "${YELLOW}Creating 2GB swap file for build safety...${NC}"
-                if dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 2>/dev/null; then
-                    chmod 600 "$SWAPFILE"
-                    mkswap "$SWAPFILE" >/dev/null
-                else
-                    echo -e "${YELLOW}Warning: failed to create swap file, continuing without swap.${NC}"
+if [ "$BUILD_ON_SERVER" = "true" ]; then
+    echo -e "${YELLOW}Build strategy: build on server${NC}"
+
+    # Ensure swap exists for low-memory VPS (Vite build needs ~1.5GB)
+    if command -v swapon >/dev/null 2>&1; then
+        if [ "$(swapon --show | wc -l)" -le 1 ]; then
+            SWAPFILE="/swapfile"
+            if [ "$(id -u)" -ne 0 ]; then
+                echo -e "${YELLOW}Skipping swap setup (requires root).${NC}"
+            else
+                if [ ! -f "$SWAPFILE" ]; then
+                    echo -e "${YELLOW}Creating 2GB swap file for build safety...${NC}"
+                    if dd if=/dev/zero of="$SWAPFILE" bs=1M count=2048 2>/dev/null; then
+                        chmod 600 "$SWAPFILE"
+                        mkswap "$SWAPFILE" >/dev/null
+                    else
+                        echo -e "${YELLOW}Warning: failed to create swap file, continuing without swap.${NC}"
+                    fi
+                fi
+                if [ -f "$SWAPFILE" ] && ! swapon --show | grep -q "$SWAPFILE"; then
+                    swapon "$SWAPFILE" 2>/dev/null && echo -e "${GREEN}Swap enabled.${NC}" || true
                 fi
             fi
-            if [ -f "$SWAPFILE" ] && ! swapon --show | grep -q "$SWAPFILE"; then
-                swapon "$SWAPFILE" 2>/dev/null && echo -e "${GREEN}Swap enabled.${NC}" || true
+        fi
+    else
+        echo -e "${YELLOW}swapon not available, skipping swap setup.${NC}"
+    fi
+
+    BUILD_ARGS=""
+    if [ "$MODE" == "full" ]; then
+        BUILD_ARGS="--no-cache"
+    fi
+
+    DICT_BUILD_ARG_VALUE="false"
+    if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
+        DICT_BUILD_ARG_VALUE="true"
+        echo -e "${YELLOW}Dictionary toolchain enabled for this build (--with-dict).${NC}"
+    else
+        echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
+    fi
+
+    echo -e "${YELLOW}APT mirror: ${APT_MIRROR}, ForceIPv4: ${APT_FORCE_IPV4}${NC}"
+
+    BUILD_HTTP_PROXY="${DEPLOY_HTTP_PROXY:-${EXTERNAL_HTTP_PROXY:-${EXTERNAL_http_proxy:-}}}"
+    BUILD_HTTPS_PROXY="${DEPLOY_HTTPS_PROXY:-${EXTERNAL_HTTPS_PROXY:-${EXTERNAL_https_proxy:-}}}"
+    BUILD_NO_PROXY="${DEPLOY_NO_PROXY:-${EXTERNAL_NO_PROXY:-${EXTERNAL_no_proxy:-localhost,127.0.0.1,.local}}}"
+
+    has_local_proxy=false
+    for p in "$BUILD_HTTP_PROXY" "$BUILD_HTTPS_PROXY"; do
+        if [[ -n "$p" ]] && [[ "$p" =~ (127\.0\.0\.1|localhost) ]]; then
+            has_local_proxy=true
+        fi
+    done
+
+    PASS_PROXY=false
+    if [[ "$BUILD_PROXY_MODE" == "force" ]]; then
+        PASS_PROXY=true
+    elif [[ "$BUILD_PROXY_MODE" == "auto" ]]; then
+        if [[ -n "$BUILD_HTTP_PROXY" || -n "$BUILD_HTTPS_PROXY" ]]; then
+            if [[ "$has_local_proxy" == true ]]; then
+                echo -e "${YELLOW}Detected localhost proxy URL; skipping build proxy args in auto mode.${NC}"
+                echo -e "${YELLOW}Use --build-proxy to force pass proxy args if your build network supports it.${NC}"
+            else
+                PASS_PROXY=true
             fi
         fi
     fi
-else
-    echo -e "${YELLOW}swapon not available, skipping swap setup.${NC}"
-fi
 
-BUILD_ARGS=""
-if [ "$MODE" == "full" ]; then
-    BUILD_ARGS="--no-cache"
-fi
+    echo -e "${YELLOW}Build network profile:${NC}"
+    echo "  - BUILD_PROXY_MODE=${BUILD_PROXY_MODE}"
+    echo "  - HTTP_PROXY=$(redact_proxy "$BUILD_HTTP_PROXY")"
+    echo "  - HTTPS_PROXY=$(redact_proxy "$BUILD_HTTPS_PROXY")"
+    echo "  - NO_PROXY=${BUILD_NO_PROXY}"
+    echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
+    echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
+    echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
+    echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
+    echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
 
-DICT_BUILD_ARG_VALUE="false"
-if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
-    DICT_BUILD_ARG_VALUE="true"
-    echo -e "${YELLOW}Dictionary toolchain enabled for this build (--with-dict).${NC}"
-else
-    echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
-fi
-
-echo -e "${YELLOW}APT mirror: ${APT_MIRROR}, ForceIPv4: ${APT_FORCE_IPV4}${NC}"
-
-BUILD_HTTP_PROXY="${DEPLOY_HTTP_PROXY:-${EXTERNAL_HTTP_PROXY:-${EXTERNAL_http_proxy:-}}}"
-BUILD_HTTPS_PROXY="${DEPLOY_HTTPS_PROXY:-${EXTERNAL_HTTPS_PROXY:-${EXTERNAL_https_proxy:-}}}"
-BUILD_NO_PROXY="${DEPLOY_NO_PROXY:-${EXTERNAL_NO_PROXY:-${EXTERNAL_no_proxy:-localhost,127.0.0.1,.local}}}"
-
-has_local_proxy=false
-for p in "$BUILD_HTTP_PROXY" "$BUILD_HTTPS_PROXY"; do
-    if [[ -n "$p" ]] && [[ "$p" =~ (127\.0\.0\.1|localhost) ]]; then
-        has_local_proxy=true
+    build_cmd=(compose build)
+    if [[ -n "$BUILD_ARGS" ]]; then
+        build_cmd+=("$BUILD_ARGS")
     fi
-done
+    build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
+    build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
+    build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
+    build_cmd+=(--build-arg "UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT")
+    build_cmd+=(--build-arg "UV_INDEX_URL=$UV_INDEX_URL")
+    build_cmd+=(--build-arg "UV_EXTRA_INDEX_URL=$UV_EXTRA_INDEX_URL")
+    build_cmd+=(--build-arg "UV_SYNC_RETRIES=$UV_SYNC_RETRIES")
+    build_cmd+=(--build-arg "UV_SYNC_RETRY_DELAY=$UV_SYNC_RETRY_DELAY")
 
-PASS_PROXY=false
-if [[ "$BUILD_PROXY_MODE" == "force" ]]; then
-    PASS_PROXY=true
-elif [[ "$BUILD_PROXY_MODE" == "auto" ]]; then
-    if [[ -n "$BUILD_HTTP_PROXY" || -n "$BUILD_HTTPS_PROXY" ]]; then
-        if [[ "$has_local_proxy" == true ]]; then
-            echo -e "${YELLOW}Detected localhost proxy URL; skipping build proxy args in auto mode.${NC}"
-            echo -e "${YELLOW}Use --build-proxy to force pass proxy args if your build network supports it.${NC}"
-        else
-            PASS_PROXY=true
+    if [[ "$PASS_PROXY" == true ]]; then
+        echo -e "${YELLOW}Passing proxy build args to Docker build.${NC}"
+        if [[ -n "$BUILD_HTTP_PROXY" ]]; then
+            build_cmd+=(--build-arg "HTTP_PROXY=$BUILD_HTTP_PROXY")
         fi
+        if [[ -n "$BUILD_HTTPS_PROXY" ]]; then
+            build_cmd+=(--build-arg "HTTPS_PROXY=$BUILD_HTTPS_PROXY")
+        fi
+        if [[ -n "$BUILD_NO_PROXY" ]]; then
+            build_cmd+=(--build-arg "NO_PROXY=$BUILD_NO_PROXY")
+        fi
+    else
+        echo -e "${YELLOW}Docker build proxy args disabled (mode: ${BUILD_PROXY_MODE}).${NC}"
     fi
-fi
 
-echo -e "${YELLOW}Build network profile:${NC}"
-echo "  - BUILD_PROXY_MODE=${BUILD_PROXY_MODE}"
-echo "  - HTTP_PROXY=$(redact_proxy "$BUILD_HTTP_PROXY")"
-echo "  - HTTPS_PROXY=$(redact_proxy "$BUILD_HTTPS_PROXY")"
-echo "  - NO_PROXY=${BUILD_NO_PROXY}"
-echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
-echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
-echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
-echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
-echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
+    echo -e "${YELLOW}Build options summary:${NC}"
+    echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
+    echo "  - APT_MIRROR=$APT_MIRROR"
+    echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
+    echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
+    echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
+    echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
+    echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
+    echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
+    echo "  - PROXY_BUILD_ARGS=$PASS_PROXY"
 
-build_cmd=(compose build)
-if [[ -n "$BUILD_ARGS" ]]; then
-    build_cmd+=("$BUILD_ARGS")
-fi
-build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
-build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
-build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
-build_cmd+=(--build-arg "UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT")
-build_cmd+=(--build-arg "UV_INDEX_URL=$UV_INDEX_URL")
-build_cmd+=(--build-arg "UV_EXTRA_INDEX_URL=$UV_EXTRA_INDEX_URL")
-build_cmd+=(--build-arg "UV_SYNC_RETRIES=$UV_SYNC_RETRIES")
-build_cmd+=(--build-arg "UV_SYNC_RETRY_DELAY=$UV_SYNC_RETRY_DELAY")
+    # Build
+    "${build_cmd[@]}"
 
-if [[ "$PASS_PROXY" == true ]]; then
-    echo -e "${YELLOW}Passing proxy build args to Docker build.${NC}"
-    if [[ -n "$BUILD_HTTP_PROXY" ]]; then
-        build_cmd+=(--build-arg "HTTP_PROXY=$BUILD_HTTP_PROXY")
-    fi
-    if [[ -n "$BUILD_HTTPS_PROXY" ]]; then
-        build_cmd+=(--build-arg "HTTPS_PROXY=$BUILD_HTTPS_PROXY")
-    fi
-    if [[ -n "$BUILD_NO_PROXY" ]]; then
-        build_cmd+=(--build-arg "NO_PROXY=$BUILD_NO_PROXY")
-    fi
+    # Start (recreate changed containers)
+    compose up -d --remove-orphans
 else
-    echo -e "${YELLOW}Docker build proxy args disabled (mode: ${BUILD_PROXY_MODE}).${NC}"
+    echo -e "${YELLOW}Build strategy: use preloaded image (no server build)${NC}"
+    if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
+        echo -e "${YELLOW}Ignoring --with-dict because build is disabled.${NC}"
+    fi
+    target_image="${APP_IMAGE}:${APP_TAG}"
+    if ! docker image inspect "$target_image" > /dev/null 2>&1; then
+        echo -e "${RED}Error: image not found locally: ${target_image}${NC}"
+        echo -e "${YELLOW}Load the image first (docker load), or rerun with --build.${NC}"
+        exit 1
+    fi
+
+    # Recreate app explicitly so loaded image updates are applied.
+    compose up -d --no-build --remove-orphans --force-recreate app
+    # Ensure dependent services are up.
+    compose up -d --no-build --remove-orphans
 fi
-
-echo -e "${YELLOW}Build options summary:${NC}"
-echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
-echo "  - APT_MIRROR=$APT_MIRROR"
-echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
-echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
-echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
-echo "  - UV_EXTRA_INDEX_URL=${UV_EXTRA_INDEX_URL:-none}"
-echo "  - UV_SYNC_RETRIES=${UV_SYNC_RETRIES}"
-echo "  - UV_SYNC_RETRY_DELAY=${UV_SYNC_RETRY_DELAY}s"
-echo "  - PROXY_BUILD_ARGS=$PASS_PROXY"
-
-# Build
-"${build_cmd[@]}"
-
-# Start (recreate changed containers)
-compose up -d --remove-orphans
 
 # 4. Wait for Database
 echo -e "\n${YELLOW}4. Waiting for database...${NC}"

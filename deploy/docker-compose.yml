@@ -13,6 +13,7 @@ services:
     restart: unless-stopped
 
   app:
+    image: ${APP_IMAGE:-deploy-app}:${APP_TAG:-latest}
     build:
       context: ..
       dockerfile: Dockerfile
