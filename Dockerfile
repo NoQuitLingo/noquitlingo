@@ -51,6 +51,7 @@ ARG HTTPS_PROXY=
 ARG NO_PROXY=
 ARG UV_HTTP_TIMEOUT=180
 ARG UV_INDEX_URL=
+ARG UV_EXTRA_INDEX_URL=
 
 # Install system dependencies.
 RUN set -eux; \
@@ -100,6 +101,7 @@ RUN set -eux; \
 RUN --mount=type=cache,target=/root/.cache/uv \
     export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
+    if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then \
         uv sync --frozen --no-dev --extra dictionary --no-install-project; \
     else \
