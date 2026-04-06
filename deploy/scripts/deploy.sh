@@ -4,6 +4,8 @@ set -e
 # Configuration
 DEPLOY_DIR=$(dirname "$0")/..
 cd "$DEPLOY_DIR"
+DEPLOY_CONFIG_FILE=".env.build"
+RUNTIME_ENV_FILE=".env"
 
 # Colors
 GREEN='\033[0;32m'
@@ -11,11 +13,37 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 NC='\033[0m' # No Color
 
+redact_proxy() {
+    local proxy_value="${1:-}"
+    if [[ -z "$proxy_value" ]]; then
+        echo "(empty)"
+        return
+    fi
+    echo "$proxy_value" | sed -E 's#(https?://)[^/@]+@#\1***:***@#'
+}
+
 # Parse Arguments
 MODE="quick"
 SEED_DATA=false
 PRUNE_DANGLING=true
 WITH_DICTIONARY_TOOLCHAIN=false
+APT_MIRROR="tuna"
+APT_FORCE_IPV4="true"
+BUILD_PROXY_MODE="auto"
+
+CLI_APT_MIRROR=""
+CLI_BUILD_PROXY_MODE=""
+CLI_DEPLOY_CONFIG_FILE=""
+CLI_RUNTIME_ENV_FILE=""
+
+# Keep shell-exported proxy values before loading runtime env.
+# This avoids runtime .env values accidentally affecting build networking.
+EXTERNAL_HTTP_PROXY="${HTTP_PROXY:-}"
+EXTERNAL_HTTPS_PROXY="${HTTPS_PROXY:-}"
+EXTERNAL_NO_PROXY="${NO_PROXY:-}"
+EXTERNAL_http_proxy="${http_proxy:-}"
+EXTERNAL_https_proxy="${https_proxy:-}"
+EXTERNAL_no_proxy="${no_proxy:-}"
 
 help() {
     echo "Usage: $0 [OPTIONS]"
@@ -23,6 +51,22 @@ help() {
     echo "  --quick     (Default) Incremental update using cache. Fast."
     echo "  --full      Clean install. Removes cache, prune resources, reseeds data. Slow."
     echo "  --with-dict Build app image with dictionary toolchain (readmdict/python-lzo)."
+    echo "  --config <file>     Deploy config file (default: deploy/.env.build)."
+    echo "  --env-file <file>   Runtime env file for docker compose (default: deploy/.env)."
+    echo "  --apt-mirror <default|tuna|aliyun>  Choose apt mirror for image build (default: tuna)."
+    echo "  --cn        Alias for --apt-mirror tuna."
+    echo "  --global    Alias for --apt-mirror default."
+    echo "  --build-proxy      Force pass HTTP(S)_PROXY to docker build args."
+    echo "  --no-build-proxy   Do not pass proxy args to docker build."
+    echo ""
+    echo "Deploy config file (optional): deploy/.env.build"
+    echo "  DEPLOY_RUNTIME_ENV_FILE=.env"
+    echo "  DEPLOY_APT_MIRROR=tuna|default|aliyun"
+    echo "  DEPLOY_APT_FORCE_IPV4=true|false"
+    echo "  DEPLOY_BUILD_PROXY_MODE=auto|force|off"
+    echo "  DEPLOY_HTTP_PROXY=http://host:port"
+    echo "  DEPLOY_HTTPS_PROXY=http://host:port"
+    echo "  DEPLOY_NO_PROXY=localhost,127.0.0.1,.local"
     echo "  --no-prune  Keep dangling images after deploy (default is auto-prune)."
     echo "  --help      Show this help message."
     exit 0
@@ -33,6 +77,34 @@ while [[ "$#" -gt 0 ]]; do
         --full) MODE="full"; SEED_DATA=true ;;
         --quick) MODE="quick" ;;
         --with-dict) WITH_DICTIONARY_TOOLCHAIN=true ;;
+        --config)
+            if [[ -z "${2:-}" ]]; then
+                echo "Missing value for --config"
+                help
+            fi
+            CLI_DEPLOY_CONFIG_FILE="$2"
+            shift
+            ;;
+        --env-file)
+            if [[ -z "${2:-}" ]]; then
+                echo "Missing value for --env-file"
+                help
+            fi
+            CLI_RUNTIME_ENV_FILE="$2"
+            shift
+            ;;
+        --apt-mirror)
+            if [[ -z "${2:-}" ]]; then
+                echo "Missing value for --apt-mirror"
+                help
+            fi
+            CLI_APT_MIRROR="$2"
+            shift
+            ;;
+        --cn) CLI_APT_MIRROR="tuna" ;;
+        --global) CLI_APT_MIRROR="default" ;;
+        --build-proxy) CLI_BUILD_PROXY_MODE="force" ;;
+        --no-build-proxy) CLI_BUILD_PROXY_MODE="off" ;;
         --no-prune) PRUNE_DANGLING=false ;;
         --help) help ;;
         *) echo "Unknown parameter passed: $1"; help ;;
@@ -54,20 +126,95 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
-if [ ! -f .env ]; then
-    echo -e "${RED}Error: .env file not found. Please copy .env.example to .env and configure it.${NC}"
+# Build config is intentionally isolated from runtime .env.
+# Re-apply build defaults here, then load deploy config + CLI overrides.
+APT_MIRROR="tuna"
+APT_FORCE_IPV4="true"
+BUILD_PROXY_MODE="auto"
+
+if [[ -n "$CLI_DEPLOY_CONFIG_FILE" ]]; then
+    DEPLOY_CONFIG_FILE="$CLI_DEPLOY_CONFIG_FILE"
+fi
+
+if [[ -f "$DEPLOY_CONFIG_FILE" ]]; then
+    echo -e "${YELLOW}Loading deploy config from ${DEPLOY_CONFIG_FILE}${NC}"
+    set -a
+    source "$DEPLOY_CONFIG_FILE"
+    set +a
+else
+    echo -e "${YELLOW}Deploy config ${DEPLOY_CONFIG_FILE} not found, using built-in defaults + CLI options.${NC}"
+fi
+
+if [[ -n "${DEPLOY_RUNTIME_ENV_FILE:-}" ]]; then
+    RUNTIME_ENV_FILE="$DEPLOY_RUNTIME_ENV_FILE"
+fi
+if [[ -n "$CLI_RUNTIME_ENV_FILE" ]]; then
+    RUNTIME_ENV_FILE="$CLI_RUNTIME_ENV_FILE"
+fi
+
+if [ ! -f "$RUNTIME_ENV_FILE" ]; then
+    echo -e "${RED}Error: runtime env file not found: ${RUNTIME_ENV_FILE}${NC}"
+    echo -e "${YELLOW}Tip: set DEPLOY_RUNTIME_ENV_FILE in ${DEPLOY_CONFIG_FILE} or pass --env-file.${NC}"
     exit 1
 fi
 
-# Load environment variables and validate required values
+# Load runtime env variables required by compose and migration checks.
 set -a
-source .env
+source "$RUNTIME_ENV_FILE"
 set +a
+
+COMPOSE_ENV_ARGS=(--env-file "$RUNTIME_ENV_FILE")
+compose() {
+    docker compose "${COMPOSE_ENV_ARGS[@]}" "$@"
+}
+
+echo -e "${YELLOW}Using runtime env file: ${RUNTIME_ENV_FILE}${NC}"
+
+if [[ -n "${DEPLOY_APT_MIRROR:-}" ]]; then
+    APT_MIRROR="$DEPLOY_APT_MIRROR"
+fi
+if [[ -n "${DEPLOY_APT_FORCE_IPV4:-}" ]]; then
+    APT_FORCE_IPV4="$DEPLOY_APT_FORCE_IPV4"
+fi
+if [[ -n "${DEPLOY_BUILD_PROXY_MODE:-}" ]]; then
+    BUILD_PROXY_MODE="$DEPLOY_BUILD_PROXY_MODE"
+fi
+
+if [[ -n "$CLI_APT_MIRROR" ]]; then
+    APT_MIRROR="$CLI_APT_MIRROR"
+fi
+if [[ -n "$CLI_BUILD_PROXY_MODE" ]]; then
+    BUILD_PROXY_MODE="$CLI_BUILD_PROXY_MODE"
+fi
+
+case "$APT_MIRROR" in
+    default|tuna|aliyun) ;;
+    *)
+        echo -e "${RED}Error: invalid APT_MIRROR '$APT_MIRROR' (allowed: default, tuna, aliyun).${NC}"
+        exit 1
+        ;;
+esac
+
+case "$APT_FORCE_IPV4" in
+    true|false) ;;
+    *)
+        echo -e "${RED}Error: invalid DEPLOY_APT_FORCE_IPV4 '$APT_FORCE_IPV4' (allowed: true, false).${NC}"
+        exit 1
+        ;;
+esac
+
+case "$BUILD_PROXY_MODE" in
+    auto|force|off) ;;
+    *)
+        echo -e "${RED}Error: invalid BUILD_PROXY_MODE '$BUILD_PROXY_MODE' (allowed: auto, force, off).${NC}"
+        exit 1
+        ;;
+esac
 
 required_vars=(DB_USER DB_PASSWORD DB_NAME SECRET_KEY)
 for var in "${required_vars[@]}"; do
     if [ -z "${!var}" ]; then
-        echo -e "${RED}Error: required env var '$var' is missing or empty in .env.${NC}"
+        echo -e "${RED}Error: required env var '$var' is missing or empty in ${RUNTIME_ENV_FILE}.${NC}"
         exit 1
     fi
 done
@@ -81,7 +228,7 @@ fi
 if [ "$MODE" == "full" ]; then
     echo -e "\n${YELLOW}2. Cleaning up old Docker artifacts (Full Mode)...${NC}"
     # Stop everything first
-    docker compose down --remove-orphans 2>/dev/null || true
+    compose down --remove-orphans 2>/dev/null || true
     # Prune unused images to ensure clean slate
     docker system prune -f --filter "until=24h" 2>/dev/null || true
     echo -e "${GREEN}Cleanup complete.${NC}"
@@ -122,36 +269,98 @@ if [ "$MODE" == "full" ]; then
     BUILD_ARGS="--no-cache"
 fi
 
-DICT_BUILD_ARG="--build-arg INSTALL_DICTIONARY_TOOLCHAIN=false"
+DICT_BUILD_ARG_VALUE="false"
 if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
-    DICT_BUILD_ARG="--build-arg INSTALL_DICTIONARY_TOOLCHAIN=true"
+    DICT_BUILD_ARG_VALUE="true"
     echo -e "${YELLOW}Dictionary toolchain enabled for this build (--with-dict).${NC}"
 else
     echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
 fi
 
+echo -e "${YELLOW}APT mirror: ${APT_MIRROR}, ForceIPv4: ${APT_FORCE_IPV4}${NC}"
+
+BUILD_HTTP_PROXY="${DEPLOY_HTTP_PROXY:-${EXTERNAL_HTTP_PROXY:-${EXTERNAL_http_proxy:-}}}"
+BUILD_HTTPS_PROXY="${DEPLOY_HTTPS_PROXY:-${EXTERNAL_HTTPS_PROXY:-${EXTERNAL_https_proxy:-}}}"
+BUILD_NO_PROXY="${DEPLOY_NO_PROXY:-${EXTERNAL_NO_PROXY:-${EXTERNAL_no_proxy:-localhost,127.0.0.1,.local}}}"
+
+has_local_proxy=false
+for p in "$BUILD_HTTP_PROXY" "$BUILD_HTTPS_PROXY"; do
+    if [[ -n "$p" ]] && [[ "$p" =~ (127\.0\.0\.1|localhost) ]]; then
+        has_local_proxy=true
+    fi
+done
+
+PASS_PROXY=false
+if [[ "$BUILD_PROXY_MODE" == "force" ]]; then
+    PASS_PROXY=true
+elif [[ "$BUILD_PROXY_MODE" == "auto" ]]; then
+    if [[ -n "$BUILD_HTTP_PROXY" || -n "$BUILD_HTTPS_PROXY" ]]; then
+        if [[ "$has_local_proxy" == true ]]; then
+            echo -e "${YELLOW}Detected localhost proxy URL; skipping build proxy args in auto mode.${NC}"
+            echo -e "${YELLOW}Use --build-proxy to force pass proxy args if your build network supports it.${NC}"
+        else
+            PASS_PROXY=true
+        fi
+    fi
+fi
+
+echo -e "${YELLOW}Build network profile:${NC}"
+echo "  - BUILD_PROXY_MODE=${BUILD_PROXY_MODE}"
+echo "  - HTTP_PROXY=$(redact_proxy "$BUILD_HTTP_PROXY")"
+echo "  - HTTPS_PROXY=$(redact_proxy "$BUILD_HTTPS_PROXY")"
+echo "  - NO_PROXY=${BUILD_NO_PROXY}"
+
+build_cmd=(compose build)
+if [[ -n "$BUILD_ARGS" ]]; then
+    build_cmd+=("$BUILD_ARGS")
+fi
+build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
+build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
+build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
+
+if [[ "$PASS_PROXY" == true ]]; then
+    echo -e "${YELLOW}Passing proxy build args to Docker build.${NC}"
+    if [[ -n "$BUILD_HTTP_PROXY" ]]; then
+        build_cmd+=(--build-arg "HTTP_PROXY=$BUILD_HTTP_PROXY")
+    fi
+    if [[ -n "$BUILD_HTTPS_PROXY" ]]; then
+        build_cmd+=(--build-arg "HTTPS_PROXY=$BUILD_HTTPS_PROXY")
+    fi
+    if [[ -n "$BUILD_NO_PROXY" ]]; then
+        build_cmd+=(--build-arg "NO_PROXY=$BUILD_NO_PROXY")
+    fi
+else
+    echo -e "${YELLOW}Docker build proxy args disabled (mode: ${BUILD_PROXY_MODE}).${NC}"
+fi
+
+echo -e "${YELLOW}Build options summary:${NC}"
+echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
+echo "  - APT_MIRROR=$APT_MIRROR"
+echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
+echo "  - PROXY_BUILD_ARGS=$PASS_PROXY"
+
 # Build
-docker compose build $BUILD_ARGS $DICT_BUILD_ARG
+"${build_cmd[@]}"
 
 # Start (recreate changed containers)
-docker compose up -d --remove-orphans
+compose up -d --remove-orphans
 
 # 4. Wait for Database
 echo -e "\n${YELLOW}4. Waiting for database...${NC}"
 echo "Waiting for postgres to be healthy..."
-until docker compose exec postgres pg_isready -U "$DB_USER"; do
+until compose exec postgres pg_isready -U "$DB_USER"; do
   echo "..."
   sleep 2
 done
 
 # 5. Run Migrations
 echo -e "\n${YELLOW}5. Running database migrations...${NC}"
-docker compose exec app alembic upgrade head
+compose exec app alembic upgrade head
 
 # 6. Seed Initial Data (Conditional)
 if [ "$SEED_DATA" = true ]; then
     echo -e "\n${YELLOW}6. Seeding initial data...${NC}"
-    docker compose exec app uv run python scripts/seed_word_lists.py
+    compose exec app uv run python scripts/seed_word_lists.py
 else
     echo -e "\n${YELLOW}6. Skipping data seeding (use --full to seed)...${NC}"
 fi
@@ -167,4 +376,4 @@ fi
 # 8. Status
 echo -e "\n${GREEN}✅ Deployment complete!${NC}"
 echo -e "Access the application at: ${GREEN}https://localhost${NC} (or your server IP)"
-docker compose ps
+compose ps

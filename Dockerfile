@@ -37,29 +37,54 @@ COPY packages ./packages
 RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm turbo build --filter=@lumoralingo/web --concurrency=2
 
 # Stage 2: Python Backend
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
 # Optional dictionary toolchain toggle.
 # Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
 ARG INSTALL_DICTIONARY_TOOLCHAIN=false
+ARG APT_MIRROR=default
+ARG APT_FORCE_IPV4=true
+ARG HTTP_PROXY=
+ARG HTTPS_PROXY=
+ARG NO_PROXY=
 
 # Install system dependencies.
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libpq-dev \
-    curl \
-    && if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then apt-get install -y liblzo2-dev; fi \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    if [ -n "$HTTP_PROXY" ]; then export http_proxy="$HTTP_PROXY" HTTP_PROXY="$HTTP_PROXY"; fi; \
+    if [ -n "$HTTPS_PROXY" ]; then export https_proxy="$HTTPS_PROXY" HTTPS_PROXY="$HTTPS_PROXY"; fi; \
+    if [ -n "$NO_PROXY" ]; then export no_proxy="$NO_PROXY" NO_PROXY="$NO_PROXY"; fi; \
+    case "$APT_MIRROR" in \
+      tuna) mirror_base="https://mirrors.tuna.tsinghua.edu.cn/debian"; mirror_security="https://mirrors.tuna.tsinghua.edu.cn/debian-security" ;; \
+      aliyun) mirror_base="https://mirrors.aliyun.com/debian"; mirror_security="https://mirrors.aliyun.com/debian-security" ;; \
+      default) mirror_base=""; mirror_security="" ;; \
+      *) echo "Unknown APT_MIRROR: $APT_MIRROR"; exit 1 ;; \
+    esac; \
+    if [ -n "$mirror_base" ]; then \
+      if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+        sed -i "s|http://deb.debian.org/debian|$mirror_base|g; s|https://deb.debian.org/debian|$mirror_base|g; s|http://deb.debian.org/debian-security|$mirror_security|g; s|https://deb.debian.org/debian-security|$mirror_security|g" /etc/apt/sources.list.d/debian.sources; \
+      fi; \
+      if [ -f /etc/apt/sources.list ]; then \
+        sed -i "s|http://deb.debian.org/debian|$mirror_base|g; s|https://deb.debian.org/debian|$mirror_base|g; s|http://deb.debian.org/debian-security|$mirror_security|g; s|https://deb.debian.org/debian-security|$mirror_security|g" /etc/apt/sources.list; \
+      fi; \
+    fi; \
+    apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
+    if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
+    apt-get $apt_args update; \
+    pkgs="build-essential libpq-dev curl"; \
+    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
+    apt-get $apt_args install -y --no-install-recommends $pkgs; \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy backend dependency files
 COPY pyproject.toml uv.lock .
 
 # Install uv (Python package manager)
-RUN pip install --no-cache-dir --retries 3 --timeout 120 uv \
+RUN pip install --no-cache-dir --retries 1 --timeout 120 uv \
     || (echo "[docker-build] pip install uv failed on default index, retrying with tuna mirror..." \
-        && pip install --no-cache-dir --retries 3 --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple uv)
+        && pip install --no-cache-dir --retries 1 --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple uv)
 
 # Install Python dependencies with caching.
 # Runtime image does not include dictionary extra by default.
