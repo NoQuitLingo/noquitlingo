@@ -30,6 +30,8 @@ WITH_DICTIONARY_TOOLCHAIN=false
 APT_MIRROR="tuna"
 APT_FORCE_IPV4="true"
 BUILD_PROXY_MODE="auto"
+UV_HTTP_TIMEOUT="180"
+UV_INDEX_URL=""
 
 CLI_APT_MIRROR=""
 CLI_BUILD_PROXY_MODE=""
@@ -64,6 +66,8 @@ help() {
     echo "  DEPLOY_APT_MIRROR=tuna|default|aliyun"
     echo "  DEPLOY_APT_FORCE_IPV4=true|false"
     echo "  DEPLOY_BUILD_PROXY_MODE=auto|force|off"
+    echo "  DEPLOY_UV_HTTP_TIMEOUT=180"
+    echo "  DEPLOY_UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple"
     echo "  DEPLOY_HTTP_PROXY=http://host:port"
     echo "  DEPLOY_HTTPS_PROXY=http://host:port"
     echo "  DEPLOY_NO_PROXY=localhost,127.0.0.1,.local"
@@ -131,6 +135,8 @@ fi
 APT_MIRROR="tuna"
 APT_FORCE_IPV4="true"
 BUILD_PROXY_MODE="auto"
+UV_HTTP_TIMEOUT="180"
+UV_INDEX_URL=""
 
 if [[ -n "$CLI_DEPLOY_CONFIG_FILE" ]]; then
     DEPLOY_CONFIG_FILE="$CLI_DEPLOY_CONFIG_FILE"
@@ -179,6 +185,12 @@ fi
 if [[ -n "${DEPLOY_BUILD_PROXY_MODE:-}" ]]; then
     BUILD_PROXY_MODE="$DEPLOY_BUILD_PROXY_MODE"
 fi
+if [[ -n "${DEPLOY_UV_HTTP_TIMEOUT:-}" ]]; then
+    UV_HTTP_TIMEOUT="$DEPLOY_UV_HTTP_TIMEOUT"
+fi
+if [[ -n "${DEPLOY_UV_INDEX_URL:-}" ]]; then
+    UV_INDEX_URL="$DEPLOY_UV_INDEX_URL"
+fi
 
 if [[ -n "$CLI_APT_MIRROR" ]]; then
     APT_MIRROR="$CLI_APT_MIRROR"
@@ -202,6 +214,11 @@ case "$APT_FORCE_IPV4" in
         exit 1
         ;;
 esac
+
+if ! [[ "$UV_HTTP_TIMEOUT" =~ ^[0-9]+$ ]]; then
+    echo -e "${RED}Error: invalid DEPLOY_UV_HTTP_TIMEOUT '$UV_HTTP_TIMEOUT' (must be integer seconds).${NC}"
+    exit 1
+fi
 
 case "$BUILD_PROXY_MODE" in
     auto|force|off) ;;
@@ -279,6 +296,10 @@ fi
 
 echo -e "${YELLOW}APT mirror: ${APT_MIRROR}, ForceIPv4: ${APT_FORCE_IPV4}${NC}"
 
+if [[ -z "$UV_INDEX_URL" && "$APT_MIRROR" == "tuna" ]]; then
+    UV_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple"
+fi
+
 BUILD_HTTP_PROXY="${DEPLOY_HTTP_PROXY:-${EXTERNAL_HTTP_PROXY:-${EXTERNAL_http_proxy:-}}}"
 BUILD_HTTPS_PROXY="${DEPLOY_HTTPS_PROXY:-${EXTERNAL_HTTPS_PROXY:-${EXTERNAL_https_proxy:-}}}"
 BUILD_NO_PROXY="${DEPLOY_NO_PROXY:-${EXTERNAL_NO_PROXY:-${EXTERNAL_no_proxy:-localhost,127.0.0.1,.local}}}"
@@ -309,6 +330,8 @@ echo "  - BUILD_PROXY_MODE=${BUILD_PROXY_MODE}"
 echo "  - HTTP_PROXY=$(redact_proxy "$BUILD_HTTP_PROXY")"
 echo "  - HTTPS_PROXY=$(redact_proxy "$BUILD_HTTPS_PROXY")"
 echo "  - NO_PROXY=${BUILD_NO_PROXY}"
+echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
+echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
 
 build_cmd=(compose build)
 if [[ -n "$BUILD_ARGS" ]]; then
@@ -317,6 +340,8 @@ fi
 build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
 build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
 build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
+build_cmd+=(--build-arg "UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT")
+build_cmd+=(--build-arg "UV_INDEX_URL=$UV_INDEX_URL")
 
 if [[ "$PASS_PROXY" == true ]]; then
     echo -e "${YELLOW}Passing proxy build args to Docker build.${NC}"
@@ -337,6 +362,8 @@ echo -e "${YELLOW}Build options summary:${NC}"
 echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
 echo "  - APT_MIRROR=$APT_MIRROR"
 echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
+echo "  - UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT}s"
+echo "  - UV_INDEX_URL=${UV_INDEX_URL:-default}"
 echo "  - PROXY_BUILD_ARGS=$PASS_PROXY"
 
 # Build

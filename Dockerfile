@@ -49,6 +49,8 @@ ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
 ARG HTTPS_PROXY=
 ARG NO_PROXY=
+ARG UV_HTTP_TIMEOUT=180
+ARG UV_INDEX_URL=
 
 # Install system dependencies.
 RUN set -eux; \
@@ -82,17 +84,26 @@ RUN set -eux; \
 COPY pyproject.toml uv.lock .
 
 # Install uv (Python package manager)
-RUN pip install --no-cache-dir --retries 1 --timeout 120 uv \
-    || (echo "[docker-build] pip install uv failed on default index, retrying with tuna mirror..." \
-        && pip install --no-cache-dir --retries 1 --timeout 120 -i https://pypi.tuna.tsinghua.edu.cn/simple uv)
+RUN set -eux; \
+    pip_args="--no-cache-dir --retries 3 --timeout 120"; \
+    if [ -n "$UV_INDEX_URL" ]; then \
+        echo "[docker-build] Installing uv from configured mirror: $UV_INDEX_URL"; \
+        pip install $pip_args -i "$UV_INDEX_URL" uv; \
+    else \
+        pip install $pip_args uv \
+        || (echo "[docker-build] pip install uv failed on default index, retrying with tuna mirror..." \
+            && pip install $pip_args -i https://pypi.tuna.tsinghua.edu.cn/simple uv); \
+    fi
 
 # Install Python dependencies with caching.
 # Runtime image does not include dictionary extra by default.
 RUN --mount=type=cache,target=/root/.cache/uv \
+    export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
+    if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then \
-        uv sync --frozen --extra dictionary --no-install-project; \
+        uv sync --frozen --no-dev --extra dictionary --no-install-project; \
     else \
-        uv sync --frozen --no-install-project; \
+        uv sync --frozen --no-dev --no-install-project; \
     fi
 
 # Copy application code (backend logic in root and app folder)
