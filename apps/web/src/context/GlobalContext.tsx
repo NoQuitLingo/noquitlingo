@@ -139,10 +139,19 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           return;
         }
 
-        setSettings((prev) => ({
-          ...prev,
-          ...(desktopSnapshot as DesktopSettingsSnapshot),
-        }));
+        setSettings((prev) => {
+          const merged = {
+            ...prev,
+            ...(desktopSnapshot as DesktopSettingsSnapshot),
+          };
+
+          // Keep renderer-local backend routing choice authoritative.
+          // Desktop snapshot can be stale and should not silently flip API origin.
+          merged.backendOverrideEnabled = prev.backendOverrideEnabled;
+          merged.backendBaseUrl = prev.backendBaseUrl;
+
+          return merged;
+        });
       } catch (e) {
         console.warn("Failed to load desktop settings snapshot:", e);
       }

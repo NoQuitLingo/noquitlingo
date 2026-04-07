@@ -7,6 +7,7 @@ import { Mail, Lock, ChevronDown, Server } from "lucide-react";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
 import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
+import { useGlobalState } from "../../context/GlobalContext";
 import {
   checkRegistrationStatus,
   initializeAuthBaseUrlFromSettings,
@@ -65,6 +66,9 @@ interface AuthContextValue {
 export default function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth() as AuthContextValue;
+  const {
+    actions: { updateSetting },
+  } = useGlobalState();
   const [appliedConnectionSettings, setAppliedConnectionSettings] = useState(
     () => readStoredBackendSettings(),
   );
@@ -99,11 +103,41 @@ export default function LoginPage() {
   ) => {
     persistBackendSettings(nextSettings);
     initializeAuthBaseUrlFromSettings(nextSettings);
+    updateSetting(
+      "backendOverrideEnabled",
+      nextSettings.backendOverrideEnabled,
+    );
+    updateSetting("backendBaseUrl", nextSettings.backendBaseUrl);
     setAppliedConnectionSettings(nextSettings);
     setBackendOverrideEnabled(nextSettings.backendOverrideEnabled);
     setBackendBaseUrl(nextSettings.backendBaseUrl);
     setConnectionError("");
     setConnectionMessage(successMessage);
+  };
+
+  const commitCustomBackendSettings = (successMessage?: string): boolean => {
+    let normalizedBaseUrl = backendBaseUrl.trim();
+    if (!normalizedBaseUrl) {
+      setConnectionError("Please enter a backend base URL first.");
+      return false;
+    }
+
+    try {
+      normalizedBaseUrl = normalizeBackendOrigin(normalizedBaseUrl);
+      applyConnectionSettings(
+        {
+          backendOverrideEnabled: true,
+          backendBaseUrl: normalizedBaseUrl,
+        },
+        successMessage ?? `Connected to ${normalizedBaseUrl}`,
+      );
+      return true;
+    } catch {
+      setConnectionError(
+        "Invalid URL. Use an origin like https://your-domain.com",
+      );
+      return false;
+    }
   };
 
   const handleCommitCustomBackendUrl = () => {
@@ -114,33 +148,15 @@ export default function LoginPage() {
       return;
     }
 
-    let normalizedBaseUrl = backendBaseUrl.trim();
-    if (!normalizedBaseUrl) {
-      setConnectionError("Please enter a backend base URL first.");
-      return;
-    }
-
-    try {
-      normalizedBaseUrl = normalizeBackendOrigin(normalizedBaseUrl);
-      applyConnectionSettings(
-        {
-          backendOverrideEnabled: true,
-          backendBaseUrl: normalizedBaseUrl,
-        },
-        `Connected to ${normalizedBaseUrl}`,
-      );
-    } catch {
-      setConnectionError(
-        "Invalid URL. Use an origin like https://your-domain.com",
-      );
-    }
+    commitCustomBackendSettings();
   };
 
   const handleSwitchToDefaultBackend = () => {
+    const preservedCustomUrl = backendBaseUrl.trim();
     applyConnectionSettings(
       {
         backendOverrideEnabled: false,
-        backendBaseUrl: "",
+        backendBaseUrl: preservedCustomUrl,
       },
       "Using default backend routing.",
     );
@@ -150,11 +166,23 @@ export default function LoginPage() {
     setConnectionMessage("");
     setConnectionError("");
     setBackendOverrideEnabled(true);
+
+    if (!backendBaseUrl.trim()) {
+      return;
+    }
+
+    commitCustomBackendSettings("Using custom backend routing.");
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
+    setConnectionError("");
+
+    if (backendOverrideEnabled && !commitCustomBackendSettings()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -297,7 +325,7 @@ export default function LoginPage() {
                     <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
                       {backendOverrideEnabled && backendBaseUrl.trim()
                         ? backendBaseUrl.trim()
-                        : "Use current app origin"}
+                        : "Default backend"}
                     </p>
                   </div>
                   <ChevronDown
@@ -339,42 +367,38 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="backendBaseUrl"
-                      className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 tracking-widest"
-                    >
-                      Backend Base URL
-                    </label>
-                    <Input
-                      id="backendBaseUrl"
-                      type="url"
-                      value={backendBaseUrl}
-                      onChange={(e) => {
-                        setConnectionMessage("");
-                        setConnectionError("");
-                        setBackendBaseUrl(e.target.value);
-                      }}
-                      onBlur={handleCommitCustomBackendUrl}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleCommitCustomBackendUrl();
-                        }
-                      }}
-                      disabled={!backendOverrideEnabled}
-                      placeholder="https://your-domain.com"
-                      className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-10 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
-                    />
-                    <p className="mt-2 text-[10px] text-text-muted font-mono uppercase tracking-wide">
-                      Origin only. Do not include /api.
-                    </p>
-                  </div>
-
-                  <p className="text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                    Select Default to reset. In Custom mode, URL is applied on
-                    Enter or when the field loses focus.
-                  </p>
+                  {backendOverrideEnabled ? (
+                    <div>
+                      <label
+                        htmlFor="backendBaseUrl"
+                        className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 tracking-widest"
+                      >
+                        Backend Base URL
+                      </label>
+                      <Input
+                        id="backendBaseUrl"
+                        type="url"
+                        value={backendBaseUrl}
+                        onChange={(e) => {
+                          setConnectionMessage("");
+                          setConnectionError("");
+                          setBackendBaseUrl(e.target.value);
+                        }}
+                        onBlur={handleCommitCustomBackendUrl}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCommitCustomBackendUrl();
+                          }
+                        }}
+                        placeholder="https://your-domain.com"
+                        className="bg-bg-surface border-border focus:border-accent-primary/50 text-text-primary placeholder:text-text-muted h-10 rounded-xl"
+                      />
+                      <p className="mt-2 text-[10px] text-text-muted font-mono uppercase tracking-wide">
+                        Origin only. Do not include /api.
+                      </p>
+                    </div>
+                  ) : null}
 
                   {connectionError ? (
                     <p className="text-[10px] font-mono uppercase tracking-wide text-semantic-danger">
