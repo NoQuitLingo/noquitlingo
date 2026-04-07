@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -21,6 +21,7 @@ router = APIRouter()
 @router.get("/api/subscriptions/{subscription_id}/shelf", response_model=ShelfResponse)
 async def get_subscription_shelf(
     subscription_id: int,
+    include_cover: bool = Query(default=True),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ShelfResponse:
@@ -29,6 +30,7 @@ async def get_subscription_shelf(
             db,
             user_id=user_id,
             subscription_id=subscription_id,
+            include_cover=include_cover,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

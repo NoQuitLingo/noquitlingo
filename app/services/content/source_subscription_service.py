@@ -1129,7 +1129,7 @@ def _sort_shelf_source_items(items: List[SourceItem]) -> List[SourceItem]:
     return sorted(items, key=_sort_key, reverse=True)
 
 
-def build_shelf_item(item: SourceItem) -> ShelfItem:
+def build_shelf_item(item: SourceItem, *, include_cover: bool = True) -> ShelfItem:
     raw_resources = item.resources_json if isinstance(item.resources_json, dict) else {}
     raw_detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     published_at = raw_detail.get("published_at")
@@ -1147,7 +1147,7 @@ def build_shelf_item(item: SourceItem) -> ShelfItem:
         item_db_id=item.id,
         item_id=item.item_id,
         title=item.title,
-        cover_url=item.cover_url,
+        cover_url=item.cover_url if include_cover else None,
         summary=item.summary,
         item_type=item.item_type,
         published_at=published_at,
@@ -1161,6 +1161,8 @@ async def list_shelf_items(
     db: AsyncSession,
     user_id: str,
     subscription_id: int,
+    *,
+    include_cover: bool = True,
 ) -> List[ShelfItem]:
     sub_stmt = select(UserSourceSubscription).where(
         UserSourceSubscription.id == subscription_id,
@@ -1195,7 +1197,9 @@ async def list_shelf_items(
     sub.last_opened_at = datetime.utcnow()
     await db.commit()
     ordered_items = _sort_shelf_source_items(items)
-    return [build_shelf_item(item) for item in ordered_items]
+    return [
+        build_shelf_item(item, include_cover=include_cover) for item in ordered_items
+    ]
 
 
 async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceItem:

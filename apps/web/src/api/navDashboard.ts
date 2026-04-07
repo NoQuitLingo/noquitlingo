@@ -24,8 +24,13 @@ export const getPodcastFeeds = async () => {
   return apiGet("/api/podcast/feeds");
 };
 
-export const getSubscriptionShelf = async (subscriptionId: number) => {
-  return apiGet(`/api/subscriptions/${subscriptionId}/shelf`);
+export const getSubscriptionShelf = async (
+  subscriptionId: number,
+  options?: { includeCover?: boolean },
+) => {
+  const includeCover = options?.includeCover !== false;
+  const query = includeCover ? "" : "?include_cover=false";
+  return apiGet(`/api/subscriptions/${subscriptionId}/shelf${query}`);
 };
 
 export const getEpubUnitsWithStatus = async (bookId: string) => {

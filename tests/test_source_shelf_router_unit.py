@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from sqlalchemy import select
@@ -6,6 +7,30 @@ from sqlalchemy import select
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import SourceItem
 from app.services.content import source_subscription_service as subscription_service
+
+
+def test_build_shelf_item_can_skip_cover_payload():
+    item = cast(
+        SourceItem,
+        SimpleNamespace(
+            id=1,
+            item_id="episode-1",
+            title="Episode",
+            cover_url="data:image/jpeg;base64,abc",
+            summary="summary",
+            item_type="episode",
+            detail_json={},
+            resources_json={},
+            updated_at=None,
+            capabilities_json={},
+        ),
+    )
+
+    full_item = subscription_service.build_shelf_item(item)
+    lightweight_item = subscription_service.build_shelf_item(item, include_cover=False)
+
+    assert full_item.cover_url == "data:image/jpeg;base64,abc"
+    assert lightweight_item.cover_url is None
 
 
 @pytest.mark.asyncio
@@ -73,6 +98,15 @@ async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
     assert shelf_resp.status_code == 200
     shelf_payload = shelf_resp.json()
     assert len(shelf_payload["items"]) == 1
+
+    lightweight_shelf_resp = await client.get(
+        f"/api/subscriptions/{subscription_id}/shelf?include_cover=false"
+    )
+    assert lightweight_shelf_resp.status_code == 200
+    lightweight_items = lightweight_shelf_resp.json()["items"]
+    assert len(lightweight_items) == 1
+    assert lightweight_items[0]["cover_url"] is None
+
     item_db_id = shelf_payload["items"][0]["item_db_id"]
 
     modes_resp = await client.get(f"/api/shelf/items/{item_db_id}/modes")

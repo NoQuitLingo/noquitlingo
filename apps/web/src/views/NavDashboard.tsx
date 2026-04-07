@@ -173,6 +173,12 @@ interface EpubDetail {
 }
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
+const SHELF_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let navShelfCache: {
+  expiresAt: number;
+  shelfBySubscription: Record<number, ShelfItem[]>;
+} | null = null;
 
 const COLLECTION_META: Record<
   CollectionId,
@@ -477,6 +483,7 @@ export default function NavDashboard() {
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [shelfLoading, setShelfLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
@@ -502,101 +509,172 @@ export default function NavDashboard() {
     useState(false);
   const emptyRailHostRef = useRef<HTMLElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const shelfRequestVersionRef = useRef(0);
 
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
   );
 
-  const loadDashboard = useCallback(async (options?: { silent?: boolean }) => {
-    const silent = options?.silent === true;
-    if (!silent) {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const [
-        subscriptionResp,
-        downloadResp,
-        catalogResp,
-        continueResp,
-        podcastFeedResp,
-      ] = (await Promise.all([
-        getSubscriptions(),
-        getDownloads(),
-        getEpubCatalog(),
-        getContinueItems(),
-        getPodcastFeeds().catch(() => ({ items: [] })),
-      ])) as [
-        { items?: SubscriptionItem[] },
-        { items?: DownloadItem[] },
-        { items?: EpubCatalogItem[] },
-        { items?: ContinueApiItem[] },
-        PodcastFeedItem[] | { items?: PodcastFeedItem[] },
-      ];
+  const loadShelfForSubscriptions = useCallback(
+    async (
+      subItems: SubscriptionItem[],
+      options?: { skipNetworkWhenFresh?: boolean },
+    ) => {
+      if (subItems.length === 0) {
+        setShelfBySubscription({});
+        setShelfLoading(false);
+        navShelfCache = {
+          expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
+          shelfBySubscription: {},
+        };
+        return;
+      }
 
-      const subItems = Array.isArray(subscriptionResp?.items)
-        ? subscriptionResp.items
-        : [];
-      setSubscriptions(subItems);
-      setDownloads(
-        Array.isArray(downloadResp?.items) ? downloadResp.items : [],
-      );
+      const now = Date.now();
+      const cacheStillFresh =
+        navShelfCache !== null && navShelfCache.expiresAt > now;
+      const shouldSkipNetwork =
+        cacheStillFresh && options?.skipNetworkWhenFresh === true;
 
-      const coverMap: Record<string, string> = {};
-      const catalogItems = Array.isArray(catalogResp?.items)
-        ? catalogResp.items
-        : [];
-      for (const item of catalogItems) {
-        if (!item || typeof item !== "object") continue;
-        const key =
-          typeof item.filename === "string" && item.filename.trim()
-            ? item.filename.trim()
-            : typeof item.id === "string" && item.id.trim()
-              ? item.id.trim()
-              : "";
-        const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
-        if (key && thumb) {
-          coverMap[key] = thumb;
+      if (cacheStillFresh) {
+        const cached: Record<number, ShelfItem[]> = {};
+        for (const sub of subItems) {
+          cached[sub.subscription_id] =
+            navShelfCache?.shelfBySubscription[sub.subscription_id] || [];
+        }
+        setShelfBySubscription(cached);
+      }
+
+      if (shouldSkipNetwork) {
+        setShelfLoading(false);
+        return;
+      }
+
+      const requestVersion = ++shelfRequestVersionRef.current;
+      setShelfLoading(true);
+      try {
+        const shelfEntries = await Promise.all(
+          subItems.map(async (sub) => {
+            try {
+              const shelfResp = (await getSubscriptionShelf(
+                sub.subscription_id,
+                {
+                  includeCover: false,
+                },
+              )) as {
+                items?: ShelfItem[];
+              };
+              return [
+                sub.subscription_id,
+                Array.isArray(shelfResp?.items) ? shelfResp.items : [],
+              ] as const;
+            } catch {
+              return [sub.subscription_id, []] as const;
+            }
+          }),
+        );
+
+        if (requestVersion !== shelfRequestVersionRef.current) {
+          return;
+        }
+
+        const shelfMap = Object.fromEntries(shelfEntries) as Record<
+          number,
+          ShelfItem[]
+        >;
+        setShelfBySubscription(shelfMap);
+        navShelfCache = {
+          expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
+          shelfBySubscription: shelfMap,
+        };
+      } finally {
+        if (requestVersion === shelfRequestVersionRef.current) {
+          setShelfLoading(false);
         }
       }
-      setEpubCoverByItemId(coverMap);
+    },
+    [],
+  );
 
-      const shelfEntries = await Promise.all(
-        subItems.map(async (sub) => {
-          try {
-            const shelfResp = (await getSubscriptionShelf(
-              sub.subscription_id,
-            )) as {
-              items?: ShelfItem[];
-            };
-            return [
-              sub.subscription_id,
-              Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-            ] as const;
-          } catch {
-            return [sub.subscription_id, []] as const;
-          }
-        }),
-      );
-      setShelfBySubscription(Object.fromEntries(shelfEntries));
-
-      setContinueRecords(
-        Array.isArray(continueResp?.items) ? continueResp.items : [],
-      );
-      const podcastItems = Array.isArray(podcastFeedResp)
-        ? podcastFeedResp
-        : Array.isArray(podcastFeedResp?.items)
-          ? podcastFeedResp.items
-          : [];
-      setPodcastFeeds(podcastItems);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to load dashboard");
-    } finally {
+  const loadDashboard = useCallback(
+    async (options?: { silent?: boolean; forceShelf?: boolean }) => {
+      const silent = options?.silent === true;
+      const forceShelf = options?.forceShelf === true;
       if (!silent) {
-        setLoading(false);
+        setLoading(true);
       }
-    }
-  }, []);
+      setError(null);
+      try {
+        const [
+          subscriptionResp,
+          downloadResp,
+          catalogResp,
+          continueResp,
+          podcastFeedResp,
+        ] = (await Promise.all([
+          getSubscriptions(),
+          getDownloads(),
+          getEpubCatalog(),
+          getContinueItems(),
+          getPodcastFeeds().catch(() => ({ items: [] })),
+        ])) as [
+          { items?: SubscriptionItem[] },
+          { items?: DownloadItem[] },
+          { items?: EpubCatalogItem[] },
+          { items?: ContinueApiItem[] },
+          PodcastFeedItem[] | { items?: PodcastFeedItem[] },
+        ];
+
+        const subItems = Array.isArray(subscriptionResp?.items)
+          ? subscriptionResp.items
+          : [];
+        setSubscriptions(subItems);
+        setDownloads(
+          Array.isArray(downloadResp?.items) ? downloadResp.items : [],
+        );
+
+        const coverMap: Record<string, string> = {};
+        const catalogItems = Array.isArray(catalogResp?.items)
+          ? catalogResp.items
+          : [];
+        for (const item of catalogItems) {
+          if (!item || typeof item !== "object") continue;
+          const key =
+            typeof item.filename === "string" && item.filename.trim()
+              ? item.filename.trim()
+              : typeof item.id === "string" && item.id.trim()
+                ? item.id.trim()
+                : "";
+          const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
+          if (key && thumb) {
+            coverMap[key] = thumb;
+          }
+        }
+        setEpubCoverByItemId(coverMap);
+
+        setContinueRecords(
+          Array.isArray(continueResp?.items) ? continueResp.items : [],
+        );
+        const podcastItems = Array.isArray(podcastFeedResp)
+          ? podcastFeedResp
+          : Array.isArray(podcastFeedResp?.items)
+            ? podcastFeedResp.items
+            : [];
+        setPodcastFeeds(podcastItems);
+
+        void loadShelfForSubscriptions(subItems, {
+          skipNetworkWhenFresh: !forceShelf,
+        });
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "Failed to load dashboard");
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [loadShelfForSubscriptions],
+  );
 
   useEffect(() => {
     void loadDashboard();
@@ -982,14 +1060,16 @@ export default function NavDashboard() {
     });
   }, [continueRecords]);
 
-  const isHomeFullyEmpty = isNavFullyEmpty({
-    continueItemsCount: continueItems.length,
-    collectionCounts: {
-      reading: collectionSources.reading.length,
-      podcast: collectionSources.podcast.length,
-      audiobook: collectionSources.audiobook.length,
-    },
-  });
+  const isHomeFullyEmpty =
+    !shelfLoading &&
+    isNavFullyEmpty({
+      continueItemsCount: continueItems.length,
+      collectionCounts: {
+        reading: collectionSources.reading.length,
+        podcast: collectionSources.podcast.length,
+        audiobook: collectionSources.audiobook.length,
+      },
+    });
   const isNoHistoryHomeState = !isHomeFullyEmpty && continueItems.length === 0;
   const isNoHistoryDiscoverRailActive =
     isNoHistoryHomeState && showNoHistoryDiscoverRail;
@@ -1312,7 +1392,7 @@ export default function NavDashboard() {
               <p className="mt-2 text-sm text-text-muted">{error}</p>
               <button
                 type="button"
-                onClick={() => void loadDashboard()}
+                onClick={() => void loadDashboard({ forceShelf: true })}
                 className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 Retry
