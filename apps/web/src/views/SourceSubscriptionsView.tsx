@@ -33,6 +33,10 @@ import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
 import { resolveApiUrl } from "../utils/backendEndpoint";
 import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
+import {
+  nextShelfRequestVersion,
+  shouldApplyShelfResponse,
+} from "./sourceSubscriptions/shelfRequestGuard";
 
 const isBuiltinLocalSource = (sourceId: string) =>
   sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
@@ -313,6 +317,7 @@ export default function SourceSubscriptionsView() {
     active: false,
     lastX: 0,
   });
+  const shelfRequestVersionRef = useRef(0);
 
   const effectiveSubscriptions = useMemo(
     () =>
@@ -978,9 +983,9 @@ export default function SourceSubscriptionsView() {
     setDiscoverItems(Array.isArray(discover.items) ? discover.items : []);
   };
 
-  const loadShelf = async (subscriptionId: number) => {
+  const fetchShelfItems = async (subscriptionId: number) => {
     const data = await sourcesApi.getShelf(subscriptionId);
-    setShelfItems(Array.isArray(data.items) ? data.items : []);
+    return Array.isArray(data.items) ? data.items : [];
   };
 
   const loadDownloads = async () => {
@@ -1175,10 +1180,23 @@ export default function SourceSubscriptionsView() {
   ]);
 
   useEffect(() => {
+    const requestVersion = nextShelfRequestVersion(shelfRequestVersionRef);
     if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) return;
+    const requestSubscriptionId = activeSubId;
     void (async () => {
       try {
-        await loadShelf(activeSubId);
+        const nextItems = await fetchShelfItems(requestSubscriptionId);
+        if (
+          !shouldApplyShelfResponse({
+            requestVersion,
+            latestRequestVersion: shelfRequestVersionRef.current,
+            requestSubscriptionId,
+            activeSubscriptionId: activeSubId,
+          })
+        ) {
+          return;
+        }
+        setShelfItems(nextItems);
       } catch (error) {
         setMessage(
           error instanceof Error ? error.message : "Failed to load shelf.",
@@ -1309,7 +1327,8 @@ export default function SourceSubscriptionsView() {
     setMessage(null);
     try {
       await sourcesApi.refreshShelf(activeSubId);
-      await loadShelf(activeSubId);
+      const nextItems = await fetchShelfItems(activeSubId);
+      setShelfItems(nextItems);
       await loadDownloads();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Refresh failed.");

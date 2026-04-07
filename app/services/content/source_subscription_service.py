@@ -5,7 +5,8 @@ import logging
 import os
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlparse
@@ -59,6 +60,7 @@ SHARED_DOWNLOAD_USER_ID = "__lumoralingo_shared_download__"
 SHARED_DOWNLOAD_WAIT_SECONDS = 180.0
 SHARED_DOWNLOAD_POLL_SECONDS = 0.5
 SHARED_DOWNLOAD_STALE_SECONDS = 900.0
+_DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
 
 logger = logging.getLogger(__name__)
 
@@ -1058,6 +1060,75 @@ def parse_mode_capabilities(
     return result
 
 
+def _normalize_sort_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _parse_datetime_value(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+
+    iso_candidate = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        return _normalize_sort_datetime(datetime.fromisoformat(iso_candidate))
+    except ValueError:
+        pass
+
+    try:
+        parsed = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return None
+    return _normalize_sort_datetime(parsed)
+
+
+def _extract_date_token_datetime(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str):
+        return None
+    match = _DATE_TOKEN_PATTERN.search(value)
+    if match is None:
+        return None
+
+    year = int(match.group(1))
+    month = int(match.group(2))
+    day = int(match.group(3))
+    try:
+        return datetime(year, month, day)
+    except ValueError:
+        return None
+
+
+def _resolve_item_sort_datetime(item: SourceItem) -> Optional[datetime]:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    published = _parse_datetime_value(detail.get("published_at"))
+    if published is not None:
+        return published
+
+    title_date = _extract_date_token_datetime(item.title)
+    if title_date is not None:
+        return title_date
+
+    return _extract_date_token_datetime(item.item_id)
+
+
+def _sort_shelf_source_items(items: List[SourceItem]) -> List[SourceItem]:
+    def _sort_key(item: SourceItem) -> tuple[datetime, datetime, int]:
+        published_dt = _resolve_item_sort_datetime(item) or datetime.min
+        updated_dt_raw = item.updated_at or item.created_at
+        updated_dt = (
+            _normalize_sort_datetime(updated_dt_raw)
+            if isinstance(updated_dt_raw, datetime)
+            else datetime.min
+        )
+        return (published_dt, updated_dt, item.id)
+
+    return sorted(items, key=_sort_key, reverse=True)
+
+
 def build_shelf_item(item: SourceItem) -> ShelfItem:
     raw_resources = item.resources_json if isinstance(item.resources_json, dict) else {}
     raw_detail = item.detail_json if isinstance(item.detail_json, dict) else {}
@@ -1112,7 +1183,6 @@ async def list_shelf_items(
             select(SourceItem)
             .where(SourceItem.source_db_id == sub.source_db_id)
             .where(SourceItem.status == "active")
-            .order_by(SourceItem.updated_at.desc())
         )
         items_result = await db.execute(items_stmt)
         return list(items_result.scalars().all())
@@ -1124,7 +1194,8 @@ async def list_shelf_items(
 
     sub.last_opened_at = datetime.utcnow()
     await db.commit()
-    return [build_shelf_item(item) for item in items]
+    ordered_items = _sort_shelf_source_items(items)
+    return [build_shelf_item(item) for item in ordered_items]
 
 
 async def get_source_item_or_raise(db: AsyncSession, item_db_id: int) -> SourceItem:
