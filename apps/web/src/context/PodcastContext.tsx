@@ -37,6 +37,7 @@ import {
 } from "./podcast/playbackRecovery";
 import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
+import { useAuth } from "./AuthContext";
 
 interface PodcastEpisode {
   id: number;
@@ -93,6 +94,7 @@ const PodcastContext = createContext<PodcastContextValue | undefined>(
 
 export function PodcastProvider({ children }: { children: ReactNode }) {
   const { addToast } = useToast();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
   const {
     state: { settings },
     actions: { updateSetting },
@@ -163,6 +165,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     clearAllDownloads,
   } = usePodcastDownloadManager({
     desktopRuntime,
+    authReady: !authLoading,
+    scopeRefreshKey: isAuthenticated
+      ? String(user?.id || user?.email || user?.username || "auth")
+      : "anon",
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
     updateDesktopContentDownloadDir: (path) => {
       updateSetting("desktopContentDownloadDir", path);

@@ -40,6 +40,8 @@ const getErrorMessage = (error: unknown): string => {
 
 interface UsePodcastDownloadManagerParams {
   desktopRuntime: boolean;
+  authReady: boolean;
+  scopeRefreshKey: string;
   desktopContentDownloadDir?: string;
   updateDesktopContentDownloadDir: (path: string) => void;
   addToast: (
@@ -50,6 +52,8 @@ interface UsePodcastDownloadManagerParams {
 
 export const usePodcastDownloadManager = ({
   desktopRuntime,
+  authReady,
+  scopeRefreshKey,
   desktopContentDownloadDir,
   updateDesktopContentDownloadDir,
   addToast,
@@ -71,6 +75,10 @@ export const usePodcastDownloadManager = ({
   const abortControllersRef = useRef<Record<number, AbortController>>({});
 
   useEffect(() => {
+    if (!authReady) {
+      return;
+    }
+
     const abortControllers = abortControllersRef.current;
     setDownloadState({});
 
@@ -85,7 +93,7 @@ export const usePodcastDownloadManager = ({
         controller.abort(),
       );
     };
-  }, [desktopRuntime, offlineScopeHash]);
+  }, [authReady, desktopRuntime, offlineScopeHash, scopeRefreshKey]);
 
   useEffect(() => {
     if (!desktopRuntime) {
