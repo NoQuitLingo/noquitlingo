@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  BookOpen,
   Check,
   ChevronDown,
-  CircleAlert,
-  Clock3,
   Download,
+  Headphones,
   Loader2,
+  MoreHorizontal,
   Search,
   X,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
 } from "@lumoralingo/api";
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
+import { resolveApiUrl } from "../utils/backendEndpoint";
 import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 
 const isBuiltinLocalSource = (sourceId: string) =>
@@ -30,6 +32,57 @@ const DISCOVER_FILTER_OPTIONS = [
   ["podcast", "Podcast"],
   ["audiobook", "Audiobook"],
 ] as const;
+
+const ACCESS_TOKEN_STORAGE_KEY = "access_token";
+
+const getStoredAccessToken = (): string => {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  try {
+    return window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+};
+
+const appendAssetAccessToken = (url: string): string => {
+  const token = getStoredAccessToken();
+  if (!token) {
+    return url;
+  }
+
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.endsWith("/api/content/asset")) {
+      return url;
+    }
+    if (
+      parsed.searchParams.has("token") ||
+      parsed.searchParams.has("access_token")
+    ) {
+      return parsed.toString();
+    }
+    parsed.searchParams.set("token", token);
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+};
+
+const resolveCoverImageUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (/^(data:|blob:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return appendAssetAccessToken(resolveApiUrl(trimmed));
+};
 
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
@@ -57,10 +110,7 @@ export default function SourceSubscriptionsView() {
     pendingUnsubscribeSubscriptionId,
     setPendingUnsubscribeSubscriptionId,
   ] = useState<number | null>(null);
-  const [openModePickerItemId, setOpenModePickerItemId] = useState<
-    number | null
-  >(null);
-  const [openDownloadHintItemId, setOpenDownloadHintItemId] = useState<
+  const [openDownloadMenuItemId, setOpenDownloadMenuItemId] = useState<
     number | null
   >(null);
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
@@ -96,15 +146,21 @@ export default function SourceSubscriptionsView() {
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
-      if (!sourceMenuRef.current) return;
-      if (!sourceMenuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!sourceMenuRef.current?.contains(target)) {
         setIsSourceMenuOpen(false);
+      }
+
+      const targetElement = event.target as HTMLElement | null;
+      if (!targetElement?.closest("[data-download-menu-root='true']")) {
+        setOpenDownloadMenuItemId(null);
       }
     };
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsSourceMenuOpen(false);
+        setOpenDownloadMenuItemId(null);
       }
     };
 
@@ -254,81 +310,27 @@ export default function SourceSubscriptionsView() {
     return "border-border-default bg-bg-surface text-text-secondary";
   };
 
-  const formatStatusLabel = (status: string) => {
-    return status.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
-  };
-
-  const getDownloadStateMeta = ({
-    download,
-    isStarting,
-    isDownloading,
-    needsRetry,
-  }: {
-    download: SourceDownloadItem | null;
-    isStarting: boolean;
-    isDownloading: boolean;
-    needsRetry: boolean;
-  }) => {
-    if (isStarting || isDownloading) {
-      return {
-        label: "Downloading",
-        hint: "File is being downloaded for offline usage. You can keep browsing.",
-        toneClass:
-          "border-accent-primary/45 bg-accent-primary/10 text-accent-primary",
-        icon: Loader2,
-        spinning: true,
-      };
+  const formatItemTime = (
+    item: SourceShelfItem,
+    download: SourceDownloadItem | null,
+  ) => {
+    const value =
+      download?.updated_at ||
+      download?.created_at ||
+      item.published_at ||
+      item.updated_at;
+    if (!value) {
+      return "No local timestamp";
     }
-
-    if (!download) {
-      return {
-        label: "Not downloaded",
-        hint: "Tap Download to cache this item for offline study.",
-        toneClass: "border-border-default bg-bg-elevated text-text-secondary",
-        icon: Download,
-        spinning: false,
-      };
+    const ts = new Date(value);
+    if (Number.isNaN(ts.getTime())) {
+      return "No local timestamp";
     }
-
-    if (needsRetry) {
-      return {
-        label: "Needs retry",
-        hint: "Previous download failed or is missing. Use Retry Download.",
-        toneClass:
-          "border-semantic-warning/45 bg-semantic-warning/10 text-semantic-warning",
-        icon: CircleAlert,
-        spinning: false,
-      };
-    }
-
-    if (download.status === "completed") {
-      return {
-        label: "Downloaded",
-        hint: "Offline file is ready. Re-download to refresh the local copy.",
-        toneClass:
-          "border-accent-primary/45 bg-accent-primary/10 text-accent-primary",
-        icon: Check,
-        spinning: false,
-      };
-    }
-
-    if (download.status === "verifying") {
-      return {
-        label: "Verifying",
-        hint: "Checking local file integrity. This usually completes quickly.",
-        toneClass: "border-border-default bg-bg-elevated text-text-secondary",
-        icon: Clock3,
-        spinning: false,
-      };
-    }
-
-    return {
-      label: formatStatusLabel(download.status),
-      hint: "Current download state is synced from local cache status.",
-      toneClass: "border-border-default bg-bg-elevated text-text-secondary",
-      icon: Clock3,
-      spinning: false,
-    };
+    return ts.toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   };
 
   const loadSubscriptions = async () => {
@@ -464,34 +466,19 @@ export default function SourceSubscriptionsView() {
 
   useEffect(() => {
     if (isDiscoverMode) {
-      setOpenModePickerItemId(null);
-      setOpenDownloadHintItemId(null);
+      setOpenDownloadMenuItemId(null);
       return;
     }
 
-    if (openModePickerItemId !== null) {
-      const modePickerStillVisible = shelfItems.some(
-        (item) => item.item_db_id === openModePickerItemId,
-      );
-      if (!modePickerStillVisible) {
-        setOpenModePickerItemId(null);
-      }
-    }
-
-    if (openDownloadHintItemId !== null) {
+    if (openDownloadMenuItemId !== null) {
       const downloadHintStillVisible = shelfItems.some(
-        (item) => item.item_db_id === openDownloadHintItemId,
+        (item) => item.item_db_id === openDownloadMenuItemId,
       );
       if (!downloadHintStillVisible) {
-        setOpenDownloadHintItemId(null);
+        setOpenDownloadMenuItemId(null);
       }
     }
-  }, [
-    isDiscoverMode,
-    openDownloadHintItemId,
-    openModePickerItemId,
-    shelfItems,
-  ]);
+  }, [isDiscoverMode, openDownloadMenuItemId, shelfItems]);
 
   const subscribeSource = async (sourceId: string) => {
     setMessage(null);
@@ -700,7 +687,7 @@ export default function SourceSubscriptionsView() {
         />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
-          <div className="mb-6 flex items-center justify-between gap-4">
+          <div className="mb-6">
             <div>
               <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
                 {isDiscoverMode ? "Discover Sources" : "Source Library"}
@@ -716,20 +703,6 @@ export default function SourceSubscriptionsView() {
                 </p>
               ) : null}
             </div>
-            {!isDiscoverMode && activeSub ? (
-              <div className="flex items-center gap-2">
-                {!isPodcastSourceActive ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleRefresh()}
-                    className="rounded-full border border-accent-primary/40 bg-accent-primary px-4 py-2 text-sm font-semibold text-text-inverse shadow-lg shadow-accent-primary/20"
-                    disabled={loading}
-                  >
-                    Refresh Shelf
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
           </div>
 
           {message ? (
@@ -958,69 +931,84 @@ export default function SourceSubscriptionsView() {
           ) : effectiveSubscriptions.length > 0 ? (
             <>
               <div className="relative z-40 mb-5 rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl">
-                <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
-                  Active Source
-                </label>
-                <div ref={sourceMenuRef} className="relative z-40">
-                  <button
-                    type="button"
-                    onClick={() => setIsSourceMenuOpen((prev) => !prev)}
-                    className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
-                  >
-                    <p className="truncate text-sm font-semibold text-text-primary">
-                      {activeSub?.title ?? "Select source"}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-text-muted">
-                      {activeSub?.summary ||
-                        (activeSub?.source_type
-                          ? formatSourceTypeLabel(activeSub.source_type)
-                          : null) ||
-                        "No source selected"}
-                    </p>
-                  </button>
-                  <ChevronDown
-                    className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
-                      isSourceMenuOpen ? "rotate-180" : ""
-                    }`}
-                  />
+                <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                  <div className="w-full md:max-w-xl">
+                    <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
+                      Active Source
+                    </label>
+                    <div ref={sourceMenuRef} className="relative z-40">
+                      <button
+                        type="button"
+                        onClick={() => setIsSourceMenuOpen((prev) => !prev)}
+                        className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+                      >
+                        <p className="truncate text-sm font-semibold text-text-primary">
+                          {activeSub?.title ?? "Select source"}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-text-muted">
+                          {activeSub?.summary ||
+                            (activeSub?.source_type
+                              ? formatSourceTypeLabel(activeSub.source_type)
+                              : null) ||
+                            "No source selected"}
+                        </p>
+                      </button>
+                      <ChevronDown
+                        className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
+                          isSourceMenuOpen ? "rotate-180" : ""
+                        }`}
+                      />
 
-                  {isSourceMenuOpen ? (
-                    <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
-                      <div className="max-h-72 overflow-y-auto p-1.5">
-                        {effectiveSubscriptions.map((sub) => {
-                          const active = sub.subscription_id === activeSubId;
-                          return (
-                            <button
-                              key={sub.subscription_id}
-                              type="button"
-                              onClick={() => {
-                                setActiveSubId(sub.subscription_id);
-                                setIsSourceMenuOpen(false);
-                              }}
-                              className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
-                                active
-                                  ? "border-accent-primary/40 bg-accent-primary/10"
-                                  : "border-transparent hover:border-border hover:bg-bg-elevated"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="truncate text-sm font-semibold text-text-primary">
-                                  {sub.title}
-                                </p>
-                                <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
-                                  {formatSourceTypeLabel(sub.source_type)}
-                                </span>
-                              </div>
-                              {sub.summary ? (
-                                <p className="mt-0.5 truncate text-xs text-text-muted">
-                                  {sub.summary}
-                                </p>
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {isSourceMenuOpen ? (
+                        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
+                          <div className="max-h-72 overflow-y-auto p-1.5">
+                            {effectiveSubscriptions.map((sub) => {
+                              const active =
+                                sub.subscription_id === activeSubId;
+                              return (
+                                <button
+                                  key={sub.subscription_id}
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveSubId(sub.subscription_id);
+                                    setIsSourceMenuOpen(false);
+                                  }}
+                                  className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
+                                    active
+                                      ? "border-accent-primary/40 bg-accent-primary/10"
+                                      : "border-transparent hover:border-border hover:bg-bg-elevated"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="truncate text-sm font-semibold text-text-primary">
+                                      {sub.title}
+                                    </p>
+                                    <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
+                                      {formatSourceTypeLabel(sub.source_type)}
+                                    </span>
+                                  </div>
+                                  {sub.summary ? (
+                                    <p className="mt-0.5 truncate text-xs text-text-muted">
+                                      {sub.summary}
+                                    </p>
+                                  ) : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
+                  </div>
+                  {!isPodcastSourceActive ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRefresh()}
+                      className="inline-flex h-10 items-center justify-center rounded-full border border-accent-primary/40 bg-accent-primary px-5 text-sm font-semibold text-text-inverse shadow-lg shadow-accent-primary/20"
+                      disabled={loading}
+                    >
+                      Refresh Shelf
+                    </button>
                   ) : null}
                 </div>
               </div>
@@ -1035,7 +1023,7 @@ export default function SourceSubscriptionsView() {
                   />
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                   {shelfItems.map((item) => {
                     const entries = Object.entries(
                       item.mode_capabilities ?? {},
@@ -1050,13 +1038,6 @@ export default function SourceSubscriptionsView() {
                     const actionableEntries = sortedEntries.filter(
                       ([, capability]) => capability !== "unsupported",
                     );
-                    const primaryActionableEntry = actionableEntries[0] ?? null;
-                    const secondaryActionableEntries =
-                      actionableEntries.length > 1
-                        ? actionableEntries.slice(1)
-                        : [];
-                    const isModePickerOpen =
-                      openModePickerItemId === item.item_db_id;
                     const nativeModes = sortedEntries
                       .filter(([, capability]) => capability === "native")
                       .map(([mode]) => mode);
@@ -1080,297 +1061,255 @@ export default function SourceSubscriptionsView() {
                       download?.status === "failed" ||
                       download?.status === "missing" ||
                       download?.status === "deleted";
-                    const downloadState = getDownloadStateMeta({
-                      download,
-                      isStarting,
-                      isDownloading,
-                      needsRetry,
-                    });
-                    const DownloadStateIcon = downloadState.icon;
-                    const isDownloadHintOpen =
-                      openDownloadHintItemId === item.item_db_id;
+                    const isDownloadMenuOpen =
+                      openDownloadMenuItemId === item.item_db_id;
                     const canTriggerDownload =
                       Boolean(primaryNativeMode) && hasDownloadableNative;
-                    const canOpenDownloadMenu =
-                      Boolean(download) && !isDownloading;
-                    const isOfflineButtonDisabled =
-                      isDownloading ||
-                      (!canTriggerDownload && !canOpenDownloadMenu);
-                    const offlineButtonLabel = isDownloading
-                      ? "Downloading..."
-                      : !download
-                        ? "Download offline"
-                        : needsRetry
-                          ? "Retry download"
-                          : download.status === "completed"
-                            ? "Offline ready"
-                            : downloadState.label;
+                    const canDownloadNow =
+                      canTriggerDownload &&
+                      !isDownloading &&
+                      download?.status !== "completed";
+                    const CoverFallbackIcon =
+                      activeSub?.source_type === "audiobook"
+                        ? Headphones
+                        : BookOpen;
+                    const coverImageUrl = resolveCoverImageUrl(item.cover_url);
+                    const progressPercent =
+                      isDownloading &&
+                      download?.total_bytes &&
+                      download.total_bytes > 0
+                        ? Math.min(
+                            100,
+                            Math.max(
+                              0,
+                              (download.progress_bytes / download.total_bytes) *
+                                100,
+                            ),
+                          )
+                        : 0;
                     return (
                       <div
                         key={item.item_db_id}
-                        className={`group relative flex h-full flex-col overflow-visible rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/30 ${
-                          isDownloadHintOpen || isModePickerOpen ? "z-30" : ""
+                        className={`group relative flex h-full flex-col rounded-2xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 ${
+                          isDownloadMenuOpen ? "z-30" : ""
                         }`}
                       >
-                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-accent-primary/0 via-accent-primary/30 to-accent-primary/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                        <div className="flex h-full flex-col gap-3">
-                          <div className="flex items-start gap-3">
-                            <div className="shrink-0">
-                              <div
-                                className={`relative h-28 w-20 overflow-hidden rounded-md border border-border bg-gradient-to-br ${getBookAccent(
-                                  item.title,
-                                )} p-2 text-text-inverse shadow-sm sm:h-32 sm:w-24`}
-                              >
-                                <div className="absolute inset-y-0 left-0 w-2 bg-black/25" />
-                                <div className="mt-2 flex h-full flex-col justify-between pl-2">
-                                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/80">
-                                    Book
-                                  </span>
-                                  <span className="pb-1 text-lg font-bold leading-none text-white">
-                                    {getBookMonogram(item.title)}
-                                  </span>
+                        <div
+                          data-download-menu-root="true"
+                          className="relative"
+                        >
+                          <div
+                            className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${getBookAccent(
+                              item.title,
+                            )}`}
+                          >
+                            {coverImageUrl ? (
+                              <img
+                                src={coverImageUrl}
+                                alt={item.title}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.3),transparent_42%)]">
+                                <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-bg-surface/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                                  <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                                  <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary">
+                                    {item.title}
+                                  </p>
                                 </div>
                               </div>
+                            )}
+
+                            <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/25" />
+
+                            <span className="absolute left-3 bottom-3 text-lg font-bold tracking-tight text-text-inverse/95">
+                              {getBookMonogram(item.title)}
+                            </span>
+
+                            <div className="absolute right-2 top-2 z-20 flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!canDownloadNow) {
+                                    return;
+                                  }
+                                  setOpenDownloadMenuItemId(null);
+                                  void handleDownload(item.item_db_id);
+                                }}
+                                disabled={!canDownloadNow}
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:opacity-80 ${
+                                  isDownloading
+                                    ? "border-accent-primary/55 bg-accent-primary/20 text-accent-primary"
+                                    : download?.status === "completed"
+                                      ? "border-semantic-success/70 bg-bg-surface/85 text-semantic-success ring-1 ring-semantic-success/35 shadow-md shadow-semantic-success/20"
+                                      : needsRetry
+                                        ? "border-semantic-warning/55 bg-semantic-warning/15 text-semantic-warning"
+                                        : canTriggerDownload
+                                          ? "border-accent-primary/55 bg-bg-overlay/65 text-text-inverse hover:bg-accent-primary/20"
+                                          : "border-border-default bg-bg-overlay/65 text-text-muted"
+                                }`}
+                                title={
+                                  isDownloading
+                                    ? "Downloading"
+                                    : download?.status === "completed"
+                                      ? "Downloaded"
+                                      : canTriggerDownload
+                                        ? "Download"
+                                        : "Download unavailable"
+                                }
+                                aria-label={
+                                  isDownloading
+                                    ? "Downloading"
+                                    : download?.status === "completed"
+                                      ? "Downloaded"
+                                      : canTriggerDownload
+                                        ? "Download"
+                                        : "Download unavailable"
+                                }
+                              >
+                                {isDownloading ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : download?.status === "completed" ? (
+                                  <Check
+                                    className="h-4 w-4"
+                                    strokeWidth={2.75}
+                                  />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenDownloadMenuItemId((prev) =>
+                                    prev === item.item_db_id
+                                      ? null
+                                      : item.item_db_id,
+                                  )
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-bg-overlay/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
+                                aria-expanded={isDownloadMenuOpen}
+                                aria-label="More download actions"
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </button>
                             </div>
 
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                <h3 className="min-w-0 text-base font-semibold leading-6 text-text-primary sm:flex-1">
-                                  {item.title}
-                                </h3>
+                            {isDownloading && progressPercent > 0 ? (
+                              <div className="absolute inset-x-0 bottom-0 h-1.5 bg-bg-overlay/55">
+                                <div
+                                  className="h-full bg-accent-primary transition-all"
+                                  style={{ width: `${progressPercent}%` }}
+                                />
                               </div>
+                            ) : null}
+                          </div>
 
-                              {item.summary ? (
-                                <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-5 text-text-muted">
-                                  {item.summary}
+                          {isDownloadMenuOpen ? (
+                            <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-xl backdrop-blur-xl">
+                              {download?.last_error ? (
+                                <p className="px-2 pb-1 text-xs text-semantic-warning">
+                                  {download.last_error}
                                 </p>
-                              ) : (
-                                <p className="mt-1 min-h-10 text-sm leading-5 text-text-muted">
-                                  No summary available.
-                                </p>
-                              )}
+                              ) : null}
 
-                              <div className="mt-2">
-                                <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                                  Open In
-                                </span>
-                                {primaryActionableEntry ? (
-                                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void handleOpen(
-                                          item.item_db_id,
-                                          primaryActionableEntry[0],
-                                        )
-                                      }
-                                      className={`inline-flex min-h-8 min-w-0 max-w-full items-center rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors hover:border-accent-primary/55 ${getModeCapabilityTone(
-                                        primaryActionableEntry[1],
-                                      )}`}
-                                    >
-                                      <span className="block truncate">
-                                        {formatModeLabel(
-                                          primaryActionableEntry[0],
-                                        )}
-                                      </span>
-                                    </button>
-                                    {secondaryActionableEntries.length > 0 ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setOpenModePickerItemId((prev) =>
-                                            prev === item.item_db_id
-                                              ? null
-                                              : item.item_db_id,
-                                          )
-                                        }
-                                        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 text-[11px] font-semibold text-text-secondary transition-colors hover:border-border-hover hover:bg-bg-surface"
-                                      >
-                                        {isModePickerOpen
-                                          ? "Hide modes"
-                                          : `More modes (${secondaryActionableEntries.length})`}
-                                        <ChevronDown
-                                          className={`h-3.5 w-3.5 transition-transform ${
-                                            isModePickerOpen ? "rotate-180" : ""
-                                          }`}
-                                        />
-                                      </button>
-                                    ) : null}
-                                  </div>
-                                ) : (
-                                  <div className="mt-1 text-xs text-text-muted">
-                                    No available mode.
-                                  </div>
-                                )}
-                                {isModePickerOpen &&
-                                secondaryActionableEntries.length > 0 ? (
-                                  <div className="mt-1 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-sm">
-                                    {secondaryActionableEntries.map(
-                                      ([mode, capability]) => (
-                                        <button
-                                          key={`${item.item_db_id}-${mode}`}
-                                          type="button"
-                                          onClick={() => {
-                                            setOpenModePickerItemId(null);
-                                            void handleOpen(
-                                              item.item_db_id,
-                                              mode,
-                                            );
-                                          }}
-                                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
-                                        >
-                                          <span className="truncate">
-                                            {formatModeLabel(mode)}
-                                          </span>
-                                          {capability === "derivable" ? (
-                                            <span className="shrink-0 rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                                              Derived
-                                            </span>
-                                          ) : null}
-                                        </button>
-                                      ),
-                                    )}
-                                  </div>
-                                ) : null}
-                              </div>
+                              {canTriggerDownload ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenDownloadMenuItemId(null);
+                                    void handleDownload(item.item_db_id);
+                                  }}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-accent-primary transition-colors hover:bg-bg-elevated"
+                                  disabled={isDownloading}
+                                >
+                                  <span>
+                                    {download?.status === "completed"
+                                      ? "Re-download"
+                                      : needsRetry
+                                        ? "Retry download"
+                                        : "Download"}
+                                  </span>
+                                  <Download className="h-3.5 w-3.5" />
+                                </button>
+                              ) : null}
 
-                              <div className="mt-auto border-t border-border-default/70 pt-2.5">
-                                {download?.total_bytes &&
-                                download.total_bytes > 0 &&
-                                isDownloading ? (
-                                  <div className="mb-2 h-1.5 w-full max-w-xl overflow-hidden rounded-full bg-bg-base">
-                                    <div
-                                      className="h-full rounded-full bg-accent-primary transition-all"
-                                      style={{
-                                        width: `${Math.min(
-                                          100,
-                                          Math.max(
-                                            0,
-                                            (download.progress_bytes /
-                                              download.total_bytes) *
-                                              100,
-                                          ),
-                                        )}%`,
-                                      }}
-                                    />
-                                  </div>
-                                ) : null}
-
-                                <div className="relative">
+                              {download ? (
+                                <>
                                   <button
                                     type="button"
-                                    disabled={isOfflineButtonDisabled}
                                     onClick={() => {
-                                      if (isDownloading) {
-                                        return;
-                                      }
-
-                                      if (
-                                        (!download || needsRetry) &&
-                                        canTriggerDownload
-                                      ) {
-                                        setOpenDownloadHintItemId(null);
-                                        void handleDownload(item.item_db_id);
-                                        return;
-                                      }
-
-                                      if (canOpenDownloadMenu) {
-                                        setOpenDownloadHintItemId((prev) =>
-                                          prev === item.item_db_id
-                                            ? null
-                                            : item.item_db_id,
-                                        );
-                                      }
+                                      setOpenDownloadMenuItemId(null);
+                                      void handleVerifyDownload(
+                                        download.download_id,
+                                      );
                                     }}
-                                    className={`inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${downloadState.toneClass} disabled:cursor-not-allowed disabled:opacity-60`}
-                                    title={downloadState.hint}
-                                    aria-expanded={isDownloadHintOpen}
+                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
                                   >
-                                    <DownloadStateIcon
-                                      className={`h-3.5 w-3.5 ${
-                                        downloadState.spinning
-                                          ? "animate-spin"
-                                          : ""
-                                      }`}
-                                    />
-                                    <span>{offlineButtonLabel}</span>
-                                    {canOpenDownloadMenu ? (
-                                      <ChevronDown
-                                        className={`h-3.5 w-3.5 transition-transform ${
-                                          isDownloadHintOpen ? "rotate-180" : ""
-                                        }`}
-                                      />
-                                    ) : null}
+                                    <span>Check file</span>
+                                    <Check className="h-3.5 w-3.5" />
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenDownloadMenuItemId(null);
+                                      void handleDeleteDownload(
+                                        download.download_id,
+                                      );
+                                    }}
+                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
+                                  >
+                                    <span>Delete local file</span>
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              ) : null}
 
-                                  {isDownloadHintOpen && canOpenDownloadMenu ? (
-                                    <div className="absolute inset-x-0 z-20 mt-1 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-lg">
-                                      <p className="px-2 pb-1 text-xs text-text-muted">
-                                        {downloadState.hint}
-                                      </p>
-                                      {download?.last_error ? (
-                                        <p className="px-2 pb-1 text-xs text-semantic-warning">
-                                          {download.last_error}
-                                        </p>
-                                      ) : null}
-
-                                      {canTriggerDownload ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setOpenDownloadHintItemId(null);
-                                            void handleDownload(
-                                              item.item_db_id,
-                                            );
-                                          }}
-                                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-accent-primary transition-colors hover:bg-bg-elevated"
-                                        >
-                                          <span>
-                                            {needsRetry
-                                              ? "Retry download"
-                                              : download?.status === "completed"
-                                                ? "Re-download"
-                                                : "Download latest"}
-                                          </span>
-                                          <Download className="h-3.5 w-3.5" />
-                                        </button>
-                                      ) : null}
-
-                                      {download ? (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenDownloadHintItemId(null);
-                                              void handleVerifyDownload(
-                                                download.download_id,
-                                              );
-                                            }}
-                                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
-                                          >
-                                            <span>Verify file</span>
-                                            <Check className="h-3.5 w-3.5" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setOpenDownloadHintItemId(null);
-                                              void handleDeleteDownload(
-                                                download.download_id,
-                                              );
-                                            }}
-                                            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
-                                          >
-                                            <span>Delete download</span>
-                                            <X className="h-3.5 w-3.5" />
-                                          </button>
-                                        </>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              </div>
+                              {!download && !canTriggerDownload ? (
+                                <p className="px-2 py-1 text-xs text-text-muted">
+                                  No download actions available.
+                                </p>
+                              ) : null}
                             </div>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-3 space-y-2">
+                          <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-text-primary">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs text-text-muted">
+                            {formatItemTime(item, download)}
+                          </p>
+                          <div>
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                              Open In
+                            </span>
+                            {actionableEntries.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap gap-1.5">
+                                {actionableEntries.map(([mode, capability]) => (
+                                  <button
+                                    key={`${item.item_db_id}-${mode}`}
+                                    type="button"
+                                    onClick={() =>
+                                      void handleOpen(item.item_db_id, mode)
+                                    }
+                                    className={`inline-flex min-h-7 min-w-0 max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors hover:border-accent-primary/55 ${getModeCapabilityTone(
+                                      capability,
+                                    )}`}
+                                  >
+                                    <span className="block truncate">
+                                      {formatModeLabel(mode)}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-1 text-xs text-text-muted">
+                                No available mode.
+                              </p>
+                            )}
                           </div>
                         </div>
                       </div>

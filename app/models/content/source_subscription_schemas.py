@@ -97,6 +97,8 @@ class ShelfItem(BaseModel):
     cover_url: Optional[str] = None
     summary: Optional[str] = None
     item_type: str
+    published_at: Optional[str] = None
+    updated_at: Optional[datetime] = None
     mode_capabilities: Dict[LearningMode, ModeCapabilityState] = Field(
         default_factory=dict
     )

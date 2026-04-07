@@ -1049,6 +1049,10 @@ def parse_mode_capabilities(
 
 def build_shelf_item(item: SourceItem) -> ShelfItem:
     raw_resources = item.resources_json if isinstance(item.resources_json, dict) else {}
+    raw_detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    published_at = raw_detail.get("published_at")
+    if not isinstance(published_at, str):
+        published_at = None
     resources: Dict[str, List[ShelfResourceItem]] = {}
     for key, values in raw_resources.items():
         if not isinstance(values, list):
@@ -1064,6 +1068,8 @@ def build_shelf_item(item: SourceItem) -> ShelfItem:
         cover_url=item.cover_url,
         summary=item.summary,
         item_type=item.item_type,
+        published_at=published_at,
+        updated_at=item.updated_at,
         mode_capabilities=parse_mode_capabilities(item.capabilities_json),
         resources=resources,
     )

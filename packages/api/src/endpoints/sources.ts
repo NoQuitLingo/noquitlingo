@@ -26,8 +26,11 @@ export interface SourceShelfItem {
   item_db_id: number;
   item_id: string;
   title: string;
+  cover_url?: string | null;
   summary?: string | null;
   item_type: string;
+  published_at?: string | null;
+  updated_at?: string;
   mode_capabilities: Record<string, ModeCapability>;
   resources?: {
     native?: Array<{
@@ -59,6 +62,8 @@ export interface SourceDownloadItem {
   progress_bytes: number;
   total_bytes?: number | null;
   last_error?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export const sourcesApi = {
