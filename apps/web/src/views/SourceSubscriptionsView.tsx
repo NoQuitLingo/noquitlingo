@@ -81,6 +81,108 @@ const appendAssetAccessToken = (url: string): string => {
   }
 };
 
+const normalizeBase64Payload = (payload: string): string => {
+  const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const remainder = normalized.length % 4;
+  if (remainder === 0) {
+    return normalized;
+  }
+  return `${normalized}${"=".repeat(4 - remainder)}`;
+};
+
+const inferBase64ImageMime = (base64: string): string => {
+  if (base64.startsWith("iVBORw0KGgo")) return "image/png";
+  if (base64.startsWith("/9j/")) return "image/jpeg";
+  if (base64.startsWith("R0lGOD")) return "image/gif";
+  if (base64.startsWith("UklGR")) return "image/webp";
+  if (base64.startsWith("PHN2Zy")) return "image/svg+xml";
+  return "image/jpeg";
+};
+
+const toBase64DataUrl = (value: string): string | undefined => {
+  const compact = value.replace(/\s+/g, "");
+  if (!compact) {
+    return undefined;
+  }
+
+  if (/^data:/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    if (commaIndex <= 0) {
+      return compact;
+    }
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (/;base64,$/i.test(header) && payload) {
+      return `${header}${normalizeBase64Payload(payload)}`;
+    }
+    return compact;
+  }
+
+  if (/^image\/[\w.+-]+;base64,/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (!payload) {
+      return undefined;
+    }
+    return `data:${header}${normalizeBase64Payload(payload)}`;
+  }
+
+  const rawPayload = compact.replace(/^base64[:,]?/i, "");
+  if (rawPayload.length < 16) {
+    return undefined;
+  }
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(rawPayload)) {
+    return undefined;
+  }
+
+  const normalized = normalizeBase64Payload(rawPayload);
+
+  return `data:${inferBase64ImageMime(normalized)};base64,${normalized}`;
+};
+
+const parseDiscoverSourceCoverCandidates = (payload: unknown): string[] => {
+  if (!payload || typeof payload !== "object") {
+    return [];
+  }
+  const typedPayload = payload as Record<string, unknown>;
+  const entries = Array.isArray(typedPayload.items)
+    ? typedPayload.items
+    : Array.isArray(typedPayload.books)
+      ? typedPayload.books
+      : [];
+
+  const covers: string[] = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    const cover = (entry as Record<string, unknown>).cover_url;
+    if (typeof cover === "string" && cover.trim()) {
+      covers.push(cover.trim());
+    }
+  }
+  return covers;
+};
+
+const pickRandomDistinct = (items: string[], count: number): string[] => {
+  const unique = Array.from(
+    new Set(items.filter((item) => item.trim().length > 0)),
+  );
+  if (unique.length <= count) {
+    return unique;
+  }
+
+  const pool = [...unique];
+  for (let index = pool.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const current = pool[index];
+    pool[index] = pool[swapIndex];
+    pool[swapIndex] = current;
+  }
+  return pool.slice(0, count);
+};
+
 const resolveCoverImageUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
@@ -91,6 +193,10 @@ const resolveCoverImageUrl = (value: unknown): string | undefined => {
   }
   if (/^(data:|blob:)/i.test(trimmed)) {
     return trimmed;
+  }
+  const base64Url = toBase64DataUrl(trimmed);
+  if (base64Url) {
+    return base64Url;
   }
   return appendAssetAccessToken(resolveApiUrl(trimmed));
 };
@@ -189,6 +295,8 @@ export default function SourceSubscriptionsView() {
   >({});
   const [discoverItemCountBySourceId, setDiscoverItemCountBySourceId] =
     useState<Record<string, number | null>>({});
+  const [discoverPreviewCoversBySourceId, setDiscoverPreviewCoversBySourceId] =
+    useState<Record<string, string[]>>({});
   const [isMobileDiscoverLayout, setIsMobileDiscoverLayout] = useState(() => {
     if (typeof window === "undefined") {
       return false;
@@ -927,7 +1035,15 @@ export default function SourceSubscriptionsView() {
     }
 
     const targets = effectiveDiscoverItems.filter((item) => {
-      if (discoverItemCountBySourceId[item.source_id] !== undefined) {
+      const hasCount =
+        discoverItemCountBySourceId[item.source_id] !== undefined;
+      const hasPreviewCovers =
+        discoverPreviewCoversBySourceId[item.source_id] !== undefined;
+      if (item.source_type === "podcast") {
+        if (hasCount) {
+          return false;
+        }
+      } else if (hasCount && hasPreviewCovers) {
         return false;
       }
       if (discoverCountInFlightRef.current.has(item.source_id)) {
@@ -948,10 +1064,12 @@ export default function SourceSubscriptionsView() {
     let cancelled = false;
     void (async () => {
       const updates: Record<string, number | null> = {};
+      const coverUpdates: Record<string, string[]> = {};
 
       await Promise.all(
         targets.map(async (item) => {
           let count: number | null = null;
+          let previewCovers: string[] = [];
           const linkedSubscription = subscriptionBySourceId.get(item.source_id);
 
           if (linkedSubscription) {
@@ -959,13 +1077,24 @@ export default function SourceSubscriptionsView() {
               const shelf = await sourcesApi.getShelf(
                 linkedSubscription.subscription_id,
               );
-              count = Array.isArray(shelf.items) ? shelf.items.length : null;
+              if (Array.isArray(shelf.items)) {
+                count = shelf.items.length;
+                previewCovers = shelf.items
+                  .map((entry) => resolveCoverImageUrl(entry?.cover_url))
+                  .filter(
+                    (cover): cover is string =>
+                      typeof cover === "string" && cover.length > 0,
+                  );
+              }
             } catch {
               count = null;
             }
           }
 
-          if (count === null && item.source_type !== "podcast") {
+          if (
+            item.source_type !== "podcast" &&
+            (count === null || previewCovers.length === 0)
+          ) {
             try {
               const detail = await sourcesApi.getDiscoverSourceDetail(
                 item.source_id,
@@ -978,13 +1107,28 @@ export default function SourceSubscriptionsView() {
                   : undefined;
               const normalizedItemsUrl =
                 typeof itemsUrl === "string" ? itemsUrl.trim() : "";
-              if (count === null && normalizedItemsUrl) {
+              if (
+                normalizedItemsUrl &&
+                (count === null || previewCovers.length === 0)
+              ) {
                 const response = await fetch(normalizedItemsUrl, {
                   credentials: "omit",
                 });
                 if (response.ok) {
                   const payload = (await response.json()) as unknown;
                   count = parseDiscoverSourceItemCount(payload);
+                  const resolvedPayloadCovers =
+                    parseDiscoverSourceCoverCandidates(payload)
+                      .map((cover) => resolveCoverImageUrl(cover))
+                      .filter(
+                        (cover): cover is string =>
+                          typeof cover === "string" && cover.length > 0,
+                      );
+                  if (resolvedPayloadCovers.length > 0) {
+                    previewCovers = Array.from(
+                      new Set([...previewCovers, ...resolvedPayloadCovers]),
+                    );
+                  }
                 }
               }
             } catch {
@@ -993,6 +1137,9 @@ export default function SourceSubscriptionsView() {
           }
 
           updates[item.source_id] = count;
+          if (item.source_type !== "podcast") {
+            coverUpdates[item.source_id] = pickRandomDistinct(previewCovers, 3);
+          }
         }),
       );
 
@@ -1007,6 +1154,10 @@ export default function SourceSubscriptionsView() {
         ...prev,
         ...updates,
       }));
+      setDiscoverPreviewCoversBySourceId((prev) => ({
+        ...prev,
+        ...coverUpdates,
+      }));
     })();
 
     return () => {
@@ -1017,6 +1168,7 @@ export default function SourceSubscriptionsView() {
     };
   }, [
     discoverItemCountBySourceId,
+    discoverPreviewCoversBySourceId,
     effectiveDiscoverItems,
     isDiscoverMode,
     subscriptionBySourceId,
@@ -1504,9 +1656,17 @@ export default function SourceSubscriptionsView() {
                           "h-[5rem] w-[4.25rem] -translate-x-1/2 top-4 z-10",
                           "h-[4.5rem] w-[3.75rem] translate-x-[20%] top-6 rotate-[11deg]",
                         ] as const;
+                        const previewCovers =
+                          discoverPreviewCoversBySourceId[item.source_id] ?? [];
                         const primaryCover = resolveCoverImageUrl(
                           item.cover_url,
                         );
+                        const coverImages =
+                          previewCovers.length > 0
+                            ? previewCovers.slice(0, 3)
+                            : primaryCover
+                              ? [primaryCover]
+                              : [];
                         const SourceTypeIcon = getModeIcon(item.source_type);
                         const sourceTypeTone =
                           item.source_type === "podcast"
@@ -1618,7 +1778,7 @@ export default function SourceSubscriptionsView() {
                                       const tone = getBookAccent(
                                         `${item.source_id}-${coverIndex}`,
                                       );
-                                      const imageUrl = primaryCover;
+                                      const imageUrl = coverImages[coverIndex];
                                       return (
                                         <div
                                           key={`${item.source_id}-stack-${coverIndex}`}

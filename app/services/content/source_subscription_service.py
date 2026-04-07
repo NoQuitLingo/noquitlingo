@@ -673,8 +673,18 @@ def _convert_old_book_to_item(book: Dict[str, Any]) -> Dict[str, Any]:
         "item_type": "book",
         "title": book.get("title"),
         "published_at": book.get("published_at"),
-        "cover_url": None,
-        "summary": None,
+        "cover_url": book.get("cover_url")
+        if isinstance(book.get("cover_url"), str)
+        else None,
+        "summary": (
+            book.get("summary")
+            if isinstance(book.get("summary"), str)
+            else (
+                book.get("description")
+                if isinstance(book.get("description"), str)
+                else None
+            )
+        ),
         "author": book.get("author"),
         "lang": book.get("lang"),
         "collection_id": book.get("collection_id"),
@@ -842,6 +852,7 @@ async def refresh_source_items_for_subscription(
             if not isinstance(items_url, str) or not items_url.strip():
                 raise ValueError("Source items_url is missing")
 
+            _REMOTE_JSON_CACHE.pop(items_url, None)
             payload = await _fetch_json(items_url)
             items = _coerce_source_items_payload(payload)
 

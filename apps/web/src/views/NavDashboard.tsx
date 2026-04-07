@@ -260,6 +260,66 @@ const appendAssetAccessToken = (url: string): string => {
   }
 };
 
+const normalizeBase64Payload = (payload: string): string => {
+  const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const remainder = normalized.length % 4;
+  if (remainder === 0) {
+    return normalized;
+  }
+  return `${normalized}${"=".repeat(4 - remainder)}`;
+};
+
+const inferBase64ImageMime = (base64: string): string => {
+  if (base64.startsWith("iVBORw0KGgo")) return "image/png";
+  if (base64.startsWith("/9j/")) return "image/jpeg";
+  if (base64.startsWith("R0lGOD")) return "image/gif";
+  if (base64.startsWith("UklGR")) return "image/webp";
+  if (base64.startsWith("PHN2Zy")) return "image/svg+xml";
+  return "image/jpeg";
+};
+
+const toBase64DataUrl = (value: string): string | undefined => {
+  const compact = value.replace(/\s+/g, "");
+  if (!compact) {
+    return undefined;
+  }
+
+  if (/^data:/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    if (commaIndex <= 0) {
+      return compact;
+    }
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (/;base64,$/i.test(header) && payload) {
+      return `${header}${normalizeBase64Payload(payload)}`;
+    }
+    return compact;
+  }
+
+  if (/^image\/[\w.+-]+;base64,/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (!payload) {
+      return undefined;
+    }
+    return `data:${header}${normalizeBase64Payload(payload)}`;
+  }
+
+  const rawPayload = compact.replace(/^base64[:,]?/i, "");
+  if (rawPayload.length < 16) {
+    return undefined;
+  }
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(rawPayload)) {
+    return undefined;
+  }
+
+  const normalized = normalizeBase64Payload(rawPayload);
+
+  return `data:${inferBase64ImageMime(normalized)};base64,${normalized}`;
+};
+
 const resolveCoverImageUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
@@ -270,6 +330,10 @@ const resolveCoverImageUrl = (value: unknown): string | undefined => {
   }
   if (/^(data:|blob:)/i.test(trimmed)) {
     return trimmed;
+  }
+  const base64Url = toBase64DataUrl(trimmed);
+  if (base64Url) {
+    return base64Url;
   }
   return appendAssetAccessToken(resolveApiUrl(trimmed));
 };
