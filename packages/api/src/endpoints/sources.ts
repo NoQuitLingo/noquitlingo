@@ -12,6 +12,10 @@ export interface SourceDiscoverItem {
   supports: string[];
 }
 
+export interface SourceDiscoverDetail extends SourceDiscoverItem {
+  detail_json: Record<string, unknown>;
+}
+
 export interface SourceSubscriptionItem {
   subscription_id: number;
   source_id: string;
@@ -75,6 +79,14 @@ export const sourcesApi = {
     return apiGet(`/api/discover/sources${suffix}`) as Promise<{
       schema_version: string;
       items: SourceDiscoverItem[];
+    }>;
+  },
+
+  async getDiscoverSourceDetail(sourceId: string) {
+    const encodedSourceId = encodeURIComponent(sourceId);
+    return apiGet(`/api/discover/sources/${encodedSourceId}`) as Promise<{
+      schema_version: string;
+      source: SourceDiscoverDetail;
     }>;
   },
 
