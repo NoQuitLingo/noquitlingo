@@ -89,14 +89,10 @@ uv run python scripts/generate_source_json.py \
 # Phase 2: Download EPUBs and extract covers (slow, run separately)
 # Uses --source-json to read from already-generated JSON (no GitHub credentials needed)
 # EPUB files saved to: resources/epub/{source_id}/{item_path}
-# Covers embedded as base64 data-URI in JSON (idempotent: skip existing)
+# Covers embedded as base64 data-URI in JSON (idempotent: skip existing by default)
+# Use --force-cover-extraction to re-extract covers (e.g., after changing quality settings)
 uv run python scripts/generate_source_json.py \
   --source-id awesome-english-ebooks-01_economist \
-  --source-title "x" \
-  --source-description "x" \
-  --item-title-prefix "x" \
-  --source-output /dev/null \
-  --items-url "x" \
   --source-json source-awesome-english-ebooks-01_economist.json \
   --resources-dir resources/epub \
   --fetch-covers
@@ -134,3 +130,4 @@ Check that:
 - **Idempotent**: `--fetch-covers` skips already-downloaded EPUBs and items that already have a base64 cover. Safe to re-run.
 - **Resources layout**: `resources/epub/{source_id}/{...item_path}` (e.g., `resources/epub/awesome-english-ebooks-01_economist/01_economist/te_2026.03.07/TheEconomist.2026.03.07.epub`).
 - **Cover format**: `data:image/jpeg;base64,{base64}` embedded directly in each item's `cover_url` field. No external image hosting required.
+- **Cover quality**: max 320px longest edge, JPEG quality 80. ~17-19KB per cover. ~3.5MB total for all 181 covers.

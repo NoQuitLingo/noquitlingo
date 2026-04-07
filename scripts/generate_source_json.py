@@ -414,7 +414,7 @@ def _extract_cover_base64_from_epub(epub_path: Path) -> str | None:
                     if im.mode == "P":
                         im = im.convert("RGBA")
                     buf = io.BytesIO()
-                    im.save(buf, format="WEBP", quality=65)
+                    im.save(buf, format="WEBP", quality=80)
                     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
                     return f"data:image/webp;base64,{b64}"
             elif lower.endswith(".webp"):
@@ -424,7 +424,7 @@ def _extract_cover_base64_from_epub(epub_path: Path) -> str | None:
                     if im.mode not in ("RGB", "L"):
                         im = im.convert("RGB")
                     buf = io.BytesIO()
-                    im.save(buf, format="WEBP", quality=65)
+                    im.save(buf, format="WEBP", quality=80)
                     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
                     return f"data:image/webp;base64,{b64}"
             elif lower.endswith(".png"):
@@ -438,14 +438,14 @@ def _extract_cover_base64_from_epub(epub_path: Path) -> str | None:
                         background.paste(im, mask=im.split()[3])
                         im = background
                     buf = io.BytesIO()
-                    im.save(buf, format="JPEG", quality=65, optimize=True)
+                    im.save(buf, format="JPEG", quality=80, optimize=True)
                     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
                     return f"data:image/jpeg;base64,{b64}"
             else:
                 img_io = io.BytesIO(img_data)
                 with Image.open(img_io) as im:
                     w, h = im.size
-                    max_dim = 200
+                    max_dim = 320
                     if max(w, h) > max_dim:
                         ratio = max_dim / max(w, h)
                         new_w = int(w * ratio)
@@ -454,7 +454,7 @@ def _extract_cover_base64_from_epub(epub_path: Path) -> str | None:
                     if im.mode not in ("RGB", "L"):
                         im = im.convert("RGB")
                     buf = io.BytesIO()
-                    im.save(buf, format="JPEG", quality=65, optimize=True)
+                    im.save(buf, format="JPEG", quality=80, optimize=True)
                     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
                     return f"data:image/jpeg;base64,{b64}"
 
@@ -488,6 +488,7 @@ def fetch_covers_for_source(
     source_json_path: Path,
     resources_dir: Path,
     skip_existing: bool = True,
+    force_extraction: bool = False,
 ) -> tuple[int, int, int]:
     payload = read_json(source_json_path)
     items: list[dict[str, Any]] = payload.get("items", [])
@@ -509,7 +510,11 @@ def fetch_covers_for_source(
             pass
 
         existing_cover = item.get("cover_url")
-        if existing_cover and existing_cover.startswith("data:image"):
+        if (
+            existing_cover
+            and existing_cover.startswith("data:image")
+            and not force_extraction
+        ):
             skipped_cover += 1
             continue
 
@@ -550,12 +555,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Generate source items JSON and optionally fetch EPUB covers."
     )
-    parser.add_argument("--source-id", required=True)
-    parser.add_argument("--source-title", required=True)
-    parser.add_argument("--source-description", required=True)
-    parser.add_argument("--item-title-prefix", required=True)
-    parser.add_argument("--source-output", required=True)
-    parser.add_argument("--items-url", required=True)
+    parser.add_argument("--source-id", default=None)
+    parser.add_argument("--source-title", default=None)
+    parser.add_argument("--source-description", default=None)
+    parser.add_argument("--item-title-prefix", default=None)
+    parser.add_argument("--source-output", default=None)
+    parser.add_argument("--items-url", default=None)
     parser.add_argument("--author", default=None)
     parser.add_argument("--tags", default="")
     parser.add_argument("--updated-at", default=now_utc_iso())
@@ -591,13 +596,33 @@ def parse_args() -> argparse.Namespace:
         help="Path to existing source JSON. When set, skip URL gathering and JSON building, "
         "directly process this JSON for cover fetching.",
     )
+    parser.add_argument(
+        "--force-cover-extraction",
+        action="store_true",
+        help="Force re-extract covers even if base64 cover already exists in JSON. "
+        "Useful when changing cover resize/quality settings.",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
 
-    if args.fetch_covers and args.source_json:
+    is_fetch_only = args.fetch_covers and args.source_json
+    if not is_fetch_only:
+        required = [
+            "source_id",
+            "source_title",
+            "source_description",
+            "item_title_prefix",
+            "source_output",
+            "items_url",
+        ]
+        missing = [f"--{r.replace('_', '-')}" for r in required if not getattr(args, r)]
+        if missing:
+            raise SystemExit(f"Missing required arguments: {', '.join(missing)}")
+
+    if is_fetch_only:
         if not Path(args.source_json).exists():
             raise SystemExit(f"Source JSON not found: {args.source_json}")
         print(f"Fetch-only mode: processing {args.source_json}")
@@ -606,6 +631,7 @@ def main() -> None:
             source_json_path=Path(args.source_json),
             resources_dir=args.resources_dir,
             skip_existing=args.skip_existing,
+            force_extraction=args.force_cover_extraction,
         )
         print(
             f"Covers: downloaded={downloaded}, "
