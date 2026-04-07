@@ -87,17 +87,17 @@ uv run python scripts/generate_source_json.py \
   --discover-input github-discover-sources.json
 
 # Phase 2: Download EPUBs and extract covers (slow, run separately)
+# Uses --source-json to read from already-generated JSON (no GitHub credentials needed)
 # EPUB files saved to: resources/epub/{source_id}/{item_path}
 # Covers embedded as base64 data-URI in JSON (idempotent: skip existing)
 uv run python scripts/generate_source_json.py \
   --source-id awesome-english-ebooks-01_economist \
-  --source-title "Awesome English Ebooks - Economist" \
-  --source-description "Weekly Economist EPUB index" \
-  --item-title-prefix "The Economist" \
-  --author "The Economist" \
-  --tags "economist,weekly" \
-  --source-output source-awesome-english-ebooks-01_economist.json \
-  --items-url "https://raw.githubusercontent.com/AHGGG/e-economist-github-source/refs/heads/master/source-awesome-english-ebooks-01_economist.json" \
+  --source-title "x" \
+  --source-description "x" \
+  --item-title-prefix "x" \
+  --source-output /dev/null \
+  --items-url "x" \
+  --source-json source-awesome-english-ebooks-01_economist.json \
   --resources-dir resources/epub \
   --fetch-covers
 

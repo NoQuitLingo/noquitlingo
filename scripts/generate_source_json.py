@@ -584,11 +584,35 @@ def parse_args() -> argparse.Namespace:
         action="store_false",
         default=True,
     )
+    parser.add_argument(
+        "--source-json",
+        type=Path,
+        default=None,
+        help="Path to existing source JSON. When set, skip URL gathering and JSON building, "
+        "directly process this JSON for cover fetching.",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+
+    if args.fetch_covers and args.source_json:
+        if not Path(args.source_json).exists():
+            raise SystemExit(f"Source JSON not found: {args.source_json}")
+        print(f"Fetch-only mode: processing {args.source_json}")
+        downloaded, skipped_existing, errors = fetch_covers_for_source(
+            source_id=args.source_id,
+            source_json_path=Path(args.source_json),
+            resources_dir=args.resources_dir,
+            skip_existing=args.skip_existing,
+        )
+        print(
+            f"Covers: downloaded={downloaded}, "
+            f"skipped_existing={skipped_existing}, "
+            f"errors={errors}"
+        )
+        return
 
     epub_urls = list(args.epub_url)
     if args.epub_urls_file:
