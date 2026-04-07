@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
+  type UIEvent,
   type WheelEvent,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -165,6 +166,8 @@ export default function SourceSubscriptionsView() {
   );
   const [discoverInput, setDiscoverInput] = useState(() => discoverQueryParam);
   const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [isMobileDiscoverSearchCollapsed, setIsMobileDiscoverSearchCollapsed] =
+    useState(false);
   const [pendingSubscribeSourceId, setPendingSubscribeSourceId] = useState<
     string | null
   >(null);
@@ -196,6 +199,8 @@ export default function SourceSubscriptionsView() {
   const discoverCountInFlightRef = useRef<Set<string>>(new Set());
   const discoverDeckRef = useRef<HTMLDivElement | null>(null);
   const discoverDeckItemExtentRef = useRef(0);
+  const discoverDeckLastScrollTopRef = useRef(0);
+  const discoverDeckTouchIntentRef = useRef(false);
   const discoverDeckDragRef = useRef({
     active: false,
     lastX: 0,
@@ -266,7 +271,8 @@ export default function SourceSubscriptionsView() {
 
   const isDiscoverMode = searchParams.get("tab") === "discover";
   const discoverSourceTypeParam = searchParams.get("source_type");
-  const activeTab = isDiscoverMode ? "discover" : "library";
+  const sourcesPageTab = isDiscoverMode ? "discover" : "library";
+  const topNavActiveTab = "sources" as const;
   const isPodcastSourceActive =
     !isDiscoverMode && activeSub?.source_type === "podcast";
   const subscribedSourceIds = useMemo(() => {
@@ -411,6 +417,30 @@ export default function SourceSubscriptionsView() {
     measureDiscoverDeckItemExtent,
     normalizeDiscoverDeckOffset,
   ]);
+
+  const handleDiscoverDeckScroll = useCallback(
+    (event: UIEvent<HTMLDivElement>) => {
+      handleDiscoverDeckLoop();
+      if (!isDiscoverMode || !isMobileDiscoverLayout) {
+        return;
+      }
+
+      const nextTop = event.currentTarget.scrollTop;
+      const prevTop = discoverDeckLastScrollTopRef.current;
+      discoverDeckLastScrollTopRef.current = nextTop;
+
+      if (!discoverDeckTouchIntentRef.current) {
+        return;
+      }
+
+      if (Math.abs(nextTop - prevTop) < 4) {
+        return;
+      }
+
+      setIsMobileDiscoverSearchCollapsed(true);
+    },
+    [handleDiscoverDeckLoop, isDiscoverMode, isMobileDiscoverLayout],
+  );
 
   const handleDiscoverDeckWheel = useCallback(
     (event: WheelEvent<HTMLDivElement>) => {
@@ -641,6 +671,18 @@ export default function SourceSubscriptionsView() {
       discoverDeckRef.current?.classList.remove("cursor-grabbing");
     }
   }, [isMobileDiscoverLayout]);
+
+  useEffect(() => {
+    if (!isDiscoverMode || !isMobileDiscoverLayout) {
+      setIsMobileDiscoverSearchCollapsed(false);
+      discoverDeckTouchIntentRef.current = false;
+      discoverDeckLastScrollTopRef.current = 0;
+      return;
+    }
+
+    const container = discoverDeckRef.current;
+    discoverDeckLastScrollTopRef.current = container?.scrollTop ?? 0;
+  }, [isDiscoverMode, isMobileDiscoverLayout]);
 
   const downloadByItemId = useMemo(() => {
     const rank = (status: string) => {
@@ -1051,7 +1093,7 @@ export default function SourceSubscriptionsView() {
   };
 
   const handleSourcesTabSwitch = (nextTab: "library" | "discover") => {
-    if (activeTab === nextTab) {
+    if (sourcesPageTab === nextTab) {
       return;
     }
 
@@ -1211,7 +1253,7 @@ export default function SourceSubscriptionsView() {
   if (loading && (!isDiscoverMode || discoverItems.length === 0)) {
     return (
       <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
-        <AppTopNav activeTab={activeTab} />
+        <AppTopNav activeTab={topNavActiveTab} />
         <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
           <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-bg-elevated via-bg-surface to-bg-base" />
           <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -1228,7 +1270,7 @@ export default function SourceSubscriptionsView() {
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
-      <AppTopNav activeTab={activeTab} />
+      <AppTopNav activeTab={topNavActiveTab} />
       <div
         className={`relative flex-1 min-h-0 ${
           isDiscoverMode
@@ -1257,23 +1299,45 @@ export default function SourceSubscriptionsView() {
               : "p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12"
           }`}
         >
-          {!isDiscoverMode ? (
-            <div className="mb-6">
+          <div className={isDiscoverMode ? "mb-4" : "mb-6"}>
+            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div>
                 <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-                  Source Library
+                  {isDiscoverMode ? "Discover Sources" : "Source Library"}
                 </h1>
                 <p className="mt-2 text-sm text-text-muted">
-                  Switch source, refresh shelf, and open learning modes.
+                  {isDiscoverMode
+                    ? "Search providers, filter source types, and manage subscriptions."
+                    : "Switch source, refresh shelf, and open learning modes."}
                 </p>
-                {activeSub ? (
-                  <p className="mt-1 text-xs text-text-muted">
-                    {shelfItems.length} items in current source
-                  </p>
-                ) : null}
+              </div>
+              <div className="inline-flex w-full items-center rounded-full border border-border-default bg-bg-elevated/85 p-1 md:w-auto">
+                {(
+                  [
+                    ["library", "Library"],
+                    ["discover", "Discover"],
+                  ] as const
+                ).map(([tabId, label]) => {
+                  const active = sourcesPageTab === tabId;
+                  return (
+                    <button
+                      key={`sources-header-${tabId}`}
+                      type="button"
+                      onClick={() => handleSourcesTabSwitch(tabId)}
+                      className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors md:flex-none md:min-w-[7rem] ${
+                        active
+                          ? "bg-accent-primary text-text-inverse"
+                          : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
+                      }`}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          ) : null}
+          </div>
 
           {message ? (
             <div className="mb-4 rounded-xl border border-border bg-bg-surface/95 px-4 py-3 text-sm text-text-muted shadow-lg backdrop-blur-xl">
@@ -1282,349 +1346,334 @@ export default function SourceSubscriptionsView() {
           ) : null}
 
           {isDiscoverMode ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.65rem] border border-border bg-bg-surface/90 shadow-xl backdrop-blur-xl">
-                <div className="border-b border-border-default/80 bg-bg-surface/95 p-4 md:p-5">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <h1 className="text-2xl font-serif font-semibold tracking-tight text-text-primary md:text-3xl">
-                        Discover Sources
-                      </h1>
-                      <p className="mt-1 text-xs text-text-muted md:text-sm">
-                        Search providers, filter by source type, and manage
-                        subscriptions from one connected workspace.
-                      </p>
-                    </div>
-                    <div className="inline-flex w-full items-center rounded-full border border-border-default bg-bg-elevated/85 p-1 md:w-auto">
-                      {(
-                        [
-                          ["library", "Library"],
-                          ["discover", "Discover"],
-                        ] as const
-                      ).map(([tabId, label]) => {
-                        const active = activeTab === tabId;
-                        return (
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
+              <div className="rounded-2xl border border-border bg-bg-surface/95 p-4 shadow-xl backdrop-blur-xl md:p-5">
+                {isMobileDiscoverLayout && isMobileDiscoverSearchCollapsed ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileDiscoverSearchCollapsed(false)}
+                      className="inline-flex min-h-10 flex-1 items-center justify-between gap-2 rounded-xl border border-border bg-bg-elevated px-3 py-2 text-left text-xs font-semibold text-text-secondary"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <Search className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">
+                          {discoverQuery
+                            ? `Search: ${discoverQuery}`
+                            : "Search & filters"}
+                        </span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 -rotate-90" />
+                    </button>
+                    <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 text-[11px] font-semibold text-text-secondary">
+                      {filteredDiscoverItems.length}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <form
+                      onSubmit={(event) => void handleDiscoverSearch(event)}
+                      className="flex flex-col gap-2 sm:flex-row"
+                    >
+                      <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+                        <input
+                          type="text"
+                          value={discoverInput}
+                          onChange={(event) =>
+                            setDiscoverInput(event.target.value)
+                          }
+                          placeholder="Search source providers..."
+                          className="w-full rounded-xl border border-border bg-bg-elevated py-2 pl-9 pr-10 text-sm text-text-primary"
+                        />
+                        {discoverInput || discoverQuery ? (
                           <button
-                            key={tabId}
                             type="button"
-                            onClick={() => handleSourcesTabSwitch(tabId)}
-                            className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors md:flex-none md:min-w-[7rem] ${
-                              active
-                                ? "bg-accent-primary text-text-inverse"
-                                : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
-                            }`}
-                            aria-current={active ? "page" : undefined}
+                            onClick={handleClearDiscoverSearch}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-surface hover:text-text-primary"
+                            aria-label="Clear search"
                           >
-                            {label}
+                            <X className="h-3.5 w-3.5" />
                           </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="submit"
+                        className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-accent-primary px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                        disabled={discoverLoading}
+                      >
+                        {discoverLoading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : null}
+                        Search
+                      </button>
+                    </form>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                        {filteredDiscoverItems.length} visible
+                      </span>
+                      <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
+                        {subscribedVisibleDiscoverCount} subscribed
+                      </span>
+                      {discoverQuery ? (
+                        <span className="rounded-full border border-accent-primary/25 bg-accent-primary/10 px-2.5 py-1 font-semibold text-accent-primary">
+                          Query: {discoverQuery}
+                        </span>
+                      ) : null}
+                      <span className="hidden text-text-muted md:inline">
+                        Desktop: drag left/right. Mobile: vertical card scroll.
+                      </span>
+                    </div>
+
+                    <div className="mt-3 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+                      {DISCOVER_FILTER_OPTIONS.map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() =>
+                            handleDiscoverSourceTypeFilterChange(value)
+                          }
+                          className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${
+                            discoverSourceTypeFilter === value
+                              ? "border-accent-primary bg-accent-primary text-text-inverse"
+                              : "border-border-default bg-bg-surface text-text-secondary"
+                          }`}
+                        >
+                          {label} ({discoverCountByType[value]})
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="relative min-h-0 flex-1 p-2 md:p-3">
+                {filteredDiscoverItems.length > 0 ? (
+                  <div className="relative h-full min-h-0">
+                    <div
+                      ref={discoverDeckRef}
+                      onScroll={handleDiscoverDeckScroll}
+                      onWheel={handleDiscoverDeckWheel}
+                      onMouseDown={handleDiscoverDeckMouseDown}
+                      onTouchStart={() => {
+                        discoverDeckTouchIntentRef.current = true;
+                      }}
+                      onDragStart={(event) => event.preventDefault()}
+                      className={`no-scrollbar flex h-full min-h-0 gap-4 ${
+                        isMobileDiscoverLayout
+                          ? "touch-pan-y flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain px-1 py-1"
+                          : "scroll-auto items-center overflow-x-auto overflow-y-hidden overscroll-x-contain px-2 cursor-grab select-none"
+                      }`}
+                    >
+                      {loopedDiscoverItems.map((item, loopIndex) => {
+                        const linkedSubscription = subscriptionBySourceId.get(
+                          item.source_id,
+                        );
+                        const subscribed = subscribedSourceIds.has(
+                          item.source_id,
+                        );
+                        const canUnsubscribe = Boolean(linkedSubscription);
+                        const isSubscribePending =
+                          pendingSubscribeSourceId === item.source_id;
+                        const isUnsubscribePending =
+                          linkedSubscription !== undefined &&
+                          pendingUnsubscribeSubscriptionId !== null &&
+                          pendingUnsubscribeSubscriptionId ===
+                            linkedSubscription.subscription_id;
+                        const isActionBusy =
+                          isSubscribePending || isUnsubscribePending;
+                        const modeOptions = (item.supports || []).filter(
+                          (mode) => mode && mode !== item.source_type,
+                        );
+                        const displayModes = [item.source_type, ...modeOptions]
+                          .filter(
+                            (mode, index, list) => list.indexOf(mode) === index,
+                          )
+                          .slice(0, 3);
+                        const bookCount =
+                          discoverItemCountBySourceId[item.source_id];
+                        const bookCountLabel =
+                          typeof bookCount === "number"
+                            ? bookCount.toLocaleString()
+                            : bookCount === undefined
+                              ? "..."
+                              : "--";
+                        const stackCoverClasses = [
+                          "h-[4.5rem] w-[3.75rem] -translate-x-[120%] top-6 -rotate-[11deg]",
+                          "h-[5rem] w-[4.25rem] -translate-x-1/2 top-4 z-10",
+                          "h-[4.5rem] w-[3.75rem] translate-x-[20%] top-6 rotate-[11deg]",
+                        ] as const;
+                        const primaryCover = resolveCoverImageUrl(
+                          item.cover_url,
+                        );
+                        const SourceTypeIcon = getModeIcon(item.source_type);
+                        const sourceTypeTone =
+                          item.source_type === "podcast"
+                            ? "from-accent-secondary/20 via-accent-primary/10 to-semantic-info/20"
+                            : item.source_type === "audiobook"
+                              ? "from-semantic-warning/25 via-accent-primary/10 to-accent-secondary/20"
+                              : "from-accent-primary/20 via-bg-surface/20 to-semantic-success/15";
+
+                        return (
+                          <article
+                            key={`${item.source_id}-${loopIndex}`}
+                            data-discover-loop-card="true"
+                            className={`shrink-0 ${
+                              isMobileDiscoverLayout
+                                ? "h-[25.5rem] max-h-full w-[min(86vw,20rem)] self-center"
+                                : "h-[min(100%,26.5rem)] w-[min(48vw,19.75rem)] max-w-[19.75rem]"
+                            }`}
+                          >
+                            <div className="relative flex h-full flex-col overflow-hidden rounded-[1.35rem] border border-border-default/70 bg-bg-elevated/95 p-5 shadow-xl md:p-6">
+                              <div
+                                className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-br ${sourceTypeTone}`}
+                              />
+
+                              <div className="relative z-10 flex items-center justify-between text-[11px] font-semibold text-text-muted">
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/90 px-2.5 py-1">
+                                  <SourceTypeIcon className="h-3.5 w-3.5" />
+                                  {formatSourceTypeLabel(item.source_type)}
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/92 px-2.5 py-1 tabular-nums text-text-secondary">
+                                  <BookOpen className="h-3.5 w-3.5" />
+                                  {bookCountLabel}
+                                </span>
+                              </div>
+
+                              <div className="relative z-10 mt-4 text-center">
+                                <h3 className="line-clamp-3 text-balance px-2 text-[1.2rem] font-semibold leading-snug text-text-primary md:text-[1.34rem]">
+                                  {item.title}
+                                </h3>
+                                <p className="mt-2 line-clamp-2 px-2 text-sm text-text-muted">
+                                  {item.summary || "No summary available."}
+                                </p>
+                              </div>
+
+                              <div className="relative z-10 mt-5 flex items-start justify-center gap-5">
+                                {displayModes.map((mode) => {
+                                  const ModeIcon = getModeIcon(mode);
+                                  return (
+                                    <div
+                                      key={`${item.source_id}-${mode}`}
+                                      className="flex min-w-[4.6rem] flex-col items-center gap-1 text-center"
+                                    >
+                                      <ModeIcon className="h-5 w-5 text-text-secondary" />
+                                      <span className="line-clamp-1 text-[11px] font-medium text-text-secondary">
+                                        {formatModeLabel(mode)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="relative z-10 mt-5">
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isActionBusy ||
+                                    (subscribed && !canUnsubscribe)
+                                  }
+                                  onClick={() => {
+                                    if (subscribed) {
+                                      if (!canUnsubscribe) {
+                                        return;
+                                      }
+                                      void handleUnsubscribe(
+                                        linkedSubscription?.subscription_id ??
+                                          0,
+                                      );
+                                      return;
+                                    }
+                                    void handleSubscribe(item.source_id);
+                                  }}
+                                  className={`inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                    subscribed
+                                      ? "border border-border-default bg-bg-base/85 text-text-secondary hover:bg-bg-surface"
+                                      : "bg-accent-primary text-text-inverse hover:bg-accent-primary/90"
+                                  }`}
+                                  title={
+                                    subscribed && canUnsubscribe
+                                      ? "Click to unsubscribe"
+                                      : undefined
+                                  }
+                                >
+                                  {isActionBusy ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : subscribed ? (
+                                    <Check className="h-4 w-4 text-accent-primary" />
+                                  ) : null}
+                                  {subscribed ? "Subscribed" : "Subscribe"}
+                                </button>
+                              </div>
+
+                              <div className="relative z-10 mt-auto pt-4">
+                                <div className="relative mx-auto h-[6.2rem] w-[15rem] overflow-hidden">
+                                  {stackCoverClasses.map(
+                                    (coverClass, coverIndex) => {
+                                      const coverTitle =
+                                        coverIndex === 0
+                                          ? item.title
+                                          : `${item.title} ${coverIndex + 1}`;
+                                      const tone = getBookAccent(
+                                        `${item.source_id}-${coverIndex}`,
+                                      );
+                                      const imageUrl = primaryCover;
+                                      return (
+                                        <div
+                                          key={`${item.source_id}-stack-${coverIndex}`}
+                                          className={`absolute left-1/2 overflow-hidden rounded-lg border border-bg-surface/70 shadow-md ${coverClass} ${
+                                            imageUrl
+                                              ? "bg-bg-surface"
+                                              : `bg-gradient-to-br ${tone}`
+                                          }`}
+                                          style={{
+                                            zIndex: coverIndex + 1,
+                                            opacity:
+                                              coverIndex === 1 ? 1 : 0.92,
+                                          }}
+                                        >
+                                          {imageUrl ? (
+                                            <img
+                                              src={imageUrl}
+                                              alt=""
+                                              draggable={false}
+                                              className="h-full w-full object-cover"
+                                            />
+                                          ) : (
+                                            <>
+                                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.5),transparent_48%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.28),transparent_45%)]" />
+                                              <div className="absolute inset-x-1.5 top-1.5 rounded border border-border-default/60 bg-bg-surface/80 px-1 py-1">
+                                                <p className="line-clamp-2 text-[7px] font-bold leading-tight text-text-primary">
+                                                  {coverTitle}
+                                                </p>
+                                              </div>
+                                            </>
+                                          )}
+                                          <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/25 via-transparent to-transparent" />
+                                          <span className="absolute bottom-1.5 left-1.5 text-[10px] font-bold uppercase tracking-wide text-text-inverse/95">
+                                            {getBookMonogram(coverTitle)}
+                                          </span>
+                                        </div>
+                                      );
+                                    },
+                                  )}
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-bg-elevated/95 to-transparent" />
+                                </div>
+                              </div>
+                            </div>
+                          </article>
                         );
                       })}
                     </div>
                   </div>
-
-                  <form
-                    onSubmit={(event) => void handleDiscoverSearch(event)}
-                    className="mt-3 flex flex-col gap-2 sm:flex-row"
-                  >
-                    <div className="relative flex-1">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
-                      <input
-                        type="text"
-                        value={discoverInput}
-                        onChange={(event) =>
-                          setDiscoverInput(event.target.value)
-                        }
-                        placeholder="Search source providers..."
-                        className="w-full rounded-xl border border-border bg-bg-elevated py-2 pl-9 pr-10 text-sm text-text-primary"
-                      />
-                      {discoverInput || discoverQuery ? (
-                        <button
-                          type="button"
-                          onClick={handleClearDiscoverSearch}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-surface hover:text-text-primary"
-                          aria-label="Clear search"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </div>
-                    <button
-                      type="submit"
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-accent-primary px-3 py-2 text-xs font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                      disabled={discoverLoading}
-                    >
-                      {discoverLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : null}
-                      Search
-                    </button>
-                  </form>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
-                      {filteredDiscoverItems.length} visible
-                    </span>
-                    <span className="rounded-full border border-border-default bg-bg-base px-2.5 py-1 font-semibold text-text-secondary">
-                      {subscribedVisibleDiscoverCount} subscribed
-                    </span>
-                    {discoverQuery ? (
-                      <span className="rounded-full border border-accent-primary/25 bg-accent-primary/10 px-2.5 py-1 font-semibold text-accent-primary">
-                        Query: {discoverQuery}
-                      </span>
-                    ) : null}
-                    <span className="hidden text-text-muted md:inline">
-                      Desktop: drag left/right. Mobile: vertical card scroll.
-                    </span>
+                ) : (
+                  <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-bg-surface/75 p-4 text-sm text-text-muted">
+                    {discoverQuery
+                      ? "No sources matched this query. Try clearing search or switching source type."
+                      : "No sources in this category."}
                   </div>
-
-                  <div className="mt-3 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-                    {DISCOVER_FILTER_OPTIONS.map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() =>
-                          handleDiscoverSourceTypeFilterChange(value)
-                        }
-                        className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${
-                          discoverSourceTypeFilter === value
-                            ? "border-accent-primary bg-accent-primary text-text-inverse"
-                            : "border-border-default bg-bg-surface text-text-secondary"
-                        }`}
-                      >
-                        {label} ({discoverCountByType[value]})
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="relative min-h-0 flex-1 p-2 md:p-3">
-                  {filteredDiscoverItems.length > 0 ? (
-                    <div className="relative h-full min-h-0">
-                      <div
-                        ref={discoverDeckRef}
-                        onScroll={handleDiscoverDeckLoop}
-                        onWheel={handleDiscoverDeckWheel}
-                        onMouseDown={handleDiscoverDeckMouseDown}
-                        onDragStart={(event) => event.preventDefault()}
-                        className={`no-scrollbar flex h-full min-h-0 gap-4 rounded-[1.2rem] border border-border-default/60 bg-bg-elevated/55 ${
-                          isMobileDiscoverLayout
-                            ? "touch-pan-y flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain px-2 py-2"
-                            : "scroll-auto items-center overflow-x-auto overflow-y-hidden overscroll-x-contain px-3 py-3 cursor-grab select-none"
-                        }`}
-                      >
-                        {loopedDiscoverItems.map((item, loopIndex) => {
-                          const linkedSubscription = subscriptionBySourceId.get(
-                            item.source_id,
-                          );
-                          const subscribed = subscribedSourceIds.has(
-                            item.source_id,
-                          );
-                          const canUnsubscribe = Boolean(linkedSubscription);
-                          const isSubscribePending =
-                            pendingSubscribeSourceId === item.source_id;
-                          const isUnsubscribePending =
-                            linkedSubscription !== undefined &&
-                            pendingUnsubscribeSubscriptionId !== null &&
-                            pendingUnsubscribeSubscriptionId ===
-                              linkedSubscription.subscription_id;
-                          const isActionBusy =
-                            isSubscribePending || isUnsubscribePending;
-                          const modeOptions = (item.supports || []).filter(
-                            (mode) => mode && mode !== item.source_type,
-                          );
-                          const displayModes = [
-                            item.source_type,
-                            ...modeOptions,
-                          ]
-                            .filter(
-                              (mode, index, list) =>
-                                list.indexOf(mode) === index,
-                            )
-                            .slice(0, 3);
-                          const bookCount =
-                            discoverItemCountBySourceId[item.source_id];
-                          const bookCountLabel =
-                            typeof bookCount === "number"
-                              ? bookCount.toLocaleString()
-                              : bookCount === undefined
-                                ? "..."
-                                : "--";
-                          const stackCoverClasses = [
-                            "h-[4.5rem] w-[3.75rem] -translate-x-[120%] top-6 -rotate-[11deg]",
-                            "h-[5rem] w-[4.25rem] -translate-x-1/2 top-4 z-10",
-                            "h-[4.5rem] w-[3.75rem] translate-x-[20%] top-6 rotate-[11deg]",
-                          ] as const;
-                          const primaryCover = resolveCoverImageUrl(
-                            item.cover_url,
-                          );
-                          const SourceTypeIcon = getModeIcon(item.source_type);
-                          const sourceTypeTone =
-                            item.source_type === "podcast"
-                              ? "from-accent-secondary/20 via-accent-primary/10 to-semantic-info/20"
-                              : item.source_type === "audiobook"
-                                ? "from-semantic-warning/25 via-accent-primary/10 to-accent-secondary/20"
-                                : "from-accent-primary/20 via-bg-surface/20 to-semantic-success/15";
-
-                          return (
-                            <article
-                              key={`${item.source_id}-${loopIndex}`}
-                              data-discover-loop-card="true"
-                              className={`shrink-0 ${
-                                isMobileDiscoverLayout
-                                  ? "h-[25.5rem] max-h-full w-[min(86vw,20rem)] self-center"
-                                  : "h-[min(100%,26.5rem)] w-[min(48vw,19.75rem)] max-w-[19.75rem]"
-                              }`}
-                            >
-                              <div className="relative flex h-full flex-col overflow-hidden rounded-[1.35rem] border border-border-default/70 bg-bg-elevated/95 p-5 shadow-xl md:p-6">
-                                <div
-                                  className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-br ${sourceTypeTone}`}
-                                />
-
-                                <div className="relative z-10 flex items-center justify-between text-[11px] font-semibold text-text-muted">
-                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/90 px-2.5 py-1">
-                                    <SourceTypeIcon className="h-3.5 w-3.5" />
-                                    {formatSourceTypeLabel(item.source_type)}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-default bg-bg-base/92 px-2.5 py-1 tabular-nums text-text-secondary">
-                                    <BookOpen className="h-3.5 w-3.5" />
-                                    {bookCountLabel}
-                                  </span>
-                                </div>
-
-                                <div className="relative z-10 mt-4 text-center">
-                                  <h3 className="line-clamp-3 text-balance px-2 text-[1.2rem] font-semibold leading-snug text-text-primary md:text-[1.34rem]">
-                                    {item.title}
-                                  </h3>
-                                  <p className="mt-2 line-clamp-2 px-2 text-sm text-text-muted">
-                                    {item.summary || "No summary available."}
-                                  </p>
-                                </div>
-
-                                <div className="relative z-10 mt-5 flex items-start justify-center gap-5">
-                                  {displayModes.map((mode) => {
-                                    const ModeIcon = getModeIcon(mode);
-                                    return (
-                                      <div
-                                        key={`${item.source_id}-${mode}`}
-                                        className="flex min-w-[4.6rem] flex-col items-center gap-1 text-center"
-                                      >
-                                        <ModeIcon className="h-5 w-5 text-text-secondary" />
-                                        <span className="line-clamp-1 text-[11px] font-medium text-text-secondary">
-                                          {formatModeLabel(mode)}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-
-                                <div className="relative z-10 mt-5">
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      isActionBusy ||
-                                      (subscribed && !canUnsubscribe)
-                                    }
-                                    onClick={() => {
-                                      if (subscribed) {
-                                        if (!canUnsubscribe) {
-                                          return;
-                                        }
-                                        void handleUnsubscribe(
-                                          linkedSubscription?.subscription_id ??
-                                            0,
-                                        );
-                                        return;
-                                      }
-                                      void handleSubscribe(item.source_id);
-                                    }}
-                                    className={`inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                                      subscribed
-                                        ? "border border-border-default bg-bg-base/85 text-text-secondary hover:bg-bg-surface"
-                                        : "bg-accent-primary text-text-inverse hover:bg-accent-primary/90"
-                                    }`}
-                                    title={
-                                      subscribed && canUnsubscribe
-                                        ? "Click to unsubscribe"
-                                        : undefined
-                                    }
-                                  >
-                                    {isActionBusy ? (
-                                      <Loader2 className="h-4 w-4 animate-spin" />
-                                    ) : subscribed ? (
-                                      <Check className="h-4 w-4 text-accent-primary" />
-                                    ) : null}
-                                    {subscribed ? "Subscribed" : "Subscribe"}
-                                  </button>
-                                </div>
-
-                                <div className="relative z-10 mt-auto pt-4">
-                                  <div className="relative mx-auto h-[6.2rem] w-[15rem] overflow-hidden">
-                                    {stackCoverClasses.map(
-                                      (coverClass, coverIndex) => {
-                                        const coverTitle =
-                                          coverIndex === 0
-                                            ? item.title
-                                            : `${item.title} ${coverIndex + 1}`;
-                                        const tone = getBookAccent(
-                                          `${item.source_id}-${coverIndex}`,
-                                        );
-                                        const imageUrl = primaryCover;
-                                        return (
-                                          <div
-                                            key={`${item.source_id}-stack-${coverIndex}`}
-                                            className={`absolute left-1/2 overflow-hidden rounded-lg border border-bg-surface/70 shadow-md ${coverClass} ${
-                                              imageUrl
-                                                ? "bg-bg-surface"
-                                                : `bg-gradient-to-br ${tone}`
-                                            }`}
-                                            style={{
-                                              zIndex: coverIndex + 1,
-                                              opacity:
-                                                coverIndex === 1 ? 1 : 0.92,
-                                            }}
-                                          >
-                                            {imageUrl ? (
-                                              <img
-                                                src={imageUrl}
-                                                alt=""
-                                                draggable={false}
-                                                className="h-full w-full object-cover"
-                                              />
-                                            ) : (
-                                              <>
-                                                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.5),transparent_48%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.28),transparent_45%)]" />
-                                                <div className="absolute inset-x-1.5 top-1.5 rounded border border-border-default/60 bg-bg-surface/80 px-1 py-1">
-                                                  <p className="line-clamp-2 text-[7px] font-bold leading-tight text-text-primary">
-                                                    {coverTitle}
-                                                  </p>
-                                                </div>
-                                              </>
-                                            )}
-                                            <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/25 via-transparent to-transparent" />
-                                            <span className="absolute bottom-1.5 left-1.5 text-[10px] font-bold uppercase tracking-wide text-text-inverse/95">
-                                              {getBookMonogram(coverTitle)}
-                                            </span>
-                                          </div>
-                                        );
-                                      },
-                                    )}
-                                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-bg-elevated/95 to-transparent" />
-                                  </div>
-                                </div>
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex h-full min-h-0 items-center rounded-[1.2rem] border border-dashed border-border-default bg-bg-surface/75 p-4 text-sm text-text-muted">
-                      {discoverQuery
-                        ? "No sources matched this query. Try clearing search or switching source type."
-                        : "No sources in this category."}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           ) : effectiveSubscriptions.length > 0 ? (

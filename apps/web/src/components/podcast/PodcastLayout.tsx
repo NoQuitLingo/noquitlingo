@@ -158,7 +158,7 @@ export default function PodcastLayout({
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
-      <AppTopNav activeTab="discover" />
+      <AppTopNav activeTab="sources" />
       <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
         <div
           className="fixed inset-0 pointer-events-none"

@@ -1,20 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import {
-  BarChart2,
-  BookOpen,
-  Compass,
-  Home,
-  ListChecks,
-  Settings,
-} from "lucide-react";
+import { BarChart2, BookOpen, Home, ListChecks, Settings } from "lucide-react";
 
-export type TopNavTabId =
-  | "home"
-  | "library"
-  | "discover"
-  | "review"
-  | "stats"
-  | "settings";
+export type TopNavTabId = "home" | "sources" | "review" | "stats" | "settings";
 
 export interface TopNavTab {
   id: TopNavTabId;
@@ -26,16 +13,10 @@ export interface TopNavTab {
 export const APP_TOP_NAV_TABS: TopNavTab[] = [
   { id: "home", label: "Home", icon: Home, path: null },
   {
-    id: "library",
-    label: "Library",
+    id: "sources",
+    label: "Sources",
     icon: BookOpen,
     path: "/sources?tab=library",
-  },
-  {
-    id: "discover",
-    label: "Discover",
-    icon: Compass,
-    path: "/sources?tab=discover",
   },
   {
     id: "review",

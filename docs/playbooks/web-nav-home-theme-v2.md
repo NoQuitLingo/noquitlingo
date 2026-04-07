@@ -54,7 +54,7 @@ description: Use when changing /nav information architecture, no-history onboard
 - `AppTopNav` must include `Review` tab to `/review-queue`.
 - `ReviewQueue` should keep `AppTopNav` primary and use subtle secondary back action (not prominent icon-only back).
 - Account area should be dropdown menu with direct `Log out`, loading/disabled state, outside-click dismiss, and `Escape` close.
-- Source tabs split: `Library` -> `/sources?tab=library` (manage subscribed), `Discover` -> `/sources?tab=discover` (discover/subscribe).
+- Global top nav uses a single `Sources` entry (`/sources?tab=library`); Library/Discover switching is handled inside the `/sources` page.
 
 ## Theme and Performance Contracts
 
