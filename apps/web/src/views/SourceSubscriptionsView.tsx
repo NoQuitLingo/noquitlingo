@@ -293,6 +293,7 @@ export default function SourceSubscriptionsView() {
   >(() => parseDiscoverSourceType(searchParams.get("source_type")));
   const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [shelfLoading, setShelfLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [localShelfItemCounts, setLocalShelfItemCounts] = useState<
     Record<number, number | null>
@@ -318,6 +319,12 @@ export default function SourceSubscriptionsView() {
     lastX: 0,
   });
   const shelfRequestVersionRef = useRef(0);
+  const shelfItemsBySubscriptionRef = useRef<Record<number, SourceShelfItem[]>>(
+    {},
+  );
+  const shelfCoverBySubscriptionRef = useRef<
+    Record<number, Record<number, string>>
+  >({});
 
   const effectiveSubscriptions = useMemo(
     () =>
@@ -925,6 +932,7 @@ export default function SourceSubscriptionsView() {
       return;
     }
     setActiveSubId(null);
+    setShelfLoading(false);
     setShelfItems([]);
   };
 
@@ -942,7 +950,9 @@ export default function SourceSubscriptionsView() {
       const entries = await Promise.all(
         localSubs.map(async (sub) => {
           try {
-            const data = await sourcesApi.getShelf(sub.subscription_id);
+            const data = await sourcesApi.getShelf(sub.subscription_id, {
+              includeCover: false,
+            });
             const count = Array.isArray(data.items) ? data.items.length : 0;
             return [sub.subscription_id, count] as const;
           } catch {
@@ -983,10 +993,71 @@ export default function SourceSubscriptionsView() {
     setDiscoverItems(Array.isArray(discover.items) ? discover.items : []);
   };
 
-  const fetchShelfItems = async (subscriptionId: number) => {
-    const data = await sourcesApi.getShelf(subscriptionId);
-    return Array.isArray(data.items) ? data.items : [];
-  };
+  const mergeShelfCoverCache = useCallback(
+    (subscriptionId: number, items: SourceShelfItem[]): SourceShelfItem[] => {
+      const coverMap =
+        shelfCoverBySubscriptionRef.current[subscriptionId] || {};
+      if (Object.keys(coverMap).length === 0) {
+        return items;
+      }
+      return items.map((item) => ({
+        ...item,
+        cover_url: coverMap[item.item_db_id] ?? item.cover_url ?? null,
+      }));
+    },
+    [],
+  );
+
+  const fetchShelfItems = useCallback(
+    async (subscriptionId: number, options?: { includeCover?: boolean }) => {
+      const includeCover = options?.includeCover !== false;
+      const data = await sourcesApi.getShelf(subscriptionId, { includeCover });
+      const items = Array.isArray(data.items) ? data.items : [];
+
+      if (includeCover) {
+        const coverMap: Record<number, string> = {};
+        for (const item of items) {
+          const cover =
+            typeof item.cover_url === "string" ? item.cover_url.trim() : "";
+          if (!cover) continue;
+          coverMap[item.item_db_id] = cover;
+        }
+        shelfCoverBySubscriptionRef.current = {
+          ...shelfCoverBySubscriptionRef.current,
+          [subscriptionId]: coverMap,
+        };
+        return items;
+      }
+
+      return mergeShelfCoverCache(subscriptionId, items);
+    },
+    [mergeShelfCoverCache],
+  );
+
+  const hydrateShelfCovers = useCallback(
+    async (subscriptionId: number) => {
+      try {
+        const itemsWithCover = await fetchShelfItems(subscriptionId, {
+          includeCover: true,
+        });
+        const merged = mergeShelfCoverCache(subscriptionId, itemsWithCover);
+        shelfItemsBySubscriptionRef.current = {
+          ...shelfItemsBySubscriptionRef.current,
+          [subscriptionId]: merged,
+        };
+
+        setShelfItems((prev) => {
+          if (activeSubId !== subscriptionId) {
+            return prev;
+          }
+          return mergeShelfCoverCache(subscriptionId, prev);
+        });
+      } catch {
+        // ignore cover hydration errors; lightweight shelf is already rendered
+      }
+    },
+    [activeSubId, fetchShelfItems, mergeShelfCoverCache],
+  );
 
   const loadDownloads = async () => {
     const data = await sourcesApi.listDownloads();
@@ -1181,11 +1252,27 @@ export default function SourceSubscriptionsView() {
 
   useEffect(() => {
     const requestVersion = nextShelfRequestVersion(shelfRequestVersionRef);
-    if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) return;
+    if (activeSubId === null || isDiscoverMode || isPodcastSourceActive) {
+      setShelfLoading(false);
+      return;
+    }
     const requestSubscriptionId = activeSubId;
+    const cachedItems =
+      shelfItemsBySubscriptionRef.current[requestSubscriptionId] || null;
+    if (cachedItems) {
+      setShelfItems(cachedItems);
+      setShelfLoading(false);
+    } else {
+      setShelfItems([]);
+      setShelfLoading(true);
+    }
+
+    let cancelled = false;
     void (async () => {
       try {
-        const nextItems = await fetchShelfItems(requestSubscriptionId);
+        const nextItems = await fetchShelfItems(requestSubscriptionId, {
+          includeCover: false,
+        });
         if (
           !shouldApplyShelfResponse({
             requestVersion,
@@ -1196,14 +1283,45 @@ export default function SourceSubscriptionsView() {
         ) {
           return;
         }
+        shelfItemsBySubscriptionRef.current = {
+          ...shelfItemsBySubscriptionRef.current,
+          [requestSubscriptionId]: nextItems,
+        };
         setShelfItems(nextItems);
+        setShelfLoading(false);
+
+        const hasInlineCover = nextItems.some((item) => {
+          if (typeof item.cover_url !== "string") return false;
+          return item.cover_url.trim().length > 0;
+        });
+        if (!hasInlineCover) {
+          void hydrateShelfCovers(requestSubscriptionId);
+        }
       } catch (error) {
+        if (cancelled) {
+          return;
+        }
         setMessage(
           error instanceof Error ? error.message : "Failed to load shelf.",
         );
+      } finally {
+        if (
+          shouldApplyShelfResponse({
+            requestVersion,
+            latestRequestVersion: shelfRequestVersionRef.current,
+            requestSubscriptionId,
+            activeSubscriptionId: activeSubId,
+          })
+        ) {
+          setShelfLoading(false);
+        }
       }
     })();
-  }, [activeSubId, isDiscoverMode, isPodcastSourceActive]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSubId, hydrateShelfCovers, isDiscoverMode, isPodcastSourceActive]);
 
   useEffect(() => {
     if (isDiscoverMode) {
@@ -1324,15 +1442,24 @@ export default function SourceSubscriptionsView() {
   const handleRefresh = async () => {
     if (!activeSubId) return;
     setLoading(true);
+    setShelfLoading(true);
     setMessage(null);
     try {
       await sourcesApi.refreshShelf(activeSubId);
-      const nextItems = await fetchShelfItems(activeSubId);
+      const nextItems = await fetchShelfItems(activeSubId, {
+        includeCover: false,
+      });
+      shelfItemsBySubscriptionRef.current = {
+        ...shelfItemsBySubscriptionRef.current,
+        [activeSubId]: nextItems,
+      };
       setShelfItems(nextItems);
+      void hydrateShelfCovers(activeSubId);
       await loadDownloads();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Refresh failed.");
     } finally {
+      setShelfLoading(false);
       setLoading(false);
     }
   };
@@ -1949,299 +2076,325 @@ export default function SourceSubscriptionsView() {
                     }}
                   />
                 </div>
+              ) : shelfLoading && shelfItems.length === 0 ? (
+                <div className="flex min-h-[16rem] items-center justify-center rounded-2xl border border-border bg-bg-surface/95 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading shelf items...
+                  </span>
+                </div>
+              ) : shelfItems.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-border-default bg-bg-surface/85 p-6 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                  No items in this source shelf yet.
+                </div>
               ) : (
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                  {shelfItems.map((item) => {
-                    const entries = Object.entries(
-                      item.mode_capabilities ?? {},
-                    );
-                    const sortedEntries = [...entries].sort((a, b) => {
-                      const rankDiff =
-                        getModeCapabilityRank(b[1]) -
-                        getModeCapabilityRank(a[1]);
-                      if (rankDiff !== 0) return rankDiff;
-                      return a[0].localeCompare(b[0]);
-                    });
-                    const actionableEntries = sortedEntries.filter(
-                      ([, capability]) => capability !== "unsupported",
-                    );
-                    const nativeModes = sortedEntries
-                      .filter(([, capability]) => capability === "native")
-                      .map(([mode]) => mode);
-                    const primaryNativeMode = nativeModes[0] ?? null;
-                    const hasDownloadableNative = Boolean(
-                      (item.resources?.native || []).some((resource) => {
-                        const url = resource?.download_url;
-                        return typeof url === "string" && url.trim().length > 0;
-                      }),
-                    );
-                    const download =
-                      downloadByItemId.get(item.item_db_id) ?? null;
-                    const isStarting = startingDownloadItemIds.has(
-                      item.item_db_id,
-                    );
-                    const isDownloading =
-                      isStarting ||
-                      download?.status === "downloading" ||
-                      download?.status === "queued";
-                    const needsRetry =
-                      download?.status === "failed" ||
-                      download?.status === "missing" ||
-                      download?.status === "deleted";
-                    const isDownloadMenuOpen =
-                      openDownloadMenuItemId === item.item_db_id;
-                    const canTriggerDownload =
-                      Boolean(primaryNativeMode) && hasDownloadableNative;
-                    const canDownloadNow =
-                      canTriggerDownload &&
-                      !isDownloading &&
-                      download?.status !== "completed";
-                    const CoverFallbackIcon =
-                      activeSub?.source_type === "audiobook"
-                        ? Headphones
-                        : BookOpen;
-                    const coverImageUrl = resolveCoverImageUrl(item.cover_url);
-                    const progressPercent =
-                      isDownloading &&
-                      download?.total_bytes &&
-                      download.total_bytes > 0
-                        ? Math.min(
-                            100,
-                            Math.max(
-                              0,
-                              (download.progress_bytes / download.total_bytes) *
-                                100,
-                            ),
-                          )
-                        : 0;
-                    return (
-                      <div
-                        key={item.item_db_id}
-                        className={`group relative flex h-full flex-col rounded-2xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 ${
-                          isDownloadMenuOpen ? "z-30" : ""
-                        }`}
-                      >
+                <div className="space-y-3">
+                  {shelfLoading ? (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-border-default bg-bg-surface/90 px-3 py-1 text-xs font-medium text-text-muted">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Updating shelf in background...
+                    </div>
+                  ) : null}
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                    {shelfItems.map((item) => {
+                      const entries = Object.entries(
+                        item.mode_capabilities ?? {},
+                      );
+                      const sortedEntries = [...entries].sort((a, b) => {
+                        const rankDiff =
+                          getModeCapabilityRank(b[1]) -
+                          getModeCapabilityRank(a[1]);
+                        if (rankDiff !== 0) return rankDiff;
+                        return a[0].localeCompare(b[0]);
+                      });
+                      const actionableEntries = sortedEntries.filter(
+                        ([, capability]) => capability !== "unsupported",
+                      );
+                      const nativeModes = sortedEntries
+                        .filter(([, capability]) => capability === "native")
+                        .map(([mode]) => mode);
+                      const primaryNativeMode = nativeModes[0] ?? null;
+                      const hasDownloadableNative = Boolean(
+                        (item.resources?.native || []).some((resource) => {
+                          const url = resource?.download_url;
+                          return (
+                            typeof url === "string" && url.trim().length > 0
+                          );
+                        }),
+                      );
+                      const download =
+                        downloadByItemId.get(item.item_db_id) ?? null;
+                      const isStarting = startingDownloadItemIds.has(
+                        item.item_db_id,
+                      );
+                      const isDownloading =
+                        isStarting ||
+                        download?.status === "downloading" ||
+                        download?.status === "queued";
+                      const needsRetry =
+                        download?.status === "failed" ||
+                        download?.status === "missing" ||
+                        download?.status === "deleted";
+                      const isDownloadMenuOpen =
+                        openDownloadMenuItemId === item.item_db_id;
+                      const canTriggerDownload =
+                        Boolean(primaryNativeMode) && hasDownloadableNative;
+                      const canDownloadNow =
+                        canTriggerDownload &&
+                        !isDownloading &&
+                        download?.status !== "completed";
+                      const CoverFallbackIcon =
+                        activeSub?.source_type === "audiobook"
+                          ? Headphones
+                          : BookOpen;
+                      const coverImageUrl = resolveCoverImageUrl(
+                        item.cover_url,
+                      );
+                      const progressPercent =
+                        isDownloading &&
+                        download?.total_bytes &&
+                        download.total_bytes > 0
+                          ? Math.min(
+                              100,
+                              Math.max(
+                                0,
+                                (download.progress_bytes /
+                                  download.total_bytes) *
+                                  100,
+                              ),
+                            )
+                          : 0;
+                      return (
                         <div
-                          data-download-menu-root="true"
-                          className="relative"
+                          key={item.item_db_id}
+                          className={`group relative flex h-full flex-col rounded-2xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-accent-primary/35 ${
+                            isDownloadMenuOpen ? "z-30" : ""
+                          }`}
                         >
                           <div
-                            className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${getBookAccent(
-                              item.title,
-                            )}`}
+                            data-download-menu-root="true"
+                            className="relative"
                           >
-                            {coverImageUrl ? (
-                              <img
-                                src={coverImageUrl}
-                                alt={item.title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.3),transparent_42%)]">
-                                <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-bg-surface/80 px-2.5 py-2 text-center backdrop-blur-sm">
-                                  <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
-                                  <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary">
-                                    {item.title}
-                                  </p>
+                            <div
+                              className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${getBookAccent(
+                                item.title,
+                              )}`}
+                            >
+                              {coverImageUrl ? (
+                                <img
+                                  src={coverImageUrl}
+                                  alt={item.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.3),transparent_42%)]">
+                                  <div className="absolute inset-x-3 top-6 rounded-lg border border-border-default/60 bg-bg-surface/80 px-2.5 py-2 text-center backdrop-blur-sm">
+                                    <CoverFallbackIcon className="mx-auto h-5 w-5 text-text-primary" />
+                                    <p className="mt-2 line-clamp-2 text-[11px] font-semibold leading-tight text-text-primary">
+                                      {item.title}
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
-                            )}
+                              )}
 
-                            <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/25" />
+                              <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/25" />
 
-                            <span className="absolute left-3 bottom-3 text-lg font-bold tracking-tight text-text-inverse/95">
-                              {getBookMonogram(item.title)}
-                            </span>
+                              <span className="absolute left-3 bottom-3 text-lg font-bold tracking-tight text-text-inverse/95">
+                                {getBookMonogram(item.title)}
+                              </span>
 
-                            <div className="absolute right-2 top-2 z-20 flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!canDownloadNow) {
-                                    return;
-                                  }
-                                  setOpenDownloadMenuItemId(null);
-                                  void handleDownload(item.item_db_id);
-                                }}
-                                disabled={!canDownloadNow}
-                                className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:opacity-80 ${
-                                  isDownloading
-                                    ? "border-accent-primary/55 bg-accent-primary/20 text-accent-primary"
-                                    : download?.status === "completed"
-                                      ? "border-semantic-success/70 bg-bg-surface/85 text-semantic-success ring-1 ring-semantic-success/35 shadow-md shadow-semantic-success/20"
-                                      : needsRetry
-                                        ? "border-semantic-warning/55 bg-semantic-warning/15 text-semantic-warning"
+                              <div className="absolute right-2 top-2 z-20 flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!canDownloadNow) {
+                                      return;
+                                    }
+                                    setOpenDownloadMenuItemId(null);
+                                    void handleDownload(item.item_db_id);
+                                  }}
+                                  disabled={!canDownloadNow}
+                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:opacity-80 ${
+                                    isDownloading
+                                      ? "border-accent-primary/55 bg-accent-primary/20 text-accent-primary"
+                                      : download?.status === "completed"
+                                        ? "border-semantic-success/70 bg-bg-surface/85 text-semantic-success ring-1 ring-semantic-success/35 shadow-md shadow-semantic-success/20"
+                                        : needsRetry
+                                          ? "border-semantic-warning/55 bg-semantic-warning/15 text-semantic-warning"
+                                          : canTriggerDownload
+                                            ? "border-accent-primary/55 bg-bg-overlay/65 text-text-inverse hover:bg-accent-primary/20"
+                                            : "border-border-default bg-bg-overlay/65 text-text-muted"
+                                  }`}
+                                  title={
+                                    isDownloading
+                                      ? "Downloading"
+                                      : download?.status === "completed"
+                                        ? "Downloaded"
                                         : canTriggerDownload
-                                          ? "border-accent-primary/55 bg-bg-overlay/65 text-text-inverse hover:bg-accent-primary/20"
-                                          : "border-border-default bg-bg-overlay/65 text-text-muted"
-                                }`}
-                                title={
-                                  isDownloading
-                                    ? "Downloading"
-                                    : download?.status === "completed"
-                                      ? "Downloaded"
-                                      : canTriggerDownload
-                                        ? "Download"
-                                        : "Download unavailable"
-                                }
-                                aria-label={
-                                  isDownloading
-                                    ? "Downloading"
-                                    : download?.status === "completed"
-                                      ? "Downloaded"
-                                      : canTriggerDownload
-                                        ? "Download"
-                                        : "Download unavailable"
-                                }
-                              >
-                                {isDownloading ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : download?.status === "completed" ? (
-                                  <Check
-                                    className="h-4 w-4"
-                                    strokeWidth={2.75}
-                                  />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
-                              </button>
+                                          ? "Download"
+                                          : "Download unavailable"
+                                  }
+                                  aria-label={
+                                    isDownloading
+                                      ? "Downloading"
+                                      : download?.status === "completed"
+                                        ? "Downloaded"
+                                        : canTriggerDownload
+                                          ? "Download"
+                                          : "Download unavailable"
+                                  }
+                                >
+                                  {isDownloading ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : download?.status === "completed" ? (
+                                    <Check
+                                      className="h-4 w-4"
+                                      strokeWidth={2.75}
+                                    />
+                                  ) : (
+                                    <Download className="h-4 w-4" />
+                                  )}
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOpenDownloadMenuItemId((prev) =>
-                                    prev === item.item_db_id
-                                      ? null
-                                      : item.item_db_id,
-                                  )
-                                }
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-bg-overlay/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
-                                aria-expanded={isDownloadMenuOpen}
-                                aria-label="More download actions"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenDownloadMenuItemId((prev) =>
+                                      prev === item.item_db_id
+                                        ? null
+                                        : item.item_db_id,
+                                    )
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-bg-overlay/65 text-text-inverse shadow-sm backdrop-blur-sm transition-colors hover:border-border-hover"
+                                  aria-expanded={isDownloadMenuOpen}
+                                  aria-label="More download actions"
+                                >
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </button>
+                              </div>
+
+                              {isDownloading && progressPercent > 0 ? (
+                                <div className="absolute inset-x-0 bottom-0 h-1.5 bg-bg-overlay/55">
+                                  <div
+                                    className="h-full bg-accent-primary transition-all"
+                                    style={{ width: `${progressPercent}%` }}
+                                  />
+                                </div>
+                              ) : null}
                             </div>
 
-                            {isDownloading && progressPercent > 0 ? (
-                              <div className="absolute inset-x-0 bottom-0 h-1.5 bg-bg-overlay/55">
-                                <div
-                                  className="h-full bg-accent-primary transition-all"
-                                  style={{ width: `${progressPercent}%` }}
-                                />
+                            {isDownloadMenuOpen ? (
+                              <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-xl backdrop-blur-xl">
+                                {download?.last_error ? (
+                                  <p className="px-2 pb-1 text-xs text-semantic-warning">
+                                    {download.last_error}
+                                  </p>
+                                ) : null}
+
+                                {canTriggerDownload ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenDownloadMenuItemId(null);
+                                      void handleDownload(item.item_db_id);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-accent-primary transition-colors hover:bg-bg-elevated"
+                                    disabled={isDownloading}
+                                  >
+                                    <span>
+                                      {download?.status === "completed"
+                                        ? "Re-download"
+                                        : needsRetry
+                                          ? "Retry download"
+                                          : "Download"}
+                                    </span>
+                                    <Download className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : null}
+
+                                {download ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenDownloadMenuItemId(null);
+                                        void handleVerifyDownload(
+                                          download.download_id,
+                                        );
+                                      }}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
+                                    >
+                                      <span>Check file</span>
+                                      <Check className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenDownloadMenuItemId(null);
+                                        void handleDeleteDownload(
+                                          download.download_id,
+                                        );
+                                      }}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
+                                    >
+                                      <span>Delete local file</span>
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </>
+                                ) : null}
+
+                                {!download && !canTriggerDownload ? (
+                                  <p className="px-2 py-1 text-xs text-text-muted">
+                                    No download actions available.
+                                  </p>
+                                ) : null}
                               </div>
                             ) : null}
                           </div>
 
-                          {isDownloadMenuOpen ? (
-                            <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-border bg-bg-surface/95 p-1.5 shadow-xl backdrop-blur-xl">
-                              {download?.last_error ? (
-                                <p className="px-2 pb-1 text-xs text-semantic-warning">
-                                  {download.last_error}
+                          <div className="mt-3 space-y-2">
+                            <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-text-primary">
+                              {item.title}
+                            </h3>
+                            <p className="text-xs text-text-muted">
+                              {formatItemTime(item, download)}
+                            </p>
+                            <div>
+                              <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                                Open In
+                              </span>
+                              {actionableEntries.length > 0 ? (
+                                <div className="mt-1 flex flex-wrap gap-1.5">
+                                  {actionableEntries.map(
+                                    ([mode, capability]) => (
+                                      <button
+                                        key={`${item.item_db_id}-${mode}`}
+                                        type="button"
+                                        onClick={() =>
+                                          void handleOpen(item.item_db_id, mode)
+                                        }
+                                        className={`inline-flex min-h-7 min-w-0 max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors hover:border-accent-primary/55 ${getModeCapabilityTone(
+                                          capability,
+                                        )}`}
+                                      >
+                                        <span className="block truncate">
+                                          {formatModeLabel(mode)}
+                                        </span>
+                                      </button>
+                                    ),
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="mt-1 text-xs text-text-muted">
+                                  No available mode.
                                 </p>
-                              ) : null}
-
-                              {canTriggerDownload ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenDownloadMenuItemId(null);
-                                    void handleDownload(item.item_db_id);
-                                  }}
-                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-accent-primary transition-colors hover:bg-bg-elevated"
-                                  disabled={isDownloading}
-                                >
-                                  <span>
-                                    {download?.status === "completed"
-                                      ? "Re-download"
-                                      : needsRetry
-                                        ? "Retry download"
-                                        : "Download"}
-                                  </span>
-                                  <Download className="h-3.5 w-3.5" />
-                                </button>
-                              ) : null}
-
-                              {download ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenDownloadMenuItemId(null);
-                                      void handleVerifyDownload(
-                                        download.download_id,
-                                      );
-                                    }}
-                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
-                                  >
-                                    <span>Check file</span>
-                                    <Check className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenDownloadMenuItemId(null);
-                                      void handleDeleteDownload(
-                                        download.download_id,
-                                      );
-                                    }}
-                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm text-text-secondary transition-colors hover:bg-bg-elevated"
-                                  >
-                                    <span>Delete local file</span>
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </>
-                              ) : null}
-
-                              {!download && !canTriggerDownload ? (
-                                <p className="px-2 py-1 text-xs text-text-muted">
-                                  No download actions available.
-                                </p>
-                              ) : null}
+                              )}
                             </div>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-3 space-y-2">
-                          <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-text-primary">
-                            {item.title}
-                          </h3>
-                          <p className="text-xs text-text-muted">
-                            {formatItemTime(item, download)}
-                          </p>
-                          <div>
-                            <span className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                              Open In
-                            </span>
-                            {actionableEntries.length > 0 ? (
-                              <div className="mt-1 flex flex-wrap gap-1.5">
-                                {actionableEntries.map(([mode, capability]) => (
-                                  <button
-                                    key={`${item.item_db_id}-${mode}`}
-                                    type="button"
-                                    onClick={() =>
-                                      void handleOpen(item.item_db_id, mode)
-                                    }
-                                    className={`inline-flex min-h-7 min-w-0 max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors hover:border-accent-primary/55 ${getModeCapabilityTone(
-                                      capability,
-                                    )}`}
-                                  >
-                                    <span className="block truncate">
-                                      {formatModeLabel(mode)}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="mt-1 text-xs text-text-muted">
-                                No available mode.
-                              </p>
-                            )}
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </>

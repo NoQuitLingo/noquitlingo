@@ -124,8 +124,12 @@ export const sourcesApi = {
     }>;
   },
 
-  async getShelf(subscriptionId: number) {
-    return apiGet(`/api/subscriptions/${subscriptionId}/shelf`) as Promise<{
+  async getShelf(subscriptionId: number, options?: { includeCover?: boolean }) {
+    const includeCover = options?.includeCover !== false;
+    const query = includeCover ? "" : "?include_cover=false";
+    return apiGet(
+      `/api/subscriptions/${subscriptionId}/shelf${query}`,
+    ) as Promise<{
       schema_version: string;
       items: SourceShelfItem[];
     }>;
