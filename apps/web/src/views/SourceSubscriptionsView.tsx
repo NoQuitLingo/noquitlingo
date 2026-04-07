@@ -894,7 +894,7 @@ export default function SourceSubscriptionsView() {
         setLoading(false);
       }
     })();
-  }, [isDiscoverMode]);
+  }, []);
 
   useEffect(() => {
     if (!isDiscoverMode) return;
@@ -1293,13 +1293,13 @@ export default function SourceSubscriptionsView() {
         />
 
         <div
-          className={`relative z-10 mx-auto w-full max-w-6xl ${
+          className={`relative z-10 mx-auto w-full max-w-6xl px-4 md:px-8 ${
             isDiscoverMode
-              ? "flex h-full min-h-0 flex-col px-4 py-4 md:px-8 md:py-8"
-              : "p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12"
+              ? "flex h-full min-h-0 flex-col py-4 md:py-8"
+              : "py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:py-8 md:pb-12"
           }`}
         >
-          <div className={isDiscoverMode ? "mb-4" : "mb-6"}>
+          <div className="mb-5 md:mb-6">
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <div>
                 <h1 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
