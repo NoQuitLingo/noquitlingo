@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
 import os
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
+from urllib.error import URLError
+
+from PIL import Image
 
 
 DEFAULT_MODE_CAPABILITIES = {
@@ -20,6 +27,7 @@ DEFAULT_MODE_CAPABILITIES = {
 }
 
 DATE_PATTERN = re.compile(r"(20\d{2})[._-](\d{2})[._-](\d{2})")
+DEFAULT_RESOURCES_DIR = Path("resources/epub")
 
 
 def now_utc_iso() -> str:
@@ -290,9 +298,257 @@ def upsert_discover_source(
     return result
 
 
+def _resolve_cover_href_from_opf(content_opf: str) -> str | None:
+    try:
+        root = ET.fromstring(content_opf)
+    except ET.ParseError:
+        return None
+
+    ns: dict[str, str] = {}
+    for prefix, uri in root.attrib.items():
+        if prefix.startswith("xmlns"):
+            ns[prefix.split("}")[-1]] = uri
+    if not ns.get("opf"):
+        for child in root:
+            tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
+            if tag == "metadata":
+                for meta in child:
+                    attr = meta.attrib.get("refines", "")
+                    if attr.startswith("#"):
+                        pass
+
+    manifest = None
+    for child in root:
+        tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
+        if tag == "manifest":
+            manifest = child
+            break
+
+    if manifest is None:
+        return None
+
+    cover_id: str | None = None
+    cover_href: str | None = None
+
+    for item in manifest:
+        item_tag = item.tag.split("}")[-1] if "}" in item.tag else item.tag
+        if item_tag != "item":
+            continue
+
+        props = item.attrib.get("properties", "")
+        item_id = item.attrib.get("id", "")
+        href: str | None = item.attrib.get("href")
+
+        if not href:
+            continue
+
+        if "cover-image" in props:
+            return href
+        if item_id == cover_id and cover_href is None:
+            cover_href = href
+
+    return cover_href
+
+
+def _extract_cover_base64_from_epub(epub_path: Path) -> str | None:
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            names = zf.namelist()
+
+            opf_files = [n for n in names if n.lower().endswith(".opf")]
+            if not opf_files:
+                return None
+
+            opf_path = opf_files[0]
+            opf_dir = str(Path(opf_path).parent)
+            if opf_dir == ".":
+                opf_dir = ""
+
+            content_opf = zf.read(opf_path).decode("utf-8", errors="replace")
+            cover_rel_href = _resolve_cover_href_from_opf(content_opf)
+
+            if not cover_rel_href:
+                img_files = [
+                    n
+                    for n in names
+                    if any(
+                        n.lower().endswith(ext)
+                        for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp")
+                    )
+                    and "cover" in n.lower()
+                ]
+                if img_files:
+                    cover_rel_href = img_files[0]
+                else:
+                    img_files = [
+                        n
+                        for n in names
+                        if any(
+                            n.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png")
+                        )
+                        and opf_dir
+                        and n.startswith(opf_dir)
+                    ]
+                    if img_files:
+                        cover_rel_href = img_files[0]
+
+            if not cover_rel_href:
+                return None
+
+            if opf_dir:
+                cover_path = f"{opf_dir}/{cover_rel_href}"
+            else:
+                cover_path = cover_rel_href
+            cover_path = cover_path.replace("\\", "/")
+
+            if cover_path not in names:
+                return None
+
+            img_data = zf.read(cover_path)
+
+            lower = cover_path.lower()
+            if lower.endswith(".gif"):
+                mime = "image/gif"
+                img_io = io.BytesIO(img_data)
+                with Image.open(img_io) as im:
+                    if im.mode == "P":
+                        im = im.convert("RGBA")
+                    buf = io.BytesIO()
+                    im.save(buf, format="WEBP", quality=65)
+                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    return f"data:image/webp;base64,{b64}"
+            elif lower.endswith(".webp"):
+                mime = "image/webp"
+                img_io = io.BytesIO(img_data)
+                with Image.open(img_io) as im:
+                    if im.mode not in ("RGB", "L"):
+                        im = im.convert("RGB")
+                    buf = io.BytesIO()
+                    im.save(buf, format="WEBP", quality=65)
+                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    return f"data:image/webp;base64,{b64}"
+            elif lower.endswith(".png"):
+                mime = "image/png"
+                img_io = io.BytesIO(img_data)
+                with Image.open(img_io) as im:
+                    if im.mode == "P":
+                        im = im.convert("RGBA")
+                    elif im.mode == "RGBA":
+                        background = Image.new("RGB", im.size, (255, 255, 255))
+                        background.paste(im, mask=im.split()[3])
+                        im = background
+                    buf = io.BytesIO()
+                    im.save(buf, format="JPEG", quality=65, optimize=True)
+                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    return f"data:image/jpeg;base64,{b64}"
+            else:
+                img_io = io.BytesIO(img_data)
+                with Image.open(img_io) as im:
+                    w, h = im.size
+                    max_dim = 200
+                    if max(w, h) > max_dim:
+                        ratio = max_dim / max(w, h)
+                        new_w = int(w * ratio)
+                        new_h = int(h * ratio)
+                        im = im.resize((new_w, new_h), Image.LANCZOS)
+                    if im.mode not in ("RGB", "L"):
+                        im = im.convert("RGB")
+                    buf = io.BytesIO()
+                    im.save(buf, format="JPEG", quality=65, optimize=True)
+                    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                    return f"data:image/jpeg;base64,{b64}"
+
+    except Exception:
+        return None
+
+
+def _download_epub(url: str, dest: Path, skip_existing: bool = True) -> Path | None:
+    if skip_existing and dest.exists():
+        return dest
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        request = Request(
+            url, headers={"User-Agent": "lumoralingo-source-json-generator"}
+        )
+        with urlopen(request, timeout=30) as resp:  # noqa: S310
+            data = resp.read()
+        dest.write_bytes(data)
+        return dest
+    except Exception:
+        return None
+
+
+def _local_epub_url(source_id: str, item_id: str, resources_dir: Path) -> str:
+    epub_dest = resources_dir / source_id / item_id
+    return str(epub_dest)
+
+
+def fetch_covers_for_source(
+    source_id: str,
+    source_json_path: Path,
+    resources_dir: Path,
+    skip_existing: bool = True,
+) -> tuple[int, int, int]:
+    payload = read_json(source_json_path)
+    items: list[dict[str, Any]] = payload.get("items", [])
+    if not isinstance(items, list):
+        raise ValueError(f"Invalid items list in {source_json_path}")
+
+    downloaded = 0
+    skipped_existing = 0
+    skipped_cover = 0
+    errors = 0
+
+    for item in items:
+        item_id: str = item.get("item_id", "")
+        resources: dict[str, Any] = item.get("resources", {})
+        native: list[dict[str, Any]] = resources.get("native", [])
+
+        cover_url = item.get("cover_url")
+        if cover_url and not skip_existing:
+            pass
+
+        existing_cover = item.get("cover_url")
+        if existing_cover and existing_cover.startswith("data:image"):
+            skipped_cover += 1
+            continue
+
+        remote_url: str | None = None
+        for res in native:
+            if (
+                res.get("kind") == "document"
+                and res.get("mime") == "application/epub+zip"
+            ):
+                remote_url = res.get("download_url")
+                break
+
+        if not remote_url:
+            errors += 1
+            continue
+
+        epub_dest = resources_dir / source_id / item_id
+        if not epub_dest.exists():
+            result = _download_epub(remote_url, epub_dest, skip_existing=skip_existing)
+            if result is None:
+                errors += 1
+                continue
+            downloaded += 1
+        else:
+            skipped_existing += 1
+
+        cover_b64 = _extract_cover_base64_from_epub(epub_dest)
+        if cover_b64:
+            item["cover_url"] = cover_b64
+        else:
+            errors += 1
+
+    write_json(source_json_path, payload)
+    return downloaded, skipped_existing, errors
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate source items JSON and optionally upsert discover index JSON."
+        description="Generate source items JSON and optionally fetch EPUB covers."
     )
     parser.add_argument("--source-id", required=True)
     parser.add_argument("--source-title", required=True)
@@ -313,6 +569,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--urls-output", default=None)
     parser.add_argument("--discover-input", default=None)
     parser.add_argument("--discover-output", default=None)
+    parser.add_argument(
+        "--resources-dir",
+        type=Path,
+        default=DEFAULT_RESOURCES_DIR,
+    )
+    parser.add_argument(
+        "--fetch-covers",
+        action="store_true",
+    )
+    parser.add_argument(
+        "--no-skip-existing",
+        dest="skip_existing",
+        action="store_false",
+        default=True,
+    )
     return parser.parse_args()
 
 
@@ -378,6 +649,20 @@ def main() -> None:
         discover_output = Path(args.discover_output or args.discover_input)
         write_json(discover_output, updated_discover)
         print(f"Wrote discover index: {discover_output}")
+
+    if args.fetch_covers:
+        print(f"Fetching covers into: {args.resources_dir}")
+        downloaded, skipped_existing, errors = fetch_covers_for_source(
+            source_id=args.source_id,
+            source_json_path=source_output,
+            resources_dir=args.resources_dir,
+            skip_existing=args.skip_existing,
+        )
+        print(
+            f"Covers: downloaded={downloaded}, "
+            f"skipped_existing={skipped_existing}, "
+            f"errors={errors}"
+        )
 
 
 if __name__ == "__main__":
