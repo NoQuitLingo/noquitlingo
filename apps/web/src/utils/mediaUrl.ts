@@ -1,0 +1,176 @@
+import { resolveApiUrl } from "./backendEndpoint";
+
+type AccessTokenFallbackMode = "auto" | "never" | "always";
+
+interface ResolveBackendResourceOptions {
+  accessTokenFallback?: AccessTokenFallbackMode;
+}
+
+const ACCESS_TOKEN_STORAGE_KEY = "access_token";
+
+const isDataOrBlobUrl = (value: string): boolean =>
+  /^(data:|blob:)/i.test(value);
+
+const isAbsoluteUrl = (value: string): boolean =>
+  /^[a-z][a-z\d+.-]*:\/\//i.test(value);
+
+const getStoredAccessToken = (): string => {
+  const storageCandidate =
+    typeof window !== "undefined"
+      ? window.localStorage
+      : typeof globalThis !== "undefined" && "localStorage" in globalThis
+        ? (globalThis.localStorage as Storage)
+        : undefined;
+  if (!storageCandidate) {
+    return "";
+  }
+  try {
+    return storageCandidate.getItem(ACCESS_TOKEN_STORAGE_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+};
+
+const normalizeBase64Payload = (payload: string): string => {
+  const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const remainder = normalized.length % 4;
+  if (remainder === 0) {
+    return normalized;
+  }
+  return `${normalized}${"=".repeat(4 - remainder)}`;
+};
+
+const inferBase64ImageMime = (base64: string): string => {
+  if (base64.startsWith("iVBORw0KGgo")) return "image/png";
+  if (base64.startsWith("/9j/")) return "image/jpeg";
+  if (base64.startsWith("R0lGOD")) return "image/gif";
+  if (base64.startsWith("UklGR")) return "image/webp";
+  if (base64.startsWith("PHN2Zy")) return "image/svg+xml";
+  return "image/jpeg";
+};
+
+const toBase64DataUrl = (value: string): string | undefined => {
+  const compact = value.replace(/\s+/g, "");
+  if (!compact) {
+    return undefined;
+  }
+
+  if (/^data:/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    if (commaIndex <= 0) {
+      return compact;
+    }
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (/;base64,$/i.test(header) && payload) {
+      return `${header}${normalizeBase64Payload(payload)}`;
+    }
+    return compact;
+  }
+
+  if (/^image\/[\w.+-]+;base64,/i.test(compact)) {
+    const commaIndex = compact.indexOf(",");
+    const header = compact.slice(0, commaIndex + 1);
+    const payload = compact.slice(commaIndex + 1);
+    if (!payload) {
+      return undefined;
+    }
+    return `data:${header}${normalizeBase64Payload(payload)}`;
+  }
+
+  const rawPayload = compact.replace(/^base64[:,]?/i, "");
+  if (rawPayload.length < 16) {
+    return undefined;
+  }
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(rawPayload)) {
+    return undefined;
+  }
+
+  const normalized = normalizeBase64Payload(rawPayload);
+  return `data:${inferBase64ImageMime(normalized)};base64,${normalized}`;
+};
+
+const shouldAppendAssetToken = (
+  pathName: string,
+  mode: AccessTokenFallbackMode,
+): boolean => {
+  if (mode === "never") {
+    return false;
+  }
+  if (mode === "always") {
+    return true;
+  }
+  return pathName.endsWith("/api/content/asset");
+};
+
+const appendAccessTokenIfNeeded = (
+  url: string,
+  mode: AccessTokenFallbackMode,
+): string => {
+  const token = getStoredAccessToken();
+  if (!token) {
+    return url;
+  }
+
+  try {
+    const parsed = new URL(url);
+    if (!shouldAppendAssetToken(parsed.pathname, mode)) {
+      return url;
+    }
+    if (
+      parsed.searchParams.has("token") ||
+      parsed.searchParams.has("access_token")
+    ) {
+      return parsed.toString();
+    }
+    parsed.searchParams.set("token", token);
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+};
+
+export const resolveBackendResourceUrl = (
+  value: string,
+  options: ResolveBackendResourceOptions = {},
+): string => {
+  const trimmed = value.trim();
+  if (!trimmed || isDataOrBlobUrl(trimmed)) {
+    return trimmed;
+  }
+
+  const mode = options.accessTokenFallback ?? "auto";
+  if (isAbsoluteUrl(trimmed)) {
+    return appendAccessTokenIfNeeded(trimmed, mode);
+  }
+
+  const candidatePath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const resolved = resolveApiUrl(candidatePath);
+  return appendAccessTokenIfNeeded(resolved, mode);
+};
+
+export const buildContentAssetUrl = (
+  sourceId: string,
+  assetPath: string,
+): string => {
+  const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}`;
+  return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
+};
+
+export const resolveCoverImageUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (isDataOrBlobUrl(trimmed)) {
+    return trimmed;
+  }
+  const base64Url = toBase64DataUrl(trimmed);
+  if (base64Url) {
+    return base64Url;
+  }
+  return resolveBackendResourceUrl(trimmed, { accessTokenFallback: "auto" });
+};

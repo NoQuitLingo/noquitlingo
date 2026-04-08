@@ -105,7 +105,7 @@ describe("PodcastSessionTracker", () => {
     expect(pageHideOk).toBe(true);
     expect(sendBeacon).toHaveBeenCalledTimes(2);
     const firstCall = sendBeacon.mock.calls[0] as unknown as [string, Blob];
-    expect(firstCall[0]).toBe("/api/podcast/session/ingest-v2");
+    expect(firstCall[0]).toMatch(/\/api\/podcast\/session\/ingest-v2$/);
 
     const payload = JSON.parse(await firstCall[1].text());
     expect(payload).toMatchObject({

@@ -1,4 +1,5 @@
 import * as podcastApi from "../../api/podcast";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import type {
   ListeningSessionStartV2Response,
   ListeningSnapshotIngestV2Request,
@@ -134,7 +135,12 @@ export class PodcastSessionTracker {
       type: "application/json",
     });
 
-    return navigator.sendBeacon("/api/podcast/session/ingest-v2", body);
+    return navigator.sendBeacon(
+      resolveBackendResourceUrl("/api/podcast/session/ingest-v2", {
+        accessTokenFallback: "never",
+      }),
+      body,
+    );
   }
 
   startHeartbeat(intervalMs = DEFAULT_HEARTBEAT_MS) {

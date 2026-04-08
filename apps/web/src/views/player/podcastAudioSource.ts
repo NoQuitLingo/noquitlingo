@@ -4,6 +4,7 @@ import {
   readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 export type PodcastAudioUrlSource = "desktop-file" | "cache" | "remote";
 
@@ -25,7 +26,9 @@ function buildEpisodePlaybackUrl(
   remoteAudioUrl: string,
 ): string {
   const _ = episodeId;
-  return remoteAudioUrl;
+  return resolveBackendResourceUrl(remoteAudioUrl, {
+    accessTokenFallback: "never",
+  });
 }
 
 function base64ToBlob(dataBase64: string, mimeType: string): Blob | null {

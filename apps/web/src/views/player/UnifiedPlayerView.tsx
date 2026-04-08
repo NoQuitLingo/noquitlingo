@@ -37,6 +37,7 @@ import {
   savePositionLocal,
   getLatestPosition,
 } from "../../utils/localProgress";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
   useAudioPlayer,
@@ -733,7 +734,9 @@ export default function UnifiedPlayerView() {
 
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
-    audioUrl: bundle?.audio_url || "",
+    audioUrl: resolveBackendResourceUrl(bundle?.audio_url || "", {
+      accessTokenFallback: "never",
+    }),
     segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
   });

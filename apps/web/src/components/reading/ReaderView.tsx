@@ -18,6 +18,7 @@ import CollocationDifficultySwitch from "../content/shared/CollocationDifficulty
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
+import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 interface SentenceItem {
   text: string;
@@ -450,7 +451,7 @@ const ReaderView = ({
 
           case "image": {
             if (!block.image_path) return null;
-            const imgUrl = `/api/content/asset?source_id=${encodeURIComponent(article.id)}&path=${encodeURIComponent(block.image_path)}`;
+            const imgUrl = buildContentAssetUrl(article.id, block.image_path);
             return (
               <MemoizedImage
                 key={`i-${blockIdx}`}

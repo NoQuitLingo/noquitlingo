@@ -24,6 +24,7 @@ import type {
   Collocation,
 } from "../types";
 import { SentenceBlock } from "../shared";
+import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 
 // ============================================================
 // Helper Functions
@@ -827,7 +828,9 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
 
   // Audio player hook
   const { state, actions } = useAudioPlayer({
-    audioUrl: bundle.audio_url || "",
+    audioUrl: resolveBackendResourceUrl(bundle.audio_url || "", {
+      accessTokenFallback: "never",
+    }),
     segments,
   });
 

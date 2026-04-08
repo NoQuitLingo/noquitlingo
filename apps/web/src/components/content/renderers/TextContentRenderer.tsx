@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
+import { buildContentAssetUrl } from "../../../utils/mediaUrl";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -189,7 +190,7 @@ function TextContentRendererComponent({
   // 构建图片 URL
   const buildImageUrl = useCallback(
     (imagePath: string) => {
-      return `/api/content/asset?source_id=${encodeURIComponent(bundle.id)}&path=${encodeURIComponent(imagePath)}`;
+      return buildContentAssetUrl(bundle.id, imagePath);
     },
     [bundle.id],
   );
