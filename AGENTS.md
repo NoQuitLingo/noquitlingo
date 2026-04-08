@@ -248,6 +248,8 @@ app/
 Multi-user authentication with JWT tokens, token refresh strategy, and data migration tools. See: [Auth System Documentation](docs/auth-system.md)
 
 - **Auth deps source**: `app/api/security/auth_deps.py` is the canonical home for auth dependencies (`get_current_user`, `require_current_user`, `get_current_user_id`); `app/api/deps/auth.py` re-exports them for router usage.
+- **Web multi-account login contract**: before calling `login`, always bind runtime to the target account (`setActiveAccount`/`activateAccountById`) so `authService` base URL + token storage scope match that account; otherwise login can hit stale backend origin and produce refresh-time `401` after reload.
+- **Web account switch/remove contract**: after switching/removing active account, immediately re-initialize auth routing (`activateAccountById` or `initializeAuthBaseUrlFromStorage`) so API origin and legacy token mirror the new active account.
 
 ### Database Layer
 
@@ -355,6 +357,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
+  - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token), not legacy `user_settings`/global `access_token`; otherwise cross-backend ID contamination causes downloads badge/list mismatch and wrong episode metadata.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
   - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the skill runbook.
 
@@ -534,6 +537,7 @@ Get-Content logs/unified.log -Tail 50   # Last 50 lines
 Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax limitations, podcast RSS limits, and Docker dependency management. See: [Common Pitfalls Documentation](docs/common-pitfalls.md)
 
 - JSON payload persistence pitfall: when writing Pydantic objects into SQLAlchemy `JSON/JSONB` columns (e.g., study basket payloads), use `model_dump(mode="json")` instead of plain `model_dump()` to avoid `datetime` serialization failures at DB commit.
+- Multi-account desktop/web pitfall: if podcast downloads badge count differs from downloads list, first verify offline scope source (`active account backend/token`) before backend debugging; mixed scopes can show foreign episode IDs and seemingly random titles.
 
 ### Content Renderer Pitfalls
 

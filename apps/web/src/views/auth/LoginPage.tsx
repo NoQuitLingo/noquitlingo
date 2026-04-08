@@ -9,6 +9,7 @@ import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
+  activateAccountById,
   checkRegistrationStatus,
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
@@ -216,6 +217,8 @@ export default function LoginPage() {
       email: email.trim(),
       backendBaseUrl: targetBackendOrigin,
     });
+
+    activateAccountById(loginAttempt.accountId);
 
     setLoading(true);
 

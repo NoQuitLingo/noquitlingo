@@ -4,6 +4,7 @@ import {
   activateAccountById,
   getResolvedBackendOriginFromSettings,
   getResolvedBackendOriginFromStorage,
+  removeAccountById,
 } from "./auth";
 
 describe("api/auth multi-account routing", () => {
@@ -105,5 +106,64 @@ describe("api/auth multi-account routing", () => {
       "https://b.example.com",
     );
     expect(storageMap.get("access_token")).toBe("token-b");
+  });
+
+  it("removes active account and rebinds to next account", () => {
+    const storageMap = new Map<string, string>();
+    storageMap.set(
+      "auth_account_registry_v1",
+      JSON.stringify({
+        version: 1,
+        activeAccountId: "acct-a",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct-a",
+            email: "a@test.com",
+            backendBaseUrl: "https://a.example.com",
+            status: "active",
+            createdAt: "2026-04-08T00:00:00.000Z",
+            lastUsedAt: "2026-04-08T00:00:00.000Z",
+          },
+          {
+            id: "acct-b",
+            email: "b@test.com",
+            backendBaseUrl: "https://b.example.com",
+            status: "active",
+            createdAt: "2026-04-08T00:00:00.000Z",
+            lastUsedAt: "2026-04-08T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {
+          "acct-a": {
+            accessToken: "token-a",
+            tokenExpiry: 100,
+          },
+          "acct-b": {
+            accessToken: "token-b",
+            tokenExpiry: 200,
+          },
+        },
+      }),
+    );
+
+    const storage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+    };
+
+    const registry = removeAccountById("acct-a", storage);
+
+    expect(registry.activeAccountId).toBe("acct-b");
+    expect(registry.accounts.map((item) => item.id)).toEqual(["acct-b"]);
+    expect(storageMap.get("access_token")).toBe("token-b");
+    expect(getResolvedBackendOriginFromStorage(storage)).toBe(
+      "https://b.example.com",
+    );
   });
 });

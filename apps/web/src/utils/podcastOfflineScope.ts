@@ -1,5 +1,9 @@
-const USER_SETTINGS_STORAGE_KEY = "user_settings";
-const ACCESS_TOKEN_KEY = "access_token";
+import {
+  LEGACY_ACCESS_TOKEN_KEY,
+  USER_SETTINGS_STORAGE_KEY,
+  getActiveAccountBackendOrigin,
+  readAccountRegistry,
+} from "../auth/accountProfiles";
 
 type PodcastOfflineScope = {
   backendOrigin: string;
@@ -35,6 +39,13 @@ function resolveBackendOrigin(): string {
     return fallbackOrigin;
   }
 
+  const accountBoundOrigin = normalizeOrigin(
+    getActiveAccountBackendOrigin(localStorage),
+  );
+  if (accountBoundOrigin) {
+    return accountBoundOrigin;
+  }
+
   try {
     const rawSettings = localStorage.getItem(USER_SETTINGS_STORAGE_KEY);
     if (!rawSettings) {
@@ -53,6 +64,25 @@ function resolveBackendOrigin(): string {
   } catch {
     return fallbackOrigin;
   }
+}
+
+function resolveScopedAccessToken(): string {
+  if (typeof localStorage === "undefined") {
+    return "";
+  }
+
+  const registry = readAccountRegistry(localStorage);
+  if (registry.activeAccountId) {
+    const scopedToken =
+      registry.tokensByAccountId[
+        registry.activeAccountId
+      ]?.accessToken?.trim() || "";
+    if (scopedToken) {
+      return scopedToken;
+    }
+  }
+
+  return localStorage.getItem(LEGACY_ACCESS_TOKEN_KEY)?.trim() || "";
 }
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
@@ -85,7 +115,7 @@ function resolveUserScopeKey(): string {
   }
 
   try {
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
+    const token = resolveScopedAccessToken();
     if (!token) {
       return "anon";
     }

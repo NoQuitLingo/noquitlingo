@@ -5,15 +5,21 @@ import {
   LogOut,
   Mic,
   Sparkles,
+  Trash2,
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../context/AuthContext";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
-import { activateAccountById, getCurrentUser } from "../../api/auth";
+import {
+  activateAccountById,
+  getCurrentUser,
+  initializeAuthBaseUrlFromStorage,
+} from "../../api/auth";
 import {
   readAccountRegistry,
+  removeAccountProfile,
   type AccountProfile,
 } from "../../auth/accountProfiles";
 
@@ -36,6 +42,9 @@ export default function AppTopNav({
   };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
+  const [removingAccountId, setRemovingAccountId] = useState<string | null>(
+    null,
+  );
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
@@ -50,6 +59,16 @@ export default function AppTopNav({
     const registry = readAccountRegistry();
     setAccounts(registry.accounts);
     setActiveAccountId(registry.activeAccountId);
+  };
+
+  const getBackendTag = (backendBaseUrl: string): "Local" | "Remote" => {
+    if (
+      backendBaseUrl.includes("127.0.0.1") ||
+      backendBaseUrl.includes("localhost")
+    ) {
+      return "Local";
+    }
+    return "Remote";
   };
 
   const goHome = () => {
@@ -122,6 +141,59 @@ export default function AppTopNav({
     }
   };
 
+  const handleRemoveAccount = async (account: AccountProfile) => {
+    if (isSwitchingAccount || isLoggingOut || removingAccountId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete account ${account.email}? This removes its saved session on this device.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    const deletingActive = account.id === activeAccountId;
+    setRemovingAccountId(account.id);
+
+    try {
+      const registry = removeAccountProfile(account.id);
+      initializeAuthBaseUrlFromStorage();
+      refreshAccounts();
+
+      if (!deletingActive) {
+        return;
+      }
+
+      if (!registry.activeAccountId) {
+        setUser(null);
+        setIsDesktopUserMenuOpen(false);
+        setIsMobileUserMenuOpen(false);
+        navigate("/login", { replace: true });
+        return;
+      }
+
+      const nextUser = await getCurrentUser();
+      if (!nextUser) {
+        setUser(null);
+        setIsDesktopUserMenuOpen(false);
+        setIsMobileUserMenuOpen(false);
+        navigate("/login", { replace: true });
+        return;
+      }
+
+      setUser(nextUser);
+      setIsDesktopUserMenuOpen(false);
+      setIsMobileUserMenuOpen(false);
+      navigate(0);
+    } catch (error) {
+      console.error("Remove account failed:", error);
+      refreshAccounts();
+    } finally {
+      setRemovingAccountId(null);
+    }
+  };
+
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--app-mobile-bottom-nav-height",
@@ -142,46 +214,107 @@ export default function AppTopNav({
     refreshAccounts();
   }, [isDesktopUserMenuOpen, isMobileUserMenuOpen]);
 
+  const activeAccount =
+    accounts.find((item) => item.id === activeAccountId) || null;
   const switchableAccounts = accounts.filter(
     (item) => item.id !== activeAccountId,
   );
 
-  const renderAccountSwitcher = () => {
-    if (switchableAccounts.length === 0) {
+  const renderAccountManager = () => {
+    if (accounts.length === 0) {
       return null;
     }
 
     return (
       <div className="mt-2 border-t border-border-default pt-2">
-        <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-          Switch Account
-        </p>
+        {activeAccount ? (
+          <div className="rounded-xl px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-sm font-semibold text-text-primary">
+                {activeAccount.email}
+              </span>
+              <div className="flex items-center gap-1">
+                <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-accent-primary">
+                  Active
+                </span>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    void handleRemoveAccount(activeAccount);
+                  }}
+                  disabled={Boolean(removingAccountId)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label="Delete active account"
+                  title="Delete account"
+                >
+                  {removingAccountId === activeAccount.id ? (
+                    <span className="h-3 w-3 rounded-full border border-border-default border-t-accent-primary animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+            <span className="mt-1 block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+              {getBackendTag(activeAccount.backendBaseUrl)} -{" "}
+              {activeAccount.backendBaseUrl}
+            </span>
+          </div>
+        ) : null}
+
+        {switchableAccounts.length > 0 ? (
+          <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+            Switch Account
+          </p>
+        ) : null}
+
         <div className="max-h-40 overflow-y-auto">
           {switchableAccounts.map((account) => {
-            const backendTag = account.backendBaseUrl.includes("127.0.0.1")
-              ? "Local"
-              : "Remote";
+            const isRemovingThis = removingAccountId === account.id;
             return (
-              <button
+              <div
                 key={account.id}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  void handleSwitchAccount(account);
-                }}
-                disabled={isSwitchingAccount}
-                className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-1 inline-flex w-full items-center gap-1 rounded-xl px-2 py-1"
               >
-                <ArrowLeftRight className="h-4 w-4 text-text-muted" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">
-                    {account.email}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    void handleSwitchAccount(account);
+                  }}
+                  disabled={isSwitchingAccount || Boolean(removingAccountId)}
+                  className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <ArrowLeftRight className="h-4 w-4 text-text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">
+                      {account.email}
+                    </span>
+                    <span className="block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                      {getBackendTag(account.backendBaseUrl)} -{" "}
+                      {account.backendBaseUrl}
+                    </span>
                   </span>
-                  <span className="block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                    {backendTag} - {account.backendBaseUrl}
-                  </span>
-                </span>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    void handleRemoveAccount(account);
+                  }}
+                  disabled={Boolean(removingAccountId)}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-bg-surface hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={`Delete ${account.email}`}
+                  title="Delete account"
+                >
+                  {isRemovingThis ? (
+                    <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-accent-primary animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             );
           })}
         </div>
@@ -291,7 +424,7 @@ export default function AppTopNav({
                       </p>
                     ) : null}
                   </div>
-                  {renderAccountSwitcher()}
+                  {renderAccountManager()}
                   <button
                     type="button"
                     role="menuitem"
@@ -380,7 +513,7 @@ export default function AppTopNav({
                       </p>
                     ) : null}
                   </div>
-                  {renderAccountSwitcher()}
+                  {renderAccountManager()}
                   <button
                     type="button"
                     role="menuitem"

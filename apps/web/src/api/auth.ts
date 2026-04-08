@@ -15,6 +15,7 @@ import {
   getActiveAccountBackendOrigin,
   migrateLegacySingleAccount,
   readAccountRegistry,
+  removeAccountProfile,
   setAccountToken,
   setActiveAccount,
   syncLegacyTokenFromActiveAccount,
@@ -245,6 +246,22 @@ export function activateAccountById(
   const origin = getResolvedBackendOriginFromStorage(resolvedStorage);
   authService.setBaseUrl(origin);
   return origin;
+}
+
+export function removeAccountById(
+  accountId: string,
+  storage?: StorageLike,
+): ReturnType<typeof readAccountRegistry> {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return readAccountRegistry();
+  }
+
+  const registry = removeAccountProfile(accountId, resolvedStorage);
+  syncLegacyTokenFromActiveAccount(resolvedStorage);
+  const origin = getResolvedBackendOriginFromStorage(resolvedStorage);
+  authService.setBaseUrl(origin);
+  return registry;
 }
 
 export const checkRegistrationStatus =
