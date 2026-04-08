@@ -1307,6 +1307,16 @@ async def has_user_completed_native_download(
     return result.scalar_one_or_none() is not None
 
 
+def is_local_epub_source_item(item: SourceItem) -> bool:
+    if item.item_type != "book":
+        return False
+    if item.item_id.startswith("local/"):
+        return True
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    filename = detail.get("filename")
+    return isinstance(filename, str) and filename.startswith("local/")
+
+
 def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     episode_id = detail.get("episode_id")

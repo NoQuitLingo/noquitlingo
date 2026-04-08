@@ -133,13 +133,13 @@ async def open_item(
             LearningMode.READING,
             LearningMode.SENTENCE_STUDY,
         }:
-            has_download = (
-                await source_subscription_service.has_user_completed_native_download(
+            is_local_item = source_subscription_service.is_local_epub_source_item(item)
+            if not is_local_item:
+                has_download = await source_subscription_service.has_user_completed_native_download(
                     db, user_id=user_id, item_db_id=item.id
                 )
-            )
-            if not has_download:
-                raise ValueError("Item is not downloaded yet")
+                if not has_download:
+                    raise ValueError("Item is not downloaded yet")
 
         return source_subscription_service.build_open_payload(item, req.mode)
     except ValueError as exc:

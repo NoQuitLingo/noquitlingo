@@ -383,3 +383,43 @@ async def test_open_reading_item_requires_completed_download(client, monkeypatch
     )
     assert open_resp.status_code == 400
     assert open_resp.json()["detail"] == "Item is not downloaded yet"
+
+
+@pytest.mark.asyncio
+async def test_open_local_epub_item_does_not_require_download(client, monkeypatch):
+    def fake_list_books(_self):
+        return [
+            {
+                "id": "local/test-book",
+                "filename": "local/test-book.epub",
+                "title": "Local Test Book",
+                "size_bytes": 123,
+            }
+        ]
+
+    monkeypatch.setattr(
+        subscription_service.EpubProvider, "list_books", fake_list_books
+    )
+
+    subscriptions_resp = await client.get("/api/subscriptions?source_type=reading")
+    assert subscriptions_resp.status_code == 200
+    subscriptions = subscriptions_resp.json()["items"]
+    local_sub = next(
+        item
+        for item in subscriptions
+        if item["source_id"] == subscription_service.BUILTIN_READING_SOURCE_ID
+    )
+
+    shelf_resp = await client.get(
+        f"/api/subscriptions/{local_sub['subscription_id']}/shelf"
+    )
+    assert shelf_resp.status_code == 200
+    item_db_id = shelf_resp.json()["items"][0]["item_db_id"]
+
+    open_resp = await client.post(
+        f"/api/shelf/items/{item_db_id}/open",
+        json={"mode": "reading"},
+    )
+    assert open_resp.status_code == 200
+    assert open_resp.json()["path"] == "/reading"
+    assert open_resp.json()["query"]["book_id"] == "local/test-book.epub"
