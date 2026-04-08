@@ -344,6 +344,50 @@ const resolveCoverImageUrl = (value: unknown): string | undefined => {
   return appendAssetAccessToken(resolveApiUrl(trimmed));
 };
 
+const mergeShelfItemsWithCoverPayload = (
+  currentItems: ShelfItem[],
+  coveredItems: ShelfItem[],
+): ShelfItem[] => {
+  if (currentItems.length === 0 || coveredItems.length === 0) {
+    return currentItems;
+  }
+
+  const coverByItemId = new Map<string, string>();
+  for (const item of coveredItems) {
+    const cover =
+      typeof item.cover_url === "string" ? item.cover_url.trim() : "";
+    if (!cover) {
+      continue;
+    }
+    if (!item.item_id) {
+      continue;
+    }
+    coverByItemId.set(item.item_id, cover);
+  }
+
+  if (coverByItemId.size === 0) {
+    return currentItems;
+  }
+
+  let changed = false;
+  const merged = currentItems.map((item) => {
+    if (typeof item.cover_url === "string" && item.cover_url.trim()) {
+      return item;
+    }
+    const nextCover = coverByItemId.get(item.item_id);
+    if (!nextCover) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      cover_url: nextCover,
+    };
+  });
+
+  return changed ? merged : currentItems;
+};
+
 const titleGlyph = (value: unknown) => {
   const trimmed = safeTitle(value, "EN");
   if (!trimmed) return "EN";
@@ -587,6 +631,69 @@ export default function NavDashboard() {
           expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
           shelfBySubscription: shelfMap,
         };
+
+        const readingRemoteSubs = subItems.filter(
+          (sub) =>
+            sub.source_type === "reading" &&
+            !sub.source_id.startsWith("builtin:"),
+        );
+        if (readingRemoteSubs.length > 0) {
+          void (async () => {
+            const coverEntries = await Promise.all(
+              readingRemoteSubs.map(async (sub) => {
+                try {
+                  const shelfResp = (await getSubscriptionShelf(
+                    sub.subscription_id,
+                    {
+                      includeCover: true,
+                    },
+                  )) as {
+                    items?: ShelfItem[];
+                  };
+                  return [
+                    sub.subscription_id,
+                    Array.isArray(shelfResp?.items)
+                      ? shelfResp.items
+                      : ([] as ShelfItem[]),
+                  ] as const;
+                } catch {
+                  return [sub.subscription_id, [] as ShelfItem[]] as const;
+                }
+              }),
+            );
+
+            if (requestVersion !== shelfRequestVersionRef.current) {
+              return;
+            }
+
+            setShelfBySubscription((prev) => {
+              let changed = false;
+              const next: Record<number, ShelfItem[]> = { ...prev };
+
+              for (const [subscriptionId, coveredItems] of coverEntries) {
+                const currentItems = prev[subscriptionId] || [];
+                const mergedItems = mergeShelfItemsWithCoverPayload(
+                  currentItems,
+                  coveredItems,
+                );
+                if (mergedItems !== currentItems) {
+                  changed = true;
+                  next[subscriptionId] = mergedItems;
+                }
+              }
+
+              if (!changed) {
+                return prev;
+              }
+
+              navShelfCache = {
+                expiresAt: Date.now() + SHELF_CACHE_TTL_MS,
+                shelfBySubscription: next,
+              };
+              return next;
+            });
+          })();
+        }
       } finally {
         if (requestVersion === shelfRequestVersionRef.current) {
           setShelfLoading(false);
