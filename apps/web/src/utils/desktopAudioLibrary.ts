@@ -1,4 +1,9 @@
-import { isDesktopRuntime, statDesktopPath } from "./desktopBridge";
+import {
+  getDesktopSystemPath,
+  isDesktopRuntime,
+  listDesktopDirectory,
+  statDesktopPath,
+} from "./desktopBridge";
 import {
   getDesktopAppDataFilePath,
   readDesktopJsonFile,
@@ -21,6 +26,10 @@ export type DesktopAudioRecord = {
 
 type LegacyDesktopAudioMap = Record<string, string | DesktopAudioRecord>;
 type DesktopAudioMap = Record<string, DesktopAudioRecord>;
+
+type UserSettingsSnapshot = {
+  desktopContentDownloadDir?: string;
+};
 
 const cachedDesktopMapFilePathByScope = new Map<string, string | null>();
 
@@ -163,6 +172,66 @@ function normalizeStatNumber(value: number | undefined): number {
   return Math.max(0, Math.floor(value));
 }
 
+function normalizeDirectoryPath(value: string): string {
+  return value.trim().replace(/[\\/]+$/g, "");
+}
+
+function appendPodcastSubdirectory(basePath: string): string {
+  const normalized = normalizeDirectoryPath(basePath);
+  if (!normalized) {
+    return "";
+  }
+
+  const lower = normalized.toLowerCase();
+  if (lower.endsWith("\\podcasts") || lower.endsWith("/podcasts")) {
+    return normalized;
+  }
+
+  return `${normalized}/podcasts`;
+}
+
+function readConfiguredPodcastDirectoryFromSettings(): string | null {
+  if (typeof localStorage === "undefined") {
+    return null;
+  }
+
+  try {
+    const raw = localStorage.getItem("user_settings");
+    if (!raw) {
+      return null;
+    }
+
+    const parsed = JSON.parse(raw) as UserSettingsSnapshot;
+    const configured =
+      typeof parsed.desktopContentDownloadDir === "string"
+        ? parsed.desktopContentDownloadDir
+        : "";
+    const podcastDir = appendPodcastSubdirectory(configured);
+    return podcastDir || null;
+  } catch {
+    return null;
+  }
+}
+
+async function listPodcastSearchDirectories(): Promise<string[]> {
+  const dirs = new Set<string>();
+
+  const configured = readConfiguredPodcastDirectoryFromSettings();
+  if (configured) {
+    dirs.add(configured);
+  }
+
+  const downloadsDir = await getDesktopSystemPath("downloads");
+  if (downloadsDir) {
+    const fallback = appendPodcastSubdirectory(downloadsDir);
+    if (fallback) {
+      dirs.add(fallback);
+    }
+  }
+
+  return Array.from(dirs);
+}
+
 export function setDesktopExportedAudioPath(
   episodeId: number,
   filePath: string,
@@ -269,6 +338,51 @@ export async function getValidatedDesktopExportedAudioPath(
   }
 
   return record.path;
+}
+
+export async function resolveDesktopExportedAudioPathForPlayback(
+  episodeId: number,
+): Promise<string | null> {
+  if (!Number.isFinite(episodeId) || episodeId <= 0) {
+    return null;
+  }
+
+  const indexedPath = await getValidatedDesktopExportedAudioPath(episodeId);
+  if (indexedPath) {
+    return indexedPath;
+  }
+
+  if (!isDesktopRuntime()) {
+    return null;
+  }
+
+  const searchDirs = await listPodcastSearchDirectories();
+  if (searchDirs.length === 0) {
+    return null;
+  }
+
+  const namePrefix = `${episodeId}_`;
+  for (const directoryPath of searchDirs) {
+    const entries = await listDesktopDirectory(directoryPath);
+    const candidates = entries
+      .filter(
+        (entry) => !entry.isDirectory && entry.name.startsWith(namePrefix),
+      )
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    const match = candidates[0];
+    if (!match) {
+      continue;
+    }
+
+    await setDesktopExportedAudioPath(episodeId, match.path, {
+      size: match.size,
+      mtimeMs: match.mtimeMs,
+    });
+    return match.path;
+  }
+
+  return null;
 }
 
 export async function pruneInvalidDesktopExportedAudioRecords(): Promise<

@@ -20,6 +20,7 @@ export const IPC_CHANNELS = {
   showNotification: "desktop:show-notification",
   getSystemPath: "desktop:get-system-path",
   readTextFile: "desktop:read-text-file",
+  readBinaryFile: "desktop:read-binary-file",
   writeTextFile: "desktop:write-text-file",
   deletePath: "desktop:delete-path",
   pathExists: "desktop:path-exists",
@@ -96,6 +97,12 @@ export type PickFileDialogRequest = {
 };
 
 export type PickedFilePayload = {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+};
+
+export type ReadBinaryFilePayload = {
   fileName: string;
   mimeType: string;
   dataBase64: string;

@@ -141,6 +141,8 @@ export function buildScopedCacheKey(rawKey: string): string {
   if (!normalized) {
     return "";
   }
-  const { scopeHash } = getPodcastOfflineScope();
-  return `scope:${scopeHash}:${normalized}`;
+
+  // Cache name already carries backend/user scope.
+  // Keep cache request keys URL-compatible so Cache API accepts them.
+  return normalized;
 }

@@ -55,6 +55,12 @@ export type DesktopTaskRecord = {
 
 export type DesktopTaskInput = Omit<DesktopTaskRecord, "updatedAt">;
 
+export type DesktopBinaryFilePayload = {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+};
+
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
@@ -118,6 +124,9 @@ export type DesktopApi = {
     dataBase64: string;
   }) => Promise<SaveFileToPathResult>;
   readTextFile?: (filePath: string) => Promise<string | null>;
+  readBinaryFile?: (
+    filePath: string,
+  ) => Promise<DesktopBinaryFilePayload | null>;
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -337,6 +346,16 @@ export async function readDesktopTextFile(
     return null;
   }
   return desktopApi.readTextFile(filePath);
+}
+
+export async function readDesktopBinaryFile(
+  filePath: string,
+): Promise<DesktopBinaryFilePayload | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.readBinaryFile) {
+    return null;
+  }
+  return desktopApi.readBinaryFile(filePath);
 }
 
 export async function writeDesktopTextFile(

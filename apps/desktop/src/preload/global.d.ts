@@ -9,6 +9,7 @@ import type {
   OpenFileDialogRequest,
   PickFileDialogRequest,
   PickedFilePayload,
+  ReadBinaryFilePayload,
   RuntimeInfo,
   SaveFileDialogRequest,
   SaveFileToPathResult,
@@ -45,6 +46,7 @@ type LumoraDesktopApi = {
   showNotification: (request: DesktopNotificationRequest) => Promise<boolean>;
   getSystemPath: (name: NativePathName) => Promise<string | null>;
   readTextFile: (filePath: string) => Promise<string | null>;
+  readBinaryFile: (filePath: string) => Promise<ReadBinaryFilePayload | null>;
   writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
   deletePath: (filePath: string) => Promise<boolean>;
   pathExists: (filePath: string) => Promise<boolean>;

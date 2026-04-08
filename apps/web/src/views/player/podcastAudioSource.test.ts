@@ -2,15 +2,92 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resolvePodcastAudioSource } from "./podcastAudioSource";
 import { getCachedAudioUrl } from "../../utils/offline";
+import {
+  isDesktopRuntime,
+  readDesktopBinaryFile,
+} from "../../utils/desktopBridge";
+import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
 
 vi.mock("../../utils/offline", () => ({
   getCachedAudioUrl: vi.fn(),
+}));
+
+vi.mock("../../utils/desktopBridge", () => ({
+  isDesktopRuntime: vi.fn(() => false),
+  readDesktopBinaryFile: vi.fn(),
+}));
+
+vi.mock("../../utils/desktopAudioLibrary", () => ({
+  resolveDesktopExportedAudioPathForPlayback: vi.fn(),
 }));
 
 describe("resolvePodcastAudioUrl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getCachedAudioUrl).mockReset();
+    vi.mocked(isDesktopRuntime).mockReturnValue(false);
+    vi.mocked(readDesktopBinaryFile).mockResolvedValue(null);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
+      null,
+    );
+  });
+
+  it("uses desktop local file when available", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
+      "C:/Downloads/podcasts/101.mp3",
+    );
+    vi.mocked(readDesktopBinaryFile).mockResolvedValue({
+      fileName: "101.mp3",
+      mimeType: "audio/mpeg",
+      dataBase64: "AQID",
+    });
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+    );
+
+    expect(resolved.source).toBe("desktop-file");
+    expect(resolved.audioUrl.startsWith("blob:")).toBe(true);
+    expect(getCachedAudioUrl).not.toHaveBeenCalled();
+  });
+
+  it("decodes large desktop payload with chunked atob", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
+      "C:/Downloads/podcasts/102.mp3",
+    );
+
+    const raw = Buffer.alloc(96_000, 1);
+    const dataBase64 = raw.toString("base64");
+    vi.mocked(readDesktopBinaryFile).mockResolvedValue({
+      fileName: "102.mp3",
+      mimeType: "audio/mpeg",
+      dataBase64,
+    });
+
+    const nativeAtob = globalThis.atob;
+    const atobSpy = vi
+      .spyOn(globalThis, "atob")
+      .mockImplementation((value: string) => {
+        if (value.length > 40_000) {
+          throw new Error("atob payload too large");
+        }
+        return nativeAtob(value);
+      });
+
+    try {
+      const resolved = await resolvePodcastAudioSource(
+        102,
+        "https://cdn/ep2.mp3",
+      );
+
+      expect(resolved.source).toBe("desktop-file");
+      expect(resolved.audioUrl.startsWith("blob:")).toBe(true);
+    } finally {
+      atobSpy.mockRestore();
+    }
   });
 
   it("uses episode-proxy cache key before remote URL", async () => {

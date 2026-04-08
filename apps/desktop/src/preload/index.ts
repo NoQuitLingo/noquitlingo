@@ -10,6 +10,7 @@ import type {
   OpenFileDialogRequest,
   PickFileDialogRequest,
   PickedFilePayload,
+  ReadBinaryFilePayload,
   SaveFileDialogRequest,
   SaveFileToPathResult,
   SaveFileToPathRequest,
@@ -146,6 +147,16 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       filePath,
     );
     return typeof result === "string" ? result : null;
+  },
+  readBinaryFile: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.readBinaryFile,
+      filePath,
+    );
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as ReadBinaryFilePayload;
   },
   writeTextFile: async (request: WriteTextFileRequest) => {
     const result = await ipcRenderer.invoke(

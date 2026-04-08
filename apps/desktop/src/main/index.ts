@@ -2701,6 +2701,35 @@ ipcMain.handle(
 );
 
 ipcMain.handle(
+  IPC_CHANNELS.readBinaryFile,
+  async (_event, rawFilePath: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.readBinaryFile);
+    if (typeof rawFilePath !== "string") {
+      return null;
+    }
+
+    const filePath = rawFilePath.trim();
+    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+      return null;
+    }
+
+    try {
+      const bytes = await readFileAsync(filePath);
+      return {
+        fileName: basename(filePath),
+        mimeType: "application/octet-stream",
+        dataBase64: bytes.toString("base64"),
+      };
+    } catch (error) {
+      logDesktop(
+        `Failed to read binary file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  },
+);
+
+ipcMain.handle(
   IPC_CHANNELS.writeTextFile,
   async (_event, rawRequest: unknown) => {
     assertTrustedIpcSender(_event, IPC_CHANNELS.writeTextFile);
