@@ -260,6 +260,116 @@ const isInteractiveDragTarget = (target: EventTarget | null): boolean => {
   );
 };
 
+const formatSourceTypeLabel = (
+  sourceType: SourceDiscoverItem["source_type"],
+) => {
+  if (sourceType === "reading") return "Reading";
+  if (sourceType === "podcast") return "Podcast";
+  return "Audiobook";
+};
+
+type ActiveSourceSelectorProps = {
+  activeSubId: number | null;
+  activeTitle: string;
+  activeSummary: string;
+  subscriptions: SourceSubscriptionItem[];
+  onSelect: (subscriptionId: number) => void;
+};
+
+function ActiveSourceSelector({
+  activeSubId,
+  activeTitle,
+  activeSummary,
+  subscriptions,
+  onSelect,
+}: ActiveSourceSelectorProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!sourceMenuRef.current?.contains(target)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  return (
+    <div ref={sourceMenuRef} className="relative z-40">
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
+      >
+        <p className="truncate text-sm font-semibold text-text-primary">
+          {activeTitle}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-text-muted">
+          {activeSummary}
+        </p>
+      </button>
+      <ChevronDown
+        className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
+          isOpen ? "rotate-180" : ""
+        }`}
+      />
+
+      {isOpen ? (
+        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
+          <div className="max-h-72 overflow-y-auto p-1.5">
+            {subscriptions.map((sub) => {
+              const active = sub.subscription_id === activeSubId;
+              return (
+                <button
+                  key={sub.subscription_id}
+                  type="button"
+                  onClick={() => {
+                    onSelect(sub.subscription_id);
+                    setIsOpen(false);
+                  }}
+                  className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
+                    active
+                      ? "border-accent-primary/40 bg-accent-primary/10"
+                      : "border-transparent hover:border-border hover:bg-bg-elevated"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold text-text-primary">
+                      {sub.title}
+                    </p>
+                    <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
+                      {formatSourceTypeLabel(sub.source_type)}
+                    </span>
+                  </div>
+                  {sub.summary ? (
+                    <p className="mt-0.5 truncate text-xs text-text-muted">
+                      {sub.summary}
+                    </p>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -298,7 +408,6 @@ export default function SourceSubscriptionsView() {
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] = useState<
     "all" | "reading" | "podcast" | "audiobook"
   >(() => parseDiscoverSourceType(searchParams.get("source_type")));
-  const [isSourceMenuOpen, setIsSourceMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [shelfLoading, setShelfLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -315,7 +424,6 @@ export default function SourceSubscriptionsView() {
     }
     return window.matchMedia("(max-width: 767px)").matches;
   });
-  const sourceMenuRef = useRef<HTMLDivElement | null>(null);
   const discoverCountInFlightRef = useRef<Set<string>>(new Set());
   const discoverDeckRef = useRef<HTMLDivElement | null>(null);
   const discoverDeckItemExtentRef = useRef(0);
@@ -361,11 +469,6 @@ export default function SourceSubscriptionsView() {
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!sourceMenuRef.current?.contains(target)) {
-        setIsSourceMenuOpen(false);
-      }
-
       const targetElement = event.target as HTMLElement | null;
       if (!targetElement?.closest("[data-download-menu-root='true']")) {
         setOpenDownloadMenuItemId(null);
@@ -374,7 +477,6 @@ export default function SourceSubscriptionsView() {
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsSourceMenuOpen(false);
         setOpenDownloadMenuItemId(null);
       }
     };
@@ -864,14 +966,6 @@ export default function SourceSubscriptionsView() {
     if (words.length === 0) return "BK";
     if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
     return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
-  };
-
-  const formatSourceTypeLabel = (
-    sourceType: SourceDiscoverItem["source_type"],
-  ) => {
-    if (sourceType === "reading") return "Reading";
-    if (sourceType === "podcast") return "Podcast";
-    return "Audiobook";
   };
 
   const formatModeLabel = (mode: string) => {
@@ -1561,6 +1655,10 @@ export default function SourceSubscriptionsView() {
     }
   };
 
+  const handleActiveSourceSelect = useCallback((subscriptionId: number) => {
+    setActiveSubId(subscriptionId);
+  }, []);
+
   if (loading && (!isDiscoverMode || discoverItems.length === 0)) {
     return (
       <div className="relative h-safe-viewport overflow-hidden bg-bg-base font-sans text-text-primary flex flex-col">
@@ -2003,69 +2101,19 @@ export default function SourceSubscriptionsView() {
                     <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
                       Active Source
                     </label>
-                    <div ref={sourceMenuRef} className="relative z-40">
-                      <button
-                        type="button"
-                        onClick={() => setIsSourceMenuOpen((prev) => !prev)}
-                        className="w-full rounded-xl border border-border bg-bg-elevated px-3 py-2.5 pr-10 text-left shadow-sm transition-colors hover:border-border-hover focus:border-accent-primary/50 focus:outline-none focus:ring-2 focus:ring-accent-primary/20"
-                      >
-                        <p className="truncate text-sm font-semibold text-text-primary">
-                          {activeSub?.title ?? "Select source"}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-text-muted">
-                          {activeSub?.summary ||
-                            (activeSub?.source_type
-                              ? formatSourceTypeLabel(activeSub.source_type)
-                              : null) ||
-                            "No source selected"}
-                        </p>
-                      </button>
-                      <ChevronDown
-                        className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform ${
-                          isSourceMenuOpen ? "rotate-180" : ""
-                        }`}
-                      />
-
-                      {isSourceMenuOpen ? (
-                        <div className="absolute z-[120] mt-2 w-full overflow-hidden rounded-xl border border-border bg-bg-surface shadow-2xl">
-                          <div className="max-h-72 overflow-y-auto p-1.5">
-                            {effectiveSubscriptions.map((sub) => {
-                              const active =
-                                sub.subscription_id === activeSubId;
-                              return (
-                                <button
-                                  key={sub.subscription_id}
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveSubId(sub.subscription_id);
-                                    setIsSourceMenuOpen(false);
-                                  }}
-                                  className={`mb-1 w-full rounded-lg border px-3 py-2 text-left last:mb-0 ${
-                                    active
-                                      ? "border-accent-primary/40 bg-accent-primary/10"
-                                      : "border-transparent hover:border-border hover:bg-bg-elevated"
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <p className="truncate text-sm font-semibold text-text-primary">
-                                      {sub.title}
-                                    </p>
-                                    <span className="rounded-full border border-border-default bg-bg-base px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted">
-                                      {formatSourceTypeLabel(sub.source_type)}
-                                    </span>
-                                  </div>
-                                  {sub.summary ? (
-                                    <p className="mt-0.5 truncate text-xs text-text-muted">
-                                      {sub.summary}
-                                    </p>
-                                  ) : null}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
+                    <ActiveSourceSelector
+                      activeSubId={activeSubId}
+                      activeTitle={activeSub?.title ?? "Select source"}
+                      activeSummary={
+                        activeSub?.summary ||
+                        (activeSub?.source_type
+                          ? formatSourceTypeLabel(activeSub.source_type)
+                          : "") ||
+                        "No source selected"
+                      }
+                      subscriptions={effectiveSubscriptions}
+                      onSelect={handleActiveSourceSelect}
+                    />
                   </div>
                   {!isPodcastSourceActive ? (
                     <button
