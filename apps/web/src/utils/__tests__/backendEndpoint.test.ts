@@ -31,6 +31,44 @@ describe("backendEndpoint", () => {
     );
   });
 
+  it("prefers active account backend over override settings", () => {
+    const storage = {
+      getItem: (key: string) => {
+        if (key === "auth_account_registry_v1") {
+          return JSON.stringify({
+            version: 1,
+            activeAccountId: "acct-1",
+            migratedLegacy: true,
+            accounts: [
+              {
+                id: "acct-1",
+                email: "demo@test.com",
+                backendBaseUrl: "https://account.example.com",
+                status: "active",
+                createdAt: "2026-04-08T00:00:00.000Z",
+                lastUsedAt: "2026-04-08T00:00:00.000Z",
+              },
+            ],
+            tokensByAccountId: {},
+          });
+        }
+        if (key === "user_settings") {
+          return JSON.stringify({
+            backendOverrideEnabled: true,
+            backendBaseUrl: "https://override.example.com",
+          });
+        }
+        return null;
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+
+    expect(resolveApiUrl("/api/health", storage)).toBe(
+      "https://account.example.com/api/health",
+    );
+  });
+
   it("appends websocket token preserving existing query", () => {
     expect(appendWsToken("wss://demo.example.com/ws/voice", "abc")).toBe(
       "wss://demo.example.com/ws/voice?token=abc",

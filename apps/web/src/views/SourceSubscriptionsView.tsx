@@ -31,15 +31,18 @@ import {
 } from "@lumoralingo/api";
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
+import { useGlobalState } from "../context/GlobalContext";
 import { resolveApiUrl } from "../utils/backendEndpoint";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
 import {
   nextShelfRequestVersion,
   shouldApplyShelfResponse,
 } from "./sourceSubscriptions/shelfRequestGuard";
-
-const isBuiltinLocalSource = (sourceId: string) =>
-  sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
+import {
+  isBuiltinLocalSource,
+  shouldIncludeSubscriptionInLibrary,
+} from "./sourceSubscriptions/localSourceVisibility";
 
 const DISCOVER_FILTER_OPTIONS = [
   ["all", "All"],
@@ -260,6 +263,10 @@ const isInteractiveDragTarget = (target: EventTarget | null): boolean => {
 export default function SourceSubscriptionsView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const {
+    state: { settings },
+  } = useGlobalState();
+  const desktopRuntime = isDesktopRuntime();
   const discoverQueryParam = searchParams.get("q") ?? "";
   const [subscriptions, setSubscriptions] = useState<SourceSubscriptionItem[]>(
     [],
@@ -328,14 +335,20 @@ export default function SourceSubscriptionsView() {
 
   const effectiveSubscriptions = useMemo(
     () =>
-      subscriptions.filter((sub) => {
-        if (!isBuiltinLocalSource(sub.source_id)) {
-          return true;
-        }
-        const itemCount = localShelfItemCounts[sub.subscription_id];
-        return itemCount === undefined || itemCount === null || itemCount > 0;
-      }),
-    [localShelfItemCounts, subscriptions],
+      subscriptions.filter((sub) =>
+        shouldIncludeSubscriptionInLibrary({
+          sourceId: sub.source_id,
+          localShelfItemCount: localShelfItemCounts[sub.subscription_id],
+          isDesktopRuntime: desktopRuntime,
+          backendOverrideEnabled: settings.backendOverrideEnabled,
+        }),
+      ),
+    [
+      desktopRuntime,
+      localShelfItemCounts,
+      settings.backendOverrideEnabled,
+      subscriptions,
+    ],
   );
 
   const activeSub = useMemo(

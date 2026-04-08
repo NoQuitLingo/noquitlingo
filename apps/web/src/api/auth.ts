@@ -7,17 +7,143 @@ import {
   apiDelete as sharedApiDelete,
   apiPatch as sharedApiPatch,
   ApiError,
+  type TokenStorage,
 } from "@lumoralingo/api";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
+import {
+  clearAccountToken,
+  getActiveAccountBackendOrigin,
+  migrateLegacySingleAccount,
+  readAccountRegistry,
+  setAccountToken,
+  setActiveAccount,
+  syncLegacyTokenFromActiveAccount,
+  LEGACY_ACCESS_TOKEN_KEY,
+  LEGACY_TOKEN_EXPIRY_KEY,
+} from "../auth/accountProfiles";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
+type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 interface BackendOverrideSettingsLike {
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
 }
 
-export function getResolvedBackendOriginFromSettings(
+function resolveStorage(storage?: StorageLike): StorageLike | null {
+  if (storage) {
+    return storage;
+  }
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.localStorage;
+}
+
+function parseTokenExpiry(raw: string | null): number {
+  const value = Number.parseInt(raw || "0", 10);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
+  return {
+    getItem: (key: string) => {
+      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+        return storage.getItem(key);
+      }
+
+      const registry = readAccountRegistry(storage);
+      if (!registry.activeAccountId) {
+        return storage.getItem(key);
+      }
+
+      const tokenState = registry.tokensByAccountId[registry.activeAccountId];
+      if (!tokenState) {
+        return storage.getItem(key);
+      }
+
+      if (key === LEGACY_ACCESS_TOKEN_KEY) {
+        return tokenState.accessToken || null;
+      }
+
+      return String(tokenState.tokenExpiry);
+    },
+    setItem: (key: string, value: string) => {
+      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+        storage.setItem(key, value);
+        return;
+      }
+
+      const registry = readAccountRegistry(storage);
+      if (!registry.activeAccountId) {
+        storage.setItem(key, value);
+        return;
+      }
+
+      const previous = registry.tokensByAccountId[registry.activeAccountId] || {
+        accessToken: "",
+        tokenExpiry: 0,
+      };
+
+      if (key === LEGACY_ACCESS_TOKEN_KEY) {
+        setAccountToken(
+          registry.activeAccountId,
+          {
+            accessToken: value,
+            tokenExpiry: previous.tokenExpiry,
+          },
+          storage,
+        );
+        return;
+      }
+
+      setAccountToken(
+        registry.activeAccountId,
+        {
+          accessToken: previous.accessToken,
+          tokenExpiry: parseTokenExpiry(value),
+        },
+        storage,
+      );
+    },
+    removeItem: (key: string) => {
+      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+        storage.removeItem(key);
+        return;
+      }
+
+      const registry = readAccountRegistry(storage);
+      if (!registry.activeAccountId) {
+        storage.removeItem(key);
+        return;
+      }
+
+      clearAccountToken(registry.activeAccountId, storage);
+    },
+  };
+}
+
+function getActiveAccountBackendOriginFromStorage(
+  storage?: StorageLike,
+): string {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return "";
+  }
+
+  const activeOrigin = getActiveAccountBackendOrigin(resolvedStorage);
+  if (!activeOrigin) {
+    return "";
+  }
+
+  try {
+    return normalizeBackendOrigin(activeOrigin);
+  } catch {
+    return "";
+  }
+}
+
+function getSettingsBackendOrigin(
   settings?: BackendOverrideSettingsLike | null,
 ): string {
   if (!settings?.backendOverrideEnabled) {
@@ -36,36 +162,89 @@ export function getResolvedBackendOriginFromSettings(
   }
 }
 
-export function initializeAuthBaseUrlFromSettings(
+export function getResolvedBackendOriginFromSettings(
   settings?: BackendOverrideSettingsLike | null,
+  storage?: StorageLike,
 ): string {
-  const targetOrigin = getResolvedBackendOriginFromSettings(settings);
-  authService.setBaseUrl(targetOrigin);
-  return targetOrigin;
+  const activeOrigin = getActiveAccountBackendOriginFromStorage(storage);
+  if (activeOrigin) {
+    return activeOrigin;
+  }
+
+  return getSettingsBackendOrigin(settings);
 }
 
-export function initializeAuthBaseUrlFromStorage(
-  storage?: Pick<Storage, "getItem">,
+export function getResolvedBackendOriginFromStorage(
+  storage?: StorageLike,
 ): string {
-  const resolvedStorage =
-    storage ??
-    (typeof window !== "undefined" ? window.localStorage : undefined);
+  const resolvedStorage = resolveStorage(storage);
+  const activeOrigin = getActiveAccountBackendOriginFromStorage(
+    resolvedStorage || undefined,
+  );
+  if (activeOrigin) {
+    return activeOrigin;
+  }
 
   if (!resolvedStorage) {
-    return initializeAuthBaseUrlFromSettings(null);
+    return "";
   }
 
   try {
     const saved = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
     if (!saved) {
-      return initializeAuthBaseUrlFromSettings(null);
+      return "";
     }
-
     const parsed = JSON.parse(saved) as BackendOverrideSettingsLike;
-    return initializeAuthBaseUrlFromSettings(parsed);
+    return getSettingsBackendOrigin(parsed);
   } catch {
+    return "";
+  }
+}
+
+export function initializeAuthBaseUrlFromSettings(
+  settings?: BackendOverrideSettingsLike | null,
+  storage?: StorageLike,
+): string {
+  const targetOrigin = getResolvedBackendOriginFromSettings(settings, storage);
+  authService.setBaseUrl(targetOrigin);
+  if (storage) {
+    syncLegacyTokenFromActiveAccount(storage);
+  }
+  return targetOrigin;
+}
+
+export function initializeAuthBaseUrlFromStorage(
+  storage?: StorageLike,
+): string {
+  const resolvedStorage = resolveStorage(storage);
+
+  if (!resolvedStorage) {
     return initializeAuthBaseUrlFromSettings(null);
   }
+
+  authService.setStorage(createAccountAwareTokenStorage(resolvedStorage));
+  migrateLegacySingleAccount(resolvedStorage);
+  syncLegacyTokenFromActiveAccount(resolvedStorage);
+
+  const targetOrigin = getResolvedBackendOriginFromStorage(resolvedStorage);
+  authService.setBaseUrl(targetOrigin);
+  return targetOrigin;
+}
+
+export function activateAccountById(
+  accountId: string,
+  storage?: StorageLike,
+): string {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return "";
+  }
+
+  setActiveAccount(accountId, resolvedStorage);
+  syncLegacyTokenFromActiveAccount(resolvedStorage);
+  const origin = getResolvedBackendOriginFromStorage(resolvedStorage);
+  authService.setBaseUrl(origin);
+  return origin;
 }
 
 export const checkRegistrationStatus =

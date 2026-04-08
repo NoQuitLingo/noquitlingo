@@ -1,9 +1,21 @@
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, LogOut, Mic, Sparkles, User } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  LogOut,
+  Mic,
+  Sparkles,
+  User,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../context/AuthContext";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
+import { activateAccountById, getCurrentUser } from "../../api/auth";
+import {
+  readAccountRegistry,
+  type AccountProfile,
+} from "../../auth/accountProfiles";
 
 interface AppTopNavProps {
   activeTab: TopNavTabId;
@@ -17,11 +29,15 @@ export default function AppTopNav({
   onTabClick,
 }: AppTopNavProps) {
   const navigate = useNavigate();
-  const { user, logout } = useAuth() as {
+  const { user, logout, setUser } = useAuth() as {
     user?: { username?: string; email?: string } | null;
     logout: () => Promise<void>;
+    setUser: (nextUser: unknown | null) => void;
   };
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const [isMobileUserMenuOpen, setIsMobileUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
@@ -29,6 +45,12 @@ export default function AppTopNav({
 
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
   const userEmail = user?.email || "";
+
+  const refreshAccounts = () => {
+    const registry = readAccountRegistry();
+    setAccounts(registry.accounts);
+    setActiveAccountId(registry.activeAccountId);
+  };
 
   const goHome = () => {
     if (onHomeClick) {
@@ -68,6 +90,38 @@ export default function AppTopNav({
     }
   };
 
+  const handleSwitchAccount = async (account: AccountProfile) => {
+    if (isSwitchingAccount || isLoggingOut) {
+      return;
+    }
+
+    const previousActiveAccountId = activeAccountId;
+    setIsSwitchingAccount(true);
+    try {
+      activateAccountById(account.id);
+      const nextUser = await getCurrentUser();
+      if (!nextUser) {
+        setUser(null);
+        navigate("/login");
+        return;
+      }
+
+      setUser(nextUser);
+      setIsDesktopUserMenuOpen(false);
+      setIsMobileUserMenuOpen(false);
+      refreshAccounts();
+      navigate(0);
+    } catch (error) {
+      console.error("Account switch failed:", error);
+      if (previousActiveAccountId) {
+        activateAccountById(previousActiveAccountId);
+        refreshAccounts();
+      }
+    } finally {
+      setIsSwitchingAccount(false);
+    }
+  };
+
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--app-mobile-bottom-nav-height",
@@ -80,6 +134,60 @@ export default function AppTopNav({
       );
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDesktopUserMenuOpen && !isMobileUserMenuOpen) {
+      return;
+    }
+    refreshAccounts();
+  }, [isDesktopUserMenuOpen, isMobileUserMenuOpen]);
+
+  const switchableAccounts = accounts.filter(
+    (item) => item.id !== activeAccountId,
+  );
+
+  const renderAccountSwitcher = () => {
+    if (switchableAccounts.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="mt-2 border-t border-border-default pt-2">
+        <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+          Switch Account
+        </p>
+        <div className="max-h-40 overflow-y-auto">
+          {switchableAccounts.map((account) => {
+            const backendTag = account.backendBaseUrl.includes("127.0.0.1")
+              ? "Local"
+              : "Remote";
+            return (
+              <button
+                key={account.id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  void handleSwitchAccount(account);
+                }}
+                disabled={isSwitchingAccount}
+                className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ArrowLeftRight className="h-4 w-4 text-text-muted" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">
+                    {account.email}
+                  </span>
+                  <span className="block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                    {backendTag} - {account.backendBaseUrl}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (!isDesktopUserMenuOpen && !isMobileUserMenuOpen) {
@@ -177,7 +285,13 @@ export default function AppTopNav({
                         {userEmail}
                       </p>
                     ) : null}
+                    {activeAccountId ? (
+                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-accent-primary">
+                        Active account
+                      </p>
+                    ) : null}
                   </div>
+                  {renderAccountSwitcher()}
                   <button
                     type="button"
                     role="menuitem"
@@ -260,7 +374,13 @@ export default function AppTopNav({
                         {userEmail}
                       </p>
                     ) : null}
+                    {activeAccountId ? (
+                      <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-accent-primary">
+                        Active account
+                      </p>
+                    ) : null}
                   </div>
+                  {renderAccountSwitcher()}
                   <button
                     type="button"
                     role="menuitem"

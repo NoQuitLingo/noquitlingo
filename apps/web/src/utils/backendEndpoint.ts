@@ -2,6 +2,7 @@ import {
   createBackendResolver,
   normalizeBackendOrigin,
 } from "@lumoralingo/shared";
+import { getActiveAccountBackendOrigin } from "../auth/accountProfiles";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -38,6 +39,25 @@ export function resolveBackendOrigin(
     typeof window !== "undefined" && typeof window.location?.origin === "string"
       ? window.location.origin
       : "http://localhost";
+
+  const storageWithGet =
+    storage ??
+    (typeof window !== "undefined" ? window.localStorage : undefined);
+
+  const activeAccountOrigin = storageWithGet
+    ? getActiveAccountBackendOrigin(
+        storageWithGet as Pick<Storage, "getItem" | "setItem" | "removeItem">,
+      )
+    : "";
+
+  if (activeAccountOrigin) {
+    try {
+      return normalizeBackendOrigin(activeAccountOrigin);
+    } catch {
+      return normalizeBackendOrigin(defaultOrigin);
+    }
+  }
+
   const settings = readBackendSettings(storage);
   if (!settings?.backendOverrideEnabled) {
     return normalizeBackendOrigin(defaultOrigin);

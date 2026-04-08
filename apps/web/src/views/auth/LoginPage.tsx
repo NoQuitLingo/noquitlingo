@@ -11,7 +11,13 @@ import { useGlobalState } from "../../context/GlobalContext";
 import {
   checkRegistrationStatus,
   initializeAuthBaseUrlFromSettings,
+  initializeAuthBaseUrlFromStorage,
 } from "../../api/auth";
+import {
+  beginLoginAccountAttempt,
+  rollbackLoginAccountAttempt,
+  type LoginAccountAttempt,
+} from "./loginAccountPersistence";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -63,6 +69,19 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
 }
 
+function getDefaultBackendOrigin(): string {
+  const origin =
+    typeof window !== "undefined" && typeof window.location?.origin === "string"
+      ? window.location.origin
+      : "http://localhost";
+
+  try {
+    return normalizeBackendOrigin(origin);
+  } catch {
+    return "http://localhost";
+  }
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth() as AuthContextValue;
@@ -86,6 +105,10 @@ export default function LoginPage() {
   );
   const [connectionMessage, setConnectionMessage] = useState("");
   const [connectionError, setConnectionError] = useState("");
+
+  useEffect(() => {
+    initializeAuthBaseUrlFromStorage();
+  }, []);
 
   useEffect(() => {
     checkRegistrationStatus()
@@ -183,12 +206,27 @@ export default function LoginPage() {
       return;
     }
 
+    const targetBackendOrigin = backendOverrideEnabled
+      ? normalizeBackendOrigin(backendBaseUrl.trim())
+      : getDefaultBackendOrigin();
+
+    let loginAttempt: LoginAccountAttempt | null = null;
+
+    loginAttempt = beginLoginAccountAttempt({
+      email: email.trim(),
+      backendBaseUrl: targetBackendOrigin,
+    });
+
     setLoading(true);
 
     try {
       await login(email, password);
       navigate("/nav");
     } catch (err: unknown) {
+      if (loginAttempt) {
+        rollbackLoginAccountAttempt(loginAttempt);
+        initializeAuthBaseUrlFromStorage();
+      }
       if (err instanceof Error) {
         setError(err.message || "Login failed");
       } else {

@@ -66,6 +66,8 @@ describe("auth backend base url", () => {
               backendBaseUrl: "https://persisted.example.com/",
             })
           : null,
+      setItem: () => {},
+      removeItem: () => {},
     });
 
     await checkRegistrationStatus();

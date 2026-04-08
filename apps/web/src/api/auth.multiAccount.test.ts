@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  activateAccountById,
+  getResolvedBackendOriginFromSettings,
+  getResolvedBackendOriginFromStorage,
+} from "./auth";
+
+describe("api/auth multi-account routing", () => {
+  it("prefers active account backend over global override settings", () => {
+    const storage = {
+      getItem: (key: string) => {
+        if (key === "auth_account_registry_v1") {
+          return JSON.stringify({
+            version: 1,
+            activeAccountId: "acct-1",
+            migratedLegacy: true,
+            accounts: [
+              {
+                id: "acct-1",
+                email: "demo@test.com",
+                backendBaseUrl: "https://account.example.com",
+                status: "active",
+                createdAt: "2026-04-08T00:00:00.000Z",
+                lastUsedAt: "2026-04-08T00:00:00.000Z",
+              },
+            ],
+            tokensByAccountId: {},
+          });
+        }
+
+        if (key === "user_settings") {
+          return JSON.stringify({
+            backendOverrideEnabled: true,
+            backendBaseUrl: "https://override.example.com",
+          });
+        }
+
+        return null;
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+
+    expect(getResolvedBackendOriginFromStorage(storage)).toBe(
+      "https://account.example.com",
+    );
+  });
+
+  it("falls back to settings when no active account exists", () => {
+    expect(
+      getResolvedBackendOriginFromSettings({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://override.example.com/",
+      }),
+    ).toBe("https://override.example.com");
+  });
+
+  it("activates account and returns bound backend origin", () => {
+    const storageMap = new Map<string, string>();
+    storageMap.set(
+      "auth_account_registry_v1",
+      JSON.stringify({
+        version: 1,
+        activeAccountId: "acct-a",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct-a",
+            email: "a@test.com",
+            backendBaseUrl: "https://a.example.com",
+            status: "active",
+            createdAt: "2026-04-08T00:00:00.000Z",
+            lastUsedAt: "2026-04-08T00:00:00.000Z",
+          },
+          {
+            id: "acct-b",
+            email: "b@test.com",
+            backendBaseUrl: "https://b.example.com",
+            status: "active",
+            createdAt: "2026-04-08T00:00:00.000Z",
+            lastUsedAt: "2026-04-08T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {
+          "acct-b": {
+            accessToken: "token-b",
+            tokenExpiry: 100,
+          },
+        },
+      }),
+    );
+
+    const storage = {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+    };
+
+    expect(activateAccountById("acct-b", storage)).toBe(
+      "https://b.example.com",
+    );
+    expect(storageMap.get("access_token")).toBe("token-b");
+  });
+});
