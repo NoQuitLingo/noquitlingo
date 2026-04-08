@@ -3,6 +3,7 @@ import { normalizeBackendOrigin } from "@lumoralingo/shared";
 export const ACCOUNT_REGISTRY_STORAGE_KEY = "auth_account_registry_v1";
 export const LEGACY_ACCESS_TOKEN_KEY = "access_token";
 export const LEGACY_TOKEN_EXPIRY_KEY = "token_expiry";
+export const LEGACY_REFRESH_TOKEN_KEY = "refresh_token";
 export const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
 export type AccountStatus = "active" | "reauth_required" | "unreachable";
@@ -20,6 +21,7 @@ export interface AccountProfile {
 export interface AccountTokenState {
   accessToken: string;
   tokenExpiry: number;
+  refreshToken?: string;
 }
 
 export interface AccountRegistry {
@@ -165,6 +167,10 @@ export function readAccountRegistry(storage?: StorageLike): AccountRegistry {
     tokensByAccountId[accountId] = {
       accessToken: (tokenState as AccountTokenState).accessToken,
       tokenExpiry: (tokenState as AccountTokenState).tokenExpiry,
+      refreshToken:
+        typeof (tokenState as AccountTokenState).refreshToken === "string"
+          ? (tokenState as AccountTokenState).refreshToken
+          : undefined,
     };
   }
 
@@ -290,6 +296,7 @@ export function setAccountToken(
   registry.tokensByAccountId[accountId] = {
     accessToken: tokenState.accessToken,
     tokenExpiry: tokenState.tokenExpiry,
+    refreshToken: tokenState.refreshToken,
   };
   writeRegistry(registry, resolvedStorage);
   syncLegacyTokenFromActiveAccount(resolvedStorage);
@@ -340,6 +347,7 @@ export function syncLegacyTokenFromActiveAccount(storage?: StorageLike): void {
   if (!registry.activeAccountId) {
     resolvedStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
     resolvedStorage.removeItem(LEGACY_TOKEN_EXPIRY_KEY);
+    resolvedStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
     return;
   }
 
@@ -347,6 +355,7 @@ export function syncLegacyTokenFromActiveAccount(storage?: StorageLike): void {
   if (!tokenState?.accessToken) {
     resolvedStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY);
     resolvedStorage.removeItem(LEGACY_TOKEN_EXPIRY_KEY);
+    resolvedStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
     return;
   }
 
@@ -355,6 +364,11 @@ export function syncLegacyTokenFromActiveAccount(storage?: StorageLike): void {
     LEGACY_TOKEN_EXPIRY_KEY,
     String(tokenState.tokenExpiry),
   );
+  if (tokenState.refreshToken && tokenState.refreshToken.trim()) {
+    resolvedStorage.setItem(LEGACY_REFRESH_TOKEN_KEY, tokenState.refreshToken);
+  } else {
+    resolvedStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
+  }
 }
 
 type LegacySettings = {
@@ -395,6 +409,8 @@ export function migrateLegacySingleAccount(
   }
 
   const legacyToken = resolvedStorage.getItem(LEGACY_ACCESS_TOKEN_KEY)?.trim();
+  const legacyRefreshToken =
+    resolvedStorage.getItem(LEGACY_REFRESH_TOKEN_KEY)?.trim() || "";
   const legacyExpiry = Number.parseInt(
     resolvedStorage.getItem(LEGACY_TOKEN_EXPIRY_KEY) || "0",
     10,
@@ -422,6 +438,7 @@ export function migrateLegacySingleAccount(
     {
       accessToken: legacyToken,
       tokenExpiry: Number.isFinite(legacyExpiry) ? legacyExpiry : 0,
+      refreshToken: legacyRefreshToken || undefined,
     },
     resolvedStorage,
   );

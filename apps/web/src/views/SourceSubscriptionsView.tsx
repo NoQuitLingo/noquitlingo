@@ -33,6 +33,7 @@ import {
 import AppTopNav from "../components/layout/AppTopNav";
 import PodcastChannelDiscovery from "../components/podcast/PodcastChannelDiscovery";
 import { useGlobalState } from "../context/GlobalContext";
+import { readAccountRegistry } from "../auth/accountProfiles";
 import { resolveApiUrl } from "../utils/backendEndpoint";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 import { parseDiscoverSourceType } from "../utils/navNoHistoryRouting";
@@ -44,6 +45,7 @@ import {
   isBuiltinLocalSource,
   shouldIncludeSubscriptionInLibrary,
 } from "./sourceSubscriptions/localSourceVisibility";
+import { buildSourceLibraryCacheScope } from "./sourceSubscriptions/cacheScope";
 
 const DISCOVER_FILTER_OPTIONS = [
   ["all", "All"],
@@ -736,6 +738,17 @@ export default function SourceSubscriptionsView() {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
+  const accountRegistry = readAccountRegistry();
+  const activeAccount =
+    accountRegistry.accounts.find(
+      (account) => account.id === accountRegistry.activeAccountId,
+    ) || null;
+  const cacheScopeKey = buildSourceLibraryCacheScope({
+    activeAccountId: accountRegistry.activeAccountId,
+    activeBackendBaseUrl: activeAccount?.backendBaseUrl,
+    backendOverrideEnabled: settings.backendOverrideEnabled,
+    backendOverrideBaseUrl: settings.backendBaseUrl,
+  });
   const discoverQueryParam = searchParams.get("q") ?? "";
   const [subscriptions, setSubscriptions] = useState<SourceSubscriptionItem[]>(
     [],
@@ -800,6 +813,7 @@ export default function SourceSubscriptionsView() {
   const shelfCoverBySubscriptionRef = useRef<
     Record<number, Record<number, string>>
   >({});
+  const previousCacheScopeRef = useRef<string | null>(null);
 
   const effectiveSubscriptions = useMemo(
     () =>
@@ -1584,6 +1598,35 @@ export default function SourceSubscriptionsView() {
   }, [activeSubId, effectiveSubscriptions, fetchShelfItems, isDiscoverMode]);
 
   useEffect(() => {
+    if (previousCacheScopeRef.current === null) {
+      previousCacheScopeRef.current = cacheScopeKey;
+      return;
+    }
+    if (previousCacheScopeRef.current === cacheScopeKey) {
+      return;
+    }
+
+    previousCacheScopeRef.current = cacheScopeKey;
+    shelfRequestVersionRef.current = 0;
+    discoverCountInFlightRef.current = new Set();
+    shelfPrefetchInFlightRef.current = new Set();
+    shelfItemsBySubscriptionRef.current = {};
+    shelfCoverBySubscriptionRef.current = {};
+
+    setSubscriptions([]);
+    setDiscoverItems([]);
+    setActiveSubId(null);
+    setShelfItems([]);
+    setDownloads([]);
+    setStartingDownloadItemIds(new Set());
+    setOpenDownloadMenuItemId(null);
+    setLocalShelfItemCounts({});
+    setDiscoverItemCountBySourceId({});
+    setDiscoverPreviewCoversBySourceId({});
+    setMessage(null);
+  }, [cacheScopeKey]);
+
+  useEffect(() => {
     void (async () => {
       setLoading(true);
       setMessage(null);
@@ -1597,7 +1640,7 @@ export default function SourceSubscriptionsView() {
         setLoading(false);
       }
     })();
-  }, [loadDownloads]);
+  }, [cacheScopeKey, loadDownloads]);
 
   useEffect(() => {
     if (!isDiscoverMode) return;

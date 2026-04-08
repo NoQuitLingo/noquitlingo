@@ -20,6 +20,7 @@ import {
   setActiveAccount,
   syncLegacyTokenFromActiveAccount,
   LEGACY_ACCESS_TOKEN_KEY,
+  LEGACY_REFRESH_TOKEN_KEY,
   LEGACY_TOKEN_EXPIRY_KEY,
 } from "../auth/accountProfiles";
 
@@ -49,7 +50,11 @@ function parseTokenExpiry(raw: string | null): number {
 function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
   return {
     getItem: (key: string) => {
-      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+      if (
+        key !== LEGACY_ACCESS_TOKEN_KEY &&
+        key !== LEGACY_TOKEN_EXPIRY_KEY &&
+        key !== LEGACY_REFRESH_TOKEN_KEY
+      ) {
         return storage.getItem(key);
       }
 
@@ -67,10 +72,18 @@ function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
         return tokenState.accessToken || null;
       }
 
+      if (key === LEGACY_REFRESH_TOKEN_KEY) {
+        return tokenState.refreshToken || null;
+      }
+
       return String(tokenState.tokenExpiry);
     },
     setItem: (key: string, value: string) => {
-      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+      if (
+        key !== LEGACY_ACCESS_TOKEN_KEY &&
+        key !== LEGACY_TOKEN_EXPIRY_KEY &&
+        key !== LEGACY_REFRESH_TOKEN_KEY
+      ) {
         storage.setItem(key, value);
         return;
       }
@@ -84,6 +97,7 @@ function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
       const previous = registry.tokensByAccountId[registry.activeAccountId] || {
         accessToken: "",
         tokenExpiry: 0,
+        refreshToken: "",
       };
 
       if (key === LEGACY_ACCESS_TOKEN_KEY) {
@@ -92,6 +106,20 @@ function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
           {
             accessToken: value,
             tokenExpiry: previous.tokenExpiry,
+            refreshToken: previous.refreshToken,
+          },
+          storage,
+        );
+        return;
+      }
+
+      if (key === LEGACY_REFRESH_TOKEN_KEY) {
+        setAccountToken(
+          registry.activeAccountId,
+          {
+            accessToken: previous.accessToken,
+            tokenExpiry: previous.tokenExpiry,
+            refreshToken: value,
           },
           storage,
         );
@@ -103,12 +131,17 @@ function createAccountAwareTokenStorage(storage: StorageLike): TokenStorage {
         {
           accessToken: previous.accessToken,
           tokenExpiry: parseTokenExpiry(value),
+          refreshToken: previous.refreshToken,
         },
         storage,
       );
     },
     removeItem: (key: string) => {
-      if (key !== LEGACY_ACCESS_TOKEN_KEY && key !== LEGACY_TOKEN_EXPIRY_KEY) {
+      if (
+        key !== LEGACY_ACCESS_TOKEN_KEY &&
+        key !== LEGACY_TOKEN_EXPIRY_KEY &&
+        key !== LEGACY_REFRESH_TOKEN_KEY
+      ) {
         storage.removeItem(key);
         return;
       }

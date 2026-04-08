@@ -15,6 +15,7 @@ export interface UserProfile {
 }
 const ACCESS_TOKEN_KEY = "access_token";
 const TOKEN_EXPIRY_KEY = "token_expiry";
+const REFRESH_TOKEN_KEY = "refresh_token";
 
 export class AuthService {
   private storage: TokenStorage;
@@ -74,13 +75,29 @@ export class AuthService {
     return await this.storage.getItem(ACCESS_TOKEN_KEY);
   }
 
+  async getRefreshToken(): Promise<string | null> {
+    const token = await this.storage.getItem(REFRESH_TOKEN_KEY);
+    if (!token) {
+      return null;
+    }
+    const trimmed = token.trim();
+    return trimmed ? trimmed : null;
+  }
+
   /**
    * Store access token and expiry
    */
-  async setAccessToken(token: string, expiresIn: number) {
+  async setAccessToken(
+    token: string,
+    expiresIn: number,
+    refreshToken?: string,
+  ) {
     await this.storage.setItem(ACCESS_TOKEN_KEY, token);
     const expiry = Date.now() + expiresIn * 1000;
     await this.storage.setItem(TOKEN_EXPIRY_KEY, expiry.toString());
+    if (typeof refreshToken === "string" && refreshToken.trim()) {
+      await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
+    }
   }
 
   /**
@@ -89,6 +106,7 @@ export class AuthService {
   async clearTokens() {
     await this.storage.removeItem(ACCESS_TOKEN_KEY);
     await this.storage.removeItem(TOKEN_EXPIRY_KEY);
+    await this.storage.removeItem(REFRESH_TOKEN_KEY);
   }
 
   /**
@@ -139,7 +157,11 @@ export class AuthService {
     }
 
     const data = await response.json();
-    await this.setAccessToken(data.access_token, data.expires_in);
+    await this.setAccessToken(
+      data.access_token,
+      data.expires_in,
+      data.refresh_token,
+    );
     return data;
   }
 
@@ -168,17 +190,31 @@ export class AuthService {
 
   private async refreshAccessTokenInternal() {
     let lastError: Error | null = null;
+    const refreshToken = await this.getRefreshToken();
+
+    const refreshHeaders: HeadersInit = {};
+    let refreshBody: string | undefined;
+    if (refreshToken) {
+      refreshHeaders["Content-Type"] = "application/json";
+      refreshBody = JSON.stringify({ refresh_token: refreshToken });
+    }
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const response = await fetch(this.getFullUrl(`${API_BASE}/refresh`), {
           method: "POST",
           credentials: "include", // Include cookies for refresh token
+          headers: refreshHeaders,
+          body: refreshBody,
         });
 
         if (response.ok) {
           const data = await response.json();
-          await this.setAccessToken(data.access_token, data.expires_in);
+          await this.setAccessToken(
+            data.access_token,
+            data.expires_in,
+            data.refresh_token,
+          );
           return data;
         }
 

@@ -87,6 +87,7 @@ describe("api/auth multi-account routing", () => {
           "acct-b": {
             accessToken: "token-b",
             tokenExpiry: 100,
+            refreshToken: "refresh-b",
           },
         },
       }),
@@ -106,6 +107,7 @@ describe("api/auth multi-account routing", () => {
       "https://b.example.com",
     );
     expect(storageMap.get("access_token")).toBe("token-b");
+    expect(storageMap.get("refresh_token")).toBe("refresh-b");
   });
 
   it("removes active account and rebinds to next account", () => {
