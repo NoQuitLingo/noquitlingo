@@ -298,6 +298,23 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
         lambda review_count, gap: timedelta(days=review_count + 2),
     )
 
+    async def _noop_progress(*args, **kwargs):
+        _ = (args, kwargs)
+
+    async def _noop_bump(namespace, user_id):
+        _ = (namespace, user_id)
+
+    monkeypatch.setattr(
+        router.sentence_study_recording_service,
+        "upsert_progress_cursor",
+        _noop_progress,
+    )
+    monkeypatch.setattr(
+        router.sentence_study_recording_service.cache_service,
+        "bump_version",
+        _noop_bump,
+    )
+
     existing = SimpleNamespace(id=7, highlighted_items=["known"])
     db = _FakeDB([_ExecResult(scalar_one_or_none=existing)])
 
@@ -347,6 +364,23 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
     )
     monkeypatch.setattr(
         router.sentence_study_service, "update_user_profile_deep", _update_profile
+    )
+
+    async def _noop_progress(*args, **kwargs):
+        _ = (args, kwargs)
+
+    async def _noop_bump(namespace, user_id):
+        _ = (namespace, user_id)
+
+    monkeypatch.setattr(
+        router.sentence_study_recording_service,
+        "upsert_progress_cursor",
+        _noop_progress,
+    )
+    monkeypatch.setattr(
+        router.sentence_study_recording_service.cache_service,
+        "bump_version",
+        _noop_bump,
     )
 
     db_create = _FakeDB([_ExecResult(scalar_one_or_none=None)])

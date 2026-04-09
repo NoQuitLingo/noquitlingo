@@ -113,7 +113,7 @@ def test_collocation_normalization_and_json_helpers():
         '```json\n{"collocations": [{"text":"a b"}]}\n```'
     )
     assert parsed[0]["text"] == "a b"
-    assert service._parse_collocation_payload("bad payload") == []
+    assert service._parse_collocation_payload("bad payload") is None
 
 
 def test_collocation_normalization_realigns_shifted_word_indices():
@@ -158,12 +158,9 @@ async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     assert cached_events[0]["content"] == "cached text"
     assert cached_events[-1]["cached"] is True
 
-    create = AsyncMock(side_effect=RuntimeError("llm down"))
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        ),
+        create_primary_chat_completion=AsyncMock(side_effect=RuntimeError("llm down")),
     )
     events = [
         json.loads(x)
@@ -180,12 +177,18 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
     monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
 
     stream = _AsyncStream([_chunk("hello "), _chunk("world")])
-    create = AsyncMock(return_value=stream)
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="full response"))]
+    )
+
+    async def _chat_completion(**kwargs):
+        if kwargs.get("stream"):
+            return stream
+        return response
+
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        ),
+        create_primary_chat_completion=AsyncMock(side_effect=_chat_completion),
     )
 
     chunks = [
@@ -210,10 +213,6 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
     ]
     assert cached[-1]["type"] == "done"
 
-    response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content="full response"))]
-    )
-    service.llm.async_client.chat.completions.create = AsyncMock(return_value=response)
     text = await service.explain_word_sync(
         "look up", "Please look up this word.", style="brief"
     )
@@ -242,7 +241,7 @@ async def test_explain_word_sync_db_cache_and_persist():
             )
         ]
     )
-    service.llm = SimpleNamespace(model_name="m", async_client=None)
+    service.llm = SimpleNamespace(model_name="m")
     from_db = await service.explain_word_sync(
         "run", "I run daily.", style="default", db=db_cache
     )
@@ -251,12 +250,9 @@ async def test_explain_word_sync_db_cache_and_persist():
     response = SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content="fresh explanation"))]
     )
-    create = AsyncMock(return_value=response)
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        ),
+        create_primary_chat_completion=AsyncMock(return_value=response),
     )
     db_miss_then_write = _FakeDB([_ExecResult(scalar_one_or_none=None)])
     generated = await service.explain_word_sync(
@@ -287,32 +283,17 @@ async def test_cleanup_stale_explain_cache_returns_deleted_count():
 @pytest.mark.asyncio
 async def test_detect_image_suitability_success_and_parse_failure():
     service = ss_mod.SentenceStudyService()
-    response = SimpleNamespace(
-        choices=[
-            SimpleNamespace(
-                message=SimpleNamespace(
-                    content='{"reasoning":"visual","suitable":true,"image_prompt":"A runner"}'
-                )
-            )
-        ]
-    )
-    create = AsyncMock(return_value=response)
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        create_primary_json_completion=AsyncMock(
+            return_value='{"reasoning":"visual","suitable":true,"image_prompt":"A runner"}'
         ),
     )
 
     ok = await service.detect_image_suitability("run", "I run.")
     assert ok["suitable"] is True
 
-    bad_response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content="not json"))]
-    )
-    service.llm.async_client.chat.completions.create = AsyncMock(
-        return_value=bad_response
-    )
+    service.llm.create_primary_json_completion = AsyncMock(return_value="not json")
     bad = await service.detect_image_suitability("x", "y")
     assert bad == {"suitable": False, "image_prompt": None}
 
@@ -340,12 +321,9 @@ async def test_overview_cache_db_and_stream_generation():
             )
         ]
     )
-    create = AsyncMock(return_value=stream)
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
-        ),
+        create_primary_chat_completion=AsyncMock(return_value=stream),
     )
     db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
     events = [
@@ -383,21 +361,10 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
     assert from_db[0]["text"] == "look forward to"
 
     ss_mod._collocation_cache.clear()
-    llm_response = SimpleNamespace(
-        choices=[
-            SimpleNamespace(
-                message=SimpleNamespace(
-                    content='{"collocations":[{"text":"look forward to","start_word_idx":1,"end_word_idx":3,"difficulty":2}]}'
-                )
-            )
-        ]
-    )
     service.llm = SimpleNamespace(
         model_name="m",
-        async_client=SimpleNamespace(
-            chat=SimpleNamespace(
-                completions=SimpleNamespace(create=AsyncMock(return_value=llm_response))
-            )
+        create_primary_json_completion=AsyncMock(
+            return_value='{"collocations":[{"text":"look forward to","start_word_idx":1,"end_word_idx":3,"difficulty":2}]}'
         ),
     )
     db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
