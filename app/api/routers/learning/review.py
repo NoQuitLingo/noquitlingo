@@ -3,16 +3,15 @@ Review System API Router for SM-2 based spaced repetition.
 Endpoints for managing review queue, completing reviews, and memory curve statistics.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import IntegrityError
 
 from app.core.db import get_db
-from app.models.orm import ReviewItem, ReviewLog, WordProficiency
+from app.models.orm import ReviewItem, ReviewLog
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
@@ -39,6 +38,7 @@ from app.services.learning.review_service import (
     calculate_sm2,
     calculate_theoretical_retention,
 )
+from app.services.learning import review_command_service
 from app.services.core.source_id import parse_epub_source_id
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -260,105 +260,15 @@ async def undo_last_review(
     Undo the last review action for the user.
     Restores the item's state (interval, rep, EF) and deletes the log.
     """
-    # 1. Find the latest review log for this user
-    log_stmt = (
-        select(ReviewLog)
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .order_by(ReviewLog.reviewed_at.desc())
-        .limit(1)
-    )
-    result = await db.execute(log_stmt)
-    latest_log = result.scalar_one_or_none()
-
-    if not latest_log:
-        raise HTTPException(status_code=404, detail="No review history found to undo")
-
-    item = await db.get(ReviewItem, latest_log.review_item_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="Reviewed item no longer exists")
-
-    # 2. Restore Stats
-    # Restore Interval
-    # The log stores the interval *at the time of review* (i.e. before the update)
-    restored_interval = latest_log.interval_at_review
-    item.interval_days = restored_interval
-
-    # Restore Easiness Factor (EF)
-    # If quality >= 3, EF was modified. We reverse the formula.
-    # NewEF = OldEF + (0.1 - (5-Q)*(0.08+(5-Q)*0.02))
-    # => OldEF = NewEF - (...)
-    if latest_log.quality >= 3:
-        q = latest_log.quality
-        delta = 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)
-        # We assume the current EF is the NewEF.
-        # Note: EF has a floor of 1.3. If reverting drops it below 1.3, it might be slightly inaccurate
-        # if the original was clipped. But essentially we subtract delta.
-        item.easiness_factor = max(1.3, item.easiness_factor - delta)
-    # If quality < 3, EF was not changed, so we keep current EF.
-
-    # Restore Repetition
-    # Calculates consecutive successes looking back from the *previous* log
-    # We query logs excluding the one we are deleting
-    history_stmt = (
-        select(ReviewLog)
-        .where(ReviewLog.review_item_id == item.id)
-        .where(ReviewLog.id != latest_log.id)  # Exclude current
-        .order_by(ReviewLog.reviewed_at.desc())
-    )
-    history_result = await db.execute(history_stmt)
-    history_logs = history_result.scalars().all()
-
-    consecutive_success = 0
-    prev_review_date = None
-
-    if history_logs:
-        prev_review_date = history_logs[0].reviewed_at
-        for log in history_logs:
-            if log.quality >= 3:
-                consecutive_success += 1
-            else:
-                break
-    else:
-        # No history means this was the first review
-        # Or no previous reviews exist
-        pass
-
-    item.repetition = consecutive_success
-    item.last_reviewed_at = prev_review_date
-
-    # 3. Prioritize the restored item
-    # To ensure the undone item appears at the top of the queue (immediate re-review),
-    # we set its next_review_at to be slightly earlier than the most overdue item.
-    # If we simply restored the original date, it might end up at the tail of the overdue queue.
-
-    # Find the earliest next_review_at currently in the user's queue
-    min_date_stmt = (
-        select(func.min(ReviewItem.next_review_at)).where(ReviewItem.user_id == user_id)
-        # We only care about items that are actually due (or about to be)
-        # But simply taking the absolute min of all items works too and ensures priority.
-    )
-    min_date_result = await db.execute(min_date_stmt)
-    earliest_date = min_date_result.scalar()
-
-    now = datetime.utcnow()
-
-    if earliest_date:
-        # Ensure we are earlier than the earliest item
-        # If earliest_date is in the future (no overdue items), this makes it due now-ish (earlier than future)
-        # If earliest_date is in the past (overdue backlog), this puts us at the front of the backlog.
-        # We assume earliest_date is naive UTC or consistent timezone.
-        item.next_review_at = earliest_date - timedelta(seconds=1)
-    else:
-        # No items in queue, set to now
-        item.next_review_at = now
-
-    # 4. Delete the log
-    await db.delete(latest_log)
-    await db.commit()
-    await cache_service.bump_version("review", user_id)
-    await cache_service.bump_version("vocab", user_id)
-    await db.refresh(item)
+    try:
+        item = await review_command_service.undo_last_review_command(
+            db=db,
+            user_id=user_id,
+        )
+    except review_command_service.ReviewHistoryNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except review_command_service.ReviewItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return ReviewQueueItem(
         id=item.id,
@@ -385,46 +295,15 @@ async def complete_review(
     if req.quality not in (1, 2, 3, 5):
         raise HTTPException(status_code=400, detail="Quality must be 1, 2, 3, or 5")
 
-    # Get the review item
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.id == req.item_id)
-        .where(ReviewItem.user_id == user_id)
-    )
-    result = await db.execute(stmt)
-    item = result.scalar_one_or_none()
-
-    if not item:
-        raise HTTPException(status_code=404, detail="Review item not found")
-
-    # Calculate new SM-2 parameters
-    sm2_result = calculate_sm2(
-        quality=req.quality,
-        ef=item.easiness_factor,
-        interval=item.interval_days,
-        repetition=item.repetition,
-    )
-
-    # Create review log
-    log = ReviewLog(
-        review_item_id=item.id,
-        quality=req.quality,
-        interval_at_review=item.interval_days,
-        duration_ms=req.duration_ms,
-    )
-    db.add(log)
-
-    # Update review item
-    now = datetime.utcnow()
-    item.easiness_factor = sm2_result["new_ef"]
-    item.interval_days = sm2_result["new_interval"]
-    item.repetition = sm2_result["new_repetition"]
-    item.last_reviewed_at = now
-    item.next_review_at = now + timedelta(days=sm2_result["new_interval"])
-
-    await db.commit()
-    await cache_service.bump_version("review", user_id)
-    await cache_service.bump_version("vocab", user_id)
+    try:
+        item = await review_command_service.complete_review_command(
+            db=db,
+            user_id=user_id,
+            req=req,
+            calculate_sm2_fn=calculate_sm2,
+        )
+    except review_command_service.ReviewItemNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return CompleteReviewResponse(
         next_review_at=item.next_review_at.isoformat(),
@@ -441,96 +320,11 @@ async def create_review_item(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new review item (typically called when user studies a sentence)."""
-    normalized_items = []
-    for raw in req.highlighted_items or []:
-        if not isinstance(raw, str):
-            continue
-        normalized = " ".join(raw.strip().lower().split())
-        if normalized:
-            normalized_items.append(normalized)
-
-    filtered_highlighted_items = list(dict.fromkeys(normalized_items))
-
-    if filtered_highlighted_items:
-        mastered_stmt = select(WordProficiency.word).where(
-            WordProficiency.user_id == user_id,
-            WordProficiency.status == "mastered",
-            func.lower(WordProficiency.word).in_(set(filtered_highlighted_items)),
-        )
-        mastered_result = await db.execute(mastered_stmt)
-        mastered_set = {
-            (word or "").strip().lower()
-            for (word,) in mastered_result.all()
-            if (word or "").strip()
-        }
-        filtered_highlighted_items = [
-            item for item in filtered_highlighted_items if item not in mastered_set
-        ]
-
-    # Check if item already exists (prevent duplicates)
-    stmt = (
-        select(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.source_id == req.source_id)
-        .where(ReviewItem.sentence_index == req.sentence_index)
-    )
-    result = await db.execute(stmt)
-    existing = result.scalar_one_or_none()
-
-    if existing:
-        # Update highlighted items if new ones are provided
-        if filtered_highlighted_items:
-            current_items = set(existing.highlighted_items or [])
-            current_items.update(filtered_highlighted_items)
-            existing.highlighted_items = list(current_items)
-            await db.commit()
-            await cache_service.bump_version("review", user_id)
-            await cache_service.bump_version("vocab", user_id)
-
-        return CreateReviewResponse(
-            id=existing.id, next_review_at=existing.next_review_at.isoformat()
-        )
-
-    # Create new review item
-    now = datetime.utcnow()
-    item = ReviewItem(
+    item = await review_command_service.create_review_item_command(
+        db=db,
         user_id=user_id,
-        source_id=req.source_id,
-        sentence_index=req.sentence_index,
-        sentence_text=req.sentence_text,
-        highlighted_items=filtered_highlighted_items,
-        difficulty_type=req.difficulty_type,
-        easiness_factor=2.5,
-        interval_days=1.0,
-        repetition=0,
-        next_review_at=now + timedelta(days=1),  # First review in 1 day
+        req=req,
     )
-
-    db.add(item)
-    try:
-        await db.commit()
-        await cache_service.bump_version("review", user_id)
-        await cache_service.bump_version("vocab", user_id)
-    except IntegrityError:
-        # Concurrent create request may hit the unique constraint.
-        # Treat it as idempotent: load existing row and return it.
-        await db.rollback()
-        retry_stmt = (
-            select(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id == req.source_id)
-            .where(ReviewItem.sentence_index == req.sentence_index)
-        )
-        retry_result = await db.execute(retry_stmt)
-        existing_after_conflict = retry_result.scalar_one_or_none()
-        if existing_after_conflict:
-            return CreateReviewResponse(
-                id=existing_after_conflict.id,
-                next_review_at=existing_after_conflict.next_review_at.isoformat(),
-            )
-        raise
-
-    await db.refresh(item)
 
     return CreateReviewResponse(
         id=item.id, next_review_at=item.next_review_at.isoformat()
