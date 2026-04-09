@@ -28,6 +28,9 @@ from app.models.orm import (
     UserSourceSubscription,
 )
 from app.services.content.podcast_service import podcast_service
+from app.services.content.podcast_transcription_service import (
+    queue_episode_transcription,
+)
 from app.services.content.source_subscription_discover import (
     fetch_discover_json,
 )
@@ -921,10 +924,6 @@ async def prepare_mode_for_item(
             message="Prepare task already running.",
         )
 
-    from app.api.routers.content_interfaces.podcast_transcription_routes import (
-        transcribe_episode,
-    )
-
     await _upsert_derived_download_record(
         db,
         user_id=user_id,
@@ -934,12 +933,10 @@ async def prepare_mode_for_item(
     )
 
     try:
-        _ = await transcribe_episode(
-            episode_id=episode_id,
-            req=None,
-            force=False,
-            user_id="source_subscription",
+        _ = await queue_episode_transcription(
             db=db,
+            episode_id=episode_id,
+            force=False,
         )
     except Exception as exc:
         await _upsert_derived_download_record(

@@ -90,6 +90,17 @@ async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
         fake_get_or_create_feed,
     )
 
+    async def fake_queue_episode_transcription(*, db, episode_id, force, **kwargs):
+        _ = (db, force, kwargs)
+        assert episode_id == episode.id
+        return "pending"
+
+    monkeypatch.setattr(
+        subscription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+
     refresh_resp = await client.post(f"/api/subscriptions/{subscription_id}/refresh")
     assert refresh_resp.status_code == 200
     assert refresh_resp.json()["success"] is True
