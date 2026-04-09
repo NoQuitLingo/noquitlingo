@@ -2,15 +2,14 @@ from typing import Optional
 import copy
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
-from app.models.orm import ContentProgressCursor, SentenceLearningRecord
 from app.services.content import source_subscription_service
+from app.services.content import content_bundle_overlay_service
 from app.services.content.content_service import content_service
 from app.services.core.log_collector import (
     LogCategory,
@@ -171,6 +170,7 @@ async def get_article_content(
             )
 
         canonical_source_id = f"epub:{resolved}:{chapter_index}"
+        can_use_cache = hasattr(db, "execute")
         core_cache_key = cache_service.namespaced(
             "content",
             "bundle_core",
@@ -179,7 +179,7 @@ async def get_article_content(
             "inc",
             "1" if include_sentences else "0",
         )
-        core_cached = await cache_service.get(core_cache_key)
+        core_cached = await cache_service.get(core_cache_key) if can_use_cache else None
         if core_cached is None:
             bundle = await content_service.get_content(
                 SourceType.EPUB, filename=resolved, chapter_index=chapter_index
@@ -187,7 +187,8 @@ async def get_article_content(
             core_cached = _build_core_bundle_payload(
                 bundle, include_sentences=include_sentences
             )
-            await cache_service.set(core_cache_key, core_cached, ttl_seconds=1200)
+            if can_use_cache:
+                await cache_service.set(core_cache_key, core_cached, ttl_seconds=1200)
 
         result = copy.deepcopy(core_cached)
 
@@ -225,80 +226,13 @@ async def get_article_content(
         overlay_cached = await cache_service.get(overlay_cache_key)
         if overlay_cached is None:
             try:
-                from app.models.orm import WordProficiency
-
-                max_scan_rows = 3000
-
-                global_words_stmt = select(
-                    SentenceLearningRecord.word_clicks,
-                    SentenceLearningRecord.phrase_clicks,
-                ).where(SentenceLearningRecord.user_id == user_id)
-                global_words_stmt = global_words_stmt.order_by(
-                    SentenceLearningRecord.updated_at.desc()
-                ).limit(max_scan_rows)
-                global_records = await db.execute(global_words_stmt)
-
-                all_words = set()
-                all_phrases = set()
-                for row in global_records.fetchall():
-                    word_clicks, phrase_clicks = row
-                    if word_clicks:
-                        all_words.update(word_clicks)
-                    if phrase_clicks:
-                        all_phrases.update(phrase_clicks)
-
-                unclear_stmt = (
-                    select(
-                        SentenceLearningRecord.sentence_index,
-                        SentenceLearningRecord.initial_response,
-                        SentenceLearningRecord.unclear_choice,
-                        SentenceLearningRecord.interaction_log,
+                overlay_cached = (
+                    await content_bundle_overlay_service.build_study_overlay_for_source(
+                        db=db,
+                        user_id=user_id,
+                        source_id=source_id,
                     )
-                    .where(SentenceLearningRecord.user_id == user_id)
-                    .where(SentenceLearningRecord.source_id == source_id)
-                    .where(SentenceLearningRecord.initial_response == "unclear")
                 )
-                unclear_records = await db.execute(unclear_stmt)
-
-                unclear_sentences = []
-                for row in unclear_records.fetchall():
-                    sentence_index, _, unclear_choice, interaction_log = row
-                    max_stage = 0
-                    if interaction_log:
-                        for event in interaction_log:
-                            if event.get("action") == "simplify_stage":
-                                stage = event.get("stage", 0)
-                                if stage > max_stage:
-                                    max_stage = stage
-                    unclear_sentences.append(
-                        {
-                            "sentence_index": sentence_index,
-                            "unclear_choice": unclear_choice,
-                            "max_simplify_stage": max_stage,
-                        }
-                    )
-
-                all_study_words = all_words | all_phrases
-                if all_study_words:
-                    mastered_stmt = (
-                        select(WordProficiency.word)
-                        .where(WordProficiency.user_id == user_id)
-                        .where(WordProficiency.status == "mastered")
-                    )
-                    mastered_result = await db.execute(mastered_stmt)
-                    mastered_words = {
-                        row[0].lower() for row in mastered_result.fetchall()
-                    }
-                    all_study_words = {
-                        word
-                        for word in all_study_words
-                        if word.lower() not in mastered_words
-                    }
-
-                overlay_cached = {
-                    "study_highlights": list(all_study_words),
-                    "unclear_sentences": unclear_sentences,
-                }
                 await cache_service.set(
                     overlay_cache_key, overlay_cached, ttl_seconds=30
                 )
@@ -321,20 +255,16 @@ async def get_article_content(
         result["unclear_sentences"] = overlay_cached.get("unclear_sentences", [])
 
         try:
-            cursor_result = await db.execute(
-                select(ContentProgressCursor.position_seconds).where(
-                    ContentProgressCursor.user_id == user_id,
-                    ContentProgressCursor.source_type == SourceType.EPUB.value,
-                    ContentProgressCursor.content_id == source_id,
+            resume_metadata = (
+                await content_bundle_overlay_service.fetch_resume_overlay_metadata(
+                    db=db,
+                    user_id=user_id,
+                    source_id=source_id,
                 )
             )
-            cursor_row = cursor_result.first()
-            if cursor_row:
-                resume_count = max(int(float(cursor_row.position_seconds or 0.0)), 0)
-                resume_sentence_index = max(resume_count - 1, 0)
+            if resume_metadata:
                 metadata = dict(result.get("metadata") or {})
-                metadata["resume_sentence_index"] = resume_sentence_index
-                metadata["resume_progress_count"] = resume_count
+                metadata.update(resume_metadata)
                 result["metadata"] = metadata
         except Exception as exc:
             log_collector.log(
