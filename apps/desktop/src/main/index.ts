@@ -9,7 +9,6 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
   appendFile as appendFileAsync,
@@ -51,21 +50,16 @@ import {
   handleDeepLink,
   registerProtocolClient,
 } from "./deepLinkProtocol";
+import {
+  createManagedBackendController,
+  normalizeContentDownloadDirFromSettings,
+  type StartupIssue,
+} from "./managedBackend";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
-const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/api/performance";
-
-type BackendMode = "external" | "managed" | "sidecar" | "off";
-
-type StartupIssue = {
-  title: string;
-  message: string;
-  detail: string;
-};
 
 let mainWindow: BrowserWindow | null = null;
-let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
 let isQuitting = false;
 let logWriteChain: Promise<void> = Promise.resolve();
@@ -83,6 +77,12 @@ const desktopTaskStore = createDesktopTaskStore({
   getUserDataPath: () => app.getPath("userData"),
   getDesktopTasksPath,
   logDesktop,
+});
+
+const managedBackendController = createManagedBackendController({
+  isPackaged: app.isPackaged,
+  logDesktop,
+  getManagedBackendEnv,
 });
 
 function getConfiguredExternalOrigins(): Set<string> | null {
@@ -257,76 +257,6 @@ function assertTrustedIpcSender(
   throw new Error("Unauthorized IPC sender");
 }
 
-function getBackendHealthUrl(): string {
-  return (
-    process.env.LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL ||
-    DEFAULT_BACKEND_HEALTH_URL
-  );
-}
-
-function getDefaultBackendMode(): BackendMode {
-  return app.isPackaged ? "sidecar" : "external";
-}
-
-function parseBackendMode(value: string | undefined): BackendMode {
-  const normalized = (value || "").toLowerCase();
-  switch (normalized) {
-    case "external":
-    case "managed":
-    case "sidecar":
-    case "off":
-      return normalized as BackendMode;
-    default:
-      return getDefaultBackendMode();
-  }
-}
-
-function getBackendMode(): BackendMode {
-  if (process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND) {
-    return parseBool(process.env.LUMORALINGO_DESKTOP_MANAGED_BACKEND)
-      ? "managed"
-      : "external";
-  }
-  return parseBackendMode(process.env.LUMORALINGO_DESKTOP_BACKEND_MODE);
-}
-
-function getBundledBackendCommand(): string | null {
-  const override = process.env.LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD;
-  if (override) {
-    return override;
-  }
-
-  const candidates =
-    process.platform === "win32"
-      ? [
-          join(process.resourcesPath, "backend", "lumoralingo-backend.exe"),
-          join(process.resourcesPath, "backend", "start-backend.cmd"),
-        ]
-      : [
-          join(process.resourcesPath, "backend", "lumoralingo-backend"),
-          join(process.resourcesPath, "backend", "start-backend.sh"),
-        ];
-
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return null;
-}
-
-function getManagedBackendCommand(): string {
-  if (process.env.LUMORALINGO_DESKTOP_BACKEND_CMD) {
-    return process.env.LUMORALINGO_DESKTOP_BACKEND_CMD;
-  }
-  return "uv run python -m app.main";
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function toDosDateTime(date: Date): { date: number; time: number } {
   const year = Math.max(1980, date.getFullYear());
   const month = date.getMonth() + 1;
@@ -451,176 +381,6 @@ function scheduleSmokeExitIfNeeded(): void {
   }, delay);
 }
 
-function logManagedBackendChunk(prefix: string, chunk: Buffer | string): void {
-  const text = chunk.toString().replace(/\r\n/g, "\n").trim();
-  if (!text) {
-    return;
-  }
-
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed) {
-      logDesktop(`${prefix} ${trimmed}`);
-    }
-  }
-}
-
-function attachManagedBackendLogging(processRef: ChildProcess): void {
-  processRef.stdout?.on("data", (chunk: Buffer | string) => {
-    logManagedBackendChunk("[backend:stdout]", chunk);
-  });
-  processRef.stderr?.on("data", (chunk: Buffer | string) => {
-    logManagedBackendChunk("[backend:stderr]", chunk);
-  });
-}
-
-async function waitForBackendReady(retries = 30): Promise<boolean> {
-  const healthUrl = getBackendHealthUrl();
-  for (let attempt = 1; attempt <= retries; attempt += 1) {
-    try {
-      const response = await fetch(healthUrl, { method: "GET" });
-      if (response.ok) {
-        logDesktop(`Backend health check passed: ${healthUrl}`);
-        return true;
-      }
-      logDesktop(
-        `Backend health probe failed (attempt ${attempt}/${retries}) status=${response.status}`,
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logDesktop(
-        `Backend health probe error (attempt ${attempt}/${retries}) ${message}`,
-      );
-    }
-    await wait(1000);
-  }
-
-  return false;
-}
-
-function getBackendCommandForMode(mode: BackendMode): string | null {
-  if (mode === "managed") {
-    return getManagedBackendCommand();
-  }
-  if (mode === "sidecar") {
-    return getBundledBackendCommand();
-  }
-  return null;
-}
-
-async function startManagedBackendIfNeeded(): Promise<
-  StartupIssue | undefined
-> {
-  const mode = getBackendMode();
-  if (mode === "off" || mode === "external") {
-    logDesktop(`Backend mode is '${mode}', skipping managed startup.`);
-    return undefined;
-  }
-
-  if (managedBackendProcess) {
-    return undefined;
-  }
-
-  const command = getBackendCommandForMode(mode);
-  if (!command) {
-    logDesktop(
-      `Backend mode '${mode}' selected, but no launch command resolved.`,
-    );
-    return {
-      title: "Backend launcher missing",
-      message: `Backend mode '${mode}' is enabled, but no launcher command was resolved.`,
-      detail:
-        "Provide a sidecar backend binary/script in resources/backend or set LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
-    };
-  }
-
-  logDesktop(`Starting managed backend process: ${command}`);
-
-  managedBackendProcess = spawn(command, {
-    shell: true,
-    detached: process.platform !== "win32",
-    windowsHide: true,
-    stdio: "pipe",
-    env: getManagedBackendEnv(),
-  });
-  attachManagedBackendLogging(managedBackendProcess);
-
-  managedBackendProcess.on("exit", (code, signal) => {
-    logDesktop(
-      `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
-    );
-    managedBackendProcess = null;
-  });
-
-  managedBackendProcess.on("error", (error) => {
-    logDesktop(`Managed backend spawn error: ${error.message}`);
-  });
-
-  const ready = await waitForBackendReady();
-  if (!ready) {
-    logDesktop("Managed backend did not become ready within timeout.");
-    await stopManagedBackend();
-    return {
-      title: "Backend startup timeout",
-      message:
-        "Backend process started but readiness probe did not pass in time.",
-      detail: `Probe URL: ${getBackendHealthUrl()}`,
-    };
-  }
-
-  return undefined;
-}
-
-async function stopManagedBackend(): Promise<void> {
-  const processRef = managedBackendProcess;
-  if (!processRef || processRef.killed) {
-    managedBackendProcess = null;
-    return;
-  }
-
-  logDesktop("Stopping managed backend process.");
-
-  const pid = processRef.pid;
-  if (pid && process.platform === "win32") {
-    await new Promise<void>((resolveKill) => {
-      const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-        windowsHide: true,
-      });
-      killer.once("error", () => {
-        resolveKill();
-      });
-      killer.once("exit", () => {
-        resolveKill();
-      });
-    });
-    managedBackendProcess = null;
-    return;
-  }
-
-  if (pid && process.platform !== "win32") {
-    try {
-      process.kill(-pid, "SIGTERM");
-      managedBackendProcess = null;
-      return;
-    } catch {
-      // Fallback to direct kill.
-    }
-  }
-
-  processRef.kill("SIGTERM");
-  managedBackendProcess = null;
-}
-
-function normalizeContentDownloadDirFromSettings(
-  settings: Record<string, unknown> | null,
-): string {
-  const raw = settings?.desktopContentDownloadDir;
-  if (typeof raw !== "string") {
-    return "";
-  }
-  return raw.trim();
-}
-
 async function applyManagedBackendSettingsChange(
   previousSettings: Record<string, unknown> | null,
   nextSettings: Record<string, unknown>,
@@ -631,7 +391,7 @@ async function applyManagedBackendSettingsChange(
     return;
   }
 
-  const mode = getBackendMode();
+  const mode = managedBackendController.getBackendMode();
   if (mode === "off" || mode === "external") {
     return;
   }
@@ -639,8 +399,8 @@ async function applyManagedBackendSettingsChange(
   logDesktop(
     `Content settings changed. Reloading managed backend (${mode}) to apply updated content directories.`,
   );
-  await stopManagedBackend();
-  const startupIssue = await startManagedBackendIfNeeded();
+  await managedBackendController.stop();
+  const startupIssue = await managedBackendController.startIfNeeded();
   if (startupIssue) {
     logDesktop(
       `Managed backend restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
@@ -718,7 +478,7 @@ function getRuntimeInfo(): RuntimeInfo {
   return {
     platform: process.platform,
     appVersion: app.getVersion(),
-    backendMode: getBackendMode(),
+    backendMode: managedBackendController.getBackendMode(),
     appUrl: resolveAppUrl(),
     logPath: getDesktopLogPath(),
   };
@@ -804,8 +564,8 @@ async function showStartupIssue(win: BrowserWindow, issue: StartupIssue) {
       message: issue.message,
       detail: issue.detail,
       appUrl: resolveAppUrl(),
-      backendMode: getBackendMode(),
-      healthUrl: getBackendHealthUrl(),
+      backendMode: managedBackendController.getBackendMode(),
+      healthUrl: managedBackendController.getBackendHealthUrl(),
       logPath: getDesktopLogPath(),
     },
   });
@@ -1145,7 +905,7 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
       platform: process.platform,
       arch: process.arch,
     },
-    managedBackendActive: Boolean(managedBackendProcess),
+    managedBackendActive: managedBackendController.isActive(),
     taskSummary: desktopTaskStore.getSummary(),
   };
 
@@ -1292,7 +1052,7 @@ app.whenReady().then(async () => {
   trayManager.setupTray();
   desktopAutoUpdater.setupAutoUpdater();
 
-  const startupIssue = await startManagedBackendIfNeeded();
+  const startupIssue = await managedBackendController.startIfNeeded();
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);
   } else {
@@ -1338,7 +1098,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
-  void stopManagedBackend();
+  void managedBackendController.stop();
 });
 
 app.on("child-process-gone", (_event, details) => {
