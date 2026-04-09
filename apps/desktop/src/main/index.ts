@@ -11,7 +11,6 @@ import {
   type NativeImage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
-  type MenuItemConstructorOptions,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -51,6 +50,7 @@ import {
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
+import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -855,99 +855,6 @@ function registerProtocolClient(): void {
   app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL);
 }
 
-function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
-  const isMac = process.platform === "darwin";
-
-  const template: MenuItemConstructorOptions[] = [];
-
-  if (isMac) {
-    template.push({
-      label: app.name,
-      submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }],
-    });
-  }
-
-  template.push(
-    {
-      label: "File",
-      submenu: [
-        {
-          label: "Retry Load",
-          accelerator: "CmdOrCtrl+R",
-          click: () => {
-            if (mainWindow) {
-              void loadWindowUrl(mainWindow);
-            }
-          },
-        },
-        {
-          label: "Toggle Play/Pause",
-          accelerator: "MediaPlayPause",
-          click: () => {
-            sendRendererKey("Space");
-          },
-        },
-        {
-          label: "Previous Sentence",
-          accelerator: "Alt+Up",
-          click: () => {
-            sendRendererKey("k");
-          },
-        },
-        {
-          label: "Next Sentence",
-          accelerator: "Alt+Down",
-          click: () => {
-            sendRendererKey("j");
-          },
-        },
-        {
-          label: "Open Log Folder",
-          accelerator: "CmdOrCtrl+Shift+L",
-          click: async () => {
-            await shell.openPath(getDesktopLogDir());
-          },
-        },
-        { type: "separator" },
-        isMac ? { role: "close" } : { role: "quit" },
-      ],
-    },
-    {
-      label: "View",
-      submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
-        { role: "toggleDevTools" },
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    {
-      label: "Help",
-      submenu: [
-        {
-          label: "Open Desktop Log File",
-          click: async () => {
-            await shell.openPath(getDesktopLogPath());
-          },
-        },
-        {
-          label: "Check for Updates",
-          click: () => {
-            void desktopAutoUpdater.checkForUpdatesFromMenu();
-          },
-        },
-      ],
-    },
-  );
-
-  return template;
-}
-
 function sendRendererKey(keyCode: string): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return;
@@ -1190,11 +1097,6 @@ function setupTray(): void {
     mainWindow.show();
     mainWindow.focus();
   });
-}
-
-function setupApplicationMenu(): void {
-  const menu = Menu.buildFromTemplate(buildAppMenuTemplate());
-  Menu.setApplicationMenu(menu);
 }
 
 async function promptRelaunch(title: string, detail: string): Promise<void> {
@@ -1692,7 +1594,14 @@ app.whenReady().then(async () => {
   applyAutoLaunchSetting();
   restoreDesktopTasks();
   recomputeDesktopTaskSummary();
-  setupApplicationMenu();
+  setupDesktopApplicationMenu({
+    getMainWindow: () => mainWindow,
+    loadWindowUrl,
+    sendRendererKey,
+    getDesktopLogDir,
+    getDesktopLogPath,
+    checkForUpdatesFromMenu: desktopAutoUpdater.checkForUpdatesFromMenu,
+  });
   setupTray();
   desktopAutoUpdater.setupAutoUpdater();
 
