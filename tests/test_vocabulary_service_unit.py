@@ -1,0 +1,79 @@
+from datetime import datetime
+
+import pytest
+
+from app.models.learning.vocabulary_schemas import VocabularyContext
+from app.services.learning import vocabulary_service
+
+
+@pytest.mark.asyncio
+async def test_fetch_word_usages_uses_pipeline(monkeypatch):
+    calls = []
+
+    async def _collect_usage_rows(db, user_id, word, fetch_limit, excluded_context):
+        calls.append(("collect", user_id, word, fetch_limit, excluded_context))
+        return [
+            {
+                "source_type": "epub",
+                "source_id": "epub:book:1",
+                "context_sentence": "I run daily.",
+                "created_at": datetime.utcnow(),
+                "word": word,
+            }
+        ]
+
+    def _dedupe_and_rank_usage_rows(rows, exclude_sentence):
+        calls.append(("dedupe", exclude_sentence))
+        return rows
+
+    async def _enrich_source_titles(db, user_id, usage_rows):
+        calls.append(("enrich", user_id, len(usage_rows)))
+        return usage_rows
+
+    def _map_usage_rows_to_schema(usage_rows, word_lower, limit):
+        calls.append(("map", word_lower, limit))
+        _ = usage_rows
+        return [
+            VocabularyContext(
+                source_type="epub",
+                source_id="epub:book:1",
+                source_title="Book",
+                source_label="Book",
+                context_sentence="I run daily.",
+                created_at=datetime.utcnow(),
+                word=word_lower,
+            )
+        ]
+
+    monkeypatch.setattr(
+        vocabulary_service.vocabulary_usage_pipeline,
+        "collect_usage_rows",
+        _collect_usage_rows,
+    )
+    monkeypatch.setattr(
+        vocabulary_service.vocabulary_usage_pipeline,
+        "dedupe_and_rank_usage_rows",
+        _dedupe_and_rank_usage_rows,
+    )
+    monkeypatch.setattr(
+        vocabulary_service.vocabulary_usage_pipeline,
+        "enrich_source_titles",
+        _enrich_source_titles,
+    )
+    monkeypatch.setattr(
+        vocabulary_service.vocabulary_usage_pipeline,
+        "map_usage_rows_to_schema",
+        _map_usage_rows_to_schema,
+    )
+
+    result = await vocabulary_service.fetch_word_usages(
+        db=object(),
+        user_id="u1",
+        word="run",
+        limit=5,
+        exclude_sentence="ignored",
+    )
+
+    assert len(result) == 1
+    assert result[0].word == "run"
+    assert [entry[0] for entry in calls] == ["collect", "dedupe", "enrich", "map"]
