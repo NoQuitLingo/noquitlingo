@@ -17,7 +17,6 @@ import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle, ListChecks } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import { apiPut } from "../../api/auth";
-import { getUnfamiliarItems } from "../../api/client";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
@@ -87,6 +86,8 @@ import {
   StudyBasketPanel,
 } from "./PlayerPanels";
 import PlayerToolbar from "./PlayerToolbar";
+import { useStudyHighlightSets } from "./useStudyHighlightSets";
+import { usePlayerHotkeys } from "./usePlayerHotkeys";
 
 interface AudioSegment {
   index: number;
@@ -152,18 +153,6 @@ const areBadgeRectsOverlapping = (
   );
 };
 
-const isEditableTarget = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName.toLowerCase();
-
-  return (
-    tag === "input" ||
-    tag === "textarea" ||
-    tag === "select" ||
-    Boolean(target.closest("[contenteditable='true']"))
-  );
-};
-
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -171,12 +160,12 @@ export default function UnifiedPlayerView() {
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
-    new Set(),
-  );
-  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
-    new Set(),
-  );
+  const {
+    globalStudyWordSet,
+    globalStudyPhraseSet,
+    setGlobalStudyWordSet,
+    setGlobalStudyPhraseSet,
+  } = useStudyHighlightSets(sourceType, contentId);
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
@@ -432,41 +421,7 @@ export default function UnifiedPlayerView() {
   }, [clearPendingFocusReplayStart]);
 
   useEffect(() => {
-    let cancelled = false;
     setSessionKnownWords(new Set());
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextWords = new Set<string>();
-        const nextPhrases = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = (item.text || "").toLowerCase().trim();
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhrases.add(normalized);
-            return;
-          }
-          nextWords.add(normalized);
-        });
-
-        setGlobalStudyWordSet(nextWords);
-        setGlobalStudyPhraseSet(nextPhrases);
-      })
-      .catch((fetchError) => {
-        if (cancelled) return;
-        console.error(
-          "[UnifiedPlayer] Failed to load global highlights:",
-          fetchError,
-        );
-        setGlobalStudyWordSet(new Set());
-        setGlobalStudyPhraseSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [sourceType, contentId]);
 
   const getSentenceText = useCallback((segment: AudioSegment) => {
@@ -1944,193 +1899,33 @@ export default function UnifiedPlayerView() {
     };
   }, [quickJumpActive, quickJumpTargets, quickJumpIndex, syncQuickJumpBadges]);
 
-  useEffect(() => {
-    if (sourceType !== "podcast") return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (isEditableTarget(event.target)) return;
-      markPodcastInteraction();
-
-      if (event.key === "?" || (event.shiftKey && event.key === "/")) {
-        event.preventDefault();
-        setShowHotkeyHelp((prev) => !prev);
-        return;
-      }
-
-      if (event.key === "[") {
-        event.preventDefault();
-        adjustSubtitleOffset(-SUBTITLE_OFFSET_STEP_SECONDS);
-        return;
-      }
-
-      if (event.key === "]") {
-        event.preventDefault();
-        adjustSubtitleOffset(SUBTITLE_OFFSET_STEP_SECONDS);
-        return;
-      }
-
-      if (event.key === "\\") {
-        event.preventDefault();
-        resetSubtitleOffset();
-        return;
-      }
-
-      if (event.key === "Escape" && showHotkeyHelp) {
-        event.preventDefault();
-        setShowHotkeyHelp(false);
-        return;
-      }
-
-      if (event.key === "Escape" && selectedWord) {
-        event.preventDefault();
-        closeInspector();
-        return;
-      }
-
-      if (quickJumpActive) {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          exitQuickJump();
-          return;
-        }
-
-        if (event.key === ";") {
-          event.preventDefault();
-          if (!quickJumpTargets.length) return;
-          const next = (quickJumpIndex + 1) % quickJumpTargets.length;
-          setQuickJumpIndex(next);
-          setQuickJumpInput("");
-          quickJumpInputRef.current = "";
-          return;
-        }
-
-        if (event.key === ",") {
-          event.preventDefault();
-          if (!quickJumpTargets.length) return;
-          const next =
-            (quickJumpIndex - 1 + quickJumpTargets.length) %
-            quickJumpTargets.length;
-          setQuickJumpIndex(next);
-          setQuickJumpInput("");
-          quickJumpInputRef.current = "";
-          return;
-        }
-
-        if (event.key === "K" || event.key === "Enter") {
-          event.preventDefault();
-          runQuickJumpLookup(quickJumpIndex);
-          return;
-        }
-
-        if (event.key === "Backspace") {
-          event.preventDefault();
-          const next = quickJumpInputRef.current.slice(0, -1);
-          quickJumpInputRef.current = next;
-          setQuickJumpInput(next);
-          return;
-        }
-
-        if (/^[a-zA-Z]$/.test(event.key)) {
-          event.preventDefault();
-          const typed = event.key.toLowerCase();
-          const appended = (quickJumpInputRef.current + typed).slice(0, 2);
-          const fallback = typed;
-          const nextInput = quickJumpTargets.some((t) =>
-            t.label.startsWith(appended),
-          )
-            ? appended
-            : fallback;
-
-          setQuickJumpInput(nextInput);
-          quickJumpInputRef.current = nextInput;
-
-          const exact = quickJumpTargets.findIndex(
-            (t) => t.label === nextInput,
-          );
-          if (exact >= 0) {
-            setQuickJumpIndex(exact);
-            quickJumpTargets[exact].element.scrollIntoView({
-              block: "center",
-              behavior: "smooth",
-            });
-            return;
-          }
-          const prefixed = quickJumpTargets.findIndex((t) =>
-            t.label.startsWith(nextInput),
-          );
-          if (prefixed >= 0) {
-            setQuickJumpIndex(prefixed);
-          }
-        }
-
-        return;
-      }
-
-      if (
-        (event.key === "m" || event.key === "M") &&
-        focusListening &&
-        focusQuickMarkEnabled
-      ) {
-        if (event.repeat) return;
-        event.preventDefault();
-        handleMarkUnclearAtCurrentSentence();
-        return;
-      }
-
-      if (event.key === " ") {
-        event.preventDefault();
-        cancelFocusReplayFlow();
-        audioActions.togglePlay();
-        return;
-      }
-
-      if (event.key === "j" || event.key === "ArrowDown") {
-        if (event.repeat) return;
-        event.preventDefault();
-        seekNextSentence();
-        return;
-      }
-
-      if (event.key === "k" || event.key === "ArrowUp") {
-        if (event.repeat) return;
-        event.preventDefault();
-        seekPrevSentence();
-        return;
-      }
-
-      if (event.key === "s" || (event.key === "Enter" && event.ctrlKey)) {
-        event.preventDefault();
-        enterQuickJump();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [
+  usePlayerHotkeys({
     sourceType,
+    showHotkeyHelp,
+    setShowHotkeyHelp,
+    selectedWord,
+    closeInspector,
     quickJumpActive,
     quickJumpTargets,
     quickJumpIndex,
-    quickJumpInput,
-    exitQuickJump,
+    setQuickJumpIndex,
+    quickJumpInputRef,
+    setQuickJumpInput,
     runQuickJumpLookup,
-    adjustSubtitleOffset,
-    resetSubtitleOffset,
-    audioActions,
-    seekNextSentence,
-    seekPrevSentence,
+    exitQuickJump,
     enterQuickJump,
-    markPodcastInteraction,
-    selectedWord,
-    closeInspector,
-    showHotkeyHelp,
     focusListening,
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
+    markPodcastInteraction,
+    adjustSubtitleOffset,
+    subtitleOffsetStepSeconds: SUBTITLE_OFFSET_STEP_SECONDS,
+    resetSubtitleOffset,
     cancelFocusReplayFlow,
-  ]);
+    audioActions,
+    seekNextSentence,
+    seekPrevSentence,
+  });
 
   if (loading) {
     return (
