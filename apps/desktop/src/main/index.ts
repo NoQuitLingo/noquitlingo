@@ -49,6 +49,12 @@ import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
+import {
+  DESKTOP_PROTOCOL,
+  findDeepLinkFromArgs,
+  handleDeepLink,
+  registerProtocolClient,
+} from "./deepLinkProtocol";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -61,8 +67,6 @@ type StartupIssue = {
   message: string;
   detail: string;
 };
-
-const DESKTOP_PROTOCOL = "lumoralingo";
 
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
@@ -789,69 +793,6 @@ function sanitizeNotificationRequest(
   };
 }
 
-function normalizeDeepLinkToAppUrl(rawDeepLink: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawDeepLink);
-  } catch {
-    return null;
-  }
-
-  if (parsed.protocol !== `${DESKTOP_PROTOCOL}:`) {
-    return null;
-  }
-
-  const host = parsed.hostname ? `/${parsed.hostname}` : "";
-  const path = parsed.pathname || "";
-  const suffix = `${host}${path}${parsed.search}${parsed.hash}`;
-  const base = resolveAppUrl().replace(/\/$/, "");
-  return `${base}${suffix}`;
-}
-
-function findDeepLinkFromArgs(argv: string[]): string | null {
-  for (const arg of argv) {
-    if (arg.startsWith(`${DESKTOP_PROTOCOL}://`)) {
-      return arg;
-    }
-  }
-  return null;
-}
-
-async function handleDeepLink(rawDeepLink: string): Promise<void> {
-  const targetUrl = normalizeDeepLinkToAppUrl(rawDeepLink);
-  if (!targetUrl) {
-    return;
-  }
-
-  logDesktop(`Handling deep link: ${rawDeepLink} -> ${targetUrl}`);
-
-  if (!mainWindow) {
-    createMainWindow();
-  }
-
-  if (!mainWindow) {
-    return;
-  }
-
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
-  mainWindow.focus();
-
-  await mainWindow.loadURL(targetUrl);
-}
-
-function registerProtocolClient(): void {
-  if (!app.isPackaged && process.platform === "win32") {
-    app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL, process.execPath, [
-      process.argv[1],
-    ]);
-    return;
-  }
-
-  app.setAsDefaultProtocolClient(DESKTOP_PROTOCOL);
-}
-
 function sendRendererKey(keyCode: string): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return;
@@ -1471,12 +1412,19 @@ app.on("second-instance", (_event, argv) => {
 
   const deepLink = findDeepLinkFromArgs(argv);
   if (deepLink) {
-    void handleDeepLink(deepLink);
+    void handleDeepLink({
+      rawDeepLink: deepLink,
+      protocol: DESKTOP_PROTOCOL,
+      resolveAppUrl,
+      logDesktop,
+      getMainWindow: () => mainWindow,
+      createMainWindow,
+    });
   }
 });
 
 app.whenReady().then(async () => {
-  registerProtocolClient();
+  registerProtocolClient(app, DESKTOP_PROTOCOL);
   applyAutoLaunchSetting();
   restoreDesktopTasks();
   recomputeDesktopTaskSummary();
@@ -1506,13 +1454,27 @@ app.whenReady().then(async () => {
 
   const startupDeepLink = findDeepLinkFromArgs(process.argv);
   if (startupDeepLink) {
-    void handleDeepLink(startupDeepLink);
+    void handleDeepLink({
+      rawDeepLink: startupDeepLink,
+      protocol: DESKTOP_PROTOCOL,
+      resolveAppUrl,
+      logDesktop,
+      getMainWindow: () => mainWindow,
+      createMainWindow,
+    });
   }
 });
 
 app.on("open-url", (event, url) => {
   event.preventDefault();
-  void handleDeepLink(url);
+  void handleDeepLink({
+    rawDeepLink: url,
+    protocol: DESKTOP_PROTOCOL,
+    resolveAppUrl,
+    logDesktop,
+    getMainWindow: () => mainWindow,
+    createMainWindow,
+  });
 });
 
 app.on("window-all-closed", () => {
