@@ -22,12 +22,7 @@ import {
 import { join } from "node:path";
 import {
   IPC_CHANNELS,
-  type DesktopTaskCategory,
-  type DesktopTaskInput,
-  type DesktopTaskRecord,
-  type DesktopTaskStatus,
   type DesktopNotificationRequest,
-  type DesktopTaskSummary,
   type RuntimeInfo,
 } from "../shared/ipc";
 import {
@@ -49,6 +44,7 @@ import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
+import { createDesktopTaskStore } from "./desktopTaskStore";
 import {
   DESKTOP_PROTOCOL,
   findDeepLinkFromArgs,
@@ -72,10 +68,7 @@ let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
 let isQuitting = false;
-let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
-let desktopTasks = new Map<string, DesktopTaskRecord>();
 let logWriteChain: Promise<void> = Promise.resolve();
-let persistDesktopTasksTimer: ReturnType<typeof setTimeout> | null = null;
 let logWriteCount = 0;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
@@ -84,6 +77,12 @@ const LOG_ROTATION_CHECK_INTERVAL = 200;
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
   logDesktop: (message: string) => logDesktop(message),
+});
+
+const desktopTaskStore = createDesktopTaskStore({
+  getUserDataPath: () => app.getPath("userData"),
+  getDesktopTasksPath,
+  logDesktop,
 });
 
 function getConfiguredExternalOrigins(): Set<string> | null {
@@ -157,51 +156,6 @@ function getManagedBackendEnv(): NodeJS.ProcessEnv {
 function parseBool(value: string | undefined): boolean {
   if (!value) return false;
   return value === "1" || value.toLowerCase() === "true";
-}
-
-function sanitizeTaskStatus(value: unknown): DesktopTaskStatus | null {
-  if (value === "in_progress" || value === "error" || value === "done") {
-    return value;
-  }
-  return null;
-}
-
-function sanitizeTaskCategory(value: unknown): DesktopTaskCategory | null {
-  if (value === "download" || value === "transcript") {
-    return value;
-  }
-  return null;
-}
-
-function sanitizeTaskInput(raw: unknown): DesktopTaskInput | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-
-  const id = typeof raw.id === "string" ? raw.id.trim() : "";
-  const title = typeof raw.title === "string" ? raw.title.trim() : "";
-  const detail = typeof raw.detail === "string" ? raw.detail.trim() : "";
-  const category = sanitizeTaskCategory(raw.category);
-  const status = sanitizeTaskStatus(raw.status);
-
-  if (!id || !title || !category || !status) {
-    return null;
-  }
-
-  return {
-    id,
-    title: title.slice(0, 200),
-    category,
-    status,
-    detail: detail.slice(0, 200),
-  };
-}
-
-function toTaskRecord(input: DesktopTaskInput): DesktopTaskRecord {
-  return {
-    ...input,
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 function shouldEnableTray(): boolean {
@@ -808,87 +762,6 @@ function sendRendererKey(keyCode: string): void {
   });
 }
 
-async function persistDesktopTasksNow(): Promise<void> {
-  try {
-    await mkdirAsync(app.getPath("userData"), { recursive: true });
-    const payload = Array.from(desktopTasks.values());
-    await writeFileAsync(
-      getDesktopTasksPath(),
-      JSON.stringify(payload, null, 2),
-      "utf8",
-    );
-  } catch (error) {
-    logDesktop(
-      `Failed to persist desktop tasks: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
-
-function persistDesktopTasks(): void {
-  if (persistDesktopTasksTimer) {
-    clearTimeout(persistDesktopTasksTimer);
-  }
-
-  persistDesktopTasksTimer = setTimeout(() => {
-    persistDesktopTasksTimer = null;
-    void persistDesktopTasksNow();
-  }, 120);
-}
-
-function restoreDesktopTasks(): void {
-  try {
-    const taskPath = getDesktopTasksPath();
-    if (!existsSync(taskPath)) {
-      desktopTasks = new Map<string, DesktopTaskRecord>();
-      return;
-    }
-
-    const raw = readFileSync(taskPath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      desktopTasks = new Map<string, DesktopTaskRecord>();
-      return;
-    }
-
-    const next = new Map<string, DesktopTaskRecord>();
-    for (const item of parsed) {
-      const sanitized = sanitizeTaskInput(item);
-      if (!sanitized) {
-        continue;
-      }
-      const updatedAt =
-        typeof item?.updatedAt === "string" && item.updatedAt.trim()
-          ? item.updatedAt
-          : new Date().toISOString();
-      next.set(sanitized.id, {
-        ...sanitized,
-        updatedAt,
-      });
-    }
-    desktopTasks = next;
-  } catch (error) {
-    logDesktop(
-      `Failed to restore desktop tasks: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    desktopTasks = new Map<string, DesktopTaskRecord>();
-  }
-}
-
-function recomputeDesktopTaskSummary(): void {
-  let running = 0;
-  let failed = 0;
-
-  for (const task of desktopTasks.values()) {
-    if (task.status === "in_progress") {
-      running += 1;
-    } else if (task.status === "error") {
-      failed += 1;
-    }
-  }
-
-  desktopTaskSummary = { running, failed };
-}
-
 async function promptRelaunch(title: string, detail: string): Promise<void> {
   const response = await dialog.showMessageBox({
     type: "error",
@@ -1093,7 +966,7 @@ async function createDiagnosticWindow(issue: StartupIssue) {
 const trayManager = createTrayManager({
   shouldEnableTray,
   loadDesktopIcon,
-  getDesktopTaskSummary: () => desktopTaskSummary,
+  getDesktopTaskSummary: () => desktopTaskStore.getSummary(),
   showMainWindow: () => {
     if (!mainWindow) {
       createMainWindow();
@@ -1170,33 +1043,18 @@ ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, (event) => {
 
 ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
   assertTrustedIpcSender(_event, IPC_CHANNELS.upsertTask);
-  const task = sanitizeTaskInput(rawTask);
-  if (!task) {
+  const updated = desktopTaskStore.upsert(rawTask);
+  if (!updated) {
     return false;
   }
-
-  desktopTasks.set(task.id, toTaskRecord(task));
-  recomputeDesktopTaskSummary();
-  persistDesktopTasks();
   trayManager.rebuildTrayMenu();
   return true;
 });
 
 ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
   assertTrustedIpcSender(_event, IPC_CHANNELS.removeTask);
-  if (typeof rawTaskId !== "string") {
-    return false;
-  }
-
-  const taskId = rawTaskId.trim();
-  if (!taskId) {
-    return false;
-  }
-
-  const removed = desktopTasks.delete(taskId);
+  const removed = desktopTaskStore.remove(rawTaskId);
   if (removed) {
-    recomputeDesktopTaskSummary();
-    persistDesktopTasks();
     trayManager.rebuildTrayMenu();
   }
   return removed;
@@ -1204,16 +1062,12 @@ ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
 
 ipcMain.handle(IPC_CHANNELS.listTasks, (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.listTasks);
-  return Array.from(desktopTasks.values()).sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
+  return desktopTaskStore.list();
 });
 
 ipcMain.handle(IPC_CHANNELS.clearTasks, (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.clearTasks);
-  desktopTasks.clear();
-  recomputeDesktopTaskSummary();
-  persistDesktopTasks();
+  desktopTaskStore.clear();
   trayManager.rebuildTrayMenu();
   return true;
 });
@@ -1292,7 +1146,7 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
       arch: process.arch,
     },
     managedBackendActive: Boolean(managedBackendProcess),
-    taskSummary: desktopTaskSummary,
+    taskSummary: desktopTaskStore.getSummary(),
   };
 
   let settingsSnapshot: Record<string, unknown> | null = null;
@@ -1426,8 +1280,7 @@ app.on("second-instance", (_event, argv) => {
 app.whenReady().then(async () => {
   registerProtocolClient(app, DESKTOP_PROTOCOL);
   applyAutoLaunchSetting();
-  restoreDesktopTasks();
-  recomputeDesktopTaskSummary();
+  desktopTaskStore.restore();
   setupDesktopApplicationMenu({
     getMainWindow: () => mainWindow,
     loadWindowUrl,
