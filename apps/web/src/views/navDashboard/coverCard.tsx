@@ -1,0 +1,159 @@
+interface CoverCardItem {
+  id?: string;
+  itemId?: string;
+  collectionId?: string;
+  summary?: string;
+  stat?: string;
+  actionText?: string;
+  path?: string;
+  sourceCollectionId?: string;
+  sourceId?: string;
+  title: string;
+  subtitle: string;
+  coverGlyph: string;
+  coverTone: string;
+  coverImage?: string;
+  type?: string;
+  sourceType?: string;
+  modeBadge?: string;
+  chapterBadge?: string;
+  progress?: number;
+}
+
+const colorTones = [
+  "from-accent-primary/20 via-accent-secondary/20 to-semantic-info/20",
+  "from-semantic-warning/25 via-accent-primary/12 to-semantic-info/20",
+  "from-semantic-success/25 via-accent-primary/10 to-accent-secondary/18",
+  "from-semantic-info/24 via-accent-secondary/16 to-accent-primary/15",
+  "from-accent-secondary/24 via-accent-primary/14 to-semantic-warning/16",
+];
+
+const safeTitle = (value: unknown, fallback = "Untitled") => {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+};
+
+export const titleGlyph = (value: unknown) => {
+  const trimmed = safeTitle(value, "EN");
+  if (!trimmed) return "EN";
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return `${parts[0][0] || "E"}${parts[1][0] || "N"}`.toUpperCase();
+};
+
+export const withTone = (index: number) =>
+  colorTones[index % colorTones.length];
+
+const isAudiobookItem = (item: CoverCardItem) => {
+  if (item.sourceType) {
+    return item.sourceType === "audiobook";
+  }
+  return item.type?.toLowerCase() === "audiobook";
+};
+
+export const backButtonClass =
+  "inline-flex items-center gap-2 rounded-full border border-border bg-bg-surface px-4 py-2 text-sm font-semibold text-text-primary shadow-lg backdrop-blur-xl transition hover:bg-bg-elevated";
+
+export const elevatedCardClass =
+  "rounded-2xl border border-border bg-bg-surface/95 shadow-xl backdrop-blur-xl";
+
+export const CoverCard = ({
+  item,
+  forceAspectClass,
+}: {
+  item: CoverCardItem;
+  forceAspectClass?: string;
+}) => {
+  const isPodcast = item.type === "Podcast" || item.sourceType === "podcast";
+  const label = item.type || (item.sourceType || "source").toUpperCase();
+  const coverImage = item.coverImage;
+  const isAudiobook = isAudiobookItem(item);
+  const useAudiobookMockCover = !coverImage && isAudiobook;
+  const itemTitle = safeTitle(item.title);
+  const itemSubtitle = safeTitle(item.subtitle, "Learning source");
+  const aspectClass =
+    forceAspectClass || (isPodcast ? "aspect-square" : "aspect-[2/3]");
+
+  return (
+    <div
+      className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg`}
+    >
+      {coverImage ? (
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{
+            backgroundImage: `url("${coverImage.replaceAll('"', "%22")}")`,
+          }}
+        />
+      ) : useAudiobookMockCover ? (
+        <>
+          <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-semantic-warning-rgb)/0.26)_0%,rgb(var(--color-bg-surface-rgb)/0.94)_42%,rgb(var(--color-accent-primary-rgb)/0.22)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-bg-surface-rgb)/0.34),transparent_44%),linear-gradient(180deg,rgb(var(--color-semantic-warning-rgb)/0.15)_0%,rgb(var(--color-bg-surface-rgb)/0.01)_46%,rgb(var(--color-accent-primary-rgb)/0.13)_100%)]" />
+          <div className="absolute inset-x-[11%] top-[17%] bottom-[13%] flex flex-col items-center justify-center overflow-hidden text-center">
+            <div className="w-full max-w-full">
+              <p className="line-clamp-3 break-words [overflow-wrap:anywhere] font-serif text-[14px] font-semibold leading-[1.2] tracking-[0.02em] text-text-primary drop-shadow-[0_1px_0_rgb(var(--color-bg-surface-rgb)/0.3)]">
+                {itemTitle}
+              </p>
+              <p className="mt-2 line-clamp-1 break-words [overflow-wrap:anywhere] text-[8px] font-medium uppercase tracking-[0.14em] text-text-secondary/90">
+                {itemSubtitle}
+              </p>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-bg-surface-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-bg-surface-rgb)/0.32),transparent_42%)]" />
+          <div className="absolute inset-x-2 top-8 rounded-lg border border-border-default/55 bg-bg-surface/82 p-2.5 backdrop-blur-sm">
+            <p className="line-clamp-2 text-[11px] font-bold leading-tight text-text-primary">
+              {itemTitle}
+            </p>
+            <p className="mt-1 line-clamp-1 text-[9px] font-medium uppercase tracking-wide text-text-muted">
+              {itemSubtitle}
+            </p>
+          </div>
+        </>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-bg-overlay/35 via-transparent to-bg-elevated/35" />
+      <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+        <div className="inline-flex items-center rounded-full border border-border-default bg-bg-surface/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+          {label}
+        </div>
+        {item.modeBadge || item.chapterBadge ? (
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {item.modeBadge ? (
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+                {item.modeBadge}
+              </span>
+            ) : null}
+            {item.chapterBadge ? (
+              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-bg-overlay/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+                {item.chapterBadge}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
+        <span className="text-2xl font-bold tracking-tight">
+          {item.coverGlyph}
+        </span>
+        {typeof item.progress === "number" ? (
+          <span className="rounded-full bg-accent-primary/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
+            {item.progress}%
+          </span>
+        ) : null}
+      </div>
+      {typeof item.progress === "number" ? (
+        <div className="absolute bottom-0 left-0 h-1.5 w-full bg-bg-elevated/70">
+          <div
+            className="h-full bg-accent-primary"
+            style={{ width: `${item.progress}%` }}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+};
