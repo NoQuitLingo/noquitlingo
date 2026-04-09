@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.learning.proficiency_service import proficiency_service
 from app.api.deps.auth import get_current_user_id
-from app.services.core.cache_service import cache_service
+from app.services.core.cache_invalidation import invalidate_vocab_review_content
 from app.core.db import get_db
 from app.models.orm import ReviewItem
 
@@ -92,9 +92,7 @@ async def update_word_proficiency(
             if updated_review_items > 0 or removed_from_review_items > 0:
                 await db.commit()
 
-        await cache_service.bump_version("vocab", user_id)
-        await cache_service.bump_version("review", user_id)
-        await cache_service.bump_version("content", user_id)
+        await invalidate_vocab_review_content(user_id)
 
         return {
             "status": "success",

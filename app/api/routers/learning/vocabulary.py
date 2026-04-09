@@ -28,6 +28,10 @@ from app.models.learning.vocabulary_schemas import (
     VocabularyLogRequest,
 )
 from app.api.deps.auth import get_current_user
+from app.services.core.cache_invalidation import (
+    invalidate_vocab_and_content,
+    invalidate_vocab_review_content,
+)
 from app.services.core.cache_service import cache_service
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
@@ -82,8 +86,7 @@ async def log_vocabulary_lookup(
     db.add(log_entry)
     await db.commit()
 
-    await cache_service.bump_version("vocab", current_user.user_id_str)
-    await cache_service.bump_version("content", current_user.user_id_str)
+    await invalidate_vocab_and_content(current_user.user_id_str)
 
     return {"status": "logged", "id": log_entry.id}
 
@@ -138,9 +141,7 @@ async def delete_lookup_log(
     await db.delete(log_entry)
     await db.commit()
 
-    await cache_service.bump_version("vocab", current_user.user_id_str)
-    await cache_service.bump_version("review", current_user.user_id_str)
-    await cache_service.bump_version("content", current_user.user_id_str)
+    await invalidate_vocab_review_content(current_user.user_id_str)
 
     return VocabularyDeleteResponse(
         status="deleted",

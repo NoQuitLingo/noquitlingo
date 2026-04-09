@@ -1,0 +1,12 @@
+from app.services.core.cache_service import cache_service
+
+
+async def invalidate_vocab_review_content(user_id: str) -> None:
+    await cache_service.bump_version("vocab", user_id)
+    await cache_service.bump_version("review", user_id)
+    await cache_service.bump_version("content", user_id)
+
+
+async def invalidate_vocab_and_content(user_id: str) -> None:
+    await cache_service.bump_version("vocab", user_id)
+    await cache_service.bump_version("content", user_id)
