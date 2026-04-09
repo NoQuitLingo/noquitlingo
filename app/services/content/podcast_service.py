@@ -11,7 +11,6 @@ Uses the Shared Feed Model:
 import logging
 import hashlib
 import secrets
-from hmac import compare_digest
 from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
@@ -36,6 +35,13 @@ from app.models.content.podcast_orm import (
 )
 from app.models.orm import ContentProgressCursor
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.content.podcast_session_math import (
+    coerce_occurred_at,
+    hash_session_token,
+    resolve_elapsed_seconds_v2,
+    resolve_total_active_seconds,
+    verify_session_token,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1427,66 +1433,6 @@ class PodcastService:
 
     # --- Listening Session (Analytics) ---
 
-    @staticmethod
-    def _hash_session_token(token: str) -> str:
-        return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-    @classmethod
-    def _verify_session_token(
-        cls, stored_hash: Optional[str], provided_token: Optional[str]
-    ) -> bool:
-        if not stored_hash or not provided_token:
-            return False
-        return compare_digest(stored_hash, cls._hash_session_token(provided_token))
-
-    @staticmethod
-    def _clamp_seconds(value: Optional[float], max_seconds: float) -> float:
-        if value is None:
-            return 0.0
-        return max(0.0, min(float(value), max_seconds))
-
-    @classmethod
-    def _resolve_elapsed_seconds_v2(
-        cls,
-        previous_client_ts_ms: Optional[int],
-        current_client_ts_ms: int,
-        previous_server_ts: Optional[datetime],
-        now_utc: datetime,
-    ) -> float:
-        dt_client = None
-        if previous_client_ts_ms is not None:
-            dt_client = cls._clamp_seconds(
-                (float(current_client_ts_ms) - float(previous_client_ts_ms)) / 1000.0,
-                cls.PODCAST_V2_MAX_STEP_SECONDS,
-            )
-
-        dt_server = None
-        if previous_server_ts is not None:
-            dt_server = cls._clamp_seconds(
-                (now_utc - previous_server_ts).total_seconds(),
-                cls.PODCAST_V2_MAX_STEP_SECONDS,
-            )
-
-        if dt_client is None and dt_server is None:
-            return 0.0
-        if dt_client is None:
-            return float(dt_server or 0.0)
-        if dt_server is None:
-            return float(dt_client)
-
-        if abs(dt_client - dt_server) <= cls.PODCAST_V2_MAX_CLOCK_SKEW_SECONDS:
-            return float(dt_client)
-        return float(dt_server)
-
-    @staticmethod
-    def _coerce_occurred_at(client_ts_ms: int, fallback_now: datetime) -> datetime:
-        try:
-            if client_ts_ms <= 0:
-                return fallback_now
-            return datetime.utcfromtimestamp(client_ts_ms / 1000.0)
-        except (OverflowError, OSError, ValueError):
-            return fallback_now
-
     async def start_listening_session_v2(
         self,
         db: AsyncSession,
@@ -1501,7 +1447,7 @@ class PodcastService:
             episode_id=episode_id,
             listening_mode=listening_mode,
             tracking_version=2,
-            session_token_hash=self._hash_session_token(session_token),
+            session_token_hash=hash_session_token(session_token),
             last_seq=0,
             last_client_ts_ms=None,
             last_server_ts=now_utc,
@@ -1565,7 +1511,7 @@ class PodcastService:
         token_required = (
             user_id is None or reason in self.PODCAST_V2_TOKEN_REQUIRED_REASONS
         )
-        if token_required and not self._verify_session_token(
+        if token_required and not verify_session_token(
             session.session_token_hash, session_token
         ):
             raise PermissionError("Invalid session token")
@@ -1579,18 +1525,20 @@ class PodcastService:
             }
 
         now_utc = datetime.utcnow()
-        elapsed_seconds = self._resolve_elapsed_seconds_v2(
+        elapsed_seconds = resolve_elapsed_seconds_v2(
             previous_client_ts_ms=session.last_client_ts_ms,
             current_client_ts_ms=int(client_ts_ms),
             previous_server_ts=session.last_server_ts,
             now_utc=now_utc,
+            max_step_seconds=self.PODCAST_V2_MAX_STEP_SECONDS,
+            max_clock_skew_seconds=self.PODCAST_V2_MAX_CLOCK_SKEW_SECONDS,
         )
         applied_delta_seconds = (
             int(round(elapsed_seconds)) if bool(session.last_is_playing) else 0
         )
         applied_delta_seconds = max(0, applied_delta_seconds)
 
-        occurred_at = self._coerce_occurred_at(int(client_ts_ms), fallback_now=now_utc)
+        occurred_at = coerce_occurred_at(int(client_ts_ms), fallback_now=now_utc)
 
         delta = PodcastListeningDelta(
             session_id=session.id,
@@ -1666,35 +1614,6 @@ class PodcastService:
             user_id=user_id,
         )
 
-    @staticmethod
-    def _resolve_total_active_seconds(
-        previous_total_active_seconds: int,
-        previous_last_position_seconds: float,
-        reported_total_active_seconds: int,
-        reported_last_position_seconds: float,
-    ) -> int:
-        """Merge reported active seconds with server state conservatively.
-
-        We trust client-reported active time first, then recover missed foreground/
-        background intervals from positive playback position delta after the first
-        meaningful checkpoint in this session.
-        """
-
-        previous_total = max(0, int(previous_total_active_seconds or 0))
-        previous_position = max(0.0, float(previous_last_position_seconds or 0.0))
-        reported_total = max(0, int(reported_total_active_seconds or 0))
-        reported_position = max(0.0, float(reported_last_position_seconds or 0.0))
-
-        merged_total = max(previous_total, reported_total)
-
-        has_checkpoint = previous_total > 0 or previous_position > 0
-        if has_checkpoint:
-            position_gain = max(0.0, reported_position - previous_position)
-            if position_gain > 0:
-                merged_total = max(merged_total, previous_total + int(position_gain))
-
-        return merged_total
-
     async def start_listening_session(
         self,
         db: AsyncSession,
@@ -1751,7 +1670,7 @@ class PodcastService:
         if not session:
             return None
 
-        session.total_active_seconds = self._resolve_total_active_seconds(
+        session.total_active_seconds = resolve_total_active_seconds(
             previous_total_active_seconds=session.total_active_seconds,
             previous_last_position_seconds=session.last_position_seconds,
             reported_total_active_seconds=total_active_seconds,
@@ -1796,7 +1715,7 @@ class PodcastService:
             return None
 
         session.ended_at = datetime.utcnow()
-        session.total_active_seconds = self._resolve_total_active_seconds(
+        session.total_active_seconds = resolve_total_active_seconds(
             previous_total_active_seconds=session.total_active_seconds,
             previous_last_position_seconds=session.last_position_seconds,
             reported_total_active_seconds=total_active_seconds,
