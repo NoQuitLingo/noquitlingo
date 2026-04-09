@@ -15,8 +15,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
-from sqlalchemy import select, func, and_, update, case
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -26,11 +25,12 @@ from app.models.content.podcast_orm import (
     PodcastEpisode,
     UserEpisodeState,
     PodcastListeningSession,
-    PodcastFavoriteEpisode,
 )
-from app.models.orm import ContentProgressCursor
-from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.content.podcast_favorite_service import PodcastFavoriteService
 from app.services.content.podcast_feed_service import PodcastFeedService
+from app.services.content.podcast_playback_state_service import (
+    PodcastPlaybackStateService,
+)
 from app.services.content.podcast_session_service import PodcastSessionService
 from app.services.content.podcast_trending import podcast_trending_service
 
@@ -45,6 +45,8 @@ class PodcastService:
 
     def __init__(self) -> None:
         self.feed = PodcastFeedService()
+        self.playback = PodcastPlaybackStateService()
+        self.favorites = PodcastFavoriteService()
         self.sessions = PodcastSessionService(self.update_episode_state)
 
     @staticmethod
@@ -607,146 +609,34 @@ class PodcastService:
         playback_rate: float = 1.0,
         commit: bool = True,
     ) -> Optional[UserEpisodeState]:
-        """
-        Update or create user's episode state (UPSERT).
-        Used for resume playback functionality.
-        Returns the updated state, or None if update was rejected (conflict).
-        """
-        # Default timestamp if not provided (for legacy calls)
-        if timestamp is None:
-            timestamp = datetime.utcnow()
-
-        # Check for conflict if device_id is provided
-        if device_id:
-            stmt = select(UserEpisodeState).where(
-                UserEpisodeState.user_id == user_id,
-                UserEpisodeState.episode_id == episode_id,
-            )
-            result = await db.execute(stmt)
-            current = result.scalar_one_or_none()
-
-            if current and current.last_synced_at:
-                # If incoming timestamp is older than last sync, reject
-                # Note: We compare timestamps to ensure latest wins
-                if timestamp <= current.last_synced_at:
-                    return None
-
-        stmt = pg_insert(UserEpisodeState).values(
+        return await self.playback.update_episode_state(
+            db=db,
             user_id=user_id,
             episode_id=episode_id,
-            current_position_seconds=position,
+            position=position,
             is_finished=is_finished,
-            listened_at=timestamp,
+            duration=duration,
             device_id=device_id,
             device_type=device_type,
-            last_synced_at=timestamp,
+            timestamp=timestamp,
             playback_rate=playback_rate,
+            commit=commit,
         )
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_user_episode_state",
-            set_={
-                "current_position_seconds": position,
-                # Make is_finished sticky: once true, stays true (unless we add specific un-finish logic later)
-                # This prevents playback updates (is_finished=False) from overwriting "Played" status
-                "is_finished": case(
-                    (UserEpisodeState.is_finished.is_(True), True),
-                    else_=stmt.excluded.is_finished,
-                ),
-                "listened_at": timestamp,
-                "updated_at": datetime.utcnow(),
-                "device_id": device_id if device_id else UserEpisodeState.device_id,
-                "device_type": device_type
-                if device_type
-                else UserEpisodeState.device_type,
-                "last_synced_at": timestamp
-                if device_id
-                else UserEpisodeState.last_synced_at,
-                "playback_rate": playback_rate,
-            },
-        )
-        await db.execute(stmt)
-
-        # Update episode duration if provided and different
-        if duration:
-            # We update the global episode duration to fix RSS mismatches
-            ep_update_stmt = (
-                update(PodcastEpisode)
-                .where(PodcastEpisode.id == episode_id)
-                .values(duration_seconds=duration)
-            )
-            await db.execute(ep_update_stmt)
-
-        await upsert_progress_cursor(
-            db,
-            user_id=user_id,
-            source_type="podcast",
-            content_id=str(episode_id),
-            track_index=0,
-            position_seconds=float(max(position, 0.0)),
-            duration_seconds=float(duration) if duration else None,
-            is_finished=is_finished,
-            last_mode=None,
-            keep_max_position=not is_finished,
-        )
-
-        if commit:
-            await db.commit()
-        else:
-            await db.flush()
-
-        # Return the state
-        state_stmt = select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == episode_id,
-        )
-        result = await db.execute(state_stmt)
-        return result.scalar_one()
 
     async def get_episode_state(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> Optional[UserEpisodeState]:
-        """Get user's episode state for resume."""
-        stmt = select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == episode_id,
-        )
-        result = await db.execute(stmt)
-        return result.scalar_one_or_none()
+        return await self.playback.get_episode_state(db, user_id, episode_id)
 
     async def get_last_position(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> float:
-        """Get the last playback position for resume."""
-        state = await self.get_episode_state(db, user_id, episode_id)
-        return state.current_position_seconds if state else 0.0
+        return await self.playback.get_last_position(db, user_id, episode_id)
 
     async def list_devices(
         self, db: AsyncSession, user_id: str
     ) -> List[Dict[str, Any]]:
-        """List all devices for the current user."""
-        stmt = (
-            select(
-                UserEpisodeState.device_id,
-                UserEpisodeState.device_type,
-                func.max(UserEpisodeState.last_synced_at).label("last_active"),
-            )
-            .where(
-                UserEpisodeState.user_id == user_id,
-                UserEpisodeState.device_id.isnot(None),
-            )
-            .group_by(UserEpisodeState.device_id, UserEpisodeState.device_type)
-        )
-
-        result = await db.execute(stmt)
-        devices = [
-            {
-                "device_id": row.device_id,
-                "device_type": row.device_type,
-                "last_active": row.last_active,
-            }
-            for row in result
-        ]
-        return devices
+        return await self.playback.list_devices(db, user_id)
 
     # --- Listening Session (Analytics) ---
 
@@ -871,168 +761,27 @@ class PodcastService:
     async def get_recently_played(
         self, db: AsyncSession, user_id: str, limit: int = 10
     ) -> List[Dict[str, Any]]:
-        """
-        Get recently played episodes with their last position.
-        Based on UserEpisodeState.listened_at (most recent first).
-        """
-        stmt = (
-            select(PodcastEpisode, PodcastFeed, UserEpisodeState)
-            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-            .join(
-                PodcastFeedSubscription,
-                and_(
-                    PodcastFeedSubscription.feed_id == PodcastFeed.id,
-                    PodcastFeedSubscription.user_id == user_id,
-                ),
-            )
-            .join(UserEpisodeState, UserEpisodeState.episode_id == PodcastEpisode.id)
-            .where(
-                UserEpisodeState.user_id == user_id,
-                UserEpisodeState.is_finished == False,  # noqa: E712
-            )
-            .order_by(UserEpisodeState.listened_at.desc())
-            .limit(limit)
-        )
-
-        result = await db.execute(stmt)
-        rows = result.all()
-
-        recently_played = []
-        for episode, feed, state in rows:
-            recently_played.append(
-                {
-                    "episode": {
-                        "id": episode.id,
-                        "title": episode.title,
-                        "audio_url": episode.audio_url,
-                        "duration_seconds": episode.duration_seconds,
-                        "image_url": episode.image_url,
-                    },
-                    "feed": {
-                        "id": feed.id,
-                        "title": feed.title,
-                        "image_url": feed.image_url,
-                    },
-                    "last_position_seconds": state.current_position_seconds,
-                    "last_played_at": state.listened_at.isoformat()
-                    if state.listened_at
-                    else None,
-                }
-            )
-
-        return recently_played
+        return await self.playback.get_recently_played(db, user_id, limit=limit)
 
     async def cleanup_unsubscribed_progress(
         self, db: AsyncSession, user_id: str
     ) -> Dict[str, int]:
-        """Remove podcast progress rows that belong to feeds user is not subscribed to."""
-        subscribed_feed_ids_result = await db.execute(
-            select(PodcastFeedSubscription.feed_id).where(
-                PodcastFeedSubscription.user_id == user_id
-            )
-        )
-        subscribed_feed_ids = {
-            int(feed_id)
-            for feed_id in subscribed_feed_ids_result.scalars().all()
-            if isinstance(feed_id, int)
-        }
-
-        episode_feed_rows_result = await db.execute(
-            select(PodcastEpisode.id, PodcastEpisode.feed_id)
-        )
-        episode_feed_map = {
-            int(episode_id): int(feed_id)
-            for episode_id, feed_id in episode_feed_rows_result.all()
-            if isinstance(episode_id, int) and isinstance(feed_id, int)
-        }
-
-        removed_state_count = 0
-        state_rows_result = await db.execute(
-            select(UserEpisodeState).where(UserEpisodeState.user_id == user_id)
-        )
-        for row in state_rows_result.scalars().all():
-            feed_id = episode_feed_map.get(int(row.episode_id))
-            if feed_id is None or feed_id not in subscribed_feed_ids:
-                await db.delete(row)
-                removed_state_count += 1
-
-        removed_cursor_count = 0
-        cursor_rows_result = await db.execute(
-            select(ContentProgressCursor).where(
-                ContentProgressCursor.user_id == user_id,
-                ContentProgressCursor.source_type == "podcast",
-            )
-        )
-        for cursor in cursor_rows_result.scalars().all():
-            try:
-                episode_id = int(cursor.content_id)
-            except (TypeError, ValueError):
-                episode_id = 0
-
-            feed_id = episode_feed_map.get(episode_id)
-            if feed_id is None or feed_id not in subscribed_feed_ids:
-                await db.delete(cursor)
-                removed_cursor_count += 1
-
-        await db.commit()
-
-        return {
-            "removed_user_episode_states": removed_state_count,
-            "removed_content_progress_cursors": removed_cursor_count,
-        }
+        return await self.playback.cleanup_unsubscribed_progress(db, user_id)
 
     async def set_episode_favorite(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> bool:
-        """
-        Mark an episode as favorite for user.
-        Returns False if episode does not exist.
-        """
-        episode_stmt = select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id)
-        episode_result = await db.execute(episode_stmt)
-        if episode_result.scalar_one_or_none() is None:
-            return False
-
-        stmt = pg_insert(PodcastFavoriteEpisode).values(
-            user_id=user_id,
-            episode_id=episode_id,
-        )
-        stmt = stmt.on_conflict_do_nothing(constraint="uq_podcast_favorite_episode")
-        await db.execute(stmt)
-        await db.commit()
-        return True
+        return await self.favorites.set_episode_favorite(db, user_id, episode_id)
 
     async def remove_episode_favorite(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> bool:
-        """
-        Remove favorite flag for user and episode.
-        Returns True when a favorite relation existed.
-        """
-        stmt = select(PodcastFavoriteEpisode).where(
-            PodcastFavoriteEpisode.user_id == user_id,
-            PodcastFavoriteEpisode.episode_id == episode_id,
-        )
-        result = await db.execute(stmt)
-        favorite = result.scalar_one_or_none()
-        if not favorite:
-            return False
-
-        await db.delete(favorite)
-        await db.commit()
-        return True
+        return await self.favorites.remove_episode_favorite(db, user_id, episode_id)
 
     async def get_favorite_episode_ids(
         self, db: AsyncSession, user_id: str
     ) -> List[int]:
-        """
-        Get all favorite episode IDs for user.
-        """
-        stmt = select(PodcastFavoriteEpisode.episode_id).where(
-            PodcastFavoriteEpisode.user_id == user_id
-        )
-        result = await db.execute(stmt)
-        return list(result.scalars().all())
+        return await self.favorites.get_favorite_episode_ids(db, user_id)
 
     async def get_favorite_episodes(
         self,
@@ -1041,71 +790,12 @@ class PodcastService:
         limit: int = 50,
         offset: int = 0,
     ) -> List[Dict[str, Any]]:
-        """
-        Get favorite episodes with episode/feed details and progress.
-        """
-        stmt = (
-            select(
-                PodcastFavoriteEpisode, PodcastEpisode, PodcastFeed, UserEpisodeState
-            )
-            .join(
-                PodcastEpisode, PodcastFavoriteEpisode.episode_id == PodcastEpisode.id
-            )
-            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-            .outerjoin(
-                UserEpisodeState,
-                and_(
-                    UserEpisodeState.episode_id == PodcastEpisode.id,
-                    UserEpisodeState.user_id == user_id,
-                ),
-            )
-            .where(PodcastFavoriteEpisode.user_id == user_id)
-            .order_by(PodcastFavoriteEpisode.created_at.desc())
-            .limit(limit)
-            .offset(offset)
+        return await self.favorites.get_favorite_episodes(
+            db=db,
+            user_id=user_id,
+            limit=limit,
+            offset=offset,
         )
-
-        result = await db.execute(stmt)
-        rows = result.all()
-
-        items = []
-        for favorite, episode, feed, state in rows:
-            items.append(
-                {
-                    "episode": {
-                        "id": episode.id,
-                        "guid": episode.guid,
-                        "title": episode.title,
-                        "description": episode.description,
-                        "audio_url": episode.audio_url,
-                        "file_size": episode.file_size,
-                        "duration_seconds": episode.duration_seconds,
-                        "chapters": episode.chapters,
-                        "image_url": episode.image_url,
-                        "published_at": episode.published_at.isoformat()
-                        if episode.published_at
-                        else None,
-                        "transcript_status": episode.transcript_status,
-                        "current_position": state.current_position_seconds
-                        if state
-                        else 0.0,
-                        "is_finished": state.is_finished if state else False,
-                    },
-                    "feed": {
-                        "id": feed.id,
-                        "title": feed.title,
-                        "image_url": feed.image_url,
-                    },
-                    "last_position_seconds": state.current_position_seconds
-                    if state
-                    else 0.0,
-                    "favorited_at": favorite.created_at.isoformat()
-                    if favorite.created_at
-                    else None,
-                }
-            )
-
-        return items
 
 
 # Global singleton
