@@ -42,6 +42,10 @@ from app.services.content.podcast_session_math import (
     resolve_total_active_seconds,
     verify_session_token,
 )
+from app.services.content.podcast_feed_parsing import (
+    parse_chapters,
+    parse_duration,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -165,81 +169,6 @@ class PodcastService:
             return []
 
     # --- Feed Parsing ---
-
-    def _parse_duration(self, duration_str: Optional[str]) -> Optional[int]:
-        """Parse iTunes duration string (HH:MM:SS or seconds) to total seconds."""
-        if not duration_str:
-            return None
-
-        try:
-            # If it's just a number, treat as seconds
-            if duration_str.isdigit():
-                return int(duration_str)
-
-            # Parse HH:MM:SS or MM:SS
-            parts = duration_str.split(":")
-            if len(parts) == 3:
-                return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
-            elif len(parts) == 2:
-                return int(parts[0]) * 60 + int(parts[1])
-            return None
-        except (ValueError, TypeError):
-            return None
-
-    def _parse_chapters(self, entry: Any) -> Optional[List[Dict[str, Any]]]:
-        """
-        Parse chapters from feed entry.
-        Supports 'psc_chapters' (Podlove Simple Chapters) and 'googleplay_chapters'.
-        """
-        chapters = []
-
-        # 1. Check for Podlove Simple Chapters (psc)
-        # feedparser typically maps <psc:chapters> to entry.psc_chapters
-        if hasattr(entry, "psc_chapters"):
-            psc_chapters = entry.psc_chapters
-            # Case A: psc_chapters is a dict with 'chapters' list (common in modern feedparser)
-            if isinstance(psc_chapters, dict) and "chapters" in psc_chapters:
-                for chap in psc_chapters["chapters"]:
-                    if isinstance(chap, dict):
-                        start = chap.get("start")
-                        title = chap.get("title")
-                        image = chap.get("image")
-                        link = chap.get("href")
-
-                        if start and title:
-                            chapters.append(
-                                {
-                                    "start": start,
-                                    "title": title,
-                                    "image_url": image,
-                                    "link": link,
-                                }
-                            )
-                return chapters
-
-        # Method 2: Inspect 'tags' or flattened 'psc_chapter' if feedparser stored them differently
-        # Strategy: Look for 'psc_chapter' list directly in entry (common for flattened)
-        if "psc_chapter" in entry:
-            for chap in entry.psc_chapter:
-                if isinstance(chap, dict):
-                    start = chap.get("start")
-                    title = chap.get("title")
-                    image = chap.get("image") or chap.get(
-                        "href"
-                    )  # href often used for images in some specs? No, href is link.
-                    link = chap.get("href")
-
-                    if start and title:
-                        chapters.append(
-                            {
-                                "start": start,
-                                "title": title,
-                                "image_url": image,
-                                "link": link,
-                            }
-                        )
-
-        return chapters if chapters else None
 
     async def parse_feed(self, rss_url: str) -> Dict[str, Any]:
         """
@@ -416,12 +345,12 @@ class PodcastService:
                         "description": entry.get("summary") or entry.get("description"),
                         "audio_url": audio_url,
                         "file_size": file_size,
-                        "duration_seconds": self._parse_duration(
+                        "duration_seconds": parse_duration(
                             entry.get("itunes_duration")
                         ),
                         "image_url": episode_image,
                         "published_at": published_at,
-                        "chapters": self._parse_chapters(entry),
+                        "chapters": parse_chapters(entry),
                     }
                 )
 
