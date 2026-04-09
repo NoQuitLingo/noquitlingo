@@ -4,8 +4,6 @@ import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
-from fastapi.concurrency import run_in_threadpool
 
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,14 +28,12 @@ from app.models.orm import (
     UserSourceSubscription,
 )
 from app.services.content.podcast_service import podcast_service
-from app.services.content.content_service import content_service
 from app.services.content.source_subscription_discover import (
     fetch_discover_json,
-    invalidate_discover_json,
 )
-from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content import source_subscription_downloads as download_ops
+from app.services.content import source_subscription_refresh as refresh_ops
 
 
 DISCOVER_SCHEMA_VERSION = "1.0"
@@ -203,22 +199,6 @@ def _normalize_supports(
         if mode not in supports:
             supports.append(mode)
     return supports
-
-
-def _normalize_mode_capabilities(raw: Any) -> Dict[str, str]:
-    if not isinstance(raw, dict):
-        return {}
-    result: Dict[str, str] = {}
-    valid_values = {
-        ModeCapabilityState.NATIVE.value,
-        ModeCapabilityState.DERIVABLE.value,
-        ModeCapabilityState.UNSUPPORTED.value,
-    }
-    for mode in LearningMode:
-        value = raw.get(mode.value)
-        if isinstance(value, str) and value in valid_values:
-            result[mode.value] = value
-    return result
 
 
 def _safe_source_type(value: Any) -> Optional[DiscoverSourceType]:
@@ -518,119 +498,6 @@ async def disable_subscription(
     return True
 
 
-def _podcast_mode_capabilities() -> Dict[str, str]:
-    return {
-        LearningMode.PODCAST_NORMAL.value: ModeCapabilityState.NATIVE.value,
-        LearningMode.PODCAST_INTENSIVE.value: ModeCapabilityState.DERIVABLE.value,
-        LearningMode.READING.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_CASUAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_TIMELINE.value: ModeCapabilityState.UNSUPPORTED.value,
-    }
-
-
-def _reading_mode_capabilities() -> Dict[str, str]:
-    return {
-        LearningMode.READING.value: ModeCapabilityState.NATIVE.value,
-        LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.DERIVABLE.value,
-        LearningMode.PODCAST_NORMAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.PODCAST_INTENSIVE.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_CASUAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_TIMELINE.value: ModeCapabilityState.UNSUPPORTED.value,
-    }
-
-
-def _audiobook_mode_capabilities() -> Dict[str, str]:
-    return {
-        LearningMode.READING.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.PODCAST_NORMAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.PODCAST_INTENSIVE.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_CASUAL.value: ModeCapabilityState.NATIVE.value,
-        LearningMode.AUDIOBOOK_TIMELINE.value: ModeCapabilityState.DERIVABLE.value,
-    }
-
-
-def _build_podcast_item_resources(
-    episode: PodcastEpisode,
-) -> Dict[str, List[Dict[str, object]]]:
-    return {
-        "native": [
-            {
-                "resource_id": "res_audio_main",
-                "kind": "audio",
-                "mime": "audio/mpeg",
-                "size_bytes": episode.file_size,
-                "checksum": None,
-                "download_url": f"/api/shelf/items/{episode.id}/download",
-            }
-        ]
-    }
-
-
-def _convert_old_book_to_item(book: Dict[str, Any]) -> Dict[str, Any]:
-    mode_capabilities = {
-        LearningMode.READING.value: ModeCapabilityState.NATIVE.value,
-        LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.DERIVABLE.value,
-        LearningMode.PODCAST_NORMAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.PODCAST_INTENSIVE.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_CASUAL.value: ModeCapabilityState.UNSUPPORTED.value,
-        LearningMode.AUDIOBOOK_TIMELINE.value: ModeCapabilityState.UNSUPPORTED.value,
-    }
-    return {
-        "item_id": book.get("book_id"),
-        "item_type": "book",
-        "title": book.get("title"),
-        "published_at": book.get("published_at"),
-        "cover_url": book.get("cover_url")
-        if isinstance(book.get("cover_url"), str)
-        else None,
-        "summary": (
-            book.get("summary")
-            if isinstance(book.get("summary"), str)
-            else (
-                book.get("description")
-                if isinstance(book.get("description"), str)
-                else None
-            )
-        ),
-        "author": book.get("author"),
-        "lang": book.get("lang"),
-        "collection_id": book.get("collection_id"),
-        "is_latest": bool(book.get("is_latest", False)),
-        "tags": book.get("tags") or [],
-        "resources": {
-            "native": [
-                {
-                    "resource_id": "res_epub_main",
-                    "kind": "document",
-                    "mime": book.get("mime") or "application/epub+zip",
-                    "download_url": book.get("url"),
-                    "size_bytes": None,
-                    "checksum": None,
-                }
-            ]
-        },
-        "mode_capabilities": mode_capabilities,
-    }
-
-
-def _coerce_source_items_payload(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    raw_items = payload.get("items")
-    if isinstance(raw_items, list):
-        return [item for item in raw_items if isinstance(item, dict)]
-
-    raw_books = payload.get("books")
-    if isinstance(raw_books, list):
-        return [
-            _convert_old_book_to_item(book)
-            for book in raw_books
-            if isinstance(book, dict)
-        ]
-
-    return []
-
-
 async def refresh_source_items_for_subscription(
     db: AsyncSession,
     user_id: str,
@@ -657,281 +524,27 @@ async def refresh_source_items_for_subscription(
     changed = 0
     if source.source_type == DiscoverSourceType.PODCAST.value:
         rss_url = parse_podcast_source_id(source.source_id)
-        feed = await podcast_service.get_or_create_feed(db, rss_url)
-
-        episode_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed.id)
-        episode_result = await db.execute(episode_stmt)
-        episodes = episode_result.scalars().all()
-
-        for episode in episodes:
-            item_id = episode.guid
-            active_item_ids.add(item_id)
-            payload_capabilities = _podcast_mode_capabilities()
-            payload_detail = {
-                "feed_id": feed.id,
-                "episode_id": episode.id,
-                "audio_url": episode.audio_url,
-                "duration_seconds": episode.duration_seconds,
-                "transcript_status": episode.transcript_status,
-            }
-            payload_resources = _build_podcast_item_resources(episode)
-
-            existing = existing_items.get(item_id)
-            if existing is None:
-                db.add(
-                    SourceItem(
-                        source_db_id=source.id,
-                        item_id=item_id,
-                        title=episode.title,
-                        cover_url=episode.image_url,
-                        summary=episode.description,
-                        item_type="podcast_episode",
-                        size_bytes=episode.file_size,
-                        status="active",
-                        capabilities_json=payload_capabilities,
-                        detail_json=payload_detail,
-                        resources_json=payload_resources,
-                    )
-                )
-                changed += 1
-                continue
-
-            existing.title = episode.title
-            existing.cover_url = episode.image_url
-            existing.summary = episode.description
-            existing.item_type = "podcast_episode"
-            existing.size_bytes = episode.file_size
-            existing.status = "active"
-            existing.capabilities_json = payload_capabilities
-            existing.detail_json = payload_detail
-            existing.resources_json = payload_resources
-            changed += 1
+        changed, active_item_ids = await refresh_ops.refresh_podcast_source_items(
+            db=db,
+            source=source,
+            existing_items=existing_items,
+            rss_url=rss_url,
+        )
     elif source.source_type == DiscoverSourceType.READING.value:
-        source_detail = (
-            source.detail_json if isinstance(source.detail_json, dict) else {}
+        changed, active_item_ids = await refresh_ops.refresh_reading_source_items(
+            db=db,
+            source=source,
+            existing_items=existing_items,
+            builtin_local_provider=BUILTIN_LOCAL_PROVIDER,
+            fetch_json=_fetch_json,
         )
-        items: List[Dict[str, Any]] = []
-        if source_detail.get("provider") == BUILTIN_LOCAL_PROVIDER:
-            provider = content_service.get_provider("epub")
-            if not isinstance(provider, EpubProvider):
-                raise ValueError("EPUB provider not available")
-            books = await run_in_threadpool(provider.list_books)
-            for book in books:
-                if not isinstance(book, dict):
-                    continue
-                filename = str(book.get("filename") or "").strip()
-                if not filename:
-                    continue
-                if not filename.startswith("local/"):
-                    continue
-                book_id = book.get("id")
-                source_item_id = (
-                    str(book_id).strip()
-                    if isinstance(book_id, str) and book_id.strip()
-                    else filename
-                )
-                cover_path_raw = book.get("cover_path")
-                cover_path = ""
-                if isinstance(cover_path_raw, str):
-                    cover_path = cover_path_raw.strip()
-                cover_url = None
-                if cover_path:
-                    encoded_path = quote(cover_path, safe="")
-                    cover_url = (
-                        f"/api/content/asset?source_id=epub:{source_item_id}:0&"
-                        f"path={encoded_path}"
-                    )
-
-                items.append(
-                    {
-                        "item_id": filename,
-                        "item_type": "book",
-                        "title": book.get("title") or filename,
-                        "cover_url": cover_url,
-                        "summary": "Local EPUB resource",
-                        "resources": {"native": []},
-                        "mode_capabilities": _reading_mode_capabilities(),
-                        "size_bytes": book.get("size_bytes"),
-                        "book_id": book.get("id"),
-                        "filename": filename,
-                    }
-                )
-        else:
-            items_url = source_detail.get("items_url")
-            if not isinstance(items_url, str) or not items_url.strip():
-                raise ValueError("Source items_url is missing")
-
-            invalidate_discover_json(items_url)
-            payload = await _fetch_json(items_url)
-            items = _coerce_source_items_payload(payload)
-
-        for entry in items:
-            item_id_raw = entry.get("item_id")
-            if not isinstance(item_id_raw, str) or not item_id_raw.strip():
-                continue
-            item_id: str = item_id_raw.strip()
-            title: str = item_id
-            title_raw = entry.get("title")
-            if isinstance(title_raw, str):
-                trimmed_title = title_raw.strip()
-                if trimmed_title:
-                    title = trimmed_title
-            cover_url_value = (
-                entry.get("cover_url")
-                if isinstance(entry.get("cover_url"), str)
-                else None
-            )
-            summary_value = (
-                entry.get("summary") if isinstance(entry.get("summary"), str) else None
-            )
-            item_type_raw = entry.get("item_type")
-            item_type = (
-                item_type_raw
-                if isinstance(item_type_raw, str) and item_type_raw.strip()
-                else "book"
-            )
-
-            active_item_ids.add(item_id)
-            resources_raw = entry.get("resources")
-            resources = resources_raw if isinstance(resources_raw, dict) else {}
-            native_resources = resources.get("native")
-            size_bytes: Optional[int] = None
-            primary_download_url: Optional[str] = None
-            if isinstance(native_resources, list) and native_resources:
-                first = native_resources[0]
-                if isinstance(first, dict):
-                    if isinstance(first.get("size_bytes"), int):
-                        size_bytes = first["size_bytes"]
-                    if isinstance(first.get("download_url"), str):
-                        primary_download_url = first["download_url"]
-
-            capabilities = _normalize_mode_capabilities(entry.get("mode_capabilities"))
-            if not capabilities:
-                capabilities = {
-                    LearningMode.READING.value: ModeCapabilityState.NATIVE.value,
-                    LearningMode.SENTENCE_STUDY.value: ModeCapabilityState.DERIVABLE.value,
-                }
-
-            payload_detail: Dict[str, Any] = {
-                "published_at": entry.get("published_at"),
-                "author": entry.get("author"),
-                "lang": entry.get("lang"),
-                "collection_id": entry.get("collection_id"),
-                "is_latest": bool(entry.get("is_latest", False)),
-                "book_id": entry.get("book_id"),
-                "filename": entry.get("filename"),
-            }
-            if primary_download_url:
-                payload_detail["download_url"] = primary_download_url
-
-            existing = existing_items.get(item_id)
-            if existing is None:
-                db.add(
-                    SourceItem(
-                        source_db_id=source.id,
-                        item_id=item_id,
-                        title=title,
-                        cover_url=cover_url_value,
-                        summary=summary_value,
-                        item_type=item_type,
-                        size_bytes=size_bytes,
-                        status="active",
-                        capabilities_json=capabilities,
-                        detail_json=payload_detail,
-                        resources_json=resources,
-                    )
-                )
-                changed += 1
-                continue
-
-            existing.title = title
-            existing.cover_url = cover_url_value
-            existing.summary = summary_value
-            existing.item_type = item_type
-            existing.size_bytes = size_bytes
-            existing.status = "active"
-            existing.capabilities_json = capabilities
-            existing.detail_json = payload_detail
-            existing.resources_json = resources
-            changed += 1
     elif source.source_type == DiscoverSourceType.AUDIOBOOK.value:
-        source_detail = (
-            source.detail_json if isinstance(source.detail_json, dict) else {}
+        changed, active_item_ids = await refresh_ops.refresh_audiobook_source_items(
+            db=db,
+            source=source,
+            existing_items=existing_items,
+            builtin_local_provider=BUILTIN_LOCAL_PROVIDER,
         )
-        if source_detail.get("provider") != BUILTIN_LOCAL_PROVIDER:
-            raise ValueError("Unsupported audiobook source provider")
-
-        provider = content_service.get_provider("audiobook")
-        if not isinstance(provider, AudiobookProvider):
-            raise ValueError("Audiobook provider not available")
-
-        books = await run_in_threadpool(provider.list_audiobooks)
-        for book in books:
-            if not isinstance(book, dict):
-                continue
-            item_id_raw = book.get("id")
-            if not isinstance(item_id_raw, str) or not item_id_raw.strip():
-                continue
-            item_id = item_id_raw.strip()
-            title_raw = book.get("title")
-            title: str = item_id
-            if isinstance(title_raw, str):
-                trimmed_title = title_raw.strip()
-                if trimmed_title:
-                    title = trimmed_title
-            cover_image_url = (
-                book.get("cover_image_url")
-                if isinstance(book.get("cover_image_url"), str)
-                else None
-            )
-            description_value = (
-                book.get("description")
-                if isinstance(book.get("description"), str)
-                else None
-            )
-
-            active_item_ids.add(item_id)
-
-            payload_detail = {
-                "book_id": item_id,
-                "author": book.get("author"),
-                "description": description_value,
-                "track_count": book.get("track_count"),
-                "transcript_status": book.get("transcript_status"),
-            }
-            payload_resources: Dict[str, List[Dict[str, object]]] = {"native": []}
-            payload_capabilities = _audiobook_mode_capabilities()
-
-            existing = existing_items.get(item_id)
-            if existing is None:
-                db.add(
-                    SourceItem(
-                        source_db_id=source.id,
-                        item_id=item_id,
-                        title=title,
-                        cover_url=cover_image_url,
-                        summary=(description_value or "Local audiobook resource"),
-                        item_type="audiobook_book",
-                        size_bytes=None,
-                        status="active",
-                        capabilities_json=payload_capabilities,
-                        detail_json=payload_detail,
-                        resources_json=payload_resources,
-                    )
-                )
-                changed += 1
-                continue
-
-            existing.title = title
-            existing.cover_url = cover_image_url
-            existing.summary = description_value or "Local audiobook resource"
-            existing.item_type = "audiobook_book"
-            existing.size_bytes = None
-            existing.status = "active"
-            existing.capabilities_json = payload_capabilities
-            existing.detail_json = payload_detail
-            existing.resources_json = payload_resources
-            changed += 1
     else:
         raise ValueError("Unsupported source type in v1")
 
