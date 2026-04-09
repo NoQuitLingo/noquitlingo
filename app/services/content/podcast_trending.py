@@ -1,0 +1,300 @@
+import logging
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
+
+logger = logging.getLogger(__name__)
+
+
+class PodcastTrendingService:
+    def __init__(self) -> None:
+        self._trending_cache: Dict[str, Dict[str, Any]] = {}
+        self.cache_ttl = 12 * 3600
+        self.cache_size = 100
+        self.category_ids = [
+            "1301",
+            "1303",
+            "1304",
+            "1305",
+            "1309",
+            "1310",
+            "1311",
+            "1314",
+            "1315",
+            "1316",
+            "1318",
+            "1321",
+            "1323",
+            "1324",
+            "1325",
+            "1482",
+            "1483",
+            "1484",
+            "1486",
+            "1487",
+            "1488",
+            "1489",
+        ]
+
+    async def start_cache_refresher(self, initial_delay: int = 0):
+        import asyncio
+
+        if initial_delay > 0:
+            logger.info(
+                f"Podcast cache refresher: Waiting {initial_delay}s before first run..."
+            )
+            await asyncio.sleep(initial_delay)
+
+        while True:
+            try:
+                logger.info(
+                    f"Starting trending podcast cache refresh (Limit: {self.cache_size})..."
+                )
+                await self.refresh_trending_cache()
+                logger.info("Trending podcast cache refresh complete.")
+            except Exception as e:
+                logger.error(f"Error refreshing trending cache: {e}")
+
+            await asyncio.sleep(12 * 3600)
+
+    async def refresh_trending_cache(self):
+        await self._fetch_trending_upstream(
+            category_id=None, limit=self.cache_size, force_refresh=True
+        )
+        for cat_id in self.category_ids:
+            import asyncio
+
+            await asyncio.sleep(1.0)
+            await self._fetch_trending_upstream(
+                category_id=cat_id, limit=self.cache_size, force_refresh=True
+            )
+
+    async def _fetch_trending_upstream(
+        self,
+        category_id: Optional[str] = None,
+        limit: int = 20,
+        force_refresh: bool = False,
+    ) -> List[Dict[str, Any]]:
+        cache_key = str(category_id) if category_id else "global"
+        now = datetime.utcnow()
+
+        if not force_refresh and cache_key in self._trending_cache:
+            entry = self._trending_cache[cache_key]
+            if (now - entry["timestamp"]).total_seconds() < self.cache_ttl:
+                cached_data = entry["data"]
+                if len(cached_data) >= limit:
+                    return cached_data[:limit]
+
+        proxies = settings.PROXY_URL if settings.PROXY_URL else None
+        results: List[Dict[str, Any]] = []
+
+        try:
+            if category_id and str(category_id).isdigit():
+                url = f"https://itunes.apple.com/us/rss/toppodcasts/limit={limit}/genre={category_id}/json"
+
+                async with httpx.AsyncClient(
+                    timeout=15.0,
+                    proxy=proxies,
+                    follow_redirects=True,
+                    verify=settings.OUTBOUND_SSL_VERIFY,
+                ) as client:
+                    response = await client.get(url)
+                    response.raise_for_status()
+                    data = response.json()
+
+                feed = data.get("feed", {})
+                entries = feed.get("entry", [])
+
+                if isinstance(entries, dict):
+                    entries = [entries]
+
+                for entry in entries:
+                    try:
+                        im_name = entry.get("im:name", {})
+                        title = (
+                            im_name.get("label")
+                            if isinstance(im_name, dict)
+                            else im_name
+                        )
+
+                        im_artist = entry.get("im:artist", {})
+                        author = (
+                            im_artist.get("label")
+                            if isinstance(im_artist, dict)
+                            else im_artist
+                        )
+
+                        images = entry.get("im:image", [])
+                        artwork_url = None
+                        if images and isinstance(images, list):
+                            last_img = images[-1]
+                            artwork_url = (
+                                last_img.get("label")
+                                if isinstance(last_img, dict)
+                                else last_img
+                            )
+
+                        id_node = entry.get("id", {})
+                        itunes_id = id_node.get("attributes", {}).get("im:id")
+
+                        cat_node = entry.get("category", {})
+                        genre = cat_node.get("attributes", {}).get("label")
+
+                        if itunes_id:
+                            results.append(
+                                {
+                                    "itunes_id": itunes_id,
+                                    "title": title,
+                                    "author": author,
+                                    "rss_url": None,
+                                    "artwork_url": artwork_url,
+                                    "genre": genre,
+                                    "is_subscribed": False,
+                                }
+                            )
+                    except Exception as e:
+                        logger.warning(f"Failed to parse V1 entry: {e}")
+                        continue
+
+            else:
+                url_candidates = [
+                    f"https://rss.marketingtools.apple.com/api/v2/us/podcasts/top/{limit}/podcasts.json",
+                    f"https://rss.applemarketingtools.com/api/v2/us/podcasts/top/{limit}/podcasts.json",
+                ]
+
+                data: Dict[str, Any] = {}
+                last_error: Optional[Exception] = None
+
+                async with httpx.AsyncClient(
+                    timeout=10.0,
+                    proxy=proxies,
+                    follow_redirects=True,
+                    verify=settings.OUTBOUND_SSL_VERIFY,
+                ) as client:
+                    for candidate in url_candidates:
+                        try:
+                            response = await client.get(candidate)
+                            if response.status_code in (301, 302, 307, 308):
+                                location = response.headers.get("location")
+                                if location:
+                                    response = await client.get(location)
+                            response.raise_for_status()
+                            data = response.json()
+                            break
+                        except Exception as exc:
+                            last_error = exc
+                            logger.warning(
+                                "Trending upstream candidate failed (%s): %s",
+                                candidate,
+                                exc,
+                            )
+
+                if not data:
+                    if last_error:
+                        raise last_error
+                    raise RuntimeError("Trending upstream returned empty response")
+
+                feed = data.get("feed", {})
+                for item in feed.get("results", []):
+                    genres = item.get("genres", [])
+                    primary_genre = genres[0].get("name") if genres else None
+
+                    results.append(
+                        {
+                            "itunes_id": item.get("id"),
+                            "title": item.get("name"),
+                            "author": item.get("artistName"),
+                            "rss_url": None,
+                            "artwork_url": item.get("artworkUrl100"),
+                            "genre": primary_genre,
+                            "is_subscribed": False,
+                        }
+                    )
+
+            if results:
+                ids = [r["itunes_id"] for r in results if r.get("itunes_id")]
+                if ids:
+                    chunk_size = 150
+                    id_map: Dict[str, str] = {}
+
+                    for i in range(0, len(ids), chunk_size):
+                        chunk = ids[i : i + chunk_size]
+                        ids_str = ",".join(chunk)
+                        lookup_url = f"https://itunes.apple.com/lookup?id={ids_str}"
+
+                        try:
+                            async with httpx.AsyncClient(
+                                timeout=20.0,
+                                proxy=proxies,
+                                verify=settings.OUTBOUND_SSL_VERIFY,
+                            ) as client:
+                                l_res = await client.get(lookup_url)
+                                if l_res.status_code == 200:
+                                    l_data = l_res.json()
+                                    for item in l_data.get("results", []):
+                                        c_id = str(item.get("collectionId"))
+                                        if item.get("feedUrl"):
+                                            id_map[c_id] = item.get("feedUrl")
+                        except Exception as e:
+                            logger.warning(f"Failed to lookup feed URLs batch {i}: {e}")
+
+                    for r in results:
+                        if r.get("itunes_id") in id_map:
+                            r["rss_url"] = id_map[r.get("itunes_id")]
+
+            if limit >= 20:
+                self._trending_cache[cache_key] = {"timestamp": now, "data": results}
+
+            return results
+
+        except Exception as e:
+            logger.error(f"Trending fetch failed: {e}")
+            if cache_key in self._trending_cache:
+                cached = self._trending_cache[cache_key]["data"]
+                return cached[:limit]
+            return []
+
+    async def get_trending_podcasts(
+        self,
+        db: AsyncSession,
+        user_id: Optional[str] = None,
+        category_id: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[Dict[str, Any]]:
+        results = await self._fetch_trending_upstream(category_id, limit)
+        final_results = [r.copy() for r in results]
+
+        if user_id and db and final_results:
+            rss_urls = [r["rss_url"] for r in final_results if r.get("rss_url")]
+            if rss_urls:
+                try:
+                    stmt = (
+                        select(PodcastFeed.rss_url)
+                        .join(
+                            PodcastFeedSubscription,
+                            PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                        )
+                        .where(
+                            PodcastFeedSubscription.user_id == user_id,
+                            PodcastFeed.rss_url.in_(rss_urls),
+                        )
+                    )
+                    result = await db.execute(stmt)
+                    subscribed_urls = set(result.scalars().all())
+
+                    for r in final_results:
+                        if r.get("rss_url") in subscribed_urls:
+                            r["is_subscribed"] = True
+                except Exception as e:
+                    logger.error(f"Failed to check subscription status: {e}")
+
+        return final_results
+
+
+podcast_trending_service = PodcastTrendingService()
