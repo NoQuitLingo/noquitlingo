@@ -1,0 +1,278 @@
+import { Image, Text, TouchableOpacity, View } from "react-native";
+import { ArrowRight, Compass } from "lucide-react-native";
+import { buildImageSource, withTone } from "../../utils/navHelpers";
+
+export function SectionHeader({
+  title,
+  subtitle,
+  rightLabel,
+}: {
+  title: string;
+  subtitle: string;
+  rightLabel?: string;
+}) {
+  return (
+    <View className="mb-4 mt-7 flex-row items-end justify-between gap-3">
+      <View className="flex-1 pr-2">
+        <Text className="text-text-primary text-lg font-bold">{title}</Text>
+        <Text className="text-text-muted text-xs mt-1">{subtitle}</Text>
+      </View>
+      {rightLabel ? (
+        <View className="px-2.5 py-1 rounded-full border border-border-default bg-bg-elevated">
+          <Text className="text-text-muted text-[10px] uppercase font-bold">
+            {rightLabel}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function CoverCard({
+  title,
+  subtitle,
+  coverGlyph,
+  coverImage,
+  toneIndex,
+  typeLabel,
+  modeBadge,
+  chapterBadge,
+  progress,
+  square,
+  showBorder = true,
+}: {
+  title: string;
+  subtitle: string;
+  coverGlyph: string;
+  coverImage?: string;
+  toneIndex: number;
+  typeLabel: string;
+  modeBadge?: string;
+  chapterBadge?: string;
+  progress?: number;
+  square?: boolean;
+  showBorder?: boolean;
+}) {
+  const tone = withTone(toneIndex);
+  const imageSource = coverImage ? buildImageSource(coverImage) : null;
+  const pillBorderClass = showBorder ? "border border-border-subtle" : "";
+
+  return (
+    <View
+      className={`relative w-full overflow-hidden rounded-xl ${
+        showBorder ? "border border-border-subtle" : ""
+      }`}
+      style={{
+        aspectRatio: square ? 1 : 2 / 3,
+        backgroundColor: tone.base,
+      }}
+    >
+      <View
+        className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
+        style={{ backgroundColor: tone.orb }}
+      />
+
+      {imageSource ? (
+        <Image
+          source={imageSource}
+          resizeMode="cover"
+          className="absolute inset-0"
+        />
+      ) : (
+        <View className="absolute inset-x-2 top-8 rounded-lg bg-bg-surface/80 px-2 py-2">
+          <Text
+            className="text-text-primary text-[11px] font-bold"
+            numberOfLines={2}
+          >
+            {title}
+          </Text>
+          <Text className="text-text-muted text-[9px] mt-1" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+      )}
+
+      <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
+        <View
+          className={`rounded-full bg-bg-surface/90 px-2 py-1 ${pillBorderClass}`}
+        >
+          <Text className="text-text-primary text-[9px] font-bold uppercase">
+            {typeLabel}
+          </Text>
+        </View>
+
+        {(modeBadge || chapterBadge) && (
+          <View className="items-end">
+            {modeBadge ? (
+              <View
+                className={`mb-1 rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
+              >
+                <Text className="text-text-muted text-[9px] font-bold uppercase">
+                  {modeBadge}
+                </Text>
+              </View>
+            ) : null}
+            {chapterBadge ? (
+              <View
+                className={`rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
+              >
+                <Text className="text-text-muted text-[9px] font-bold uppercase">
+                  {chapterBadge}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+      </View>
+
+      <View className="absolute inset-x-3 bottom-3 flex-row items-end justify-between">
+        <Text className="text-text-primary text-xl font-bold">
+          {coverGlyph}
+        </Text>
+        {typeof progress === "number" ? (
+          <View className="rounded-full bg-bg-surface/85 px-2 py-1">
+            <Text className="text-text-secondary text-[10px] font-bold">
+              {progress}%
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {typeof progress === "number" ? (
+        <View className="absolute left-0 right-0 bottom-0 h-1.5 bg-bg-elevated/70">
+          <View
+            className="h-full bg-accent-primary"
+            style={{ width: `${Math.max(progress, 4)}%` }}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function MiniCoverStack({
+  sources,
+  fallbackGlyph,
+}: {
+  sources: Array<{
+    toneIndex: number;
+    coverGlyph: string;
+    coverImage?: string;
+  }>;
+  fallbackGlyph: string;
+}) {
+  return (
+    <View className="h-14 w-[104px] flex-row items-end justify-end">
+      {[0, 1, 2].map((idx) => {
+        const source = sources[idx];
+        const tone = withTone(source?.toneIndex || idx);
+        const glyph = source?.coverGlyph || fallbackGlyph;
+        const imageSource = source?.coverImage
+          ? buildImageSource(source.coverImage)
+          : null;
+        return (
+          <View
+            key={idx}
+            className={`h-14 w-10 rounded-lg overflow-hidden items-center justify-end pb-1.5 ${
+              idx > 0 ? "-ml-3" : ""
+            }`}
+            style={{
+              zIndex: 3 - idx,
+              opacity: 1 - idx * 0.12,
+              backgroundColor: tone.base,
+            }}
+          >
+            {imageSource ? (
+              <Image
+                source={imageSource}
+                resizeMode="cover"
+                className="absolute inset-0"
+              />
+            ) : null}
+            <Text className="text-[9px] font-bold text-text-primary">
+              {glyph}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function NoHistoryTaskHero({
+  onStartReading,
+  onStartPodcast,
+  onStartAudiobook,
+  onOpenDiscover,
+}: {
+  onStartReading: () => void;
+  onStartPodcast: () => void;
+  onStartAudiobook: () => void;
+  onOpenDiscover: () => void;
+}) {
+  return (
+    <View className="rounded-3xl border border-border-default bg-bg-surface px-4 py-4">
+      <Text className="text-text-primary text-2xl font-bold">
+        Start your first 5-minute session
+      </Text>
+      <Text className="text-text-secondary text-xs mt-2 leading-5">
+        One tap opens the real learning workspace.
+      </Text>
+
+      <Text className="text-text-primary text-[10px] mt-4 uppercase font-bold">
+        Quick actions
+      </Text>
+      <View className="mt-2 gap-2">
+        <TouchableOpacity
+          className="rounded-2xl bg-accent-primary px-4 py-3.5 flex-row items-center justify-center"
+          onPress={onStartReading}
+        >
+          <Text className="text-text-inverse text-sm font-semibold mr-1.5">
+            Start Reading
+          </Text>
+          <ArrowRight size={14} color="#F5F5F7" />
+        </TouchableOpacity>
+
+        <View className="flex-row gap-2">
+          <TouchableOpacity
+            className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            onPress={onStartPodcast}
+          >
+            <Text className="text-text-secondary text-xs font-semibold">
+              Start Podcast
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            onPress={onStartAudiobook}
+          >
+            <Text className="text-text-secondary text-xs font-semibold">
+              Start Audiobook
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View className="mt-4 border-t border-border-default pt-3">
+        <Text className="text-text-muted text-[10px] uppercase font-bold">
+          Discover sources first
+        </Text>
+        <TouchableOpacity
+          className="mt-2 rounded-2xl border border-border-default bg-bg-elevated px-3 py-3"
+          onPress={onOpenDiscover}
+        >
+          <View className="flex-row items-center">
+            <Compass size={14} color="#4b5563" />
+            <Text className="text-text-primary text-sm font-semibold ml-1.5">
+              Find something to learn
+            </Text>
+            <ArrowRight size={13} color="#4b5563" style={{ marginLeft: 6 }} />
+          </View>
+          <Text className="text-text-muted text-xs mt-1">
+            Explore reading, podcasts, and audiobooks
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
