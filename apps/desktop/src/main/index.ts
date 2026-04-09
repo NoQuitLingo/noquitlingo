@@ -1,14 +1,11 @@
 import {
   Notification,
   dialog,
-  Menu,
-  Tray,
   app,
   BrowserWindow,
   ipcMain,
   nativeImage,
   shell,
-  type NativeImage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
@@ -51,6 +48,7 @@ import {
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
 import { createDesktopAutoUpdater } from "./autoUpdater";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
+import { createTrayManager } from "./trayManager";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -69,7 +67,6 @@ const DESKTOP_PROTOCOL = "lumoralingo";
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
-let tray: Tray | null = null;
 let isQuitting = false;
 let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
 let desktopTasks = new Map<string, DesktopTaskRecord>();
@@ -870,71 +867,6 @@ function sendRendererKey(keyCode: string): void {
   });
 }
 
-function createFallbackTrayIcon() {
-  const trayPngBase64 =
-    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR42mNgoAbgton9Tw4epAb8+PUHjNEVYxOnrQHoiskyAFkDWV7AxSYpDHC5iKRApNgAkrwwRJMyJQAAkcScbHCNwLAAAAAASUVORK5CYII=";
-  return nativeImage.createFromDataURL(
-    `data:image/png;base64,${trayPngBase64}`,
-  );
-}
-
-function normalizeTrayIcon(icon: NativeImage): NativeImage {
-  if (icon.isEmpty()) {
-    return createFallbackTrayIcon();
-  }
-
-  const targetSize = process.platform === "darwin" ? 18 : 16;
-  const resized = icon.resize({
-    width: targetSize,
-    height: targetSize,
-    quality: "best",
-  });
-
-  const pngBuffer = resized.toPNG();
-  if (pngBuffer.length > 0) {
-    const rasterIcon = nativeImage.createFromBuffer(pngBuffer);
-    if (!rasterIcon.isEmpty()) {
-      return rasterIcon;
-    }
-  }
-
-  return resized;
-}
-
-function resolveFirstAvailableIcon(
-  fileNames: string[],
-): ReturnType<typeof loadDesktopIcon> {
-  for (const fileName of fileNames) {
-    const icon = loadDesktopIcon(fileName);
-    if (icon && !icon.isEmpty()) {
-      return icon;
-    }
-  }
-  return null;
-}
-
-function resolveTrayIcon() {
-  const icon = resolveFirstAvailableIcon([
-    "tray-icon.png",
-    "tray-icon.ico",
-    "tray-icon.svg",
-    "app-icon.png",
-    "app-icon.ico",
-    "app-icon.svg",
-  ]);
-
-  if (icon) {
-    return normalizeTrayIcon(icon);
-  }
-
-  const processIcon = nativeImage.createFromPath(process.execPath);
-  if (!processIcon.isEmpty()) {
-    return normalizeTrayIcon(processIcon);
-  }
-
-  return normalizeTrayIcon(createFallbackTrayIcon());
-}
-
 async function persistDesktopTasksNow(): Promise<void> {
   try {
     await mkdirAsync(app.getPath("userData"), { recursive: true });
@@ -1014,89 +946,6 @@ function recomputeDesktopTaskSummary(): void {
   }
 
   desktopTaskSummary = { running, failed };
-}
-
-function rebuildTrayMenu(): void {
-  if (!tray) {
-    return;
-  }
-
-  tray.setToolTip(
-    `LumoraLingo (${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed)`,
-  );
-
-  const menu = Menu.buildFromTemplate([
-    {
-      label: `Tasks: ${desktopTaskSummary.running} running, ${desktopTaskSummary.failed} failed`,
-      enabled: false,
-    },
-    { type: "separator" },
-    {
-      label: "Show App",
-      click: () => {
-        if (!mainWindow) {
-          createMainWindow();
-          return;
-        }
-        mainWindow.show();
-        mainWindow.focus();
-      },
-    },
-    {
-      label: "Open Task Center",
-      click: () => {
-        if (!mainWindow) {
-          createMainWindow();
-          return;
-        }
-
-        const base = resolveAppUrl().replace(/\/$/, "");
-        void mainWindow.loadURL(`${base}/podcast/downloads`);
-        mainWindow.show();
-        mainWindow.focus();
-      },
-    },
-    {
-      label: "Retry Load",
-      click: () => {
-        if (mainWindow) {
-          void loadWindowUrl(mainWindow);
-        }
-      },
-    },
-    {
-      label: "Quit",
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
-    },
-  ]);
-
-  tray.setContextMenu(menu);
-}
-
-function setupTray(): void {
-  if (!shouldEnableTray() || tray) {
-    return;
-  }
-
-  const trayIcon = resolveTrayIcon();
-  if (process.platform === "darwin") {
-    trayIcon.setTemplateImage(true);
-  }
-
-  tray = new Tray(trayIcon);
-  tray.setToolTip("LumoraLingo");
-  rebuildTrayMenu();
-  tray.on("double-click", () => {
-    if (!mainWindow) {
-      createMainWindow();
-      return;
-    }
-    mainWindow.show();
-    mainWindow.focus();
-  });
 }
 
 async function promptRelaunch(title: string, detail: string): Promise<void> {
@@ -1300,6 +1149,43 @@ async function createDiagnosticWindow(issue: StartupIssue) {
   await showStartupIssue(win, issue);
 }
 
+const trayManager = createTrayManager({
+  shouldEnableTray,
+  loadDesktopIcon,
+  getDesktopTaskSummary: () => desktopTaskSummary,
+  showMainWindow: () => {
+    if (!mainWindow) {
+      createMainWindow();
+      return;
+    }
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+  },
+  openTaskCenter: () => {
+    if (!mainWindow) {
+      createMainWindow();
+      return;
+    }
+
+    const base = resolveAppUrl().replace(/\/$/, "");
+    void mainWindow.loadURL(`${base}/podcast/downloads`);
+    mainWindow.show();
+    mainWindow.focus();
+  },
+  retryLoad: () => {
+    if (mainWindow) {
+      void loadWindowUrl(mainWindow);
+    }
+  },
+  quitApp: () => {
+    isQuitting = true;
+    app.quit();
+  },
+});
+
 ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.openLogDir);
   const result = await shell.openPath(getDesktopLogDir());
@@ -1351,7 +1237,7 @@ ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
   desktopTasks.set(task.id, toTaskRecord(task));
   recomputeDesktopTaskSummary();
   persistDesktopTasks();
-  rebuildTrayMenu();
+  trayManager.rebuildTrayMenu();
   return true;
 });
 
@@ -1370,7 +1256,7 @@ ipcMain.handle(IPC_CHANNELS.removeTask, (_event, rawTaskId: unknown) => {
   if (removed) {
     recomputeDesktopTaskSummary();
     persistDesktopTasks();
-    rebuildTrayMenu();
+    trayManager.rebuildTrayMenu();
   }
   return removed;
 });
@@ -1387,7 +1273,7 @@ ipcMain.handle(IPC_CHANNELS.clearTasks, (event) => {
   desktopTasks.clear();
   recomputeDesktopTaskSummary();
   persistDesktopTasks();
-  rebuildTrayMenu();
+  trayManager.rebuildTrayMenu();
   return true;
 });
 
@@ -1602,7 +1488,7 @@ app.whenReady().then(async () => {
     getDesktopLogPath,
     checkForUpdatesFromMenu: desktopAutoUpdater.checkForUpdatesFromMenu,
   });
-  setupTray();
+  trayManager.setupTray();
   desktopAutoUpdater.setupAutoUpdater();
 
   const startupIssue = await startManagedBackendIfNeeded();
