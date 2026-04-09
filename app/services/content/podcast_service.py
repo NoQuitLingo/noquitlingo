@@ -9,18 +9,15 @@ Uses the Shared Feed Model:
 """
 
 import logging
-import hashlib
 from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
 
 import httpx
-import feedparser
 
 from sqlalchemy import select, func, and_, update, case
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.models.content.podcast_orm import (
@@ -33,10 +30,7 @@ from app.models.content.podcast_orm import (
 )
 from app.models.orm import ContentProgressCursor
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
-from app.services.content.podcast_feed_parsing import (
-    parse_chapters,
-    parse_duration,
-)
+from app.services.content.podcast_feed_service import PodcastFeedService
 from app.services.content.podcast_session_service import PodcastSessionService
 from app.services.content.podcast_trending import podcast_trending_service
 
@@ -50,7 +44,29 @@ class PodcastService:
     """Service for podcast management."""
 
     def __init__(self) -> None:
+        self.feed = PodcastFeedService()
         self.sessions = PodcastSessionService(self.update_episode_state)
+
+    @staticmethod
+    def _resolve_total_active_seconds(
+        *,
+        previous_total_active_seconds: int,
+        previous_last_position_seconds: float,
+        reported_total_active_seconds: int,
+        reported_last_position_seconds: float,
+    ) -> int:
+        previous_total = max(int(previous_total_active_seconds or 0), 0)
+        reported_total = max(int(reported_total_active_seconds or 0), 0)
+
+        if previous_total == 0:
+            return reported_total
+
+        previous_position = float(previous_last_position_seconds or 0.0)
+        reported_position = float(reported_last_position_seconds or 0.0)
+        forward_delta = max(reported_position - previous_position, 0.0)
+        recovered_total = previous_total + int(forward_delta)
+
+        return max(previous_total, reported_total, recovered_total)
 
     # --- iTunes Search ---
 
@@ -133,194 +149,7 @@ class PodcastService:
     # --- Feed Parsing ---
 
     async def parse_feed(self, rss_url: str) -> Dict[str, Any]:
-        """
-        Fetch and parse an RSS feed.
-        Returns feed metadata and list of episodes.
-        """
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
-            "Accept": "application/rss+xml, application/xml, application/atom+xml, text/xml;q=0.9, */*;q=0.8",
-        }
-        try:
-            proxies = settings.PROXY_URL if settings.PROXY_URL else None
-            content = None
-
-            # Attempt 1: Standard compliant request
-            try:
-                # Use 45s timeout (safe margin below Nginx default 60s)
-                async with httpx.AsyncClient(
-                    timeout=45.0,
-                    follow_redirects=True,
-                    proxy=proxies,
-                    verify=settings.OUTBOUND_SSL_VERIFY,
-                ) as client:
-                    response = await client.get(rss_url, headers=headers)
-                    response.raise_for_status()
-                    content = response.text
-            except Exception as e:
-                # Check if retryable (SSL, Timeout, or just connection issues common with proxies)
-                is_ssl_error = (
-                    "ssl" in str(e).lower() or "certificate" in str(e).lower()
-                )
-                is_conn_error = isinstance(
-                    e,
-                    (
-                        httpx.ConnectError,
-                        httpx.ReadTimeout,
-                        httpx.ConnectTimeout,
-                        httpx.NetworkError,
-                    ),
-                )
-
-                # If using proxy, network errors are common, so we retry once.
-
-                if is_ssl_error or is_conn_error:
-                    logger.warning(
-                        f"Standard fetch failed for {rss_url}: {e}. Retrying feed fetch."
-                    )
-                    try:
-                        # Attempt 2: Relaxed Security
-                        async with httpx.AsyncClient(
-                            timeout=45.0,
-                            follow_redirects=True,
-                            verify=settings.OUTBOUND_SSL_VERIFY,
-                            proxy=proxies,
-                        ) as client:
-                            response = await client.get(rss_url, headers=headers)
-                            response.raise_for_status()
-                            content = response.text
-                    except Exception as e2:
-                        logger.error(f"Fallback fetch failed for {rss_url}: {e2}")
-                        raise ValueError(f"Failed to fetch feed: {e2}")
-                else:
-                    raise ValueError(f"Failed to fetch feed: {e}")
-
-            # Parse feed in threadpool (CPU bound)
-            feed = await run_in_threadpool(feedparser.parse, content)
-
-            # Extract feed metadata
-            feed_data = {
-                "title": feed.feed.get("title", "Unknown Podcast"),
-                "description": feed.feed.get("description")
-                or feed.feed.get("subtitle"),
-                "author": feed.feed.get("author") or feed.feed.get("itunes_author"),
-                "image_url": None,
-                "website_url": feed.feed.get("link"),
-                "category": None,
-            }
-
-            # Try to get image from various sources
-            if hasattr(feed.feed, "image") and feed.feed.image:
-                feed_data["image_url"] = feed.feed.image.get("href")
-            elif hasattr(feed.feed, "itunes_image"):
-                feed_data["image_url"] = feed.feed.itunes_image.get("href")
-
-            # Extract category (iTunes category often nested)
-            if hasattr(feed.feed, "itunes_category"):
-                # Handle single category or list
-                cat = feed.feed.get("itunes_category")
-                if isinstance(cat, dict):
-                    feed_data["category"] = cat.get("text")
-                elif isinstance(cat, list) and cat:
-                    feed_data["category"] = (
-                        cat[0].get("text") if isinstance(cat[0], dict) else str(cat[0])
-                    )
-            elif hasattr(feed.feed, "category"):
-                feed_data["category"] = feed.feed.category
-
-            # Extract episodes
-
-            episodes = []
-            for entry in feed.entries:
-                # Find audio enclosure
-                audio_url = None
-                file_size = None
-
-                for link in entry.get("links", []):
-                    if (
-                        link.get("type", "").startswith("audio/")
-                        or link.get("rel") == "enclosure"
-                    ):
-                        audio_url = link.get("href")
-                        # Try to get length
-                        try:
-                            file_size = (
-                                int(link.get("length", 0))
-                                if link.get("length")
-                                else None
-                            )
-                        except (ValueError, TypeError):
-                            pass
-                        break
-
-                # Also check enclosures list
-                if not audio_url:
-                    for enc in entry.get("enclosures", []):
-                        if enc.get("type", "").startswith("audio/"):
-                            audio_url = enc.get("href")
-                            # Try to get length
-                            try:
-                                file_size = (
-                                    int(enc.get("length", 0))
-                                    if enc.get("length")
-                                    else None
-                                )
-                            except (ValueError, TypeError):
-                                pass
-                            break
-
-                if not audio_url:
-                    continue  # Skip episodes without audio
-
-                # Parse published date
-                published_at = None
-                if entry.get("published_parsed"):
-                    try:
-                        published_at = datetime(*entry.published_parsed[:6])
-                    except Exception:
-                        pass
-
-                # Generate stable GUID
-                guid = (
-                    entry.get("id")
-                    or entry.get("guid")
-                    or hashlib.md5(audio_url.encode("utf-8")).hexdigest()
-                )
-
-                episode_image = None
-                itunes_image = entry.get("itunes_image")
-                if isinstance(itunes_image, dict):
-                    episode_image = itunes_image.get("href")
-                elif itunes_image:
-                    episode_image = itunes_image
-                if not episode_image and hasattr(entry, "image") and entry.image:
-                    episode_image = entry.image.get("href")
-                if not episode_image:
-                    media_thumbnails = entry.get("media_thumbnail")
-                    if media_thumbnails and isinstance(media_thumbnails, list):
-                        episode_image = media_thumbnails[0].get("url")
-
-                episodes.append(
-                    {
-                        "guid": guid,
-                        "title": entry.get("title", "Untitled Episode"),
-                        "description": entry.get("summary") or entry.get("description"),
-                        "audio_url": audio_url,
-                        "file_size": file_size,
-                        "duration_seconds": parse_duration(
-                            entry.get("itunes_duration")
-                        ),
-                        "image_url": episode_image,
-                        "published_at": published_at,
-                        "chapters": parse_chapters(entry),
-                    }
-                )
-
-            return {"feed": feed_data, "episodes": episodes}
-
-        except Exception as e:
-            logger.error(f"Feed parsing failed for {rss_url}: {e}")
-            raise ValueError(f"Failed to parse feed: {e}")
+        return await self.feed.parse_feed(rss_url)
 
     # --- Subscription Management (Shared Feed Model) ---
 
@@ -570,83 +399,14 @@ class PodcastService:
         offset: int = 0,
         query: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """
-        Get a feed with its episodes (paginated).
-        Returns feed details, subscription status, and episodes with user state.
-        """
-        # Check if user is subscribed
-        sub_stmt = select(PodcastFeedSubscription).where(
-            PodcastFeedSubscription.feed_id == feed_id,
-            PodcastFeedSubscription.user_id == user_id,
+        return await self.feed.get_feed_with_episodes(
+            db=db,
+            user_id=user_id,
+            feed_id=feed_id,
+            limit=limit,
+            offset=offset,
+            query=query,
         )
-        sub_result = await db.execute(sub_stmt)
-        is_subscribed = sub_result.scalar_one_or_none() is not None
-
-        # Get feed
-        feed_stmt = select(PodcastFeed).where(PodcastFeed.id == feed_id)
-        feed_result = await db.execute(feed_stmt)
-        feed = feed_result.scalar_one_or_none()
-
-        if not feed:
-            return None
-
-        search_text = (query or "").strip()
-        episode_filters = [PodcastEpisode.feed_id == feed_id]
-        if search_text:
-            pattern = f"%{search_text}%"
-            episode_filters.append(PodcastEpisode.title.ilike(pattern))
-
-        # Get total episode count (filtered)
-        count_stmt = select(func.count(PodcastEpisode.id)).where(*episode_filters)
-        count_result = await db.execute(count_stmt)
-        total_episodes = count_result.scalar_one()
-
-        # Get episodes with user states (Paginated)
-        ep_stmt = (
-            select(PodcastEpisode, UserEpisodeState)
-            .outerjoin(
-                UserEpisodeState,
-                and_(
-                    UserEpisodeState.episode_id == PodcastEpisode.id,
-                    UserEpisodeState.user_id == user_id,
-                ),
-            )
-            .where(*episode_filters)
-            .order_by(PodcastEpisode.published_at.desc())
-            .limit(limit)
-            .offset(offset)
-        )
-        ep_result = await db.execute(ep_stmt)
-        rows = ep_result.all()
-
-        episodes = []
-        for episode, state in rows:
-            ep_dict = {
-                "id": episode.id,
-                "guid": episode.guid,
-                "title": episode.title,
-                "description": episode.description,
-                "audio_url": episode.audio_url,
-                "file_size": episode.file_size,
-                "duration_seconds": episode.duration_seconds,
-                "chapters": episode.chapters,
-                "image_url": episode.image_url,
-                "published_at": episode.published_at.isoformat()
-                if episode.published_at
-                else None,
-                "transcript_status": episode.transcript_status,
-                # User state
-                "current_position": state.current_position_seconds if state else 0.0,
-                "is_finished": state.is_finished if state else False,
-            }
-            episodes.append(ep_dict)
-
-        return {
-            "feed": feed,
-            "is_subscribed": is_subscribed,
-            "episodes": episodes,
-            "total_episodes": total_episodes,
-        }
 
     # --- Trending / Top Charts ---
 
@@ -685,73 +445,7 @@ class PodcastService:
         )
 
     async def refresh_feed(self, db: AsyncSession, user_id: str, feed_id: int) -> int:
-        """
-        Refresh a feed to check for new episodes.
-        Returns the number of new episodes added.
-        """
-        # Verify user is subscribed
-        sub_stmt = select(PodcastFeedSubscription).where(
-            PodcastFeedSubscription.feed_id == feed_id,
-            PodcastFeedSubscription.user_id == user_id,
-        )
-        sub_result = await db.execute(sub_stmt)
-        if not sub_result.scalar_one_or_none():
-            return 0
-
-        # Get feed
-        stmt = select(PodcastFeed).where(PodcastFeed.id == feed_id)
-        result = await db.execute(stmt)
-        feed = result.scalar_one_or_none()
-
-        if not feed:
-            return 0
-
-        # Parse the feed again
-        parsed = await self.parse_feed(feed.rss_url)
-        episodes_data = parsed["episodes"]
-
-        # Get existing episodes to update
-        ep_stmt = select(PodcastEpisode).where(PodcastEpisode.feed_id == feed_id)
-        ep_result = await db.execute(ep_stmt)
-        existing_episodes = {ep.guid: ep for ep in ep_result.scalars().all()}
-
-        # Process episodes
-        new_count = 0
-        for ep_data in episodes_data:
-            guid = ep_data["guid"]
-            if guid in existing_episodes:
-                # Update existing episode
-                episode = existing_episodes[guid]
-                # Update fields that might have changed or were missing
-                episode.file_size = ep_data.get("file_size")
-                episode.chapters = ep_data.get("chapters")
-                episode.duration_seconds = ep_data["duration_seconds"]
-                if ep_data.get("image_url"):
-                    episode.image_url = ep_data["image_url"]
-                # We typically don't update title/description to avoid overwriting user edits
-                # (if we had them), but for now sticking to source is fine.
-                # episode.title = ep_data["title"]
-                # episode.description = ep_data["description"]
-            else:
-                # Create new episode
-                episode = PodcastEpisode(
-                    feed_id=feed.id,
-                    guid=guid,
-                    title=ep_data["title"],
-                    description=ep_data["description"],
-                    audio_url=ep_data["audio_url"],
-                    file_size=ep_data.get("file_size"),
-                    duration_seconds=ep_data["duration_seconds"],
-                    chapters=ep_data.get("chapters"),
-                    image_url=ep_data["image_url"],
-                    published_at=ep_data["published_at"],
-                )
-                db.add(episode)
-                new_count += 1
-
-        feed.last_fetched_at = datetime.utcnow()
-        await db.commit()
-        return new_count
+        return await self.feed.refresh_feed(db=db, user_id=user_id, feed_id=feed_id)
 
     async def update_episode_sizes(
         self, db: AsyncSession, episode_ids: List[int]
