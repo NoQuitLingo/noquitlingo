@@ -42,16 +42,16 @@ from app.models.orm import (
 )
 from app.services.content.podcast_service import podcast_service
 from app.services.content.content_service import content_service
+from app.services.content.source_subscription_discover import (
+    fetch_discover_json,
+    invalidate_discover_json,
+)
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 
 
 DISCOVER_SCHEMA_VERSION = "1.0"
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
-DISCOVER_FETCH_TIMEOUT_SECONDS = 20.0
-_REMOTE_JSON_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
-_REMOTE_JSON_REFRESH_TASKS: Dict[str, asyncio.Task[None]] = {}
-_REMOTE_JSON_INFLIGHT: Dict[str, asyncio.Task[Dict[str, Any]]] = {}
 BUILTIN_SOURCE_PREFIX = "builtin:"
 BUILTIN_LOCAL_PROVIDER = "builtin_local"
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
@@ -177,95 +177,12 @@ def _normalize_summary(item: Dict) -> Optional[str]:
     return item.get("summary") or item.get("description")
 
 
-def _headers_for_url(url: str) -> Dict[str, str]:
-    headers: Dict[str, str] = {}
-    token = settings.GITHUB_TOKEN.strip()
-    if not token:
-        return headers
-
-    host = (urlparse(url).hostname or "").lower()
-    if host in {"raw.githubusercontent.com", "api.github.com", "github.com"}:
-        headers["Authorization"] = f"Bearer {token}"
-        headers["Accept"] = "application/vnd.github+json"
-    return headers
-
-
-def _http_client(headers: Optional[Dict[str, str]] = None) -> httpx.AsyncClient:
-    proxies = settings.PROXY_URL if settings.PROXY_URL else None
-    return httpx.AsyncClient(
-        timeout=DISCOVER_FETCH_TIMEOUT_SECONDS,
-        follow_redirects=True,
-        proxy=proxies,
-        verify=settings.OUTBOUND_SSL_VERIFY,
-        headers=headers,
-    )
-
-
-async def _fetch_json_uncached(url: str) -> Dict[str, Any]:
-    async with _http_client(headers=_headers_for_url(url)) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        payload = response.json()
-    if not isinstance(payload, dict):
-        raise ValueError("Invalid discover JSON payload")
-    _REMOTE_JSON_CACHE[url] = (time.time(), payload)
-    return payload
-
-
-def _ensure_background_refresh(url: str) -> None:
-    existing = _REMOTE_JSON_REFRESH_TASKS.get(url)
-    if existing and not existing.done():
-        return
-
-    async def _refresh() -> None:
-        try:
-            await _fetch_json_uncached(url)
-        except Exception:
-            logger.warning(
-                "Background discover refresh failed for %s", url, exc_info=True
-            )
-        finally:
-            current = _REMOTE_JSON_REFRESH_TASKS.get(url)
-            if current is task:
-                _REMOTE_JSON_REFRESH_TASKS.pop(url, None)
-
-    task = asyncio.create_task(_refresh())
-    _REMOTE_JSON_REFRESH_TASKS[url] = task
-
-
-async def _fetch_json(url: str) -> Dict[str, Any]:
-    ttl_seconds = max(int(settings.DISCOVER_REMOTE_CACHE_TTL_SECONDS), 0)
-    now = time.time()
-    cached = _REMOTE_JSON_CACHE.get(url)
-    if cached and ttl_seconds > 0:
-        cached_at, payload = cached
-        if now - cached_at <= ttl_seconds:
-            return payload
-
-    if cached is not None:
-        _ensure_background_refresh(url)
-        return cached[1]
-
-    inflight = _REMOTE_JSON_INFLIGHT.get(url)
-    if inflight and not inflight.done():
-        return await inflight
-
-    task = asyncio.create_task(_fetch_json_uncached(url))
-    _REMOTE_JSON_INFLIGHT[url] = task
-    try:
-        return await task
-    finally:
-        current = _REMOTE_JSON_INFLIGHT.get(url)
-        if current is task:
-            _REMOTE_JSON_INFLIGHT.pop(url, None)
-
-
 async def prewarm_discover_sources_cache() -> None:
     url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
     if not url:
         return
     try:
-        await _fetch_json(url)
+        await fetch_discover_json(url)
     except Exception:
         logger.warning("Discover sources prewarm failed for %s", url, exc_info=True)
 
@@ -349,7 +266,7 @@ async def _list_builtin_discover_sources(
     url = settings.DISCOVER_SOURCES_INDEX_URL.strip()
     if not url:
         return []
-    payload = await _fetch_json(url)
+    payload = await fetch_discover_json(url)
     items_raw = payload.get("sources")
     if not isinstance(items_raw, list):
         return []
@@ -380,7 +297,7 @@ async def _list_builtin_discover_sources(
 
 
 async def _get_builtin_discover_source_detail(source_id: str) -> SourceDetail:
-    payload = await _fetch_json(settings.DISCOVER_SOURCES_INDEX_URL)
+    payload = await fetch_discover_json(settings.DISCOVER_SOURCES_INDEX_URL)
     sources = payload.get("sources")
     if not isinstance(sources, list):
         raise ValueError("Invalid discover index: missing sources")
@@ -854,8 +771,8 @@ async def refresh_source_items_for_subscription(
             if not isinstance(items_url, str) or not items_url.strip():
                 raise ValueError("Source items_url is missing")
 
-            _REMOTE_JSON_CACHE.pop(items_url, None)
-            payload = await _fetch_json(items_url)
+            invalidate_discover_json(items_url)
+            payload = await fetch_discover_json(items_url)
             items = _coerce_source_items_payload(payload)
 
         for entry in items:
