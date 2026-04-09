@@ -106,15 +106,21 @@ async def test_create_list_and_delete_subscription(client, monkeypatch):
     list_resp = await client.get("/api/subscriptions")
     assert list_resp.status_code == 200
     list_payload = list_resp.json()
-    assert len(list_payload["items"]) == 1
-    assert list_payload["items"][0]["source_type"] == "podcast"
+    podcast_items = [
+        item for item in list_payload["items"] if item.get("source_type") == "podcast"
+    ]
+    assert len(podcast_items) == 1
+    assert podcast_items[0]["subscription_id"] == first_sub_id
 
     delete_resp = await client.delete(f"/api/subscriptions/{first_sub_id}")
     assert delete_resp.status_code == 200
 
     list_after_delete = await client.get("/api/subscriptions")
     assert list_after_delete.status_code == 200
-    assert list_after_delete.json()["items"] == []
+    remaining_items = list_after_delete.json()["items"]
+    assert [
+        item for item in remaining_items if item.get("source_type") == "podcast"
+    ] == []
 
 
 @pytest.mark.asyncio

@@ -368,3 +368,17 @@ app/
 - `app/services/voice/voice_lab.py`: 处理 Voice Lab 逻辑。
 - `app/services/voice/voice_session.py`: 处理语音会话管理逻辑。
 - `app/services/voice/voice_tester.py`: 实现语音能力测试逻辑。
+
+## Backend Maintainability Phase 2 边界约束（长期）
+
+- **禁止依赖方向反转**：`app/services/*` 不得 import `app.api.routers.*`；跨路由复用编排必须放到 service 层。
+- **Podcast 转写编排归属**：`app/services/content/podcast_transcription_service.py` 负责排队与任务执行状态迁移；`podcast_transcription_routes.py` 与 `source_subscription_service.py` 仅调用该 service。
+- **Learning 写操作归属**：`app/services/learning/review_command_service.py`、`app/services/learning/sentence_study_recording_service.py` 负责写路径编排；router 仅做请求解析/响应映射/HTTP 异常转换。
+- **Podcast 子域拆分**：
+  - Feed/刷新与查询：`app/services/content/podcast_feed_service.py`
+  - 播放状态与最近播放：`app/services/content/podcast_playback_state_service.py`
+  - 收藏：`app/services/content/podcast_favorite_service.py`
+  - `podcast_service.py` 作为 facade 委托上述子服务。
+- **Vocabulary usages 聚合流水线**：`app/services/learning/vocabulary_usage_pipeline.py` 负责 rows 收集、去重排序、schema 映射；`vocabulary_service.fetch_word_usages` 保持对外签名不变。
+- **Unfamiliar items 聚合流水线**：`app/services/learning/unfamiliar_items_pipeline.py` 负责累积、收尾、排序；`unfamiliar_items_service` 仅编排缓存/版本和调用流程。
+- **缓存失效策略统一入口**：`app/services/core/cache_invalidation.py` 提供 `invalidate_vocab_review_content` 与 `invalidate_vocab_and_content`；学习域写路径优先复用该入口，避免在 router/service 中散落多行 `bump_version`。

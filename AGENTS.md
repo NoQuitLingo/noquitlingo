@@ -241,6 +241,16 @@ app/
 
 - **API router composition**: `app/api/router.py` is the single aggregation entry that composes feature-interface package routers (`app/api/routers/core/`, `app/api/routers/content_interfaces/`, `app/api/routers/learning/`, `app/api/routers/voice_interfaces/`, `app/api/routers/ai_tools/`, `app/api/routers/aui/`); each package internally includes its own sub-routers; `app/app_factory.py` includes this composed router.
 
+### Backend Maintainability Boundaries (Phase 2)
+
+- Router/service dependency rule is strict: service modules must not import from `app.api.routers.*`; orchestration shared across routes belongs in `app/services/*`.
+- Podcast transcription orchestration ownership is `app/services/content/podcast_transcription_service.py`; routers and source-subscription flows call this service instead of cross-calling router helpers.
+- Learning write-command orchestration ownership is service-first: `app/services/learning/review_command_service.py` and `app/services/learning/sentence_study_recording_service.py`; routers map request/response and HTTP exceptions only.
+- Podcast domain split contract: `PodcastService` is a facade; feed/query logic lives in `app/services/content/podcast_feed_service.py`, playback state in `app/services/content/podcast_playback_state_service.py`, favorites in `app/services/content/podcast_favorite_service.py`.
+- Vocabulary usage aggregation pipeline is centralized in `app/services/learning/vocabulary_usage_pipeline.py`; `vocabulary_service.fetch_word_usages` composes pipeline steps while keeping public signatures stable.
+- Unfamiliar items aggregation pipeline is centralized in `app/services/learning/unfamiliar_items_pipeline.py`; service keeps cache/version and response behavior unchanged.
+- Learning mutation cache-bump policy is centralized in `app/services/core/cache_invalidation.py` (`invalidate_vocab_review_content`, `invalidate_vocab_and_content`) and should be reused instead of ad-hoc multi-line version bumps.
+
 ## Core Systems (Detailed Documentation)
 
 ### Authentication System

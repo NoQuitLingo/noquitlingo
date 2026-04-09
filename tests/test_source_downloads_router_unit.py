@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content import source_subscription_service as subscription_service
 
@@ -208,7 +209,9 @@ async def test_download_without_mode_auto_picks_native(client, db_session, monke
     local_path = download_resp.json()["download"]["local_path"]
     assert isinstance(local_path, str)
     normalized = local_path.replace("\\", "/")
-    assert "/.lumoralingo/downloads/epub/econ-2026-03-01" in normalized
+    expected_root = str(settings.content_download_dir).replace("\\", "/").rstrip("/")
+    assert normalized.startswith(expected_root)
+    assert normalized.endswith("/epub/econ-2026-03-01")
 
     download_with_undefined = await client.post(
         f"/api/shelf/items/{item_db_id}/download",

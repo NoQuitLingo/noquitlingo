@@ -765,3 +765,35 @@ User reported that Memory Curve only displayed Day 1 data despite having study h
 #### Verification
 
 - **Manual**: Verified "Are some types of sugar healthier than others?" now shows correct count (31) and "In Progress" status.
+
+### ✅ Backend Maintainability Refactor Phase 2 (Phase 59) (2026-04-10)
+
+**Completed service-boundary refactor for backend learning/content flows with strict behavior parity.**
+
+#### What Changed
+
+- **Router/Service Boundary Enforcement**:
+  - Added architecture guard test to prevent `app/services/*` importing `app.api.routers.*`.
+  - Moved podcast transcription orchestration to `podcast_transcription_service` and removed service -> router cross-calls.
+- **Learning Write Commands (Service-first)**:
+  - Extracted review write flows to `review_command_service`.
+  - Extracted sentence-study record orchestration to `sentence_study_recording_service`.
+- **Podcast Domain Split**:
+  - Feed/query logic moved to `podcast_feed_service`.
+  - Playback state moved to `podcast_playback_state_service`.
+  - Favorites moved to `podcast_favorite_service`.
+  - `PodcastService` now acts as a facade/delegator.
+- **Aggregation Pipeline Decomposition**:
+  - Usage aggregation pipeline moved to `vocabulary_usage_pipeline`.
+  - Unfamiliar items aggregation moved to `unfamiliar_items_pipeline`.
+- **Cache Invalidation Policy Centralization**:
+  - Added `app/services/core/cache_invalidation.py`.
+  - Replaced repeated vocab/review/content cache bumps in learning routers with centralized helpers.
+
+#### Test Alignment and Verification
+
+- Updated subscription/download router unit tests to align with current contracts:
+  - Builtin local subscriptions are always present in subscription listings.
+  - Download path assertions are rooted in configured `content_download_dir`.
+- Focused regression suite: **84 passed**.
+- Broad safety subset: **31 passed**, **686 deselected**.
