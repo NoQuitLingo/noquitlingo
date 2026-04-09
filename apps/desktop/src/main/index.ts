@@ -24,7 +24,6 @@ import {
   writeFile as writeFileAsync,
 } from "node:fs/promises";
 import { join } from "node:path";
-import electronUpdater from "electron-updater";
 import {
   IPC_CHANNELS,
   type DesktopTaskCategory,
@@ -51,8 +50,7 @@ import {
   getDesktopWindowStyleOptions,
 } from "./windowFrame";
 import { registerFileSystemIpcHandlers } from "./fileSystemIpc";
-
-const { autoUpdater } = electronUpdater;
+import { createDesktopAutoUpdater } from "./autoUpdater";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -71,7 +69,6 @@ const DESKTOP_PROTOCOL = "lumoralingo";
 let mainWindow: BrowserWindow | null = null;
 let managedBackendProcess: ChildProcess | null = null;
 let smokeExitScheduled = false;
-let updateCheckInProgress = false;
 let tray: Tray | null = null;
 let isQuitting = false;
 let desktopTaskSummary: DesktopTaskSummary = { running: 0, failed: 0 };
@@ -82,6 +79,11 @@ let logWriteCount = 0;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
+
+const desktopAutoUpdater = createDesktopAutoUpdater({
+  isPackaged: app.isPackaged,
+  logDesktop: (message: string) => logDesktop(message),
+});
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS;
@@ -201,12 +203,6 @@ function toTaskRecord(input: DesktopTaskInput): DesktopTaskRecord {
   };
 }
 
-function shouldEnableAutoUpdate(): boolean {
-  return (
-    app.isPackaged && parseBool(process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE)
-  );
-}
-
 function shouldEnableTray(): boolean {
   if (
     !Object.prototype.hasOwnProperty.call(
@@ -217,15 +213,6 @@ function shouldEnableTray(): boolean {
     return true;
   }
   return parseBool(process.env.LUMORALINGO_DESKTOP_TRAY);
-}
-
-function getAutoUpdateFeedUrl(): string | null {
-  const value = process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL;
-  if (!value) {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
 }
 
 function applyAutoLaunchSetting(): void {
@@ -951,7 +938,7 @@ function buildAppMenuTemplate(): MenuItemConstructorOptions[] {
         {
           label: "Check for Updates",
           click: () => {
-            void checkForUpdatesFromMenu();
+            void desktopAutoUpdater.checkForUpdatesFromMenu();
           },
         },
       ],
@@ -974,89 +961,6 @@ function sendRendererKey(keyCode: string): void {
     type: "keyUp",
     keyCode,
   });
-}
-
-async function checkForUpdatesFromMenu(): Promise<void> {
-  if (!shouldEnableAutoUpdate()) {
-    await dialog.showMessageBox({
-      type: "info",
-      title: "Auto Update Disabled",
-      message:
-        "Auto-update is not enabled. Set LUMORALINGO_DESKTOP_AUTO_UPDATE=true in packaged runtime to activate update checks.",
-    });
-    return;
-  }
-
-  if (updateCheckInProgress) {
-    return;
-  }
-
-  updateCheckInProgress = true;
-  try {
-    await autoUpdater.checkForUpdates();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    logDesktop(`Auto-update check failed: ${message}`);
-    await dialog.showMessageBox({
-      type: "error",
-      title: "Update Check Failed",
-      message: message,
-    });
-  } finally {
-    updateCheckInProgress = false;
-  }
-}
-
-function setupAutoUpdater(): void {
-  if (!shouldEnableAutoUpdate()) {
-    logDesktop("Auto-update disabled.");
-    return;
-  }
-
-  const feedUrl = getAutoUpdateFeedUrl();
-  if (feedUrl) {
-    autoUpdater.setFeedURL({
-      provider: "generic",
-      url: feedUrl,
-    });
-    logDesktop(`Auto-update feed URL set: ${feedUrl}`);
-  }
-
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  autoUpdater.on("checking-for-update", () => {
-    logDesktop("Auto-updater: checking for updates.");
-  });
-
-  autoUpdater.on("update-available", (info) => {
-    logDesktop(`Auto-updater: update available ${info.version}`);
-    void dialog.showMessageBox({
-      type: "info",
-      title: "Update Available",
-      message: `Version ${info.version} is available and downloading in background.`,
-    });
-  });
-
-  autoUpdater.on("update-not-available", (info) => {
-    logDesktop(`Auto-updater: no updates, current ${info.version}`);
-  });
-
-  autoUpdater.on("error", (error) => {
-    logDesktop(`Auto-updater error: ${error?.message || String(error)}`);
-  });
-
-  autoUpdater.on("update-downloaded", (info) => {
-    logDesktop(`Auto-updater: update downloaded ${info.version}`);
-    void dialog.showMessageBox({
-      type: "info",
-      title: "Update Ready",
-      message:
-        "An update has been downloaded. It will be applied when the app exits.",
-    });
-  });
-
-  void autoUpdater.checkForUpdates();
 }
 
 function createFallbackTrayIcon() {
@@ -1790,7 +1694,7 @@ app.whenReady().then(async () => {
   recomputeDesktopTaskSummary();
   setupApplicationMenu();
   setupTray();
-  setupAutoUpdater();
+  desktopAutoUpdater.setupAutoUpdater();
 
   const startupIssue = await startManagedBackendIfNeeded();
   if (startupIssue) {
