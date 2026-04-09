@@ -1,0 +1,476 @@
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  type OpenDialogOptions,
+} from "electron";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import {
+  mkdir as mkdirAsync,
+  readdir as readdirAsync,
+  readFile as readFileAsync,
+  stat as statAsync,
+  unlink as unlinkAsync,
+  writeFile as writeFileAsync,
+} from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { IPC_CHANNELS, type SaveFileToPathResult } from "../shared/ipc";
+import {
+  resolveUniqueFilePath,
+  sanitizeOpenDirectoryDialogRequest,
+  sanitizeOpenFileDialogRequest,
+  sanitizePickFileDialogRequest,
+  sanitizeSaveFileDialogRequest,
+  sanitizeSaveFileToPathRequest,
+  sanitizeWriteTextFileRequest,
+} from "./fileDialogUtils";
+import { isValidNativePathName } from "./pathSecurity";
+
+interface RegisterFileSystemIpcHandlersOptions {
+  getMainWindow: () => BrowserWindow | null;
+  assertTrustedIpcSender: (event: IpcMainInvokeEvent, channel: string) => void;
+  isDesktopPathAllowed: (targetPath: string) => boolean;
+  logDesktop: (message: string) => void;
+}
+
+export function registerFileSystemIpcHandlers({
+  getMainWindow,
+  assertTrustedIpcSender,
+  isDesktopPathAllowed,
+  logDesktop,
+}: RegisterFileSystemIpcHandlersOptions): void {
+  ipcMain.handle(
+    IPC_CHANNELS.openFileDialog,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.openFileDialog);
+      const request = sanitizeOpenFileDialogRequest(rawRequest);
+      const properties: OpenDialogOptions["properties"] = ["openFile"];
+      if (request.multiSelections) {
+        properties.push("multiSelections");
+      }
+
+      const options: OpenDialogOptions = {
+        title: request.title,
+        defaultPath: request.defaultPath,
+        filters: request.filters,
+        properties,
+      };
+
+      const mainWindow = getMainWindow();
+      const result = mainWindow
+        ? await dialog.showOpenDialog(mainWindow, options)
+        : await dialog.showOpenDialog(options);
+
+      return result.canceled ? [] : result.filePaths;
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.openDirectoryDialog,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.openDirectoryDialog);
+      const request = sanitizeOpenDirectoryDialogRequest(rawRequest);
+      const options: OpenDialogOptions = {
+        title: request.title,
+        defaultPath: request.defaultPath,
+        properties: ["openDirectory"],
+      };
+
+      const mainWindow = getMainWindow();
+      const result = mainWindow
+        ? await dialog.showOpenDialog(mainWindow, options)
+        : await dialog.showOpenDialog(options);
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
+      }
+      return result.filePaths[0] ?? null;
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.pickFileFromDialog,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.pickFileFromDialog);
+      const request = sanitizePickFileDialogRequest(rawRequest);
+      const mainWindow = getMainWindow();
+      const result = mainWindow
+        ? await dialog.showOpenDialog(mainWindow, {
+            title: request.title,
+            defaultPath: request.defaultPath,
+            filters: request.filters,
+            properties: ["openFile"],
+          })
+        : await dialog.showOpenDialog({
+            title: request.title,
+            defaultPath: request.defaultPath,
+            filters: request.filters,
+            properties: ["openFile"],
+          });
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return null;
+      }
+
+      const selectedPath = result.filePaths[0];
+      if (!selectedPath) {
+        return null;
+      }
+
+      try {
+        const bytes = readFileSync(selectedPath);
+        return {
+          fileName: basename(selectedPath),
+          mimeType: "application/octet-stream",
+          dataBase64: bytes.toString("base64"),
+        };
+      } catch (error) {
+        logDesktop(
+          `Failed to read selected file: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.saveFileToDialog,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.saveFileToDialog);
+      const request = sanitizeSaveFileDialogRequest(rawRequest);
+      if (!request) {
+        return false;
+      }
+
+      const mainWindow = getMainWindow();
+      const result = mainWindow
+        ? await dialog.showSaveDialog(mainWindow, {
+            title: request.title,
+            defaultPath: request.defaultPath
+              ? join(request.defaultPath, request.defaultFileName || "")
+              : request.defaultFileName,
+            filters: request.filters,
+          })
+        : await dialog.showSaveDialog({
+            title: request.title,
+            defaultPath: request.defaultPath
+              ? join(request.defaultPath, request.defaultFileName || "")
+              : request.defaultFileName,
+            filters: request.filters,
+          });
+
+      if (result.canceled || !result.filePath) {
+        return false;
+      }
+
+      try {
+        const bytes = Buffer.from(request.dataBase64, "base64");
+        writeFileSync(result.filePath, bytes);
+        return true;
+      } catch (error) {
+        logDesktop(
+          `Failed to save file from dialog: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return false;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.saveFileToPath,
+    async (_event, rawRequest: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.saveFileToPath);
+      const request = sanitizeSaveFileToPathRequest(rawRequest);
+      if (!request) {
+        return {
+          ok: false,
+          errorCode: "invalid_request",
+          errorMessage: "Invalid save request payload.",
+        } satisfies SaveFileToPathResult;
+      }
+
+      let tempPath: string | null = null;
+
+      try {
+        if (!isDesktopPathAllowed(request.directoryPath)) {
+          return {
+            ok: false,
+            errorCode: "invalid_request",
+            errorMessage: "Directory path is outside allowed desktop roots.",
+          } satisfies SaveFileToPathResult;
+        }
+
+        mkdirSync(request.directoryPath, { recursive: true });
+
+        const bytes = Buffer.from(request.dataBase64, "base64");
+        const targetPath = resolveUniqueFilePath(
+          request.directoryPath,
+          request.fileName,
+        );
+        tempPath = `${targetPath}.tmp-${Date.now()}`;
+
+        writeFileSync(tempPath, bytes);
+        renameSync(tempPath, targetPath);
+
+        return {
+          ok: true,
+          savedPath: targetPath,
+        } satisfies SaveFileToPathResult;
+      } catch (error) {
+        if (tempPath && existsSync(tempPath)) {
+          try {
+            unlinkSync(tempPath);
+          } catch {
+            // Ignore cleanup errors.
+          }
+        }
+
+        const message = error instanceof Error ? error.message : String(error);
+        logDesktop(`Failed to save file to path: ${message}`);
+        return {
+          ok: false,
+          errorCode: "write_failed",
+          errorMessage: message,
+        } satisfies SaveFileToPathResult;
+      }
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.readClipboardText, (event) => {
+    assertTrustedIpcSender(event, IPC_CHANNELS.readClipboardText);
+    return clipboard.readText();
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.writeClipboardText,
+    (_event, rawValue: unknown) => {
+      assertTrustedIpcSender(_event, IPC_CHANNELS.writeClipboardText);
+      if (typeof rawValue !== "string") {
+        return false;
+      }
+
+      const value = rawValue.slice(0, 50000);
+      clipboard.writeText(value);
+      return true;
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.getSystemPath, (_event, rawName: unknown) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.getSystemPath);
+    if (!isValidNativePathName(rawName)) {
+      return null;
+    }
+
+    return app.getPath(rawName);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.readTextFile, async (_event, rawFilePath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.readTextFile);
+    if (typeof rawFilePath !== "string") {
+      return null;
+    }
+
+    const filePath = rawFilePath.trim();
+    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+      return null;
+    }
+
+    try {
+      return await readFileAsync(filePath, "utf8");
+    } catch (error) {
+      logDesktop(
+        `Failed to read text file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.readBinaryFile, async (_event, rawFilePath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.readBinaryFile);
+    if (typeof rawFilePath !== "string") {
+      return null;
+    }
+
+    const filePath = rawFilePath.trim();
+    if (!filePath || !isDesktopPathAllowed(filePath) || !existsSync(filePath)) {
+      return null;
+    }
+
+    try {
+      const bytes = await readFileAsync(filePath);
+      return {
+        fileName: basename(filePath),
+        mimeType: "application/octet-stream",
+        dataBase64: bytes.toString("base64"),
+      };
+    } catch (error) {
+      logDesktop(
+        `Failed to read binary file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.writeTextFile, async (_event, rawRequest) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.writeTextFile);
+    const request = sanitizeWriteTextFileRequest(rawRequest);
+    if (!request) {
+      return false;
+    }
+
+    if (!isDesktopPathAllowed(request.filePath)) {
+      return false;
+    }
+
+    try {
+      await mkdirAsync(dirname(request.filePath), { recursive: true });
+      await writeFileAsync(request.filePath, request.content, "utf8");
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to write text file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.deletePath, async (_event, rawPath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.deletePath);
+    if (typeof rawPath !== "string") {
+      return false;
+    }
+
+    const targetPath = rawPath.trim();
+    if (
+      !targetPath ||
+      !isDesktopPathAllowed(targetPath) ||
+      !existsSync(targetPath)
+    ) {
+      return false;
+    }
+
+    try {
+      const stats = await statAsync(targetPath);
+      if (stats.isDirectory()) {
+        return false;
+      }
+      await unlinkAsync(targetPath);
+      return true;
+    } catch (error) {
+      logDesktop(
+        `Failed to delete path: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.pathExists, async (_event, rawPath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.pathExists);
+    if (typeof rawPath !== "string") {
+      return false;
+    }
+    const targetPath = rawPath.trim();
+    if (!targetPath) {
+      return false;
+    }
+    if (!isDesktopPathAllowed(targetPath)) {
+      return false;
+    }
+    try {
+      await statAsync(targetPath);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.statPath, async (_event, rawPath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.statPath);
+    if (typeof rawPath !== "string") {
+      return null;
+    }
+    const targetPath = rawPath.trim();
+    if (
+      !targetPath ||
+      !isDesktopPathAllowed(targetPath) ||
+      !existsSync(targetPath)
+    ) {
+      return {
+        exists: false,
+        isDirectory: false,
+        size: 0,
+        mtimeMs: 0,
+      };
+    }
+
+    try {
+      const stats = await statAsync(targetPath);
+      return {
+        exists: true,
+        isDirectory: stats.isDirectory(),
+        size: stats.size,
+        mtimeMs: stats.mtimeMs,
+      };
+    } catch (error) {
+      logDesktop(
+        `Failed to stat path: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.listDirectory, async (_event, rawPath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.listDirectory);
+    if (typeof rawPath !== "string") {
+      return [];
+    }
+    const directoryPath = rawPath.trim();
+    if (
+      !directoryPath ||
+      !isDesktopPathAllowed(directoryPath) ||
+      !existsSync(directoryPath)
+    ) {
+      return [];
+    }
+
+    try {
+      const names = await readdirAsync(directoryPath);
+      const entries = await Promise.all(
+        names.map(async (name) => {
+          const fullPath = join(directoryPath, name);
+          try {
+            const stats = await statAsync(fullPath);
+            return {
+              name,
+              path: fullPath,
+              isDirectory: stats.isDirectory(),
+              size: stats.size,
+              mtimeMs: stats.mtimeMs,
+            };
+          } catch {
+            return null;
+          }
+        }),
+      );
+
+      return entries.filter((entry): entry is NonNullable<typeof entry> =>
+        Boolean(entry),
+      );
+    } catch (error) {
+      logDesktop(
+        `Failed to list directory: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
+  });
+}
