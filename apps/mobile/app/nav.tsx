@@ -36,7 +36,22 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
-import { getApiBaseUrl } from "../src/lib/platform-init";
+import {
+  buildImageSource,
+  buildRowItems,
+  getNoHistoryPrimaryPath,
+  interleave,
+  isBuiltinLocalSource,
+  isNavFullyEmpty,
+  isProtectedAssetUrl,
+  PODCAST_SOURCE_ENTRY_PATH,
+  resolveAssetUrl,
+  safeDate,
+  safeTitle,
+  titleGlyph,
+  withAuthNonce,
+  withTone,
+} from "../src/utils/navHelpers";
 import {
   ArrowLeft,
   ArrowRight,
@@ -173,16 +188,6 @@ type DiscoverMarqueeItem = {
       };
 };
 
-const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
-
-const COLOR_TONES = [
-  { base: "rgba(184, 198, 214, 0.16)", orb: "rgba(184, 198, 214, 0.24)" },
-  { base: "rgba(113, 170, 224, 0.14)", orb: "rgba(113, 170, 224, 0.22)" },
-  { base: "rgba(110, 196, 196, 0.13)", orb: "rgba(110, 196, 196, 0.2)" },
-  { base: "rgba(206, 174, 116, 0.14)", orb: "rgba(206, 174, 116, 0.22)" },
-  { base: "rgba(156, 172, 196, 0.15)", orb: "rgba(156, 172, 196, 0.23)" },
-];
-
 const COLOR_ICON_PRIMARY = "#1b1f24";
 const COLOR_ICON_MUTED = "#4b5563";
 const COLOR_ICON_SUBTLE = "#6b7280";
@@ -214,36 +219,6 @@ const COLLECTION_META: Record<
     description: "Use one source for casual listening and timeline study.",
     icon: Headphones,
   },
-};
-
-const safeDate = (value?: string) => {
-  if (!value) return 0;
-  const ts = new Date(value).getTime();
-  return Number.isFinite(ts) ? ts : 0;
-};
-
-const safeTitle = (value?: string, fallback = "Untitled") => {
-  const trimmed = (value || "").trim();
-  return trimmed || fallback;
-};
-
-const resolveAssetUrl = (value?: string | null) => {
-  const trimmed = (value || "").trim();
-  if (!trimmed) return undefined;
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    return trimmed;
-  }
-  const base = getApiBaseUrl().replace(/\/$/, "");
-  if (!base) return trimmed;
-  if (trimmed.startsWith("/")) {
-    return `${base}${trimmed}`;
-  }
-  return `${base}/${trimmed}`;
-};
-
-const isProtectedAssetUrl = (value?: string) => {
-  if (!value) return false;
-  return value.includes("/api/content/asset");
 };
 
 const NAV_COVER_CACHE_DIR = cacheDirectory
@@ -313,67 +288,6 @@ const cacheProtectedCover = async (url: string, token: string) => {
 
   coverDownloadInflight.set(url, task);
   return task;
-};
-
-const withAuthNonce = (uri: string) =>
-  uri.includes("?") ? `${uri}&_auth=1` : `${uri}?_auth=1`;
-
-const buildImageSource = (uri: string) => ({ uri });
-
-const titleGlyph = (value?: string) => {
-  const normalized = safeTitle(value, "EN");
-  const parts = normalized.split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) {
-    return normalized.slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0] || "E"}${parts[1][0] || "N"}`.toUpperCase();
-};
-
-const withTone = (index: number) => COLOR_TONES[index % COLOR_TONES.length];
-
-const isBuiltinLocalSource = (sourceId: string) =>
-  sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
-
-const interleave = <T,>(groups: T[][]) => {
-  const max = Math.max(0, ...groups.map((group) => group.length));
-  const result: T[] = [];
-  for (let i = 0; i < max; i += 1) {
-    for (const group of groups) {
-      if (group[i]) result.push(group[i]);
-    }
-  }
-  return result;
-};
-
-const buildRowItems = <T,>(items: T[], minCount: number, offset = 0) => {
-  if (items.length === 0) return [] as T[];
-  const normalizedOffset = offset % items.length;
-  const rotated = items
-    .slice(normalizedOffset)
-    .concat(items.slice(0, normalizedOffset));
-  const result: T[] = [];
-  while (result.length < minCount) {
-    result.push(rotated[result.length % rotated.length]);
-  }
-  return result;
-};
-
-const isNavFullyEmpty = (input: {
-  continueItemsCount: number;
-  collectionCounts: { reading: number; podcast: number; audiobook: number };
-}) => {
-  if (input.continueItemsCount > 0) return false;
-  return (
-    input.collectionCounts.reading === 0 &&
-    input.collectionCounts.podcast === 0 &&
-    input.collectionCounts.audiobook === 0
-  );
-};
-
-const getNoHistoryPrimaryPath = (sourceType: CollectionId) => {
-  if (sourceType === "reading") return "/reading";
-  if (sourceType === "podcast") return PODCAST_SOURCE_ENTRY_PATH;
-  return "/audiobook";
 };
 
 const SectionHeader = ({
