@@ -314,6 +314,9 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
   - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
+  - Study-time timezone contract is strict: analytics timestamps use UTC semantics (`TIMESTAMPTZ`), and DB sessions enforce UTC in `app/core/db.py`; do not reintroduce naive local-wall-clock assumptions in performance queries.
+  - `/api/performance/study-time` timezone handling must stay IANA-based (`tz` query), with invalid values falling back to `UTC` and response metadata including requested/resolved timezone context.
+  - Daily study-time output must prune future local-day buckets (relative to the resolved timezone) to avoid phantom "tomorrow" bars on the stats heatmap.
   - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; for browser-native URL sinks (`img/src`, `audio/src`, `sendBeacon`, etc.) use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, and avoid ad-hoc `resolveApiUrl(...)` or relative `/api/...` string assembly in views/components.
   - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
   - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
@@ -368,6 +371,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
   - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Podcast v2 delta timestamp contract is UTC-aware (`podcast_listening_deltas.occurred_at`): keep epoch/client timestamp conversion in UTC and avoid naive datetime writes.
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` (including `sendBeacon` ingest URL and remote `audio_url` playback fallback) so backend override applies consistently.
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
