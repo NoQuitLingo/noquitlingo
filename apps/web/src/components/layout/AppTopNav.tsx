@@ -7,6 +7,7 @@ import {
   Sparkles,
   Trash2,
   User,
+  UserPlus,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -22,6 +23,7 @@ import {
   removeAccountProfile,
   type AccountProfile,
 } from "../../auth/accountProfiles";
+import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 
 interface AppTopNavProps {
   activeTab: TopNavTabId;
@@ -139,6 +141,15 @@ export default function AppTopNav({
     } finally {
       setIsSwitchingAccount(false);
     }
+  };
+
+  const handleAddAccount = () => {
+    if (isSwitchingAccount || isLoggingOut || removingAccountId) {
+      return;
+    }
+    setIsDesktopUserMenuOpen(false);
+    setIsMobileUserMenuOpen(false);
+    navigate(buildAddAccountLoginPath());
   };
 
   const handleRemoveAccount = async (account: AccountProfile) => {
@@ -428,6 +439,20 @@ export default function AppTopNav({
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={handleAddAccount}
+                    disabled={
+                      isSwitchingAccount ||
+                      isLoggingOut ||
+                      Boolean(removingAccountId)
+                    }
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>Add account</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => void handleLogout()}
                     disabled={isLoggingOut}
                     className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
@@ -514,6 +539,20 @@ export default function AppTopNav({
                     ) : null}
                   </div>
                   {renderAccountManager()}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleAddAccount}
+                    disabled={
+                      isSwitchingAccount ||
+                      isLoggingOut ||
+                      Boolean(removingAccountId)
+                    }
+                    className="mt-1 inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>Add account</span>
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

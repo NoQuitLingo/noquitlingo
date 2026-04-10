@@ -10,6 +10,7 @@ import { GlobalProvider } from "./context/GlobalContext";
 import { DictionaryProvider } from "./context/DictionaryContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
 
 // Auth Pages
 const LoginPage = lazy(() =>
@@ -92,6 +93,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     isAuthenticated: boolean;
     loading: boolean;
   };
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -101,7 +103,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !isAddAccountLoginMode(location.search)) {
     return <Navigate to="/nav" replace />;
   }
 

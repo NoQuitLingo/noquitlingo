@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+
+import { isAddAccountLoginMode } from "./loginRouteMode";
+
+describe("loginRouteMode", () => {
+  it("returns true for explicit add-account mode", () => {
+    expect(isAddAccountLoginMode("?mode=add-account")).toBe(true);
+  });
+
+  it("returns true for addAccount flag", () => {
+    expect(isAddAccountLoginMode("?addAccount=1")).toBe(true);
+    expect(isAddAccountLoginMode("?addAccount=true")).toBe(true);
+  });
+
+  it("returns false for regular login mode", () => {
+    expect(isAddAccountLoginMode("")).toBe(false);
+    expect(isAddAccountLoginMode("?mode=login")).toBe(false);
+    expect(isAddAccountLoginMode("?addAccount=0")).toBe(false);
+  });
+});

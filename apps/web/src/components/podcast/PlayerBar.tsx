@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { MouseEvent } from "react";
+import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -63,6 +64,19 @@ export default function PlayerBar() {
   const hasEpisode = Boolean(episode);
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
+  const isAuthRoute = isAuthRoutePath(pathname);
+
+  useEffect(() => {
+    setShowSpeedMenu(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isAuthRoute) {
+      return;
+    }
+    setIsMobileHubOpen(false);
+    setIsMobileHubVisible(false);
+  }, [isAuthRoute]);
 
   useEffect(() => {
     if (!hasEpisode && mobileHubView === "player") {
@@ -96,7 +110,16 @@ export default function PlayerBar() {
     };
   }, [isMobileHubOpen]);
 
-  if (isUnifiedPlayerRoute || (!hasEpisode && !showMobileHub)) return null;
+  if (
+    !shouldRenderPlayerBar({
+      pathname,
+      hasEpisode,
+      showMobileHub,
+      isUnifiedPlayerRoute,
+    })
+  ) {
+    return null;
+  }
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
   const safeProgress = Math.max(0, Math.min(progress, 100));
