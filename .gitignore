@@ -40,3 +40,4 @@ test.db-wal
 .idea
 .agents
 .opencode
+opencode.json
