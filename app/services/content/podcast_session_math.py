@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 from hmac import compare_digest
 from typing import Optional
 
@@ -61,7 +61,7 @@ def coerce_occurred_at(client_ts_ms: int, fallback_now: datetime) -> datetime:
     try:
         if client_ts_ms <= 0:
             return fallback_now
-        return datetime.utcfromtimestamp(client_ts_ms / 1000.0)
+        return datetime.fromtimestamp(client_ts_ms / 1000.0, tz=timezone.utc)
     except (OverflowError, OSError, ValueError):
         return fallback_now
 

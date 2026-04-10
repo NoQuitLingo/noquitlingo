@@ -19,7 +19,9 @@ class VoiceSession(Base):
     user_id: Mapped[str] = mapped_column(Text, default="default_user")
 
     # Session timing
-    started_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    started_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
 

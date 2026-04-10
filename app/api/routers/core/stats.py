@@ -7,6 +7,7 @@ Kept: /api/performance (simplified)
 import asyncio
 from fastapi import APIRouter, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app.api.deps.auth import get_current_user_id
 from app.services.core.cache_service import cache_service
 from app.database import (
@@ -17,6 +18,17 @@ from app.database import (
 from app.core.db import get_db, AsyncSessionLocal
 
 router = APIRouter()
+
+
+def _normalize_timezone(tz: str) -> tuple[str, str | None]:
+    candidate = (tz or "").strip()
+    if not candidate:
+        return "UTC", "Invalid timezone parameter; falling back to UTC."
+    try:
+        ZoneInfo(candidate)
+    except ZoneInfoNotFoundError:
+        return "UTC", f'Unknown timezone "{candidate}"; falling back to UTC.'
+    return candidate, None
 
 
 @router.get("/api/performance")
@@ -80,6 +92,7 @@ async def api_get_study_time_detail(
     Without this, early morning sessions (e.g., 7AM Beijing time) would be incorrectly
     attributed to the previous day (since 7AM Beijing = 23:00 UTC previous day).
     """
+    resolved_tz, tz_warning = _normalize_timezone(tz)
     content_ver = await cache_service.get_version("content", user_id)
     review_ver = await cache_service.get_version("review", user_id)
     cache_key = cache_service.namespaced(
@@ -90,7 +103,7 @@ async def api_get_study_time_detail(
         "days",
         str(days),
         "tz",
-        tz,
+        resolved_tz,
         "cv",
         str(content_ver),
         "rv",
@@ -100,6 +113,23 @@ async def api_get_study_time_detail(
     if cached is not None:
         return cached
 
-    payload = await get_daily_study_time(days=days, user_id=user_id, timezone=tz, db=db)
+    payload = await get_daily_study_time(
+        days=days,
+        user_id=user_id,
+        timezone=resolved_tz,
+        db=db,
+    )
+
+    if tz_warning:
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        warnings = (
+            meta.get("warnings") if isinstance(meta.get("warnings"), list) else []
+        )
+        warnings.append(tz_warning)
+        meta["warnings"] = warnings
+        meta["requested_timezone"] = tz
+        meta["resolved_timezone"] = resolved_tz
+        payload["meta"] = meta
+
     await cache_service.set(cache_key, payload, ttl_seconds=45)
     return payload

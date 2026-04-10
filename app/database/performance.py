@@ -4,7 +4,7 @@ Only provides: reading stats, study time (Sentence Study + Reading), and memory 
 """
 
 from typing import Dict, Any
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 import math
 import logging
 from sqlalchemy import select, func, case, and_
@@ -43,7 +43,7 @@ async def get_performance_data(
     """
     async with _get_session(db) as session:
         try:
-            cutoff = datetime.utcnow() - timedelta(days=days)
+            cutoff = datetime.now(dt_timezone.utc) - timedelta(days=days)
             totals = await fetch_overall_totals(
                 session=session,
                 cutoff=cutoff,
@@ -123,7 +123,7 @@ async def get_daily_study_time(
     """
     async with _get_session(db) as session:
         try:
-            cutoff = datetime.utcnow() - timedelta(days=days)
+            cutoff = datetime.now(dt_timezone.utc) - timedelta(days=days)
             payload = await fetch_daily_study_data(
                 session=session,
                 cutoff=cutoff,
@@ -131,15 +131,23 @@ async def get_daily_study_time(
                 timezone=timezone,
             )
             daily_data = payload["daily"]
+            meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+            meta["db_error"] = False
             return {
                 "daily": daily_data,
                 "total_seconds": sum(d["total"] for d in daily_data),
                 "podcast_channels": payload["podcast_channels"],
+                "meta": meta,
             }
 
         except Exception:
             logger.exception("DB Error get_daily_study_time")
-            return {"daily": [], "total_seconds": 0, "podcast_channels": []}
+            return {
+                "daily": [],
+                "total_seconds": 0,
+                "podcast_channels": [],
+                "meta": {"db_error": True},
+            }
 
 
 async def get_memory_curve_data(

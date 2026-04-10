@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from sqlalchemy import select
@@ -35,7 +35,7 @@ class PodcastSessionService:
         listening_mode: str = "normal",
     ) -> Tuple[PodcastListeningSession, str]:
         session_token = secrets.token_urlsafe(32)
-        now_utc = datetime.utcnow()
+        now_utc = datetime.now(timezone.utc)
         session = PodcastListeningSession(
             user_id=user_id,
             episode_id=episode_id,
@@ -118,7 +118,7 @@ class PodcastSessionService:
                 "last_seq": int(session.last_seq or 0),
             }
 
-        now_utc = datetime.utcnow()
+        now_utc = datetime.now(timezone.utc)
         elapsed_seconds = resolve_elapsed_seconds_v2(
             previous_client_ts_ms=session.last_client_ts_ms,
             current_client_ts_ms=int(client_ts_ms),
@@ -304,7 +304,7 @@ class PodcastSessionService:
         if not session:
             return None
 
-        session.ended_at = datetime.utcnow()
+        session.ended_at = datetime.now(timezone.utc)
         session.total_active_seconds = resolve_total_active_seconds(
             previous_total_active_seconds=session.total_active_seconds,
             previous_last_position_seconds=session.last_position_seconds,

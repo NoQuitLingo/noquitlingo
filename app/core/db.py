@@ -15,6 +15,9 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.SQL_ECHO,
     future=True,
+    connect_args={"server_settings": {"timezone": "UTC"}}
+    if settings.DATABASE_URL.startswith("postgresql+asyncpg://")
+    else {},
 )
 
 # Create Session Factory

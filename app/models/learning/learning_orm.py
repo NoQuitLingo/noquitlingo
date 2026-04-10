@@ -109,7 +109,9 @@ class ReadingSession(Base):
     total_sentences: Mapped[int] = mapped_column(Integer, default=0)
 
     # Session lifecycle
-    started_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    started_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     last_active_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now()
@@ -205,7 +207,9 @@ class SentenceLearningRecord(Base):
     )
     review_count: Mapped[int] = mapped_column(Integer, default=0)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), onupdate=func.now()
     )

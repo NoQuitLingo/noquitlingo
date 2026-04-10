@@ -100,7 +100,10 @@ async def test_get_daily_study_time_exception_path():
     out = await performance.get_daily_study_time(
         db=_FakeSession(error=RuntimeError("db"))
     )
-    assert out == {"daily": [], "total_seconds": 0, "podcast_channels": []}
+    assert out["daily"] == []
+    assert out["total_seconds"] == 0
+    assert out["podcast_channels"] == []
+    assert out["meta"]["db_error"] is True
 
 
 @pytest.mark.asyncio

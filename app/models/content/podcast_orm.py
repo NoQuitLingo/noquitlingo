@@ -240,7 +240,9 @@ class PodcastListeningSession(Base):
     episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
 
     # Session timing
-    started_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    started_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
     tracking_version: Mapped[int] = mapped_column(
@@ -297,7 +299,9 @@ class PodcastListeningDelta(Base):
     episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
     seq: Mapped[int] = mapped_column(Integer)
     delta_seconds: Mapped[int] = mapped_column(Integer, default=0)
-    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False
+    )
     ingest_source: Mapped[str] = mapped_column(String(20), default="heartbeat")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
 

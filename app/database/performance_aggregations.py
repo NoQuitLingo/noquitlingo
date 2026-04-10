@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, case, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,45 +21,60 @@ async def fetch_overall_totals(
     cutoff: datetime,
     user_id: str,
 ) -> Dict[str, int]:
-    sentence_subq = (
-        select(
-            func.sum(SentenceLearningRecord.dwell_time_ms).label("s_time"),
-            func.sum(SentenceLearningRecord.word_count).label("s_words"),
-            func.count(func.distinct(SentenceLearningRecord.source_id)).label(
-                "s_articles"
-            ),
-        )
+    has_valid_quality = ReadingSession.reading_quality.in_(["high", "medium", "low"])
+
+    sentence_time_scalar = (
+        select(func.coalesce(func.sum(SentenceLearningRecord.dwell_time_ms), 0))
         .where(
             and_(
                 SentenceLearningRecord.created_at >= cutoff,
                 SentenceLearningRecord.user_id == user_id,
             )
         )
-        .subquery()
+        .scalar_subquery()
+    )
+    sentence_words_scalar = (
+        select(func.coalesce(func.sum(SentenceLearningRecord.word_count), 0))
+        .where(
+            and_(
+                SentenceLearningRecord.created_at >= cutoff,
+                SentenceLearningRecord.user_id == user_id,
+            )
+        )
+        .scalar_subquery()
+    )
+    sentence_articles_scalar = (
+        select(func.count(func.distinct(SentenceLearningRecord.source_id)))
+        .where(
+            and_(
+                SentenceLearningRecord.created_at >= cutoff,
+                SentenceLearningRecord.user_id == user_id,
+            )
+        )
+        .scalar_subquery()
     )
 
-    has_valid_quality = ReadingSession.reading_quality.in_(["high", "medium", "low"])
-
-    reading_subq = (
+    reading_time_scalar = (
+        select(func.coalesce(func.sum(ReadingSession.total_active_seconds), 0))
+        .where(
+            and_(
+                ReadingSession.started_at >= cutoff,
+                ReadingSession.user_id == user_id,
+            )
+        )
+        .scalar_subquery()
+    )
+    reading_words_scalar = (
         select(
-            func.sum(ReadingSession.total_active_seconds).label("r_time"),
-            func.sum(
-                case(
-                    (has_valid_quality, ReadingSession.validated_word_count),
-                    else_=0,
-                )
-            ).label("r_words"),
-            func.count(case((has_valid_quality, ReadingSession.id), else_=None)).label(
-                "r_sessions"
-            ),
-            func.count(
-                func.distinct(
+            func.coalesce(
+                func.sum(
                     case(
-                        (has_valid_quality, ReadingSession.source_id),
-                        else_=None,
+                        (has_valid_quality, ReadingSession.validated_word_count),
+                        else_=0,
                     )
-                )
-            ).label("r_articles"),
+                ),
+                0,
+            )
         )
         .where(
             and_(
@@ -66,25 +82,51 @@ async def fetch_overall_totals(
                 ReadingSession.user_id == user_id,
             )
         )
-        .subquery()
+        .scalar_subquery()
+    )
+    reading_sessions_scalar = (
+        select(func.count(case((has_valid_quality, ReadingSession.id), else_=None)))
+        .where(
+            and_(
+                ReadingSession.started_at >= cutoff,
+                ReadingSession.user_id == user_id,
+            )
+        )
+        .scalar_subquery()
+    )
+    reading_articles_scalar = (
+        select(
+            func.count(
+                func.distinct(
+                    case((has_valid_quality, ReadingSession.source_id), else_=None)
+                )
+            )
+        )
+        .where(
+            and_(
+                ReadingSession.started_at >= cutoff,
+                ReadingSession.user_id == user_id,
+            )
+        )
+        .scalar_subquery()
     )
 
-    voice_subq = (
-        select(func.sum(VoiceSession.total_active_seconds).label("v_time"))
+    voice_time_scalar = (
+        select(func.coalesce(func.sum(VoiceSession.total_active_seconds), 0))
         .where(
             and_(
                 VoiceSession.started_at >= cutoff,
                 VoiceSession.user_id == user_id,
             )
         )
-        .subquery()
+        .scalar_subquery()
     )
 
-    review_subq = (
-        select(func.sum(ReviewLog.duration_ms).label("rv_time"))
+    review_time_scalar = (
+        select(func.coalesce(func.sum(ReviewLog.duration_ms), 0))
         .join(ReviewItem)
         .where(and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id))
-        .subquery()
+        .scalar_subquery()
     )
 
     podcast_v1_scalar = (
@@ -115,21 +157,17 @@ async def fetch_overall_totals(
         .scalar_subquery()
     )
 
-    podcast_subq = select(
-        (podcast_v1_scalar + podcast_v2_scalar).label("p_time")
-    ).subquery()
-
     stmt = select(
-        sentence_subq.c.s_time,
-        sentence_subq.c.s_words,
-        sentence_subq.c.s_articles,
-        reading_subq.c.r_time,
-        reading_subq.c.r_words,
-        reading_subq.c.r_sessions,
-        reading_subq.c.r_articles,
-        voice_subq.c.v_time,
-        review_subq.c.rv_time,
-        podcast_subq.c.p_time,
+        sentence_time_scalar.label("s_time"),
+        sentence_words_scalar.label("s_words"),
+        sentence_articles_scalar.label("s_articles"),
+        reading_time_scalar.label("r_time"),
+        reading_words_scalar.label("r_words"),
+        reading_sessions_scalar.label("r_sessions"),
+        reading_articles_scalar.label("r_articles"),
+        voice_time_scalar.label("v_time"),
+        review_time_scalar.label("rv_time"),
+        (podcast_v1_scalar + podcast_v2_scalar).label("p_time"),
     )
 
     res = await session.execute(stmt)
@@ -152,6 +190,15 @@ async def fetch_overall_totals(
         "review_seconds": review_ms // 1000,
         "podcast_seconds": row[9] or 0,
     }
+
+
+def _local_today_iso(user_tz: str) -> str:
+    return datetime.now(ZoneInfo(user_tz)).date().isoformat()
+
+
+def _prune_future_daily_rows(daily_data: list[Dict[str, Any]], *, user_tz: str):
+    local_today = _local_today_iso(user_tz)
+    return [row for row in daily_data if str(row.get("date") or "") <= local_today]
 
 
 def _day_trunc_tz(user_tz: str, col):
@@ -393,6 +440,11 @@ async def fetch_daily_study_data(
         )
 
     return {
-        "daily": daily_data,
+        "daily": _prune_future_daily_rows(daily_data, user_tz=user_tz),
         "podcast_channels": podcast_channels,
+        "meta": {
+            "requested_timezone": user_tz,
+            "resolved_timezone": user_tz,
+            "db_error": False,
+        },
     }

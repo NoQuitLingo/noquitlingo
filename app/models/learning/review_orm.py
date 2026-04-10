@@ -92,7 +92,9 @@ class ReviewLog(Base):
         Float
     )  # Interval when reviewed (days)
 
-    reviewed_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    reviewed_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
 
     # Relationship
