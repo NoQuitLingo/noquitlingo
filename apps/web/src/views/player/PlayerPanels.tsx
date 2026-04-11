@@ -78,11 +78,6 @@ export function StudyBasketPanel({
 
       {showStudySidebarDesktop && (
         <>
-          <button
-            onClick={() => setShowStudySidebarDesktop(false)}
-            className="hidden lg:block fixed left-0 right-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] z-40 bg-text-primary/20"
-            aria-label="Close study basket"
-          />
           <aside className="hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-80 max-w-[92vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 backdrop-blur-xl flex-col overflow-hidden shadow-2xl">
             <div className="p-3 border-b border-border space-y-2">
               <div className="flex items-center justify-between gap-2">
