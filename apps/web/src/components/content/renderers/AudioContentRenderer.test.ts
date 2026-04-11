@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   getNextTranscriptWindow,
+  stabilizeActiveSegmentCenter,
+  shouldStabilizeActiveSegmentCenter,
   scrollActiveSegmentIntoView,
 } from "./AudioContentRenderer";
 
@@ -19,6 +21,52 @@ describe("scrollActiveSegmentIntoView", () => {
       behavior: "auto",
     });
     expect(handle.scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe("shouldStabilizeActiveSegmentCenter", () => {
+  it("retries centering for non-adjacent jumps", () => {
+    expect(shouldStabilizeActiveSegmentCenter(40, 480)).toBe(true);
+    expect(shouldStabilizeActiveSegmentCenter(-1, 480)).toBe(true);
+  });
+
+  it("skips retry loop for normal adjacent playback", () => {
+    expect(shouldStabilizeActiveSegmentCenter(40, 41)).toBe(false);
+    expect(shouldStabilizeActiveSegmentCenter(40, 40)).toBe(false);
+  });
+});
+
+describe("stabilizeActiveSegmentCenter", () => {
+  it("keeps correcting until the target is centered", () => {
+    const scheduled: FrameRequestCallback[] = [];
+    const scroll = vi.fn();
+    const isCentered = vi
+      .fn<() => boolean>()
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+
+    stabilizeActiveSegmentCenter({
+      isCentered,
+      scroll,
+      requestFrame: (callback) => {
+        scheduled.push(callback);
+        return scheduled.length;
+      },
+      cancelFrame: vi.fn(),
+      maxAttempts: 6,
+    });
+
+    expect(scroll).not.toHaveBeenCalled();
+
+    scheduled.shift()?.(0);
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    scheduled.shift()?.(0);
+    expect(scroll).toHaveBeenCalledTimes(2);
+
+    scheduled.shift()?.(0);
+    expect(scroll).toHaveBeenCalledTimes(2);
   });
 });
 

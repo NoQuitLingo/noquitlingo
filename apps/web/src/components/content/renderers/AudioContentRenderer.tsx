@@ -32,6 +32,10 @@ import {
 } from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 
+const ACTIVE_SEGMENT_CENTER_TOLERANCE_PX = 36;
+const ACTIVE_SEGMENT_CENTER_MAX_RETRY_FRAMES = 72;
+const ACTIVE_SEGMENT_STABILIZE_JUMP_THRESHOLD = 1;
+
 // ============================================================
 // Helper Functions
 // ============================================================
@@ -61,6 +65,95 @@ export function scrollActiveSegmentIntoView(
     align: "center",
     behavior: "auto",
   });
+}
+
+export function shouldStabilizeActiveSegmentCenter(
+  previousActiveSegmentIndex: number,
+  nextActiveSegmentIndex: number,
+  jumpThreshold = ACTIVE_SEGMENT_STABILIZE_JUMP_THRESHOLD,
+): boolean {
+  if (nextActiveSegmentIndex < 0) {
+    return false;
+  }
+  if (previousActiveSegmentIndex < 0) {
+    return true;
+  }
+  return (
+    Math.abs(nextActiveSegmentIndex - previousActiveSegmentIndex) >
+    Math.max(0, Math.floor(jumpThreshold))
+  );
+}
+
+interface StabilizeActiveSegmentCenterParams {
+  isCentered: () => boolean;
+  scroll: () => void;
+  requestFrame: (callback: FrameRequestCallback) => number;
+  cancelFrame: (handle: number) => void;
+  maxAttempts?: number;
+}
+
+export function stabilizeActiveSegmentCenter({
+  isCentered,
+  scroll,
+  requestFrame,
+  cancelFrame,
+  maxAttempts = ACTIVE_SEGMENT_CENTER_MAX_RETRY_FRAMES,
+}: StabilizeActiveSegmentCenterParams): () => void {
+  let frameHandle: number | null = null;
+  let cancelled = false;
+  let attempts = 0;
+
+  const tick = () => {
+    if (cancelled) {
+      return;
+    }
+    if (isCentered()) {
+      frameHandle = null;
+      return;
+    }
+    if (attempts >= maxAttempts) {
+      frameHandle = null;
+      return;
+    }
+
+    attempts += 1;
+    scroll();
+    frameHandle = requestFrame(tick);
+  };
+
+  frameHandle = requestFrame(tick);
+
+  return () => {
+    cancelled = true;
+    if (frameHandle != null) {
+      cancelFrame(frameHandle);
+      frameHandle = null;
+    }
+  };
+}
+
+function isActiveSegmentCenteredInScroller(
+  scroller: HTMLElement | null,
+  activeSegmentIndex: number,
+  tolerancePx = ACTIVE_SEGMENT_CENTER_TOLERANCE_PX,
+): boolean {
+  if (!scroller || activeSegmentIndex < 0) {
+    return true;
+  }
+
+  const target = scroller.querySelector<HTMLElement>(
+    `[data-audio-segment-index="${activeSegmentIndex}"]`,
+  );
+  if (!target) {
+    return false;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const viewportCenter = scrollerRect.top + scrollerRect.height / 2;
+  const targetCenter = targetRect.top + targetRect.height / 2;
+
+  return Math.abs(targetCenter - viewportCenter) <= tolerancePx;
 }
 
 const INITIAL_VISIBLE_SEGMENT_COUNT = 120;
@@ -624,6 +717,9 @@ export function AudioPlayerUI({
   }, [segments.length, state.activeSegmentIndex]);
 
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  const transcriptScrollerRef = useRef<HTMLElement | null>(null);
+  const previousActiveSegmentIndexRef = useRef(state.activeSegmentIndex);
+  const cancelActiveSegmentStabilizerRef = useRef<(() => void) | null>(null);
   const [visibleRange, setVisibleRange] = React.useState<SegmentRange | null>(
     initialVisibleRange,
   );
@@ -653,6 +749,9 @@ export function AudioPlayerUI({
   ]);
 
   useEffect(() => {
+    cancelActiveSegmentStabilizerRef.current?.();
+    cancelActiveSegmentStabilizerRef.current = null;
+
     if (hideTranscript) return;
     if (
       state.activeSegmentIndex < 0 ||
@@ -661,8 +760,48 @@ export function AudioPlayerUI({
       return;
     }
 
+    const previousActiveSegmentIndex = previousActiveSegmentIndexRef.current;
+    previousActiveSegmentIndexRef.current = state.activeSegmentIndex;
+
     scrollActiveSegmentIntoView(virtuosoRef.current, state.activeSegmentIndex);
+
+    if (
+      !shouldStabilizeActiveSegmentCenter(
+        previousActiveSegmentIndex,
+        state.activeSegmentIndex,
+      )
+    ) {
+      return;
+    }
+
+    cancelActiveSegmentStabilizerRef.current = stabilizeActiveSegmentCenter({
+      isCentered: () =>
+        isActiveSegmentCenteredInScroller(
+          transcriptScrollerRef.current,
+          state.activeSegmentIndex,
+        ),
+      scroll: () =>
+        scrollActiveSegmentIntoView(
+          virtuosoRef.current,
+          state.activeSegmentIndex,
+        ),
+      requestFrame: (callback) => window.requestAnimationFrame(callback),
+      cancelFrame: (handle) => window.cancelAnimationFrame(handle),
+    });
+
+    return () => {
+      cancelActiveSegmentStabilizerRef.current?.();
+      cancelActiveSegmentStabilizerRef.current = null;
+    };
   }, [hideTranscript, segments.length, state.activeSegmentIndex]);
+
+  useEffect(() => {
+    if (!hideTranscript) {
+      return;
+    }
+
+    previousActiveSegmentIndexRef.current = state.activeSegmentIndex;
+  }, [hideTranscript, state.activeSegmentIndex]);
 
   useEffect(() => {
     onVisibleSegmentRangeChange?.(hideTranscript ? null : visibleRange);
@@ -839,6 +978,10 @@ export function AudioPlayerUI({
         ) : segments.length > 0 ? (
           <Virtuoso
             ref={virtuosoRef}
+            scrollerRef={(node) => {
+              transcriptScrollerRef.current =
+                node instanceof HTMLElement ? node : null;
+            }}
             className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover"
             totalCount={segments.length}
             computeItemKey={(index) => segments[index]?.index ?? index}
