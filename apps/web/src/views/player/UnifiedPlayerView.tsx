@@ -80,6 +80,7 @@ import { useQuickJump } from "./useQuickJump";
 import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
 import { applyLookupToStudyHighlights } from "./studyHighlightSync";
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
+import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 
 interface AudioSegment {
   index: number;
@@ -88,6 +89,9 @@ interface AudioSegment {
   startTime: number;
   endTime: number;
 }
+
+export const WORD_INSPECTOR_SHELL_CLASSNAME =
+  "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
 
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
@@ -134,6 +138,7 @@ export default function UnifiedPlayerView() {
     handleWordClick: hookHandleWordClick,
     closeInspector,
     changeExplainStyle,
+    setExtraContext,
     generatedImage,
     isGeneratingImage,
     generateImage,
@@ -684,6 +689,13 @@ export default function UnifiedPlayerView() {
         segments[Math.max(0, audioState.activeSegmentIndex)] || null;
       const sentenceIndex = activeSegment?.index ?? 0;
       const sourceId = buildSourceId(sentenceIndex);
+      const adjacentContext = resolveAdjacentSentenceContext(
+        segments,
+        sentenceIndex,
+        sentence,
+      );
+
+      setExtraContext(adjacentContext);
       trackLookup({
         word: cleanWord,
         sentence,
@@ -707,6 +719,7 @@ export default function UnifiedPlayerView() {
       markPodcastInteraction,
       setGlobalStudyWordSet,
       setGlobalStudyPhraseSet,
+      setExtraContext,
       trackLookup,
     ],
   );
@@ -1461,7 +1474,7 @@ export default function UnifiedPlayerView() {
 
         {/* Word Inspector Sidebar */}
         {selectedWord && (
-          <div className="w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-30 shadow-card rounded-t-2xl md:rounded-none">
+          <div className={WORD_INSPECTOR_SHELL_CLASSNAME}>
             <WordInspector
               selectedWord={selectedWord}
               isPhrase={isPhrase}
