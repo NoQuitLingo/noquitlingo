@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
-import { StudyBasketPanel } from "./PlayerPanels";
+import {
+  areStudyBasketPanelPropsEqual,
+  getStudyBasketActionButtonClass,
+  getStudyBasketItemCardClass,
+  getStudyBasketSectionStyle,
+  scheduleStudyBasketActionAfterPaint,
+  runStudyBasketSelection,
+  StudyBasketPanel,
+} from "./PlayerPanels";
 
 const baseProps = {
   showStudySidebarDesktop: true,
@@ -24,6 +32,8 @@ const baseProps = {
   jumpToSentence: () => {},
   defaultUnclearMarkRewindSeconds: 2,
   openStudySidebarMobile: () => {},
+  selectedStudyBasketItemKey: null,
+  selectStudyBasketItem: () => {},
 };
 
 describe("StudyBasketPanel desktop drawer", () => {
@@ -43,6 +53,17 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(html).toContain("translate-x-full");
   });
 
+  it("uses a solid desktop drawer surface and isolated scroll container for smoother scrolling", () => {
+    const html = renderToString(<StudyBasketPanel {...baseProps} />);
+
+    expect(html).not.toContain("backdrop-blur-xl flex-col overflow-hidden");
+    expect(html).toContain("overflow-y-scroll");
+    expect(html).toContain("custom-scrollbar");
+    expect(html).toContain("scrollbar-gutter:stable");
+    expect(html).toContain("overscroll-y-contain");
+    expect(html).toContain("contain:layout paint");
+  });
+
   it("renders collected study basket content in the mobile drawer", () => {
     const html = renderToString(
       <StudyBasketPanel
@@ -52,11 +73,12 @@ describe("StudyBasketPanel desktop drawer", () => {
         lookupItems={[
           {
             key: "lookup-1",
+            kind: "phrase",
             text: "pick up on",
             sentence: "I started to pick up on the pattern.",
             sentenceIndex: 3,
-            timestamp: 10,
-            isPhrase: true,
+            sourceId: "podcast:1:3",
+            count: 1,
           },
         ]}
         bookmarkedSentences={[
@@ -64,7 +86,7 @@ describe("StudyBasketPanel desktop drawer", () => {
             key: "sentence-1",
             sentence: "This sentence was saved for review.",
             sentenceIndex: 5,
-            timestamp: 12,
+            sourceId: "podcast:1:5",
           },
         ]}
         sortedUnclearMarks={[
@@ -72,9 +94,12 @@ describe("StudyBasketPanel desktop drawer", () => {
             key: "unclear-1",
             sentence: "The transcript line is difficult.",
             sentenceIndex: 7,
+            sourceId: "podcast:1:7",
             startTime: 15,
+            endTime: 18,
             markCount: 2,
-            timestamp: 20,
+            lastMarkedAt: new Date(0).toISOString(),
+            autoReplayCountUsed: 2,
           },
         ]}
       />,
@@ -88,6 +113,29 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(
       html.split("The transcript line is difficult.").length - 1,
     ).toBeGreaterThan(1);
+  });
+
+  it("renders a persistent selected style for the chosen study basket item", () => {
+    const html = renderToString(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={[
+          {
+            key: "lookup-1",
+            kind: "phrase",
+            text: "pick up on",
+            sentence: "I started to pick up on the pattern.",
+            sentenceIndex: 3,
+            sourceId: "podcast:1:3",
+            count: 1,
+          },
+        ]}
+        selectedStudyBasketItemKey="lookup:lookup-1"
+      />,
+    );
+
+    expect(html).toContain('data-selected-study-basket-item="true"');
+    expect(html).toContain("border-accent-primary/60");
   });
 
   it("shows a right-edge mobile opener when the drawer is closed", () => {
@@ -113,5 +161,100 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain("opacity-0 pointer-events-none");
+  });
+
+  it("memoizes the study basket panel to isolate it from player tick re-renders", () => {
+    expect(
+      (StudyBasketPanel as unknown as { $$typeof?: symbol }).$$typeof,
+    ).toBe(Symbol.for("react.memo"));
+  });
+
+  it("ignores callback identity churn when visible study basket state is unchanged", () => {
+    const prevProps = {
+      ...baseProps,
+      lookupItems: [
+        {
+          key: "lookup-1",
+          kind: "phrase" as const,
+          text: "pick up on",
+          sentence: "I started to pick up on the pattern.",
+          sentenceIndex: 3,
+          sourceId: "podcast:1:3",
+          count: 1,
+        },
+      ],
+      selectedStudyBasketItemKey: "lookup:lookup-1",
+    };
+    const nextProps = {
+      ...prevProps,
+      openStudySidebarMobile: () => {},
+      closeStudySidebarMobile: () => {},
+      jumpToSentence: () => {},
+      playUnclearMark: () => {},
+      selectStudyBasketItem: () => {},
+    };
+
+    expect(areStudyBasketPanelPropsEqual(prevProps, nextProps)).toBe(true);
+  });
+
+  it("flushes selection before scheduling playback jump", () => {
+    const calls: string[] = [];
+
+    runStudyBasketSelection(
+      (key) => calls.push(`select:${key}`),
+      "lookup:lookup-1",
+      () => calls.push("jump"),
+      (cb) => {
+        calls.push("schedule");
+        cb();
+      },
+    );
+
+    expect(calls).toEqual(["select:lookup:lookup-1", "schedule", "jump"]);
+  });
+
+  it("waits one paint before running the study basket jump action", () => {
+    const calls: string[] = [];
+    const queued: Array<() => void> = [];
+
+    scheduleStudyBasketActionAfterPaint(
+      () => calls.push("jump"),
+      (callback) => {
+        calls.push("schedule");
+        queued.push(callback);
+      },
+    );
+
+    expect(calls).toEqual(["schedule"]);
+    expect(queued).toHaveLength(1);
+
+    const firstFrame = queued.shift();
+    firstFrame?.();
+    expect(calls).toEqual(["schedule", "schedule"]);
+    expect(queued).toHaveLength(1);
+
+    const secondFrame = queued.shift();
+    secondFrame?.();
+    expect(calls).toEqual(["schedule", "schedule", "jump"]);
+  });
+
+  it("drops expensive hover styling while the drawer is actively scrolling", () => {
+    expect(getStudyBasketItemCardClass(false, true)).not.toContain(
+      "hover:border-accent-primary/40",
+    );
+    expect(getStudyBasketItemCardClass(false, true)).not.toContain(
+      "transition-colors",
+    );
+    expect(getStudyBasketActionButtonClass(true)).not.toContain(
+      "hover:bg-bg-elevated",
+    );
+  });
+
+  it("adds content visibility isolation to drawer sections", () => {
+    expect(getStudyBasketSectionStyle()).toEqual({
+      contain: "layout paint style",
+      contentVisibility: "auto",
+      containIntrinsicSize: "240px",
+    });
   });
 });

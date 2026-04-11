@@ -93,6 +93,15 @@ interface AudioSegment {
 export const WORD_INSPECTOR_SHELL_CLASSNAME =
   "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-bg-surface shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
 
+const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
+
+export function getDeferredCollocationLoadDelayMs(
+  deferUntilMs: number,
+  nowMs: number,
+): number {
+  return Math.max(0, deferUntilMs - nowMs);
+}
+
 export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
@@ -192,6 +201,8 @@ export default function UnifiedPlayerView() {
   const focusReplayCueContextRef = useRef<AudioContext | null>(null);
   const focusReplayStartTimerRef = useRef<number | null>(null);
   const focusReplayStartTokenRef = useRef(0);
+  const deferredCollocationLoadTimerRef = useRef<number | null>(null);
+  const deferredCollocationLoadUntilMsRef = useRef(0);
   const sentenceNavIndexRef = useRef<number | null>(null);
   const lastSentenceNavAtRef = useRef(0);
   const loadContentRef = useRef<() => Promise<void>>(async () => {});
@@ -223,6 +234,19 @@ export default function UnifiedPlayerView() {
       focusReplayStartTimerRef.current = null;
     }
   }, []);
+
+  const clearDeferredCollocationLoad = useCallback(() => {
+    if (deferredCollocationLoadTimerRef.current != null) {
+      window.clearTimeout(deferredCollocationLoadTimerRef.current);
+      deferredCollocationLoadTimerRef.current = null;
+    }
+  }, []);
+
+  const deferCollocationLoadingAfterStudyBasketJump = useCallback(() => {
+    deferredCollocationLoadUntilMsRef.current =
+      Date.now() + STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS;
+    clearDeferredCollocationLoad();
+  }, [clearDeferredCollocationLoad]);
 
   const cancelFocusReplayFlow = useCallback(() => {
     clearPendingFocusReplayStart();
@@ -326,13 +350,14 @@ export default function UnifiedPlayerView() {
   useEffect(() => {
     return () => {
       clearPendingFocusReplayStart();
+      clearDeferredCollocationLoad();
       const ctx = focusReplayCueContextRef.current;
       focusReplayCueContextRef.current = null;
       if (ctx) {
         void ctx.close();
       }
     };
-  }, [clearPendingFocusReplayStart]);
+  }, [clearDeferredCollocationLoad, clearPendingFocusReplayStart]);
 
   useEffect(() => {
     setSessionKnownWords(new Set());
@@ -565,6 +590,29 @@ export default function UnifiedPlayerView() {
     audioState,
     audioActions,
   });
+  const audioActionsRef = useRef(audioActions);
+  const audioSnapshotRef = useRef({
+    currentTime: 0,
+    activeSegmentIndex: -1,
+    isPlaying: false,
+  });
+  const markPodcastInteractionRef = useRef(markPodcastInteraction);
+
+  useEffect(() => {
+    audioActionsRef.current = audioActions;
+    audioSnapshotRef.current = {
+      currentTime: audioState.currentTime,
+      activeSegmentIndex: audioState.activeSegmentIndex,
+      isPlaying: audioState.isPlaying,
+    };
+    markPodcastInteractionRef.current = markPodcastInteraction;
+  }, [
+    audioActions,
+    audioState.currentTime,
+    audioState.activeSegmentIndex,
+    audioState.isPlaying,
+    markPodcastInteraction,
+  ]);
 
   const handleToggleSentenceBookmark = useCallback(
     (segment: AudioSegment) => {
@@ -869,42 +917,40 @@ export default function UnifiedPlayerView() {
 
   const jumpToSentence = useCallback(
     (sentenceIndex: number) => {
-      markPodcastInteraction();
+      markPodcastInteractionRef.current();
       cancelFocusReplayFlow();
+      deferCollocationLoadingAfterStudyBasketJump();
+      const snapshot = audioSnapshotRef.current;
       setLastJumpPosition({
-        time: audioState.currentTime || 0,
-        segmentIndex: Math.max(0, audioState.activeSegmentIndex),
+        time: snapshot.currentTime || 0,
+        segmentIndex: Math.max(0, snapshot.activeSegmentIndex),
       });
-      audioActions.seekToSegment(Math.max(0, sentenceIndex));
+      audioActionsRef.current.seekToSegment(Math.max(0, sentenceIndex));
       setShowStudySidebarMobile(false);
       wasPlayingBeforeBasketRef.current = false;
     },
-    [
-      audioActions,
-      audioState.currentTime,
-      audioState.activeSegmentIndex,
-      cancelFocusReplayFlow,
-      markPodcastInteraction,
-    ],
+    [cancelFocusReplayFlow, deferCollocationLoadingAfterStudyBasketJump],
   );
 
   const returnToLastJumpPosition = useCallback(() => {
-    markPodcastInteraction();
+    markPodcastInteractionRef.current();
     cancelFocusReplayFlow();
     if (!lastJumpPosition) return;
+    deferCollocationLoadingAfterStudyBasketJump();
     if (lastJumpPosition.time > 0) {
-      audioActions.seekTo(lastJumpPosition.time);
+      audioActionsRef.current.seekTo(lastJumpPosition.time);
     } else {
-      audioActions.seekToSegment(Math.max(0, lastJumpPosition.segmentIndex));
+      audioActionsRef.current.seekToSegment(
+        Math.max(0, lastJumpPosition.segmentIndex),
+      );
     }
     setLastJumpPosition(null);
     setShowStudySidebarMobile(false);
     wasPlayingBeforeBasketRef.current = false;
   }, [
-    audioActions,
     cancelFocusReplayFlow,
+    deferCollocationLoadingAfterStudyBasketJump,
     lastJumpPosition,
-    markPodcastInteraction,
   ]);
 
   const handlePlaybackRateChange = useCallback(
@@ -936,51 +982,46 @@ export default function UnifiedPlayerView() {
       sentenceIndex: number;
       playbackRate?: number;
     }) => {
-      markPodcastInteraction();
+      markPodcastInteractionRef.current();
       cancelFocusReplayFlow();
+      deferCollocationLoadingAfterStudyBasketJump();
       const playbackRequest = buildUnclearMarkPlaybackRequest(mark);
-      audioActions.setPlaybackRate(playbackRequest.playbackRate);
-      audioActions.seekTo(playbackRequest.startTime);
+      const actions = audioActionsRef.current;
+      const snapshot = audioSnapshotRef.current;
+      actions.setPlaybackRate(playbackRequest.playbackRate);
+      actions.seekTo(playbackRequest.startTime);
       sentenceNavIndexRef.current = playbackRequest.sentenceIndex;
       lastSentenceNavAtRef.current = Date.now();
-      if (!audioState.isPlaying) {
-        void audioActions.play();
+      if (!snapshot.isPlaying) {
+        void actions.play();
       }
       setShowStudySidebarMobile(false);
       wasPlayingBeforeBasketRef.current = false;
     },
-    [
-      audioActions,
-      audioState.isPlaying,
-      cancelFocusReplayFlow,
-      markPodcastInteraction,
-    ],
+    [cancelFocusReplayFlow, deferCollocationLoadingAfterStudyBasketJump],
   );
 
-  const closeStudySidebarMobile = useCallback(
-    (resumePlayback = true) => {
-      setShowStudySidebarMobile(false);
-      if (resumePlayback && wasPlayingBeforeBasketRef.current) {
-        wasPlayingBeforeBasketRef.current = false;
-        void audioActions.play();
-        return;
-      }
+  const closeStudySidebarMobile = useCallback((resumePlayback = true) => {
+    setShowStudySidebarMobile(false);
+    if (resumePlayback && wasPlayingBeforeBasketRef.current) {
       wasPlayingBeforeBasketRef.current = false;
-    },
-    [audioActions],
-  );
+      void audioActionsRef.current.play();
+      return;
+    }
+    wasPlayingBeforeBasketRef.current = false;
+  }, []);
 
   const openStudySidebarMobile = useCallback(() => {
     cancelFocusReplayFlow();
     setShowStudySidebarMobile((prev) => {
       if (prev) return prev;
-      if (audioState.isPlaying) {
+      if (audioSnapshotRef.current.isPlaying) {
         wasPlayingBeforeBasketRef.current = true;
-        audioActions.pause();
+        audioActionsRef.current.pause();
       }
       return true;
     });
-  }, [audioActions, audioState.isPlaying, cancelFocusReplayFlow]);
+  }, [cancelFocusReplayFlow]);
 
   const handleMarkUnclearAtCurrentSentence = useCallback(() => {
     if (sourceType !== "podcast") return;
@@ -1202,10 +1243,32 @@ export default function UnifiedPlayerView() {
 
     const uniqueSentences = Array.from(new Set(sentences));
 
-    if (uniqueSentences.length > 0) {
-      void loadCollocations(uniqueSentences);
+    if (!uniqueSentences.length) return;
+
+    const remainingDelayMs = getDeferredCollocationLoadDelayMs(
+      deferredCollocationLoadUntilMsRef.current,
+      Date.now(),
+    );
+
+    // A study-basket jump already forces transcript/window updates.
+    // Delay collocation refresh briefly so the sidebar can stay responsive right after the jump.
+    if (remainingDelayMs > 0) {
+      clearDeferredCollocationLoad();
+      deferredCollocationLoadTimerRef.current = window.setTimeout(() => {
+        deferredCollocationLoadTimerRef.current = null;
+        void loadCollocations(uniqueSentences);
+      }, remainingDelayMs);
+      return;
     }
-  }, [segments, audioState.activeSegmentIndex, loadCollocations]);
+
+    clearDeferredCollocationLoad();
+    void loadCollocations(uniqueSentences);
+  }, [
+    segments,
+    audioState.activeSegmentIndex,
+    clearDeferredCollocationLoad,
+    loadCollocations,
+  ]);
 
   // Handle auto-pause/resume on word lookup
   useEffect(() => {

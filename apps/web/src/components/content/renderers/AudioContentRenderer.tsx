@@ -42,6 +42,100 @@ export function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+export function getActiveSegmentScrollOptions(): ScrollIntoViewOptions {
+  return {
+    behavior: "auto",
+    block: "center",
+  };
+}
+
+const INITIAL_VISIBLE_SEGMENT_COUNT = 120;
+const TRANSCRIPT_EXPAND_CHUNK = 120;
+const TRANSCRIPT_WINDOW_EDGE_BUFFER = 20;
+const TRANSCRIPT_FAR_JUMP_LEAD = 40;
+
+interface TranscriptWindowState {
+  start: number;
+  count: number;
+}
+
+interface NextTranscriptWindowParams {
+  activeSegmentIndex: number;
+  visibleStart: number;
+  visibleCount: number;
+  segmentsLength: number;
+}
+
+export function getNextTranscriptWindow({
+  activeSegmentIndex,
+  visibleStart,
+  visibleCount,
+  segmentsLength,
+}: NextTranscriptWindowParams): TranscriptWindowState | null {
+  if (segmentsLength <= 0 || activeSegmentIndex < 0) {
+    return null;
+  }
+
+  const clampedStart = Math.max(
+    0,
+    Math.min(visibleStart, Math.max(0, segmentsLength - 1)),
+  );
+  const clampedCount = Math.max(
+    1,
+    Math.min(segmentsLength - clampedStart, visibleCount),
+  );
+  const visibleEnd = clampedStart + clampedCount;
+
+  // Study-basket jumps in intensive mode can land far from the current window.
+  // Reset around the target instead of growing a huge transcript prefix from 0.
+  if (activeSegmentIndex < clampedStart || activeSegmentIndex >= visibleEnd) {
+    const maxStart = Math.max(
+      0,
+      segmentsLength - INITIAL_VISIBLE_SEGMENT_COUNT,
+    );
+    const nextStart = Math.max(
+      0,
+      Math.min(activeSegmentIndex - TRANSCRIPT_FAR_JUMP_LEAD, maxStart),
+    );
+    return {
+      start: nextStart,
+      count: Math.min(
+        segmentsLength - nextStart,
+        INITIAL_VISIBLE_SEGMENT_COUNT,
+      ),
+    };
+  }
+
+  if (
+    activeSegmentIndex < clampedStart + TRANSCRIPT_WINDOW_EDGE_BUFFER &&
+    clampedStart > 0
+  ) {
+    const nextStart = Math.max(0, clampedStart - TRANSCRIPT_EXPAND_CHUNK);
+    return {
+      start: nextStart,
+      count: Math.min(
+        segmentsLength - nextStart,
+        clampedCount + (clampedStart - nextStart),
+      ),
+    };
+  }
+
+  if (
+    activeSegmentIndex >= visibleEnd - TRANSCRIPT_WINDOW_EDGE_BUFFER &&
+    visibleEnd < segmentsLength
+  ) {
+    return {
+      start: clampedStart,
+      count: Math.min(
+        segmentsLength - clampedStart,
+        clampedCount + TRANSCRIPT_EXPAND_CHUNK,
+      ),
+    };
+  }
+
+  return null;
+}
+
 // ============================================================
 // Audio Segment Block Component
 // ============================================================
@@ -80,10 +174,7 @@ function AudioSegmentBlock({
   // Auto-scroll to active segment
   useEffect(() => {
     if (isActive && containerRef.current) {
-      containerRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+      containerRef.current.scrollIntoView(getActiveSegmentScrollOptions());
     }
   }, [isActive]);
 
@@ -519,37 +610,69 @@ export function AudioPlayerUI({
   onToggleSentenceBookmark,
 }: AudioPlayerUIProps) {
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const [visibleCount, setVisibleCount] = React.useState(120);
+  const [visibleWindow, setVisibleWindow] =
+    React.useState<TranscriptWindowState>({
+      start: 0,
+      count: INITIAL_VISIBLE_SEGMENT_COUNT,
+    });
+  const visibleEnd = visibleWindow.start + visibleWindow.count;
 
   useEffect(() => {
-    setVisibleCount(120);
+    setVisibleWindow({
+      start: 0,
+      count: INITIAL_VISIBLE_SEGMENT_COUNT,
+    });
   }, [bundle?.id, segments.length]);
 
   useEffect(() => {
-    if (state.activeSegmentIndex < 0) return;
-    if (state.activeSegmentIndex < visibleCount - 20) return;
-    setVisibleCount((prev) => Math.min(segments.length, prev + 120));
-  }, [state.activeSegmentIndex, visibleCount, segments.length]);
+    if (hideTranscript) return;
+    const nextWindow = getNextTranscriptWindow({
+      activeSegmentIndex: state.activeSegmentIndex,
+      visibleStart: visibleWindow.start,
+      visibleCount: visibleWindow.count,
+      segmentsLength: segments.length,
+    });
+    if (!nextWindow) return;
+    setVisibleWindow((prev) => {
+      if (prev.start === nextWindow.start && prev.count === nextWindow.count) {
+        return prev;
+      }
+      return nextWindow;
+    });
+  }, [
+    hideTranscript,
+    segments.length,
+    state.activeSegmentIndex,
+    visibleWindow.count,
+    visibleWindow.start,
+  ]);
 
   useEffect(() => {
-    if (visibleCount >= segments.length) return;
+    if (hideTranscript) return;
+    if (visibleEnd >= segments.length) return;
     if (!loadMoreRef.current) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
-        setVisibleCount((prev) => Math.min(segments.length, prev + 120));
+        setVisibleWindow((prev) => ({
+          start: prev.start,
+          count: Math.min(
+            segments.length - prev.start,
+            prev.count + TRANSCRIPT_EXPAND_CHUNK,
+          ),
+        }));
       },
       { rootMargin: "320px" },
     );
 
     observer.observe(loadMoreRef.current);
     return () => observer.disconnect();
-  }, [visibleCount, segments.length]);
+  }, [hideTranscript, visibleEnd, segments.length]);
 
   const visibleSegments = useMemo(
-    () => segments.slice(0, visibleCount),
-    [segments, visibleCount],
+    () => segments.slice(visibleWindow.start, visibleEnd),
+    [segments, visibleEnd, visibleWindow.start],
   );
 
   const activeSegment = useMemo(() => {
@@ -728,12 +851,13 @@ export function AudioPlayerUI({
                 );
               })}
 
-              {visibleCount < segments.length && (
+              {visibleEnd < segments.length && (
                 <div
                   ref={loadMoreRef}
                   className="py-4 text-center text-xs font-mono text-text-muted"
                 >
-                  Loading more subtitles... ({visibleCount}/{segments.length})
+                  Loading more subtitles... (
+                  {Math.min(visibleEnd, segments.length)}/{segments.length})
                 </div>
               )}
             </>

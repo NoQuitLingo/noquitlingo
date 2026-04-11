@@ -1,3 +1,5 @@
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ArrowLeft, ArrowRight, ListChecks, Plus, Trash2 } from "lucide-react";
 import type {
   BookmarkedSentence,
@@ -41,9 +43,122 @@ interface StudyBasketPanelProps {
   toggleRevealUnclearSentence: (key: string) => void;
   jumpToSentence: (index: number) => void;
   defaultUnclearMarkRewindSeconds: number;
+  selectedStudyBasketItemKey?: string | null;
+  selectStudyBasketItem?: (key: string) => void;
 }
 
-function StudyBasketContent({
+type StudyBasketContentProps = Omit<
+  StudyBasketPanelProps,
+  | "showStudySidebarDesktop"
+  | "showStudySidebarMobile"
+  | "openStudySidebarMobile"
+  | "setShowStudySidebarDesktop"
+  | "closeStudySidebarMobile"
+  | "handleAddAllToReviewQueue"
+  | "isAddingToReview"
+> & {
+  selectedStudyBasketItemKey: string | null;
+  selectStudyBasketItem: (key: string) => void;
+  isScrolling?: boolean;
+};
+
+function hasStudyBasketItemKey(
+  key: string | null | undefined,
+  lookupItems: LookupItem[],
+  bookmarkedSentences: BookmarkedSentence[],
+  sortedUnclearMarks: UnclearMark[],
+): boolean {
+  if (!key) return false;
+  return (
+    lookupItems.some((item) => `lookup:${item.key}` === key) ||
+    bookmarkedSentences.some((item) => `sentence:${item.key}` === key) ||
+    sortedUnclearMarks.some((item) => `unclear:${item.key}` === key)
+  );
+}
+
+type StudyBasketActionScheduler = (callback: () => void) => void;
+
+const defaultStudyBasketActionScheduler: StudyBasketActionScheduler = (
+  callback,
+) => {
+  if (typeof window !== "undefined" && window.requestAnimationFrame) {
+    scheduleStudyBasketActionAfterPaint(callback, window.requestAnimationFrame);
+    return;
+  }
+  callback();
+};
+
+export function scheduleStudyBasketActionAfterPaint(
+  callback: () => void,
+  scheduleFrame: StudyBasketActionScheduler,
+): void {
+  scheduleFrame(() => {
+    scheduleFrame(callback);
+  });
+}
+
+export function runStudyBasketSelection(
+  selectStudyBasketItem: (key: string) => void,
+  key: string,
+  action: () => void,
+  schedule: StudyBasketActionScheduler = defaultStudyBasketActionScheduler,
+): void {
+  flushSync(() => {
+    selectStudyBasketItem(key);
+  });
+  schedule(action);
+}
+
+export function areStudyBasketPanelPropsEqual(
+  prev: StudyBasketPanelProps,
+  next: StudyBasketPanelProps,
+): boolean {
+  return (
+    prev.showStudySidebarDesktop === next.showStudySidebarDesktop &&
+    prev.showStudySidebarMobile === next.showStudySidebarMobile &&
+    prev.isAddingToReview === next.isAddingToReview &&
+    prev.lastJumpPosition === next.lastJumpPosition &&
+    prev.lookupItems === next.lookupItems &&
+    prev.bookmarkedSentences === next.bookmarkedSentences &&
+    prev.sortedUnclearMarks === next.sortedUnclearMarks &&
+    prev.focusTranscriptRevealOnDemand === next.focusTranscriptRevealOnDemand &&
+    prev.revealedUnclearKeys === next.revealedUnclearKeys &&
+    prev.defaultUnclearMarkRewindSeconds ===
+      next.defaultUnclearMarkRewindSeconds &&
+    prev.selectedStudyBasketItemKey === next.selectedStudyBasketItemKey
+  );
+}
+
+export function getStudyBasketSectionStyle() {
+  return {
+    contain: "layout paint style",
+    contentVisibility: "auto" as const,
+    containIntrinsicSize: "240px",
+  };
+}
+
+export function getStudyBasketItemCardClass(
+  isSelected: boolean,
+  isScrolling = false,
+) {
+  return `rounded-lg border bg-bg-surface p-2 cursor-pointer ${
+    isScrolling ? "" : "transition-colors"
+  } ${
+    isSelected
+      ? "border-accent-primary/60 bg-accent-primary/10"
+      : isScrolling
+        ? "border-border"
+        : "border-border hover:border-accent-primary/40"
+  }`;
+}
+
+export function getStudyBasketActionButtonClass(isScrolling = false) {
+  return `px-2 py-1 rounded border border-border text-[11px] text-text-secondary ${
+    isScrolling ? "" : "hover:text-text-primary hover:bg-bg-elevated"
+  }`;
+}
+
+const StudyBasketContent = memo(function StudyBasketContent({
   lastJumpPosition,
   returnToLastJumpPosition,
   lookupItems,
@@ -58,15 +173,10 @@ function StudyBasketContent({
   toggleRevealUnclearSentence,
   jumpToSentence,
   defaultUnclearMarkRewindSeconds,
-}: Omit<
-  StudyBasketPanelProps,
-  | "showStudySidebarDesktop"
-  | "showStudySidebarMobile"
-  | "setShowStudySidebarDesktop"
-  | "closeStudySidebarMobile"
-  | "handleAddAllToReviewQueue"
-  | "isAddingToReview"
->) {
+  selectedStudyBasketItemKey,
+  selectStudyBasketItem,
+  isScrolling = false,
+}: StudyBasketContentProps) {
   return (
     <>
       <div className="text-[11px] text-text-muted leading-relaxed">
@@ -76,13 +186,15 @@ function StudyBasketContent({
       {lastJumpPosition && (
         <button
           onClick={returnToLastJumpPosition}
-          className="w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary hover:bg-bg-elevated"
+          className={`w-full px-2 py-1.5 rounded border border-border bg-bg-surface text-xs text-text-secondary ${
+            isScrolling ? "" : "hover:bg-bg-elevated"
+          }`}
         >
           Back to Previous Position
         </button>
       )}
 
-      <section>
+      <section style={getStudyBasketSectionStyle()}>
         <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
           Lookups ({lookupItems.length})
         </div>
@@ -90,8 +202,20 @@ function StudyBasketContent({
           {lookupItems.map((item) => (
             <div
               key={item.key}
-              onClick={() => jumpToSentence(item.sentenceIndex)}
-              className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+              onClick={() =>
+                runStudyBasketSelection(
+                  selectStudyBasketItem,
+                  `lookup:${item.key}`,
+                  () => jumpToSentence(item.sentenceIndex),
+                )
+              }
+              data-selected-study-basket-item={
+                selectedStudyBasketItemKey === `lookup:${item.key}`
+              }
+              className={getStudyBasketItemCardClass(
+                selectedStudyBasketItemKey === `lookup:${item.key}`,
+                isScrolling,
+              )}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-text-primary font-medium truncate">
@@ -121,7 +245,7 @@ function StudyBasketContent({
         </div>
       </section>
 
-      <section>
+      <section style={getStudyBasketSectionStyle()}>
         <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
           Saved Sentences ({bookmarkedSentences.length})
         </div>
@@ -129,8 +253,20 @@ function StudyBasketContent({
           {bookmarkedSentences.map((item) => (
             <div
               key={item.key}
-              onClick={() => jumpToSentence(item.sentenceIndex)}
-              className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+              onClick={() =>
+                runStudyBasketSelection(
+                  selectStudyBasketItem,
+                  `sentence:${item.key}`,
+                  () => jumpToSentence(item.sentenceIndex),
+                )
+              }
+              data-selected-study-basket-item={
+                selectedStudyBasketItemKey === `sentence:${item.key}`
+              }
+              className={getStudyBasketItemCardClass(
+                selectedStudyBasketItemKey === `sentence:${item.key}`,
+                isScrolling,
+              )}
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm text-text-secondary leading-snug">
@@ -157,7 +293,7 @@ function StudyBasketContent({
         </div>
       </section>
 
-      <section>
+      <section style={getStudyBasketSectionStyle()}>
         <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
           Unclear Marks ({sortedUnclearMarks.length})
         </div>
@@ -170,14 +306,25 @@ function StudyBasketContent({
               <div
                 key={item.key}
                 onClick={() =>
-                  playUnclearMark(
-                    buildUnclearMarkPlaybackRequest({
-                      startTime: item.startTime,
-                      sentenceIndex: item.sentenceIndex,
-                    }),
+                  runStudyBasketSelection(
+                    selectStudyBasketItem,
+                    `unclear:${item.key}`,
+                    () =>
+                      playUnclearMark(
+                        buildUnclearMarkPlaybackRequest({
+                          startTime: item.startTime,
+                          sentenceIndex: item.sentenceIndex,
+                        }),
+                      ),
                   )
                 }
-                className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
+                data-selected-study-basket-item={
+                  selectedStudyBasketItemKey === `unclear:${item.key}`
+                }
+                className={getStudyBasketItemCardClass(
+                  selectedStudyBasketItemKey === `unclear:${item.key}`,
+                  isScrolling,
+                )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-text-muted font-mono">
@@ -216,7 +363,7 @@ function StudyBasketContent({
                         }),
                       );
                     }}
-                    className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                    className={getStudyBasketActionButtonClass(isScrolling)}
                   >
                     Play
                   </button>
@@ -231,7 +378,7 @@ function StudyBasketContent({
                         }),
                       );
                     }}
-                    className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                    className={getStudyBasketActionButtonClass(isScrolling)}
                   >
                     0.8x
                   </button>
@@ -246,7 +393,7 @@ function StudyBasketContent({
                         }),
                       );
                     }}
-                    className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                    className={getStudyBasketActionButtonClass(isScrolling)}
                   >
                     0.6x
                   </button>
@@ -256,7 +403,7 @@ function StudyBasketContent({
                         event.stopPropagation();
                         toggleRevealUnclearSentence(item.key);
                       }}
-                      className="px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+                      className={getStudyBasketActionButtonClass(isScrolling)}
                     >
                       {showSentence ? "Hide" : "Show"} Transcript
                     </button>
@@ -275,9 +422,9 @@ function StudyBasketContent({
       </section>
     </>
   );
-}
+});
 
-export function StudyBasketPanel({
+export const StudyBasketPanel = memo(function StudyBasketPanel({
   showStudySidebarDesktop,
   showStudySidebarMobile,
   openStudySidebarMobile,
@@ -299,13 +446,71 @@ export function StudyBasketPanel({
   toggleRevealUnclearSentence,
   jumpToSentence,
   defaultUnclearMarkRewindSeconds,
+  selectedStudyBasketItemKey: controlledSelectedStudyBasketItemKey,
+  selectStudyBasketItem: controlledSelectStudyBasketItem,
 }: StudyBasketPanelProps) {
+  const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
+    useState<string | null>(null);
+  const [desktopDrawerIsScrolling, setDesktopDrawerIsScrolling] =
+    useState(false);
+  const desktopDrawerScrollStopTimerRef = useRef<number | null>(null);
+  const selectedStudyBasketItemKey =
+    controlledSelectedStudyBasketItemKey ?? localSelectedStudyBasketItemKey;
+  const resolvedSelectStudyBasketItem =
+    controlledSelectStudyBasketItem ?? setLocalSelectedStudyBasketItemKey;
+
+  const hasSelectedStudyBasketItem = useMemo(
+    () =>
+      hasStudyBasketItemKey(
+        selectedStudyBasketItemKey,
+        lookupItems,
+        bookmarkedSentences,
+        sortedUnclearMarks,
+      ),
+    [
+      selectedStudyBasketItemKey,
+      lookupItems,
+      bookmarkedSentences,
+      sortedUnclearMarks,
+    ],
+  );
+
+  useEffect(() => {
+    if (controlledSelectedStudyBasketItemKey !== undefined) return;
+    if (selectedStudyBasketItemKey && !hasSelectedStudyBasketItem) {
+      setLocalSelectedStudyBasketItemKey(null);
+    }
+  }, [
+    controlledSelectedStudyBasketItemKey,
+    hasSelectedStudyBasketItem,
+    selectedStudyBasketItemKey,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (desktopDrawerScrollStopTimerRef.current != null) {
+        window.clearTimeout(desktopDrawerScrollStopTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleDesktopDrawerScroll = () => {
+    setDesktopDrawerIsScrolling(true);
+    if (desktopDrawerScrollStopTimerRef.current != null) {
+      window.clearTimeout(desktopDrawerScrollStopTimerRef.current);
+    }
+    desktopDrawerScrollStopTimerRef.current = window.setTimeout(() => {
+      desktopDrawerScrollStopTimerRef.current = null;
+      setDesktopDrawerIsScrolling(false);
+    }, 140);
+  };
+
   return (
     <>
       {!showStudySidebarDesktop && (
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
-          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-bg-elevated transition-colors"
           title="Expand study basket"
         >
           <ListChecks className="w-4 h-4" />
@@ -315,7 +520,7 @@ export function StudyBasketPanel({
 
       <aside
         data-study-basket-panel="desktop"
-        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-80 max-w-[92vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 backdrop-blur-xl flex-col overflow-hidden shadow-2xl transition-all duration-200 ${
+        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-80 max-w-[92vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
           showStudySidebarDesktop
             ? "translate-x-0 opacity-100"
             : "translate-x-full opacity-0 pointer-events-none"
@@ -329,7 +534,11 @@ export function StudyBasketPanel({
             </div>
             <button
               onClick={() => setShowStudySidebarDesktop(false)}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              className={`inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted ${
+                desktopDrawerIsScrolling
+                  ? ""
+                  : "hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              }`}
               title="Collapse study basket"
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -348,7 +557,9 @@ export function StudyBasketPanel({
 
         <div
           data-study-basket-scroll="desktop"
-          className="p-3 overflow-y-auto space-y-4 min-h-0"
+          className="p-3 overflow-y-scroll overscroll-y-contain custom-scrollbar space-y-4 min-h-0"
+          style={{ contain: "layout paint", scrollbarGutter: "stable" }}
+          onScroll={handleDesktopDrawerScroll}
         >
           <StudyBasketContent
             lastJumpPosition={lastJumpPosition}
@@ -365,6 +576,9 @@ export function StudyBasketPanel({
             toggleRevealUnclearSentence={toggleRevealUnclearSentence}
             jumpToSentence={jumpToSentence}
             defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
+            selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+            selectStudyBasketItem={resolvedSelectStudyBasketItem}
+            isScrolling={desktopDrawerIsScrolling}
           />
         </div>
       </aside>
@@ -436,12 +650,17 @@ export function StudyBasketPanel({
             toggleRevealUnclearSentence={toggleRevealUnclearSentence}
             jumpToSentence={jumpToSentence}
             defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
+            selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+            selectStudyBasketItem={resolvedSelectStudyBasketItem}
           />
         </div>
       </aside>
     </>
   );
-}
+}, areStudyBasketPanelPropsEqual);
+
+StudyBasketContent.displayName = "StudyBasketContent";
+StudyBasketPanel.displayName = "StudyBasketPanel";
 
 interface QuickJumpOverlayProps {
   quickJumpActive: boolean;
