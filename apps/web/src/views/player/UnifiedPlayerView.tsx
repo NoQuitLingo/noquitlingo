@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2, AlertCircle, ListChecks } from "lucide-react";
+import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
@@ -970,6 +970,18 @@ export default function UnifiedPlayerView() {
     [audioActions],
   );
 
+  const openStudySidebarMobile = useCallback(() => {
+    cancelFocusReplayFlow();
+    setShowStudySidebarMobile((prev) => {
+      if (prev) return prev;
+      if (audioState.isPlaying) {
+        wasPlayingBeforeBasketRef.current = true;
+        audioActions.pause();
+      }
+      return true;
+    });
+  }, [audioActions, audioState.isPlaying, cancelFocusReplayFlow]);
+
   const handleMarkUnclearAtCurrentSentence = useCallback(() => {
     if (sourceType !== "podcast") return;
     if (!focusListening || !focusQuickMarkEnabled) return;
@@ -1381,28 +1393,6 @@ export default function UnifiedPlayerView() {
                   : "Intensive Listening"
                 : "Audiobook"}
             </div>
-
-            <button
-              onClick={() => {
-                cancelFocusReplayFlow();
-                setShowStudySidebarMobile((prev) => {
-                  if (!prev && audioState.isPlaying) {
-                    // Opening: record playing state and pause
-                    wasPlayingBeforeBasketRef.current = true;
-                    audioActions.pause();
-                  } else if (prev && wasPlayingBeforeBasketRef.current) {
-                    // Closing via toggle: resume if was playing before
-                    wasPlayingBeforeBasketRef.current = false;
-                    void audioActions.play();
-                  }
-                  return !prev;
-                });
-              }}
-              className="md:hidden h-9 px-2 rounded-lg border border-border bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
-              title="Open lookup and sentence list"
-            >
-              <ListChecks className="w-4 h-4" />
-            </button>
           </div>
         </div>
       </header>
@@ -1437,6 +1427,7 @@ export default function UnifiedPlayerView() {
         <StudyBasketPanel
           showStudySidebarDesktop={showStudySidebarDesktop}
           showStudySidebarMobile={showStudySidebarMobile}
+          openStudySidebarMobile={openStudySidebarMobile}
           setShowStudySidebarDesktop={setShowStudySidebarDesktop}
           closeStudySidebarMobile={closeStudySidebarMobile}
           handleAddAllToReviewQueue={handleAddAllToReviewQueue}
