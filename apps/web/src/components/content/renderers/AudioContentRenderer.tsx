@@ -1,6 +1,7 @@
 // apps/web/src/components/content/renderers/AudioContentRenderer.tsx
 
 import React, { useCallback, useMemo, useRef, useEffect } from "react";
+import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
   Play,
   Pause,
@@ -24,6 +25,11 @@ import type {
   Collocation,
 } from "../types";
 import { SentenceBlock } from "../shared";
+import {
+  getCollocationVisibilitySegmentRange,
+  isSegmentWithinCollocationVisibilityRange,
+  type SegmentRange,
+} from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 
 // ============================================================
@@ -42,11 +48,19 @@ export function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function getActiveSegmentScrollOptions(): ScrollIntoViewOptions {
-  return {
+export function scrollActiveSegmentIntoView(
+  virtuoso: Pick<VirtuosoHandle, "scrollToIndex"> | null,
+  activeSegmentIndex: number,
+): void {
+  if (!virtuoso || activeSegmentIndex < 0) {
+    return;
+  }
+
+  virtuoso.scrollToIndex({
+    index: activeSegmentIndex,
+    align: "center",
     behavior: "auto",
-    block: "center",
-  };
+  });
 }
 
 const INITIAL_VISIBLE_SEGMENT_COUNT = 120;
@@ -169,15 +183,6 @@ function AudioSegmentBlock({
   isBookmarked,
   onToggleBookmark,
 }: AudioSegmentBlockProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll to active segment
-  useEffect(() => {
-    if (isActive && containerRef.current) {
-      containerRef.current.scrollIntoView(getActiveSegmentScrollOptions());
-    }
-  }, [isActive]);
-
   // Handle word click with event delegation
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -200,7 +205,6 @@ function AudioSegmentBlock({
 
   return (
     <div
-      ref={containerRef}
       onClick={handleClick}
       data-audio-segment-index={segment.index}
       data-audio-segment-active={isActive ? "true" : undefined}
@@ -584,6 +588,7 @@ interface AudioPlayerUIProps extends ContentRendererProps {
   bookmarkedSentenceKeys?: Set<string>;
   getSentenceKey?: (segment: AudioSegment) => string;
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;
+  onVisibleSegmentRangeChange?: (range: SegmentRange | null) => void;
 }
 
 export function AudioPlayerUI({
@@ -608,72 +613,60 @@ export function AudioPlayerUI({
   bookmarkedSentenceKeys,
   getSentenceKey,
   onToggleSentenceBookmark,
+  onVisibleSegmentRangeChange,
 }: AudioPlayerUIProps) {
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const [visibleWindow, setVisibleWindow] =
-    React.useState<TranscriptWindowState>({
-      start: 0,
-      count: INITIAL_VISIBLE_SEGMENT_COUNT,
-    });
-  const visibleEnd = visibleWindow.start + visibleWindow.count;
-
-  useEffect(() => {
-    setVisibleWindow({
-      start: 0,
-      count: INITIAL_VISIBLE_SEGMENT_COUNT,
-    });
-  }, [bundle?.id, segments.length]);
-
-  useEffect(() => {
-    if (hideTranscript) return;
-    const nextWindow = getNextTranscriptWindow({
+  const initialVisibleRange = useMemo(() => {
+    if (segments.length <= 0) return null;
+    return getCollocationVisibilitySegmentRange({
       activeSegmentIndex: state.activeSegmentIndex,
-      visibleStart: visibleWindow.start,
-      visibleCount: visibleWindow.count,
       segmentsLength: segments.length,
     });
-    if (!nextWindow) return;
-    setVisibleWindow((prev) => {
-      if (prev.start === nextWindow.start && prev.count === nextWindow.count) {
+  }, [segments.length, state.activeSegmentIndex]);
+
+  const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  const [visibleRange, setVisibleRange] = React.useState<SegmentRange | null>(
+    initialVisibleRange,
+  );
+
+  useEffect(() => {
+    if (hideTranscript || segments.length <= 0) {
+      setVisibleRange(null);
+      return;
+    }
+
+    setVisibleRange((prev) => {
+      if (
+        prev &&
+        state.activeSegmentIndex >= prev.start &&
+        state.activeSegmentIndex < prev.end
+      ) {
         return prev;
       }
-      return nextWindow;
+      return initialVisibleRange;
     });
   }, [
+    bundle?.id,
     hideTranscript,
+    initialVisibleRange,
     segments.length,
     state.activeSegmentIndex,
-    visibleWindow.count,
-    visibleWindow.start,
   ]);
 
   useEffect(() => {
     if (hideTranscript) return;
-    if (visibleEnd >= segments.length) return;
-    if (!loadMoreRef.current) return;
+    if (
+      state.activeSegmentIndex < 0 ||
+      state.activeSegmentIndex >= segments.length
+    ) {
+      return;
+    }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        setVisibleWindow((prev) => ({
-          start: prev.start,
-          count: Math.min(
-            segments.length - prev.start,
-            prev.count + TRANSCRIPT_EXPAND_CHUNK,
-          ),
-        }));
-      },
-      { rootMargin: "320px" },
-    );
+    scrollActiveSegmentIntoView(virtuosoRef.current, state.activeSegmentIndex);
+  }, [hideTranscript, segments.length, state.activeSegmentIndex]);
 
-    observer.observe(loadMoreRef.current);
-    return () => observer.disconnect();
-  }, [hideTranscript, visibleEnd, segments.length]);
-
-  const visibleSegments = useMemo(
-    () => segments.slice(visibleWindow.start, visibleEnd),
-    [segments, visibleEnd, visibleWindow.start],
-  );
+  useEffect(() => {
+    onVisibleSegmentRangeChange?.(hideTranscript ? null : visibleRange);
+  }, [hideTranscript, onVisibleSegmentRangeChange, visibleRange]);
 
   const activeSegment = useMemo(() => {
     if (!segments.length) return null;
@@ -756,12 +749,30 @@ export function AudioPlayerUI({
     }
   }, [actions, segments, state.activeSegmentIndex, state.isPlaying]);
 
+  const handleVirtuosoRangeChange = useCallback((range: ListRange) => {
+    const nextRange = {
+      start: range.startIndex,
+      end: range.endIndex + 1,
+    };
+
+    setVisibleRange((prev) => {
+      if (
+        prev &&
+        prev.start === nextRange.start &&
+        prev.end === nextRange.end
+      ) {
+        return prev;
+      }
+      return nextRange;
+    });
+  }, []);
+
   return (
     <div className="flex flex-col h-full">
       {/* Subtitle Area */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
-        <div className="max-w-3xl mx-auto space-y-1">
-          {hideTranscript ? (
+      <div className="flex-1 min-h-0">
+        {hideTranscript ? (
+          <div className="h-full overflow-y-auto overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover">
             <div className="py-6 sm:py-10">
               <div className="mx-auto max-w-2xl rounded-2xl border border-border bg-bg-surface px-5 py-8 sm:px-8 sm:py-10 text-center shadow-soft">
                 <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-accent-primary">
@@ -824,17 +835,37 @@ export function AudioPlayerUI({
                 </div>
               </div>
             </div>
-          ) : segments.length > 0 ? (
-            <>
-              {visibleSegments.map((segment) => {
-                const sentenceKey = getSentenceKey?.(segment);
-                const isBookmarked =
-                  sentenceKey != null &&
-                  Boolean(bookmarkedSentenceKeys?.has(sentenceKey));
+          </div>
+        ) : segments.length > 0 ? (
+          <Virtuoso
+            ref={virtuosoRef}
+            className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover"
+            totalCount={segments.length}
+            computeItemKey={(index) => segments[index]?.index ?? index}
+            defaultItemHeight={84}
+            overscan={{ main: 480, reverse: 240 }}
+            increaseViewportBy={{ top: 360, bottom: 360 }}
+            initialTopMostItemIndex={
+              state.activeSegmentIndex >= 0 ? state.activeSegmentIndex : 0
+            }
+            rangeChanged={handleVirtuosoRangeChange}
+            itemContent={(index) => {
+              const segment = segments[index];
+              const sentenceKey = getSentenceKey?.(segment);
+              const isBookmarked =
+                sentenceKey != null &&
+                Boolean(bookmarkedSentenceKeys?.has(sentenceKey));
+              const shouldShowSegmentCollocations =
+                isSegmentWithinCollocationVisibilityRange({
+                  segmentIndex: segment.index,
+                  activeSegmentIndex: state.activeSegmentIndex,
+                  segmentsLength: segments.length,
+                  viewportRange: visibleRange,
+                });
 
-                return (
+              return (
+                <div className="mx-auto max-w-3xl py-0.5">
                   <AudioSegmentBlock
-                    key={segment.index}
                     segment={segment}
                     isActive={segment.index === state.activeSegmentIndex}
                     highlightSet={highlightSet}
@@ -842,65 +873,59 @@ export function AudioPlayerUI({
                     studyPhraseSet={studyPhraseSet}
                     knownWords={knownWords}
                     showHighlights={showHighlights}
-                    getCollocations={getCollocations}
+                    getCollocations={
+                      shouldShowSegmentCollocations
+                        ? getCollocations
+                        : undefined
+                    }
                     onClick={() => handleSegmentClick(segment.index)}
                     onWordClick={onWordClick}
                     isBookmarked={isBookmarked}
                     onToggleBookmark={onToggleSentenceBookmark}
                   />
-                );
-              })}
-
-              {visibleEnd < segments.length && (
-                <div
-                  ref={loadMoreRef}
-                  className="py-4 text-center text-xs font-mono text-text-muted"
-                >
-                  Loading more subtitles... (
-                  {Math.min(visibleEnd, segments.length)}/{segments.length})
                 </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center text-text-muted py-12 space-y-4">
-              <div>
-                <p>No subtitle segments available.</p>
-                <p className="text-sm mt-2 opacity-60">
-                  Audio will play without synchronized text.
-                </p>
-              </div>
+              );
+            }}
+          />
+        ) : (
+          <div className="text-center text-text-muted py-12 space-y-4">
+            <div>
+              <p>No subtitle segments available.</p>
+              <p className="text-sm mt-2 opacity-60">
+                Audio will play without synchronized text.
+              </p>
+            </div>
 
-              {onTranscribe && (
-                <button
-                  onClick={onTranscribe}
-                  disabled={isTranscribing}
-                  className="
+            {onTranscribe && (
+              <button
+                onClick={onTranscribe}
+                disabled={isTranscribing}
+                className="
                     inline-flex items-center gap-2 px-4 py-2 
                     bg-bg-surface hover:bg-bg-elevated active:bg-border/40 
                     border border-border rounded-full 
                     text-sm font-medium text-text-secondary transition-all
                     disabled:opacity-50 disabled:cursor-not-allowed
                   "
-                >
-                  {isTranscribing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Starting Transcription...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-primary"></span>
-                      </span>
-                      <span>Auto-Transcribe with AI</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+              >
+                {isTranscribing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Starting Transcription...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-primary opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-primary"></span>
+                    </span>
+                    <span>Auto-Transcribe with AI</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Player Controls */}

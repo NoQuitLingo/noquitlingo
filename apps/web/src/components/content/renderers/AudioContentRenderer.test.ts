@@ -1,15 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  getActiveSegmentScrollOptions,
   getNextTranscriptWindow,
+  scrollActiveSegmentIntoView,
 } from "./AudioContentRenderer";
 
-describe("getActiveSegmentScrollOptions", () => {
-  it("uses non-animated scrolling for active segment follow", () => {
-    expect(getActiveSegmentScrollOptions()).toEqual({
+describe("scrollActiveSegmentIntoView", () => {
+  it("forces the active segment to the transcript center", () => {
+    const handle = {
+      scrollIntoView: vi.fn(),
+      scrollToIndex: vi.fn(),
+    };
+
+    scrollActiveSegmentIntoView(handle, 482);
+
+    expect(handle.scrollToIndex).toHaveBeenCalledWith({
+      index: 482,
+      align: "center",
       behavior: "auto",
-      block: "center",
     });
+    expect(handle.scrollIntoView).not.toHaveBeenCalled();
   });
 });
 

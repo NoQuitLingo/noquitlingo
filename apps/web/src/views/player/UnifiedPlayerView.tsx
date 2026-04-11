@@ -5,7 +5,14 @@
  * and Audiobook sources using the shared AudioContentRenderer.
  */
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import {
+  startTransition,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { apiPut } from "../../api/auth";
@@ -23,6 +30,11 @@ import {
   useWordExplainer,
 } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
+import {
+  getCollocationVisibilitySegmentRanges,
+  snapSegmentRangeToVisibilityBuckets,
+  type SegmentRange,
+} from "../../components/content/shared/collocationWindow";
 import type {
   Collocation,
   ContentBlock,
@@ -126,7 +138,7 @@ export default function UnifiedPlayerView() {
   // Audio Player State Tracking
   const wasPlayingRef = useRef(false);
   const prevSelectedWordRef = useRef<string | null>(null);
-  const lastCollocationBucketRef = useRef<number | null>(null);
+  const lastCollocationRangeKeyRef = useRef<string | null>(null);
   const audiobookInitialSeekAppliedRef = useRef<string | null>(null);
 
   // Collocation loader for phrase highlighting
@@ -173,6 +185,8 @@ export default function UnifiedPlayerView() {
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
   const wasPlayingBeforeBasketRef = useRef(false);
+  const [transcriptVisibleRange, setTranscriptVisibleRange] =
+    useState<SegmentRange | null>(null);
   const [lastJumpPosition, setLastJumpPosition] = useState<{
     time: number;
     segmentIndex: number;
@@ -1212,30 +1226,52 @@ export default function UnifiedPlayerView() {
   }, [audioState.activeSegmentIndex, quickJumpActive]);
 
   useEffect(() => {
-    lastCollocationBucketRef.current = null;
+    lastCollocationRangeKeyRef.current = null;
   }, [bundle?.id]);
 
-  // Continuously load collocations around current playback position.
-  // This ensures later subtitles are recognized, not only the first screen.
+  const handleVisibleSegmentRangeChange = useCallback(
+    (range: SegmentRange | null) => {
+      const nextRange =
+        range != null
+          ? snapSegmentRangeToVisibilityBuckets(range, segments.length)
+          : null;
+
+      startTransition(() => {
+        setTranscriptVisibleRange((prev) => {
+          if (
+            prev?.start === nextRange?.start &&
+            prev?.end === nextRange?.end
+          ) {
+            return prev;
+          }
+          return nextRange;
+        });
+      });
+    },
+    [segments.length],
+  );
+
+  // Keep collocation work bounded to the active sentence neighborhood plus the
+  // currently visible virtualized transcript range, so manual scrolling can
+  // eagerly reveal phrase highlights without loading the entire transcript.
   useEffect(() => {
     if (!segments.length) return;
 
     const activeIndex = Math.max(0, audioState.activeSegmentIndex);
-    const bucketSize = 8;
-    const currentBucket = Math.floor(activeIndex / bucketSize);
+    const ranges = getCollocationVisibilitySegmentRanges({
+      activeSegmentIndex: activeIndex,
+      segmentsLength: segments.length,
+      viewportRange: transcriptVisibleRange,
+    });
+    const nextRangeKey = ranges
+      .map((range) => `${range.start}:${range.end}`)
+      .join("|");
 
-    // Avoid reloading on every single subtitle tick.
-    if (lastCollocationBucketRef.current === currentBucket) return;
-    lastCollocationBucketRef.current = currentBucket;
+    if (lastCollocationRangeKeyRef.current === nextRangeKey) return;
+    lastCollocationRangeKeyRef.current = nextRangeKey;
 
-    const start = Math.max(0, currentBucket * bucketSize - 8);
-    const end = Math.min(
-      segments.length,
-      (currentBucket + 1) * bucketSize + 40,
-    );
-
-    const sentences = segments
-      .slice(start, end)
+    const sentences = ranges
+      .flatMap((range) => segments.slice(range.start, range.end))
       .flatMap((segment) =>
         segment.sentences.length > 0 ? segment.sentences : [segment.text],
       )
@@ -1266,6 +1302,7 @@ export default function UnifiedPlayerView() {
   }, [
     segments,
     audioState.activeSegmentIndex,
+    transcriptVisibleRange,
     clearDeferredCollocationLoad,
     loadCollocations,
   ]);
@@ -1318,6 +1355,7 @@ export default function UnifiedPlayerView() {
         ),
       onWordClick: handleWordClick,
       hideTranscript: sourceType === "podcast" && focusListening,
+      onVisibleSegmentRangeChange: handleVisibleSegmentRangeChange,
       focusReplayCount: unclearAutoReplayCount,
       focusMarkLeadSeconds: DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
       focusUnclearCount: sortedUnclearMarks.length,
@@ -1350,6 +1388,7 @@ export default function UnifiedPlayerView() {
     handleWordClick,
     sourceType,
     focusListening,
+    handleVisibleSegmentRangeChange,
     unclearAutoReplayCount,
     sortedUnclearMarks.length,
     subtitleSyncedSegments,
