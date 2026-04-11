@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
   Image,
+  InteractionManager,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -33,6 +34,7 @@ import {
   type SourceDiscoverItem,
   type SourceShelfItem,
 } from "@lumoralingo/api";
+import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
 import { useQuery } from "@tanstack/react-query";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
@@ -338,6 +340,7 @@ export default function NavScreen() {
     Record<string, string>
   >({});
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
+  const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     trackScreenView("nav_dashboard", {
@@ -370,6 +373,7 @@ export default function NavScreen() {
 
   useEffect(() => {
     failedProtectedCoverUrlsRef.current.clear();
+    protectedCoverQueuedRef.current.clear();
   }, [imageAuthToken]);
 
   const dashboardQuery = useQuery({
@@ -991,31 +995,59 @@ export default function NavScreen() {
 
     const pending = protectedCoverUrls.filter(
       (url) =>
-        !protectedCoverUriMap[url] &&
+        !protectedCoverQueuedRef.current.has(url) &&
         !failedProtectedCoverUrlsRef.current.has(url),
     );
     if (pending.length === 0) return;
 
+    // Mark as queued immediately so subsequent renders don't re-trigger
+    for (const url of pending) {
+      protectedCoverQueuedRef.current.add(url);
+    }
+
     let cancelled = false;
-    void (async () => {
-      for (const url of pending) {
-        const localUri = await cacheProtectedCover(url, imageAuthToken);
-        if (!localUri) {
-          failedProtectedCoverUrlsRef.current.add(url);
-          continue;
+    const completed = new Set<string>();
+
+    // Defer downloads until after any ongoing navigation/animation finishes
+    const interactionHandle = InteractionManager.runAfterInteractions(() => {
+      void (async () => {
+        const batch: Record<string, string> = {};
+        for (const url of pending) {
+          if (cancelled) break;
+          const localUri = await cacheProtectedCover(url, imageAuthToken);
+          if (!localUri) {
+            failedProtectedCoverUrlsRef.current.add(url);
+            continue;
+          }
+          completed.add(url);
+          batch[url] = localUri;
         }
-        if (cancelled) continue;
+        if (cancelled || Object.keys(batch).length === 0) return;
+        // Single batched state update instead of N individual updates
         setProtectedCoverUriMap((prev) => {
-          if (prev[url] === localUri) return prev;
-          return { ...prev, [url]: localUri };
+          const next = { ...prev, ...batch };
+          // Skip update if nothing actually changed
+          if (Object.keys(next).length === Object.keys(prev).length) {
+            const allSame = Object.entries(batch).every(
+              ([k, v]) => prev[k] === v,
+            );
+            if (allSame) return prev;
+          }
+          return next;
         });
-      }
-    })();
+      })();
+    });
 
     return () => {
       cancelled = true;
+      interactionHandle.cancel();
+      releaseQueuedProtectedCovers(
+        protectedCoverQueuedRef.current,
+        pending,
+        completed,
+      );
     };
-  }, [imageAuthToken, protectedCoverUriMap, protectedCoverUrls]);
+  }, [imageAuthToken, protectedCoverUrls]);
 
   const resolveRenderCoverUri = useCallback(
     (uri?: string) => {

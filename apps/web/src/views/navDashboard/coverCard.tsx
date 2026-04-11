@@ -60,6 +60,30 @@ export const backButtonClass =
 export const elevatedCardClass =
   "rounded-2xl border border-border bg-bg-surface/95 shadow-xl backdrop-blur-xl";
 
+const sanitizeCoverUrl = (src: string) => src.replaceAll('"', "%22");
+
+export const CoverArtwork = ({
+  src,
+  alt = "",
+  className,
+  loading = "lazy",
+}: {
+  src: string;
+  alt?: string;
+  className: string;
+  loading?: "eager" | "lazy";
+}) => (
+  <img
+    src={sanitizeCoverUrl(src)}
+    alt={alt}
+    loading={loading}
+    decoding="async"
+    referrerPolicy="no-referrer"
+    draggable={false}
+    className={className}
+  />
+);
+
 export const CoverCard = ({
   item,
   forceAspectClass,
@@ -82,11 +106,9 @@ export const CoverCard = ({
       className={`relative w-full ${aspectClass} overflow-hidden rounded-xl border border-border-default bg-gradient-to-br ${item.coverTone} shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-lg`}
     >
       {coverImage ? (
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage: `url("${coverImage.replaceAll('"', "%22")}")`,
-          }}
+        <CoverArtwork
+          src={coverImage}
+          className="absolute inset-0 h-full w-full object-cover"
         />
       ) : useAudiobookMockCover ? (
         <>

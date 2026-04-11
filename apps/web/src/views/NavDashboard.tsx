@@ -43,8 +43,15 @@ import { resolveCoverImageUrl } from "../utils/mediaUrl";
 import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
+  applyDashboardRequestError,
+  finishDashboardRequestLoading,
+  isCurrentDashboardRequest,
+} from "./navDashboard/dashboardRequestState";
+import { loadDashboardBootstrap } from "./navDashboard/loadDashboardBootstrap";
+import {
   backButtonClass,
   CoverCard,
+  CoverArtwork,
   elevatedCardClass,
   titleGlyph,
   withTone,
@@ -310,6 +317,7 @@ export default function NavDashboard() {
     useState(false);
   const emptyRailHostRef = useRef<HTMLElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const dashboardRequestVersionRef = useRef(0);
   const shelfRequestVersionRef = useRef(0);
 
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
@@ -468,39 +476,41 @@ export default function NavDashboard() {
         setLoading(true);
       }
       setError(null);
+      const requestVersion = ++dashboardRequestVersionRef.current;
       try {
-        const [
-          subscriptionResp,
-          downloadResp,
-          catalogResp,
-          continueResp,
-          podcastFeedResp,
-        ] = (await Promise.all([
-          getSubscriptions(),
-          getDownloads(),
-          getEpubCatalog(),
-          getContinueItems(),
-          getPodcastFeeds().catch(() => ({ items: [] })),
-        ])) as [
-          { items?: SubscriptionItem[] },
-          { items?: DownloadItem[] },
-          { items?: EpubCatalogItem[] },
-          { items?: ContinueApiItem[] },
-          PodcastFeedItem[] | { items?: PodcastFeedItem[] },
-        ];
+        const bootstrap = loadDashboardBootstrap<
+          SubscriptionItem,
+          DownloadItem,
+          EpubCatalogItem,
+          ContinueApiItem,
+          PodcastFeedItem
+        >({
+          getSubscriptions,
+          getDownloads,
+          getEpubCatalog,
+          getContinueItems,
+          getPodcastFeeds,
+        });
+        const {
+          subscriptions: subItems,
+          downloads,
+          catalogItems,
+          continueItems,
+        } = await bootstrap.critical;
 
-        const subItems = Array.isArray(subscriptionResp?.items)
-          ? subscriptionResp.items
-          : [];
+        if (
+          !isCurrentDashboardRequest(
+            requestVersion,
+            dashboardRequestVersionRef.current,
+          )
+        ) {
+          return;
+        }
+
         setSubscriptions(subItems);
-        setDownloads(
-          Array.isArray(downloadResp?.items) ? downloadResp.items : [],
-        );
+        setDownloads(downloads);
 
         const coverMap: Record<string, string> = {};
-        const catalogItems = Array.isArray(catalogResp?.items)
-          ? catalogResp.items
-          : [];
         for (const item of catalogItems) {
           if (!item || typeof item !== "object") continue;
           const key =
@@ -516,25 +526,37 @@ export default function NavDashboard() {
         }
         setEpubCoverByItemId(coverMap);
 
-        setContinueRecords(
-          Array.isArray(continueResp?.items) ? continueResp.items : [],
-        );
-        const podcastItems = Array.isArray(podcastFeedResp)
-          ? podcastFeedResp
-          : Array.isArray(podcastFeedResp?.items)
-            ? podcastFeedResp.items
-            : [];
-        setPodcastFeeds(podcastItems);
+        setContinueRecords(continueItems);
+
+        void bootstrap.podcastFeeds.then((podcastItems) => {
+          if (
+            !isCurrentDashboardRequest(
+              requestVersion,
+              dashboardRequestVersionRef.current,
+            )
+          ) {
+            return;
+          }
+          setPodcastFeeds(podcastItems);
+        });
 
         void loadShelfForSubscriptions(subItems, {
           skipNetworkWhenFresh: !forceShelf,
         });
       } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Failed to load dashboard");
+        applyDashboardRequestError({
+          requestVersion,
+          currentVersion: dashboardRequestVersionRef.current,
+          error: e,
+          setError,
+        });
       } finally {
-        if (!silent) {
-          setLoading(false);
-        }
+        finishDashboardRequestLoading({
+          requestVersion,
+          currentVersion: dashboardRequestVersionRef.current,
+          silent,
+          setLoading,
+        });
       }
     },
     [loadShelfForSubscriptions],
@@ -797,11 +819,9 @@ export default function NavDashboard() {
       style={{ zIndex: 3 - index }}
     >
       {source.coverImage ? (
-        <div
-          className="absolute inset-0 rounded-[10px] bg-cover bg-center"
-          style={{
-            backgroundImage: `url("${source.coverImage.replaceAll('"', "%22")}")`,
-          }}
+        <CoverArtwork
+          src={source.coverImage}
+          className="absolute inset-0 h-full w-full rounded-[10px] object-cover"
         />
       ) : source.sourceType === "audiobook" ? (
         <>

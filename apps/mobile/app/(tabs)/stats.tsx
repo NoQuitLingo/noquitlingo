@@ -9,7 +9,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { usePerformanceStats, formatDuration, formatWordCount } from "@lumoralingo/shared";
+import {
+  usePerformanceStats,
+  formatDuration,
+  formatWordCount,
+} from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
 import {
   AlertTriangle,
@@ -77,7 +81,13 @@ const CHART_COLORS = {
   podcast: "#56b4e9",
 };
 
-const CONTRIBUTION_COLORS = ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"];
+const CONTRIBUTION_COLORS = [
+  "#ebedf0",
+  "#9be9a8",
+  "#40c463",
+  "#30a14e",
+  "#216e39",
+];
 
 const styles = StyleSheet.create({
   surfaceStrong: {
@@ -169,12 +179,17 @@ const SectionCard = ({
   icon: any;
   children: any;
 }) => (
-  <View className="relative overflow-hidden rounded-2xl mb-6" style={[styles.sectionSurface, styles.cardShadow]}>
+  <View
+    className="relative overflow-hidden rounded-2xl mb-6"
+    style={[styles.sectionSurface, styles.cardShadow]}
+  >
     <View style={styles.sectionTopGlow} />
     <View className="p-4">
       <View className="flex-row items-center gap-3 mb-4">
         <View style={styles.sectionIconChip}>{icon}</View>
-        <Text className="text-text-primary text-lg font-serif font-bold tracking-tight">{title}</Text>
+        <Text className="text-text-primary text-lg font-serif font-bold tracking-tight">
+          {title}
+        </Text>
       </View>
       {children}
     </View>
@@ -203,7 +218,11 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
   }, [sortedData]);
 
   if (sortedData.length === 0) {
-    return <Text className="text-text-muted font-mono text-sm italic">&gt;&gt; NO_DATA_AVAILABLE</Text>;
+    return (
+      <Text className="text-text-muted font-mono text-sm italic">
+        &gt;&gt; NO_DATA_AVAILABLE
+      </Text>
+    );
   }
 
   const maxTotal = Math.max(...sortedData.map((d) => Number(d.total || 0)), 1);
@@ -211,7 +230,9 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
   const minBarWidth = 8;
   const viewportWidth = Math.max(
     220,
-    (containerWidth > 0 ? containerWidth - 32 : Dimensions.get("window").width - 120),
+    containerWidth > 0
+      ? containerWidth - 32
+      : Dimensions.get("window").width - 120,
   );
   const desiredBarWidth =
     (viewportWidth - barGap * (sortedData.length - 1)) / sortedData.length;
@@ -236,7 +257,9 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
         <Text className="absolute left-0 top-0 text-[10px] font-mono text-text-muted">
           {Math.round(maxTotal / 60)}m
         </Text>
-        <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">0m</Text>
+        <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
+          0m
+        </Text>
 
         <ScrollView
           ref={scrollRef}
@@ -257,7 +280,8 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
           >
             {sortedData.map((d, idx) => {
               const safeTotal = d.total > 0 ? d.total : 1;
-              const barHeight = d.total > 0 ? Math.max((d.total / maxTotal) * 100, 2) : 0;
+              const barHeight =
+                d.total > 0 ? Math.max((d.total / maxTotal) * 100, 2) : 0;
               const active = activeBarIndex === idx;
 
               return (
@@ -282,17 +306,34 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
                     }}
                   >
                     <View
-                      style={{ height: `${(d.reading / safeTotal) * 100}%`, backgroundColor: CHART_COLORS.reading }}
+                      style={{
+                        height: `${(d.reading / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.reading,
+                      }}
                     />
                     <View
-                      style={{ height: `${(d.sentence_study / safeTotal) * 100}%`, backgroundColor: CHART_COLORS.sentence }}
+                      style={{
+                        height: `${(d.sentence_study / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.sentence,
+                      }}
                     />
-                    <View style={{ height: `${(d.voice / safeTotal) * 100}%`, backgroundColor: CHART_COLORS.voice }} />
                     <View
-                      style={{ height: `${((d.review || 0) / safeTotal) * 100}%`, backgroundColor: CHART_COLORS.review }}
+                      style={{
+                        height: `${(d.voice / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.voice,
+                      }}
                     />
                     <View
-                      style={{ height: `${((d.podcast || 0) / safeTotal) * 100}%`, backgroundColor: CHART_COLORS.podcast }}
+                      style={{
+                        height: `${((d.review || 0) / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.review,
+                      }}
+                    />
+                    <View
+                      style={{
+                        height: `${((d.podcast || 0) / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.podcast,
+                      }}
                     />
                   </View>
                 </TouchableOpacity>
@@ -305,39 +346,81 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
       {activeDay ? (
         <View className="mt-3 border-t border-border-subtle pt-3">
           <View className="mb-2 flex-row items-center justify-between">
-            <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">{activeDay.date}</Text>
+            <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
+              {activeDay.date}
+            </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
               TOTAL {Math.round(activeDay.total / 60)}m
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
             <View className="w-[48%] flex-row items-center justify-between mb-1">
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.reading }}>Reading</Text>
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.reading }}>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.reading }}
+              >
+                Reading
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.reading }}
+              >
                 {Math.round(activeDay.reading / 60)}m
               </Text>
             </View>
             <View className="w-[48%] flex-row items-center justify-between mb-1">
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.sentence }}>Sentence</Text>
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.sentence }}>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.sentence }}
+              >
+                Sentence
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.sentence }}
+              >
                 {Math.round(activeDay.sentence_study / 60)}m
               </Text>
             </View>
             <View className="w-[48%] flex-row items-center justify-between mb-1">
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.voice }}>Voice</Text>
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.voice }}>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.voice }}
+              >
+                Voice
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.voice }}
+              >
                 {Math.round(activeDay.voice / 60)}m
               </Text>
             </View>
             <View className="w-[48%] flex-row items-center justify-between mb-1">
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.review }}>Review</Text>
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.review }}>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.review }}
+              >
+                Review
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.review }}
+              >
                 {Math.round((activeDay.review || 0) / 60)}m
               </Text>
             </View>
             <View className="w-[48%] flex-row items-center justify-between mb-1">
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.podcast }}>Podcast</Text>
-              <Text className="text-[11px]" style={{ color: CHART_COLORS.podcast }}>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.podcast }}
+              >
+                Podcast
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.podcast }}
+              >
                 {Math.round((activeDay.podcast || 0) / 60)}m
               </Text>
             </View>
@@ -354,8 +437,13 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
           { label: "Podcast", color: CHART_COLORS.podcast },
         ].map((legend) => (
           <View key={legend.label} className="flex-row items-center gap-1.5">
-            <View className="w-3 h-3 rounded-sm" style={{ backgroundColor: legend.color }} />
-            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">{legend.label}</Text>
+            <View
+              className="w-3 h-3 rounded-sm"
+              style={{ backgroundColor: legend.color }}
+            />
+            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wide">
+              {legend.label}
+            </Text>
           </View>
         ))}
       </View>
@@ -363,7 +451,11 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
   );
 };
 
-const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
+const LearningActivityHeatmap = ({
+  dailyData,
+}: {
+  dailyData: DailyStudyEntry[];
+}) => {
   const heatmapRef = useRef<ScrollView | null>(null);
   const [selectedCell, setSelectedCell] = useState<ActivityCell | null>(null);
 
@@ -371,7 +463,10 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
     const totalsByDate = new Map<string, number>();
     for (const entry of dailyData) {
       if (!entry?.date) continue;
-      totalsByDate.set(entry.date, Number.isFinite(entry.total) ? entry.total : 0);
+      totalsByDate.set(
+        entry.date,
+        Number.isFinite(entry.total) ? entry.total : 0,
+      );
     }
 
     const todayDate = startOfDay(new Date());
@@ -401,23 +496,45 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
   }, [activities]);
 
   if (activities.length === 0) {
-    return <Text className="text-text-muted font-mono text-sm italic">&gt;&gt; NO_DATA_AVAILABLE</Text>;
+    return (
+      <Text className="text-text-muted font-mono text-sm italic">
+        &gt;&gt; NO_DATA_AVAILABLE
+      </Text>
+    );
   }
 
   const weekStart = 0;
   const firstDate = parseDateKey(activities[0].date);
   const leftPadding = (firstDate.getDay() - weekStart + 7) % 7;
-  const padded: Array<ActivityCell | null> = Array.from({ length: leftPadding }, () => null).concat(activities);
+  const padded: Array<ActivityCell | null> = Array.from(
+    { length: leftPadding },
+    () => null,
+  ).concat(activities);
   const weekColumns = Math.ceil(padded.length / 7);
   const columns: Array<Array<ActivityCell | null>> = [];
   for (let col = 0; col < weekColumns; col += 1) {
     columns.push(padded.slice(col * 7, col * 7 + 7));
   }
 
-  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthNames = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
   let previousMonth = -1;
   const monthLabels = columns.map((column) => {
-    const firstCell = column.find((item) => item !== null) as ActivityCell | undefined;
+    const firstCell = column.find((item) => item !== null) as
+      | ActivityCell
+      | undefined;
     if (!firstCell) return "";
     const month = parseDateKey(firstCell.date).getMonth();
     if (month !== previousMonth) {
@@ -444,7 +561,10 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
         <View>
           <View className="flex-row mb-1" style={{ paddingLeft: 26 }}>
             {monthLabels.map((label, index) => (
-              <View key={`month-${index}`} style={{ width: blockSize, marginRight: blockGap }}>
+              <View
+                key={`month-${index}`}
+                style={{ width: blockSize, marginRight: blockGap }}
+              >
                 <Text className="text-[9px] text-text-muted">{label}</Text>
               </View>
             ))}
@@ -453,7 +573,13 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
           <View className="flex-row">
             <View style={{ width: 22, marginRight: 4 }}>
               {weekdayLabels.map((label, index) => (
-                <View key={`weekday-${index}`} style={{ height: blockSize, marginBottom: index < 6 ? blockGap : 0 }}>
+                <View
+                  key={`weekday-${index}`}
+                  style={{
+                    height: blockSize,
+                    marginBottom: index < 6 ? blockGap : 0,
+                  }}
+                >
                   <Text className="text-[9px] text-text-muted">{label}</Text>
                 </View>
               ))}
@@ -461,10 +587,15 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
 
             <View className="flex-row">
               {columns.map((column, columnIndex) => (
-                <View key={`col-${columnIndex}`} style={{ marginRight: blockGap }}>
+                <View
+                  key={`col-${columnIndex}`}
+                  style={{ marginRight: blockGap }}
+                >
                   {Array.from({ length: 7 }).map((_, rowIndex) => {
                     const cell = column[rowIndex] ?? null;
-                    const bgColor = cell ? CONTRIBUTION_COLORS[cell.level] : "transparent";
+                    const bgColor = cell
+                      ? CONTRIBUTION_COLORS[cell.level]
+                      : "transparent";
 
                     return cell ? (
                       <TouchableOpacity
@@ -477,7 +608,10 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
                           borderRadius: 2,
                           backgroundColor: bgColor,
                           borderWidth: selectedCell?.date === cell.date ? 1 : 0,
-                          borderColor: selectedCell?.date === cell.date ? "#1b1f24" : "transparent",
+                          borderColor:
+                            selectedCell?.date === cell.date
+                              ? "#1b1f24"
+                              : "transparent",
                         }}
                       />
                     ) : (
@@ -501,15 +635,23 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
 
       {selectedCell ? (
         <View className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2">
-          <Text className="text-text-primary text-xs font-mono font-bold tracking-wide">{selectedCell.date}</Text>
-          <Text className="text-text-muted text-xs font-mono">{selectedCell.count} min</Text>
+          <Text className="text-text-primary text-xs font-mono font-bold tracking-wide">
+            {selectedCell.date}
+          </Text>
+          <Text className="text-text-muted text-xs font-mono">
+            {selectedCell.count} min
+          </Text>
         </View>
       ) : null}
 
       <View className="mt-3 flex-row items-center justify-end gap-2">
         <Text className="text-[10px] font-mono text-text-muted">Less</Text>
         {CONTRIBUTION_COLORS.map((color, idx) => (
-          <View key={`legend-${idx}`} className="w-3 h-3 rounded-sm" style={{ backgroundColor: color }} />
+          <View
+            key={`legend-${idx}`}
+            className="w-3 h-3 rounded-sm"
+            style={{ backgroundColor: color }}
+          />
         ))}
         <Text className="text-[10px] font-mono text-text-muted">More</Text>
       </View>
@@ -518,13 +660,22 @@ const LearningActivityHeatmap = ({ dailyData }: { dailyData: DailyStudyEntry[] }
 };
 
 const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
-  const sorted = [...channels].sort((a, b) => b.total_seconds - a.total_seconds);
+  const sorted = [...channels].sort(
+    (a, b) => b.total_seconds - a.total_seconds,
+  );
 
   if (sorted.length === 0) {
-    return <Text className="text-text-muted font-mono text-sm italic">&gt;&gt; NO_PODCAST_LISTENING_DATA</Text>;
+    return (
+      <Text className="text-text-muted font-mono text-sm italic">
+        &gt;&gt; NO_PODCAST_LISTENING_DATA
+      </Text>
+    );
   }
 
-  const totalSeconds = sorted.reduce((sum, item) => sum + Math.max(0, item.total_seconds), 0);
+  const totalSeconds = sorted.reduce(
+    (sum, item) => sum + Math.max(0, item.total_seconds),
+    0,
+  );
   const maxSeconds = Math.max(...sorted.map((item) => item.total_seconds), 1);
 
   const rankTone = (index: number) => {
@@ -537,15 +688,24 @@ const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
   return (
     <View>
       <View className="flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 mb-3">
-        <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">Top Channels</Text>
-        <Text className="text-xs font-mono font-bold" style={{ color: CHART_COLORS.podcast }}>
+        <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
+          Top Channels
+        </Text>
+        <Text
+          className="text-xs font-mono font-bold"
+          style={{ color: CHART_COLORS.podcast }}
+        >
           {formatSeconds(totalSeconds)} total
         </Text>
       </View>
 
       {sorted.map((channel, index) => {
-        const width = channel.total_seconds > 0 ? Math.max((channel.total_seconds / maxSeconds) * 100, 8) : 0;
-        const percent = totalSeconds > 0 ? (channel.total_seconds / totalSeconds) * 100 : 0;
+        const width =
+          channel.total_seconds > 0
+            ? Math.max((channel.total_seconds / maxSeconds) * 100, 8)
+            : 0;
+        const percent =
+          totalSeconds > 0 ? (channel.total_seconds / totalSeconds) * 100 : 0;
         const tone = rankTone(index);
 
         return (
@@ -559,34 +719,51 @@ const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
                   className="w-6 h-6 rounded-full border items-center justify-center mr-2.5"
                   style={{ backgroundColor: tone.bg, borderColor: tone.border }}
                 >
-                  <Text className="text-[10px] font-mono font-bold text-text-primary">{index + 1}</Text>
+                  <Text className="text-[10px] font-mono font-bold text-text-primary">
+                    {index + 1}
+                  </Text>
                 </View>
 
                 <View className="w-10 h-10 rounded-lg border border-border-default bg-bg-elevated overflow-hidden items-center justify-center mr-2.5">
                   {channel.image_url ? (
-                    <Image source={{ uri: channel.image_url }} className="w-full h-full" resizeMode="cover" />
+                    <Image
+                      source={{ uri: channel.image_url }}
+                      className="w-full h-full"
+                      resizeMode="cover"
+                    />
                   ) : (
                     <Radio size={16} color="#6b7280" />
                   )}
                 </View>
 
-                <Text className="text-text-primary text-sm font-semibold flex-1" numberOfLines={1}>
+                <Text
+                  className="text-text-primary text-sm font-semibold flex-1"
+                  numberOfLines={1}
+                >
                   {channel.title}
                 </Text>
               </View>
 
               <View className="items-end">
-                <Text className="text-xs font-mono font-bold" style={{ color: CHART_COLORS.podcast }}>
+                <Text
+                  className="text-xs font-mono font-bold"
+                  style={{ color: CHART_COLORS.podcast }}
+                >
                   {formatSeconds(channel.total_seconds)}
                 </Text>
-                <Text className="text-[10px] font-mono text-text-muted">{percent.toFixed(1)}%</Text>
+                <Text className="text-[10px] font-mono text-text-muted">
+                  {percent.toFixed(1)}%
+                </Text>
               </View>
             </View>
 
             <View className="h-1.5 rounded-full bg-bg-elevated overflow-hidden">
               <View
                 className="h-full rounded-full"
-                style={{ width: `${width}%`, backgroundColor: CHART_COLORS.podcast }}
+                style={{
+                  width: `${width}%`,
+                  backgroundColor: CHART_COLORS.podcast,
+                }}
               />
             </View>
           </View>
@@ -600,17 +777,24 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
   const actual = data?.actual || [];
   const theoretical = data?.ebbinghaus || [];
 
-  const validActual = actual.filter((point) => point.retention !== null) as Array<{
+  const validActual = actual.filter(
+    (point) => point.retention !== null,
+  ) as Array<{
     day: number;
     retention: number;
   }>;
 
   if (validActual.length === 0 || theoretical.length === 0) {
-    return <Text className="text-text-muted font-mono text-sm italic">&gt;&gt; INSUFFICIENT_DATA</Text>;
+    return (
+      <Text className="text-text-muted font-mono text-sm italic">
+        &gt;&gt; INSUFFICIENT_DATA
+      </Text>
+    );
   }
 
   const avgRetention =
-    validActual.reduce((sum, point) => sum + point.retention, 0) / validActual.length;
+    validActual.reduce((sum, point) => sum + point.retention, 0) /
+    validActual.length;
 
   let totalDiff = 0;
   let diffCount = 0;
@@ -623,16 +807,23 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
   }
   const avgDiff = diffCount > 0 ? (totalDiff / diffCount) * 100 : 0;
 
-  const maxDay = Math.max(...actual.map((d) => d.day), ...theoretical.map((d) => d.day), 1);
+  const maxDay = Math.max(
+    ...actual.map((d) => d.day),
+    ...theoretical.map((d) => d.day),
+    1,
+  );
   const width = Dimensions.get("window").width - 80;
   const height = 140;
   const padding = 18;
 
   const getX = (day: number) => (day / maxDay) * width + padding;
-  const getY = (retention: number) => height - retention * (height - padding * 2) - padding;
+  const getY = (retention: number) =>
+    height - retention * (height - padding * 2) - padding;
 
   const buildPath = (points: CurvePoint[]) => {
-    const valid = points.filter((p) => typeof p.retention === "number") as Array<{
+    const valid = points.filter(
+      (p) => typeof p.retention === "number",
+    ) as Array<{
       day: number;
       retention: number;
     }>;
@@ -649,15 +840,25 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
   const theoreticalPath = buildPath(theoretical);
 
   const statusText =
-    avgDiff > 3 ? `+${Math.abs(avgDiff).toFixed(0)}% better` : avgDiff < -3 ? `${Math.abs(avgDiff).toFixed(0)}% below` : "on track";
-  const statusColor = avgDiff > 3 ? "#166534" : avgDiff < -3 ? "#b26a00" : "#6b7280";
+    avgDiff > 3
+      ? `+${Math.abs(avgDiff).toFixed(0)}% better`
+      : avgDiff < -3
+        ? `${Math.abs(avgDiff).toFixed(0)}% below`
+        : "on track";
+  const statusColor =
+    avgDiff > 3 ? "#166534" : avgDiff < -3 ? "#b26a00" : "#6b7280";
 
   return (
     <View>
       <View className="flex-row items-end justify-between mb-3">
         <View>
-          <Text className="text-text-muted text-xs font-mono">Memory Index</Text>
-          <Text className="text-2xl font-bold font-mono" style={{ color: CHART_COLORS.reading }}>
+          <Text className="text-text-muted text-xs font-mono">
+            Memory Index
+          </Text>
+          <Text
+            className="text-2xl font-bold font-mono"
+            style={{ color: CHART_COLORS.reading }}
+          >
             {Math.round(avgRetention * 100)}%
           </Text>
         </View>
@@ -673,8 +874,19 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
 
       <View className="h-[170px] items-center justify-center">
         <Svg width={width + 36} height={height}>
-          <Path d={theoreticalPath} stroke={CHART_COLORS.podcast} strokeWidth="1.8" strokeDasharray="6,4" fill="none" />
-          <Path d={actualPath} stroke={CHART_COLORS.reading} strokeWidth="2.6" fill="none" />
+          <Path
+            d={theoreticalPath}
+            stroke={CHART_COLORS.podcast}
+            strokeWidth="1.8"
+            strokeDasharray="6,4"
+            fill="none"
+          />
+          <Path
+            d={actualPath}
+            stroke={CHART_COLORS.reading}
+            strokeWidth="2.6"
+            fill="none"
+          />
           {validActual.map((point, index) => (
             <Circle
               key={`dot-${index}-${point.day}`}
@@ -689,19 +901,31 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
         </Svg>
         <View className="flex-row justify-between w-full px-4 mt-2">
           <Text className="text-text-muted text-[10px] font-mono">Today</Text>
-          <Text className="text-text-muted text-[10px] font-mono">Day {maxDay}</Text>
+          <Text className="text-text-muted text-[10px] font-mono">
+            Day {maxDay}
+          </Text>
         </View>
       </View>
 
       <View className="flex-row items-center justify-between mt-2">
         <View className="flex-row items-center gap-4">
           <View className="flex-row items-center gap-1.5">
-            <View className="w-4 h-0.5 rounded-full" style={{ backgroundColor: CHART_COLORS.reading }} />
-            <Text className="text-[10px] font-mono text-text-muted">Actual</Text>
+            <View
+              className="w-4 h-0.5 rounded-full"
+              style={{ backgroundColor: CHART_COLORS.reading }}
+            />
+            <Text className="text-[10px] font-mono text-text-muted">
+              Actual
+            </Text>
           </View>
           <View className="flex-row items-center gap-1.5">
-            <View className="w-4 h-0.5 rounded-full" style={{ backgroundColor: CHART_COLORS.podcast }} />
-            <Text className="text-[10px] font-mono text-text-muted">Theoretical</Text>
+            <View
+              className="w-4 h-0.5 rounded-full"
+              style={{ backgroundColor: CHART_COLORS.podcast }}
+            />
+            <Text className="text-[10px] font-mono text-text-muted">
+              Theoretical
+            </Text>
           </View>
         </View>
       </View>
@@ -713,29 +937,42 @@ export default function StatsScreen() {
   const router = useRouter();
   const [days, setDays] = useState(30);
   const { stats, profile, isLoading, refetch } = usePerformanceStats(days);
-  const [studyTimeDetail, setStudyTimeDetail] = useState<StudyTimeDetailData | null>(null);
-  const [yearlyStudyDetail, setYearlyStudyDetail] = useState<StudyTimeDetailData | null>(null);
+  const [studyTimeDetail, setStudyTimeDetail] =
+    useState<StudyTimeDetailData | null>(null);
+  const [yearlyStudyDetail, setYearlyStudyDetail] =
+    useState<StudyTimeDetailData | null>(null);
 
-  const userTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const userTimezone = useMemo(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    [],
+  );
 
   const fetchStudyDetails = async (windowDays: number) => {
     try {
       const [detail, yearly] = await Promise.all([
-        apiGet(`/api/performance/study-time?days=${windowDays}&tz=${encodeURIComponent(userTimezone)}`),
-        apiGet(`/api/performance/study-time?days=365&tz=${encodeURIComponent(userTimezone)}`),
+        apiGet(
+          `/api/performance/study-time?days=${windowDays}&tz=${encodeURIComponent(userTimezone)}`,
+        ),
+        apiGet(
+          `/api/performance/study-time?days=365&tz=${encodeURIComponent(userTimezone)}`,
+        ),
       ]);
 
       const normalizedDetail = detail as Partial<StudyTimeDetailData>;
       const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
 
       setStudyTimeDetail({
-        daily: Array.isArray(normalizedDetail.daily) ? normalizedDetail.daily : [],
+        daily: Array.isArray(normalizedDetail.daily)
+          ? normalizedDetail.daily
+          : [],
         podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
           ? normalizedDetail.podcast_channels
           : [],
       });
       setYearlyStudyDetail({
-        daily: Array.isArray(normalizedYearly.daily) ? normalizedYearly.daily : [],
+        daily: Array.isArray(normalizedYearly.daily)
+          ? normalizedYearly.daily
+          : [],
         podcast_channels: Array.isArray(normalizedYearly.podcast_channels)
           ? normalizedYearly.podcast_channels
           : [],
@@ -759,7 +996,9 @@ export default function StatsScreen() {
     return (
       <View className="flex-1 items-center justify-center bg-bg-base">
         <ActivityIndicator size="large" color="#1b1f24" />
-        <Text className="text-accent-primary text-xs font-bold tracking-[0.25em] mt-4">ANALYZING METRICS...</Text>
+        <Text className="text-accent-primary text-xs font-bold tracking-[0.25em] mt-4">
+          ANALYZING METRICS...
+        </Text>
       </View>
     );
   }
@@ -770,18 +1009,31 @@ export default function StatsScreen() {
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
-      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 120 }}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      className="flex-1 bg-bg-base"
+    >
+      <ScrollView
+        className="flex-1 px-4 pt-4"
+        contentContainerStyle={{ paddingBottom: 120 }}
+      >
         <View className="mb-8">
           <View className="flex-row items-center gap-2 mb-2">
             <View className="px-2 py-0.5 rounded" style={styles.headerBadge}>
-              <Text className="text-accent-primary text-[10px] font-bold uppercase tracking-widest">Analytics</Text>
+              <Text className="text-accent-primary text-[10px] font-bold uppercase tracking-widest">
+                Analytics
+              </Text>
             </View>
           </View>
-          <Text className="text-text-primary text-4xl font-serif font-bold tracking-tight">Performance</Text>
+          <Text className="text-text-primary text-4xl font-serif font-bold tracking-tight">
+            Performance
+          </Text>
 
           <View className="mt-4 flex-row items-center justify-between">
-            <View className="flex-row rounded-xl bg-bg-elevated p-1" style={styles.surfaceStrong}>
+            <View
+              className="flex-row rounded-xl bg-bg-elevated p-1"
+              style={styles.surfaceStrong}
+            >
               {[7, 30, 90].map((windowDays) => (
                 <TouchableOpacity
                   key={windowDays}
@@ -809,73 +1061,155 @@ export default function StatsScreen() {
 
           <View className="mt-3 flex-row gap-3">
             <TouchableOpacity onPress={() => router.push("/performance/debug")}>
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">Algo</Text>
+              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                Algo
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => router.push("/performance/memory-debug")}>
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">Curve</Text>
+            <TouchableOpacity
+              onPress={() => router.push("/performance/memory-debug")}
+            >
+              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                Curve
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => router.push("/performance/analytics-debug")}>
-              <Text className="text-[10px] uppercase tracking-widest text-text-muted">Events</Text>
+            <TouchableOpacity
+              onPress={() => router.push("/performance/analytics-debug")}
+            >
+              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                Events
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
 
         <View className="flex-row flex-wrap justify-between gap-y-4 mb-6">
-          <View className="w-[48%] rounded-2xl p-4" style={[styles.surfaceStrong, styles.cardShadow]}>
+          <View
+            className="w-[48%] rounded-2xl p-4"
+            style={[styles.surfaceStrong, styles.cardShadow]}
+          >
             <Clock size={20} color="#1b1f24" className="mb-2 opacity-70" />
-            <Text className="text-2xl font-mono font-bold text-text-primary">{formatDuration(study_time?.total_minutes || 0)}</Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">Total Time</Text>
-            <Text className="text-[10px] uppercase tracking-wider mt-1" style={{ color: "rgba(0, 114, 178, 0.8)" }}>
+            <Text className="text-2xl font-mono font-bold text-text-primary">
+              {formatDuration(study_time?.total_minutes || 0)}
+            </Text>
+            <Text className="text-text-muted text-xs uppercase tracking-wider">
+              Total Time
+            </Text>
+            <Text
+              className="text-[10px] uppercase tracking-wider mt-1"
+              style={{ color: "rgba(0, 114, 178, 0.8)" }}
+            >
               Last {days} days
             </Text>
           </View>
 
-          <View className="w-[48%] rounded-2xl p-4" style={[styles.surfaceStrong, styles.cardShadow]}>
-            <BookOpen size={20} color={CHART_COLORS.podcast} className="mb-2 opacity-80" />
+          <View
+            className="w-[48%] rounded-2xl p-4"
+            style={[styles.surfaceStrong, styles.cardShadow]}
+          >
+            <BookOpen
+              size={20}
+              color={CHART_COLORS.podcast}
+              className="mb-2 opacity-80"
+            />
             <Text className="text-2xl font-mono font-bold text-text-primary">
               {formatWordCount(reading_stats?.total_words || 0)}
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">Words Read</Text>
+            <Text className="text-text-muted text-xs uppercase tracking-wider">
+              Words Read
+            </Text>
           </View>
 
-          <View className="w-[48%] rounded-2xl p-4" style={[styles.surfaceStrong, styles.cardShadow]}>
-            <FileText size={20} color={CHART_COLORS.sentence} className="mb-2 opacity-80" />
-            <Text className="text-2xl font-mono font-bold text-text-primary">{reading_stats?.articles_count || 0}</Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">Articles</Text>
+          <View
+            className="w-[48%] rounded-2xl p-4"
+            style={[styles.surfaceStrong, styles.cardShadow]}
+          >
+            <FileText
+              size={20}
+              color={CHART_COLORS.sentence}
+              className="mb-2 opacity-80"
+            />
+            <Text className="text-2xl font-mono font-bold text-text-primary">
+              {reading_stats?.articles_count || 0}
+            </Text>
+            <Text className="text-text-muted text-xs uppercase tracking-wider">
+              Articles
+            </Text>
           </View>
 
-          <View className="w-[48%] rounded-2xl p-4" style={[styles.surfaceStrong, styles.cardShadow]}>
-            <Target size={20} color={CHART_COLORS.review} className="mb-2 opacity-80" />
+          <View
+            className="w-[48%] rounded-2xl p-4"
+            style={[styles.surfaceStrong, styles.cardShadow]}
+          >
+            <Target
+              size={20}
+              color={CHART_COLORS.review}
+              className="mb-2 opacity-80"
+            />
             <Text className="text-2xl font-mono font-bold text-text-primary">
               {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
             </Text>
-            <Text className="text-text-muted text-xs uppercase tracking-wider">Clear Rate</Text>
+            <Text className="text-text-muted text-xs uppercase tracking-wider">
+              Clear Rate
+            </Text>
           </View>
         </View>
 
-        <SectionCard title="Daily Trends" icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}>
+        <SectionCard
+          title="Daily Trends"
+          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        >
           <DailyTrendChart dailyData={dayData} />
         </SectionCard>
 
-        <SectionCard title="Learning Activity" icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}>
+        <SectionCard
+          title="Learning Activity"
+          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        >
           <LearningActivityHeatmap dailyData={yearlyDayData} />
         </SectionCard>
 
-        <SectionCard title="Podcast Listening Ranking" icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}>
+        <SectionCard
+          title="Podcast Listening Ranking"
+          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
+        >
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>
 
         {profile && profile.unclear_count > 0 ? (
-          <SectionCard title="Problem Distribution" icon={<AlertTriangle size={16} color={CHART_COLORS.review} />}>
+          <SectionCard
+            title="Problem Distribution"
+            icon={<AlertTriangle size={16} color={CHART_COLORS.review} />}
+          >
             <View>
               {[
-                { label: "Vocabulary", count: profile.vocab_gap_count, color: CHART_COLORS.reading },
-                { label: "Grammar", count: profile.grammar_gap_count, color: CHART_COLORS.voice },
-                { label: "Meaning", count: profile.meaning_gap_count || 0, color: CHART_COLORS.review },
-                { label: "Collocation", count: profile.collocation_gap_count, color: CHART_COLORS.podcast },
+                {
+                  label: "Vocabulary",
+                  count: profile.vocab_gap_count,
+                  color: CHART_COLORS.reading,
+                },
+                {
+                  label: "Grammar",
+                  count: profile.grammar_gap_count,
+                  color: CHART_COLORS.voice,
+                },
+                {
+                  label: "Meaning",
+                  count: profile.meaning_gap_count || 0,
+                  color: CHART_COLORS.review,
+                },
+                {
+                  label: "Collocation",
+                  count: profile.collocation_gap_count,
+                  color: CHART_COLORS.podcast,
+                },
               ].map((item, index) => (
-                <View key={`${item.label}-${index}`} className="flex-row items-center mb-3">
-                  <Text className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">{item.label}</Text>
+                <View
+                  key={`${item.label}-${index}`}
+                  className="flex-row items-center mb-3"
+                >
+                  <Text className="w-24 text-xs font-mono uppercase tracking-widest text-text-muted">
+                    {item.label}
+                  </Text>
                   <View className="relative h-2 flex-1 overflow-hidden rounded-full bg-bg-elevated mr-3">
                     <View
                       className="absolute inset-y-0 left-0 rounded-full"
@@ -885,7 +1219,10 @@ export default function StatsScreen() {
                       }}
                     />
                   </View>
-                  <Text className="w-8 text-right text-xs font-mono font-bold" style={{ color: item.color }}>
+                  <Text
+                    className="w-8 text-right text-xs font-mono font-bold"
+                    style={{ color: item.color }}
+                  >
                     {item.count}
                   </Text>
                 </View>
@@ -897,20 +1234,32 @@ export default function StatsScreen() {
                 Total: {profile.total_sentences_studied} sentences
               </Text>
               <Text className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                {profile.clear_count} cleared / {profile.unclear_count} needs work
+                {profile.clear_count} cleared / {profile.unclear_count} needs
+                work
               </Text>
             </View>
           </SectionCard>
         ) : null}
 
-        <SectionCard title="Memory Curve" icon={<Brain size={16} color={CHART_COLORS.reading} />}>
-          <MemoryCurveChart data={memory_curve as MemoryCurveData | undefined} />
+        <SectionCard
+          title="Memory Curve"
+          icon={<Brain size={16} color={CHART_COLORS.reading} />}
+        >
+          <MemoryCurveChart
+            data={memory_curve as MemoryCurveData | undefined}
+          />
         </SectionCard>
 
         {profile?.insights && profile.insights.length > 0 ? (
-          <SectionCard title="Insights" icon={<Lightbulb size={16} color={CHART_COLORS.review} />}>
+          <SectionCard
+            title="Insights"
+            icon={<Lightbulb size={16} color={CHART_COLORS.review} />}
+          >
             {profile.insights.map((insight: string, index: number) => (
-              <Text key={`${index}-${insight.slice(0, 12)}`} className="text-text-secondary text-sm mb-2 font-serif leading-relaxed">
+              <Text
+                key={`${index}-${insight.slice(0, 12)}`}
+                className="text-text-secondary text-sm mb-2 font-serif leading-relaxed"
+              >
                 • {insight}
               </Text>
             ))}
