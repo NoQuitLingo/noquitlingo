@@ -91,6 +91,39 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
     assert provider.split_sentences("Alpha. Bravo!") == ["Alpha.", "Bravo!"]
 
 
+def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
+    module._book_id_cache.clear()
+    module._book_cover_cache.clear()
+    if hasattr(module, "_book_list_cache"):
+        module._book_list_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    book_file = tmp_path / "sample.epub"
+    book_file.write_bytes(b"book-bytes")
+
+    calls = {"id": 0, "cover": 0}
+
+    def fake_book_id(_path):
+        calls["id"] += 1
+        return "book123"
+
+    def fake_cover_path(_path):
+        calls["cover"] += 1
+        return "OPS/cover.jpg"
+
+    monkeypatch.setattr(module, "_compute_book_id", fake_book_id)
+    monkeypatch.setattr(module, "_compute_book_cover_path", fake_cover_path)
+
+    first = provider.list_books()
+    second = provider.list_books()
+
+    assert first == second
+    assert calls == {"id": 1, "cover": 1}
+
+
 @pytest.mark.asyncio
 async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
     provider = EpubProvider()

@@ -1,4 +1,4 @@
-import * as podcastApi from "../api/podcast";
+import { authFetch } from "../api/auth";
 import {
   cacheAudioBlob,
   clearPodcastCache,
@@ -33,6 +33,61 @@ export type PodcastOfflineEpisodeInput = {
 };
 
 const episodeLocks = new Map<number, Promise<void>>();
+
+async function downloadDesktopEpisodeBlob(
+  episodeId: number,
+  signal?: AbortSignal,
+  onProgress?: ProgressCallback,
+): Promise<Blob> {
+  const response = await authFetch(
+    `/api/podcast/episode/${episodeId}/download`,
+    {
+      signal: signal || undefined,
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Download failed (${response.status})`);
+  }
+
+  const contentType = response.headers.get("content-type") || "audio/mpeg";
+  const contentLengthHeader = response.headers.get("content-length");
+  const totalSize = contentLengthHeader
+    ? Number.parseInt(contentLengthHeader, 10)
+    : 0;
+
+  if (!response.body) {
+    if (onProgress) onProgress(1, 100);
+    const blob = await response.blob();
+    if (onProgress) onProgress(100, 100);
+    return blob;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: BlobPart[] = [];
+  let received = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (!value) {
+      continue;
+    }
+
+    chunks.push(value.slice());
+    received += value.byteLength;
+    if (totalSize > 0) {
+      onProgress?.(received, totalSize);
+    }
+  }
+
+  if (totalSize <= 0) {
+    onProgress?.(100, 100);
+  }
+
+  return new Blob(chunks, { type: contentType });
+}
 
 async function withEpisodeLock<T>(
   episodeId: number,
@@ -145,8 +200,11 @@ export async function downloadEpisodeForRuntime(
       return;
     }
 
-    const blob = await podcastApi.downloadEpisode(episode.id);
-    onProgress?.(1, 100);
+    const blob = await downloadDesktopEpisodeBlob(
+      episode.id,
+      signal,
+      onProgress,
+    );
 
     const cacheKeys = [
       episode.audio_url,

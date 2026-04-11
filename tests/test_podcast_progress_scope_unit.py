@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces.content_continue import get_continue_items
+from app.services.content import continue_items_service
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
@@ -128,6 +129,61 @@ async def test_continue_items_ignores_unsubscribed_podcast_cursor(db_session):
     assert len(podcast_items) == 1
     assert podcast_items[0]["content_id"] == str(subscribed_episode.id)
     assert podcast_items[0]["content_id"] != str(other_episode.id)
+
+
+@pytest.mark.asyncio
+async def test_continue_items_does_not_load_epub_articles_for_dashboard(
+    db_session, monkeypatch
+):
+    user_id = "scope_epub_continue_user"
+    now = datetime.utcnow()
+    source_id = "epub:test-book:2"
+
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=42,
+            duration_seconds=120,
+            is_finished=False,
+            last_mode="reading",
+            updated_at=now,
+        )
+    )
+    await db_session.commit()
+
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {
+                "test-book": {
+                    "id": "test-book",
+                    "filename": "local/test-book.epub",
+                    "title": "Test Book",
+                    "thumbnail_url": "/covers/test-book.jpg",
+                }
+            },
+            {
+                "local/test-book.epub": {
+                    "id": "test-book",
+                    "filename": "local/test-book.epub",
+                    "title": "Test Book",
+                    "thumbnail_url": "/covers/test-book.jpg",
+                }
+            },
+        ),
+    )
+
+    payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
+
+    epub_items = [
+        item for item in payload["items"] if item.get("source_type") == "epub"
+    ]
+    assert len(epub_items) == 1
+    assert epub_items[0]["title"] == "Test Book"
+    assert epub_items[0]["subtitle"] == "Continue in Reading - Chapter 3"
 
 
 @pytest.mark.asyncio

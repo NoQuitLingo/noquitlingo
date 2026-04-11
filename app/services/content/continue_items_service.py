@@ -5,14 +5,12 @@ from urllib.parse import quote
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.content.content_schemas import SourceType
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
     PodcastFeedSubscription,
 )
 from app.models.orm import ContentProgressCursor
-from app.services.content.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.source_id import parse_source_id
@@ -74,16 +72,6 @@ async def _build_epub_continue_items(
         return items
 
     books_by_id, books_by_filename = _book_maps()
-    epub_provider: EpubProvider | None = None
-    try:
-        provider = content_service.get_provider(SourceType.EPUB)
-        if isinstance(provider, EpubProvider):
-            epub_provider = provider
-    except Exception:
-        epub_provider = None
-
-    article_title_cache: dict[str, dict[int, str]] = {}
-
     for epub_cursor in epub_cursors:
         if not epub_cursor.content_id:
             continue
@@ -111,29 +99,13 @@ async def _build_epub_continue_items(
         )
 
         unit_label = f"Chapter {parsed.unit_index + 1}"
-        unit_title: str | None = None
-        if epub_provider:
-            article_titles = article_title_cache.get(parsed.item_id)
-            if article_titles is None:
-                article_titles = {}
-                articles = epub_provider.get_articles(parsed.item_id)
-                for index, article in enumerate(articles):
-                    title = str(article.get("title") or "").strip()
-                    if title:
-                        article_titles[index] = title
-                article_title_cache[parsed.item_id] = article_titles
-            unit_title = article_titles.get(parsed.unit_index)
 
         subtitle_prefix = (
             "Continue in Sentence Study"
             if mode == "sentence_study"
             else "Continue in Reading"
         )
-        subtitle = (
-            f"{subtitle_prefix} - {unit_label}: {unit_title}"
-            if unit_title
-            else f"{subtitle_prefix} - {unit_label}"
-        )
+        subtitle = f"{subtitle_prefix} - {unit_label}"
 
         progress_percent: int | None = None
         if epub_cursor.duration_seconds > 0:

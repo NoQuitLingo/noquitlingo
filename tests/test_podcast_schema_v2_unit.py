@@ -1,6 +1,7 @@
 from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
+    UserEpisodeState,
 )
 
 
@@ -36,3 +37,18 @@ def test_podcast_listening_deltas_table_contract():
     ]
 
     assert ("seq", "session_id") in constrained_columns
+
+
+def test_podcast_session_timestamps_use_timezone_aware_columns():
+    columns = PodcastListeningSession.__table__.c
+
+    assert columns["started_at"].type.timezone is True
+    assert columns["ended_at"].type.timezone is True
+    assert columns["last_server_ts"].type.timezone is True
+
+
+def test_user_episode_state_sync_timestamps_use_timezone_aware_columns():
+    columns = UserEpisodeState.__table__.c
+
+    assert columns["last_synced_at"].type.timezone is True
+    assert columns["listened_at"].type.timezone is True

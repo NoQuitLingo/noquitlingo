@@ -32,6 +32,7 @@ _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
 _book_id_cache: Dict[str, Dict[str, Any]] = {}
 _book_cover_cache: Dict[str, Dict[str, Any]] = {}
+_book_list_cache: Dict[str, Any] = {"signature": None, "books": None}
 
 
 def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
@@ -209,27 +210,45 @@ class EpubProvider(BaseContentProvider):
 
     def list_books(self) -> List[Dict[str, Any]]:
         """List available EPUB files in the resources directory."""
-        books: List[Dict[str, Any]] = []
+        discovered: List[tuple[Path, str, float, int]] = []
+        signature_parts: List[str] = []
         for root, prefix in self._iter_epub_roots():
             if not root.exists():
                 continue
             for f in root.rglob("*.epub"):
-                relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
-                book_id = _compute_book_id(f)
-                cover_path = _compute_book_cover_path(f)
-                books.append(
-                    {
-                        "id": book_id,
-                        "filename": relative_filename,
-                        "title": f.stem.replace(".", " ")
-                        .replace("_", " ")
-                        .replace("-", " ")
-                        .title(),
-                        "size_bytes": f.stat().st_size,
-                        "cover_path": cover_path,
-                    }
+                stat = f.stat()
+                discovered.append((f, prefix, stat.st_mtime, stat.st_size))
+                signature_parts.append(
+                    f"{f.resolve()}|{stat.st_mtime}|{stat.st_size}|{prefix}"
                 )
 
+        signature = tuple(sorted(signature_parts))
+        cached_signature = _book_list_cache.get("signature")
+        cached_books = _book_list_cache.get("books")
+        if cached_signature == signature and isinstance(cached_books, list):
+            return [dict(book) for book in cached_books]
+
+        books: List[Dict[str, Any]] = []
+        for f, prefix, _, size_bytes in discovered:
+            root = self.LOCAL_EPUB_DIR if prefix == "local/" else self.EPUB_DIR
+            relative_filename = prefix + str(f.relative_to(root)).replace("\\", "/")
+            book_id = _compute_book_id(f)
+            cover_path = _compute_book_cover_path(f)
+            books.append(
+                {
+                    "id": book_id,
+                    "filename": relative_filename,
+                    "title": f.stem.replace(".", " ")
+                    .replace("_", " ")
+                    .replace("-", " ")
+                    .title(),
+                    "size_bytes": size_bytes,
+                    "cover_path": cover_path,
+                }
+            )
+
+        _book_list_cache["signature"] = signature
+        _book_list_cache["books"] = [dict(book) for book in books]
         return books
 
     def resolve_filename(self, filename_or_id: str) -> Optional[str]:

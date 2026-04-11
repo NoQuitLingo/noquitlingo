@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -35,9 +35,13 @@ class _FakeDB:
         self._results = list(results)
         self.commits = 0
         self.flushed = 0
+        self.added = []
 
     async def execute(self, _stmt):
         return self._results.pop(0)
+
+    def add(self, value):
+        self.added.append(value)
 
     async def commit(self):
         self.commits += 1
@@ -65,3 +69,32 @@ async def test_update_episode_state_rejects_stale_device_timestamp():
     assert result is None
     assert db.commits == 0
     assert db.flushed == 0
+
+
+@pytest.mark.asyncio
+async def test_update_episode_state_normalizes_mixed_timezone_timestamps():
+    service = PodcastPlaybackStateService()
+    current = SimpleNamespace(last_synced_at=datetime.utcnow())
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=current),
+            _ExecResult(),
+            _ExecResult(scalar_one_or_none=None),
+            _ExecResult(scalar_one=SimpleNamespace(current_position_seconds=20.0)),
+        ]
+    )
+
+    result = await service.update_episode_state(
+        db=db,
+        user_id="u1",
+        episode_id=7,
+        position=20.0,
+        is_finished=False,
+        device_id="desktop",
+        timestamp=datetime.now(timezone.utc) + timedelta(seconds=1),
+        commit=False,
+    )
+
+    assert result is not None
+    assert db.commits == 0
+    assert db.flushed == 1

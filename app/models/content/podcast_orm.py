@@ -205,7 +205,9 @@ class UserEpisodeState(Base):
     )  # 'web', 'ios', 'android'
 
     # Sync metadata
-    last_synced_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     local_version: Mapped[int] = mapped_column(Integer, default=0)
 
     # Playback context
@@ -213,7 +215,7 @@ class UserEpisodeState(Base):
 
     # Timestamps
     listened_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now()
     )  # For "Recently Played" sorting
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -243,7 +245,9 @@ class PodcastListeningSession(Base):
     started_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
     tracking_version: Mapped[int] = mapped_column(
         Integer,
@@ -253,7 +257,9 @@ class PodcastListeningSession(Base):
     session_token_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_client_ts_ms: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
-    last_server_ts: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    last_server_ts: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
 
     # Playback position at end of session
     last_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)

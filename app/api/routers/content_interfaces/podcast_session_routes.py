@@ -1,5 +1,5 @@
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -209,7 +209,7 @@ async def sync_position(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    timestamp = datetime.fromtimestamp(request.timestamp / 1000)
+    timestamp = datetime.fromtimestamp(request.timestamp / 1000, tz=timezone.utc)
     result = await podcast_service.update_episode_state(
         db,
         user_id,

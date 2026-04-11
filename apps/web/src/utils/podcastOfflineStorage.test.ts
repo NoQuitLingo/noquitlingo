@@ -2,16 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   downloadEpisodeMock,
+  authFetchMock,
   saveBlobToDesktopPathMock,
   statDesktopPathMock,
   setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPathMock,
 } = vi.hoisted(() => ({
   downloadEpisodeMock: vi.fn(),
+  authFetchMock: vi.fn(),
   saveBlobToDesktopPathMock: vi.fn(),
   statDesktopPathMock: vi.fn(),
   setDesktopExportedAudioPathMock: vi.fn(),
   getValidatedDesktopExportedAudioPathMock: vi.fn(),
+}));
+
+vi.mock("../api/auth", () => ({
+  authFetch: authFetchMock,
 }));
 
 vi.mock("../api/podcast", () => ({
@@ -52,6 +58,32 @@ describe("downloadEpisodeForRuntime", () => {
     downloadEpisodeMock.mockResolvedValue(
       new Blob(["audio"], { type: "audio/mpeg" }),
     );
+    authFetchMock.mockResolvedValue({
+      ok: true,
+      headers: {
+        get: (name: string) => {
+          if (name === "content-length") return "5";
+          if (name === "content-type") return "audio/mpeg";
+          return null;
+        },
+      },
+      body: {
+        getReader: () => {
+          const chunks = [new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])];
+          let index = 0;
+          return {
+            read: vi.fn(async () => {
+              if (index >= chunks.length) {
+                return { done: true, value: undefined };
+              }
+              const value = chunks[index];
+              index += 1;
+              return { done: false, value };
+            }),
+          };
+        },
+      },
+    });
     saveBlobToDesktopPathMock.mockResolvedValue({
       ok: true,
       savedPath: "D:/Downloads/podcasts/ep.mp3",
@@ -114,5 +146,37 @@ describe("downloadEpisodeForRuntime", () => {
       },
     );
     expect(saveBlobToDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("reports incremental desktop download progress before saving the file", async () => {
+    const onProgress = vi.fn();
+    statDesktopPathMock
+      .mockResolvedValueOnce({
+        exists: false,
+        isDirectory: false,
+        size: 0,
+        mtimeMs: 0,
+      })
+      .mockResolvedValueOnce({
+        exists: true,
+        isDirectory: false,
+        size: 5,
+        mtimeMs: 10,
+      });
+
+    await downloadEpisodeForRuntime(
+      true,
+      {
+        id: 30002,
+        title: "Streaming Episode",
+        audio_url: "https://cdn.example/streaming.mp3",
+      },
+      "D:/Downloads/podcasts",
+      onProgress,
+    );
+
+    expect(onProgress).toHaveBeenCalledWith(2, 5);
+    expect(onProgress).toHaveBeenCalledWith(5, 5);
+    expect(saveBlobToDesktopPathMock).toHaveBeenCalledTimes(1);
   });
 });

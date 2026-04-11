@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import and_, case, select, update, func
@@ -16,6 +16,14 @@ from app.services.learning.progress_cursor_service import upsert_progress_cursor
 
 
 class PodcastPlaybackStateService:
+    @staticmethod
+    def _ensure_utc_datetime(value: Optional[datetime]) -> Optional[datetime]:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
     async def update_episode_state(
         self,
         db: AsyncSession,
@@ -31,7 +39,8 @@ class PodcastPlaybackStateService:
         commit: bool = True,
     ) -> Optional[UserEpisodeState]:
         if timestamp is None:
-            timestamp = datetime.utcnow()
+            timestamp = datetime.now(timezone.utc)
+        timestamp = self._ensure_utc_datetime(timestamp) or datetime.now(timezone.utc)
 
         if device_id:
             stmt = select(UserEpisodeState).where(
@@ -42,7 +51,10 @@ class PodcastPlaybackStateService:
             current = result.scalar_one_or_none()
 
             if current and current.last_synced_at:
-                if timestamp <= current.last_synced_at:
+                current_last_synced_at = self._ensure_utc_datetime(
+                    current.last_synced_at
+                )
+                if current_last_synced_at and timestamp <= current_last_synced_at:
                     return None
 
         stmt = pg_insert(UserEpisodeState).values(

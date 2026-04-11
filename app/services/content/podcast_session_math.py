@@ -22,6 +22,14 @@ def clamp_seconds(value: Optional[float], max_seconds: float) -> float:
     return max(0.0, min(float(value), max_seconds))
 
 
+def ensure_utc_datetime(value: Optional[datetime]) -> Optional[datetime]:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def resolve_elapsed_seconds_v2(
     previous_client_ts_ms: Optional[int],
     current_client_ts_ms: int,
@@ -31,6 +39,9 @@ def resolve_elapsed_seconds_v2(
     max_step_seconds: float,
     max_clock_skew_seconds: float,
 ) -> float:
+    now_utc = ensure_utc_datetime(now_utc) or datetime.now(timezone.utc)
+    previous_server_ts = ensure_utc_datetime(previous_server_ts)
+
     dt_client = None
     if previous_client_ts_ms is not None:
         dt_client = clamp_seconds(
