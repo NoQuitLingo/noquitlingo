@@ -78,6 +78,8 @@ import { useStudyHighlightSets } from "./useStudyHighlightSets";
 import { usePlayerHotkeys } from "./usePlayerHotkeys";
 import { useQuickJump } from "./useQuickJump";
 import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
+import { applyLookupToStudyHighlights } from "./studyHighlightSync";
+import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 
 interface AudioSegment {
   index: number;
@@ -666,6 +668,18 @@ export default function UnifiedPlayerView() {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
 
+      const nextHighlights = applyLookupToStudyHighlights(
+        cleanWord,
+        globalStudyWordSet,
+        globalStudyPhraseSet,
+      );
+      if (nextHighlights.wordSet !== globalStudyWordSet) {
+        setGlobalStudyWordSet(nextHighlights.wordSet);
+      }
+      if (nextHighlights.phraseSet !== globalStudyPhraseSet) {
+        setGlobalStudyPhraseSet(nextHighlights.phraseSet);
+      }
+
       const activeSegment =
         segments[Math.max(0, audioState.activeSegmentIndex)] || null;
       const sentenceIndex = activeSegment?.index ?? 0;
@@ -687,8 +701,12 @@ export default function UnifiedPlayerView() {
       sourceType,
       segments,
       audioState.activeSegmentIndex,
+      globalStudyWordSet,
+      globalStudyPhraseSet,
       buildSourceId,
       markPodcastInteraction,
+      setGlobalStudyWordSet,
+      setGlobalStudyPhraseSet,
       trackLookup,
     ],
   );
@@ -907,11 +925,10 @@ export default function UnifiedPlayerView() {
     }) => {
       markPodcastInteraction();
       cancelFocusReplayFlow();
-      if (typeof mark.playbackRate === "number") {
-        audioActions.setPlaybackRate(mark.playbackRate);
-      }
-      audioActions.seekTo(mark.startTime);
-      sentenceNavIndexRef.current = mark.sentenceIndex;
+      const playbackRequest = buildUnclearMarkPlaybackRequest(mark);
+      audioActions.setPlaybackRate(playbackRequest.playbackRate);
+      audioActions.seekTo(playbackRequest.startTime);
+      sentenceNavIndexRef.current = playbackRequest.sentenceIndex;
       lastSentenceNavAtRef.current = Date.now();
       if (!audioState.isPlaying) {
         void audioActions.play();
