@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { StartupIssue } from "./managedBackend";
 
-const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/healthz";
+const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/readyz";
 
 export type DictionaryMode = "external" | "managed" | "sidecar" | "off";
 
@@ -54,7 +54,7 @@ export function createManagedDictionaryServiceController({
 
   const getDictionaryBaseUrl = (): string => {
     const healthUrl = getDictionaryHealthUrl();
-    return healthUrl.replace(/\/healthz$/, "");
+    return healthUrl.replace(/\/(healthz|readyz)$/, "");
   };
 
   const getDefaultDictionaryMode = (): DictionaryMode => {

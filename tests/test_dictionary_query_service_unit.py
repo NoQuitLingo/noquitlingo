@@ -103,6 +103,44 @@ async def test_managed_dictionary_service_reuses_existing_process(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_managed_dictionary_service_uses_readyz_probe(monkeypatch):
+    from app.services.dictionary.managed_service import (
+        ManagedDictionaryServiceController,
+    )
+
+    requested_urls: list[str] = []
+
+    class _Response:
+        status_code = 200
+
+    class _Client:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url):
+            requested_urls.append(url)
+            return _Response()
+
+    monkeypatch.setattr(
+        "app.services.dictionary.managed_service.httpx.AsyncClient", _Client
+    )
+
+    controller = ManagedDictionaryServiceController(
+        base_url="http://127.0.0.1:8011",
+        command="start-dict",
+    )
+
+    assert await controller._probe_ready() is True
+    assert requested_urls == ["http://127.0.0.1:8011/readyz"]
+
+
+@pytest.mark.asyncio
 async def test_managed_dictionary_service_spawns_and_stops_owned_process(monkeypatch):
     from app.services.dictionary.managed_service import (
         ManagedDictionaryServiceController,

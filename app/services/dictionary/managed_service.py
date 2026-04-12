@@ -46,7 +46,7 @@ class ManagedDictionaryServiceController:
 
         await self.stop()
         raise RuntimeError(
-            f"Managed dictionary service failed to become ready: {self.base_url}/healthz"
+            f"Managed dictionary service failed to become ready: {self.base_url}/readyz"
         )
 
     async def stop(self) -> None:
@@ -71,7 +71,7 @@ class ManagedDictionaryServiceController:
     async def _probe_ready(self) -> bool:
         try:
             async with httpx.AsyncClient(timeout=1.0) as client:
-                response = await client.get(f"{self.base_url}/healthz")
+                response = await client.get(f"{self.base_url}/readyz")
             return response.status_code == 200
         except Exception:
             return False

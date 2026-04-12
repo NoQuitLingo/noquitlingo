@@ -53,6 +53,10 @@ class SQLiteDictionaryBackend:
 
         self.is_loaded = True
 
+    async def is_ready(self) -> bool:
+        await self.load()
+        return self.is_loaded
+
     async def lookup_html(self, source: DictionarySource, word: str) -> Optional[str]:
         await self.load()
 

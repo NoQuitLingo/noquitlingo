@@ -23,6 +23,8 @@ class DictionaryQueryService(Protocol):
         self, word: str, include_raw_html: bool = False
     ) -> LDOCEWord: ...
 
+    async def is_ready(self) -> bool: ...
+
 
 class LocalDictionaryQueryService:
     def __init__(
@@ -57,6 +59,9 @@ class LocalDictionaryQueryService:
         result = await self._get_or_create("ldoce", word, include_raw_html, _work)
         assert isinstance(result, LDOCEWord)
         return result
+
+    async def is_ready(self) -> bool:
+        return await self._backend.is_ready()
 
     async def _lookup_collins_uncached(
         self, word: str, include_raw_html: bool, depth: int = 0
