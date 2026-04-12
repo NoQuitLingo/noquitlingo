@@ -520,7 +520,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
       <aside
         data-study-basket-panel="desktop"
-        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-80 max-w-[92vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
+        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-l-2xl border border-r-0 border-border bg-bg-surface flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
           showStudySidebarDesktop
             ? "translate-x-0 opacity-100"
             : "translate-x-full opacity-0 pointer-events-none"
