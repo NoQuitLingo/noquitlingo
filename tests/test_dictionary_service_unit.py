@@ -44,6 +44,12 @@ class _SQLiteConn:
         self.entry_row = entry_row
         self.closed = False
 
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
     def execute(self, query, params=None):
         if "FROM resources" in query:
             return _ExecObj(self.resource_row)
@@ -109,19 +115,13 @@ async def test_load_dictionaries_sqlite_and_legacy_fallback(monkeypatch):
 @pytest.mark.asyncio
 async def test_load_sqlite_databases_and_shutdown(monkeypatch):
     manager = dict_mod.DictionaryManager()
-
-    conn1 = _SQLiteConn()
-
-    async def _connect(_path, check_same_thread=False):
-        assert check_same_thread is False
-        return conn1
-
-    monkeypatch.setattr(dict_mod.aiosqlite, "connect", _connect)
     await manager._load_sqlite_databases([r"resources/dictionaries/collins/main.db"])
 
     assert len(manager.databases) == 1
     assert manager.databases[0]["name"] == "main.db"
     assert manager.databases[0]["subdir"] == "collins"
+    assert manager.databases[0]["path"].endswith("main.db")
+    assert "conn" not in manager.databases[0]
 
     manager._lookup_cache["x"] = [1]
     manager.loaded = True
@@ -132,11 +132,10 @@ async def test_load_sqlite_databases_and_shutdown(monkeypatch):
     assert manager._lookup_cache == {}
     assert manager.loaded is False
     assert manager._use_legacy is False
-    assert conn1.closed is True
 
 
 @pytest.mark.asyncio
-async def test_get_resource_legacy_and_sqlite():
+async def test_get_resource_legacy_and_sqlite(monkeypatch):
     manager = dict_mod.DictionaryManager()
 
     key = "\\sound.wav".encode("utf-8")
@@ -146,9 +145,12 @@ async def test_get_resource_legacy_and_sqlite():
     assert media_type in {"audio/x-wav", "audio/wav"}
 
     manager2 = dict_mod.DictionaryManager()
-    manager2.databases = [
-        {"_legacy": False, "conn": _SQLiteConn(resource_row=(b"IMG",))}
-    ]
+    manager2.databases = [{"_legacy": False, "path": "db.sqlite"}]
+    monkeypatch.setattr(
+        dict_mod.aiosqlite,
+        "connect",
+        lambda _path, check_same_thread=False: _SQLiteConn(resource_row=(b"IMG",)),
+    )
     content2, media_type2 = await manager2.get_resource("image.unknownext")
     assert content2 == b"IMG"
     assert media_type2 == "application/octet-stream"

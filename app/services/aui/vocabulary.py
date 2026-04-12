@@ -2,7 +2,6 @@ import asyncio
 import uuid
 import copy
 from typing import List, AsyncGenerator
-from fastapi.concurrency import run_in_threadpool
 
 from app.services.aui.aui_events import (
     AUIEvent,
@@ -12,9 +11,7 @@ from app.services.aui.aui_events import (
     StateDeltaEvent,
     create_state_diff,
 )
-from app.services.dictionary.dictionary import dict_manager
-from app.services.dictionary.collins_parser import collins_parser
-from app.services.dictionary.ldoce_parser import ldoce_parser
+from app.services.dictionary.query_service import dictionary_query_service
 from app.services.learning.word_list_service import word_list_service
 
 
@@ -231,36 +228,7 @@ class VocabularyMixin:
 
         # 2. Lookup word in Collins dictionary
         try:
-            results = await run_in_threadpool(dict_manager.lookup, word)
-
-            collins_html = None
-            for result in results:
-                if "collins" in result.get("dictionary", "").lower():
-                    collins_html = result.get("definition", "")
-                    break
-
-            if not collins_html:
-                yield create_state_diff(
-                    {
-                        "component": "ContextList",
-                        "props": initial_props,
-                        "intention": "show_contexts",
-                        "target_level": user_level,
-                    },
-                    {
-                        "component": "ContextList",
-                        "props": {
-                            **initial_props,
-                            "error": "No Collins dictionary found",
-                        },
-                        "intention": "show_contexts",
-                        "target_level": user_level,
-                    },
-                )
-                yield StreamEndEvent(session_id=session_id)
-                return
-
-            parsed = collins_parser.parse(collins_html, word)
+            parsed = await dictionary_query_service.lookup_collins(word)
 
             if not parsed.found or not parsed.entry:
                 yield create_state_diff(
@@ -435,7 +403,7 @@ class VocabularyMixin:
         await asyncio.sleep(0.3)
 
         try:
-            results = await run_in_threadpool(dict_manager.lookup, word)
+            parsed = await dictionary_query_service.lookup_ldoce(word)
         except Exception as e:
             yield create_snapshot_event(
                 intention="dictionary_lookup",
@@ -448,14 +416,7 @@ class VocabularyMixin:
             yield StreamEndEvent(session_id=session_id)
             return
 
-        ldoce_html = None
-        for result in results:
-            dict_name = result.get("dictionary", "").upper()
-            if "LDOCE" in dict_name or "LONGMAN" in dict_name:
-                ldoce_html = result.get("definition", "")
-                break
-
-        if not ldoce_html:
+        if not parsed.found or not parsed.entries:
             yield create_snapshot_event(
                 intention="dictionary_lookup",
                 ui={
@@ -465,20 +426,6 @@ class VocabularyMixin:
                     },
                 },
                 fallback_text=f"Word {word} not found",
-            )
-            yield StreamEndEvent(session_id=session_id)
-            return
-
-        parsed = ldoce_parser.parse(ldoce_html, word)
-
-        if not parsed.found or not parsed.entries:
-            yield create_snapshot_event(
-                intention="dictionary_lookup",
-                ui={
-                    "component": "MarkdownMessage",
-                    "props": {"content": f"❌ Could not parse **{word}** from LDOCE."},
-                },
-                fallback_text=f"Parse error for {word}",
             )
             yield StreamEndEvent(session_id=session_id)
             return

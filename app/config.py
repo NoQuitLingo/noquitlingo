@@ -141,6 +141,12 @@ class Settings(BaseSettings):
     # Explicit origin allowlist for unauthenticated /api/logs ingest.
     LOG_INGEST_ALLOWED_ORIGINS: list[str] = []
 
+    # Dictionary query service settings
+    DICTIONARY_QUERY_MODE: str = "local"
+    DICTIONARY_SERVICE_BASE_URL: str = ""
+    DICTIONARY_SERVICE_TIMEOUT_SECONDS: float = 10.0
+    DICTIONARY_SERVICE_API_KEY: str = ""
+
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_cors_allowed_origins(cls, v):

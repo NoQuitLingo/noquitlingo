@@ -7,8 +7,7 @@ Uses the Collins Dictionary to pull real example sentences.
 from typing import Optional, List
 from pydantic import BaseModel, Field
 
-from app.services.dictionary.dictionary import dict_manager
-from app.services.dictionary.collins_parser import collins_parser
+from app.services.dictionary.query_service import dictionary_query_service
 from app.models.content.word_example_schemas import (
     WordExampleSet,
     WordEntry,
@@ -267,20 +266,14 @@ Reply with ONLY the number, nothing else."""
                     # WSD for first word
                     if highlights:
                         target_word = highlights[0]
-                        # Use existing dict_manager and collins_parser
-                        dict_results = await dict_manager.lookup(target_word)
-                        if dict_results:
-                            all_senses = []
-                            for r in dict_results:
-                                if "Collins" in r.get("dictionary", ""):
-                                    parsed = collins_parser.parse(
-                                        r.get("definition", ""), target_word
-                                    )
-                                    if parsed.found and parsed.entry:
-                                        for sense in parsed.entry.senses:
-                                            all_senses.append(
-                                                {"definition": sense.definition}
-                                            )
+                        parsed = await dictionary_query_service.lookup_collins(
+                            target_word
+                        )
+                        if parsed.found and parsed.entry:
+                            all_senses = [
+                                {"definition": sense.definition}
+                                for sense in parsed.entry.senses
+                            ]
                             if all_senses:
                                 best_sense_idx = await self._disambiguate_word_sense(
                                     target_word, text, all_senses
@@ -327,39 +320,30 @@ Reply with ONLY the number, nothing else."""
             self._current_index += 1
 
         # Look up in dictionary
-        results = await dict_manager.lookup(word)
+        parsed = await dictionary_query_service.lookup_collins(word)
 
-        if not results:
+        if not (parsed.found and parsed.entry):
             # Fallback: try next word
             return self._fallback_content()
 
-        # Parse the first Collins result
-        for result in results:
-            if "Collins" in result.get("dictionary", ""):
-                html = result.get("definition", "")
-                parsed = collins_parser.parse(html, word)
+        for sense in parsed.entry.senses:
+            for example in sense.examples:
+                if example.text in self._used_examples:
+                    continue
 
-                if parsed.found and parsed.entry:
-                    # Find an example
-                    for sense in parsed.entry.senses:
-                        for example in sense.examples:
-                            # Skip if we've used this example before
-                            if example.text in self._used_examples:
-                                continue
+                self._used_examples.add(example.text)
 
-                            self._used_examples.add(example.text)
-
-                            return FeedContent(
-                                text=example.text,
-                                translation=example.translation,
-                                source_word=word,
-                                definition=sense.definition[:100] + "..."
-                                if len(sense.definition) > 100
-                                else sense.definition,
-                                source_type=f"dictionary_{source_book}"
-                                if source_book
-                                else "dictionary",
-                            )
+                return FeedContent(
+                    text=example.text,
+                    translation=example.translation,
+                    source_word=word,
+                    definition=sense.definition[:100] + "..."
+                    if len(sense.definition) > 100
+                    else sense.definition,
+                    source_type=f"dictionary_{source_book}"
+                    if source_book
+                    else "dictionary",
+                )
 
         # No suitable example found
         return self._fallback_content()
@@ -389,62 +373,49 @@ Reply with ONLY the number, nothing else."""
         Returns:
             WordExampleSet with all senses and examples, or None if not found.
         """
-        results = await dict_manager.lookup(word)
+        parsed = await dictionary_query_service.lookup_collins(word)
 
-        if not results:
+        if not (parsed.found and parsed.entry):
             return None
 
         entries: List["WordEntry"] = []
         total_senses = 0
         total_examples = 0
 
-        # Parse Collins results
-        for result in results:
-            if "Collins" in result.get("dictionary", ""):
-                html = result.get("definition", "")
-                parsed = collins_parser.parse(html, word)
+        senses_list: List[SenseWithExamples] = []
 
-                if parsed.found and parsed.entry:
-                    senses_list: List[SenseWithExamples] = []
+        for i, sense in enumerate(parsed.entry.senses, 1):
+            examples_list = [
+                ExampleItem(text=ex.text, translation=ex.translation, audio_url=None)
+                for ex in sense.examples
+            ]
 
-                    for i, sense in enumerate(parsed.entry.senses, 1):
-                        examples_list = [
-                            ExampleItem(
-                                text=ex.text, translation=ex.translation, audio_url=None
-                            )
-                            for ex in sense.examples
-                        ]
+            if sense.definition:
+                first_grammar = None
+                if sense.examples and sense.examples[0].grammar_pattern:
+                    first_grammar = sense.examples[0].grammar_pattern
 
-                        if sense.definition:  # Only add sense if it has a definition
-                            # Get grammar pattern from first example if available
-                            first_grammar = None
-                            if sense.examples and sense.examples[0].grammar_pattern:
-                                first_grammar = sense.examples[0].grammar_pattern
+                senses_list.append(
+                    SenseWithExamples(
+                        index=i,
+                        definition=sense.definition,
+                        definition_cn=sense.definition_cn,
+                        grammar_pattern=first_grammar or sense.part_of_speech,
+                        examples=examples_list,
+                    )
+                )
+                total_senses += 1
+                total_examples += len(examples_list)
 
-                            senses_list.append(
-                                SenseWithExamples(
-                                    index=i,
-                                    definition=sense.definition,
-                                    definition_cn=sense.definition_cn,
-                                    grammar_pattern=first_grammar
-                                    or sense.part_of_speech,
-                                    examples=examples_list,
-                                )
-                            )
-                            total_senses += 1
-                            total_examples += len(examples_list)
-
-                    if senses_list:
-                        entries.append(
-                            WordEntry(
-                                pos=sense.part_of_speech or "unknown"
-                                if sense
-                                else "unknown",
-                                pronunciation=parsed.entry.pronunciation_uk,
-                                audio_url=None,
-                                senses=senses_list,
-                            )
-                        )
+        if senses_list:
+            entries.append(
+                WordEntry(
+                    pos=sense.part_of_speech or "unknown" if sense else "unknown",
+                    pronunciation=parsed.entry.pronunciation_uk,
+                    audio_url=None,
+                    senses=senses_list,
+                )
+            )
 
         if not entries:
             return None

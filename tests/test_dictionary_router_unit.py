@@ -137,90 +137,22 @@ async def test_lookup_and_context_paths(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_collins_internal_no_result_cross_ref_and_error(monkeypatch):
-    async def _lookup_none(_word):
-        return [{"dictionary": "OTHER", "definition": "x"}]
+async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
+    calls: list[tuple[str, str, bool]] = []
 
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_none)
-    not_found = await router._get_collins_word_internal("abc")
-    assert not_found.found is False
+    class _Service:
+        async def lookup_collins(self, word, include_raw_html=False):
+            calls.append(("collins", word, include_raw_html))
+            return CollinsWord(word=word, found=True)
 
-    async def _lookup_collins(_word):
-        return [{"dictionary": "Collins COBUILD", "definition": "<html></html>"}]
+        async def lookup_ldoce(self, word, include_raw_html=False):
+            calls.append(("ldoce", word, include_raw_html))
+            return LDOCEWord(word=word, found=True)
 
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_collins)
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
-    def _parse(html, word, include_raw_html=False):
-        if word == "base":
-            return CollinsWord(
-                word=word,
-                found=True,
-                entry=CollinsEntry(
-                    headword=word,
-                    senses=[CollinsSense(index=1, definition="d")],
-                ),
-            )
-        return CollinsWord(
-            word=word,
-            found=True,
-            entry=CollinsEntry(headword=word, senses=[]),
-        )
-
-    monkeypatch.setattr(router.collins_parser, "parse", _parse)
-    monkeypatch.setattr(
-        router.collins_parser, "_extract_cross_reference", lambda _s: "base"
-    )
-    resolved = await router._get_collins_word_internal("alias")
-    assert resolved.found is True
-    assert resolved.word == "alias"
-    assert resolved.entry is not None
-    assert resolved.entry.headword == "base"
-
-    async def _lookup_err(_word):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_err)
-    failed = await router._get_collins_word_internal("abc")
-    assert failed.found is False
-
-
-@pytest.mark.asyncio
-async def test_ldoce_cache_and_unified_dispatch(monkeypatch):
-    router._ldoce_cache.clear()
-    router._ldoce_cache_max_size = 2
-
-    async def _lookup_ldoce(word):
-        return [{"dictionary": "LDOCE6", "definition": f"<html>{word}</html>"}]
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_ldoce)
-    monkeypatch.setattr(
-        router.ldoce_parser,
-        "parse",
-        lambda html, word, include_raw_html=False: LDOCEWord(word=word, found=True),
-    )
-
-    a1 = await router.get_ldoce_word("alpha")
-    a2 = await router.get_ldoce_word("alpha")
-    assert a1 == a2
-    assert len(router._ldoce_cache) == 1
-
-    await router.get_ldoce_word("beta")
-    await router.get_ldoce_word("gamma")
-    assert len(router._ldoce_cache) <= 2
-
-    async def _lookup_no_ldoce(_word):
-        return [{"dictionary": "OTHER", "definition": "x"}]
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_no_ldoce)
-    nf = await router.get_ldoce_word("none")
-    assert nf.found is False
-
-    async def _lookup_err(_word):
-        raise RuntimeError("fail")
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_err)
-    err = await router.get_ldoce_word("err")
-    assert err.found is False
+    collins = await router.get_collins_word("alpha", include_raw_html=True)
+    ldoce = await router.get_ldoce_word("beta", include_raw_html=False)
 
     async def _collins(word, include_raw_html=False):
         return CollinsWord(word=word, found=True)
@@ -233,6 +165,9 @@ async def test_ldoce_cache_and_unified_dispatch(monkeypatch):
     c = await router.get_dictionary_word("collins", "run")
     l = await router.get_dictionary_word("ldoce", "run")
     fallback = await router.get_dictionary_word("unknown", "run")  # type: ignore[arg-type]
+    assert collins.found is True
+    assert ldoce.found is True
+    assert calls == [("collins", "alpha", True), ("ldoce", "beta", False)]
     assert c.found is True
     assert l.found is True
     assert fallback.found is False

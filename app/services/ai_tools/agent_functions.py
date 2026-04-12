@@ -7,12 +7,12 @@ Functions are executed on the backend when the LLM decides to call them.
 Reference: docs/voice/deepgram/examples/common/agent_functions.py
 """
 
+import asyncio
 import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
-from bs4 import BeautifulSoup
 
-from app.services.dictionary.dictionary import dict_manager
 from app.services.core.llm import llm_service
+from app.services.dictionary.query_service import dictionary_query_service
 from app.services.learning.user_activity_query_service import (
     user_activity_query_service,
 )
@@ -94,43 +94,30 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
         return {"error": "No word provided"}
 
     try:
-        # Load dictionaries if not already loaded
-        await dict_manager.load_dictionaries()
+        collins, ldoce = await asyncio.gather(
+            dictionary_query_service.lookup_collins(word),
+            dictionary_query_service.lookup_ldoce(word),
+        )
 
-        # Look up the word
-        results = await dict_manager.lookup(word)
+        logger.info(
+            "Dictionary lookup summary for '%s': collins=%s ldoce=%s",
+            word,
+            _result_found(collins),
+            _result_found(ldoce),
+        )
 
-        logger.info(f"Lookup results for '{word}': {results}")
+        definitions = []
+        for source, result in (("Collins", collins), ("LDOCE", ldoce)):
+            text = _extract_plain_text_definition(result)
+            if text:
+                definitions.append({"source": source, "definition": text})
 
-        if not results:
+        if not definitions:
             return {
                 "word": word,
                 "found": False,
                 "message": f"I couldn't find the word '{word}' in the dictionary.",
             }
-
-        # Extract plain text from HTML definitions
-        definitions = []
-        for result in results[:2]:  # Limit to first 2 dictionaries
-            html_content = result.get("definition", "")
-            dict_name = result.get("dictionary", "Unknown")
-
-            # Parse HTML and extract text
-            soup = BeautifulSoup(html_content, "html.parser")
-
-            # Remove script and style elements
-            for element in soup(["script", "style"]):
-                element.decompose()
-
-            # Get text content
-            text = soup.get_text(separator=" ", strip=True)
-
-            # Truncate if too long (for voice output)
-            if len(text) > 500:
-                text = text[:500] + "..."
-
-            if text:
-                definitions.append({"source": dict_name, "definition": text})
 
         if definitions:
             return {
@@ -154,6 +141,56 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
             "error": str(e),
             "message": f"Sorry, I encountered an error looking up '{word}'.",
         }
+
+
+def _extract_plain_text_definition(result: Any) -> str:
+    if isinstance(result, dict):
+        if not result.get("found"):
+            return ""
+        entry = result.get("entry") or {}
+        senses = entry.get("senses") or []
+        if senses:
+            text = "; ".join(
+                sense.get("definition", "")
+                for sense in senses
+                if sense.get("definition")
+            )
+            return text[:500] + "..." if len(text) > 500 else text
+        entries = result.get("entries") or []
+        collected = []
+        for entry_item in entries:
+            for sense in entry_item.get("senses") or []:
+                if sense.get("definition"):
+                    collected.append(sense["definition"])
+        text = "; ".join(collected)
+        return text[:500] + "..." if len(text) > 500 else text
+
+    if not getattr(result, "found", False):
+        return ""
+
+    entry = getattr(result, "entry", None)
+    if entry and getattr(entry, "senses", None):
+        text = "; ".join(
+            sense.definition
+            for sense in entry.senses
+            if getattr(sense, "definition", "")
+        )
+        return text[:500] + "..." if len(text) > 500 else text
+
+    entries = getattr(result, "entries", None) or []
+    collected = []
+    for entry_item in entries:
+        for sense in getattr(entry_item, "senses", []) or []:
+            if getattr(sense, "definition", ""):
+                collected.append(sense.definition)
+    text = "; ".join(collected)
+    return text[:500] + "..." if len(text) > 500 else text
+
+
+def _result_found(result: Any) -> bool:
+    if isinstance(result, dict):
+        return bool(result.get("found"))
+    return bool(getattr(result, "found", False))
 
 
 async def get_example_sentences(

@@ -44,12 +44,14 @@ class _FakeParsed:
 async def test_get_next_content_returns_fallback_when_lookup_empty(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup(_word: str):
-        return []
+    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+        return _FakeParsed(False, None)
 
     from app.services.content import content_feeder as module
 
-    monkeypatch.setattr(module.dict_manager, "lookup", fake_lookup)
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
 
     result = await feeder.get_next_content(target_word="unknown")
     assert result is not None
@@ -60,10 +62,7 @@ async def test_get_next_content_returns_fallback_when_lookup_empty(monkeypatch):
 async def test_get_next_content_returns_dictionary_example(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup(_word: str):
-        return [{"dictionary": "Collins", "definition": "<html/>"}]
-
-    def fake_parse(_html: str, _word: str):
+    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
         sense = _FakeSense(
             "a useful meaning",
             [_FakeExample("This is a real example.", "这是一个真实例句")],
@@ -72,8 +71,9 @@ async def test_get_next_content_returns_dictionary_example(monkeypatch):
 
     from app.services.content import content_feeder as module
 
-    monkeypatch.setattr(module.dict_manager, "lookup", fake_lookup)
-    monkeypatch.setattr(module.collins_parser, "parse", fake_parse)
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
 
     result = await feeder.get_next_content(target_word="test", source_book="cet4")
     assert result is not None
@@ -87,17 +87,15 @@ async def test_get_next_content_returns_dictionary_example(monkeypatch):
 async def test_get_next_content_deduplicates_used_example(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup(_word: str):
-        return [{"dictionary": "Collins", "definition": "<html/>"}]
-
-    def fake_parse(_html: str, _word: str):
+    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
         sense = _FakeSense("meaning", [_FakeExample("Same example")])
         return _FakeParsed(True, _FakeEntry([sense]))
 
     from app.services.content import content_feeder as module
 
-    monkeypatch.setattr(module.dict_manager, "lookup", fake_lookup)
-    monkeypatch.setattr(module.collins_parser, "parse", fake_parse)
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
 
     first = await feeder.get_next_content(target_word="test")
     second = await feeder.get_next_content(target_word="test")
@@ -110,10 +108,7 @@ async def test_get_next_content_deduplicates_used_example(monkeypatch):
 async def test_get_all_examples_returns_grouped_result(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup(_word: str):
-        return [{"dictionary": "Collins", "definition": "<html/>"}]
-
-    def fake_parse(_html: str, _word: str):
+    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
         senses = [
             _FakeSense("def-1", [_FakeExample("ex-1", "zh-1", "pattern-1")]),
             _FakeSense("def-2", [_FakeExample("ex-2", "zh-2")]),
@@ -122,8 +117,9 @@ async def test_get_all_examples_returns_grouped_result(monkeypatch):
 
     from app.services.content import content_feeder as module
 
-    monkeypatch.setattr(module.dict_manager, "lookup", fake_lookup)
-    monkeypatch.setattr(module.collins_parser, "parse", fake_parse)
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
 
     result = await feeder.get_all_examples("test")
 
@@ -138,10 +134,7 @@ async def test_get_all_examples_returns_grouped_result(monkeypatch):
 async def test_get_next_content_content_mode_with_highlights_and_wsd(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup(_word: str):
-        return [{"dictionary": "Collins", "definition": "<html/>"}]
-
-    def fake_parse(_html: str, _word: str):
+    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
         sense = _FakeSense("context meaning", [_FakeExample("x")])
         return _FakeParsed(True, _FakeEntry([sense]))
 
@@ -177,8 +170,9 @@ async def test_get_next_content_content_mode_with_highlights_and_wsd(monkeypatch
 
     from app.services.content import content_feeder as module
 
-    monkeypatch.setattr(module.dict_manager, "lookup", fake_lookup)
-    monkeypatch.setattr(module.collins_parser, "parse", fake_parse)
+    monkeypatch.setattr(
+        module.dictionary_query_service, "lookup_collins", fake_lookup_collins
+    )
     monkeypatch.setattr(feeder, "_disambiguate_word_sense", fake_wsd)
     monkeypatch.setitem(
         sys.modules, "app.services.content.content_service", fake_content_service_mod

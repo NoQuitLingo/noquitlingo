@@ -5,7 +5,7 @@ Tests for Context Service and Context Router.
 import pytest
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from app.services.ai_tools.context_service import ContextService
 from app.models.ai_tools.context_schemas import ContextType, LearningStatus
 
@@ -164,11 +164,18 @@ class TestContextServiceAsync:
             ]
 
             with patch(
-                "app.services.ai_tools.context_service.dict_manager"
-            ) as mock_dict:
-                mock_dict.lookup.return_value = [
-                    {"dictionary": "Collins", "definition": "<html>...</html>"}
-                ]
+                "app.services.ai_tools.context_service.dictionary_query_service"
+            ) as mock_service:
+                mock_service.lookup_collins = AsyncMock(
+                    return_value=SimpleNamespace(
+                        found=True,
+                        raw_html="<html>...</html>",
+                        entry=SimpleNamespace(senses=[]),
+                    )
+                )
+                mock_service.lookup_ldoce = AsyncMock(
+                    return_value=SimpleNamespace(found=False, raw_html=None, entries=[])
+                )
 
                 contexts = await service.extract_from_dictionary("simmer")
 

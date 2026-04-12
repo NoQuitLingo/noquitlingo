@@ -11,7 +11,6 @@ import os
 import mimetypes
 import sqlite3
 import aiosqlite
-import asyncio
 from typing import Optional, Tuple, List, Dict
 from bs4 import BeautifulSoup
 import logging
@@ -76,17 +75,10 @@ class DictionaryManager:
         logger.info(f"Total dictionaries loaded: {len(self.databases)}")
 
     async def _load_sqlite_databases(self, db_files: List[str]):
-        """Load SQLite database connections asynchronously."""
+        """Load SQLite dictionary metadata without shared query connections."""
         for db_path in db_files:
             try:
-                logger.info(f"Opening SQLite (Async): {db_path} ...")
-                # aiosqlite.connect
-                conn = await aiosqlite.connect(db_path, check_same_thread=False)
-
-                # Optimize for low memory usage
-                await conn.execute("PRAGMA cache_size = -2000")  # 2MB cache
-                await conn.execute("PRAGMA mmap_size = 268435456")  # 256MB mmap
-                await conn.execute("PRAGMA query_only = ON")  # Read-only optimization
+                logger.info(f"Registering SQLite dictionary: {db_path} ...")
 
                 # Calculate relative subdir for asset paths
                 rel_path = os.path.relpath(os.path.dirname(db_path), DICT_BASE_DIR)
@@ -95,33 +87,18 @@ class DictionaryManager:
                 self.databases.append(
                     {
                         "name": os.path.basename(db_path),
-                        "conn": conn,
+                        "path": db_path,
                         "subdir": rel_path if rel_path != "." else "",
                         "_legacy": False,
                     }
                 )
-                logger.info(f"  ✓ Opened {os.path.basename(db_path)}")
+                logger.info(f"  ✓ Registered {os.path.basename(db_path)}")
 
             except Exception as e:
                 logger.error(f"Failed to open {db_path}: {e}")
 
     async def shutdown(self):
-        """Close all opened dictionary resources for graceful shutdown/reload."""
-        closed = 0
-        for d in self.databases:
-            conn = d.get("conn")
-            if not conn:
-                continue
-            try:
-                result = conn.close()
-                if asyncio.iscoroutine(result):
-                    await result
-                closed += 1
-            except Exception as e:
-                logger.warning(f"Failed to close dictionary connection: {e}")
-
-        if closed:
-            logger.info(f"Closed {closed} dictionary connection(s).")
+        """Clear cached dictionary metadata for graceful shutdown/reload."""
 
         self.databases.clear()
         self._lookup_cache.clear()
@@ -241,13 +218,16 @@ class DictionaryManager:
                     content = cache.get(key_bytes_gbk)
             else:
                 # SQLite: query resources table (Async)
-                conn = d["conn"]
-                async with conn.execute(
-                    "SELECT content FROM resources WHERE path = ? OR path = ?",
-                    (key_bytes_utf8, key_bytes_gbk or key_bytes_utf8),
-                ) as cursor:
-                    row = await cursor.fetchone()
-                    content = row[0] if row else None
+                async with aiosqlite.connect(
+                    d["path"], check_same_thread=False
+                ) as conn:
+                    await conn.execute("PRAGMA query_only = ON")
+                    async with conn.execute(
+                        "SELECT content FROM resources WHERE path = ? OR path = ?",
+                        (key_bytes_utf8, key_bytes_gbk or key_bytes_utf8),
+                    ) as cursor:
+                        row = await cursor.fetchone()
+                        content = row[0] if row else None
 
             if content:
                 media_type, _ = mimetypes.guess_type(path)
@@ -278,7 +258,7 @@ class DictionaryManager:
                 definition_bytes = self._lookup_legacy(word, d)
             else:
                 definition_bytes = await self._lookup_sqlite(
-                    word, word_lower, d["conn"]
+                    word, word_lower, d["path"]
                 )
 
             if definition_bytes:
@@ -313,15 +293,17 @@ class DictionaryManager:
         return results
 
     async def _lookup_sqlite(
-        self, word: str, word_lower: str, conn: aiosqlite.Connection
+        self, word: str, word_lower: str, db_path: str
     ) -> Optional[bytes]:
         """Query SQLite database for word definition (Async)."""
-        async with conn.execute(
-            "SELECT definition FROM entries WHERE word = ? OR word_lower = ? LIMIT 1",
-            (word, word_lower),
-        ) as cursor:
-            row = await cursor.fetchone()
-            return row[0] if row else None
+        async with aiosqlite.connect(db_path, check_same_thread=False) as conn:
+            await conn.execute("PRAGMA query_only = ON")
+            async with conn.execute(
+                "SELECT definition FROM entries WHERE word = ? OR word_lower = ? LIMIT 1",
+                (word, word_lower),
+            ) as cursor:
+                row = await cursor.fetchone()
+                return row[0] if row else None
 
     def _lookup_legacy(self, word: str, d: Dict) -> Optional[bytes]:
         """Query legacy in-memory cache for word definition."""
@@ -358,13 +340,9 @@ class DictionaryManager:
                         target_bytes = d["mdx_cache"][w]
                         break
         else:
-            # Query both word and word_lower for case-insensitive matching
-            cursor = await d["conn"].execute(
-                "SELECT definition FROM entries WHERE word = ? OR word_lower = ? LIMIT 1",
-                (target_word, target_word_lower),
+            target_bytes = await self._lookup_sqlite(
+                target_word, target_word_lower, d["path"]
             )
-            row = await cursor.fetchone()
-            target_bytes = row[0] if row else None
 
         if target_bytes:
             new_content = self._decode_definition(target_bytes)

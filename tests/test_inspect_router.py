@@ -11,6 +11,7 @@ class _Parsed:
     def __init__(self, found: bool, payload: dict):
         self.found = found
         self._payload = payload
+        self.raw_html = payload.get("raw_html")
 
     def model_dump(self):
         return self._payload
@@ -58,24 +59,14 @@ class _FakeDB:
 
 @pytest.mark.asyncio
 async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
-    async def fake_run_in_threadpool(func, word):
-        assert word == "Pivot"
-        return [
-            {"dictionary": "Collins COBUILD", "definition": "<span>collins</span>"},
-            {"dictionary": "Longman LDOCE", "definition": "<span>ldoce</span>"},
-        ]
+    class _Service:
+        async def lookup_collins(self, word, include_raw_html=False):
+            return _Parsed(True, {"source": "collins", "word": word})
 
-    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
-    monkeypatch.setattr(
-        router.collins_parser,
-        "parse",
-        lambda html, word: _Parsed(True, {"source": "collins", "word": word}),
-    )
-    monkeypatch.setattr(
-        router.ldoce_parser,
-        "parse",
-        lambda html, word: _Parsed(True, {"source": "ldoce", "word": word}),
-    )
+        async def lookup_ldoce(self, word, include_raw_html=False):
+            return _Parsed(True, {"source": "ldoce", "word": word})
+
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
     db = _FakeDB()
     result = await router.inspect_word(
@@ -99,16 +90,14 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeypatch):
-    async def fake_run_in_threadpool(func, word):
-        return [{"dictionary": "Other", "definition": "<p>x</p>"}]
+    class _Service:
+        async def lookup_collins(self, word, include_raw_html=False):
+            return _Parsed(False, {})
 
-    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
-    monkeypatch.setattr(
-        router.collins_parser, "parse", lambda html, word: _Parsed(False, {})
-    )
-    monkeypatch.setattr(
-        router.ldoce_parser, "parse", lambda html, word: _Parsed(False, {})
-    )
+        async def lookup_ldoce(self, word, include_raw_html=False):
+            return _Parsed(False, {})
+
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
     db = _FakeDB(
         execute_results=[

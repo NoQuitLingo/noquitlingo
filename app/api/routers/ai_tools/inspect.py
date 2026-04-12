@@ -5,17 +5,16 @@ This endpoint combines dictionary lookup with learning context recording,
 enabling "Where did I learn this word?" features during review.
 """
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Query
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 
 from app.core.db import get_db
-from app.services.dictionary.dictionary import dict_manager
-from app.services.dictionary.collins_parser import collins_parser
-from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.orm import VocabLearningLog
 from app.api.deps.auth import get_current_user_id
+from app.services.dictionary.query_service import dictionary_query_service
 
 router = APIRouter(prefix="/api", tags=["inspect"])
 
@@ -49,25 +48,28 @@ async def inspect_word(
     Example:
         GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
     """
-    # 1. Dictionary lookup (runs in threadpool)
-    results = await run_in_threadpool(dict_manager.lookup, word)
+    collins_data, ldoce_data = await asyncio.gather(
+        dictionary_query_service.lookup_collins(word),
+        dictionary_query_service.lookup_ldoce(word),
+    )
 
-    # Parse structured data from Collins and LDOCE
-    collins_data = None
-    ldoce_data = None
-
-    for result in results:
-        dict_name = result.get("dictionary", "").lower()
-        html = result.get("definition", "")
-
-        if "collins" in dict_name and not collins_data:
-            parsed = collins_parser.parse(html, word)
-            if parsed.found:
-                collins_data = parsed
-        elif ("ldoce" in dict_name or "longman" in dict_name) and not ldoce_data:
-            parsed = ldoce_parser.parse(html, word)
-            if parsed.found:
-                ldoce_data = parsed
+    raw_results = []
+    if collins_data.found:
+        raw_results.append(
+            {
+                "dictionary": "Collins",
+                "definition": collins_data.raw_html or "",
+                "source_dir": "",
+            }
+        )
+    if ldoce_data.found:
+        raw_results.append(
+            {
+                "dictionary": "LDOCE",
+                "definition": ldoce_data.raw_html or "",
+                "source_dir": "",
+            }
+        )
 
     # 2. Record learning context (async DB operation)
     log_entry = VocabLearningLog(
@@ -133,7 +135,7 @@ async def inspect_word(
         "review_item_created": review_item_created,
         "collins": collins_data.model_dump() if collins_data else None,
         "ldoce": ldoce_data.model_dump() if ldoce_data else None,
-        "raw_results": results,  # Fallback for other dictionaries
+        "raw_results": raw_results,
     }
 
 

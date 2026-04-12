@@ -5,12 +5,11 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.llm import llm_service
-from app.services.dictionary.collins_parser import collins_parser
 from app.models.dictionary.collins_schemas import CollinsWord
-from app.services.dictionary.ldoce_parser import ldoce_parser
 from app.models.dictionary.ldoce_schemas import LDOCEWord
 from typing import Literal, Union
 from app.api.deps.auth import get_current_user_id
+from app.services.dictionary.query_service import dictionary_query_service
 import logging
 
 logger = logging.getLogger(__name__)
@@ -167,103 +166,7 @@ async def get_collins_word(
 
     Example: GET /api/dictionary/collins/simmer
     """
-    return await _get_collins_word_internal(word, include_raw_html, _recursion_depth=0)
-
-
-async def _get_collins_word_internal(
-    word: str,
-    include_raw_html: bool = False,
-    _recursion_depth: int = 0,
-) -> CollinsWord:
-    """
-    Internal helper for get_collins_word with recursion depth tracking.
-
-    Args:
-        word: Word to look up
-        include_raw_html: Whether to include raw HTML
-        _recursion_depth: Current recursion depth (prevents infinite loops)
-    """
-    import time
-
-    t_start = time.time()
-
-    MAX_CROSS_REF_DEPTH = 2  # Allow max 2 levels of cross-references
-
-    try:
-        # Lookup in dictionary (Async, Non-blocking)
-        t1 = time.time()
-        results = await dict_manager.lookup(word)
-        t2 = time.time()
-        logger.debug(f"Collins dict_manager.lookup('{word}'): {(t2 - t1) * 1000:.1f}ms")
-
-        # Find Collins dictionary result
-        collins_html = None
-        for result in results:
-            if "collins" in result.get("dictionary", "").lower():
-                collins_html = result.get("definition", "")
-                break
-
-        if not collins_html:
-            return CollinsWord(word=word, found=False)
-
-        # Parse the HTML
-        t3 = time.time()
-        parsed = collins_parser.parse(
-            collins_html, word, include_raw_html=include_raw_html
-        )
-        t4 = time.time()
-        logger.debug(f"Collins parser.parse('{word}'): {(t4 - t3) * 1000:.1f}ms")
-
-        # Check if this is a cross-reference with no actual senses
-        if (
-            parsed.found
-            and parsed.entry
-            and len(parsed.entry.senses) == 0
-            and _recursion_depth < MAX_CROSS_REF_DEPTH
-        ):
-            # Try to extract cross-reference target
-            from bs4 import BeautifulSoup
-
-            soup = BeautifulSoup(collins_html, "lxml")
-            cross_ref = collins_parser._extract_cross_reference(soup)
-
-            if cross_ref and cross_ref.lower() != word.lower():
-                logger.info(
-                    f"Collins cross-reference: '{word}' -> '{cross_ref}' (depth={_recursion_depth})"
-                )
-                # Recursively look up the referenced word
-                ref_parsed = await _get_collins_word_internal(
-                    cross_ref, include_raw_html, _recursion_depth=_recursion_depth + 1
-                )
-
-                if (
-                    ref_parsed.found
-                    and ref_parsed.entry
-                    and len(ref_parsed.entry.senses) > 0
-                ):
-                    # Return the referenced word's entry but keep original word
-                    return CollinsWord(
-                        word=word,
-                        found=True,
-                        entry=ref_parsed.entry,
-                        raw_html=collins_html if include_raw_html else None,
-                    )
-
-        t_total = time.time() - t_start
-        logger.info(f"Collins API total for '{word}': {t_total * 1000:.1f}ms")
-        return parsed
-
-    except Exception:
-        logger.exception("Collins Lookup Error")
-        return CollinsWord(word=word, found=False)
-
-
-# ========== LDOCE RESULT CACHE ==========
-# Cache parsed LDOCEWord results to avoid expensive re-parsing.
-# High-frequency words like "on" take 10+ seconds to parse due to 2MB+ HTML.
-# Cache dramatically improves repeated lookups.
-_ldoce_cache: dict = {}
-_ldoce_cache_max_size = 500
+    return await dictionary_query_service.lookup_collins(word, include_raw_html)
 
 
 @router.get("/api/dictionary/ldoce/{word}", response_model=LDOCEWord)
@@ -282,44 +185,7 @@ async def get_ldoce_word(
 
     Example: GET /api/dictionary/ldoce/simmer
     """
-    # Check cache first
-    cache_key = (word.lower(), include_raw_html)
-    if cache_key in _ldoce_cache:
-        return _ldoce_cache[cache_key]
-
-    try:
-        # Lookup in dictionary (Async, Non-blocking)
-        results = await dict_manager.lookup(word)
-
-        # Find LDOCE dictionary result
-        ldoce_html = None
-        for result in results:
-            dict_name = result.get("dictionary", "").upper()
-            if "LDOCE" in dict_name or "LONGMAN" in dict_name:
-                ldoce_html = result.get("definition", "")
-                break
-
-        if not ldoce_html:
-            parsed = LDOCEWord(word=word, found=False)
-        else:
-            # Parse the HTML
-            parsed = ldoce_parser.parse(
-                ldoce_html, word, include_raw_html=include_raw_html
-            )
-
-        # Cache the result
-        if len(_ldoce_cache) >= _ldoce_cache_max_size:
-            # Simple eviction: clear half
-            keys_to_remove = list(_ldoce_cache.keys())[: _ldoce_cache_max_size // 2]
-            for k in keys_to_remove:
-                del _ldoce_cache[k]
-        _ldoce_cache[cache_key] = parsed
-
-        return parsed
-
-    except Exception:
-        logger.exception("LDOCE Lookup Error")
-        return LDOCEWord(word=word, found=False)
+    return await dictionary_query_service.lookup_ldoce(word, include_raw_html)
 
 
 @router.get("/api/dictionary/{source}/{word}")

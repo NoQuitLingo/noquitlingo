@@ -17,7 +17,7 @@ from app.models.ai_tools.context_schemas import (
     WordContextProgress,
 )
 from app.models.orm import ContextResource, ContextLearningRecord
-from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.query_service import dictionary_query_service
 from app.services.voice.tts import tts_service
 
 
@@ -193,12 +193,21 @@ class ContextService:
         Extract example sentences from dictionaries and return as context resources.
         Does NOT save to database - use save_contexts() for that.
         """
-        results = dict_manager.lookup(word)
         contexts = []
 
-        for result in results:
-            dict_name = result.get("dictionary", "Unknown")
-            html_content = result.get("definition", "")
+        collins = await dictionary_query_service.lookup_collins(
+            word, include_raw_html=True
+        )
+        ldoce = await dictionary_query_service.lookup_ldoce(word, include_raw_html=True)
+
+        results = [
+            ("Collins", collins.raw_html if collins.found else None),
+            ("LDOCE", ldoce.raw_html if ldoce.found else None),
+        ]
+
+        for dict_name, html_content in results:
+            if not html_content:
+                continue
 
             examples = self._extract_examples_from_html(html_content, dict_name)
 
