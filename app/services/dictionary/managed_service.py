@@ -78,18 +78,10 @@ class ManagedDictionaryServiceController:
 
     async def _spawn_process(self) -> None:
         repo_root = Path(__file__).resolve().parents[3]
-        env = os.environ.copy()
-        existing_pythonpath = env.get("PYTHONPATH", "").strip()
-        repo_root_str = str(repo_root)
-        env["PYTHONPATH"] = (
-            repo_root_str
-            if not existing_pythonpath
-            else os.pathsep.join([repo_root_str, existing_pythonpath])
-        )
         self._process = subprocess.Popen(
             self.command,
             cwd=str(repo_root),
-            env=env,
+            env=os.environ.copy(),
             shell=True,
         )
 

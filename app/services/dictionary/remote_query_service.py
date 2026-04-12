@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import httpx
 
-from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
-from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+from lumoralingo_dictionary.schemas.collins import CollinsWord
+from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 
 class RemoteDictionaryQueryService:

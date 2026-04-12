@@ -6,10 +6,10 @@ from typing import Protocol
 from bs4 import BeautifulSoup
 
 from app.config import settings
-from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
-from packages.python.lumoralingo_dictionary.parsers.ldoce import ldoce_parser
-from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
-from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+from lumoralingo_dictionary.parsers.collins import collins_parser
+from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from lumoralingo_dictionary.schemas.collins import CollinsWord
+from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 from app.services.dictionary.remote_query_service import RemoteDictionaryQueryService
 from app.services.dictionary.sqlite_backend import SQLiteDictionaryBackend
 

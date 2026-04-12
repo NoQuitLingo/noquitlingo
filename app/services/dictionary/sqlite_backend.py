@@ -5,7 +5,7 @@ from typing import Literal, Optional
 
 import aiosqlite
 
-from packages.python.lumoralingo_dictionary.html import (
+from lumoralingo_dictionary.html import (
     decode_dictionary_definition,
     process_dictionary_html,
 )

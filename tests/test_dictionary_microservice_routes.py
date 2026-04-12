@@ -1,18 +1,8 @@
-from pathlib import Path
-import sys
-
 from fastapi.testclient import TestClient
 import pytest
 
-from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
-from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
-
-
-SERVICE_ROOT = (
-    Path(__file__).resolve().parents[1] / "apps" / "services" / "dictionary-service"
-)
-if str(SERVICE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SERVICE_ROOT))
+from lumoralingo_dictionary.schemas.collins import CollinsWord
+from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 
 @pytest.fixture

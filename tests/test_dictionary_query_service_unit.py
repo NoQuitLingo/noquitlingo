@@ -13,12 +13,12 @@ from app.models.dictionary.collins_schemas import (
 
 
 def test_shared_dictionary_package_exports_parsers_and_schemas():
-    from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
-    from packages.python.lumoralingo_dictionary.parsers.ldoce import ldoce_parser
-    from packages.python.lumoralingo_dictionary.schemas.collins import (
+    from lumoralingo_dictionary.parsers.collins import collins_parser
+    from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+    from lumoralingo_dictionary.schemas.collins import (
         CollinsWord as SharedCollinsWord,
     )
-    from packages.python.lumoralingo_dictionary.schemas.ldoce import (
+    from lumoralingo_dictionary.schemas.ldoce import (
         LDOCEWord as SharedLDOCEWord,
     )
 
@@ -33,15 +33,22 @@ def test_app_dictionary_modules_reexport_shared_implementations():
     from app.services.dictionary.collins_parser import (
         collins_parser as app_collins_parser,
     )
-    from packages.python.lumoralingo_dictionary.parsers.collins import (
+    from lumoralingo_dictionary.parsers.collins import (
         collins_parser as shared_collins_parser,
     )
-    from packages.python.lumoralingo_dictionary.schemas.collins import (
+    from lumoralingo_dictionary.schemas.collins import (
         CollinsWord as SharedCollinsWord,
     )
 
     assert AppCollinsWord is SharedCollinsWord
     assert app_collins_parser is shared_collins_parser
+
+
+def test_shared_dictionary_package_uses_canonical_import_path():
+    from lumoralingo_dictionary.schemas.collins import CollinsWord
+    from app.models.dictionary.collins_schemas import CollinsWord as AppCollinsWord
+
+    assert AppCollinsWord is CollinsWord
 
 
 def test_dictionary_query_service_imports_exist():

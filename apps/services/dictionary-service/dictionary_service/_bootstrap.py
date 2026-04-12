@@ -4,9 +4,9 @@ import sys
 from pathlib import Path
 
 
-def ensure_repo_root_on_path() -> Path:
-    repo_root = Path(__file__).resolve().parents[4]
-    repo_root_str = str(repo_root)
-    if repo_root_str not in sys.path:
-        sys.path.insert(0, repo_root_str)
-    return repo_root
+def ensure_service_root_on_path() -> Path:
+    service_root = Path(__file__).resolve().parents[1]
+    service_root_str = str(service_root)
+    if service_root_str not in sys.path:
+        sys.path.insert(0, service_root_str)
+    return service_root

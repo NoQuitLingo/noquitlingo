@@ -5,8 +5,8 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.dictionary import dict_manager
 from app.services.core.llm import llm_service
-from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
-from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+from lumoralingo_dictionary.schemas.collins import CollinsWord
+from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 from typing import Literal, Union
 from app.api.deps.auth import get_current_user_id
 from app.services.dictionary.query_service import dictionary_query_service

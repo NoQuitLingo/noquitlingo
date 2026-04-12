@@ -1,21 +1,11 @@
 from __future__ import annotations
 
-from pathlib import Path
-import sys
-
 import pytest
-
-
-SERVICE_ROOT = (
-    Path(__file__).resolve().parents[1] / "apps" / "services" / "dictionary-service"
-)
-if str(SERVICE_ROOT) not in sys.path:
-    sys.path.insert(0, str(SERVICE_ROOT))
 
 
 def test_dictionary_microservice_query_service_exists():
     from dictionary_service.services.query_service import LocalDictionaryQueryService
-    from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
+    from lumoralingo_dictionary.parsers.collins import collins_parser
 
     assert LocalDictionaryQueryService is not None
     assert collins_parser is not None

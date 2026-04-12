@@ -5,6 +5,7 @@ description = "English Tense Practice Web App"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "lumoralingo-dictionary",
     "openai>=2.8.1",
     "python-dotenv>=1.2.1",
     "fastapi>=0.111.0",
@@ -72,3 +73,6 @@ dev = [
     "ruff>=0.14.11",
     "Pillow>=11.0.0",
 ]
+
+[tool.uv.sources]
+lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }

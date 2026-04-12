@@ -15,7 +15,7 @@ from typing import Optional, Tuple, List, Dict
 from bs4 import BeautifulSoup
 import logging
 from fastapi.concurrency import run_in_threadpool
-from packages.python.lumoralingo_dictionary.html import (
+from lumoralingo_dictionary.html import (
     decode_dictionary_definition,
     process_dictionary_html,
 )

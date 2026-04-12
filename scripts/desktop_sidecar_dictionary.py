@@ -8,11 +8,15 @@ from uvicorn.config import LOGGING_CONFIG
 
 
 def _bootstrap_paths() -> None:
-    repo_root = Path(__file__).resolve().parent.parent
-    service_root = repo_root / "apps" / "services" / "dictionary-service"
-    for path in [str(repo_root), str(service_root)]:
-        if path not in sys.path:
-            sys.path.insert(0, path)
+    service_root = (
+        Path(__file__).resolve().parent.parent
+        / "apps"
+        / "services"
+        / "dictionary-service"
+    )
+    service_root_str = str(service_root)
+    if service_root_str not in sys.path:
+        sys.path.insert(0, service_root_str)
 
 
 def main() -> None:
