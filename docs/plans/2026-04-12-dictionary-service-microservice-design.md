@@ -10,11 +10,11 @@ The main backend now has a clean `DictionaryQueryService` boundary with local an
 
 The remaining goal is deployment isolation: the dictionary lookup stack should run as its own process and container, with its own dictionary resources, caches, concurrency controls, and health checks.
 
-The user selected a fully independent microservice and wants the service source to live under `apps/dictionary-service/`.
+The user selected a fully independent microservice and wants the service source to live under `apps/services/dictionary-service/`.
 
 ## Goals
 
-- Create a standalone dictionary microservice under `apps/dictionary-service/`.
+- Create a standalone dictionary microservice under `apps/services/dictionary-service/`.
 - Move source-aware lookup, SQLite access, caching, single-flight, and parsing ownership into that service.
 - Keep public response schemas identical to current `CollinsWord` and `LDOCEWord` contracts.
 - Preserve `include_raw_html` support for compatibility and debugging.
@@ -31,18 +31,18 @@ The user selected a fully independent microservice and wants the service source 
 
 The new service will live at:
 
-- `apps/dictionary-service/`
+- `apps/services/dictionary-service/`
 
 Recommended structure:
 
-- `apps/dictionary-service/app/main.py`
-- `apps/dictionary-service/app/app_factory.py`
-- `apps/dictionary-service/app/config.py`
-- `apps/dictionary-service/app/api/router.py`
-- `apps/dictionary-service/app/api/routers/dictionary.py`
-- `apps/dictionary-service/app/services/query_service.py`
-- `apps/dictionary-service/app/services/sqlite_backend.py`
-- `apps/dictionary-service/app/security.py`
+- `apps/services/dictionary-service/dictionary_service/main.py`
+- `apps/services/dictionary-service/dictionary_service/app_factory.py`
+- `apps/services/dictionary-service/dictionary_service/config.py`
+- `apps/services/dictionary-service/dictionary_service/api/router.py`
+- `apps/services/dictionary-service/dictionary_service/api/routers/dictionary.py`
+- `apps/services/dictionary-service/dictionary_service/services/query_service.py`
+- `apps/services/dictionary-service/dictionary_service/services/sqlite_backend.py`
+- `apps/services/dictionary-service/dictionary_service/security.py`
 
 The service should stay narrow and avoid inheriting unrelated main-backend concerns.
 
@@ -156,7 +156,7 @@ This allows horizontal scaling of dictionary workload independently from the mai
 
 ### Phase 1: Scaffold Service
 
-- Create `apps/dictionary-service/` with standalone FastAPI entrypoint and config.
+- Create `apps/services/dictionary-service/` with standalone FastAPI entrypoint and config.
 - Add dictionary routes and health route.
 - Reuse current query-service and backend logic in the new service runtime.
 

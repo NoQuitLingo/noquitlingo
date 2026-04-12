@@ -50,7 +50,7 @@ async def test_remote_query_service_fetches_structured_response(monkeypatch):
 
         async def get(self, url, params=None, headers=None):
             assert url == "http://dict-service/api/dictionary/ldoce/mucus"
-            assert params is None
+            assert params == {"include_raw_html": "true"}
             assert headers == {"X-Dictionary-Service-Key": "secret"}
             return _Response()
 
@@ -61,7 +61,7 @@ async def test_remote_query_service_fetches_structured_response(monkeypatch):
     service = RemoteDictionaryQueryService(
         base_url="http://dict-service", timeout_seconds=3.0, api_key="secret"
     )
-    result = await service.lookup_ldoce("mucus")
+    result = await service.lookup_ldoce("mucus", include_raw_html=True)
 
     assert result.found is True
 

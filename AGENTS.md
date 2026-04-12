@@ -298,6 +298,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Structured lookup boundary**: source-specific parsed lookups should go through `app/services/dictionary/query_service.py` (`dictionary_query_service.lookup_collins` / `lookup_ldoce`) instead of direct `dict_manager.lookup`.
 - **Runtime mode switch**: `DICTIONARY_QUERY_MODE` selects `local` vs `remote`; remote mode uses `DICTIONARY_SERVICE_BASE_URL` and keeps existing response schemas stable.
 - **Concurrency rule**: SQLite compatibility paths should use metadata plus per-request read connections, not one long-lived shared query connection per DB.
+- **Standalone microservice**: the deployable dictionary service lives under `apps/services/dictionary-service/` and exposes `GET /healthz`, `GET /api/dictionary/collins/{word}`, and `GET /api/dictionary/ldoce/{word}` with optional `include_raw_html` and `X-Dictionary-Service-Key`.
 
 ### Weak Points Dashboard
 

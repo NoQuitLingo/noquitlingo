@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
-**Goal:** Build a standalone dictionary microservice under `apps/dictionary-service/` and switch the main backend to consume it through the existing remote query-service interface.
+**Goal:** Build a standalone dictionary microservice under `apps/services/dictionary-service/` and switch the main backend to consume it through the existing remote query-service interface.
 
 **Architecture:** The new microservice will be a narrow FastAPI app that owns dictionary lookup, parsing, caching, and health/security boundaries. The main backend will keep using `DictionaryQueryService`, but remote mode will now target the standalone service instead of local in-process lookup.
 
@@ -14,13 +14,13 @@
 
 **Files:**
 
-- Create: `apps/dictionary-service/app/__init__.py`
-- Create: `apps/dictionary-service/app/main.py`
-- Create: `apps/dictionary-service/app/app_factory.py`
-- Create: `apps/dictionary-service/app/config.py`
-- Create: `apps/dictionary-service/app/api/__init__.py`
-- Create: `apps/dictionary-service/app/api/router.py`
-- Create: `apps/dictionary-service/app/api/routers/__init__.py`
+- Create: `apps/services/dictionary-service/dictionary_service/__init__.py`
+- Create: `apps/services/dictionary-service/dictionary_service/main.py`
+- Create: `apps/services/dictionary-service/dictionary_service/app_factory.py`
+- Create: `apps/services/dictionary-service/dictionary_service/config.py`
+- Create: `apps/services/dictionary-service/dictionary_service/api/__init__.py`
+- Create: `apps/services/dictionary-service/dictionary_service/api/router.py`
+- Create: `apps/services/dictionary-service/dictionary_service/api/routers/__init__.py`
 - Test: `tests/test_dictionary_microservice_app.py`
 
 **Step 1: Write the failing test**
@@ -60,7 +60,7 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Modify: `apps/dictionary-service/app/config.py`
+- Modify: `apps/services/dictionary-service/dictionary_service/config.py`
 - Test: `tests/test_dictionary_microservice_app.py`
 
 **Step 1: Write the failing test**
@@ -108,8 +108,8 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Create: `apps/dictionary-service/app/services/query_service.py`
-- Create: `apps/dictionary-service/app/services/sqlite_backend.py`
+- Create: `apps/services/dictionary-service/dictionary_service/services/query_service.py`
+- Create: `apps/services/dictionary-service/dictionary_service/services/sqlite_backend.py`
 - Test: `tests/test_dictionary_microservice_query_service.py`
 
 **Step 1: Write the failing test**
@@ -156,9 +156,9 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Create: `apps/dictionary-service/app/api/routers/dictionary.py`
-- Modify: `apps/dictionary-service/app/api/router.py`
-- Modify: `apps/dictionary-service/app/app_factory.py`
+- Create: `apps/services/dictionary-service/dictionary_service/api/routers/dictionary.py`
+- Modify: `apps/services/dictionary-service/dictionary_service/api/router.py`
+- Modify: `apps/services/dictionary-service/dictionary_service/app_factory.py`
 - Test: `tests/test_dictionary_microservice_routes.py`
 
 **Step 1: Write the failing test**
@@ -204,9 +204,9 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Create: `apps/dictionary-service/app/security.py`
-- Modify: `apps/dictionary-service/app/api/routers/dictionary.py`
-- Modify: `apps/dictionary-service/app/app_factory.py`
+- Create: `apps/services/dictionary-service/dictionary_service/security.py`
+- Modify: `apps/services/dictionary-service/dictionary_service/api/routers/dictionary.py`
+- Modify: `apps/services/dictionary-service/dictionary_service/app_factory.py`
 - Test: `tests/test_dictionary_microservice_routes.py`
 
 **Step 1: Write the failing test**
@@ -313,8 +313,8 @@ Do not commit unless explicitly requested by the user.
 **Files:**
 
 - Modify: `docs/plans/2026-04-12-dictionary-service-microservice-design.md`
-- Optional Create: `apps/dictionary-service/README.md`
-- Optional Create: `apps/dictionary-service/pyproject.toml` or package metadata file if needed by repo conventions
+- Optional Create: `apps/services/dictionary-service/README.md`
+- Optional Create: `apps/services/dictionary-service/pyproject.toml` or package metadata file if needed by repo conventions
 - Test: no new automated test required if pure docs, otherwise add config/import tests
 
 **Step 1: Write the failing test if code/config is introduced**
