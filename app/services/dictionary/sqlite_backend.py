@@ -5,7 +5,12 @@ from typing import Literal, Optional
 
 import aiosqlite
 
-from app.services.dictionary.dictionary import DICT_BASE_DIR, dict_manager
+from packages.python.lumoralingo_dictionary.html import (
+    decode_dictionary_definition,
+    process_dictionary_html,
+)
+
+from app.services.dictionary.dictionary import DICT_BASE_DIR
 
 
 DictionarySource = Literal["collins", "ldoce"]
@@ -60,12 +65,12 @@ class SQLiteDictionaryBackend:
             if not definition_bytes:
                 continue
 
-            html_content = dict_manager._decode_definition(definition_bytes)
+            html_content = decode_dictionary_definition(definition_bytes)
             if not html_content:
                 continue
 
             html_content = await self._follow_links(html_content, source, source_db)
-            return dict_manager._process_html(
+            return process_dictionary_html(
                 html_content, source_db["name"], source_db["subdir"]
             )
 
@@ -111,7 +116,7 @@ class SQLiteDictionaryBackend:
         if not target_bytes:
             return html_content
 
-        next_html = dict_manager._decode_definition(target_bytes)
+        next_html = decode_dictionary_definition(target_bytes)
         if not next_html:
             return html_content
 

@@ -5,10 +5,10 @@ from typing import Protocol
 
 from bs4 import BeautifulSoup
 
-from app.models.dictionary.collins_schemas import CollinsWord
-from app.models.dictionary.ldoce_schemas import LDOCEWord
-from app.services.dictionary.collins_parser import collins_parser
-from app.services.dictionary.ldoce_parser import ldoce_parser
+from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
+from packages.python.lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
+from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from ..config import settings
 from .sqlite_backend import SQLiteDictionaryBackend

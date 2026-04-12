@@ -191,6 +191,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
 
     monkeypatch.setattr(app_factory.asyncio, "create_task", _create_task)
     monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
 
     async with app_factory.lifespan(FastAPI()):
         assert "start_listener" in calls
@@ -198,6 +199,139 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     assert "stop_listener" in calls
     assert "dict_shutdown" in calls
     assert len(tasks) >= 3
+
+
+@pytest.mark.asyncio
+async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch):
+    calls = []
+
+    class _InputService:
+        async def start_listener(self):
+            calls.append("start_listener")
+
+        async def stop_listener(self):
+            calls.append("stop_listener")
+
+    class _DictManager:
+        async def load_dictionaries(self):
+            calls.append("load_dictionaries")
+
+        async def shutdown(self):
+            calls.append("dict_shutdown")
+
+    class _Controller:
+        async def start_if_needed(self):
+            calls.append("start_if_needed")
+
+        async def stop(self):
+            calls.append("stop")
+
+    class _PodcastService:
+        async def start_cache_refresher(self, initial_delay):
+            calls.append(f"podcast_refresher:{initial_delay}")
+
+    class _ContentAnalysisService:
+        async def analyze_all_epubs(self):
+            calls.append("analyze_all_epubs")
+
+    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setattr(
+        app_factory,
+        "create_managed_dictionary_service_controller",
+        lambda: _Controller(),
+    )
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "remote")
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", True)
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.aui.aui_input",
+        SimpleNamespace(input_service=_InputService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast_service",
+        SimpleNamespace(podcast_service=_PodcastService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.content_analysis",
+        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
+    )
+
+    async def _sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+
+    async with app_factory.lifespan(FastAPI()):
+        pass
+
+    assert "start_if_needed" in calls
+    assert "stop" in calls
+
+
+@pytest.mark.asyncio
+async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypatch):
+    calls = []
+
+    class _InputService:
+        async def start_listener(self):
+            calls.append("start_listener")
+
+        async def stop_listener(self):
+            calls.append("stop_listener")
+
+    class _DictManager:
+        async def load_dictionaries(self):
+            calls.append("load_dictionaries")
+
+        async def shutdown(self):
+            calls.append("dict_shutdown")
+
+    class _PodcastService:
+        async def start_cache_refresher(self, initial_delay):
+            calls.append(f"podcast_refresher:{initial_delay}")
+
+    class _ContentAnalysisService:
+        async def analyze_all_epubs(self):
+            calls.append("analyze_all_epubs")
+
+    def _factory():
+        raise AssertionError("controller should not be created")
+
+    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setattr(
+        app_factory,
+        "create_managed_dictionary_service_controller",
+        _factory,
+    )
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "local")
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.aui.aui_input",
+        SimpleNamespace(input_service=_InputService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast_service",
+        SimpleNamespace(podcast_service=_PodcastService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.content_analysis",
+        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
+    )
+
+    async def _sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+
+    async with app_factory.lifespan(FastAPI()):
+        pass
+
+    assert "start_listener" in calls
 
 
 def test_create_app_calls_wiring_functions(monkeypatch):

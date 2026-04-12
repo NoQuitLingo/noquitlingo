@@ -15,8 +15,10 @@ if str(SERVICE_ROOT) not in sys.path:
 
 def test_dictionary_microservice_query_service_exists():
     from dictionary_service.services.query_service import LocalDictionaryQueryService
+    from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
 
     assert LocalDictionaryQueryService is not None
+    assert collins_parser is not None
 
 
 @pytest.mark.asyncio

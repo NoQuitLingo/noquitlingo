@@ -37,11 +37,17 @@ services:
       USER_HOME: ${USER_HOME:-/var/lib/lumoralingo/user-home}
       CONTENT_DOWNLOAD_DIR: ${CONTENT_DOWNLOAD_DIR:-/var/lib/lumoralingo/downloads}
       LOCAL_RESOURCES_DIR: ${LOCAL_RESOURCES_DIR:-/var/lib/lumoralingo/local-resources}
+      DICTIONARY_QUERY_MODE: ${DICTIONARY_QUERY_MODE:-remote}
+      DICTIONARY_SERVICE_BASE_URL: ${DICTIONARY_SERVICE_BASE_URL:-http://dictionary-service:8011}
+      DICTIONARY_SERVICE_API_KEY: ${DICTIONARY_SERVICE_API_KEY:-}
+      DICTIONARY_SERVICE_MANAGED: "false"
     volumes:
       - ../resources:/app/resources:ro # Read-only mount
       - app-logs:/app/logs
       - app-data:/var/lib/lumoralingo
     depends_on:
+      dictionary-service:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     command:
@@ -50,6 +56,27 @@ services:
       - uvicorn app.main:app --host 0.0.0.0 --port 8000
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  dictionary-service:
+    image: ${APP_IMAGE:-deploy-app}:${APP_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      DICTIONARY_BASE_DIR: ${DICTIONARY_BASE_DIR:-resources/dictionaries}
+      DICTIONARY_SERVICE_API_KEY: ${DICTIONARY_SERVICE_API_KEY:-}
+    volumes:
+      - ../resources:/app/resources:ro
+    command:
+      - sh
+      - -c
+      - uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-service --host 0.0.0.0 --port 8011
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8011/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3

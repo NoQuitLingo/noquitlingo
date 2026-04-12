@@ -142,10 +142,11 @@ class Settings(BaseSettings):
     LOG_INGEST_ALLOWED_ORIGINS: list[str] = []
 
     # Dictionary query service settings
-    DICTIONARY_QUERY_MODE: str = "local"
-    DICTIONARY_SERVICE_BASE_URL: str = ""
+    DICTIONARY_QUERY_MODE: str = "remote"
+    DICTIONARY_SERVICE_BASE_URL: str = "http://127.0.0.1:8011"
     DICTIONARY_SERVICE_TIMEOUT_SECONDS: float = 10.0
     DICTIONARY_SERVICE_API_KEY: str = ""
+    DICTIONARY_SERVICE_MANAGED: bool = True
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod

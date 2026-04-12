@@ -4,8 +4,8 @@ import sys
 from fastapi.testclient import TestClient
 import pytest
 
-from app.models.dictionary.collins_schemas import CollinsWord
-from app.models.dictionary.ldoce_schemas import LDOCEWord
+from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
+from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 
 SERVICE_ROOT = (

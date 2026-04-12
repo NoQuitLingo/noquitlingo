@@ -9,18 +9,32 @@ const __dirname = dirname(__filename);
 const repoRoot = join(__dirname, "..", "..", "..");
 
 const isWin = process.platform === "win32";
-const outputFileName = isWin
-  ? "lumoralingo-backend.exe"
-  : "lumoralingo-backend";
 const sidecarDir = join(repoRoot, "apps", "desktop", "resources", "backend");
-const outputPath = join(sidecarDir, outputFileName);
 const tmpDir = join(repoRoot, "apps", "desktop", ".tmp", "pyinstaller");
 const webDistDir = join(repoRoot, "apps", "web", "dist");
-const sidecarEntryScript = join(
-  repoRoot,
-  "scripts",
-  "desktop_sidecar_backend.py",
-);
+
+const buildTargets = [
+  {
+    name: "lumoralingo-backend",
+    entryScript: join(repoRoot, "scripts", "desktop_sidecar_backend.py"),
+    extraArgs: [
+      "--collect-data",
+      "app",
+      "--add-data",
+      `${webDistDir}${isWin ? ";" : ":"}apps/web/dist`,
+    ],
+  },
+  {
+    name: "lumoralingo-dictionary-service",
+    entryScript: join(repoRoot, "scripts", "desktop_sidecar_dictionary.py"),
+    extraArgs: [
+      "--paths",
+      join(repoRoot, "apps", "services", "dictionary-service"),
+      "--collect-data",
+      "packages",
+    ],
+  },
+];
 
 function runCommand(command, args, cwd = repoRoot) {
   const result = spawnSync(command, args, {
@@ -48,38 +62,44 @@ function main() {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
   runCommand("uv", ["--version"]);
-  runCommand("uv", [
-    "run",
-    "--with",
-    "pyinstaller",
-    "pyinstaller",
-    "--noconfirm",
-    "--clean",
-    "--onefile",
-    "--name",
-    "lumoralingo-backend",
-    "--distpath",
-    sidecarDir,
-    "--workpath",
-    join(tmpDir, "build"),
-    "--specpath",
-    join(tmpDir, "spec"),
-    "--collect-data",
-    "app",
-    "--add-data",
-    `${webDistDir}${dataSeparator}apps/web/dist`,
-    sidecarEntryScript,
-  ]);
+  for (const target of buildTargets) {
+    const outputFileName = isWin ? `${target.name}.exe` : target.name;
+    const outputPath = join(sidecarDir, outputFileName);
+    const args = [
+      "run",
+      "--with",
+      "pyinstaller",
+      "pyinstaller",
+      "--noconfirm",
+      "--clean",
+      "--onefile",
+      "--name",
+      target.name,
+      "--distpath",
+      sidecarDir,
+      "--workpath",
+      join(tmpDir, "build", target.name),
+      "--specpath",
+      join(tmpDir, "spec", target.name),
+      ...target.extraArgs.map((value) =>
+        value.includes("apps/web/dist")
+          ? `${webDistDir}${dataSeparator}apps/web/dist`
+          : value,
+      ),
+      target.entryScript,
+    ];
+    runCommand("uv", args);
 
-  if (!existsSync(outputPath)) {
-    throw new Error(`Sidecar backend binary not found at ${outputPath}`);
+    if (!existsSync(outputPath)) {
+      throw new Error(`Sidecar binary not found at ${outputPath}`);
+    }
+
+    if (!isWin) {
+      chmodSync(outputPath, 0o755);
+    }
+
+    console.log(`[desktop] Sidecar ready: ${outputPath}`);
   }
-
-  if (!isWin) {
-    chmodSync(outputPath, 0o755);
-  }
-
-  console.log(`[desktop] Sidecar backend ready: ${outputPath}`);
 }
 
 main();

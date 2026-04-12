@@ -15,6 +15,10 @@ from typing import Optional, Tuple, List, Dict
 from bs4 import BeautifulSoup
 import logging
 from fastapi.concurrency import run_in_threadpool
+from packages.python.lumoralingo_dictionary.html import (
+    decode_dictionary_definition,
+    process_dictionary_html,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -315,13 +319,7 @@ class DictionaryManager:
 
     def _decode_definition(self, definition_bytes: bytes) -> Optional[str]:
         """Decode definition bytes to string."""
-        try:
-            return definition_bytes.decode("utf-8").strip()
-        except UnicodeDecodeError:
-            try:
-                return definition_bytes.decode("gbk").strip()
-            except UnicodeDecodeError:
-                return None
+        return decode_dictionary_definition(definition_bytes)
 
     async def _follow_links(self, html_content: str, d: Dict, depth: int = 0) -> str:
         """Follow @@@LINK redirects in definition (Async support)."""
@@ -353,48 +351,7 @@ class DictionaryManager:
 
     def _process_html(self, html_content: str, dict_name: str, subdir: str) -> str:
         """Process HTML content: rewrite asset paths, inject CSS/JS."""
-        soup = BeautifulSoup(html_content, "lxml")
-        asset_base = f"/dict-assets/{subdir}/" if subdir else "/dict-assets/"
-
-        # Rewrite src attributes
-        for tag in soup.find_all(["img", "script", "input", "embed"], src=True):
-            src = tag["src"]
-            if src.startswith(("http", "https", "data:")):
-                continue
-            if src.lower().endswith(
-                (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".wav", ".mp3", ".spx")
-            ):
-                tag["src"] = f"/dict/resource?path={src}"
-            else:
-                clean_src = src.lstrip("/\\")
-                tag["src"] = f"{asset_base}{clean_src}"
-
-        # Rewrite href attributes
-        for tag in soup.find_all("link", href=True):
-            href = tag["href"]
-            if href.startswith(("http", "https", "data:", "#", "javascript:")):
-                continue
-            if href.startswith("sound://"):
-                tag["href"] = f"/dict/resource?path={href.replace('sound://', '')}"
-                continue
-            if href.startswith("entry://"):
-                continue
-            clean_href = href.lstrip("/\\")
-            tag["href"] = f"{asset_base}{clean_href}"
-
-        # Inject Collins-specific assets
-        if "Collins" in dict_name and soup.head:
-            if not soup.find("link", href=lambda h: h and "colcobuildstyle.css" in h):
-                new_css = soup.new_tag(
-                    "link", rel="stylesheet", href=f"{asset_base}colcobuildstyle.css"
-                )
-                soup.head.append(new_css)
-            new_js = soup.new_tag(
-                "script", src=f"{asset_base}colcobuildoverhaul_switch.js"
-            )
-            soup.head.append(new_js)
-
-        return str(soup)
+        return process_dictionary_html(html_content, dict_name, subdir)
 
 
 # Singleton

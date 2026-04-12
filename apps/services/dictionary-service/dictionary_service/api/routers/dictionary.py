@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 
-from app.models.dictionary.collins_schemas import CollinsWord
-from app.models.dictionary.ldoce_schemas import LDOCEWord
+from packages.python.lumoralingo_dictionary.schemas.collins import CollinsWord
+from packages.python.lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from ...config import settings
 from ...security import require_dictionary_service_key

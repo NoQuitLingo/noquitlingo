@@ -55,6 +55,7 @@ import {
   normalizeContentDownloadDirFromSettings,
   type StartupIssue,
 } from "./managedBackend";
+import { createManagedDictionaryServiceController } from "./managedDictionaryService";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -84,6 +85,13 @@ const managedBackendController = createManagedBackendController({
   logDesktop,
   getManagedBackendEnv,
 });
+
+const managedDictionaryServiceController =
+  createManagedDictionaryServiceController({
+    isPackaged: app.isPackaged,
+    logDesktop,
+    getManagedDictionaryEnv,
+  });
 
 function getConfiguredExternalOrigins(): Set<string> | null {
   const raw = process.env.LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS;
@@ -150,7 +158,15 @@ function getManagedBackendEnv(): NodeJS.ProcessEnv {
     env.CONTENT_DOWNLOAD_DIR = contentDownloadDir;
     env.LOCAL_AUDIOBOOK_LIBRARY_DIR = join(contentDownloadDir, "audiobooks");
   }
+  env.DICTIONARY_QUERY_MODE = "remote";
+  env.DICTIONARY_SERVICE_MANAGED = "false";
+  env.DICTIONARY_SERVICE_BASE_URL =
+    managedDictionaryServiceController.getDictionaryBaseUrl();
   return env;
+}
+
+function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
+  return { ...process.env };
 }
 
 function parseBool(value: string | undefined): boolean {
@@ -406,6 +422,35 @@ async function applyManagedBackendSettingsChange(
       `Managed backend restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
     );
   }
+}
+
+async function startDesktopRuntime(): Promise<StartupIssue | undefined> {
+  const dictionaryStartupIssue =
+    await managedDictionaryServiceController.startIfNeeded();
+  if (dictionaryStartupIssue) {
+    return dictionaryStartupIssue;
+  }
+
+  return managedBackendController.startIfNeeded();
+}
+
+async function retryDesktopRuntimeLoad(): Promise<void> {
+  const startupIssue = await startDesktopRuntime();
+  if (startupIssue) {
+    if (mainWindow) {
+      await showStartupIssue(mainWindow, startupIssue);
+    } else {
+      await createDiagnosticWindow(startupIssue);
+    }
+    return;
+  }
+
+  if (mainWindow) {
+    await loadWindowUrl(mainWindow);
+    return;
+  }
+
+  createMainWindow();
 }
 
 function resolveAppUrl() {
@@ -750,9 +795,7 @@ const trayManager = createTrayManager({
     mainWindow.focus();
   },
   retryLoad: () => {
-    if (mainWindow) {
-      void loadWindowUrl(mainWindow);
-    }
+    void retryDesktopRuntimeLoad();
   },
   quitApp: () => {
     isQuitting = true;
@@ -778,7 +821,7 @@ ipcMain.on(IPC_CHANNELS.retryLoad, (event) => {
   if (!mainWindow) {
     return;
   }
-  void loadWindowUrl(mainWindow);
+  void retryDesktopRuntimeLoad();
 });
 
 ipcMain.handle(IPC_CHANNELS.openExternal, async (_event, rawUrl: unknown) => {
@@ -906,6 +949,7 @@ ipcMain.handle(IPC_CHANNELS.exportDiagnosticsBundle, async (event) => {
       arch: process.arch,
     },
     managedBackendActive: managedBackendController.isActive(),
+    managedDictionaryActive: managedDictionaryServiceController.isActive(),
     taskSummary: desktopTaskStore.getSummary(),
   };
 
@@ -1052,7 +1096,7 @@ app.whenReady().then(async () => {
   trayManager.setupTray();
   desktopAutoUpdater.setupAutoUpdater();
 
-  const startupIssue = await managedBackendController.startIfNeeded();
+  const startupIssue = await startDesktopRuntime();
   if (startupIssue) {
     await createDiagnosticWindow(startupIssue);
   } else {
@@ -1099,6 +1143,7 @@ app.on("window-all-closed", () => {
 app.on("before-quit", () => {
   isQuitting = true;
   void managedBackendController.stop();
+  void managedDictionaryServiceController.stop();
 });
 
 app.on("child-process-gone", (_event, details) => {

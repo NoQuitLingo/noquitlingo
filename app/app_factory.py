@@ -23,6 +23,9 @@ from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.auth import verify_token
 from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.managed_service import (
+    create_managed_dictionary_service_controller,
+)
 from app.services.core.log_collector import (
     LogCategory,
     LogEntry,
@@ -42,6 +45,13 @@ def _is_debug_enabled() -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
+    managed_dictionary_controller = None
+
+    if (
+        settings.DICTIONARY_QUERY_MODE or ""
+    ).strip().lower() == "remote" and settings.DICTIONARY_SERVICE_MANAGED:
+        managed_dictionary_controller = create_managed_dictionary_service_controller()
+        await managed_dictionary_controller.start_if_needed()
 
     logger.info("Startup: Initiating dictionary loading in background...")
     dictionary_load_task = asyncio.create_task(dict_manager.load_dictionaries())
@@ -164,6 +174,8 @@ async def lifespan(app: FastAPI):
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
 
     await input_service.stop_listener()
+    if managed_dictionary_controller is not None:
+        await managed_dictionary_controller.stop()
     await dict_manager.shutdown()
 
 

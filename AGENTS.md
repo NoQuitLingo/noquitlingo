@@ -299,6 +299,10 @@ The application supports loading multiple MDX dictionaries simultaneously.
 - **Runtime mode switch**: `DICTIONARY_QUERY_MODE` selects `local` vs `remote`; remote mode uses `DICTIONARY_SERVICE_BASE_URL` and keeps existing response schemas stable.
 - **Concurrency rule**: SQLite compatibility paths should use metadata plus per-request read connections, not one long-lived shared query connection per DB.
 - **Standalone microservice**: the deployable dictionary service lives under `apps/services/dictionary-service/` and exposes `GET /healthz`, `GET /api/dictionary/collins/{word}`, and `GET /api/dictionary/ldoce/{word}` with optional `include_raw_html` and `X-Dictionary-Service-Key`.
+- **Shared dictionary package**: shared schemas/parsers/HTML helpers live under `packages/python/lumoralingo_dictionary/`; both the main backend and the standalone dictionary service should depend on this package instead of importing parser/schema code across runtime boundaries.
+- **Managed dev dictionary runtime**: backend local development defaults to `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`, and `DICTIONARY_SERVICE_MANAGED=true`; the backend auto-starts the dictionary service only for loopback targets.
+- **Desktop dictionary runtime**: packaged desktop starts dictionary sidecar before backend sidecar and injects remote dictionary env into the backend sidecar; desktop dev can keep dictionary sidecar off because the external backend auto-manages local dictionary startup.
+- **Production dictionary runtime**: `deploy/docker-compose.yml` now models `dictionary-service` as a sibling container to `app`; production app containers must keep `DICTIONARY_SERVICE_MANAGED=false` and talk to the service over internal networking.
 
 ### Weak Points Dashboard
 

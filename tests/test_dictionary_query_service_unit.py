@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,38 @@ from app.models.dictionary.collins_schemas import (
     CollinsSense,
     CollinsWord,
 )
+
+
+def test_shared_dictionary_package_exports_parsers_and_schemas():
+    from packages.python.lumoralingo_dictionary.parsers.collins import collins_parser
+    from packages.python.lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+    from packages.python.lumoralingo_dictionary.schemas.collins import (
+        CollinsWord as SharedCollinsWord,
+    )
+    from packages.python.lumoralingo_dictionary.schemas.ldoce import (
+        LDOCEWord as SharedLDOCEWord,
+    )
+
+    assert collins_parser is not None
+    assert ldoce_parser is not None
+    assert SharedCollinsWord is not None
+    assert SharedLDOCEWord is not None
+
+
+def test_app_dictionary_modules_reexport_shared_implementations():
+    from app.models.dictionary.collins_schemas import CollinsWord as AppCollinsWord
+    from app.services.dictionary.collins_parser import (
+        collins_parser as app_collins_parser,
+    )
+    from packages.python.lumoralingo_dictionary.parsers.collins import (
+        collins_parser as shared_collins_parser,
+    )
+    from packages.python.lumoralingo_dictionary.schemas.collins import (
+        CollinsWord as SharedCollinsWord,
+    )
+
+    assert AppCollinsWord is SharedCollinsWord
+    assert app_collins_parser is shared_collins_parser
 
 
 def test_dictionary_query_service_imports_exist():
@@ -23,6 +56,101 @@ def test_dictionary_query_service_imports_exist():
     assert create_dictionary_query_service is not None
     assert RemoteDictionaryQueryService is not None
     assert SQLiteDictionaryBackend is not None
+
+
+def test_dictionary_runtime_defaults_support_managed_remote_mode():
+    from app.config import Settings
+
+    settings = Settings()
+
+    assert settings.DICTIONARY_QUERY_MODE == "remote"
+    assert settings.DICTIONARY_SERVICE_MANAGED is True
+    assert settings.DICTIONARY_SERVICE_BASE_URL == "http://127.0.0.1:8011"
+
+
+@pytest.mark.asyncio
+async def test_managed_dictionary_service_reuses_existing_process(monkeypatch):
+    from app.services.dictionary.managed_service import (
+        ManagedDictionaryServiceController,
+    )
+
+    controller = ManagedDictionaryServiceController(
+        base_url="http://127.0.0.1:8011",
+        command="start-dict",
+    )
+    spawned: list[str] = []
+
+    async def _probe_ready():
+        return True
+
+    async def _spawn_process():
+        spawned.append("spawn")
+
+    monkeypatch.setattr(controller, "_probe_ready", _probe_ready)
+    monkeypatch.setattr(controller, "_spawn_process", _spawn_process)
+
+    await controller.start_if_needed()
+
+    assert spawned == []
+    assert controller.started_by_controller is False
+
+
+@pytest.mark.asyncio
+async def test_managed_dictionary_service_spawns_and_stops_owned_process(monkeypatch):
+    from app.services.dictionary.managed_service import (
+        ManagedDictionaryServiceController,
+    )
+
+    process = SimpleNamespace(terminated=False, killed=False)
+
+    def _terminate():
+        process.terminated = True
+
+    def _kill():
+        process.killed = True
+
+    process.terminate = _terminate
+    process.kill = _kill
+
+    controller = ManagedDictionaryServiceController(
+        base_url="http://127.0.0.1:8011",
+        command="start-dict",
+    )
+
+    probe_results = iter([False, True])
+
+    async def _probe_ready():
+        return next(probe_results)
+
+    async def _spawn_process():
+        controller._process = process
+
+    async def _wait_for_exit(_process, timeout_seconds=5.0):
+        return None
+
+    monkeypatch.setattr(controller, "_probe_ready", _probe_ready)
+    monkeypatch.setattr(controller, "_spawn_process", _spawn_process)
+    monkeypatch.setattr(controller, "_wait_for_exit", _wait_for_exit)
+
+    await controller.start_if_needed()
+    await controller.stop()
+
+    assert controller.started_by_controller is True
+    assert process.terminated is True
+
+
+@pytest.mark.asyncio
+async def test_managed_dictionary_service_skips_non_loopback_base_url():
+    from app.services.dictionary.managed_service import (
+        ManagedDictionaryServiceController,
+    )
+
+    controller = ManagedDictionaryServiceController(
+        base_url="http://dictionary-service:8011",
+        command="start-dict",
+    )
+
+    assert controller.should_manage_locally() is False
 
 
 @pytest.mark.asyncio

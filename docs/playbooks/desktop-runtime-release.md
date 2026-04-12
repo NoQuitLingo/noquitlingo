@@ -10,8 +10,9 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 ## Runtime Modes & Sidecar Build
 
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
+- Desktop dictionary modes: `LUMORALINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
-- Sidecar build compiles `scripts/desktop_sidecar_backend.py` with PyInstaller and bundles `apps/web/dist` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)`.
+- Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
 
 ## CI / Release / Verification
 
@@ -24,6 +25,7 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 ## Diagnostics, Logs, and Recovery
 
 - On backend/web boot failure, Electron opens a local diagnostics page with retry + open-log-folder actions.
+- In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Main desktop log: `desktop-main.log` (app userData logs).
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.

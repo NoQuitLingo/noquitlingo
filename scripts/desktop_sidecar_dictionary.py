@@ -1,0 +1,44 @@
+import copy
+import os
+import sys
+from pathlib import Path
+
+import uvicorn
+from uvicorn.config import LOGGING_CONFIG
+
+
+def _bootstrap_paths() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    service_root = repo_root / "apps" / "services" / "dictionary-service"
+    for path in [str(repo_root), str(service_root)]:
+        if path not in sys.path:
+            sys.path.insert(0, path)
+
+
+def main() -> None:
+    _bootstrap_paths()
+    from dictionary_service.main import app as _dictionary_app
+
+    _ = _dictionary_app
+    host = os.getenv("LUMORALINGO_DESKTOP_DICTIONARY_HOST", "127.0.0.1")
+    port = int(os.getenv("LUMORALINGO_DESKTOP_DICTIONARY_PORT", "8011"))
+
+    log_config = copy.deepcopy(LOGGING_CONFIG)
+    log_config["formatters"]["default"]["fmt"] = (
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    )
+    log_config["formatters"]["access"]["fmt"] = (
+        '%(asctime)s - %(name)s - %(levelname)s - %(client_addr)s - "%(request_line)s" %(status_code)s'
+    )
+
+    uvicorn.run(
+        "dictionary_service.main:app",
+        host=host,
+        port=port,
+        reload=False,
+        log_config=log_config,
+    )
+
+
+if __name__ == "__main__":
+    main()
