@@ -10,6 +10,10 @@ from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 logger = logging.getLogger(__name__)
 
 
+class DictionaryServiceClientError(RuntimeError):
+    pass
+
+
 class RemoteDictionaryQueryService:
     def __init__(
         self,
@@ -66,4 +70,6 @@ class RemoteDictionaryQueryService:
                     word,
                     include_raw_html,
                 )
-                raise
+                raise DictionaryServiceClientError(
+                    f"Dictionary service lookup failed for source={source} word={word}"
+                ) from None
