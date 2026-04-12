@@ -125,6 +125,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # Copy application code (backend logic in root and app folder)
 COPY app ./app
+COPY apps/services/dictionary-service ./apps/services/dictionary-service
 COPY scripts ./scripts
 COPY alembic ./alembic
 COPY alembic.ini .

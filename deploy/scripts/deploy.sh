@@ -462,6 +462,8 @@ else
     compose up -d --no-build --remove-orphans --force-recreate app
     # Ensure dependent services are up.
     compose up -d --no-build --remove-orphans
+    # Nginx can hold a stale upstream container IP after app recreation.
+    compose restart nginx
 fi
 
 # 4. Wait for Database
