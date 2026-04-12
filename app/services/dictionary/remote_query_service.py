@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
+
 import httpx
 
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+
+logger = logging.getLogger(__name__)
 
 
 class RemoteDictionaryQueryService:
@@ -32,11 +36,34 @@ class RemoteDictionaryQueryService:
     async def _fetch(self, source: str, word: str, include_raw_html: bool):
         params = {"include_raw_html": "true"} if include_raw_html else None
         headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
+        logger.info(
+            "dictionary_lookup_start source=%s word=%s include_raw_html=%s remote=true",
+            source,
+            word,
+            include_raw_html,
+        )
         async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
-            response = await client.get(
-                f"{self._base_url}/api/dictionary/{source}/{word}",
-                params=params,
-                headers=headers,
-            )
-            response.raise_for_status()
-            return response.json()
+            try:
+                response = await client.get(
+                    f"{self._base_url}/api/dictionary/{source}/{word}",
+                    params=params,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                logger.info(
+                    "dictionary_lookup_complete source=%s word=%s include_raw_html=%s remote=true found=%s",
+                    source,
+                    word,
+                    include_raw_html,
+                    payload.get("found"),
+                )
+                return payload
+            except Exception:
+                logger.exception(
+                    "dictionary_lookup_error source=%s word=%s include_raw_html=%s remote=true",
+                    source,
+                    word,
+                    include_raw_html,
+                )
+                raise

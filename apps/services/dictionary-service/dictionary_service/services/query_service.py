@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from time import perf_counter
 from typing import Protocol
 
 from bs4 import BeautifulSoup
@@ -12,6 +14,8 @@ from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from ..config import settings
 from .sqlite_backend import SQLiteDictionaryBackend
+
+logger = logging.getLogger(__name__)
 
 
 class DictionaryQueryService(Protocol):
@@ -100,8 +104,22 @@ class LocalDictionaryQueryService:
         self, source: str, word: str, include_raw_html: bool, factory
     ):
         key = (source, word.lower(), include_raw_html)
+        started_at = perf_counter()
+        logger.info(
+            "dictionary_lookup_start source=%s word=%s include_raw_html=%s",
+            source,
+            word,
+            include_raw_html,
+        )
         cached = self._cache.get(key)
         if cached is not None:
+            logger.info(
+                "dictionary_cache_hit source=%s word=%s include_raw_html=%s latency_ms=%.2f",
+                source,
+                word,
+                include_raw_html,
+                (perf_counter() - started_at) * 1000,
+            )
             return cached
 
         existing = self._inflight.get(key)
@@ -112,6 +130,15 @@ class LocalDictionaryQueryService:
         self._inflight[key] = task
         try:
             result = await task
+        except Exception:
+            logger.exception(
+                "dictionary_lookup_error source=%s word=%s include_raw_html=%s latency_ms=%.2f",
+                source,
+                word,
+                include_raw_html,
+                (perf_counter() - started_at) * 1000,
+            )
+            raise
         finally:
             self._inflight.pop(key, None)
 
@@ -120,6 +147,14 @@ class LocalDictionaryQueryService:
             for cache_key in keys_to_remove:
                 del self._cache[cache_key]
         self._cache[key] = result
+        logger.info(
+            "dictionary_lookup_complete source=%s word=%s include_raw_html=%s cache_hit=false found=%s latency_ms=%.2f",
+            source,
+            word,
+            include_raw_html,
+            getattr(result, "found", None),
+            (perf_counter() - started_at) * 1000,
+        )
         return result
 
 

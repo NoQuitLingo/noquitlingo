@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from typing import Literal, Optional
 
@@ -11,6 +12,8 @@ from lumoralingo_dictionary.html import (
 )
 
 from ..config import settings
+
+logger = logging.getLogger(__name__)
 
 
 DictionarySource = Literal["collins", "ldoce"]
@@ -52,6 +55,12 @@ class SQLiteDictionaryBackend:
                 )
 
         self.is_loaded = True
+        logger.info(
+            "dictionary_backend_loaded base_dir=%s collins_dbs=%s ldoce_dbs=%s",
+            self.base_dir,
+            len(self.sources["collins"]),
+            len(self.sources["ldoce"]),
+        )
 
     async def is_ready(self) -> bool:
         await self.load()
