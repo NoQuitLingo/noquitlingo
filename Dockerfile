@@ -85,6 +85,7 @@ RUN set -eux; \
 
 # Copy backend dependency files
 COPY pyproject.toml uv.lock .
+COPY packages/python/lumoralingo_dictionary ./packages/python/lumoralingo_dictionary
 
 # Install uv (Python package manager)
 RUN set -eux; \
