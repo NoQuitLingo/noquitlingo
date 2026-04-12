@@ -26,6 +26,7 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 - On backend/web boot failure, Electron opens a local diagnostics page with retry + open-log-folder actions.
 - In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
+- Desktop dictionary readiness should probe `http://127.0.0.1:8011/readyz`; the base URL derived for backend injection must strip either `/readyz` or legacy `/healthz` suffixes.
 - Main desktop log: `desktop-main.log` (app userData logs).
 - Diagnostics export: `exportDiagnosticsBundle` writes ZIP with `runtime.json`, `desktop-main.log`, `desktop-settings.json`.
 - Log rotation: `desktop-main.log` rotates to `desktop-main.log.1` around ~5MB.

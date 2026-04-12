@@ -27,6 +27,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 - Default `USER_HOME` / `CONTENT_DOWNLOAD_DIR` point to this mounted volume so downloaded libraries survive container recreation.
 - Production compose now runs `app` and `dictionary-service` as sibling services. `app` should use `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://dictionary-service:8011`, and `DICTIONARY_SERVICE_MANAGED=false`.
 - `dictionary-service` mounts `../resources:/app/resources:ro` just like `app`, but remains internal-only behind nginx.
+- `dictionary-service` container health should probe `http://localhost:8011/readyz`; keep `healthz` only as compatibility alias, not as the primary readiness target.
 
 ## Environment-Sourced DB Config
 
