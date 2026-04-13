@@ -3,13 +3,13 @@ Review System API Router for SM-2 based spaced repetition.
 Endpoints for managing review queue, completing reviews, and memory curve statistics.
 """
 
-from datetime import datetime
 from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.core.db import get_db
 from app.models.orm import ReviewItem, ReviewLog
 from app.models.learning.review_schemas import (
@@ -171,7 +171,7 @@ async def get_review_queue(
     db: AsyncSession = Depends(get_db),
 ):
     """Get review items that are due for review (next_review_at <= now)."""
-    now = datetime.utcnow()
+    now = utc_now()
 
     stmt = (
         select(ReviewItem)
@@ -400,7 +400,7 @@ async def get_review_stats(
     total_items = total_result.scalar() or 0
 
     # Due items
-    now = datetime.utcnow()
+    now = utc_now()
     due_stmt = (
         select(func.count())
         .select_from(ReviewItem)

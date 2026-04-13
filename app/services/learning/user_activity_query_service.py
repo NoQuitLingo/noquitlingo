@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Dict, Optional
 
 from app.core.db import get_db_context
+from app.core.datetime_utils import utc_now
 from app.services.learning.user_activity_service import user_activity_service
 
 
@@ -16,7 +17,7 @@ class UserActivityQueryService:
         limit: int = 20,
     ) -> Dict[str, Any]:
         bounded_days = max(1, min(days, 365))
-        start_at = datetime.utcnow() - timedelta(days=bounded_days)
+        start_at = utc_now() - timedelta(days=bounded_days)
 
         async with get_db_context() as db:
             stats = await user_activity_service.get_basic_stats(

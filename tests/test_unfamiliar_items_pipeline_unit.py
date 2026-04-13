@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.models.learning.vocabulary_schemas import UnfamiliarItem, UnfamiliarItemContext
 from app.services.learning import unfamiliar_items_pipeline as pipeline
@@ -86,3 +86,45 @@ def test_unfamiliar_pipeline_limits_contexts_to_three():
     assert len(items) == 1
     assert len(items[0].sample_contexts) == 3
     assert isinstance(items[0].sample_contexts[0], UnfamiliarItemContext)
+
+
+def test_unfamiliar_pipeline_handles_mixed_naive_and_aware_last_seen_updates():
+    acc = pipeline.UnfamiliarAccumulator()
+    entry = acc.ensure_item("run", "word")
+
+    acc.update_last_seen(entry, datetime(2026, 4, 13, 9, 0, 0, tzinfo=UTC))
+    acc.update_last_seen(entry, datetime(2026, 4, 13, 9, 1, 0))
+
+    assert entry["last_seen_at"] == datetime(2026, 4, 13, 9, 1, 0, tzinfo=UTC)
+
+
+def test_unfamiliar_pipeline_sorts_mixed_naive_and_aware_context_times():
+    acc = pipeline.UnfamiliarAccumulator()
+    entry = acc.ensure_item("run", "word")
+
+    acc.add_context(
+        entry,
+        sentence="older aware",
+        source_type="epub",
+        source_id="epub:book:1",
+        seen_at=datetime(2026, 4, 13, 8, 59, 0, tzinfo=UTC),
+    )
+    acc.add_context(
+        entry,
+        sentence="newer naive",
+        source_type="epub",
+        source_id="epub:book:1",
+        seen_at=datetime(2026, 4, 13, 9, 0, 0),
+    )
+
+    items = pipeline.finalize_unfamiliar_items(
+        items_map=acc.items_map,
+        mastered_items=set(),
+        item_type="all",
+        q=None,
+    )
+
+    assert [ctx.context_sentence for ctx in items[0].sample_contexts[:2]] == [
+        "newer naive",
+        "older aware",
+    ]

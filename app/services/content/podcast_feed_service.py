@@ -1,6 +1,6 @@
 import hashlib
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Dict, Optional
 
 import feedparser
@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
@@ -146,7 +147,7 @@ class PodcastFeedService:
                 published_at = None
                 if entry.get("published_parsed"):
                     try:
-                        published_at = datetime(*entry.published_parsed[:6])
+                        published_at = datetime(*entry.published_parsed[:6], tzinfo=UTC)
                     except Exception:
                         pass
 
@@ -321,6 +322,6 @@ class PodcastFeedService:
                 db.add(episode)
                 new_count += 1
 
-        feed.last_fetched_at = datetime.utcnow()
+        feed.last_fetched_at = utc_now()
         await db.commit()
         return new_count

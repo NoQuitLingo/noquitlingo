@@ -1,10 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import and_, case, select, update, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
@@ -18,11 +19,7 @@ from app.services.learning.progress_cursor_service import upsert_progress_cursor
 class PodcastPlaybackStateService:
     @staticmethod
     def _ensure_utc_datetime(value: Optional[datetime]) -> Optional[datetime]:
-        if value is None:
-            return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc)
+        return ensure_utc_datetime(value)
 
     async def update_episode_state(
         self,
@@ -39,8 +36,8 @@ class PodcastPlaybackStateService:
         commit: bool = True,
     ) -> Optional[UserEpisodeState]:
         if timestamp is None:
-            timestamp = datetime.now(timezone.utc)
-        timestamp = self._ensure_utc_datetime(timestamp) or datetime.now(timezone.utc)
+            timestamp = utc_now()
+        timestamp = self._ensure_utc_datetime(timestamp) or utc_now()
 
         if device_id:
             stmt = select(UserEpisodeState).where(
@@ -77,7 +74,7 @@ class PodcastPlaybackStateService:
                     else_=stmt.excluded.is_finished,
                 ),
                 "listened_at": timestamp,
-                "updated_at": datetime.utcnow(),
+                "updated_at": utc_now(),
                 "device_id": device_id if device_id else UserEpisodeState.device_id,
                 "device_type": device_type
                 if device_type

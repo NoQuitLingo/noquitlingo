@@ -47,7 +47,9 @@ class VocabLearningLog(Base):
     )  # For audio sources (seconds)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
 
 class UserComprehensionProfile(Base):
@@ -80,9 +82,11 @@ class UserComprehensionProfile(Base):
     weak_vocabulary_topics: Mapped[List[str]] = mapped_column(JSON, default=list)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -112,9 +116,11 @@ class ReadingSession(Base):
     started_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     last_active_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now()
     )
 
     # Reading progress tracking
@@ -148,9 +154,11 @@ class UserCalibration(Base):
     level: Mapped[int] = mapped_column(Integer, default=0)  # 0-11 (12 levels)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -203,7 +211,7 @@ class SentenceLearningRecord(Base):
 
     # SRS scheduling (Phase 3)
     scheduled_review: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP, nullable=True
+        TIMESTAMP(timezone=True), nullable=True
     )
     review_count: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -211,7 +219,7 @@ class SentenceLearningRecord(Base):
         TIMESTAMP(timezone=True), server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -239,9 +247,11 @@ class StudyBasketState(Base):
     )
     unclear_marks: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -324,8 +334,10 @@ class UserActionEvent(Base):
 
     attributes: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
 
-    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP)
-    received_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
 
 class UserWordbook(Base):
@@ -342,9 +354,11 @@ class UserWordbook(Base):
     name: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -372,4 +386,6 @@ class UserWordbookEntry(Base):
     )
     word: Mapped[str] = mapped_column(Text)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )

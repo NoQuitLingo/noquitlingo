@@ -7,7 +7,8 @@ from enum import Enum
 from typing import Any, Dict, Optional, Union, List
 from pydantic import BaseModel, Field, ConfigDict
 import uuid
-from datetime import datetime
+
+from app.core.datetime_utils import utc_now
 
 
 class AUIEventType(str, Enum):
@@ -60,7 +61,7 @@ class BaseAUIEvent(BaseModel):
 
     type: AUIEventType
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = Field(default_factory=lambda: utc_now().isoformat())
 
 
 # --- Specific Event Types ---

@@ -46,7 +46,9 @@ class ContextResource(Base):
 
     audio_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     # Relationships
     learning_records: Mapped[List["ContextLearningRecord"]] = relationship(
@@ -74,7 +76,7 @@ class ContextLearningRecord(Base):
         Text, default="unseen"
     )  # unseen / learning / mastered
     last_practiced_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP, nullable=True
+        TIMESTAMP(timezone=True), nullable=True
     )
     practice_count: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -138,9 +140,11 @@ class ContentSource(Base):
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(Text, default="active")
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -162,10 +166,14 @@ class UserSourceSubscription(Base):
     source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
     status: Mapped[str] = mapped_column(Text, default="active")
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
-    last_opened_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    last_opened_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")
@@ -193,9 +201,11 @@ class SourceItem(Base):
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     resources_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")
@@ -229,12 +239,14 @@ class DownloadRecord(Base):
     etag: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     last_verified_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP, nullable=True
+        TIMESTAMP(timezone=True), nullable=True
     )
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["ContentSource"] = relationship("ContentSource")

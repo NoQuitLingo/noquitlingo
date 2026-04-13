@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import ReviewItem, SentenceLearningRecord
 from app.services.core.cache_service import cache_service
@@ -55,7 +54,7 @@ async def record_learning_command(
 
     if diagnosis_result["gap_type"] is not None:
         record.scheduled_review = (
-            datetime.utcnow()
+            utc_now()
             + diagnosis_service.calculate_review_interval(
                 0, diagnosis_result["gap_type"]
             )
@@ -105,7 +104,7 @@ async def record_learning_command(
                 easiness_factor=2.5,
                 interval_days=1.0,
                 repetition=0,
-                next_review_at=datetime.utcnow(),
+                next_review_at=utc_now(),
             )
             db.add(review_item)
             await db.flush()

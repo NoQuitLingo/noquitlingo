@@ -5,6 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.learning import vocabulary as router
+from app.models.learning.vocabulary_schemas import VocabularyContext
 
 
 class _ExecResult:
@@ -89,7 +90,17 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
 
     async def _usages(**kwargs):
         assert kwargs["exclude_sentence"] == "skip"
-        return [SimpleNamespace(word="run")]
+        return [
+            VocabularyContext(
+                source_type="epub",
+                source_id="epub:book:1",
+                source_title="Book",
+                source_label="Book",
+                context_sentence="I run daily.",
+                created_at=datetime.utcnow(),
+                word="run",
+            )
+        ]
 
     monkeypatch.setattr(router, "fetch_word_contexts", _contexts)
     monkeypatch.setattr(router, "fetch_word_usages", _usages)

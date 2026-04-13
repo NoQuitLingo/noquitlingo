@@ -4,11 +4,11 @@ Context Service - Core service for managing multi-modal learning contexts.
 
 import re
 from typing import List, Optional
-from datetime import datetime
 from bs4 import BeautifulSoup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.models.ai_tools.context_schemas import (
     ContextType,
     LearningStatus,
@@ -359,14 +359,14 @@ class ContextService:
 
         if record:
             record.status = status.value
-            record.last_practiced_at = datetime.now()
+            record.last_practiced_at = utc_now()
             record.practice_count += 1
         else:
             record = ContextLearningRecord(
                 context_id=context_id,
                 user_id=user_id,
                 status=status.value,
-                last_practiced_at=datetime.now(),
+                last_practiced_at=utc_now(),
                 practice_count=1,
             )
             db.add(record)

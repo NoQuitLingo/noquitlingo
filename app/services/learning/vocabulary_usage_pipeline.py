@@ -14,6 +14,7 @@ from app.models.orm import (
     SentenceLearningRecord,
     VocabLearningLog,
 )
+from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.services.content.content_service import content_service
 from app.services.core.source_id import parse_epub_source_id
 
@@ -315,7 +316,7 @@ def dedupe_and_rank_usage_rows(
     excluded_context = " ".join((exclude_sentence or "").split()).lower()
 
     usage_rows.sort(
-        key=lambda row: row.get("created_at") or datetime.min,
+        key=lambda row: normalize_instant_for_ordering(row.get("created_at")),
         reverse=True,
     )
 
@@ -412,7 +413,7 @@ def map_usage_rows_to_schema(
                 or row.get("source_type")
                 or "unknown",
                 context_sentence=sentence,
-                created_at=row.get("created_at") or datetime.utcnow(),
+                created_at=row.get("created_at") or utc_now(),
                 word=row.get("word") or word_lower,
             )
         )

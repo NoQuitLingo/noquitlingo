@@ -2,10 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func, desc
 from typing import Any, Dict, List, Literal, Optional, Set
-from datetime import datetime
+from datetime import timedelta
 import hashlib
 
 from app.core.db import get_db
+from app.core.datetime_utils import utc_now
 from app.models.orm import (
     VocabLearningLog,
     ReviewItem,
@@ -59,7 +60,7 @@ async def log_vocabulary_lookup(
     normalized_sentence = (payload.context_sentence or "").strip()
 
     # Check for recent duplicate (same word + same sentence within 60 seconds)
-    cutoff_time = datetime.utcnow() - __import__("datetime").timedelta(seconds=60)
+    cutoff_time = utc_now() - timedelta(seconds=60)
 
     existing_stmt = select(VocabLearningLog).where(
         VocabLearningLog.user_id == current_user.user_id_str,
@@ -81,7 +82,7 @@ async def log_vocabulary_lookup(
         source_type=payload.source_type,
         source_id=payload.source_id,
         context_sentence=normalized_sentence,
-        created_at=datetime.utcnow(),
+        created_at=utc_now(),
     )
     db.add(log_entry)
     await db.commit()

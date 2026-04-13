@@ -58,13 +58,15 @@ class ReviewItem(Base):
 
     # Scheduling
     next_review_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now()
     )
     last_reviewed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP, nullable=True
+        TIMESTAMP(timezone=True), nullable=True
     )
 
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     # Relationship
     review_logs: Mapped[List["ReviewLog"]] = relationship(

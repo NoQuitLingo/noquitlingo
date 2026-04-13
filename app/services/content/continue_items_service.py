@@ -13,6 +13,7 @@ from app.models.content.podcast_orm import (
 from app.models.orm import ContentProgressCursor
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
+from app.core.datetime_utils import parse_datetime_string
 from app.services.core.source_id import parse_source_id
 
 
@@ -331,11 +332,9 @@ async def build_continue_items(
 def sort_continue_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     def _sort_key(item: dict[str, Any]) -> float:
         value = item.get("updated_at")
-        if not value:
+        parsed = parse_datetime_string(value if isinstance(value, str) else None)
+        if parsed is None:
             return 0.0
-        try:
-            return datetime.fromisoformat(value).timestamp()
-        except ValueError:
-            return 0.0
+        return parsed.timestamp()
 
     return sorted(items, key=_sort_key, reverse=True)

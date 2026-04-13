@@ -1,5 +1,4 @@
 import logging
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -7,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ class PodcastTrendingService:
         force_refresh: bool = False,
     ) -> List[Dict[str, Any]]:
         cache_key = str(category_id) if category_id else "global"
-        now = datetime.utcnow()
+        now = utc_now()
 
         if not force_refresh and cache_key in self._trending_cache:
             entry = self._trending_cache[cache_key]

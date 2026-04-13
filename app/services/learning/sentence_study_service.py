@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
+
+from app.core.datetime_utils import utc_now
 from app.models.orm import (
     ArticleOverviewCache,
     ContextExplanationCache,
@@ -285,7 +287,7 @@ class SentenceStudyService:
     ) -> int:
         """Delete stale context explanation cache rows older than retention days."""
         days = max(int(retention_days), 1)
-        cutoff = datetime.utcnow() - timedelta(days=days)
+        cutoff = utc_now() - timedelta(days=days)
         try:
             count_result = await db.execute(
                 select(func.count(ContextExplanationCache.id)).where(

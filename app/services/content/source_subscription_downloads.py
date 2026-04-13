@@ -3,7 +3,6 @@ import hashlib
 import os
 import re
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
@@ -15,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.models.content.source_subscription_schemas import (
     DownloadRecordItem,
     DownloadVerifyResponse,
@@ -211,7 +211,9 @@ def _is_shared_download_stale(record: DownloadRecord) -> bool:
         return False
     if record.updated_at is None:
         return False
-    age = (datetime.utcnow() - record.updated_at).total_seconds()
+    age = (
+        utc_now() - normalize_instant_for_ordering(record.updated_at)
+    ).total_seconds()
     return age > SHARED_DOWNLOAD_STALE_SECONDS
 
 
@@ -638,7 +640,7 @@ async def verify_download_record(
                     message="Checksum mismatch.",
                 )
 
-    record.last_verified_at = datetime.utcnow()
+    record.last_verified_at = utc_now()
     if record.status == "missing":
         record.status = "completed"
         record.last_error = None

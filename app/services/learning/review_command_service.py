@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Callable
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CreateReviewRequest,
@@ -62,7 +63,7 @@ async def complete_review_command(
     )
     db.add(log)
 
-    now = datetime.utcnow()
+    now = utc_now()
     item.easiness_factor = sm2_result["new_ef"]
     item.interval_days = sm2_result["new_interval"]
     item.repetition = sm2_result["new_repetition"]
@@ -124,7 +125,7 @@ async def create_review_item_command(
             await _bump_review_and_vocab_versions(user_id)
         return existing
 
-    now = datetime.utcnow()
+    now = utc_now()
     item = ReviewItem(
         user_id=user_id,
         source_id=req.source_id,
@@ -213,7 +214,7 @@ async def undo_last_review_command(*, db: AsyncSession, user_id: str) -> ReviewI
     min_date_result = await db.execute(min_date_stmt)
     earliest_date = min_date_result.scalar()
 
-    now = datetime.utcnow()
+    now = utc_now()
     if earliest_date:
         item.next_review_at = earliest_date - timedelta(seconds=1)
     else:

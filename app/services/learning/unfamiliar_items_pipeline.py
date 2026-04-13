@@ -14,6 +14,7 @@ from app.models.orm import (
     VocabLearningLog,
     WordProficiency,
 )
+from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 
 
 class UnfamiliarAccumulator:
@@ -56,8 +57,10 @@ class UnfamiliarAccumulator:
     def update_last_seen(entry: Dict[str, Any], seen_at: Optional[datetime]) -> None:
         if not seen_at:
             return
-        if entry["last_seen_at"] is None or seen_at > entry["last_seen_at"]:
-            entry["last_seen_at"] = seen_at
+        normalized_seen_at = normalize_instant_for_ordering(seen_at)
+        current_seen_at = normalize_instant_for_ordering(entry["last_seen_at"])
+        if entry["last_seen_at"] is None or normalized_seen_at > current_seen_at:
+            entry["last_seen_at"] = normalized_seen_at
 
     def add_context(
         self,
@@ -80,7 +83,9 @@ class UnfamiliarAccumulator:
                 "source_type": source_type or "unknown",
                 "source_id": source_id,
                 "context_sentence": sentence,
-                "seen_at": seen_at or datetime.utcnow(),
+                "seen_at": normalize_instant_for_ordering(seen_at)
+                if seen_at
+                else utc_now(),
             }
         )
 
@@ -199,11 +204,13 @@ async def collect_from_sources(
                 int(row.repetition or 0),
             )
             if row.next_review_at:
-                if (
-                    entry["next_review_at"] is None
-                    or row.next_review_at < entry["next_review_at"]
+                next_review_at = normalize_instant_for_ordering(row.next_review_at)
+                if entry[
+                    "next_review_at"
+                ] is None or next_review_at < normalize_instant_for_ordering(
+                    entry["next_review_at"]
                 ):
-                    entry["next_review_at"] = row.next_review_at
+                    entry["next_review_at"] = next_review_at
             if source_type_from_source_id:
                 entry["source_types"].add(source_type_from_source_id)
             acc.update_last_seen(entry, row.created_at)
@@ -281,7 +288,7 @@ def finalize_unfamiliar_items(
 
         sorted_contexts = sorted(
             entry["contexts"],
-            key=lambda c: c["seen_at"],
+            key=lambda c: normalize_instant_for_ordering(c["seen_at"]),
             reverse=True,
         )[:3]
 
@@ -323,7 +330,7 @@ def sort_unfamiliar_items(
         sorted_items.sort(
             key=lambda item: (
                 item.encounter_count,
-                item.last_seen_at or datetime.min,
+                normalize_instant_for_ordering(item.last_seen_at),
             ),
             reverse=True,
         )
@@ -333,14 +340,14 @@ def sort_unfamiliar_items(
                 item.difficulty_score or 0.0,
                 item.huh_count,
                 item.encounter_count,
-                item.last_seen_at or datetime.min,
+                normalize_instant_for_ordering(item.last_seen_at),
             ),
             reverse=True,
         )
     else:
         sorted_items.sort(
             key=lambda item: (
-                item.last_seen_at or datetime.min,
+                normalize_instant_for_ordering(item.last_seen_at),
                 item.encounter_count,
             ),
             reverse=True,

@@ -25,6 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
 
@@ -153,13 +154,11 @@ async def authenticate_user(
         await db.execute(
             update(User)
             .where(User.id == user.id)
-            .values(failed_login_attempts=0, last_login_at=datetime.utcnow())
+            .values(failed_login_attempts=0, last_login_at=utc_now())
         )
     else:
         await db.execute(
-            update(User)
-            .where(User.id == user.id)
-            .values(last_login_at=datetime.utcnow())
+            update(User).where(User.id == user.id).values(last_login_at=utc_now())
         )
     await db.commit()
 

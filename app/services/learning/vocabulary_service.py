@@ -1,9 +1,9 @@
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.models.orm import (
     ReadingSession,
     VocabLearningLog,
@@ -176,7 +176,7 @@ async def fetch_word_contexts(
                 source_title=source_title,
                 source_label=source_label,
                 context_sentence=context_sentence,
-                created_at=log.created_at or datetime.utcnow(),
+                created_at=log.created_at or utc_now(),
                 word=log.word or word_lower,
             )
         )

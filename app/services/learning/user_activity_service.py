@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Sequence, cast
 
 from sqlalchemy import desc, func, select
@@ -14,17 +14,14 @@ from app.models.learning.analytics_schemas import (
     UserActivityBasicStats,
 )
 from app.models.learning.learning_orm import UserActionEvent
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 
 
 class UserActivityService:
     MAX_ATTRIBUTES_BYTES = 4096
 
     def _normalize_timestamp(self, value: datetime | None) -> datetime | None:
-        if value is None:
-            return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            return value
-        return value.astimezone(UTC).replace(tzinfo=None)
+        return ensure_utc_datetime(value)
 
     def _event_is_valid(self, event: AnalyticsEventInput) -> tuple[bool, str | None]:
         if not event.event_name.strip():
@@ -180,7 +177,7 @@ class UserActivityService:
         user_id: str,
         days: int = 14,
     ) -> UserActivityBasicStats:
-        start_at = datetime.utcnow() - timedelta(days=max(days, 1))
+        start_at = utc_now() - timedelta(days=max(days, 1))
         stmt = select(UserActionEvent).where(
             UserActionEvent.user_id == user_id,
             UserActionEvent.occurred_at >= start_at,

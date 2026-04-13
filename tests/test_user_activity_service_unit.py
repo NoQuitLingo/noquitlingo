@@ -189,5 +189,5 @@ async def test_ingest_events_normalizes_timezone_aware_occurred_at():
     result = await service.ingest_events(cast(Any, db), "u1", [event])
 
     assert result.accepted == 1
-    assert db._rows[0].occurred_at.tzinfo is None
-    assert db._rows[0].occurred_at == aware_now.astimezone(UTC).replace(tzinfo=None)
+    assert db._rows[0].occurred_at.tzinfo is UTC
+    assert db._rows[0].occurred_at == aware_now.astimezone(UTC)

@@ -1,7 +1,7 @@
 import base64
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +9,11 @@ from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import (
+    normalize_instant_for_ordering,
+    parse_datetime_string,
+    utc_now,
+)
 from app.models.content.source_subscription_schemas import (
     DiscoverSourceType,
     LearningMode,
@@ -496,7 +501,7 @@ async def disable_subscription(
         raise ValueError("Built-in local sources cannot be unsubscribed")
 
     sub.status = "disabled"
-    sub.updated_at = datetime.utcnow()
+    sub.updated_at = utc_now()
     await db.commit()
     return True
 
@@ -561,7 +566,7 @@ async def refresh_source_items_for_subscription(
             .values(status="inactive")
         )
 
-    subscription.last_opened_at = datetime.utcnow()
+    subscription.last_opened_at = utc_now()
     await db.commit()
     return changed
 
@@ -584,9 +589,7 @@ def parse_mode_capabilities(
 
 
 def _normalize_sort_datetime(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return normalize_instant_for_ordering(value)
 
 
 def _parse_datetime_value(value: Any) -> Optional[datetime]:
@@ -596,11 +599,9 @@ def _parse_datetime_value(value: Any) -> Optional[datetime]:
     if not raw:
         return None
 
-    iso_candidate = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
-    try:
-        return _normalize_sort_datetime(datetime.fromisoformat(iso_candidate))
-    except ValueError:
-        pass
+    parsed = parse_datetime_string(raw)
+    if parsed is not None:
+        return parsed
 
     try:
         parsed = parsedate_to_datetime(raw)
@@ -620,7 +621,7 @@ def _extract_date_token_datetime(value: Any) -> Optional[datetime]:
     month = int(match.group(2))
     day = int(match.group(3))
     try:
-        return datetime(year, month, day)
+        return datetime(year, month, day, tzinfo=UTC)
     except ValueError:
         return None
 
@@ -640,12 +641,14 @@ def _resolve_item_sort_datetime(item: SourceItem) -> Optional[datetime]:
 
 def _sort_shelf_source_items(items: List[SourceItem]) -> List[SourceItem]:
     def _sort_key(item: SourceItem) -> tuple[datetime, datetime, int]:
-        published_dt = _resolve_item_sort_datetime(item) or datetime.min
+        published_dt = _resolve_item_sort_datetime(
+            item
+        ) or normalize_instant_for_ordering(None)
         updated_dt_raw = item.updated_at or item.created_at
         updated_dt = (
             _normalize_sort_datetime(updated_dt_raw)
             if isinstance(updated_dt_raw, datetime)
-            else datetime.min
+            else normalize_instant_for_ordering(None)
         )
         return (published_dt, updated_dt, item.id)
 
@@ -717,7 +720,7 @@ async def list_shelf_items(
         await refresh_source_items_for_subscription(db, user_id, subscription_id)
         items = await _query_items()
 
-    sub.last_opened_at = datetime.utcnow()
+    sub.last_opened_at = utc_now()
     await db.commit()
     ordered_items = _sort_shelf_source_items(items)
     return [

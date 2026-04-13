@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 import math
 from typing import Any, Dict, List
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.models.orm import ReviewItem, ReviewLog
 from app.models.learning.review_schemas import (
     MemoryCurveDebugBucket,
@@ -52,7 +53,7 @@ async def build_review_schedule_debug(
     user_id: str,
     days: int = 14,
 ) -> ReviewScheduleResponse:
-    now = datetime.utcnow()
+    now = utc_now()
     end_date = now + timedelta(days=days)
 
     stmt = (

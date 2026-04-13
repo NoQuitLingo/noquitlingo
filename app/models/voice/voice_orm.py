@@ -22,7 +22,9 @@ class VoiceSession(Base):
     started_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
 
     # Content source (if studying from specific content)
@@ -87,8 +89,8 @@ class WordProficiency(Base):
 
     # Timestamps
     first_seen_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now()
     )
     last_seen_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )

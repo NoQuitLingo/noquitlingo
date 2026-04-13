@@ -11,9 +11,8 @@ from fastapi.responses import StreamingResponse
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
-from datetime import datetime
-
 from app.core.db import get_db, AsyncSessionLocal
+from app.core.datetime_utils import utc_now
 from app.models.orm import (
     SentenceLearningRecord,
     UserComprehensionProfile,
@@ -453,7 +452,7 @@ async def get_review_queue(
     user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
 ):
     """Get sentences due for review (scheduled_review <= now)."""
-    now = datetime.utcnow()
+    now = utc_now()
     result = await db.execute(
         select(SentenceLearningRecord)
         .where(
@@ -504,7 +503,7 @@ async def complete_review(
         # User understood -> schedule further out
         record.review_count = (record.review_count or 0) + 1
         record.scheduled_review = (
-            datetime.utcnow()
+            utc_now()
             + sentence_study_service.calculate_review_interval(
                 record.review_count, record.diagnosed_gap_type
             )
@@ -512,7 +511,7 @@ async def complete_review(
     else:
         # User still unclear -> reset to short interval
         record.scheduled_review = (
-            datetime.utcnow()
+            utc_now()
             + sentence_study_service.calculate_review_interval(
                 0, record.diagnosed_gap_type
             )

@@ -1,10 +1,10 @@
 from typing import Dict, Any, Optional
-from datetime import datetime
 import logging
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
 
+from app.core.datetime_utils import utc_now
 from app.database.core import AsyncSessionLocal, ReadingSession, VocabLearningLog
 
 logger = logging.getLogger(__name__)
@@ -142,7 +142,7 @@ async def update_reading_session(
             rs.total_active_seconds = total_active_seconds
             rs.total_idle_seconds = total_idle_seconds
             rs.scroll_jump_count = scroll_jump_count
-            rs.last_active_at = datetime.utcnow()
+            rs.last_active_at = utc_now()
 
             await session.commit()
             return True
@@ -168,7 +168,7 @@ async def increment_word_click(
                 return False
 
             rs.word_click_count += 1
-            rs.last_active_at = datetime.utcnow()
+            rs.last_active_at = utc_now()
 
             await session.commit()
             return True
@@ -272,7 +272,7 @@ async def end_reading_session(
 
             rs.reading_quality = quality
             rs.validated_word_count = validated_words
-            rs.ended_at = datetime.utcnow()
+            rs.ended_at = utc_now()
 
             await session.commit()
 

@@ -269,6 +269,8 @@ Multi-user authentication with JWT tokens, token refresh strategy, and data migr
 - **ORM**: SQLAlchemy 2.0 with async sessions.
 - **Migrations**: Alembic for schema versioning.
 - **Test Isolation**: Tests use `lumoralingo_practice_test` database with transaction rollback per test.
+- **Timestamp Contract**: server-side instants use UTC-aware semantics end-to-end. New ORM instant columns should use `TIMESTAMP(timezone=True)`, application writes should use `app/core/datetime_utils.py` helpers (for example `utc_now()`), and mixed-source aggregation/sorting must normalize legacy values before comparing.
+- **Timestamp Migration Rule**: when converting legacy naive timestamp columns, do not assume one global interpretation. Follow the existing TIMESTAMPTZ migration precedent and classify each column explicitly as historical `Asia/Shanghai` wall-clock data or UTC-semantic data before writing the Alembic `postgresql_using` clause.
 
 ### LLM Service Pattern
 

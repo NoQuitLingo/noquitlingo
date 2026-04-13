@@ -19,6 +19,7 @@ from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
@@ -179,7 +180,7 @@ class PodcastService:
                 image_url=feed_data["image_url"],
                 website_url=feed_data["website_url"],
                 category=feed_data["category"],
-                last_fetched_at=datetime.utcnow(),
+                last_fetched_at=utc_now(),
             )
             db.add(feed)
             await db.flush()  # Get feed.id

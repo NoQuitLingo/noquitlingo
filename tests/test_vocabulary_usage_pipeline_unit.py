@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.services.learning import vocabulary_usage_pipeline as pipeline
 
@@ -55,3 +55,23 @@ def test_usage_pipeline_preserves_recent_sort_order():
     ranked = pipeline.dedupe_and_rank_usage_rows(rows, exclude_sentence="")
 
     assert [item["context_sentence"] for item in ranked] == ["first", "second", "third"]
+
+
+def test_usage_pipeline_sorts_mixed_naive_and_aware_datetimes():
+    now = datetime.utcnow()
+    rows = [
+        _row("epub", "epub:book:1", "naive newer", now),
+        _row(
+            "epub",
+            "epub:book:1",
+            "aware older",
+            (now - timedelta(minutes=1)).replace(tzinfo=timezone.utc),
+        ),
+    ]
+
+    ranked = pipeline.dedupe_and_rank_usage_rows(rows, exclude_sentence="")
+
+    assert [item["context_sentence"] for item in ranked] == [
+        "naive newer",
+        "aware older",
+    ]

@@ -3,13 +3,13 @@ Voice session tracking API for VoiceMode/NegotiationInterface.
 Records voice learning session metrics (time, lookups, interactions).
 """
 
-from datetime import datetime
 from typing import Optional, List
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import utc_now
 from app.core.db import get_db
 from app.models.orm import VoiceSession
 from app.api.deps.auth import get_current_user_id
@@ -107,7 +107,7 @@ async def end_voice_session(
         .where(VoiceSession.id == req.session_id)
         .where(VoiceSession.user_id == user_id)
         .values(
-            ended_at=datetime.now(),
+            ended_at=utc_now(),
             total_active_seconds=req.total_active_seconds,
             is_active=False,
         )

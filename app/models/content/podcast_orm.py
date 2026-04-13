@@ -57,13 +57,15 @@ class PodcastFeed(Base):
 
     etag: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     last_fetched_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP, nullable=True
+        TIMESTAMP(timezone=True), nullable=True
     )
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     # Relationships
@@ -88,7 +90,9 @@ class PodcastFeedSubscription(Base):
     feed_id: Mapped[int] = mapped_column(
         ForeignKey("podcast_feeds.id"), primary_key=True
     )
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     # Relationships
     feed: Mapped["PodcastFeed"] = relationship(
@@ -120,7 +124,9 @@ class PodcastEpisode(Base):
     duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     chapters: Mapped[Optional[List[dict]]] = mapped_column(JSON, nullable=True)
     image_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    published_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    published_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
 
     # Transcription (On-Demand)
     transcript_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -132,7 +138,9 @@ class PodcastEpisode(Base):
     )  # Time-aligned segments: [{"start_time": 0.0, "end_time": 2.5, "text": "...", ...}]
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     # Relationships
     feed: Mapped["PodcastFeed"] = relationship("PodcastFeed", back_populates="episodes")
@@ -170,7 +178,9 @@ class PodcastFavoriteEpisode(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)
     episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     episode: Mapped["PodcastEpisode"] = relationship(
         "PodcastEpisode", back_populates="favorites"
@@ -217,9 +227,11 @@ class UserEpisodeState(Base):
     listened_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )  # For "Recently Played" sorting
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     # Relationships
@@ -309,7 +321,9 @@ class PodcastListeningDelta(Base):
         TIMESTAMP(timezone=True), nullable=False
     )
     ingest_source: Mapped[str] = mapped_column(String(20), default="heartbeat")
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
     session: Mapped["PodcastListeningSession"] = relationship(
         "PodcastListeningSession", back_populates="deltas"
