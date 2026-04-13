@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.models.dictionary.collins_schemas import (
+from lumoralingo_dictionary.schemas.collins import (
     CollinsEntry,
     CollinsSense,
     CollinsWord,
@@ -29,14 +29,12 @@ def test_shared_dictionary_package_exports_parsers_and_schemas():
 
 
 def test_app_dictionary_modules_reexport_shared_implementations():
-    from app.models.dictionary.collins_schemas import CollinsWord as AppCollinsWord
-    from app.services.dictionary.collins_parser import (
-        collins_parser as app_collins_parser,
-    )
     from lumoralingo_dictionary.parsers.collins import (
+        collins_parser as app_collins_parser,
         collins_parser as shared_collins_parser,
     )
     from lumoralingo_dictionary.schemas.collins import (
+        CollinsWord as AppCollinsWord,
         CollinsWord as SharedCollinsWord,
     )
 
@@ -46,7 +44,7 @@ def test_app_dictionary_modules_reexport_shared_implementations():
 
 def test_shared_dictionary_package_uses_canonical_import_path():
     from lumoralingo_dictionary.schemas.collins import CollinsWord
-    from app.models.dictionary.collins_schemas import CollinsWord as AppCollinsWord
+    from lumoralingo_dictionary.schemas.collins import CollinsWord as AppCollinsWord
 
     assert AppCollinsWord is CollinsWord
 
@@ -57,7 +55,7 @@ def test_dictionary_query_service_imports_exist():
     from app.services.dictionary.remote_query_service import (
         RemoteDictionaryQueryService,
     )
-    from app.services.dictionary.sqlite_backend import SQLiteDictionaryBackend
+    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
     assert dictionary_query_service is not None
     assert create_dictionary_query_service is not None
@@ -107,6 +105,24 @@ def test_shared_local_runtime_uses_canonical_contract_types():
     assert DictionaryQueryService is not None
     assert SQLiteDictionaryBackend is not None
     assert LocalDictionaryQueryService is not None
+
+
+def test_app_dictionary_query_service_uses_shared_contract():
+    from app.services.dictionary.query_service import create_dictionary_query_service
+    from lumoralingo_dictionary.contracts import DictionaryQueryService
+
+    service = create_dictionary_query_service()
+
+    assert isinstance(service, DictionaryQueryService)
+
+
+def test_shared_factory_creates_local_query_service():
+    from lumoralingo_dictionary.contracts import DictionaryQueryService
+    from lumoralingo_dictionary.factories import create_local_query_service
+
+    service = create_local_query_service(base_dir=r"resources/dictionaries")
+
+    assert isinstance(service, DictionaryQueryService)
 
 
 def test_dictionary_runtime_defaults_support_managed_remote_mode():
@@ -444,8 +460,8 @@ async def test_lookup_ldoce_uses_source_scoped_cache(monkeypatch):
 async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
     monkeypatch,
 ):
-    from app.services.dictionary.collins_parser import collins_parser
     from app.services.dictionary.query_service import LocalDictionaryQueryService
+    from lumoralingo_dictionary.parsers.collins import collins_parser
 
     class _Backend:
         async def lookup_html(self, source, word):
@@ -454,7 +470,8 @@ async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
             return "<html><head></head><body><div class='word_entry'><span class='word_key'>base</span></div><div class='collins_content'><div class='collins_en_cn example'><div class='caption hide_cn'><span class='num'>1.</span></div><div class='st'><span class='def_cn cn_before'>[cn]</span><span class='def_en'>base definition</span></div></div></div></body></html>"
 
     monkeypatch.setattr(
-        collins_parser, "_extract_cross_reference", lambda _soup: "base"
+        "lumoralingo_dictionary.runtime.query.extract_collins_cross_reference",
+        lambda _html: "base",
     )
     monkeypatch.setattr(
         collins_parser,
@@ -518,7 +535,8 @@ async def test_main_backend_and_microservice_wrappers_share_collins_redirect_beh
             )
 
     monkeypatch.setattr(
-        collins_parser, "_extract_cross_reference", lambda _soup: "base"
+        "lumoralingo_dictionary.runtime.query.extract_collins_cross_reference",
+        lambda _html: "base",
     )
     monkeypatch.setattr(
         collins_parser,

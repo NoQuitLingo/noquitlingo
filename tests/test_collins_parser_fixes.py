@@ -1,4 +1,3 @@
-from bs4 import BeautifulSoup
 from lumoralingo_dictionary.parsers.collins import collins_parser
 
 
@@ -20,6 +19,8 @@ def test_collins_public_redirect_helper_extracts_target_word():
 class TestCollinsParserFixes:
     def test_extract_cross_reference(self):
         """Test extraction of cross-reference target."""
+        from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+
         html = """
         <div class="collins_content"> 
             <div class="collins_en_cn"> 
@@ -33,12 +34,13 @@ class TestCollinsParserFixes:
             </div>
         </div>
         """
-        soup = BeautifulSoup(html, "html.parser")
-        target = collins_parser._extract_cross_reference(soup)
+        target = extract_collins_cross_reference(html)
         assert target == "unequivocal"
 
     def test_extract_cross_reference_plain_text(self):
         """Test extraction of cross-reference defined as plain text."""
+        from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+
         html = """
         <div class="collins_content"> 
             <div class="collins_en_cn"> 
@@ -49,8 +51,7 @@ class TestCollinsParserFixes:
             </div>
         </div>
         """
-        soup = BeautifulSoup(html, "html.parser")
-        target = collins_parser._extract_cross_reference(soup)
+        target = extract_collins_cross_reference(html)
         assert target == "simple_word"
 
     def test_sense_index_starts_at_one(self):

@@ -37,6 +37,9 @@ class RemoteDictionaryQueryService:
         payload = await self._fetch("ldoce", word, include_raw_html)
         return LDOCEWord.model_validate(payload)
 
+    async def is_ready(self) -> bool:
+        return True
+
     async def _fetch(self, source: str, word: str, include_raw_html: bool):
         params = {"include_raw_html": "true"} if include_raw_html else None
         headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None

@@ -2,14 +2,14 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-
-from app.api.routers.learning import dictionary as router
-from app.models.dictionary.collins_schemas import (
+from lumoralingo_dictionary.schemas.collins import (
     CollinsEntry,
     CollinsSense,
     CollinsWord,
 )
-from app.models.dictionary.ldoce_schemas import LDOCEWord
+from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+
+from app.api.routers.learning import dictionary as router
 
 
 @pytest.mark.asyncio
