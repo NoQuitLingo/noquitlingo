@@ -3,6 +3,7 @@ import {
   normalizeBackendOrigin,
 } from "@lumoralingo/shared";
 import { getActiveAccountBackendOrigin } from "../auth/accountProfiles";
+import { getRuntimeOrigin } from "./runtimeOrigin";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -35,10 +36,7 @@ function readBackendSettings(
 export function resolveBackendOrigin(
   storage?: Pick<Storage, "getItem">,
 ): string {
-  const defaultOrigin =
-    typeof window !== "undefined" && typeof window.location?.origin === "string"
-      ? window.location.origin
-      : "http://localhost";
+  const defaultOrigin = getRuntimeOrigin();
 
   const storageWithGet =
     storage ??

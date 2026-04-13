@@ -4,6 +4,7 @@ import {
   getActiveAccountBackendOrigin,
   readAccountRegistry,
 } from "../auth/accountProfiles";
+import { resolveBackendOrigin } from "./backendEndpoint";
 
 type PodcastOfflineScope = {
   backendOrigin: string;
@@ -11,13 +12,6 @@ type PodcastOfflineScope = {
   scopeId: string;
   scopeHash: string;
 };
-
-function resolveWindowOrigin(): string {
-  if (typeof window === "undefined") {
-    return "";
-  }
-  return window.location.origin || "";
-}
 
 function normalizeOrigin(value: string): string {
   const trimmed = value.trim();
@@ -33,8 +27,8 @@ function normalizeOrigin(value: string): string {
   }
 }
 
-function resolveBackendOrigin(): string {
-  const fallbackOrigin = resolveWindowOrigin();
+function resolveOfflineScopeBackendOrigin(): string {
+  const fallbackOrigin = resolveBackendOrigin();
   if (typeof localStorage === "undefined") {
     return fallbackOrigin;
   }
@@ -145,7 +139,7 @@ function hashScope(value: string): string {
 }
 
 export function getPodcastOfflineScope(): PodcastOfflineScope {
-  const backendOrigin = resolveBackendOrigin() || "origin:default";
+  const backendOrigin = resolveOfflineScopeBackendOrigin() || "origin:default";
   const userKey = resolveUserScopeKey();
   const scopeId = `${backendOrigin}::${userKey}`;
   return {

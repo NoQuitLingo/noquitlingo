@@ -14,6 +14,7 @@ import {
   initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage,
 } from "../../api/auth";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 import {
   beginLoginAccountAttempt,
   rollbackLoginAccountAttempt,
@@ -68,19 +69,6 @@ function persistBackendSettings(
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
-}
-
-function getDefaultBackendOrigin(): string {
-  const origin =
-    typeof window !== "undefined" && typeof window.location?.origin === "string"
-      ? window.location.origin
-      : "http://localhost";
-
-  try {
-    return normalizeBackendOrigin(origin);
-  } catch {
-    return "http://localhost";
-  }
 }
 
 export default function LoginPage() {
@@ -209,7 +197,7 @@ export default function LoginPage() {
 
     const targetBackendOrigin = backendOverrideEnabled
       ? normalizeBackendOrigin(backendBaseUrl.trim())
-      : getDefaultBackendOrigin();
+      : getRuntimeOrigin();
 
     let loginAttempt: LoginAccountAttempt | null = null;
 

@@ -1,4 +1,5 @@
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
+import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 
 export const ACCOUNT_REGISTRY_STORAGE_KEY = "auth_account_registry_v1";
 export const LEGACY_ACCESS_TOKEN_KEY = "access_token";
@@ -61,15 +62,7 @@ function cloneDefaultRegistry(): AccountRegistry {
 }
 
 function getDefaultBackendOrigin(): string {
-  const origin =
-    typeof window !== "undefined" && typeof window.location?.origin === "string"
-      ? window.location.origin
-      : "http://localhost";
-  try {
-    return normalizeBackendOrigin(origin);
-  } catch {
-    return "http://localhost";
-  }
+  return getRuntimeOrigin();
 }
 
 function nowIso(): string {
