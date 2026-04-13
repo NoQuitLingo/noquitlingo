@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Response, HTTPException, Query, Depends
 from pydantic import BaseModel
+import asyncio
 import os
 from pathlib import Path
 import mimetypes
@@ -15,6 +16,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+class DictionaryLookupRequest(BaseModel):
+    word: str
 
 
 class DictionaryContextRequest(BaseModel):
@@ -75,6 +80,47 @@ async def get_resource_legacy(path: str):
         raise HTTPException(status_code=404, detail="Resource not found")
 
     return Response(content=content, media_type=media_type)
+
+
+@router.post("/api/dictionary/lookup")
+async def api_dict_lookup(payload: DictionaryLookupRequest):
+    async def _lookup_result(source: str):
+        try:
+            if source == "collins":
+                result = await dictionary_query_service.lookup_collins(
+                    payload.word, include_raw_html=True
+                )
+                label = "Collins COBUILD"
+            else:
+                result = await dictionary_query_service.lookup_ldoce(
+                    payload.word, include_raw_html=True
+                )
+                label = "Longman LDOCE"
+        except Exception:
+            logger.exception("Dictionary lookup adapter source failed: %s", source)
+            return None
+
+        if not getattr(result, "found", False) or not getattr(result, "raw_html", None):
+            return None
+
+        return {
+            "dictionary": label,
+            "entry": payload.word,
+            "definition": result.raw_html,
+            "source_dir": source,
+        }
+
+    collins_result, ldoce_result = await asyncio.gather(
+        _lookup_result("collins"),
+        _lookup_result("ldoce"),
+    )
+
+    results = [
+        result for result in (collins_result, ldoce_result) if result is not None
+    ]
+    if results:
+        return {"results": results}
+    return {"results": [], "error": "No dictionary entries found."}
 
 
 @router.post("/api/dictionary/context")

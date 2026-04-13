@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from httpx import AsyncClient
 from unittest.mock import patch, MagicMock, AsyncMock
@@ -5,9 +7,33 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 @pytest.mark.asyncio
 async def test_api_dictionary_lookup_removed(client: AsyncClient):
-    response = await client.post("/api/dictionary/lookup", json={"word": "hello"})
+    async def _collins(word, include_raw_html=False):
+        return SimpleNamespace(word=word, found=True, raw_html="<div>collins</div>")
 
-    assert response.status_code == 405
+    async def _ldoce(word, include_raw_html=False):
+        return SimpleNamespace(word=word, found=False, raw_html=None)
+
+    with (
+        patch(
+            "app.api.routers.learning.dictionary.dictionary_query_service.lookup_collins",
+            side_effect=_collins,
+        ),
+        patch(
+            "app.api.routers.learning.dictionary.dictionary_query_service.lookup_ldoce",
+            side_effect=_ldoce,
+        ),
+    ):
+        response = await client.post("/api/dictionary/lookup", json={"word": "hello"})
+
+    assert response.status_code == 200
+    assert response.json()["results"] == [
+        {
+            "dictionary": "Collins COBUILD",
+            "entry": "hello",
+            "definition": "<div>collins</div>",
+            "source_dir": "collins",
+        }
+    ]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -125,8 +126,58 @@ async def test_context_paths(monkeypatch):
     assert "error occurred" in err["explanation"]
 
 
-def test_dictionary_router_no_longer_exposes_legacy_lookup_handler():
-    assert not hasattr(router, "api_dict_lookup")
+@pytest.mark.asyncio
+async def test_lookup_adapter_maps_structured_queries_to_legacy_results(monkeypatch):
+    class _Service:
+        async def lookup_collins(self, word, include_raw_html=False):
+            return SimpleNamespace(
+                word=word,
+                found=True,
+                raw_html="<div>collins</div>",
+            )
+
+        async def lookup_ldoce(self, word, include_raw_html=False):
+            return SimpleNamespace(
+                word=word,
+                found=True,
+                raw_html="<div>ldoce</div>",
+            )
+
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
+
+    out = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
+
+    assert out["results"] == [
+        {
+            "dictionary": "Collins COBUILD",
+            "entry": "hello",
+            "definition": "<div>collins</div>",
+            "source_dir": "collins",
+        },
+        {
+            "dictionary": "Longman LDOCE",
+            "entry": "hello",
+            "definition": "<div>ldoce</div>",
+            "source_dir": "ldoce",
+        },
+    ]
+
+
+@pytest.mark.asyncio
+async def test_lookup_adapter_returns_empty_results_when_all_sources_fail(monkeypatch):
+    class _Service:
+        async def lookup_collins(self, word, include_raw_html=False):
+            raise RuntimeError("collins down")
+
+        async def lookup_ldoce(self, word, include_raw_html=False):
+            raise RuntimeError("ldoce down")
+
+    monkeypatch.setattr(router, "dictionary_query_service", _Service())
+
+    out = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
+
+    assert out["results"] == []
+    assert "error" in out
 
 
 @pytest.mark.asyncio

@@ -296,6 +296,7 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Binary assets (images/audio) are served via `/dict-assets/{path}` tunnel.
 - Falls back to MDD cache if file not found on disk.
 - **Structured lookup boundary**: source-specific parsed lookups should go through `app/services/dictionary/query_service.py` (`dictionary_query_service.lookup_collins` / `lookup_ldoce`); the old HTML aggregation lookup path is removed and should not be reintroduced.
+- **Legacy lookup adapter**: `POST /api/dictionary/lookup` is retained only as a thin compatibility adapter for existing frontend callers; it must compose `dictionary_query_service` structured lookups and should not regain manager-owned dictionary scanning/cache logic.
 - **Runtime mode switch**: `DICTIONARY_QUERY_MODE` selects `local` vs `remote`; remote mode uses `DICTIONARY_SERVICE_BASE_URL` and keeps existing response schemas stable.
 - **Concurrency rule**: SQLite compatibility paths should use metadata plus per-request read connections, not one long-lived shared query connection per DB.
 - **Standalone microservice**: the deployable dictionary service lives under `apps/services/dictionary-service/` and exposes `GET /livez`, `GET /readyz`, compatibility `GET /healthz`, and `GET /api/dictionary/collins/{word}` / `GET /api/dictionary/ldoce/{word}` with optional `include_raw_html` and `X-Dictionary-Service-Key`.
