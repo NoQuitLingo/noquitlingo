@@ -12,7 +12,7 @@ import asyncio
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.services.dictionary.dictionary import dict_manager
+from lumoralingo_dictionary.factories import create_local_query_service
 
 # Sample words to extract
 SAMPLE_WORDS = ["run", "beautiful", "simmer", "hello", "work"]
@@ -21,31 +21,25 @@ OUTPUT_DIR = "tests/fixtures"
 
 
 async def main():
-    print("Loading dictionaries...")
-    await dict_manager.load_dictionaries()
+    service = create_local_query_service(base_dir=r"resources/dictionaries")
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     for word in SAMPLE_WORDS:
         print(f"\nLooking up: {word}")
-        results = await dict_manager.lookup(word)
+        result = await service.lookup_ldoce(word, include_raw_html=True)
+        html = result.raw_html or ""
+        if not html:
+            continue
 
-        for result in results:
-            dict_name = result.get("dictionary", "")
-            html = result.get("definition", "")
+        filename = f"ldoce_{word}.html"
+        filepath = os.path.join(OUTPUT_DIR, filename)
 
-            # Check if LDOCE
-            if "LDOCE" in dict_name.upper() or "longman" in dict_name.lower():
-                filename = f"ldoce_{word}.html"
-                filepath = os.path.join(OUTPUT_DIR, filename)
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(html)
 
-                with open(filepath, "w", encoding="utf-8") as f:
-                    f.write(html)
-
-                print(f"  Saved: {filepath} ({len(html)} bytes)")
-
-                # Print first 500 chars for quick inspection
-                print(f"  Preview: {html[:500]}...")
+        print(f"  Saved: {filepath} ({len(html)} bytes)")
+        print(f"  Preview: {html[:500]}...")
 
 
 if __name__ == "__main__":

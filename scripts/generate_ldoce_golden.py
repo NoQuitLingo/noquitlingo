@@ -17,27 +17,19 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.services.dictionary.dictionary import dict_manager
+from lumoralingo_dictionary.factories import create_local_query_service
 from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 async def generate_golden_standard(word: str, output_dir: Path):
     """Generate golden standard HTML and expected JSON for a word."""
 
-    print("🔍 Loading dictionaries...")
-    await dict_manager.load_dictionaries()
+    service = create_local_query_service(base_dir=r"resources/dictionaries")
 
     print(f"🔍 Looking up '{word}' in LDOCE...")
 
-    # Get raw dictionary results
-    results = await dict_manager.lookup(word)
-
-    # Find LDOCE result
-    ldoce_html = None
-    for result in results:
-        if "LDOCE" in result.get("dictionary", "").upper():
-            ldoce_html = result.get("definition", "")
-            break
+    result = await service.lookup_ldoce(word, include_raw_html=True)
+    ldoce_html = result.raw_html
 
     if not ldoce_html:
         print(f"❌ Word '{word}' not found in LDOCE dictionary")

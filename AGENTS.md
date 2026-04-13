@@ -233,7 +233,7 @@ app/
 ├── core/db.py                  # SQLAlchemy async session
 ├── services/                   # Business Logic
 │   ├── llm.py                  # DeepSeek + Gemini Client
-│   ├── dictionary.py           # MDX/MDD Dictionary Manager
+│   ├── dictionary/resource_service.py  # Dictionary asset/resource lifecycle
 │   └── ...
 ├── api/routers/                # FastAPI Routers
 └── models/                     # Pydantic & ORM Models
@@ -290,12 +290,12 @@ ALL generators and routes use this service rather than creating clients directly
 The application supports loading multiple MDX dictionaries simultaneously.
 
 - **Source**: `resources/dictionaries/` (recursive scan at startup).
-- **Backend**: `app.services.dictionary.dict_manager` loads MDX (definitions) and MDD (resources).
+- **App resource boundary**: `app/services/dictionary/resource_service.py` owns dictionary asset/resource discovery plus startup/shutdown lifecycle for `/dict-assets` and `/dict/resource`.
 - **Asset Serving**:
-  - Definitions are rewritten to use absolute proxy paths (`/dict-assets/{subdir}/...`) for CSS/JS.
+  - Dictionary HTML rewriting uses absolute proxy paths (`/dict-assets/{subdir}/...`) for CSS/JS.
   - Binary assets (images/audio) are served via `/dict-assets/{path}` tunnel.
 - Falls back to MDD cache if file not found on disk.
-- **Structured lookup boundary**: source-specific parsed lookups should go through `app/services/dictionary/query_service.py` (`dictionary_query_service.lookup_collins` / `lookup_ldoce`) instead of direct `dict_manager.lookup`.
+- **Structured lookup boundary**: source-specific parsed lookups should go through `app/services/dictionary/query_service.py` (`dictionary_query_service.lookup_collins` / `lookup_ldoce`); the old HTML aggregation lookup path is removed and should not be reintroduced.
 - **Runtime mode switch**: `DICTIONARY_QUERY_MODE` selects `local` vs `remote`; remote mode uses `DICTIONARY_SERVICE_BASE_URL` and keeps existing response schemas stable.
 - **Concurrency rule**: SQLite compatibility paths should use metadata plus per-request read connections, not one long-lived shared query connection per DB.
 - **Standalone microservice**: the deployable dictionary service lives under `apps/services/dictionary-service/` and exposes `GET /livez`, `GET /readyz`, compatibility `GET /healthz`, and `GET /api/dictionary/collins/{word}` / `GET /api/dictionary/ldoce/{word}` with optional `include_raw_html` and `X-Dictionary-Service-Key`.

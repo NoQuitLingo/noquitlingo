@@ -10,9 +10,7 @@ async def setup_integration_data(db_session):
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
     # Note: DictionaryExample cleanup might be needed if tests rely on DB dictionary,
-    # but content_feeder mostly relies on dict_manager (in-memory or separate DB).
-    # Since I cannot easily mock dict_manager's lookup here without complex patching,
-    # I will assume dict_manager works or returns fallback.
+    # but content_feeder mostly relies on dictionary query services or fallback behavior.
 
     # Create Book
     book = WordBook(code="test_int_book", name="Test Integration Book")

@@ -156,7 +156,7 @@ class TestContextServiceAsync:
         """Test dictionary extraction integration."""
         service = ContextService()
 
-        # Mock dict_manager.lookup
+        # Mock structured dictionary query service
         with patch.object(service, "_extract_examples_from_html") as mock_extract:
             mock_extract.return_value = [
                 "Example sentence one.",
