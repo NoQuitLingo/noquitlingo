@@ -10,6 +10,7 @@ import hashlib
 from typing import List, Optional, Tuple
 from bs4 import BeautifulSoup, Tag
 
+from lumoralingo_dictionary.runtime.cache import BoundedResultCache
 from lumoralingo_dictionary.schemas.ldoce import (
     LDOCEAudio,
     LDOCEExample,
@@ -56,8 +57,8 @@ class LDOCEParser:
     # Cache parsed results to avoid re-parsing the same HTML.
     # Key: (hash of HTML, word, include_raw_html)
     # Value: LDOCEWord model
-    _parse_cache: dict = {}  # Simple dict cache with manual eviction
     _cache_max_size: int = 500
+    _parse_cache = BoundedResultCache(max_size=_cache_max_size)
 
     def __init__(self):
         pass
@@ -108,14 +109,7 @@ class LDOCEParser:
                 )
 
             # Add to cache (with simple eviction if too large)
-            if len(self._parse_cache) >= self._cache_max_size:
-                # Remove oldest entry (FIFO-ish by clearing half)
-                keys_to_remove = list(self._parse_cache.keys())[
-                    : self._cache_max_size // 2
-                ]
-                for k in keys_to_remove:
-                    del self._parse_cache[k]
-            self._parse_cache[cache_key] = result
+            self._parse_cache.set(cache_key, result)
 
             return result
 

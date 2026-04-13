@@ -65,6 +65,36 @@ def test_dictionary_query_service_imports_exist():
     assert SQLiteDictionaryBackend is not None
 
 
+def test_process_dictionary_html_uses_injected_asset_url_policy():
+    from lumoralingo_dictionary.html import process_dictionary_html
+
+    html = "<html><head></head><body><img src='foo.png'><link href='style.css'></body></html>"
+    result = process_dictionary_html(
+        html,
+        dict_name="Collins.db",
+        subdir="collins",
+        resource_url_builder=lambda path: f"/custom/resource/{path}",
+        asset_url_builder=lambda path, subdir: f"/custom/assets/{subdir}/{path}",
+    )
+
+    assert "/custom/resource/foo.png" in result
+    assert "/custom/assets/collins/style.css" in result
+
+
+def test_shared_runtime_cache_respects_max_size():
+    from lumoralingo_dictionary.runtime.cache import BoundedResultCache
+
+    cache = BoundedResultCache(max_size=2)
+    cache.set(("a",), 1)
+    cache.set(("b",), 2)
+    cache.set(("c",), 3)
+
+    assert len(cache) <= 2
+    assert cache.get(("a",)) is None
+    assert cache.get(("b",)) == 2
+    assert cache.get(("c",)) == 3
+
+
 def test_dictionary_runtime_defaults_support_managed_remote_mode():
     from app.config import Settings
 
@@ -440,3 +470,70 @@ async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
     assert result.entry is not None
     assert result.entry.headword == "base"
     assert len(result.entry.senses) > 0
+
+
+@pytest.mark.asyncio
+async def test_main_backend_and_microservice_wrappers_share_collins_redirect_behavior(
+    monkeypatch,
+):
+    from app.services.dictionary.query_service import (
+        LocalDictionaryQueryService as AppLocalDictionaryQueryService,
+    )
+    from dictionary_service.services.query_service import (
+        LocalDictionaryQueryService as ServiceLocalDictionaryQueryService,
+    )
+    from lumoralingo_dictionary.parsers.collins import collins_parser
+
+    class _Backend:
+        async def lookup_html(self, source, word):
+            assert source == "collins"
+            if word == "alias":
+                return (
+                    "<html><head></head><body>"
+                    "<div class='word_entry'><span class='word_key'>alias</span></div>"
+                    "</body></html>"
+                )
+            return (
+                "<html><head></head><body>"
+                "<div class='word_entry'><span class='word_key'>base</span></div>"
+                "<div class='collins_content'><div class='collins_en_cn example'>"
+                "<div class='caption hide_cn'><span class='num'>1.</span></div>"
+                "<div class='st'><span class='def_cn cn_before'>[cn]</span>"
+                "<span class='def_en'>base definition</span></div></div></div>"
+                "</body></html>"
+            )
+
+    monkeypatch.setattr(
+        collins_parser, "_extract_cross_reference", lambda _soup: "base"
+    )
+    monkeypatch.setattr(
+        collins_parser,
+        "parse",
+        lambda html, word, include_raw_html=False: (
+            CollinsWord(
+                word=word,
+                found=True,
+                entry=CollinsEntry(
+                    headword="base",
+                    senses=[CollinsSense(index=1, definition="base definition")],
+                ),
+            )
+            if word == "base"
+            else CollinsWord(
+                word=word,
+                found=True,
+                entry=CollinsEntry(headword=word, senses=[]),
+            )
+        ),
+    )
+
+    app_result = await AppLocalDictionaryQueryService(
+        backend=_Backend()
+    ).lookup_collins("alias")
+    service_result = await ServiceLocalDictionaryQueryService(
+        backend=_Backend()
+    ).lookup_collins("alias")
+
+    assert app_result.model_dump() == service_result.model_dump()
+    assert app_result.entry is not None
+    assert app_result.entry.headword == "base"

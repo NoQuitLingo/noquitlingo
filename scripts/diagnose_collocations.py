@@ -5,7 +5,7 @@ Compares HTML content with parsed results.
 
 from pathlib import Path
 from bs4 import BeautifulSoup
-from app.services.dictionary.ldoce_parser import ldoce_parser
+from lumoralingo_dictionary.parsers.ldoce import LDOCEParser, ldoce_parser
 
 
 def main():
@@ -95,8 +95,6 @@ def main():
     print("-" * 50)
 
     # Run specific check on parser method
-    from app.services.dictionary.ldoce_parser import LDOCEParser
-
     parser = LDOCEParser()
 
     # Get first entry's buttons container

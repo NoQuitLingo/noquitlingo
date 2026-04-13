@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.services.dictionary.dictionary import dict_manager
-from app.services.dictionary.ldoce_parser import ldoce_parser
+from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 async def generate_golden_standard(word: str, output_dir: Path):

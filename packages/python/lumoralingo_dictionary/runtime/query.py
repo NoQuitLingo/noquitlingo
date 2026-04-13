@@ -12,6 +12,7 @@ from lumoralingo_dictionary.parsers.collins import (
 )
 from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
 from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+from lumoralingo_dictionary.runtime.cache import BoundedResultCache
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
@@ -33,7 +34,9 @@ class LocalDictionaryQueryService:
                 "backend is required for shared LocalDictionaryQueryService"
             )
         self._backend = backend
-        self._cache: dict[tuple[str, str, bool], CollinsWord | LDOCEWord] = {}
+        self._cache: BoundedResultCache[
+            tuple[str, str, bool], CollinsWord | LDOCEWord
+        ] = BoundedResultCache(max_size=cache_max_size)
         self._inflight: dict[tuple[str, str, bool], asyncio.Task] = {}
         self._cache_max_size = cache_max_size
 
@@ -155,11 +158,7 @@ class LocalDictionaryQueryService:
         return result
 
     def _cache_result(self, key, result):
-        if len(self._cache) >= self._cache_max_size:
-            keys_to_remove = list(self._cache.keys())[: self._cache_max_size // 2]
-            for cache_key in keys_to_remove:
-                del self._cache[cache_key]
-        self._cache[key] = result
+        self._cache.set(key, result)
 
 
 def create_local_dictionary_query_service(

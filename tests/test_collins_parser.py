@@ -5,7 +5,7 @@ Tests for Collins Dictionary Parser
 import pytest
 from pathlib import Path
 
-from app.services.dictionary.collins_parser import collins_parser
+from lumoralingo_dictionary.parsers.collins import collins_parser
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
