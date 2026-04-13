@@ -39,6 +39,34 @@ async def test_dictionary_microservice_backend_loads_source_metadata(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_shared_runtime_query_service_logs_lookup_outcome(caplog):
+    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
+
+    class _Backend:
+        async def lookup_html(self, source, word):
+            assert source == "collins"
+            assert word == "mucus"
+            return (
+                "<html><head></head><body>"
+                "<div class='word_entry'><span class='word_key'>mucus</span></div>"
+                "<div class='collins_content'><div class='hom'><div class='sense'>"
+                "<div class='def'>sticky liquid</div>"
+                "</div></div></div></body></html>"
+            )
+
+    service = LocalDictionaryQueryService(backend=_Backend())
+
+    with caplog.at_level(logging.INFO):
+        first = await service.lookup_collins("mucus")
+        second = await service.lookup_collins("mucus")
+
+    assert first.found is True
+    assert second.found is True
+    assert any("dictionary_lookup_complete" in message for message in caplog.messages)
+    assert any("dictionary_cache_hit" in message for message in caplog.messages)
+
+
+@pytest.mark.asyncio
 async def test_dictionary_service_logs_lookup_outcome(caplog):
     from dictionary_service.services.query_service import LocalDictionaryQueryService
 

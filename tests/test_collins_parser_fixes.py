@@ -1,9 +1,23 @@
-
 from bs4 import BeautifulSoup
 from app.services.dictionary.collins_parser import collins_parser
 
+
+def test_collins_public_redirect_helper_extracts_target_word():
+    from lumoralingo_dictionary.parsers import extract_collins_cross_reference
+
+    html = """
+    <div class="collins_content">
+        <div class="collins_en_cn">
+            <span class="text_gray">see:</span>
+            <a class="explain" href="entry://unequivocal#unequivocally">unequivocal</a>
+        </div>
+    </div>
+    """
+
+    assert extract_collins_cross_reference(html) == "unequivocal"
+
+
 class TestCollinsParserFixes:
-    
     def test_extract_cross_reference(self):
         """Test extraction of cross-reference target."""
         html = """
@@ -38,7 +52,7 @@ class TestCollinsParserFixes:
         soup = BeautifulSoup(html, "html.parser")
         target = collins_parser._extract_cross_reference(soup)
         assert target == "simple_word"
-        
+
     def test_sense_index_starts_at_one(self):
         """Test that sense index defaults to 1 if missing or 0."""
         # HTML with no num element

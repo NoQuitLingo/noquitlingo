@@ -551,3 +551,12 @@ class CollinsParser:
 
 # Singleton instance
 collins_parser = CollinsParser()
+
+
+def extract_collins_cross_reference(html: str) -> Optional[str]:
+    """Extract Collins cross-reference target from entry HTML."""
+    if not html or not html.strip():
+        return None
+
+    soup = BeautifulSoup(html, "lxml")
+    return collins_parser._extract_cross_reference(soup)

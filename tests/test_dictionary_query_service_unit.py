@@ -267,6 +267,31 @@ def test_create_dictionary_query_service_supports_remote_impl(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_shared_runtime_sqlite_backend_loads_source_metadata(monkeypatch):
+    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+
+    backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
+
+    monkeypatch.setattr(
+        "lumoralingo_dictionary.runtime.backends.os.path.exists", lambda _p: True
+    )
+    monkeypatch.setattr(
+        "lumoralingo_dictionary.runtime.backends.os.walk",
+        lambda _p: [
+            (r"resources/dictionaries/collins", [], ["CollinsCOBUILD.db"]),
+            (r"resources/dictionaries/ldoce", [], ["LDOCE6.db"]),
+        ],
+    )
+
+    await backend.load()
+
+    assert backend.is_loaded is True
+    assert len(backend.sources["collins"]) == 1
+    assert len(backend.sources["ldoce"]) == 1
+    assert "conn" not in backend.sources["collins"][0]
+
+
+@pytest.mark.asyncio
 async def test_sqlite_backend_loads_source_metadata_without_shared_connections(
     monkeypatch,
 ):
