@@ -2,6 +2,13 @@
 
 Standalone dictionary microservice for Collins and LDOCE structured lookups.
 
+## Ownership Boundary
+
+- The shared publishable unit is `lumoralingo-dictionary` under `packages/python/lumoralingo_dictionary/`.
+- The package now uses a standard `src/lumoralingo_dictionary/` layout.
+- The package owns the canonical dictionary contracts, schemas, parsers, and default local runtime implementation.
+- `apps/services/dictionary-service/` remains an in-repo runtime application that depends on that package; it is not the publishable unit.
+
 ## Run Locally
 
 Run from the repository root. The root `pyproject.toml` now installs the shared package dependency `lumoralingo-dictionary` from `packages/python/lumoralingo_dictionary`.
@@ -59,5 +66,6 @@ Both dictionary endpoints support `include_raw_html=true` and optional `X-Dictio
 ## Backend Client Contract
 
 - Remote calls go through `app/services/dictionary/remote_query_service.py`.
+- Backend composition goes through `app/services/dictionary/query_service.py`, but the canonical query contract lives in `lumoralingo_dictionary.contracts`.
 - Successful requests preserve the existing structured Collins/LDOCE response schemas.
 - Upstream HTTP failures are wrapped as `DictionaryServiceClientError`, so backend callers get a dictionary-service-specific failure instead of a raw `httpx` exception.
