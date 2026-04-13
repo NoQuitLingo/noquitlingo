@@ -14,13 +14,8 @@ dependencies = [
     "pydantic>=2",
 ]
 
-[tool.setuptools]
-packages = [
-    "lumoralingo_dictionary",
-    "lumoralingo_dictionary.parsers",
-    "lumoralingo_dictionary.schemas",
-    "lumoralingo_dictionary.runtime",
-]
-
 [tool.setuptools.package-dir]
-lumoralingo_dictionary = "."
+"" = "src"
+
+[tool.setuptools.packages.find]
+where = ["src"]

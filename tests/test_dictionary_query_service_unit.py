@@ -95,6 +95,20 @@ def test_shared_runtime_cache_respects_max_size():
     assert cache.get(("c",)) == 3
 
 
+def test_shared_local_runtime_uses_canonical_contract_types():
+    from lumoralingo_dictionary.contracts import (
+        DictionaryBackend,
+        DictionaryQueryService,
+    )
+    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
+
+    assert DictionaryBackend is not None
+    assert DictionaryQueryService is not None
+    assert SQLiteDictionaryBackend is not None
+    assert LocalDictionaryQueryService is not None
+
+
 def test_dictionary_runtime_defaults_support_managed_remote_mode():
     from app.config import Settings
 

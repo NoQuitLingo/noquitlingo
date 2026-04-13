@@ -4,8 +4,8 @@ import asyncio
 import inspect
 import logging
 from time import perf_counter
-from typing import Protocol
 
+from lumoralingo_dictionary.contracts import DictionaryBackend
 from lumoralingo_dictionary.parsers.collins import (
     collins_parser,
     extract_collins_cross_reference,
@@ -17,10 +17,6 @@ from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 logger = logging.getLogger(__name__)
-
-
-class DictionaryBackend(Protocol):
-    async def lookup_html(self, source: str, word: str) -> str | None: ...
 
 
 class LocalDictionaryQueryService:

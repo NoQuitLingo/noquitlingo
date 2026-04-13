@@ -2,19 +2,17 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Literal, Optional
+from typing import Optional
 
 import aiosqlite
 
+from lumoralingo_dictionary.contracts import DictionarySource
 from lumoralingo_dictionary.html import (
     decode_dictionary_definition,
     process_dictionary_html,
 )
 
 logger = logging.getLogger(__name__)
-
-
-DictionarySource = Literal["collins", "ldoce"]
 
 
 class SQLiteDictionaryBackend:
