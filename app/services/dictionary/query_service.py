@@ -3,20 +3,8 @@ from __future__ import annotations
 from app.config import settings
 from lumoralingo_dictionary.contracts import DictionaryQueryService
 from lumoralingo_dictionary.factories import create_local_query_service
-from lumoralingo_dictionary.runtime.query import (
-    LocalDictionaryQueryService as SharedLocalDictionaryQueryService,
-)
+
 from app.services.dictionary.remote_query_service import RemoteDictionaryQueryService
-from app.services.dictionary.sqlite_backend import SQLiteDictionaryBackend
-
-
-class LocalDictionaryQueryService(SharedLocalDictionaryQueryService):
-    def __init__(
-        self, backend: SQLiteDictionaryBackend | None = None, cache_max_size: int = 500
-    ):
-        super().__init__(
-            backend=backend or SQLiteDictionaryBackend(), cache_max_size=cache_max_size
-        )
 
 
 def create_dictionary_query_service() -> DictionaryQueryService:

@@ -6,7 +6,9 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 
 @pytest.mark.asyncio
-async def test_api_dictionary_lookup_removed(client: AsyncClient):
+async def test_api_dictionary_lookup_adapter_returns_legacy_results(
+    client: AsyncClient,
+):
     async def _collins(word, include_raw_html=False):
         return SimpleNamespace(word=word, found=True, raw_html="<div>collins</div>")
 

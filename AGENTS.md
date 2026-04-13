@@ -2,6 +2,8 @@
 
 This file is long-term memory for coding agents working in this repository. Keep it updated with stable decisions and pitfalls; avoid adding short-lived process notes.
 
+`AGENTS.md` is the maintained source of truth for agent memory in this repo. `CLAUDE.md` and `GEMINI.md` are derived copies and should not be updated independently.
+
 ## Project Overview
 
 This is a comprehensive AI-powered English learning platform that combines:
@@ -356,9 +358,10 @@ The application supports loading multiple MDX dictionaries simultaneously.
 
 High-quality structured data from Collins COBUILD dictionary.
 
-- **Parser**: `app/services/dictionary/collins_parser.py`
-- **Models**: `app/models/dictionary/collins_schemas.py` (Pydantic models).
+- **Parser**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/collins.py`
+- **Models**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/collins.py`
 - **API**: `GET /api/dictionary/collins/{word}`
+- **Ownership**: parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package; app code should consume the shared package rather than reintroducing app-local parser or schema shims.
 
 > See: [Dictionary Maintenance Playbook](docs/skills/dictionary-maintenance.md)
 
@@ -366,9 +369,10 @@ High-quality structured data from Collins COBUILD dictionary.
 
 Structured data from Longman LDOCE6++ dictionary.
 
-- **Parser**: `app/services/dictionary/ldoce_parser.py`
-- **Models**: `app/models/dictionary/ldoce_schemas.py` (Pydantic models).
+- **Parser**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/ldoce.py`
+- **Models**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/ldoce.py`
 - **API**: `GET /api/dictionary/ldoce/{word}`
+- **Ownership**: parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package; app code should consume the shared package rather than reintroducing app-local parser or schema shims.
 
 ### Podcast System
 

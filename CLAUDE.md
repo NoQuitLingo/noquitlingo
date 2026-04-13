@@ -2,6 +2,8 @@
 
 This file is long-term memory for coding agents working in this repository. Keep it updated with stable decisions and pitfalls; avoid adding short-lived process notes.
 
+`AGENTS.md` is the maintained source of truth for agent memory in this repo. `CLAUDE.md` and `GEMINI.md` are derived copies and should not be updated independently.
+
 ## Project Overview
 
 This is a comprehensive AI-powered English learning platform that combines:
@@ -233,13 +235,23 @@ app/
 ├── core/db.py                  # SQLAlchemy async session
 ├── services/                   # Business Logic
 │   ├── llm.py                  # DeepSeek + Gemini Client
-│   ├── dictionary.py           # MDX/MDD Dictionary Manager
+│   ├── dictionary/resource_service.py  # Dictionary asset/resource lifecycle
 │   └── ...
 ├── api/routers/                # FastAPI Routers
 └── models/                     # Pydantic & ORM Models
 ```
 
 - **API router composition**: `app/api/router.py` is the single aggregation entry that composes feature-interface package routers (`app/api/routers/core/`, `app/api/routers/content_interfaces/`, `app/api/routers/learning/`, `app/api/routers/voice_interfaces/`, `app/api/routers/ai_tools/`, `app/api/routers/aui/`); each package internally includes its own sub-routers; `app/app_factory.py` includes this composed router.
+
+### Backend Maintainability Boundaries (Phase 2)
+
+- Router/service dependency rule is strict: service modules must not import from `app.api.routers.*`; orchestration shared across routes belongs in `app/services/*`.
+- Podcast transcription orchestration ownership is `app/services/content/podcast_transcription_service.py`; routers and source-subscription flows call this service instead of cross-calling router helpers.
+- Learning write-command orchestration ownership is service-first: `app/services/learning/review_command_service.py` and `app/services/learning/sentence_study_recording_service.py`; routers map request/response and HTTP exceptions only.
+- Podcast domain split contract: `PodcastService` is a facade; feed/query logic lives in `app/services/content/podcast_feed_service.py`, playback state in `app/services/content/podcast_playback_state_service.py`, favorites in `app/services/content/podcast_favorite_service.py`.
+- Vocabulary usage aggregation pipeline is centralized in `app/services/learning/vocabulary_usage_pipeline.py`; `vocabulary_service.fetch_word_usages` composes pipeline steps while keeping public signatures stable.
+- Unfamiliar items aggregation pipeline is centralized in `app/services/learning/unfamiliar_items_pipeline.py`; service keeps cache/version and response behavior unchanged.
+- Learning mutation cache-bump policy is centralized in `app/services/core/cache_invalidation.py` (`invalidate_vocab_review_content`, `invalidate_vocab_and_content`) and should be reused instead of ad-hoc multi-line version bumps.
 
 ## Core Systems (Detailed Documentation)
 
@@ -280,11 +292,20 @@ ALL generators and routes use this service rather than creating clients directly
 The application supports loading multiple MDX dictionaries simultaneously.
 
 - **Source**: `resources/dictionaries/` (recursive scan at startup).
-- **Backend**: `app.services.dictionary.dict_manager` loads MDX (definitions) and MDD (resources).
+- **App resource boundary**: `app/services/dictionary/resource_service.py` owns dictionary asset/resource discovery plus startup/shutdown lifecycle for `/dict-assets` and `/dict/resource`.
 - **Asset Serving**:
-  - Definitions are rewritten to use absolute proxy paths (`/dict-assets/{subdir}/...`) for CSS/JS.
+  - Dictionary HTML rewriting uses absolute proxy paths (`/dict-assets/{subdir}/...`) for CSS/JS.
   - Binary assets (images/audio) are served via `/dict-assets/{path}` tunnel.
 - Falls back to MDD cache if file not found on disk.
+- **Structured lookup boundary**: source-specific parsed lookups should go through `app/services/dictionary/query_service.py` (`dictionary_query_service.lookup_collins` / `lookup_ldoce`); the old HTML aggregation lookup path is removed and should not be reintroduced.
+- **Legacy lookup adapter**: `POST /api/dictionary/lookup` is retained only as a thin compatibility adapter for existing frontend callers; it must compose `dictionary_query_service` structured lookups and should not regain manager-owned dictionary scanning/cache logic.
+- **Runtime mode switch**: `DICTIONARY_QUERY_MODE` selects `local` vs `remote`; remote mode uses `DICTIONARY_SERVICE_BASE_URL` and keeps existing response schemas stable.
+- **Concurrency rule**: SQLite compatibility paths should use metadata plus per-request read connections, not one long-lived shared query connection per DB.
+- **Standalone microservice**: the deployable dictionary service lives under `apps/services/dictionary-service/` and exposes `GET /livez`, `GET /readyz`, compatibility `GET /healthz`, and `GET /api/dictionary/collins/{word}` / `GET /api/dictionary/ldoce/{word}` with optional `include_raw_html` and `X-Dictionary-Service-Key`.
+- **Shared dictionary package**: the canonical dictionary package lives under `packages/python/lumoralingo_dictionary/` with `src/lumoralingo_dictionary/` layout and is installed as `lumoralingo-dictionary`, imported in code as `lumoralingo_dictionary`; it owns dictionary contracts, schemas, parsers, and default local runtime/factory helpers. Both the main backend and the standalone dictionary service should depend on this package instead of defining app-local schema/protocol shims.
+- **Managed dev dictionary runtime**: backend local development defaults to `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`, and `DICTIONARY_SERVICE_MANAGED=true`; the backend auto-starts the dictionary service only for loopback targets.
+- **Desktop dictionary runtime**: packaged desktop starts dictionary sidecar before backend sidecar and injects remote dictionary env into the backend sidecar; desktop readiness probes should target `/readyz`, while desktop dev can keep dictionary sidecar off because the external backend auto-manages local dictionary startup.
+- **Production dictionary runtime**: `deploy/docker-compose.yml` now models `dictionary-service` as a sibling container to `app`; production app containers must keep `DICTIONARY_SERVICE_MANAGED=false`, talk to the service over internal networking, and use `/readyz` as the primary container health probe.
 
 ### Weak Points Dashboard
 
@@ -304,6 +325,9 @@ The application supports loading multiple MDX dictionaries simultaneously.
   - Navigation consistency is strict: use `navigateBackOr` and reuse `AppTopNav` across top-level routes; `Library` and `Discover` source tabs remain responsibility-split.
   - Podcast collection routing/count contracts on nav (`/nav?collection=podcast`, `/api/podcast/feeds`) must be preserved.
   - Theme contracts remain token-driven (`bg`/`semantic`/`chart` split), and performance heatmap keeps dedicated 365-day data contract.
+  - Study-time timezone contract is strict: analytics timestamps use UTC semantics (`TIMESTAMPTZ`), and DB sessions enforce UTC in `app/core/db.py`; do not reintroduce naive local-wall-clock assumptions in performance queries.
+  - `/api/performance/study-time` timezone handling must stay IANA-based (`tz` query), with invalid values falling back to `UTC` and response metadata including requested/resolved timezone context.
+  - Daily study-time output must prune future local-day buckets (relative to the resolved timezone) to avoid phantom "tomorrow" bars on the stats heatmap.
   - Web media/resource URL resolution must be centralized in `apps/web/src/utils/mediaUrl.ts`; for browser-native URL sinks (`img/src`, `audio/src`, `sendBeacon`, etc.) use `resolveBackendResourceUrl` / `buildContentAssetUrl` / `resolveCoverImageUrl`, and avoid ad-hoc `resolveApiUrl(...)` or relative `/api/...` string assembly in views/components.
   - Nav cover/thumbnail URLs from backend payloads (especially relative `/api/content/asset?...`) must be resolved with backend-origin helpers so desktop/web backend override does not fall back to local dev origin and trigger `404`.
   - For cross-origin desktop override over plain HTTP IP origins, nav cover asset URLs should include access-token query fallback (`token=...`) because refresh-token cookies may be unavailable on subresource requests; otherwise `/api/content/asset` can fail with `401`.
@@ -334,9 +358,10 @@ The application supports loading multiple MDX dictionaries simultaneously.
 
 High-quality structured data from Collins COBUILD dictionary.
 
-- **Parser**: `app/services/dictionary/collins_parser.py`
-- **Models**: `app/models/dictionary/collins_schemas.py` (Pydantic models).
+- **Parser**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/collins.py`
+- **Models**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/collins.py`
 - **API**: `GET /api/dictionary/collins/{word}`
+- **Ownership**: parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package; app code should consume the shared package rather than reintroducing app-local parser or schema shims.
 
 > See: [Dictionary Maintenance Playbook](docs/skills/dictionary-maintenance.md)
 
@@ -344,9 +369,10 @@ High-quality structured data from Collins COBUILD dictionary.
 
 Structured data from Longman LDOCE6++ dictionary.
 
-- **Parser**: `app/services/dictionary/ldoce_parser.py`
-- **Models**: `app/models/dictionary/ldoce_schemas.py` (Pydantic models).
+- **Parser**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/ldoce.py`
+- **Models**: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/ldoce.py`
 - **API**: `GET /api/dictionary/ldoce/{word}`
+- **Ownership**: parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package; app code should consume the shared package rather than reintroducing app-local parser or schema shims.
 
 ### Podcast System
 
@@ -358,6 +384,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
   - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Podcast v2 delta timestamp contract is UTC-aware (`podcast_listening_deltas.occurred_at`): keep epoch/client timestamp conversion in UTC and avoid naive datetime writes.
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` (including `sendBeacon` ingest URL and remote `audio_url` playback fallback) so backend override applies consistently.
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
@@ -463,15 +490,15 @@ A centralized logging system that collects both frontend and backend logs.
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category        | Description                   | Color  |
+| Category | Description | Color |
 | --------------- | ----------------------------- | ------ |
-| `user_input`    | User speech/text, STT results | Blue   |
-| `agent_output`  | AI responses, TTS             | Green  |
-| `function_call` | Tool/function executions      | Violet |
-| `audio`         | Audio processing, chunks      | Cyan   |
-| `network`       | API calls, WebSocket, latency | Yellow |
-| `lifecycle`     | Connect/disconnect/init       | White  |
-| `general`       | Default                       | White  |
+| `user_input` | User speech/text, STT results | Blue |
+| `agent_output` | AI responses, TTS | Green |
+| `function_call` | Tool/function executions | Violet |
+| `audio` | Audio processing, chunks | Cyan |
+| `network` | API calls, WebSocket, latency | Yellow |
+| `lifecycle` | Connect/disconnect/init | White |
+| `general` | Default | White |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 

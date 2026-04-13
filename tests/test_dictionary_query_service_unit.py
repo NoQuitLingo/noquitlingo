@@ -326,6 +326,25 @@ def test_create_dictionary_query_service_supports_remote_impl(monkeypatch):
     assert isinstance(service, RemoteDictionaryQueryService)
 
 
+def test_create_dictionary_query_service_uses_shared_local_factory(monkeypatch):
+    from app.services.dictionary import query_service
+
+    sentinel = object()
+    recorded: dict[str, object] = {}
+
+    def _factory(*, base_dir: str):
+        recorded["base_dir"] = base_dir
+        return sentinel
+
+    monkeypatch.setattr(query_service.settings, "DICTIONARY_QUERY_MODE", "local")
+    monkeypatch.setattr(query_service, "create_local_query_service", _factory)
+
+    service = query_service.create_dictionary_query_service()
+
+    assert service is sentinel
+    assert recorded == {"base_dir": "resources/dictionaries"}
+
+
 @pytest.mark.asyncio
 async def test_shared_runtime_sqlite_backend_loads_source_metadata(monkeypatch):
     from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
@@ -406,7 +425,7 @@ async def test_lookup_html_only_reads_requested_source(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_lookup_collins_deduplicates_inflight_requests(monkeypatch):
-    from app.services.dictionary.query_service import LocalDictionaryQueryService
+    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
 
     class _Backend:
         def __init__(self):
@@ -436,7 +455,7 @@ async def test_lookup_collins_deduplicates_inflight_requests(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_lookup_ldoce_uses_source_scoped_cache(monkeypatch):
-    from app.services.dictionary.query_service import LocalDictionaryQueryService
+    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
 
     class _Backend:
         def __init__(self):
@@ -460,8 +479,8 @@ async def test_lookup_ldoce_uses_source_scoped_cache(monkeypatch):
 async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
     monkeypatch,
 ):
-    from app.services.dictionary.query_service import LocalDictionaryQueryService
     from lumoralingo_dictionary.parsers.collins import collins_parser
+    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
 
     class _Backend:
         async def lookup_html(self, source, word):
@@ -507,13 +526,13 @@ async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
 async def test_main_backend_and_microservice_wrappers_share_collins_redirect_behavior(
     monkeypatch,
 ):
-    from app.services.dictionary.query_service import (
-        LocalDictionaryQueryService as AppLocalDictionaryQueryService,
-    )
     from dictionary_service.services.query_service import (
         LocalDictionaryQueryService as ServiceLocalDictionaryQueryService,
     )
     from lumoralingo_dictionary.parsers.collins import collins_parser
+    from lumoralingo_dictionary.runtime.query import (
+        LocalDictionaryQueryService as SharedLocalDictionaryQueryService,
+    )
 
     class _Backend:
         async def lookup_html(self, source, word):
@@ -559,7 +578,7 @@ async def test_main_backend_and_microservice_wrappers_share_collins_redirect_beh
         ),
     )
 
-    app_result = await AppLocalDictionaryQueryService(
+    app_result = await SharedLocalDictionaryQueryService(
         backend=_Backend()
     ).lookup_collins("alias")
     service_result = await ServiceLocalDictionaryQueryService(

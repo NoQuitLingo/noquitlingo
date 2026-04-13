@@ -76,3 +76,17 @@ async def test_dictionary_resource_service_loads_sqlite_sources_and_reads_resour
     assert len(service.databases) == 1
     assert content == b"WAV"
     assert media_type in {"audio/x-wav", "audio/wav"}
+
+
+@pytest.mark.asyncio
+async def test_dictionary_resource_service_shutdown_resets_state():
+    from app.services.dictionary.resource_service import DictionaryResourceService
+
+    service = DictionaryResourceService(base_dir=r"resources/dictionaries")
+    service.databases.append({"name": "demo.db"})
+    service.loaded = True
+
+    await service.shutdown()
+
+    assert service.databases == []
+    assert service.loaded is False
