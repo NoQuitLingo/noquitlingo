@@ -243,7 +243,7 @@ const WordInspector = ({
   if (!selectedWord) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
+    <div className="fixed inset-0 z-[90] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
       {/* Backdrop for mobile only - blurred */}
       <div
         className="pointer-events-auto absolute inset-0 bg-accent-primary/70 backdrop-blur-sm md:bg-transparent"

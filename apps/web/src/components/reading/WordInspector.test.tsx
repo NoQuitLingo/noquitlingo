@@ -20,4 +20,10 @@ describe("WordInspector known-state action", () => {
 
     expect(html).toContain("Unmark Known");
   });
+
+  it("renders above the reading lookup drawer layer", () => {
+    const html = renderToString(<WordInspector {...baseProps} />);
+
+    expect(html).toContain("z-[90]");
+  });
 });
