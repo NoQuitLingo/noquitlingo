@@ -42,6 +42,10 @@ import {
   type ReadingLookupItem,
 } from "./markerMode";
 import { mapVocabularyLookupLogsToItems } from "./lookupItems";
+import {
+  getDesktopLookupTriggerStyle,
+  READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS,
+} from "./desktopInsets";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 import {
@@ -1093,7 +1097,8 @@ const ReadingMode = () => {
       {!lookupSidebarOpen && (
         <button
           onClick={() => setLookupSidebarOpen(true)}
-          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className="hidden lg:flex fixed right-0 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          style={getDesktopLookupTriggerStyle()}
           title="Expand lookup list"
         >
           <ListChecks className="w-4 h-4" />
@@ -1102,7 +1107,9 @@ const ReadingMode = () => {
       )}
 
       {lookupSidebarOpen && (
-        <aside className="hidden lg:flex fixed right-0 top-4 bottom-4 z-[80] w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden">
+        <aside
+          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 z-[80] w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
+        >
           <div className="p-3 border-b border-border flex items-center justify-between">
             <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
               Reading Lookups
