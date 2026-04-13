@@ -120,12 +120,12 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         async def stop_listener(self):
             calls.append("stop_listener")
 
-    class _DictManager:
-        async def load_dictionaries(self):
-            calls.append("load_dictionaries")
+    class _DictionaryResourceService:
+        async def load(self):
+            calls.append("dictionary_resource_load")
 
         async def shutdown(self):
-            calls.append("dict_shutdown")
+            calls.append("dictionary_resource_shutdown")
 
     class _PodcastService:
         async def start_cache_refresher(self, initial_delay):
@@ -136,7 +136,11 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
             calls.append("analyze_all_epubs")
             raise RuntimeError("analysis failed")
 
-    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setattr(
+        app_factory,
+        "dictionary_resource_service",
+        _DictionaryResourceService(),
+    )
     monkeypatch.setitem(
         sys.modules,
         "app.services.aui.aui_input",
@@ -183,7 +187,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         return task
 
     async def _wait_for(task, timeout):
-        if "load_dictionaries" in task.name:
+        if "load" in task.name:
             raise asyncio.TimeoutError()
         if "start_cache_refresher" in task.name:
             raise RuntimeError("wait failed")
@@ -197,7 +201,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         assert "start_listener" in calls
 
     assert "stop_listener" in calls
-    assert "dict_shutdown" in calls
+    assert "dictionary_resource_shutdown" in calls
     assert len(tasks) >= 3
 
 
@@ -212,12 +216,12 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         async def stop_listener(self):
             calls.append("stop_listener")
 
-    class _DictManager:
-        async def load_dictionaries(self):
-            calls.append("load_dictionaries")
+    class _DictionaryResourceService:
+        async def load(self):
+            calls.append("dictionary_resource_load")
 
         async def shutdown(self):
-            calls.append("dict_shutdown")
+            calls.append("dictionary_resource_shutdown")
 
     class _Controller:
         async def start_if_needed(self):
@@ -234,7 +238,11 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         async def analyze_all_epubs(self):
             calls.append("analyze_all_epubs")
 
-    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setattr(
+        app_factory,
+        "dictionary_resource_service",
+        _DictionaryResourceService(),
+    )
     monkeypatch.setattr(
         app_factory,
         "create_managed_dictionary_service_controller",
@@ -281,12 +289,12 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         async def stop_listener(self):
             calls.append("stop_listener")
 
-    class _DictManager:
-        async def load_dictionaries(self):
-            calls.append("load_dictionaries")
+    class _DictionaryResourceService:
+        async def load(self):
+            calls.append("dictionary_resource_load")
 
         async def shutdown(self):
-            calls.append("dict_shutdown")
+            calls.append("dictionary_resource_shutdown")
 
     class _PodcastService:
         async def start_cache_refresher(self, initial_delay):
@@ -299,7 +307,11 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
     def _factory():
         raise AssertionError("controller should not be created")
 
-    monkeypatch.setattr(app_factory, "dict_manager", _DictManager())
+    monkeypatch.setattr(
+        app_factory,
+        "dictionary_resource_service",
+        _DictionaryResourceService(),
+    )
     monkeypatch.setattr(
         app_factory,
         "create_managed_dictionary_service_controller",

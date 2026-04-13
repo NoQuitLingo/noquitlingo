@@ -3,7 +3,7 @@ from pydantic import BaseModel
 import os
 from pathlib import Path
 import mimetypes
-from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.llm import llm_service
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
@@ -15,10 +15,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-class DictionaryLookupRequest(BaseModel):
-    word: str
 
 
 class DictionaryContextRequest(BaseModel):
@@ -59,13 +55,13 @@ async def get_dict_asset(file_path: str):
     filename = os.path.basename(file_path)
 
     # Try exact match first
-    content, media_type = await dict_manager.get_resource(file_path)
+    content, media_type = await dictionary_resource_service.get_resource(file_path)
     if content:
         return Response(content=content, media_type=media_type)
 
     # Try basename match
     if filename != file_path:
-        content, media_type = await dict_manager.get_resource(filename)
+        content, media_type = await dictionary_resource_service.get_resource(filename)
         if content:
             return Response(content=content, media_type=media_type)
 
@@ -74,21 +70,11 @@ async def get_dict_asset(file_path: str):
 
 @router.get("/dict/resource")
 async def get_resource_legacy(path: str):
-    content, media_type = await dict_manager.get_resource(path)
+    content, media_type = await dictionary_resource_service.get_resource(path)
     if not content:
         raise HTTPException(status_code=404, detail="Resource not found")
 
     return Response(content=content, media_type=media_type)
-
-
-@router.post("/api/dictionary/lookup")
-async def api_dict_lookup(payload: DictionaryLookupRequest):
-    try:
-        results = await dict_manager.lookup(payload.word)
-        return {"results": results}
-    except Exception:
-        logger.exception("Dict Lookup Error")
-        return {"results": [], "error": "Internal Dictionary Error"}
 
 
 @router.post("/api/dictionary/context")

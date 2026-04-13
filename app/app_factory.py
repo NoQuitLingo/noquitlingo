@@ -22,7 +22,7 @@ from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
 from app.services.core.auth import verify_token
-from app.services.dictionary.dictionary import dict_manager
+from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
     create_managed_dictionary_service_controller,
 )
@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
         await managed_dictionary_controller.start_if_needed()
 
     logger.info("Startup: Initiating dictionary loading in background...")
-    dictionary_load_task = asyncio.create_task(dict_manager.load_dictionaries())
+    dictionary_load_task = asyncio.create_task(dictionary_resource_service.load())
     background_tasks.append(("dictionary_loader", dictionary_load_task))
 
     from app.services.aui.aui_input import input_service
@@ -176,7 +176,7 @@ async def lifespan(app: FastAPI):
     await input_service.stop_listener()
     if managed_dictionary_controller is not None:
         await managed_dictionary_controller.stop()
-    await dict_manager.shutdown()
+    await dictionary_resource_service.shutdown()
 
 
 def register_exception_handlers(app: FastAPI) -> None:

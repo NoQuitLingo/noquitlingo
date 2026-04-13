@@ -36,7 +36,9 @@ async def test_get_dict_asset_security_disk_and_fallback(monkeypatch):
             return b"x", "text/css"
         return None, "application/octet-stream"
 
-    monkeypatch.setattr(router.dict_manager, "get_resource", _resource_lookup)
+    monkeypatch.setattr(
+        router.dictionary_resource_service, "get_resource", _resource_lookup
+    )
     resp2 = await router.get_dict_asset("subdir/name.css")
     assert resp2.body == b"x"
     assert calls == ["subdir/name.css", "name.css"]
@@ -44,29 +46,16 @@ async def test_get_dict_asset_security_disk_and_fallback(monkeypatch):
     async def _none_lookup(_path):
         return None, "application/octet-stream"
 
-    monkeypatch.setattr(router.dict_manager, "get_resource", _none_lookup)
+    monkeypatch.setattr(
+        router.dictionary_resource_service, "get_resource", _none_lookup
+    )
     with pytest.raises(HTTPException) as exc2:
         await router.get_dict_asset("missing.css")
     assert exc2.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_lookup_and_context_paths(monkeypatch):
-    async def _lookup(_word):
-        return [{"dictionary": "X", "definition": "D"}]
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup)
-    out = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
-    assert out["results"][0]["definition"] == "D"
-
-    async def _lookup_fail(_word):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(router.dict_manager, "lookup", _lookup_fail)
-    out2 = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
-    assert out2["results"] == []
-    assert "error" in out2
-
+async def test_context_paths(monkeypatch):
     monkeypatch.setattr(router.llm_service, "async_client", None)
     no_client = await router.api_dict_context(
         router.DictionaryContextRequest(word="a", sentence="b")
@@ -134,6 +123,10 @@ async def test_lookup_and_context_paths(monkeypatch):
         router.DictionaryContextRequest(word="a", sentence="b")
     )
     assert "error occurred" in err["explanation"]
+
+
+def test_dictionary_router_no_longer_exposes_legacy_lookup_handler():
+    assert not hasattr(router, "api_dict_lookup")
 
 
 @pytest.mark.asyncio
