@@ -82,8 +82,17 @@ describe("resolveUnclearMarkReplaySelection", () => {
   it("caps replay end near the mark time for long sentences", () => {
     const longSegments = [{ index: 0, startTime: 0, endTime: 20 }];
     const selection = resolveUnclearMarkReplaySelection(longSegments, 12, 4);
-    expect(selection.replayWindow?.startTime).toBe(0);
+    expect(selection.replayWindow?.startTime).toBe(8);
     expect(selection.replayWindow?.endTime).toBeCloseTo(14, 6);
+  });
+
+  it("rewinds within the same long sentence instead of jumping to sentence start", () => {
+    const longSegments = [{ index: 7, startTime: 2060, endTime: 2085 }];
+    const selection = resolveUnclearMarkReplaySelection(longSegments, 2070, 4);
+    expect(selection.targetSegment?.index).toBe(7);
+    expect(selection.anchorTime).toBe(2066);
+    expect(selection.replayWindow?.startTime).toBe(2066);
+    expect(selection.replayWindow?.endTime).toBeCloseTo(2072, 6);
   });
 
   it("returns null replay window when segment list is empty", () => {

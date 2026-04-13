@@ -171,7 +171,7 @@ export const resolveUnclearMarkReplaySelection = <T extends SegmentTimeRange>(
     targetSegment,
     minWindowSeconds,
   );
-  const startTime = Math.max(0, Math.min(baseWindow.startTime, anchorTime));
+  const startTime = anchorTime;
   const safeCurrent = Number.isFinite(currentTime)
     ? Math.max(0, Number(currentTime))
     : 0;
