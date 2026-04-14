@@ -4,31 +4,106 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
+  Switch,
 } from "react-native";
 import { useState } from "react";
-import { useRouter } from "expo-router";
-import { useAuthStore } from "@lumoralingo/store";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  type LoginAccountAttempt,
+  normalizeBackendOrigin,
+} from "@lumoralingo/shared";
+import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  beginMobileLoginAccountAttempt,
+  getApiBaseUrl,
+  initializeAuthRuntimeFromStorage,
+  rollbackMobileLoginAccountAttempt,
+} from "../../src/lib/platform-init";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const isAddAccountMode = params.mode === "add-account";
 
   const login = useAuthStore((state) => state.login);
+  const backendOverrideEnabled = useSettingsStore(
+    (state) => state.backendOverrideEnabled,
+  );
+  const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
+  const setBackendOverrideEnabled = useSettingsStore(
+    (state) => state.setBackendOverrideEnabled,
+  );
+  const setBackendBaseUrl = useSettingsStore(
+    (state) => state.setBackendBaseUrl,
+  );
   const router = useRouter();
+
+  const resolveTargetBackendOrigin = async () => {
+    if (backendOverrideEnabled) {
+      const trimmed = backendBaseUrl.trim();
+      if (!trimmed) {
+        throw new Error("Enter a backend base URL first.");
+      }
+      try {
+        return normalizeBackendOrigin(trimmed);
+      } catch {
+        throw new Error(
+          "Invalid backend URL. Use an origin like https://your-domain.com",
+        );
+      }
+    }
+
+    if (!getApiBaseUrl()) {
+      await initializeAuthRuntimeFromStorage();
+    }
+
+    const resolved = getApiBaseUrl().trim();
+    if (!resolved) {
+      throw new Error("Unable to resolve the default backend.");
+    }
+    return resolved;
+  };
 
   const handleLogin = async () => {
     if (!email || !password) return;
 
     setLoading(true);
     setError(null);
+    setConnectionError(null);
+
+    let loginAttempt: LoginAccountAttempt | null = null;
     try {
+      const targetBackendOrigin = await resolveTargetBackendOrigin();
+      loginAttempt = await beginMobileLoginAccountAttempt({
+        email: email.trim(),
+        backendBaseUrl: targetBackendOrigin,
+      });
+
+      setBackendOverrideEnabled(backendOverrideEnabled);
+      setBackendBaseUrl(backendBaseUrl.trim());
+
       await login(email, password);
       // Navigation is handled by RootLayout listening to auth state
     } catch (err: any) {
-      setError(err.message || "Login failed");
+      if (loginAttempt) {
+        await rollbackMobileLoginAccountAttempt(loginAttempt);
+      }
+      const message = err?.message || "Login failed";
+      if (
+        message.includes("backend") ||
+        message.includes("URL") ||
+        message.includes("origin")
+      ) {
+        setConnectionError(message);
+      } else {
+        setError(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -38,14 +113,69 @@ export default function LoginScreen() {
     <SafeAreaView className="flex-1 bg-bg-base justify-center px-6">
       <View className="mb-10">
         <Text className="text-3xl font-serif text-text-primary mb-2">
-          Welcome Back
+          {isAddAccountMode ? "Add Account" : "Welcome Back"}
         </Text>
         <Text className="text-text-secondary">
-          Sign in to continue your practice
+          {isAddAccountMode
+            ? "Bind another account to this device with its own backend."
+            : "Sign in to continue your practice"}
         </Text>
       </View>
 
       <View className="space-y-4">
+        <View className="rounded-xl border border-border-default bg-bg-surface p-4">
+          <View className="flex-row items-center justify-between">
+            <View className="flex-1 pr-4">
+              <Text className="text-text-primary font-medium">
+                Custom Backend
+              </Text>
+              <Text className="text-text-secondary text-xs mt-1 leading-5">
+                Keep this off for the default runtime backend, or enable it to
+                bind this login to a different origin.
+              </Text>
+            </View>
+            <Switch
+              trackColor={{ false: "#333", true: "#1b1f24" }}
+              thumbColor={backendOverrideEnabled ? "#ffffff" : "#f4f3f4"}
+              onValueChange={(value) => {
+                setConnectionError(null);
+                setBackendOverrideEnabled(value);
+              }}
+              value={backendOverrideEnabled}
+            />
+          </View>
+
+          {backendOverrideEnabled ? (
+            <View className="mt-4">
+              <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
+                Backend Base URL
+              </Text>
+              <TextInput
+                className="bg-bg-base border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                placeholder="https://your-domain.com"
+                placeholderTextColor="#6b7280"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={backendBaseUrl}
+                onChangeText={(value) => {
+                  setConnectionError(null);
+                  setBackendBaseUrl(value);
+                }}
+              />
+            </View>
+          ) : (
+            <Text className="text-text-muted text-xs mt-4">
+              Current default: {getApiBaseUrl() || "resolving..."}
+            </Text>
+          )}
+
+          {connectionError ? (
+            <Text className="text-accent-danger text-sm mt-3">
+              {connectionError}
+            </Text>
+          ) : null}
+        </View>
+
         <View>
           <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
             Email
@@ -98,10 +228,25 @@ export default function LoginScreen() {
           onPress={() => router.push("/auth/register")}
         >
           <Text className="text-text-secondary">
-            Don't have an account?{" "}
+            {isAddAccountMode
+              ? "Need a brand new account? "
+              : "Don't have an account? "}
             <Text className="text-accent-primary">Create One</Text>
           </Text>
         </TouchableOpacity>
+
+        {isAddAccountMode ? (
+          <TouchableOpacity
+            className="items-center py-2"
+            onPress={() => router.replace("/(tabs)/settings")}
+          >
+            <Text className="text-text-secondary">
+              <Text className="text-accent-primary">
+                Back to account manager
+              </Text>
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </SafeAreaView>
   );

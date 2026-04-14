@@ -14,6 +14,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   type SourceDiscoverItem,
   type SourceDownloadItem,
+  type SourceShelfItem,
   type SourceSubscriptionItem,
   sourcesApi,
 } from "@lumoralingo/api";
@@ -32,6 +33,13 @@ import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
 
 type SourceTab = "discover" | "library";
 type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
+
+type PodcastSourceDetail = {
+  rss_url?: string;
+  website_url?: string;
+  author?: string;
+  category?: string;
+};
 
 const DISCOVER_FILTERS: Array<{
   id: DiscoverSourceFilter;
@@ -88,6 +96,36 @@ const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
     return `${sub.title} (local)`;
   }
   return sub.title;
+};
+
+const getPreferredDownloadMode = (
+  item: SourceDownloadItem | SourceShelfItem,
+  sourceType?: string,
+) => {
+  const capabilities =
+    "mode_capabilities" in item ? item.mode_capabilities : {};
+  const capabilityEntries = Object.entries(capabilities ?? {});
+  const supportedModes = capabilityEntries
+    .filter(([, capability]) => capability !== "unsupported")
+    .map(([mode]) => mode);
+
+  if (sourceType === "podcast") {
+    return supportedModes.includes("podcast_normal")
+      ? "podcast_normal"
+      : supportedModes.includes("podcast_intensive")
+        ? "podcast_intensive"
+        : undefined;
+  }
+
+  if (sourceType === "audiobook") {
+    return supportedModes.includes("audiobook_casual")
+      ? "audiobook_casual"
+      : supportedModes.includes("audiobook_timeline")
+        ? "audiobook_timeline"
+        : undefined;
+  }
+
+  return undefined;
 };
 
 const getBookTone = (seed: string) => {
@@ -308,6 +346,17 @@ export function SourcesScreen({
   );
   const isPodcastSourceActive = activeSub?.source_type === "podcast";
 
+  const activePodcastDetailQuery = useQuery({
+    queryKey: ["mobile-sources", "podcast-detail", activeSub?.source_id],
+    queryFn: async () => {
+      const response = await sourcesApi.getDiscoverSourceDetail(
+        activeSub?.source_id as string,
+      );
+      return (response?.source?.detail_json || {}) as PodcastSourceDetail;
+    },
+    enabled: activeSub?.source_type === "podcast" && !!activeSub?.source_id,
+  });
+
   const downloadByItemId = useMemo(() => {
     const map = new Map<number, SourceDownloadItem>();
     for (const item of downloadsQuery.data?.items ?? []) {
@@ -463,14 +512,14 @@ export function SourcesScreen({
     }
   };
 
-  const startDownload = async (itemDbId: number) => {
+  const startDownload = async (itemDbId: number, mode?: string) => {
     try {
       setStartingDownloadItemIds((prev) => {
         const next = new Set(prev);
         next.add(itemDbId);
         return next;
       });
-      await sourcesApi.startDownload(itemDbId);
+      await sourcesApi.startDownload(itemDbId, mode);
       await downloadsQuery.refetch();
       trackEvent({
         event_name: "sources_start_download",
@@ -868,6 +917,94 @@ export function SourcesScreen({
                 ) : null}
               </View>
 
+              {isPodcastSourceActive ? (
+                <View
+                  className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
+                  style={embeddedInTabs ? styles.libraryItemShell : undefined}
+                >
+                  <Text className="text-text-muted text-[11px] font-bold uppercase tracking-wide mb-2">
+                    Podcast Source Actions
+                  </Text>
+                  <Text className="text-text-primary text-base font-semibold">
+                    {activeSub?.title}
+                  </Text>
+                  {activeSub?.summary ? (
+                    <Text className="text-text-muted text-sm mt-1">
+                      {activeSub.summary}
+                    </Text>
+                  ) : null}
+                  <View className="mt-3 flex-row flex-wrap gap-2">
+                    {activePodcastDetailQuery.data?.author ? (
+                      <View
+                        className="rounded-full border px-2 py-0.5"
+                        style={styles.subtlePrimaryChip}
+                      >
+                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
+                          {activePodcastDetailQuery.data.author}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {activePodcastDetailQuery.data?.category ? (
+                      <View
+                        className="rounded-full border px-2 py-0.5"
+                        style={styles.subtlePrimaryChip}
+                      >
+                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
+                          {activePodcastDetailQuery.data.category}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <View className="mt-4 flex-row flex-wrap gap-2">
+                    {activePodcastDetailQuery.data?.rss_url ? (
+                      <TouchableOpacity
+                        className="rounded-full bg-accent-primary px-3 py-2"
+                        onPress={() => {
+                          const previewPath = mapBackendRouteToMobile(
+                            "/podcast/preview",
+                            {
+                              rss_url: activePodcastDetailQuery.data?.rss_url,
+                            },
+                          );
+                          router.push(previewPath as never);
+                        }}
+                      >
+                        <Text className="text-text-inverse text-xs font-semibold uppercase">
+                          Open Channel Preview
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    <TouchableOpacity
+                      className="rounded-full border px-3 py-2"
+                      style={styles.neutralBorderSurface}
+                      onPress={() =>
+                        router.push("/podcast?tab=library" as never)
+                      }
+                    >
+                      <Text className="text-text-secondary text-xs font-semibold uppercase">
+                        Open Podcast Library
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      className="rounded-full border px-3 py-2"
+                      style={styles.neutralBorderSurface}
+                      onPress={() => {
+                        if (activeSubId !== null) {
+                          unsubscribeMutation.mutate(activeSubId);
+                        }
+                      }}
+                      disabled={
+                        unsubscribeMutation.isPending || activeSubId === null
+                      }
+                    >
+                      <Text className="text-text-secondary text-xs font-semibold uppercase">
+                        Unsubscribe Source
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
+
               {shelfItems.map((item) => {
                 const entries = Object.entries(item.mode_capabilities ?? {});
                 const tone = getBookTone(item.title);
@@ -1026,7 +1163,15 @@ export function SourcesScreen({
                           className="flex-row items-center px-3 py-1 rounded-full border"
                           style={styles.primaryGhostButton}
                           disabled={isDownloadBusy}
-                          onPress={() => void startDownload(item.item_db_id)}
+                          onPress={() =>
+                            void startDownload(
+                              item.item_db_id,
+                              getPreferredDownloadMode(
+                                item,
+                                activeSub?.source_type,
+                              ),
+                            )
+                          }
                         >
                           <Download size={12} color="#1b1f24" />
                           <Text className="text-accent-primary text-[11px] font-semibold ml-1">
@@ -1041,6 +1186,16 @@ export function SourcesScreen({
 
                       {download ? (
                         <>
+                          {download.mode ? (
+                            <View
+                              className="flex-row items-center px-2.5 py-1 rounded-full border"
+                              style={styles.neutralBorderSurface}
+                            >
+                              <Text className="text-text-secondary text-[11px] font-semibold uppercase">
+                                {download.mode.replace(/_/g, " ")}
+                              </Text>
+                            </View>
+                          ) : null}
                           <TouchableOpacity
                             className="flex-row items-center px-2.5 py-1 rounded-full border bg-bg-surface"
                             style={styles.neutralBorderSurface}

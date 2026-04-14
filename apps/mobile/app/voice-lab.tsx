@@ -604,6 +604,36 @@ export default function VoiceLabRoute() {
               );
             })}
           </View>
+          {availableModels.length > 0 ? (
+            <View className="mb-3">
+              <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
+                Model
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {availableModels.slice(0, 6).map((model) => (
+                  <TouchableOpacity
+                    key={model}
+                    onPress={() => setTtsModel(model)}
+                    className={`px-3 py-2 rounded-lg border ${
+                      ttsModel === model
+                        ? "bg-accent-info/10 border-accent-info"
+                        : "bg-bg-base border-border-default"
+                    }`}
+                  >
+                    <Text
+                      className={`text-xs font-bold ${
+                        ttsModel === model
+                          ? "text-accent-info"
+                          : "text-text-secondary"
+                      }`}
+                    >
+                      {model}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
           <TouchableOpacity
             onPress={handleTtsTest}
             disabled={loadingTts}
@@ -689,9 +719,16 @@ export default function VoiceLabRoute() {
                 Live Probe
               </Text>
             </View>
-            <Text className="text-text-muted text-xs uppercase font-bold">
-              {liveStatus}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <TouchableOpacity onPress={() => setLiveLogs([])}>
+                <Text className="text-text-muted text-[10px] font-bold uppercase">
+                  Clear
+                </Text>
+              </TouchableOpacity>
+              <Text className="text-text-muted text-xs uppercase font-bold">
+                {liveStatus}
+              </Text>
+            </View>
           </View>
           <View className="flex-row gap-3 mb-3">
             <TouchableOpacity

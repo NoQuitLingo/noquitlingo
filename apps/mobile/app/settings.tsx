@@ -21,6 +21,7 @@ import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
   LogOut,
+  ArrowLeftRight,
   ChevronRight,
   Bell,
   Volume2,
@@ -32,11 +33,18 @@ import {
   Cloud,
   Upload,
   BookOpen,
+  Plus,
   Trash2,
   RefreshCw,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { type AccountProfile } from "@lumoralingo/shared";
+import {
+  activateMobileAccountById,
+  readMobileAccountRegistry,
+  removeMobileAccountById,
+} from "../src/lib/platform-init";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -76,7 +84,8 @@ const styles = StyleSheet.create({
 });
 
 export default function SettingsScreen() {
-  const { logout, user, changePassword, isLoading } = useAuthStore();
+  const { logout, user, changePassword, isLoading, refreshUser } =
+    useAuthStore();
   const {
     theme,
     ttsRate,
@@ -128,8 +137,24 @@ export default function SettingsScreen() {
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] = useState("");
+  const [accounts, setAccounts] = useState<AccountProfile[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
+    null,
+  );
+  const [removingAccountId, setRemovingAccountId] = useState<string | null>(
+    null,
+  );
 
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
+  const activeAccount =
+    accounts.find((account) => account.id === activeAccountId) || null;
+
+  const refreshAccounts = async () => {
+    const registry = await readMobileAccountRegistry();
+    setAccounts(registry.accounts);
+    setActiveAccountId(registry.activeAccountId);
+  };
 
   const refreshWordbooks = async () => {
     const response = await userSettingsApi.getWordbooks();
@@ -149,6 +174,7 @@ export default function SettingsScreen() {
     void (async () => {
       try {
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+        await refreshAccounts();
       } catch (error) {
         if (!cancelled) {
           console.error("Failed to load wordbooks", error);
@@ -163,8 +189,71 @@ export default function SettingsScreen() {
   }, []);
 
   const handleLogout = () => {
-    logout();
-    router.replace("/auth/login");
+    void (async () => {
+      await logout();
+      await refreshAccounts();
+      router.replace("/auth/login");
+    })();
+  };
+
+  const handleSwitchAccount = async (account: AccountProfile) => {
+    if (account.id === activeAccountId) {
+      return;
+    }
+
+    setSwitchingAccountId(account.id);
+    try {
+      await activateMobileAccountById(account.id);
+      await refreshUser();
+      await refreshAccounts();
+    } catch (error) {
+      Alert.alert(
+        "Switch failed",
+        error instanceof Error ? error.message : "Failed to switch account.",
+      );
+    } finally {
+      setSwitchingAccountId(null);
+    }
+  };
+
+  const handleRemoveAccount = (account: AccountProfile) => {
+    Alert.alert(
+      "Remove Account",
+      `Delete ${account.email} from this device? Its saved session will be removed.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setRemovingAccountId(account.id);
+              try {
+                const registry = await removeMobileAccountById(account.id);
+                await refreshUser();
+                await refreshAccounts();
+                if (!registry.activeAccountId) {
+                  router.replace("/auth/login");
+                }
+              } catch (error) {
+                Alert.alert(
+                  "Remove failed",
+                  error instanceof Error
+                    ? error.message
+                    : "Failed to remove account.",
+                );
+              } finally {
+                setRemovingAccountId(null);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleAddAccount = () => {
+    router.push("/auth/login?mode=add-account");
   };
 
   const handleChangePassword = async () => {
@@ -483,9 +572,97 @@ export default function SettingsScreen() {
               <Text className="text-text-primary font-bold text-lg">
                 {user?.username || "User"}
               </Text>
-              <Text className="text-text-muted text-sm">{user?.email}</Text>
+              <Text className="text-text-muted text-sm">
+                {user?.email || activeAccount?.email || "No active session"}
+              </Text>
+              {activeAccount?.backendBaseUrl ? (
+                <Text className="text-text-muted text-xs mt-1">
+                  {activeAccount.backendBaseUrl}
+                </Text>
+              ) : null}
             </View>
           </View>
+          <TouchableOpacity
+            onPress={handleAddAccount}
+            className="flex-row items-center justify-between p-4 rounded-xl"
+            style={styles.rowShell}
+          >
+            <View className="flex-row items-center">
+              <Plus size={20} color="#6b7280" />
+              <Text className="text-text-primary ml-3 font-medium">
+                Add Account
+              </Text>
+            </View>
+            <ChevronRight size={16} color="#6b7280" />
+          </TouchableOpacity>
+
+          {accounts.length > 0 ? (
+            <View className="px-2 pb-2">
+              {accounts.map((account) => {
+                const isActive = account.id === activeAccountId;
+                const isSwitching = switchingAccountId === account.id;
+                const isRemoving = removingAccountId === account.id;
+                return (
+                  <View
+                    key={account.id}
+                    className="flex-row items-center justify-between rounded-xl px-3 py-3 mb-2"
+                    style={styles.rowShell}
+                  >
+                    <View className="flex-1 pr-3">
+                      <Text className="text-text-primary font-medium">
+                        {account.email}
+                      </Text>
+                      <Text className="text-text-muted text-xs mt-1">
+                        {account.backendBaseUrl}
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center gap-2">
+                      {isActive ? (
+                        <View className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1">
+                          <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                            Active
+                          </Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => {
+                            void handleSwitchAccount(account);
+                          }}
+                          disabled={
+                            Boolean(switchingAccountId) ||
+                            Boolean(removingAccountId)
+                          }
+                          className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                        >
+                          <View className="flex-row items-center">
+                            <ArrowLeftRight size={12} color="#1b1f24" />
+                            <Text className="text-text-primary text-[10px] font-bold uppercase ml-1">
+                              {isSwitching ? "Switching" : "Switch"}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => handleRemoveAccount(account)}
+                        disabled={
+                          Boolean(switchingAccountId) ||
+                          Boolean(removingAccountId)
+                        }
+                        className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                      >
+                        <View className="flex-row items-center">
+                          <Trash2 size={12} color="#FF0055" />
+                          <Text className="text-accent-danger text-[10px] font-bold uppercase ml-1">
+                            {isRemoving ? "Deleting" : "Delete"}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
           <Item
             icon={Key}
             label="Change Password"

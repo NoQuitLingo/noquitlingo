@@ -2,6 +2,7 @@
 export * from "./utils/sseParser";
 export * from "./utils/collocationHighlight";
 export * from "./utils/backendEndpointResolver";
+export * from "./utils/accountRegistry";
 export * from "./utils/protectedCoverQueue";
 
 // Platform adapter

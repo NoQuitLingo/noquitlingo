@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Mic,
   Volume2,
@@ -8,16 +8,30 @@ import {
   MessageSquare,
   Zap,
   Beaker,
+  BookOpen,
 } from "lucide-react-native";
 import { mobileVoiceClient } from "../../src/services/voice/MobileVoiceClient";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@lumoralingo/api";
+import { trackEvent } from "../../src/utils/analyticsTracker";
 
 interface TranscriptItem {
   id: string;
   text: string;
   isUser: boolean;
 }
+
+type VoicePracticeMode = "scenario" | "reading";
+
+type ContinueApiItem = {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook";
+  title: string;
+  subtitle?: string;
+  source_id?: string;
+};
 
 const GEMINI_VOICES = new Set(["Puck", "Charon", "Kore", "Fenrir", "Aoede"]);
 
@@ -33,13 +47,37 @@ export default function VoiceLabScreen() {
     "disconnected" | "connecting" | "ready" | "listening" | "speaking"
   >("disconnected");
   const [transcripts, setTranscripts] = useState<TranscriptItem[]>([]);
+  const [practiceMode, setPracticeMode] =
+    useState<VoicePracticeMode>("scenario");
   const [topic, setTopic] = useState("daily life");
   const [tense, setTense] = useState("present");
+  const [selectedReadingSourceId, setSelectedReadingSourceId] = useState("");
   const scrollViewRef = useRef<ScrollView>(null);
   const router = useRouter();
 
   // Settings
   const { voiceId } = useSettingsStore();
+
+  const continueQuery = useQuery({
+    queryKey: ["voice-mode", "continue-reading"],
+    queryFn: () =>
+      apiGet("/api/content/continue") as Promise<{ items?: ContinueApiItem[] }>,
+  });
+
+  const readingCandidates = useMemo(
+    () =>
+      (continueQuery.data?.items ?? []).filter(
+        (item) => item.source_type === "epub" && item.source_id,
+      ),
+    [continueQuery.data?.items],
+  );
+
+  const selectedReadingItem =
+    readingCandidates.find(
+      (item) => item.source_id === selectedReadingSourceId,
+    ) ||
+    readingCandidates[0] ||
+    null;
 
   useEffect(() => {
     // Subscribe to events
@@ -72,6 +110,12 @@ export default function VoiceLabScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedReadingSourceId && readingCandidates[0]?.source_id) {
+      setSelectedReadingSourceId(readingCandidates[0].source_id);
+    }
+  }, [readingCandidates, selectedReadingSourceId]);
+
   const handleTranscript = (text: string, isUser: boolean) => {
     // Gemini sends partials or fulls? The backend sends "text" chunks.
     // We'll append to current if same speaker, or new bubble if switched.
@@ -94,12 +138,27 @@ export default function VoiceLabScreen() {
     if (status === "disconnected") {
       setStatus("connecting");
       const voiceName = getGeminiVoiceName(voiceId);
+      const isReadingMode = practiceMode === "reading" && selectedReadingItem;
+      const systemInstruction = isReadingMode
+        ? `You are an English speaking coach helping the learner practice with the reading source titled "${selectedReadingItem.title}". Ground the conversation in this source, ask the learner to summarize ideas, paraphrase useful sentences, and answer short follow-up questions. Keep responses concise and supportive. Reading source id: ${selectedReadingItem.source_id}.`
+        : `You are an English roleplay coach. Keep responses concise. Current topic: ${topic}. Prefer ${tense} tense in your responses. Ask one follow-up question after each reply.`;
+
+      trackEvent({
+        event_name: "voice_mode_start",
+        module: "voice",
+        action: "start_session",
+        source_type: isReadingMode ? "epub" : "scenario",
+        content_id: isReadingMode
+          ? selectedReadingItem.source_id || undefined
+          : undefined,
+        attributes: isReadingMode
+          ? { title: selectedReadingItem.title, mode: "reading_linked" }
+          : { topic, tense, mode: "scenario" },
+      });
+
       mobileVoiceClient.connect({
         voiceName,
-        systemInstruction:
-          `You are an English roleplay coach. Keep responses concise. ` +
-          `Current topic: ${topic}. Prefer ${tense} tense in your responses. ` +
-          `Ask one follow-up question after each reply.`,
+        systemInstruction,
       });
     } else {
       mobileVoiceClient.disconnect();
@@ -193,64 +252,177 @@ export default function VoiceLabScreen() {
         {status === "disconnected" && (
           <View className="w-full mb-5">
             <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-              Scenario
+              Practice Mode
             </Text>
-            <View className="flex-row gap-2 mb-3">
-              {[
-                { key: "daily life", label: "Daily" },
-                { key: "travel", label: "Travel" },
-                { key: "work meeting", label: "Work" },
-              ].map((opt) => (
-                <TouchableOpacity
-                  key={opt.key}
-                  onPress={() => setTopic(opt.key)}
-                  className={`px-3 py-1.5 rounded-lg border ${
-                    topic === opt.key
-                      ? "bg-accent-primary/10 border-accent-primary"
-                      : "bg-bg-elevated border-border-default"
+            <View className="flex-row gap-2 mb-4">
+              <TouchableOpacity
+                onPress={() => setPracticeMode("scenario")}
+                className={`px-3 py-2 rounded-lg border ${
+                  practiceMode === "scenario"
+                    ? "bg-accent-primary/10 border-accent-primary"
+                    : "bg-bg-elevated border-border-default"
+                }`}
+              >
+                <Text
+                  className={`text-[10px] font-bold uppercase ${
+                    practiceMode === "scenario"
+                      ? "text-accent-primary"
+                      : "text-text-muted"
                   }`}
                 >
-                  <Text
-                    className={`text-[10px] font-bold uppercase ${
-                      topic === opt.key
-                        ? "text-accent-primary"
-                        : "text-text-muted"
-                    }`}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                  Scenario
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setPracticeMode("reading")}
+                className={`px-3 py-2 rounded-lg border ${
+                  practiceMode === "reading"
+                    ? "bg-accent-info/10 border-accent-info"
+                    : "bg-bg-elevated border-border-default"
+                }`}
+              >
+                <Text
+                  className={`text-[10px] font-bold uppercase ${
+                    practiceMode === "reading"
+                      ? "text-accent-info"
+                      : "text-text-muted"
+                  }`}
+                >
+                  Reading-Linked
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-              Target Tense
-            </Text>
-            <View className="flex-row gap-2">
-              {[
-                { key: "present", label: "Present" },
-                { key: "past", label: "Past" },
-                { key: "future", label: "Future" },
-              ].map((opt) => (
-                <TouchableOpacity
-                  key={opt.key}
-                  onPress={() => setTense(opt.key)}
-                  className={`px-3 py-1.5 rounded-lg border ${
-                    tense === opt.key
-                      ? "bg-accent-info/10 border-accent-info"
-                      : "bg-bg-elevated border-border-default"
-                  }`}
-                >
-                  <Text
-                    className={`text-[10px] font-bold uppercase ${
-                      tense === opt.key ? "text-accent-info" : "text-text-muted"
-                    }`}
-                  >
-                    {opt.label}
+            {practiceMode === "reading" ? (
+              <View className="mb-4 rounded-2xl border border-border-default bg-bg-elevated p-3">
+                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
+                  Reading Source
+                </Text>
+                {continueQuery.isLoading ? (
+                  <Text className="text-text-muted text-sm">
+                    Loading recent reading sources...
                   </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+                ) : readingCandidates.length === 0 ? (
+                  <View>
+                    <Text className="text-text-muted text-sm leading-6">
+                      No recent reading source yet. Open a reading or
+                      sentence-study session first, then come back for
+                      content-linked speaking practice.
+                    </Text>
+                    <TouchableOpacity
+                      className="self-start mt-3 rounded-lg border border-border-default bg-bg-base px-3 py-2"
+                      onPress={() => router.push("/reading")}
+                    >
+                      <View className="flex-row items-center">
+                        <BookOpen size={14} color="#1b1f24" />
+                        <Text className="text-text-primary text-xs font-bold uppercase ml-2">
+                          Open Reading
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  readingCandidates.slice(0, 3).map((item) => {
+                    const active =
+                      item.source_id === (selectedReadingItem?.source_id || "");
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() =>
+                          setSelectedReadingSourceId(item.source_id || "")
+                        }
+                        className={`rounded-xl border px-3 py-3 mb-2 ${
+                          active
+                            ? "bg-accent-info/10 border-accent-info"
+                            : "bg-bg-base border-border-default"
+                        }`}
+                      >
+                        <Text
+                          className="text-text-primary font-semibold"
+                          numberOfLines={1}
+                        >
+                          {item.title}
+                        </Text>
+                        {item.subtitle ? (
+                          <Text
+                            className="text-text-muted text-xs mt-1"
+                            numberOfLines={1}
+                          >
+                            {item.subtitle}
+                          </Text>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </View>
+            ) : null}
+
+            {practiceMode === "scenario" ? (
+              <>
+                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
+                  Scenario
+                </Text>
+                <View className="flex-row gap-2 mb-3">
+                  {[
+                    { key: "daily life", label: "Daily" },
+                    { key: "travel", label: "Travel" },
+                    { key: "work meeting", label: "Work" },
+                  ].map((opt) => (
+                    <TouchableOpacity
+                      key={opt.key}
+                      onPress={() => setTopic(opt.key)}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        topic === opt.key
+                          ? "bg-accent-primary/10 border-accent-primary"
+                          : "bg-bg-elevated border-border-default"
+                      }`}
+                    >
+                      <Text
+                        className={`text-[10px] font-bold uppercase ${
+                          topic === opt.key
+                            ? "text-accent-primary"
+                            : "text-text-muted"
+                        }`}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
+                  Target Tense
+                </Text>
+                <View className="flex-row gap-2">
+                  {[
+                    { key: "present", label: "Present" },
+                    { key: "past", label: "Past" },
+                    { key: "future", label: "Future" },
+                  ].map((opt) => (
+                    <TouchableOpacity
+                      key={opt.key}
+                      onPress={() => setTense(opt.key)}
+                      className={`px-3 py-1.5 rounded-lg border ${
+                        tense === opt.key
+                          ? "bg-accent-info/10 border-accent-info"
+                          : "bg-bg-elevated border-border-default"
+                      }`}
+                    >
+                      <Text
+                        className={`text-[10px] font-bold uppercase ${
+                          tense === opt.key
+                            ? "text-accent-info"
+                            : "text-text-muted"
+                        }`}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            ) : null}
           </View>
         )}
 
@@ -258,9 +430,12 @@ export default function VoiceLabScreen() {
           <TouchableOpacity
             className="w-full bg-accent-primary py-4 rounded-full flex-row items-center justify-center shadow-lg shadow-accent-primary/20"
             onPress={toggleSession}
+            disabled={practiceMode === "reading" && !selectedReadingItem}
           >
             <Mic size={24} color="#ffffff" />
-            <Text className="text-bg-base font-bold text-lg ml-2">CONNECT</Text>
+            <Text className="text-bg-base font-bold text-lg ml-2">
+              {practiceMode === "reading" ? "START READING MODE" : "CONNECT"}
+            </Text>
           </TouchableOpacity>
         ) : (
           <View className="flex-row items-center gap-6 w-full justify-center">

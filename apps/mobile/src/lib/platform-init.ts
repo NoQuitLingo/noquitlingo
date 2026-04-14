@@ -7,8 +7,18 @@
 
 import { AppState, AppStateStatus } from "react-native";
 import {
+  beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
+  createAccountAwareTokenStorage,
+  getActiveAccountBackendOrigin,
+  migrateLegacySingleAccount,
   normalizeBackendOrigin,
+  readAccountRegistry,
+  removeAccountProfile,
+  rollbackLoginAccountAttempt as rollbackSharedLoginAccountAttempt,
+  setActiveAccount,
   setPlatformAdapter,
+  type AccountRegistry,
+  type LoginAccountAttempt,
 } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
 import {
@@ -26,6 +36,15 @@ type BackendOverrideSettingsLike = {
 
 let platformAdaptersInitialized = false;
 let settingsStoreUnsubscribe: (() => void) | null = null;
+
+const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
+
+const asyncStorageAdapter = {
+  getItem: async (key: string) => AsyncStorage.getItem(key),
+  setItem: async (key: string, value: string) =>
+    AsyncStorage.setItem(key, value),
+  removeItem: async (key: string) => AsyncStorage.removeItem(key),
+};
 
 function normalizeApiBaseUrl(input: string): string {
   const trimmed = input.trim();
@@ -61,6 +80,108 @@ function resolveApiBaseUrlFromSettings(
   }
 }
 
+async function resolveLegacyBackendOriginFromStorage(
+  fallbackApiBaseUrl: string,
+): Promise<string> {
+  try {
+    const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) {
+      return fallbackApiBaseUrl;
+    }
+
+    const parsed = JSON.parse(raw) as {
+      state?: BackendOverrideSettingsLike;
+    };
+    const state = parsed?.state;
+    if (!state) {
+      return fallbackApiBaseUrl;
+    }
+
+    return resolveApiBaseUrlFromSettings(state, fallbackApiBaseUrl);
+  } catch {
+    return fallbackApiBaseUrl;
+  }
+}
+
+async function resolveApiBaseUrl(
+  settings: BackendOverrideSettingsLike,
+  fallbackApiBaseUrl: string,
+): Promise<string> {
+  const activeOrigin = await getActiveAccountBackendOrigin(asyncStorageAdapter);
+  if (activeOrigin) {
+    try {
+      return normalizeBackendOrigin(activeOrigin);
+    } catch {
+      return fallbackApiBaseUrl;
+    }
+  }
+
+  return resolveApiBaseUrlFromSettings(settings, fallbackApiBaseUrl);
+}
+
+async function syncApiBaseUrlFromRuntime(
+  settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
+): Promise<string> {
+  const fallbackApiBaseUrl = detectApiUrl();
+  const resolvedApiBaseUrl = await resolveApiBaseUrl(
+    settings,
+    fallbackApiBaseUrl,
+  );
+  if (resolvedApiBaseUrl !== currentApiBaseUrl) {
+    setApiBaseUrl(resolvedApiBaseUrl);
+  }
+  return resolvedApiBaseUrl;
+}
+
+export async function initializeAuthRuntimeFromStorage(): Promise<string> {
+  const fallbackApiBaseUrl = detectApiUrl();
+  await migrateLegacySingleAccount(asyncStorageAdapter, {
+    defaultBackendOrigin: fallbackApiBaseUrl,
+    resolveLegacyBackendOrigin: () =>
+      resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
+  });
+  return syncApiBaseUrlFromRuntime();
+}
+
+export async function readMobileAccountRegistry(): Promise<AccountRegistry> {
+  return readAccountRegistry(asyncStorageAdapter);
+}
+
+export async function activateMobileAccountById(
+  accountId: string,
+): Promise<AccountRegistry> {
+  const registry = await setActiveAccount(accountId, asyncStorageAdapter);
+  await syncApiBaseUrlFromRuntime();
+  return registry;
+}
+
+export async function removeMobileAccountById(
+  accountId: string,
+): Promise<AccountRegistry> {
+  const registry = await removeAccountProfile(accountId, asyncStorageAdapter);
+  await syncApiBaseUrlFromRuntime();
+  return registry;
+}
+
+export async function beginMobileLoginAccountAttempt(input: {
+  email: string;
+  backendBaseUrl: string;
+}): Promise<LoginAccountAttempt> {
+  const attempt = await beginSharedLoginAccountAttempt(
+    input,
+    asyncStorageAdapter,
+  );
+  await syncApiBaseUrlFromRuntime();
+  return attempt;
+}
+
+export async function rollbackMobileLoginAccountAttempt(
+  attempt: LoginAccountAttempt,
+): Promise<void> {
+  await rollbackSharedLoginAccountAttempt(attempt, asyncStorageAdapter);
+  await syncApiBaseUrlFromRuntime();
+}
+
 /**
  * Initialize all platform adapters
  */
@@ -71,14 +192,7 @@ export function initializePlatformAdapters() {
   platformAdaptersInitialized = true;
 
   // 1. Set storage adapter for auth tokens and store persistence
-  const asyncStorageAdapter = {
-    getItem: async (key: string) => AsyncStorage.getItem(key),
-    setItem: async (key: string, value: string) =>
-      AsyncStorage.setItem(key, value),
-    removeItem: async (key: string) => AsyncStorage.removeItem(key),
-  };
-
-  authService.setStorage(asyncStorageAdapter);
+  authService.setStorage(createAccountAwareTokenStorage(asyncStorageAdapter));
   setStorageAdapter(asyncStorageAdapter);
 
   // Trigger re-hydration now that the real storage adapter is set
@@ -102,24 +216,12 @@ export function initializePlatformAdapters() {
 
   console.log("[Platform] Adapters initialized for React Native");
 
-  // 3. Resolve API base URL from shared settings contract.
-  const fallbackApiBaseUrl = detectApiUrl();
-
-  const applyApiBaseUrl = (settings: BackendOverrideSettingsLike) => {
-    const resolvedApiBaseUrl = resolveApiBaseUrlFromSettings(
-      settings,
-      fallbackApiBaseUrl,
-    );
-    if (resolvedApiBaseUrl !== currentApiBaseUrl) {
-      setApiBaseUrl(resolvedApiBaseUrl);
-    }
-  };
-
-  applyApiBaseUrl(useSettingsStore.getState());
+  // 3. Resolve API base URL from account-aware runtime state.
+  void syncApiBaseUrlFromRuntime();
 
   settingsStoreUnsubscribe?.();
   settingsStoreUnsubscribe = useSettingsStore.subscribe((state) => {
-    applyApiBaseUrl(state);
+    void syncApiBaseUrlFromRuntime(state);
   });
 }
 

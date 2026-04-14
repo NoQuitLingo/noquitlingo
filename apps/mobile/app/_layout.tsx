@@ -20,8 +20,8 @@ import {
   useSettingsStore,
 } from "@lumoralingo/store";
 import {
+  initializeAuthRuntimeFromStorage,
   initializePlatformAdapters,
-  setApiBaseUrl,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
 import { audioService } from "../src/services/AudioService";
@@ -65,7 +65,10 @@ function RootContent() {
 
   // Init Auth & Services & AppState Listener
   useEffect(() => {
-    initializeAuth();
+    void (async () => {
+      await initializeAuthRuntimeFromStorage();
+      await initializeAuth();
+    })();
     audioService.init();
     downloadService.init();
     initAnalyticsTracker();
