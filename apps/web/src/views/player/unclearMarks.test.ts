@@ -1,6 +1,40 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeUnclearMark, sortUnclearMarks } from "./unclearMarks";
+import {
+  buildUnclearMarkKey,
+  mergeUnclearMark,
+  sortUnclearMarks,
+} from "./unclearMarks";
+
+describe("buildUnclearMarkKey", () => {
+  it("keeps distinct marks inside the same long sentence", () => {
+    expect(
+      buildUnclearMarkKey({
+        sentenceIndex: 12,
+        markedAtTime: 45.2,
+      }),
+    ).not.toBe(
+      buildUnclearMarkKey({
+        sentenceIndex: 12,
+        markedAtTime: 68.4,
+      }),
+    );
+  });
+
+  it("reuses the same key when repeated marks land in the same time bucket", () => {
+    expect(
+      buildUnclearMarkKey({
+        sentenceIndex: 12,
+        markedAtTime: 45.24,
+      }),
+    ).toBe(
+      buildUnclearMarkKey({
+        sentenceIndex: 12,
+        markedAtTime: 45.25,
+      }),
+    );
+  });
+});
 
 describe("mergeUnclearMark", () => {
   it("adds a new unclear mark at the front", () => {

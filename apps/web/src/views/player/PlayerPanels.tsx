@@ -8,6 +8,17 @@ import type {
 } from "./useStudyBasket";
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 
+function formatStudyBasketTime(seconds: number | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
 interface QuickJumpBadge {
   id: string;
   label: string;
@@ -328,7 +339,9 @@ const StudyBasketContent = memo(function StudyBasketContent({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-text-muted font-mono">
-                    #{item.sentenceIndex} • x{item.markCount}
+                    #{item.sentenceIndex} •{" "}
+                    {formatStudyBasketTime(item.markedAtTime ?? item.startTime)}{" "}
+                    • x{item.markCount}
                   </span>
                   <button
                     onClick={(event) => {

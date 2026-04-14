@@ -11,6 +11,23 @@ export interface UnclearMarkItem {
   autoReplayCountUsed: number;
 }
 
+export const buildUnclearMarkKey = (params: {
+  sentenceIndex: number;
+  markedAtTime?: number;
+  startTime?: number;
+}): string => {
+  const anchorTime =
+    typeof params.markedAtTime === "number" &&
+    Number.isFinite(params.markedAtTime)
+      ? params.markedAtTime
+      : typeof params.startTime === "number" &&
+          Number.isFinite(params.startTime)
+        ? params.startTime
+        : 0;
+  const timeBucket = Math.max(0, Math.floor(anchorTime * 10));
+  return `segment:${params.sentenceIndex}:${timeBucket}`;
+};
+
 export const mergeUnclearMark = (
   prev: UnclearMarkItem[],
   next: UnclearMarkItem,

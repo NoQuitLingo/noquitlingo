@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { trackEvent } from "../../utils/analyticsTracker";
-import { mergeUnclearMark, type UnclearMarkItem } from "./unclearMarks";
+import {
+  buildUnclearMarkKey,
+  mergeUnclearMark,
+  type UnclearMarkItem,
+} from "./unclearMarks";
 
 export interface LookupItem {
   key: string;
@@ -346,7 +350,11 @@ export const useStudyBasket = ({
       endTime: number;
       autoReplayCountUsed: number;
     }) => {
-      const key = `segment:${params.sentenceIndex}`;
+      const key = buildUnclearMarkKey({
+        sentenceIndex: params.sentenceIndex,
+        markedAtTime: params.markedAtTime,
+        startTime: params.startTime,
+      });
       const next: UnclearMarkItem = {
         key,
         sentence: params.sentence,
