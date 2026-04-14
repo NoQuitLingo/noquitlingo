@@ -64,14 +64,16 @@ export function getTranscriptActionMeta(status: TranscriptVisualState): {
       return {
         className:
           "text-semantic-success bg-semantic-success/10 border-semantic-success/30",
-        title: "Enter intensive listening",
+        title:
+          "Click to enter intensive listening. Press and hold to retranscribe.",
       };
     case "pending":
     case "processing":
       return {
         className:
           "text-accent-primary bg-accent-primary/10 border-accent-primary/25",
-        title: "Transcribing, tap to restart if stuck",
+        title:
+          "Transcription in progress. Press and hold to force restart if it seems stuck.",
       };
     case "failed":
       return {

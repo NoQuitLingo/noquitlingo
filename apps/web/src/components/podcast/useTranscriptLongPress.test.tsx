@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getTranscriptActionMeta } from "./transcriptStatus";
+import { createTranscriptLongPressController } from "./useTranscriptLongPress";
+
+describe("createTranscriptLongPressController", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("fires the primary click action for a quick press", async () => {
+    const onClick = vi.fn();
+    const onLongPress = vi.fn();
+    const controller = createTranscriptLongPressController({
+      onClick,
+      onLongPress,
+      thresholdMs: 300,
+    });
+
+    controller.onPointerDown({ button: 0 });
+    await vi.advanceTimersByTimeAsync(299);
+    controller.onPointerUp();
+    controller.onClick();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("fires the alternate action for a sustained press and suppresses click", async () => {
+    const onClick = vi.fn();
+    const onLongPress = vi.fn();
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    const controller = createTranscriptLongPressController({
+      onClick,
+      onLongPress,
+      thresholdMs: 300,
+    });
+
+    controller.onPointerDown({ button: 0 });
+    await vi.advanceTimersByTimeAsync(300);
+    controller.onPointerUp();
+    controller.onClick({ preventDefault, stopPropagation });
+
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the alternate action when the press is interrupted", async () => {
+    const onClick = vi.fn();
+    const onLongPress = vi.fn();
+    const controller = createTranscriptLongPressController({
+      onClick,
+      onLongPress,
+      thresholdMs: 300,
+    });
+
+    controller.onPointerDown({ button: 0 });
+    await vi.advanceTimersByTimeAsync(150);
+    controller.onPointerCancel();
+    await vi.advanceTimersByTimeAsync(300);
+    controller.onClick();
+
+    expect(onLongPress).not.toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getTranscriptActionMeta", () => {
+  it("teaches click and hold behavior for completed transcripts", () => {
+    expect(getTranscriptActionMeta("completed").title).toBe(
+      "Click to enter intensive listening. Press and hold to retranscribe.",
+    );
+  });
+
+  it("teaches progress and force-restart behavior for active transcripts", () => {
+    expect(getTranscriptActionMeta("pending").title).toBe(
+      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    );
+    expect(getTranscriptActionMeta("processing").title).toBe(
+      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    );
+  });
+});
