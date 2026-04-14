@@ -41,13 +41,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   }
 
   if (pathname === "/sources") {
-    const tab = params.get("tab");
-    const next = new URLSearchParams(params);
-    next.delete("tab");
-    if (tab === "library") {
-      return withQuery("/(tabs)/library", next);
-    }
-    return withQuery("/(tabs)/discover", next);
+    return withQuery("/(tabs)/sources", params);
   }
 
   if (pathname === "/settings") {

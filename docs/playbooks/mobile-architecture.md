@@ -15,8 +15,14 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Shared List and Content Contract
 
-- `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading (`apps/mobile/app/(tabs)/library.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
+- `apps/mobile/src/components/UnifiedArticleListMobile.tsx` is shared by Reading entry flows from the mobile `Sources` workspace (`apps/mobile/app/sources.tsx`) and Sentence Study (`apps/mobile/app/sentence-study.tsx`), mirroring web `UnifiedArticleListView`.
 - Mobile loaders must accept catalog payload as `items` (legacy `books`) and units payload as `units` (legacy `articles`) for `/api/content/catalog/epub` and `/api/content/units/epub/{item_id}/with-status` compatibility.
+
+## Mobile Sources Workspace Contract
+
+- Mobile top-level source management uses a single `Sources` tab, aligned with web top navigation.
+- `Library` and `Discover` are internal states of `apps/mobile/app/sources.tsx`, not separate mobile top-level tabs.
+- Mobile route normalization for backend `/sources?...` links should target the unified mobile sources workspace, not legacy `library` / `discover` tab wrappers.
 
 ## Collocation Contract (Mobile)
 

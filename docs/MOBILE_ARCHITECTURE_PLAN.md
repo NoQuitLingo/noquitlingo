@@ -48,28 +48,28 @@
 
 ## Implementation Status (Mobile Screens)
 
-| Screen                 | Status   | Location                       | Web Equivalent              |
-| ---------------------- | -------- | ------------------------------ | --------------------------- |
-| Root Layout            | **DONE** | `app/_layout.tsx`              | -                           |
-| Login                  | **DONE** | `app/auth/login.tsx`           | `LoginPage.jsx`             |
-| Register               | **DONE** | `app/auth/register.tsx`        | `RegisterPage.jsx`          |
-| Tab Navigation         | **DONE** | `app/(tabs)/_layout.tsx`       | `NavDashboard.jsx`          |
-| Library (Article List) | **DONE** | `app/(tabs)/library.tsx`       | `ArticleListView.jsx`       |
-| Reading                | **DONE** | `app/reading/[id].tsx`         | `ReaderView.jsx`            |
-| Sentence Study         | **DONE** | `app/study/[id].tsx`           | `SentenceStudy.jsx`         |
-| Review Queue           | **DONE** | `app/(tabs)/index.tsx`         | `ReviewQueue.jsx`           |
-| Stats Dashboard        | **DONE** | `app/(tabs)/stats.tsx`         | `PerformanceReport.jsx`     |
-| Podcast Discovery      | **DONE** | `app/(tabs)/podcast.tsx`       | `PodcastLibraryView.jsx`    |
-| Podcast Detail         | **DONE** | `app/podcast/[id].tsx`         | `PodcastFeedDetailView.jsx` |
-| Podcast Preview        | **DONE** | `app/podcast/preview.tsx`      | (Same)                      |
-| Podcast Player         | **DONE** | `app/podcast/player.tsx`       | Context-based               |
-| Podcast Downloads      | **DONE** | `app/podcast/downloads.tsx`    | `PodcastDownloadsView.jsx`  |
-| Global Player Bar      | **DONE** | `src/components/PlayerBar.tsx` | `PlayerBar.jsx`             |
-| Voice Mode             | **DONE** | `app/(tabs)/voice.tsx`         | `NegotiationInterface.jsx`  |
-| Dictionary             | **DONE** | `app/(tabs)/dictionary.tsx`    | `DictionaryModal.jsx`       |
-| Settings               | **DONE** | `app/settings.tsx`             | `SettingsPage.jsx`          |
-| Proficiency Lab        | **DONE** | `app/lab/calibration.tsx`      | `LabCalibration.jsx`        |
-| Voice Lab              | **TODO** | -                              | `VoiceLab.jsx` (可选)       |
+| Screen            | Status   | Location                       | Web Equivalent                |
+| ----------------- | -------- | ------------------------------ | ----------------------------- |
+| Root Layout       | **DONE** | `app/_layout.tsx`              | -                             |
+| Login             | **DONE** | `app/auth/login.tsx`           | `LoginPage.jsx`               |
+| Register          | **DONE** | `app/auth/register.tsx`        | `RegisterPage.jsx`            |
+| Tab Navigation    | **DONE** | `app/(tabs)/_layout.tsx`       | `NavDashboard.jsx`            |
+| Sources Workspace | **DONE** | `app/sources.tsx`              | `SourceSubscriptionsView.tsx` |
+| Reading           | **DONE** | `app/reading/[id].tsx`         | `ReaderView.jsx`              |
+| Sentence Study    | **DONE** | `app/study/[id].tsx`           | `SentenceStudy.jsx`           |
+| Review Queue      | **DONE** | `app/(tabs)/index.tsx`         | `ReviewQueue.jsx`             |
+| Stats Dashboard   | **DONE** | `app/(tabs)/stats.tsx`         | `PerformanceReport.jsx`       |
+| Podcast Discovery | **DONE** | `app/(tabs)/podcast.tsx`       | `PodcastLibraryView.jsx`      |
+| Podcast Detail    | **DONE** | `app/podcast/[id].tsx`         | `PodcastFeedDetailView.jsx`   |
+| Podcast Preview   | **DONE** | `app/podcast/preview.tsx`      | (Same)                        |
+| Podcast Player    | **DONE** | `app/podcast/player.tsx`       | Context-based                 |
+| Podcast Downloads | **DONE** | `app/podcast/downloads.tsx`    | `PodcastDownloadsView.jsx`    |
+| Global Player Bar | **DONE** | `src/components/PlayerBar.tsx` | `PlayerBar.jsx`               |
+| Voice Mode        | **DONE** | `app/(tabs)/voice.tsx`         | `NegotiationInterface.jsx`    |
+| Dictionary        | **DONE** | `app/(tabs)/dictionary.tsx`    | `DictionaryModal.jsx`         |
+| Settings          | **DONE** | `app/settings.tsx`             | `SettingsPage.jsx`            |
+| Proficiency Lab   | **DONE** | `app/lab/calibration.tsx`      | `LabCalibration.jsx`          |
+| Voice Lab         | **TODO** | -                              | `VoiceLab.jsx` (可选)         |
 
 ## Implementation Status (Mobile Components)
 

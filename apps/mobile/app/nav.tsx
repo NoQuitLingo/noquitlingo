@@ -1563,7 +1563,9 @@ export default function NavScreen() {
                                       }}
                                     >
                                       <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                        Open Library
+                                        {item.sourceType === "podcast"
+                                          ? "Open Podcast"
+                                          : "Open Sources"}
                                       </Text>
                                     </TouchableOpacity>
                                   </View>
@@ -1828,7 +1830,7 @@ export default function NavScreen() {
                   No sources yet
                 </Text>
                 <Text className="text-text-muted text-xs mt-1 leading-5">
-                  Open Source Library to subscribe or download this collection.
+                  Open Sources to subscribe or download this collection.
                 </Text>
                 <TouchableOpacity
                   className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
@@ -1837,7 +1839,7 @@ export default function NavScreen() {
                   }
                 >
                   <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Open Source Library
+                    Open Sources
                   </Text>
                 </TouchableOpacity>
               </View>

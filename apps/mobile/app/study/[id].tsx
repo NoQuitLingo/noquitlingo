@@ -433,7 +433,7 @@ const CompletedView = ({ stats, onFinish }: any) => (
       className="bg-bg-elevated w-full py-4 rounded-full mt-12 items-center border border-border-default"
       onPress={onFinish}
     >
-      <Text className="text-text-primary font-bold">Return to Library</Text>
+      <Text className="text-text-primary font-bold">Return to Sources</Text>
     </TouchableOpacity>
   </View>
 );
@@ -675,13 +675,13 @@ export default function StudyScreen() {
             Missing article ID
           </Text>
           <Text className="text-text-muted text-center mb-6">
-            Could not load the article. Please try again from the library.
+            Could not load the article. Please try again from Sources.
           </Text>
           <TouchableOpacity
             className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
-            onPress={() => router.replace("/(tabs)/library")}
+            onPress={() => router.replace("/(tabs)/sources?tab=library")}
           >
-            <Text className="text-accent-primary font-bold">Go to Library</Text>
+            <Text className="text-accent-primary font-bold">Go to Sources</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -910,7 +910,7 @@ export default function StudyScreen() {
         {view === "COMPLETED" && (
           <CompletedView
             stats={studyHighlights}
-            onFinish={() => router.replace("/(tabs)/library")}
+            onFinish={() => router.replace("/(tabs)/sources?tab=library")}
           />
         )}
       </View>

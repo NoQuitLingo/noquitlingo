@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,11 +22,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronDown,
+  Check,
   Download,
   Trash2,
   RefreshCw,
   Search,
   ShieldCheck,
+  X,
+  BookOpen,
+  Headphones,
+  Radio,
+  MoreHorizontal,
 } from "lucide-react-native";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
@@ -98,6 +104,52 @@ const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
   return sub.title;
 };
 
+const formatSourceTypeLabel = (sourceType?: string) => {
+  if (sourceType === "reading") return "Reading";
+  if (sourceType === "podcast") return "Podcast";
+  if (sourceType === "audiobook") return "Audiobook";
+  return "Source";
+};
+
+const formatModeLabel = (mode: string) => {
+  switch (mode) {
+    case "reading":
+      return "Reading";
+    case "sentence_study":
+      return "Sentence Study";
+    case "podcast_normal":
+      return "Normal";
+    case "podcast_intensive":
+      return "Intensive";
+    case "audiobook_casual":
+      return "Casual";
+    case "audiobook_timeline":
+      return "Timeline";
+    default:
+      return mode.replace(/_/g, " ");
+  }
+};
+
+const getModeIcon = (mode: string) => {
+  if (mode.startsWith("podcast")) return Radio;
+  if (mode.startsWith("audiobook")) return Headphones;
+  return BookOpen;
+};
+
+const getCapabilityRank = (capability: string) => {
+  if (capability === "native") return 2;
+  if (capability === "derivable") return 1;
+  return 0;
+};
+
+const getRenderableCoverUrl = (coverUrl?: string) => {
+  if (!coverUrl) return undefined;
+  return /^https?:\/\//i.test(coverUrl) ? coverUrl : undefined;
+};
+
+const GRID_HORIZONTAL_LINES = [56, 144, 232, 320, 408, 496, 584, 672];
+const GRID_VERTICAL_LINES = [28, 96, 164, 232, 300, 368];
+
 const getPreferredDownloadMode = (
   item: SourceDownloadItem | SourceShelfItem,
   sourceType?: string,
@@ -147,41 +199,151 @@ const getBookMonogram = (title: string) => {
   return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
 };
 
+const formatShelfItemTime = (
+  item: SourceShelfItem,
+  download: SourceDownloadItem | null,
+) => {
+  const value =
+    download?.updated_at ||
+    download?.created_at ||
+    item.published_at ||
+    item.updated_at;
+  if (!value) {
+    return "No local timestamp";
+  }
+  const ts = new Date(value);
+  if (Number.isNaN(ts.getTime())) {
+    return "No local timestamp";
+  }
+  return ts.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
+
 const styles = StyleSheet.create({
-  embeddedCardShell: {
+  pageShell: {
+    flex: 1,
+    backgroundColor: "#f6f7f9",
+  },
+  backgroundGradientTop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#f8fafc",
+  },
+  backgroundGradientMiddle: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: "25%",
+    bottom: 0,
+    backgroundColor: "rgba(245, 247, 250, 0.92)",
+  },
+  backgroundOrbPrimary: {
+    position: "absolute",
+    top: -140,
+    left: -70,
+    width: 340,
+    height: 340,
+    borderRadius: 999,
+    backgroundColor: "rgba(28, 28, 30, 0.08)",
+  },
+  backgroundOrbSecondary: {
+    position: "absolute",
+    bottom: -210,
+    right: -100,
+    width: 420,
+    height: 420,
+    borderRadius: 999,
+    backgroundColor: "rgba(79, 70, 229, 0.08)",
+  },
+  gridOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.35,
+  },
+  gridLineHorizontal: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: "rgba(181, 188, 199, 0.22)",
+  },
+  gridLineVertical: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: "rgba(181, 188, 199, 0.22)",
+  },
+  foregroundLayer: {
+    flex: 1,
+  },
+  glassCard: {
     backgroundColor: "rgba(249, 250, 251, 0.96)",
     borderRadius: 24,
     borderWidth: 1,
     borderColor: "#e8ebf0",
     shadowColor: "#1b1f24",
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 5,
   },
-  embeddedInputShell: {
-    backgroundColor: "rgba(249, 250, 251, 0.98)",
-    borderRadius: 20,
+  elevatedGlassCard: {
+    backgroundColor: "rgba(252, 252, 253, 0.98)",
+    borderRadius: 28,
     borderWidth: 1,
     borderColor: "#e8ebf0",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 6,
   },
   primaryButtonDisabled: {
     opacity: 0.5,
   },
-  discoverSourceCard: {
-    borderColor: "#dde1e7",
-    backgroundColor: "#ffffff",
+  tabRail: {
+    backgroundColor: "rgba(248, 250, 252, 0.9)",
+    borderColor: "#dfe4ec",
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 4,
   },
-  discoverSourceBadge: {
-    borderColor: "#dde1e7",
-    backgroundColor: "#f9fafb",
+  tabPillActive: {
+    borderRadius: 999,
+    backgroundColor: "#1b1f24",
   },
-  neutralBorderButton: {
+  tabPillInactive: {
+    borderRadius: 999,
+    backgroundColor: "transparent",
+  },
+  searchInputShell: {
+    backgroundColor: "rgba(245, 247, 250, 0.96)",
+    borderRadius: 16,
     borderColor: "#dde1e7",
+    borderWidth: 1,
   },
   neutralBorderSurface: {
     borderColor: "#dde1e7",
     backgroundColor: "#ffffff",
+    borderWidth: 1,
+  },
+  statsPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#e0e5ec",
+    backgroundColor: "rgba(246, 247, 249, 0.92)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  queryPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(28, 28, 30, 0.16)",
+    backgroundColor: "rgba(28, 28, 30, 0.08)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   discoverFilterActive: {
     borderColor: "#1c1c1e",
@@ -191,22 +353,184 @@ const styles = StyleSheet.create({
     borderColor: "#dde1e7",
     backgroundColor: "#f9fafb",
   },
+  discoverDeckCard: {
+    borderColor: "rgba(221, 225, 231, 0.9)",
+    backgroundColor: "rgba(252, 252, 253, 0.98)",
+    borderRadius: 24,
+    borderWidth: 1,
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+    overflow: "hidden",
+  },
+  discoverCardGlow: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 112,
+  },
+  discoverSourceBadge: {
+    borderColor: "#dde1e7",
+    backgroundColor: "rgba(249, 250, 251, 0.9)",
+  },
+  subtleBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  coverStackFrame: {
+    height: 108,
+    width: 260,
+    alignSelf: "center",
+    position: "relative",
+  },
+  coverStackCard: {
+    position: "absolute",
+    overflow: "hidden",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(248, 250, 252, 0.75)",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  coverStackOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(27, 31, 36, 0.12)",
+  },
+  selectorButton: {
+    borderColor: "#dde1e7",
+    backgroundColor: "rgba(245, 247, 250, 0.96)",
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  selectorMenu: {
+    borderColor: "#dde1e7",
+    backgroundColor: "rgba(252, 252, 253, 0.98)",
+    borderWidth: 1,
+    borderRadius: 18,
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  selectorMenuItemActive: {
+    borderColor: "rgba(28, 28, 30, 0.18)",
+    backgroundColor: "rgba(28, 28, 30, 0.08)",
+  },
+  selectorMenuItemInactive: {
+    borderColor: "transparent",
+    backgroundColor: "transparent",
+  },
+  refreshButton: {
+    borderColor: "rgba(28, 28, 30, 0.35)",
+    backgroundColor: "#1b1f24",
+  },
+  libraryRefreshButton: {
+    minHeight: 40,
+    justifyContent: "center",
+  },
+  libraryBackgroundBadge: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#dde1e7",
+    backgroundColor: "rgba(249, 250, 251, 0.9)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  libraryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  libraryGridCell: {
+    width: "48.2%",
+    marginBottom: 16,
+  },
+  libraryGridCellRaised: {
+    zIndex: 40,
+    elevation: 10,
+  },
   libraryItemShell: {
     backgroundColor: "rgba(249, 250, 251, 0.97)",
     borderColor: "#e8ebf0",
+    borderRadius: 24,
+    borderWidth: 1,
     shadowColor: "#1b1f24",
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 3,
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 5,
+    overflow: "visible",
   },
-  discoverTabActive: {
-    backgroundColor: "rgba(28, 28, 30, 0.1)",
-    borderColor: "#1c1c1e",
+  libraryItemCover: {
+    borderColor: "rgba(221, 225, 231, 0.86)",
   },
-  libraryTabActive: {
-    backgroundColor: "rgba(79, 70, 229, 0.1)",
-    borderColor: "#4f46e5",
+  libraryCoverFallbackPanel: {
+    borderColor: "rgba(255, 255, 255, 0.28)",
+    backgroundColor: "rgba(249, 250, 251, 0.78)",
+  },
+  libraryStatusBadge: {
+    borderColor: "rgba(248, 250, 252, 0.8)",
+    backgroundColor: "rgba(249, 250, 251, 0.92)",
+  },
+  libraryCoverButtonRow: {
+    position: "absolute",
+    right: 8,
+    top: 8,
+    zIndex: 30,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  libraryMenuButton: {
+    height: 34,
+    width: 34,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(27, 31, 36, 0.66)",
+    borderColor: "rgba(248, 250, 252, 0.32)",
+    marginLeft: 6,
+  },
+  libraryDownloadMenu: {
+    position: "absolute",
+    right: 0,
+    top: 42,
+    zIndex: 50,
+    width: 176,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#e8ebf0",
+    backgroundColor: "rgba(252, 252, 253, 0.98)",
+    shadowColor: "#1b1f24",
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
+  },
+  libraryDownloadMenuItem: {
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  modeChipNative: {
+    borderColor: "rgba(28, 28, 30, 0.18)",
+    backgroundColor: "rgba(28, 28, 30, 0.08)",
+  },
+  modeChipFallback: {
+    borderColor: "#dde1e7",
+    backgroundColor: "rgba(249, 250, 251, 0.9)",
   },
   subtlePrimaryChip: {
     borderColor: "rgba(28, 28, 30, 0.2)",
@@ -226,12 +550,51 @@ const styles = StyleSheet.create({
     borderColor: "rgba(28, 28, 30, 0.5)",
     backgroundColor: "rgba(28, 28, 30, 0.1)",
   },
-  primarySolidBorder: {
-    borderColor: "rgba(28, 28, 30, 0.4)",
+  coverActionButton: {
+    height: 34,
+    width: 34,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(27, 31, 36, 0.66)",
+    borderColor: "rgba(248, 250, 252, 0.32)",
   },
-  discoverEmptyButton: {
-    borderColor: "rgba(28, 28, 30, 0.3)",
-    backgroundColor: "rgba(28, 28, 30, 0.15)",
+  coverActionButtonCompleted: {
+    backgroundColor: "rgba(249, 250, 251, 0.9)",
+    borderColor: "rgba(34, 197, 94, 0.4)",
+  },
+  coverActionButtonBusy: {
+    backgroundColor: "rgba(79, 70, 229, 0.18)",
+    borderColor: "rgba(79, 70, 229, 0.38)",
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "rgba(27, 31, 36, 0.12)",
+  },
+  progressFill: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: "#1b1f24",
+  },
+  emptyCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "#d7dee7",
+    backgroundColor: "rgba(249, 250, 251, 0.84)",
+  },
+  emptyPrimaryButton: {
+    borderColor: "rgba(28, 28, 30, 0.28)",
+    backgroundColor: "rgba(28, 28, 30, 0.08)",
+  },
+  infoBanner: {
+    borderColor: "#e1e5eb",
+    backgroundColor: "rgba(249, 250, 251, 0.95)",
+    borderWidth: 1,
+    borderRadius: 18,
   },
 });
 
@@ -258,6 +621,10 @@ export function SourcesScreen({
   const [startingDownloadItemIds, setStartingDownloadItemIds] = useState<
     Set<number>
   >(new Set());
+  const [openDownloadMenuItemId, setOpenDownloadMenuItemId] = useState<
+    number | null
+  >(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     trackScreenView("sources", {
@@ -324,6 +691,7 @@ export function SourcesScreen({
 
   useEffect(() => {
     setIsSourceMenuOpen(false);
+    setOpenDownloadMenuItemId(null);
   }, [activeSubId, activeTab]);
 
   const subscriptionsBySourceId = useMemo(() => {
@@ -400,6 +768,9 @@ export function SourcesScreen({
   };
 
   const subscribeMutation = useMutation({
+    onMutate: () => {
+      setMessage(null);
+    },
     mutationFn: (sourceId: string) => sourcesApi.createSubscription(sourceId),
     onSuccess: async (_data, sourceId) => {
       trackEvent({
@@ -410,16 +781,19 @@ export function SourcesScreen({
         content_id: sourceId,
       });
       await refreshAll();
+      setMessage("Source subscribed.");
     },
     onError: (error) => {
-      Alert.alert(
-        "Subscribe failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to subscribe.",
       );
     },
   });
 
   const unsubscribeMutation = useMutation({
+    onMutate: () => {
+      setMessage(null);
+    },
     mutationFn: (subscriptionId: number) =>
       sourcesApi.deleteSubscription(subscriptionId),
     onSuccess: async (_data, subscriptionId) => {
@@ -431,59 +805,71 @@ export function SourcesScreen({
         content_id: String(subscriptionId),
       });
       await refreshAll();
+      setMessage("Source unsubscribed.");
     },
     onError: (error) => {
-      Alert.alert(
-        "Unsubscribe failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to unsubscribe.",
       );
     },
   });
 
   const refreshShelfMutation = useMutation({
+    onMutate: () => {
+      setMessage(null);
+    },
     mutationFn: (subscriptionId: number) =>
       sourcesApi.refreshShelf(subscriptionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: ["mobile-sources", "shelf", activeSubId],
       });
+      setMessage("Shelf refresh requested.");
     },
     onError: (error) => {
-      Alert.alert(
-        "Refresh failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to refresh shelf.",
       );
     },
   });
 
   const verifyDownloadMutation = useMutation({
+    onMutate: () => {
+      setMessage(null);
+    },
     mutationFn: (downloadId: number) =>
       sourcesApi.verifyDownload(downloadId, true),
     onSuccess: async () => {
       await downloadsQuery.refetch();
+      setOpenDownloadMenuItemId(null);
+      setMessage("Download verified.");
     },
     onError: (error) => {
-      Alert.alert(
-        "Verify failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to verify download.",
       );
     },
   });
 
   const deleteDownloadMutation = useMutation({
+    onMutate: () => {
+      setMessage(null);
+    },
     mutationFn: (downloadId: number) => sourcesApi.deleteDownload(downloadId),
     onSuccess: async () => {
       await downloadsQuery.refetch();
+      setOpenDownloadMenuItemId(null);
+      setMessage("Local download removed.");
     },
     onError: (error) => {
-      Alert.alert(
-        "Remove failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to remove download.",
       );
     },
   });
 
   const openItem = async (itemDbId: number, mode: string) => {
+    setMessage(null);
     try {
       const data = await sourcesApi.openItem(itemDbId, mode);
       const targetPath = mapBackendRouteToMobile(data.path, data.query ?? {});
@@ -505,20 +891,21 @@ export function SourcesScreen({
         content_id: String(itemDbId),
         success: false,
       });
-      Alert.alert(
-        "Open failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to open content.",
       );
     }
   };
 
   const startDownload = async (itemDbId: number, mode?: string) => {
+    setMessage(null);
     try {
       setStartingDownloadItemIds((prev) => {
         const next = new Set(prev);
         next.add(itemDbId);
         return next;
       });
+      setOpenDownloadMenuItemId(null);
       await sourcesApi.startDownload(itemDbId, mode);
       await downloadsQuery.refetch();
       trackEvent({
@@ -528,6 +915,7 @@ export function SourcesScreen({
         source_type: "source_library",
         content_id: String(itemDbId),
       });
+      setMessage("Download started.");
     } catch (error) {
       trackEvent({
         event_name: "sources_start_download_failed",
@@ -537,8 +925,7 @@ export function SourcesScreen({
         content_id: String(itemDbId),
         success: false,
       });
-      Alert.alert(
-        "Download failed",
+      setMessage(
         error instanceof Error ? error.message : "Failed to start download.",
       );
     } finally {
@@ -554,732 +941,1124 @@ export function SourcesScreen({
     subscriptionsQuery.isLoading ||
     downloadsQuery.isLoading ||
     discoverQueryState.isLoading;
+  const shelfLoading = shelfQuery.isLoading || refreshShelfMutation.isPending;
   const embeddedInTabs = hideBack;
+  const visibleSubscribedDiscoverCount = useMemo(
+    () =>
+      filteredDiscoverItems.filter((item) =>
+        subscribedSourceIds.has(item.source_id),
+      ).length,
+    [filteredDiscoverItems, subscribedSourceIds],
+  );
+  const discoverCountByType = useMemo(
+    () => ({
+      all: discoverItems.length,
+      reading: discoverItems.filter((item) => item.source_type === "reading")
+        .length,
+      podcast: discoverItems.filter((item) => item.source_type === "podcast")
+        .length,
+      audiobook: discoverItems.filter(
+        (item) => item.source_type === "audiobook",
+      ).length,
+    }),
+    [discoverItems],
+  );
+  const headerTitle =
+    activeTab === "discover" ? "Discover Sources" : "Source Library";
+  const headerDescription =
+    activeTab === "discover"
+      ? "Search providers, filter source types, and manage subscriptions."
+      : "Switch source, refresh shelf, and open learning modes.";
+  const activeSourceSummary =
+    activeSub?.summary ||
+    (activeSub?.source_type
+      ? formatSourceTypeLabel(activeSub.source_type)
+      : undefined) ||
+    "No source selected";
 
   return (
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
       className="flex-1 bg-bg-base"
     >
-      <View
-        className={`h-14 flex-row items-center px-4 bg-bg-surface ${
-          embeddedInTabs ? "" : "border-b border-border-default"
-        }`}
-      >
-        {hideBack ? null : (
-          <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-            <ChevronLeft color="#4b5563" size={22} />
-          </TouchableOpacity>
-        )}
-        <Text
-          className={`text-text-primary font-bold text-base ${
-            hideBack ? "" : "ml-2"
-          }`}
-        >
-          Source Library
-        </Text>
-      </View>
-
-      <View
-        className={`px-4 pt-3 pb-2 border-b border-border-default bg-bg-surface ${
-          forcedTab ? "hidden" : ""
-        }`}
-      >
-        <View className="flex-row gap-2">
-          <TouchableOpacity
-            className={`px-3 py-2 rounded-lg border ${
-              activeTab === "discover"
-                ? "bg-bg-elevated"
-                : "bg-bg-elevated border-border-default"
-            }`}
-            style={
-              activeTab === "discover" ? styles.discoverTabActive : undefined
-            }
-            onPress={() => setActiveTab("discover")}
-          >
-            <Text
-              className={`text-xs font-bold uppercase ${
-                activeTab === "discover"
-                  ? "text-accent-primary"
-                  : "text-text-muted"
-              }`}
-            >
-              Discover
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            className={`px-3 py-2 rounded-lg border ${
-              activeTab === "library"
-                ? "bg-bg-elevated"
-                : "bg-bg-elevated border-border-default"
-            }`}
-            style={
-              activeTab === "library" ? styles.libraryTabActive : undefined
-            }
-            onPress={() => setActiveTab("library")}
-          >
-            <Text
-              className={`text-xs font-bold uppercase ${
-                activeTab === "library" ? "text-accent-info" : "text-text-muted"
-              }`}
-            >
-              Library
-            </Text>
-          </TouchableOpacity>
+      <View style={styles.pageShell}>
+        <View style={styles.backgroundGradientTop} />
+        <View style={styles.backgroundGradientMiddle} />
+        <View style={styles.backgroundOrbPrimary} />
+        <View style={styles.backgroundOrbSecondary} />
+        <View pointerEvents="none" style={styles.gridOverlay}>
+          {GRID_HORIZONTAL_LINES.map((top) => (
+            <View
+              key={`sources-grid-h-${top}`}
+              style={[styles.gridLineHorizontal, { top }]}
+            />
+          ))}
+          {GRID_VERTICAL_LINES.map((left) => (
+            <View
+              key={`sources-grid-v-${left}`}
+              style={[styles.gridLineVertical, { left }]}
+            />
+          ))}
         </View>
-      </View>
 
-      {loading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#1b1f24" />
-        </View>
-      ) : activeTab === "discover" ? (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
-        >
+        {loading ? (
           <View
-            className="bg-bg-surface rounded-2xl border border-border-default p-4"
-            style={embeddedInTabs ? styles.embeddedCardShell : undefined}
+            style={styles.foregroundLayer}
+            className="items-center justify-center px-4"
           >
-            <View className="flex-row gap-2 mb-4">
-              <View
-                className="flex-1 bg-bg-elevated rounded-xl border border-border-default px-3 flex-row items-center"
-                style={embeddedInTabs ? styles.embeddedInputShell : undefined}
-              >
-                <Search size={16} color="#6b7280" />
-                <TextInput
-                  className="flex-1 ml-2 text-text-primary h-10"
-                  placeholder="Search source providers..."
-                  placeholderTextColor="#6b7280"
-                  value={discoverInput}
-                  onChangeText={setDiscoverInput}
-                  onSubmitEditing={() => setDiscoverQuery(discoverInput.trim())}
-                  returnKeyType="search"
-                />
-              </View>
-              <TouchableOpacity
-                className="rounded-xl bg-accent-primary px-3 py-2.5 justify-center"
-                onPress={() => setDiscoverQuery(discoverInput.trim())}
-              >
-                <Text className="text-text-inverse text-xs font-semibold">
-                  Search
-                </Text>
-              </TouchableOpacity>
+            <View
+              style={styles.glassCard}
+              className="w-full px-6 py-8 items-center"
+            >
+              <ActivityIndicator size="large" color="#1b1f24" />
+              <Text className="mt-4 text-text-primary text-base font-semibold">
+                Loading sources...
+              </Text>
+              <Text className="mt-1 text-center text-sm text-text-muted">
+                Syncing subscriptions, downloads, and discover results.
+              </Text>
             </View>
-
-            <Text className="text-text-muted text-sm mb-3">
-              Discover handles subscribe/unsubscribe for each source.
-            </Text>
-
-            <View className="flex-row flex-wrap gap-2 mb-4">
-              {DISCOVER_FILTERS.map((filter) => {
-                const active = discoverSourceTypeFilter === filter.id;
-                return (
-                  <TouchableOpacity
-                    key={filter.id}
-                    className="px-3 py-1 rounded-full border"
-                    style={
-                      active
-                        ? styles.discoverFilterActive
-                        : styles.discoverFilterInactive
-                    }
-                    onPress={() => setDiscoverSourceTypeFilter(filter.id)}
-                  >
-                    <Text
-                      className={`text-[11px] font-semibold ${
-                        active ? "text-text-inverse" : "text-text-secondary"
-                      }`}
-                    >
-                      {filter.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {filteredDiscoverItems.map((item: SourceDiscoverItem) => {
-              const subscribed = subscribedSourceIds.has(item.source_id);
-              const linkedSubscription = subscriptionsBySourceId.get(
-                item.source_id,
-              );
-              const subscribeDisabled =
-                subscribed || subscribeMutation.isPending;
-              return (
-                <View
-                  key={item.source_id}
-                  className="rounded-xl border border-border-default bg-bg-elevated p-4 mb-3"
-                  style={styles.discoverSourceCard}
-                >
-                  <View className="flex-row items-start justify-between gap-2">
-                    <Text className="text-text-primary font-semibold flex-1">
-                      {item.title}
-                    </Text>
-                    <View
-                      className="rounded-full border bg-bg-surface px-2 py-0.5"
-                      style={styles.discoverSourceBadge}
-                    >
-                      <Text className="text-text-muted text-[10px] font-semibold uppercase tracking-wide">
-                        {item.source_type}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {item.summary ? (
-                    <Text className="mt-1 text-sm text-text-muted">
-                      {item.summary}
-                    </Text>
-                  ) : null}
-
-                  <View className="mt-2 flex-row flex-wrap items-center gap-2">
-                    {(item.supports || []).slice(0, 4).map((mode) => (
-                      <View
-                        key={`${item.source_id}-${mode}`}
-                        className="rounded-full border px-2 py-0.5"
-                        style={styles.subtlePrimaryChip}
-                      >
-                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
-                          {mode}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  <Text
-                    className="mt-2 text-[11px] text-text-muted"
-                    numberOfLines={1}
-                  >
-                    source_id: {item.source_id}
-                  </Text>
-
-                  <View className="mt-3 flex-row items-center gap-2">
-                    <TouchableOpacity
-                      disabled={subscribeDisabled}
-                      className="rounded-full bg-accent-primary px-3 py-1.5"
-                      style={
-                        subscribeDisabled
-                          ? styles.primaryButtonDisabled
-                          : undefined
-                      }
-                      onPress={() => subscribeMutation.mutate(item.source_id)}
-                    >
-                      <Text className="text-text-inverse text-xs font-semibold">
-                        {subscribed ? "Subscribed" : "Subscribe"}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {linkedSubscription ? (
-                      <TouchableOpacity
-                        disabled={unsubscribeMutation.isPending}
-                        className="rounded-full border px-3 py-1.5"
-                        style={styles.neutralBorderButton}
-                        onPress={() =>
-                          unsubscribeMutation.mutate(
-                            linkedSubscription.subscription_id,
-                          )
-                        }
-                      >
-                        <Text className="text-text-secondary text-xs font-semibold">
-                          Unsubscribe
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                </View>
-              );
-            })}
-
-            {filteredDiscoverItems.length === 0 ? (
-              <View
-                className={`rounded-xl border border-dashed p-4 ${
-                  embeddedInTabs
-                    ? "border-border-subtle"
-                    : "border-border-default"
-                }`}
-              >
-                <Text className="text-text-muted">
-                  No sources in this category.
-                </Text>
-              </View>
-            ) : null}
           </View>
-        </ScrollView>
-      ) : (
-        <View className="flex-1">
-          {subscriptions.length > 0 ? (
+        ) : (
+          <View style={styles.foregroundLayer}>
             <ScrollView
               className="flex-1"
-              contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
+              contentContainerStyle={{
+                paddingHorizontal: 16,
+                paddingTop: embeddedInTabs ? 16 : 12,
+                paddingBottom: 140,
+              }}
+              keyboardShouldPersistTaps="handled"
             >
-              <View
-                className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
-                style={embeddedInTabs ? styles.embeddedCardShell : undefined}
-              >
-                <Text className="text-text-muted text-[11px] font-bold uppercase tracking-wide mb-2">
-                  Active Source
-                </Text>
+              {hideBack ? null : (
                 <TouchableOpacity
-                  className="w-full rounded-xl border border-border-default bg-bg-elevated px-3 py-3"
+                  onPress={() => router.back()}
+                  className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
                   style={styles.neutralBorderSurface}
-                  onPress={() => setIsSourceMenuOpen((prev) => !prev)}
                 >
-                  <View className="flex-row items-center justify-between gap-2">
-                    <View className="flex-1">
-                      <Text
-                        className="text-text-primary text-sm font-semibold"
-                        numberOfLines={1}
-                      >
-                        {activeSub?.title ?? "Select source"}
-                      </Text>
-                      <Text
-                        className="text-text-muted text-xs mt-0.5"
-                        numberOfLines={1}
-                      >
-                        {activeSub?.summary ||
-                          activeSub?.source_type ||
-                          "No source selected"}
-                      </Text>
-                    </View>
-                    <ChevronDown
-                      size={16}
-                      color="#6b7280"
-                      style={{
-                        transform: [
-                          { rotate: isSourceMenuOpen ? "180deg" : "0deg" },
-                        ],
-                      }}
-                    />
-                  </View>
+                  <ChevronLeft color="#4b5563" size={16} />
+                  <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
+                    Back
+                  </Text>
                 </TouchableOpacity>
+              )}
 
-                {isSourceMenuOpen ? (
-                  <View
-                    className="mt-2 rounded-xl border bg-bg-surface p-1.5"
-                    style={styles.neutralBorderSurface}
-                  >
-                    {subscriptions.map((sub) => {
-                      const active = sub.subscription_id === activeSubId;
-                      return (
-                        <TouchableOpacity
-                          key={sub.subscription_id}
-                          className={`mb-1 rounded-lg border px-3 py-2 last:mb-0 ${
-                            active ? "" : "border-transparent bg-bg-surface"
-                          }`}
-                          style={active ? styles.subtlePrimaryChip : undefined}
-                          onPress={() => {
-                            setActiveSubId(sub.subscription_id);
-                            setIsSourceMenuOpen(false);
-                          }}
-                        >
-                          <View className="flex-row items-center justify-between gap-2">
-                            <Text
-                              className="text-text-primary text-sm font-semibold flex-1"
-                              numberOfLines={1}
-                            >
-                              {getSubscriptionLabel(sub)}
-                            </Text>
-                            <Text className="text-text-muted text-[10px] uppercase">
-                              {sub.source_type}
-                            </Text>
-                          </View>
-                          {sub.summary ? (
-                            <Text
-                              className="text-text-muted text-xs mt-0.5"
-                              numberOfLines={1}
-                            >
-                              {sub.summary}
-                            </Text>
-                          ) : null}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ) : null}
-
-                {!isPodcastSourceActive ? (
-                  <TouchableOpacity
-                    disabled={
-                      activeSubId === null || refreshShelfMutation.isPending
-                    }
-                    className="self-start mt-3 flex-row items-center px-3 py-2 rounded-full bg-accent-primary border"
-                    style={styles.primarySolidBorder}
-                    onPress={() => {
-                      if (activeSubId !== null) {
-                        refreshShelfMutation.mutate(activeSubId);
-                      }
-                    }}
-                  >
-                    <RefreshCw size={14} color="#ffffff" />
-                    <Text className="text-text-inverse text-xs font-semibold ml-2">
-                      Refresh Shelf
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
+              <View className="mb-5">
+                <Text className="text-4xl font-serif font-bold tracking-tight text-text-primary">
+                  {headerTitle}
+                </Text>
+                <Text className="mt-2 text-sm leading-6 text-text-muted">
+                  {headerDescription}
+                </Text>
               </View>
 
-              {isPodcastSourceActive ? (
-                <View
-                  className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
-                  style={embeddedInTabs ? styles.libraryItemShell : undefined}
-                >
-                  <Text className="text-text-muted text-[11px] font-bold uppercase tracking-wide mb-2">
-                    Podcast Source Actions
-                  </Text>
-                  <Text className="text-text-primary text-base font-semibold">
-                    {activeSub?.title}
-                  </Text>
-                  {activeSub?.summary ? (
-                    <Text className="text-text-muted text-sm mt-1">
-                      {activeSub.summary}
-                    </Text>
-                  ) : null}
-                  <View className="mt-3 flex-row flex-wrap gap-2">
-                    {activePodcastDetailQuery.data?.author ? (
-                      <View
-                        className="rounded-full border px-2 py-0.5"
-                        style={styles.subtlePrimaryChip}
-                      >
-                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
-                          {activePodcastDetailQuery.data.author}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {activePodcastDetailQuery.data?.category ? (
-                      <View
-                        className="rounded-full border px-2 py-0.5"
-                        style={styles.subtlePrimaryChip}
-                      >
-                        <Text className="text-accent-primary text-[10px] font-semibold uppercase tracking-wide">
-                          {activePodcastDetailQuery.data.category}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <View className="mt-4 flex-row flex-wrap gap-2">
-                    {activePodcastDetailQuery.data?.rss_url ? (
+              {forcedTab ? null : (
+                <View style={styles.tabRail} className="mb-4 flex-row">
+                  {(
+                    [
+                      ["library", "Library"],
+                      ["discover", "Discover"],
+                    ] as const
+                  ).map(([tabId, label]) => {
+                    const active = activeTab === tabId;
+                    return (
                       <TouchableOpacity
-                        className="rounded-full bg-accent-primary px-3 py-2"
-                        onPress={() => {
-                          const previewPath = mapBackendRouteToMobile(
-                            "/podcast/preview",
-                            {
-                              rss_url: activePodcastDetailQuery.data?.rss_url,
-                            },
+                        key={`sources-mobile-tab-${tabId}`}
+                        className="flex-1 px-3 py-2.5 items-center"
+                        style={
+                          active ? styles.tabPillActive : styles.tabPillInactive
+                        }
+                        onPress={() => setActiveTab(tabId)}
+                      >
+                        <Text
+                          className={`text-xs font-semibold ${
+                            active ? "text-text-inverse" : "text-text-muted"
+                          }`}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {message ? (
+                <View style={styles.infoBanner} className="mb-4 px-4 py-3">
+                  <Text className="text-sm leading-6 text-text-muted">
+                    {message}
+                  </Text>
+                </View>
+              ) : null}
+
+              {activeTab === "discover" ? (
+                <>
+                  <View style={styles.glassCard} className="mb-4 p-4">
+                    <View className="flex-row gap-2">
+                      <View
+                        className="flex-1 px-3 h-11 flex-row items-center"
+                        style={styles.searchInputShell}
+                      >
+                        <Search size={16} color="#6b7280" />
+                        <TextInput
+                          className="flex-1 ml-2 text-text-primary h-10"
+                          placeholder="Search source providers..."
+                          placeholderTextColor="#6b7280"
+                          value={discoverInput}
+                          onChangeText={setDiscoverInput}
+                          onSubmitEditing={() =>
+                            setDiscoverQuery(discoverInput.trim())
+                          }
+                          returnKeyType="search"
+                        />
+                        {discoverInput || discoverQuery ? (
+                          <TouchableOpacity
+                            className="rounded-full p-1"
+                            onPress={() => {
+                              setDiscoverInput("");
+                              setDiscoverQuery("");
+                            }}
+                          >
+                            <X size={14} color="#6b7280" />
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                      <TouchableOpacity
+                        className="rounded-xl px-4 items-center justify-center"
+                        style={styles.tabPillActive}
+                        onPress={() => setDiscoverQuery(discoverInput.trim())}
+                      >
+                        <Text className="text-text-inverse text-xs font-semibold">
+                          Search
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                      <View style={styles.statsPill}>
+                        <Text className="text-[11px] font-semibold text-text-secondary">
+                          {filteredDiscoverItems.length} visible
+                        </Text>
+                      </View>
+                      <View style={styles.statsPill}>
+                        <Text className="text-[11px] font-semibold text-text-secondary">
+                          {visibleSubscribedDiscoverCount} subscribed
+                        </Text>
+                      </View>
+                      {discoverQuery ? (
+                        <View style={styles.queryPill}>
+                          <Text className="text-[11px] font-semibold text-text-secondary">
+                            Query: {discoverQuery}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View className="mt-3 flex-row flex-wrap gap-2">
+                      {DISCOVER_FILTERS.map((filter) => {
+                        const active = discoverSourceTypeFilter === filter.id;
+                        return (
+                          <TouchableOpacity
+                            key={filter.id}
+                            className="px-3 py-1.5 rounded-full border"
+                            style={
+                              active
+                                ? styles.discoverFilterActive
+                                : styles.discoverFilterInactive
+                            }
+                            onPress={() =>
+                              setDiscoverSourceTypeFilter(filter.id)
+                            }
+                          >
+                            <Text
+                              className={`text-[11px] font-semibold ${
+                                active
+                                  ? "text-text-inverse"
+                                  : "text-text-secondary"
+                              }`}
+                            >
+                              {filter.label} ({discoverCountByType[filter.id]})
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View className="gap-4">
+                    {filteredDiscoverItems.length > 0 ? (
+                      filteredDiscoverItems.map((item: SourceDiscoverItem) => {
+                        const linkedSubscription = subscriptionsBySourceId.get(
+                          item.source_id,
+                        );
+                        const subscribed = subscribedSourceIds.has(
+                          item.source_id,
+                        );
+                        const isActionBusy =
+                          subscribeMutation.isPending ||
+                          unsubscribeMutation.isPending;
+                        const displayModes = [
+                          item.source_type,
+                          ...(item.supports || []),
+                        ]
+                          .filter(
+                            (mode, index, list) => list.indexOf(mode) === index,
+                          )
+                          .slice(0, 3);
+                        const tone = getBookTone(item.title);
+                        const coverImageUrl = getRenderableCoverUrl(
+                          item.cover_url,
+                        );
+                        const glowStyle =
+                          item.source_type === "podcast"
+                            ? { backgroundColor: "rgba(79, 70, 229, 0.16)" }
+                            : item.source_type === "audiobook"
+                              ? { backgroundColor: "rgba(180, 125, 38, 0.14)" }
+                              : { backgroundColor: "rgba(28, 28, 30, 0.08)" };
+
+                        return (
+                          <View
+                            key={item.source_id}
+                            style={styles.discoverDeckCard}
+                            className="p-5"
+                          >
+                            <View
+                              style={[styles.discoverCardGlow, glowStyle]}
+                            />
+
+                            <View className="flex-row items-center justify-between">
+                              <View
+                                className="flex-row items-center"
+                                style={[
+                                  styles.subtleBadge,
+                                  styles.discoverSourceBadge,
+                                ]}
+                              >
+                                <Text className="text-[11px] font-semibold text-text-secondary">
+                                  {formatSourceTypeLabel(item.source_type)}
+                                </Text>
+                              </View>
+                              <View
+                                className="flex-row items-center"
+                                style={[
+                                  styles.subtleBadge,
+                                  styles.discoverSourceBadge,
+                                ]}
+                              >
+                                <Text className="text-[11px] font-semibold text-text-secondary">
+                                  {subscribed
+                                    ? "Subscribed"
+                                    : `${displayModes.length} mode${displayModes.length === 1 ? "" : "s"}`}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View className="mt-4 items-center">
+                              <Text className="text-[28px] leading-9 text-text-primary font-serif font-bold text-center">
+                                {item.title}
+                              </Text>
+                              <Text className="mt-2 text-sm leading-6 text-text-muted text-center">
+                                {item.summary || "No summary available."}
+                              </Text>
+                            </View>
+
+                            <View className="mt-5 flex-row items-start justify-center gap-5">
+                              {displayModes.map((mode) => {
+                                const ModeIcon = getModeIcon(mode);
+                                return (
+                                  <View
+                                    key={`${item.source_id}-${mode}`}
+                                    className="items-center"
+                                    style={{ width: 78 }}
+                                  >
+                                    <ModeIcon size={18} color="#4b5563" />
+                                    <Text className="mt-1 text-[11px] text-text-secondary text-center font-medium">
+                                      {formatModeLabel(mode)}
+                                    </Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+
+                            <TouchableOpacity
+                              className="mt-5 w-full rounded-xl px-4 py-3 items-center justify-center"
+                              style={
+                                subscribed
+                                  ? styles.neutralBorderSurface
+                                  : styles.tabPillActive
+                              }
+                              disabled={
+                                isActionBusy ||
+                                (subscribed && !linkedSubscription)
+                              }
+                              onPress={() => {
+                                if (subscribed) {
+                                  if (!linkedSubscription) return;
+                                  unsubscribeMutation.mutate(
+                                    linkedSubscription.subscription_id,
+                                  );
+                                  return;
+                                }
+                                subscribeMutation.mutate(item.source_id);
+                              }}
+                            >
+                              <Text
+                                className={`text-sm font-semibold ${
+                                  subscribed
+                                    ? "text-text-secondary"
+                                    : "text-text-inverse"
+                                }`}
+                              >
+                                {subscribed ? "Subscribed" : "Subscribe"}
+                              </Text>
+                            </TouchableOpacity>
+
+                            <View
+                              className="mt-6"
+                              style={styles.coverStackFrame}
+                            >
+                              {[
+                                {
+                                  left: 24,
+                                  top: 18,
+                                  width: 76,
+                                  height: 92,
+                                  rotate: "-11deg",
+                                  opacity: 0.92,
+                                },
+                                {
+                                  left: 92,
+                                  top: 6,
+                                  width: 86,
+                                  height: 102,
+                                  rotate: "0deg",
+                                  opacity: 1,
+                                },
+                                {
+                                  left: 168,
+                                  top: 18,
+                                  width: 76,
+                                  height: 92,
+                                  rotate: "11deg",
+                                  opacity: 0.92,
+                                },
+                              ].map((card, coverIndex) => {
+                                const isPrimary = coverIndex === 1;
+                                return (
+                                  <View
+                                    key={`${item.source_id}-cover-${coverIndex}`}
+                                    style={[
+                                      styles.coverStackCard,
+                                      {
+                                        left: card.left,
+                                        top: card.top,
+                                        width: card.width,
+                                        height: card.height,
+                                        opacity: card.opacity,
+                                        transform: [{ rotate: card.rotate }],
+                                        backgroundColor: tone.cover,
+                                      },
+                                    ]}
+                                  >
+                                    {coverImageUrl && isPrimary ? (
+                                      <Image
+                                        source={{ uri: coverImageUrl }}
+                                        className="h-full w-full"
+                                        resizeMode="cover"
+                                      />
+                                    ) : (
+                                      <>
+                                        <View
+                                          style={{
+                                            position: "absolute",
+                                            left: 0,
+                                            top: 0,
+                                            bottom: 0,
+                                            width: 10,
+                                            backgroundColor: tone.spine,
+                                          }}
+                                        />
+                                        <View className="absolute left-3 right-2 top-3 rounded-md border border-white/35 bg-white/15 px-2 py-2">
+                                          <Text
+                                            className="text-[9px] font-bold leading-3"
+                                            style={{ color: tone.text }}
+                                            numberOfLines={2}
+                                          >
+                                            {item.title}
+                                          </Text>
+                                        </View>
+                                      </>
+                                    )}
+                                    <View style={styles.coverStackOverlay} />
+                                    <Text
+                                      className="absolute left-3 bottom-3 text-lg font-bold"
+                                      style={{ color: tone.text }}
+                                    >
+                                      {getBookMonogram(item.title)}
+                                    </Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          </View>
+                        );
+                      })
+                    ) : (
+                      <View style={styles.emptyCard} className="px-4 py-5">
+                        <Text className="text-sm text-text-muted">
+                          {discoverQuery
+                            ? "No sources matched this query. Try clearing search or switching source type."
+                            : "No sources in this category."}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </>
+              ) : subscriptions.length > 0 ? (
+                <>
+                  <View style={styles.elevatedGlassCard} className="mb-5 p-4">
+                    <Text className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
+                      Active Source
+                    </Text>
+
+                    <TouchableOpacity
+                      className="w-full px-3 py-3"
+                      style={styles.selectorButton}
+                      onPress={() => setIsSourceMenuOpen((prev) => !prev)}
+                    >
+                      <View className="pr-6">
+                        <Text
+                          className="text-sm font-semibold text-text-primary"
+                          numberOfLines={1}
+                        >
+                          {activeSub?.title ?? "Select source"}
+                        </Text>
+                        <Text
+                          className="mt-0.5 text-xs text-text-muted"
+                          numberOfLines={1}
+                        >
+                          {activeSourceSummary}
+                        </Text>
+                      </View>
+                      <ChevronDown
+                        size={16}
+                        color="#6b7280"
+                        style={{
+                          position: "absolute",
+                          right: 12,
+                          top: "50%",
+                          transform: [
+                            { translateY: -8 },
+                            { rotate: isSourceMenuOpen ? "180deg" : "0deg" },
+                          ],
+                        }}
+                      />
+                    </TouchableOpacity>
+
+                    {isSourceMenuOpen ? (
+                      <View style={styles.selectorMenu} className="mt-2 p-1.5">
+                        {subscriptions.map((sub) => {
+                          const active = sub.subscription_id === activeSubId;
+                          return (
+                            <TouchableOpacity
+                              key={sub.subscription_id}
+                              className="mb-1 rounded-xl border px-3 py-2 last:mb-0"
+                              style={
+                                active
+                                  ? styles.selectorMenuItemActive
+                                  : styles.selectorMenuItemInactive
+                              }
+                              onPress={() => {
+                                setActiveSubId(sub.subscription_id);
+                                setIsSourceMenuOpen(false);
+                              }}
+                            >
+                              <View className="flex-row items-center justify-between gap-2">
+                                <Text
+                                  className="flex-1 text-sm font-semibold text-text-primary"
+                                  numberOfLines={1}
+                                >
+                                  {getSubscriptionLabel(sub)}
+                                </Text>
+                                <View
+                                  style={[
+                                    styles.subtleBadge,
+                                    styles.discoverSourceBadge,
+                                  ]}
+                                >
+                                  <Text className="text-[10px] uppercase text-text-muted">
+                                    {formatSourceTypeLabel(sub.source_type)}
+                                  </Text>
+                                </View>
+                              </View>
+                              {sub.summary ? (
+                                <Text
+                                  className="mt-1 text-xs text-text-muted"
+                                  numberOfLines={1}
+                                >
+                                  {sub.summary}
+                                </Text>
+                              ) : null}
+                            </TouchableOpacity>
                           );
-                          router.push(previewPath as never);
+                        })}
+                      </View>
+                    ) : null}
+
+                    {!isPodcastSourceActive ? (
+                      <TouchableOpacity
+                        disabled={
+                          activeSubId === null || refreshShelfMutation.isPending
+                        }
+                        className="self-start mt-3 flex-row items-center rounded-full px-5"
+                        style={[
+                          styles.refreshButton,
+                          styles.libraryRefreshButton,
+                          activeSubId === null || refreshShelfMutation.isPending
+                            ? styles.primaryButtonDisabled
+                            : undefined,
+                        ]}
+                        onPress={() => {
+                          if (activeSubId !== null) {
+                            refreshShelfMutation.mutate(activeSubId);
+                          }
                         }}
                       >
-                        <Text className="text-text-inverse text-xs font-semibold uppercase">
-                          Open Channel Preview
+                        <RefreshCw size={14} color="#ffffff" />
+                        <Text className="ml-2 text-sm font-semibold text-text-inverse">
+                          Refresh Shelf
                         </Text>
                       </TouchableOpacity>
                     ) : null}
-                    <TouchableOpacity
-                      className="rounded-full border px-3 py-2"
-                      style={styles.neutralBorderSurface}
-                      onPress={() =>
-                        router.push("/podcast?tab=library" as never)
-                      }
-                    >
-                      <Text className="text-text-secondary text-xs font-semibold uppercase">
-                        Open Podcast Library
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      className="rounded-full border px-3 py-2"
-                      style={styles.neutralBorderSurface}
-                      onPress={() => {
-                        if (activeSubId !== null) {
-                          unsubscribeMutation.mutate(activeSubId);
-                        }
-                      }}
-                      disabled={
-                        unsubscribeMutation.isPending || activeSubId === null
-                      }
-                    >
-                      <Text className="text-text-secondary text-xs font-semibold uppercase">
-                        Unsubscribe Source
-                      </Text>
-                    </TouchableOpacity>
                   </View>
-                </View>
-              ) : null}
 
-              {shelfItems.map((item) => {
-                const entries = Object.entries(item.mode_capabilities ?? {});
-                const tone = getBookTone(item.title);
-                const download = downloadByItemId.get(item.item_db_id) ?? null;
-                const isStarting = startingDownloadItemIds.has(item.item_db_id);
-                const isDownloadBusy =
-                  isStarting ||
-                  download?.status === "downloading" ||
-                  download?.status === "queued";
-                const canDownload = Boolean(
-                  (item.resources?.native || []).some((resource) =>
-                    Boolean(
-                      resource.download_url &&
-                      resource.download_url.trim().length > 0,
-                    ),
-                  ),
-                );
-                const primaryStatus = isStarting
-                  ? "starting download..."
-                  : download
-                    ? `${download.status} • ${download.progress_bytes}${
-                        download.total_bytes ? ` / ${download.total_bytes}` : ""
-                      }`
-                    : "Not downloaded yet.";
-
-                return (
-                  <View
-                    key={item.item_db_id}
-                    className="bg-bg-surface rounded-2xl border border-border-default p-4 mb-4"
-                    style={embeddedInTabs ? styles.libraryItemShell : undefined}
-                  >
-                    <View
-                      className="h-28 w-20 rounded-md overflow-hidden border border-border-default mb-4"
-                      style={{ backgroundColor: tone.cover }}
-                    >
-                      <View
-                        style={{
-                          position: "absolute",
-                          left: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: 8,
-                          backgroundColor: tone.spine,
-                        }}
-                      />
-                      <View className="flex-1 justify-between py-2 pl-3 pr-2">
-                        <Text
-                          className="text-[9px] font-semibold uppercase tracking-wider"
-                          style={{ color: tone.text }}
-                        >
-                          Book
-                        </Text>
-                        <Text
-                          className="text-lg font-bold"
-                          style={{ color: tone.text }}
-                        >
-                          {getBookMonogram(item.title)}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View className="flex-row items-start justify-between gap-2 mb-1">
-                      <Text
-                        className="text-text-primary text-base font-semibold flex-1"
-                        numberOfLines={1}
-                      >
-                        {item.title}
+                  {isPodcastSourceActive ? (
+                    <View style={styles.glassCard} className="mb-4 p-4">
+                      <Text className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
+                        Podcast Source Actions
                       </Text>
-                      {download ? (
-                        <Text
-                          className={`text-[10px] font-semibold uppercase ${getDownloadTone(download.status)}`}
-                        >
-                          {download.status}
+                      <Text className="text-xl font-serif font-bold text-text-primary">
+                        {activeSub?.title}
+                      </Text>
+                      {activeSub?.summary ? (
+                        <Text className="mt-2 text-sm leading-6 text-text-muted">
+                          {activeSub.summary}
                         </Text>
                       ) : null}
-                    </View>
-
-                    {item.summary ? (
-                      <Text
-                        className="text-text-muted text-sm mb-2"
-                        numberOfLines={2}
-                      >
-                        {item.summary}
-                      </Text>
-                    ) : null}
-
-                    <View className="flex-row flex-wrap gap-2 mb-2">
-                      {entries.map(([mode, capability]) => (
-                        <TouchableOpacity
-                          key={`${item.item_db_id}-${mode}`}
-                          disabled={capability === "unsupported"}
-                          className={`px-3 py-1 rounded-full border ${
-                            capability === "unsupported"
-                              ? "border-border-default bg-bg-surface"
-                              : capability === "derivable"
-                                ? ""
-                                : ""
-                          }`}
-                          style={
-                            capability === "unsupported"
-                              ? undefined
-                              : capability === "derivable"
-                                ? styles.subtleWarningChip
-                                : styles.subtlePrimaryChip
-                          }
-                          onPress={() => void openItem(item.item_db_id, mode)}
-                        >
-                          <Text
-                            className="text-[11px] font-semibold uppercase"
-                            style={
-                              capability === "unsupported"
-                                ? styles.subtleMutedText
-                                : capability === "derivable"
-                                  ? styles.subtleWarningText
-                                  : undefined
-                            }
+                      <View className="mt-3 flex-row flex-wrap gap-2">
+                        {activePodcastDetailQuery.data?.author ? (
+                          <View
+                            style={[
+                              styles.subtleBadge,
+                              styles.discoverSourceBadge,
+                            ]}
                           >
-                            {mode}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    {download?.total_bytes && download.total_bytes > 0 ? (
-                      <View className="mt-1 h-1.5 w-full rounded-full bg-bg-base overflow-hidden">
-                        <View
-                          className="h-full bg-accent-primary"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.max(
-                                0,
-                                (download.progress_bytes /
-                                  download.total_bytes) *
-                                  100,
-                              ),
-                            )}%`,
-                          }}
-                        />
+                            <Text className="text-[10px] font-semibold uppercase text-text-secondary">
+                              {activePodcastDetailQuery.data.author}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {activePodcastDetailQuery.data?.category ? (
+                          <View
+                            style={[
+                              styles.subtleBadge,
+                              styles.discoverSourceBadge,
+                            ]}
+                          >
+                            <Text className="text-[10px] font-semibold uppercase text-text-secondary">
+                              {activePodcastDetailQuery.data.category}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
-                    ) : null}
-
-                    <Text className="text-text-muted text-xs mt-2">
-                      {primaryStatus}
-                    </Text>
-
-                    {download?.last_error ? (
-                      <Text className="text-accent-danger text-xs mt-1">
-                        {download.last_error}
-                      </Text>
-                    ) : null}
-
-                    <View className="mt-3 flex-row flex-wrap items-center gap-2">
-                      {canDownload ? (
+                      <View className="mt-4 flex-row flex-wrap gap-2">
+                        {activePodcastDetailQuery.data?.rss_url ? (
+                          <TouchableOpacity
+                            className="rounded-full px-3 py-2"
+                            style={styles.tabPillActive}
+                            onPress={() => {
+                              const previewPath = mapBackendRouteToMobile(
+                                "/podcast/preview",
+                                {
+                                  rss_url:
+                                    activePodcastDetailQuery.data?.rss_url,
+                                },
+                              );
+                              router.push(previewPath as never);
+                            }}
+                          >
+                            <Text className="text-text-inverse text-xs font-semibold uppercase">
+                              Open Channel Preview
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
                         <TouchableOpacity
-                          className="flex-row items-center px-3 py-1 rounded-full border"
-                          style={styles.primaryGhostButton}
-                          disabled={isDownloadBusy}
+                          className="rounded-full border px-3 py-2"
+                          style={styles.neutralBorderSurface}
                           onPress={() =>
-                            void startDownload(
-                              item.item_db_id,
-                              getPreferredDownloadMode(
-                                item,
-                                activeSub?.source_type,
-                              ),
-                            )
+                            router.push("/podcast?tab=library" as never)
                           }
                         >
-                          <Download size={12} color="#1b1f24" />
-                          <Text className="text-accent-primary text-[11px] font-semibold ml-1">
-                            {isDownloadBusy
-                              ? "Downloading..."
-                              : download?.status === "completed"
-                                ? "Re-download"
-                                : "Download"}
+                          <Text className="text-text-secondary text-xs font-semibold uppercase">
+                            Open Podcast Library
                           </Text>
                         </TouchableOpacity>
-                      ) : null}
-
-                      {download ? (
-                        <>
-                          {download.mode ? (
-                            <View
-                              className="flex-row items-center px-2.5 py-1 rounded-full border"
-                              style={styles.neutralBorderSurface}
-                            >
-                              <Text className="text-text-secondary text-[11px] font-semibold uppercase">
-                                {download.mode.replace(/_/g, " ")}
-                              </Text>
-                            </View>
-                          ) : null}
-                          <TouchableOpacity
-                            className="flex-row items-center px-2.5 py-1 rounded-full border bg-bg-surface"
-                            style={styles.neutralBorderSurface}
-                            disabled={
-                              verifyDownloadMutation.isPending ||
-                              deleteDownloadMutation.isPending
+                        <TouchableOpacity
+                          className="rounded-full border px-3 py-2"
+                          style={styles.neutralBorderSurface}
+                          onPress={() => {
+                            if (activeSubId !== null) {
+                              unsubscribeMutation.mutate(activeSubId);
                             }
-                            onPress={() =>
-                              verifyDownloadMutation.mutate(
-                                download.download_id,
-                              )
-                            }
-                          >
-                            <ShieldCheck size={12} color="#6b7280" />
-                            <Text className="text-text-secondary text-[11px] font-semibold ml-1">
-                              Verify
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            className="flex-row items-center px-2.5 py-1 rounded-full border bg-bg-surface"
-                            style={styles.neutralBorderSurface}
-                            disabled={
-                              verifyDownloadMutation.isPending ||
-                              deleteDownloadMutation.isPending
-                            }
-                            onPress={() =>
-                              deleteDownloadMutation.mutate(
-                                download.download_id,
-                              )
-                            }
-                          >
-                            <Trash2 size={12} color="#6b7280" />
-                            <Text className="text-text-secondary text-[11px] font-semibold ml-1">
-                              Remove
-                            </Text>
-                          </TouchableOpacity>
-                        </>
-                      ) : null}
+                          }}
+                          disabled={
+                            unsubscribeMutation.isPending ||
+                            activeSubId === null
+                          }
+                        >
+                          <Text className="text-text-secondary text-xs font-semibold uppercase">
+                            Unsubscribe Source
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  </View>
-                );
-              })}
+                  ) : shelfLoading && shelfItems.length === 0 ? (
+                    <View
+                      style={styles.glassCard}
+                      className="items-center px-4 py-6"
+                    >
+                      <ActivityIndicator size="small" color="#1b1f24" />
+                      <Text className="mt-3 text-sm text-text-muted">
+                        Loading shelf items...
+                      </Text>
+                    </View>
+                  ) : shelfItems.length === 0 ? (
+                    <View style={styles.emptyCard} className="px-4 py-5">
+                      <Text className="text-sm text-text-muted">
+                        No items in this source shelf yet.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View>
+                      {shelfLoading ? (
+                        <View
+                          style={styles.libraryBackgroundBadge}
+                          className="mb-3"
+                        >
+                          <ActivityIndicator size="small" color="#6b7280" />
+                          <Text className="ml-2 text-xs font-medium text-text-muted">
+                            Updating shelf in background...
+                          </Text>
+                        </View>
+                      ) : null}
 
-              {!shelfQuery.isLoading && shelfItems.length === 0 ? (
-                <View
-                  className={`bg-bg-surface border border-dashed rounded-2xl p-4 ${
-                    embeddedInTabs
-                      ? "border-border-subtle"
-                      : "border-border-default"
-                  }`}
-                >
-                  <Text className="text-text-muted">
-                    No items in this source shelf yet.
+                      <View style={styles.libraryGrid}>
+                        {shelfItems.map((item) => {
+                          const sortedEntries = Object.entries(
+                            item.mode_capabilities ?? {},
+                          ).sort((a, b) => {
+                            const rankDiff =
+                              getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
+                            if (rankDiff !== 0) return rankDiff;
+                            return a[0].localeCompare(b[0]);
+                          });
+                          const actionableEntries = sortedEntries.filter(
+                            ([, capability]) => capability !== "unsupported",
+                          );
+                          const nativeModes = sortedEntries
+                            .filter(([, capability]) => capability === "native")
+                            .map(([mode]) => mode);
+                          const primaryNativeMode = nativeModes[0] ?? null;
+                          const downloadMode =
+                            primaryNativeMode ??
+                            getPreferredDownloadMode(
+                              item,
+                              activeSub?.source_type,
+                            ) ??
+                            undefined;
+                          const hasDownloadableNative = Boolean(
+                            (item.resources?.native || []).some((resource) =>
+                              Boolean(
+                                resource.download_url &&
+                                resource.download_url.trim().length > 0,
+                              ),
+                            ),
+                          );
+                          const tone = getBookTone(item.title);
+                          const download =
+                            downloadByItemId.get(item.item_db_id) ?? null;
+                          const isStarting = startingDownloadItemIds.has(
+                            item.item_db_id,
+                          );
+                          const isDownloading =
+                            isStarting ||
+                            download?.status === "downloading" ||
+                            download?.status === "queued";
+                          const needsRetry =
+                            download?.status === "failed" ||
+                            download?.status === "missing" ||
+                            download?.status === "deleted";
+                          const isDownloadMenuOpen =
+                            openDownloadMenuItemId === item.item_db_id;
+                          const canTriggerDownload =
+                            Boolean(downloadMode) && hasDownloadableNative;
+                          const canDownloadNow =
+                            canTriggerDownload &&
+                            !isDownloading &&
+                            download?.status !== "completed";
+                          const coverImageUrl = getRenderableCoverUrl(
+                            item.cover_url,
+                          );
+                          const CoverFallbackIcon =
+                            activeSub?.source_type === "audiobook"
+                              ? Headphones
+                              : BookOpen;
+                          const progressPercent =
+                            isDownloading &&
+                            download?.total_bytes &&
+                            download.total_bytes > 0
+                              ? Math.min(
+                                  100,
+                                  Math.max(
+                                    0,
+                                    (download.progress_bytes /
+                                      download.total_bytes) *
+                                      100,
+                                  ),
+                                )
+                              : 0;
+
+                          return (
+                            <View
+                              key={item.item_db_id}
+                              style={[
+                                styles.libraryGridCell,
+                                isDownloadMenuOpen
+                                  ? styles.libraryGridCellRaised
+                                  : undefined,
+                              ]}
+                            >
+                              <View
+                                style={styles.libraryItemShell}
+                                className="p-3"
+                              >
+                                <View className="relative">
+                                  <View
+                                    className="aspect-[2/3] overflow-hidden rounded-[20px] border"
+                                    style={[
+                                      styles.libraryItemCover,
+                                      { backgroundColor: tone.cover },
+                                    ]}
+                                  >
+                                    {coverImageUrl ? (
+                                      <Image
+                                        source={{ uri: coverImageUrl }}
+                                        className="h-full w-full"
+                                        resizeMode="cover"
+                                      />
+                                    ) : (
+                                      <>
+                                        <View
+                                          style={{
+                                            position: "absolute",
+                                            left: 0,
+                                            top: 0,
+                                            bottom: 0,
+                                            width: 14,
+                                            backgroundColor: tone.spine,
+                                          }}
+                                        />
+                                        <View
+                                          className="absolute inset-x-4 top-6 items-center rounded-xl border px-3 py-3"
+                                          style={
+                                            styles.libraryCoverFallbackPanel
+                                          }
+                                        >
+                                          <CoverFallbackIcon
+                                            size={18}
+                                            color={tone.text}
+                                          />
+                                          <Text
+                                            className="mt-2 text-center text-[10px] font-semibold leading-4"
+                                            style={{ color: tone.text }}
+                                            numberOfLines={2}
+                                          >
+                                            {item.title}
+                                          </Text>
+                                        </View>
+                                      </>
+                                    )}
+
+                                    <View
+                                      style={{
+                                        ...StyleSheet.absoluteFillObject,
+                                        backgroundColor:
+                                          "rgba(27, 31, 36, 0.14)",
+                                      }}
+                                    />
+
+                                    <Text
+                                      className="absolute bottom-3 left-3 text-lg font-bold"
+                                      style={{ color: tone.text }}
+                                    >
+                                      {getBookMonogram(item.title)}
+                                    </Text>
+
+                                    {download ? (
+                                      <View
+                                        className="absolute left-3 top-3 rounded-full border px-2.5 py-1"
+                                        style={styles.libraryStatusBadge}
+                                      >
+                                        <Text
+                                          className={`text-[10px] font-semibold uppercase ${getDownloadTone(download.status)}`}
+                                        >
+                                          {download.status}
+                                        </Text>
+                                      </View>
+                                    ) : null}
+
+                                    <View style={styles.libraryCoverButtonRow}>
+                                      <TouchableOpacity
+                                        style={[
+                                          styles.coverActionButton,
+                                          download?.status === "completed"
+                                            ? styles.coverActionButtonCompleted
+                                            : isDownloading
+                                              ? styles.coverActionButtonBusy
+                                              : needsRetry
+                                                ? styles.subtleWarningChip
+                                                : undefined,
+                                        ]}
+                                        disabled={!canDownloadNow}
+                                        onPress={() => {
+                                          if (!downloadMode) {
+                                            return;
+                                          }
+                                          void startDownload(
+                                            item.item_db_id,
+                                            downloadMode,
+                                          );
+                                        }}
+                                      >
+                                        {isDownloading ? (
+                                          <ActivityIndicator
+                                            size="small"
+                                            color="#4f46e5"
+                                          />
+                                        ) : download?.status === "completed" ? (
+                                          <Check size={16} color="#16a34a" />
+                                        ) : (
+                                          <Download size={15} color="#ffffff" />
+                                        )}
+                                      </TouchableOpacity>
+
+                                      <TouchableOpacity
+                                        style={styles.libraryMenuButton}
+                                        onPress={() => {
+                                          setOpenDownloadMenuItemId((prev) =>
+                                            prev === item.item_db_id
+                                              ? null
+                                              : item.item_db_id,
+                                          );
+                                        }}
+                                      >
+                                        <MoreHorizontal
+                                          size={15}
+                                          color="#ffffff"
+                                        />
+                                      </TouchableOpacity>
+                                    </View>
+
+                                    {progressPercent > 0 ? (
+                                      <View className="absolute inset-x-0 bottom-0">
+                                        <View style={styles.progressTrack}>
+                                          <View
+                                            style={[
+                                              styles.progressFill,
+                                              { width: `${progressPercent}%` },
+                                            ]}
+                                          />
+                                        </View>
+                                      </View>
+                                    ) : null}
+                                  </View>
+
+                                  {isDownloadMenuOpen ? (
+                                    <View
+                                      style={styles.libraryDownloadMenu}
+                                      className="p-1.5"
+                                    >
+                                      {download?.last_error ? (
+                                        <Text className="px-2 pb-1 text-xs text-accent-danger">
+                                          {download.last_error}
+                                        </Text>
+                                      ) : null}
+
+                                      {canTriggerDownload ? (
+                                        <TouchableOpacity
+                                          className="flex-row items-center justify-between"
+                                          style={styles.libraryDownloadMenuItem}
+                                          disabled={isDownloading}
+                                          onPress={() => {
+                                            if (!downloadMode) {
+                                              return;
+                                            }
+                                            void startDownload(
+                                              item.item_db_id,
+                                              downloadMode,
+                                            );
+                                          }}
+                                        >
+                                          <Text className="text-sm text-text-primary">
+                                            {download?.status === "completed"
+                                              ? "Re-download"
+                                              : needsRetry
+                                                ? "Retry download"
+                                                : "Download"}
+                                          </Text>
+                                          <Download size={14} color="#1b1f24" />
+                                        </TouchableOpacity>
+                                      ) : null}
+
+                                      {download ? (
+                                        <>
+                                          <TouchableOpacity
+                                            className="flex-row items-center justify-between"
+                                            style={
+                                              styles.libraryDownloadMenuItem
+                                            }
+                                            onPress={() =>
+                                              verifyDownloadMutation.mutate(
+                                                download.download_id,
+                                              )
+                                            }
+                                          >
+                                            <Text className="text-sm text-text-secondary">
+                                              Check file
+                                            </Text>
+                                            <ShieldCheck
+                                              size={14}
+                                              color="#6b7280"
+                                            />
+                                          </TouchableOpacity>
+                                          <TouchableOpacity
+                                            className="flex-row items-center justify-between"
+                                            style={
+                                              styles.libraryDownloadMenuItem
+                                            }
+                                            onPress={() =>
+                                              deleteDownloadMutation.mutate(
+                                                download.download_id,
+                                              )
+                                            }
+                                          >
+                                            <Text className="text-sm text-text-secondary">
+                                              Delete local file
+                                            </Text>
+                                            <Trash2 size={14} color="#6b7280" />
+                                          </TouchableOpacity>
+                                        </>
+                                      ) : null}
+
+                                      {!download && !canTriggerDownload ? (
+                                        <Text className="px-2 py-1 text-xs text-text-muted">
+                                          No download actions available.
+                                        </Text>
+                                      ) : null}
+                                    </View>
+                                  ) : null}
+                                </View>
+
+                                <View className="mt-3">
+                                  <Text
+                                    className="text-sm font-semibold leading-5 text-text-primary"
+                                    numberOfLines={2}
+                                  >
+                                    {item.title}
+                                  </Text>
+                                  <Text className="mt-1 text-xs text-text-muted">
+                                    {formatShelfItemTime(item, download)}
+                                  </Text>
+
+                                  <Text className="mt-3 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
+                                    Open In
+                                  </Text>
+                                  {actionableEntries.length > 0 ? (
+                                    <View className="mt-2 flex-row flex-wrap gap-1.5">
+                                      {actionableEntries.map(
+                                        ([mode, capability]) => (
+                                          <TouchableOpacity
+                                            key={`${item.item_db_id}-${mode}`}
+                                            className="rounded-full border px-2.5 py-1"
+                                            style={
+                                              capability === "native"
+                                                ? styles.modeChipNative
+                                                : styles.modeChipFallback
+                                            }
+                                            onPress={() =>
+                                              void openItem(
+                                                item.item_db_id,
+                                                mode,
+                                              )
+                                            }
+                                          >
+                                            <Text
+                                              className={`text-[10px] font-semibold ${
+                                                capability === "native"
+                                                  ? "text-text-primary"
+                                                  : "text-text-secondary"
+                                              }`}
+                                              numberOfLines={1}
+                                            >
+                                              {formatModeLabel(mode)}
+                                            </Text>
+                                          </TouchableOpacity>
+                                        ),
+                                      )}
+                                    </View>
+                                  ) : (
+                                    <Text className="mt-1 text-xs text-text-muted">
+                                      No available mode.
+                                    </Text>
+                                  )}
+                                </View>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+                </>
+              ) : (
+                <View style={styles.emptyCard} className="px-5 py-6">
+                  <Text className="text-lg font-semibold text-text-primary">
+                    No subscribed sources
                   </Text>
+                  <Text className="mt-2 text-sm leading-6 text-text-muted">
+                    Library only shows subscribed sources and their item list.
+                  </Text>
+                  <TouchableOpacity
+                    className="self-start mt-4 rounded-full border px-4 py-2"
+                    style={styles.emptyPrimaryButton}
+                    onPress={() => {
+                      if (forcedTab) {
+                        router.push("/(tabs)/sources?tab=discover");
+                        return;
+                      }
+                      setActiveTab("discover");
+                    }}
+                  >
+                    <Text className="text-xs font-semibold uppercase text-text-secondary">
+                      Go to Discover
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-              ) : null}
+              )}
             </ScrollView>
-          ) : (
-            <View className="flex-1 items-center justify-center px-6">
-              <Text className="text-text-primary text-lg font-semibold mb-2">
-                No subscribed sources
-              </Text>
-              <Text className="text-text-muted text-center mb-4">
-                Subscribe from Discover, then open your content from Library.
-              </Text>
-              <TouchableOpacity
-                className="px-4 py-2 rounded-lg border"
-                style={styles.discoverEmptyButton}
-                onPress={() => {
-                  if (forcedTab) {
-                    router.push("/(tabs)/discover");
-                    return;
-                  }
-                  setActiveTab("discover");
-                }}
-              >
-                <Text className="text-accent-primary font-bold uppercase text-xs">
-                  Go to Discover
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
+          </View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }

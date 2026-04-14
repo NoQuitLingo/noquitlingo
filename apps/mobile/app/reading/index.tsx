@@ -1,5 +1,5 @@
-import LibraryScreen from "../(tabs)/library";
+import { Redirect } from "expo-router";
 
 export default function ReadingIndexRoute() {
-  return <LibraryScreen />;
+  return <Redirect href="/(tabs)/sources?tab=library" />;
 }

@@ -262,7 +262,7 @@ const CompleteView = ({
         className="border border-border-default w-full py-4 rounded-full items-center justify-center mb-12"
         onPress={onHome}
       >
-        <Text className="text-text-primary font-bold">RETURN TO LIBRARY</Text>
+        <Text className="text-text-primary font-bold">RETURN TO SOURCES</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -273,8 +273,8 @@ export default function CalibrationScreen() {
   const { state, actions } = useProficiencyTest();
 
   // Handle navigation
-  const handleHome = () => router.replace("/(tabs)/");
-  const handleApply = () => router.replace("/(tabs)/library");
+  const handleHome = () => router.replace("/(tabs)/sources?tab=library");
+  const handleApply = () => router.replace("/(tabs)/sources?tab=library");
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">

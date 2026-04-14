@@ -50,7 +50,7 @@ export default function PlayerBar() {
   // Assuming standard tabs are: /library, /podcast, /, /voice, /stats
   const isTabScreen =
     [
-      "/library",
+      "/sources",
       "/dictionary",
       "/podcast",
       "/audiobook",

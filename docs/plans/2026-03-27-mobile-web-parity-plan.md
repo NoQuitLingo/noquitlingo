@@ -242,7 +242,7 @@ Every phase must satisfy all of the following:
 - Wired source shelf open-flow to use route normalization in `apps/mobile/app/sources.tsx` (fixes `/podcast/feed/*` and query-mode route mismatches).
 - Added discover source-type filter chips on mobile source library to align web discover affordance.
 - Added URL-param-driven tab/source filter sync for mobile source library (`/sources?tab=...&source_type=...`) to align web discover deep-link behavior.
-- Added `book_id` preselection plumbing for reading/sentence-study entry lists (`apps/mobile/src/components/UnifiedArticleListMobile.tsx`, `apps/mobile/app/(tabs)/library.tsx`, `apps/mobile/app/sentence-study.tsx`) so source-open payloads land on intended book context.
+- Added `book_id` preselection plumbing for reading/sentence-study entry lists (`apps/mobile/src/components/UnifiedArticleListMobile.tsx`, `apps/mobile/app/sources.tsx`, `apps/mobile/app/sentence-study.tsx`) so source-open payloads land on intended book context.
 
 ### 2026-03-27 - Unified player workflow hardening slice
 
@@ -309,8 +309,14 @@ Every phase must satisfy all of the following:
 ### 2026-03-28 - Mobile bottom-nav parity alignment
 
 - Reworked mobile tab structure to align with web AppTopNav mobile bottom rail semantics (6 entries): `Home`, `Library`, `Discover`, `Review`, `Stats`, `Settings`.
-- Added tab wrappers `apps/mobile/app/(tabs)/discover.tsx` and `apps/mobile/app/(tabs)/settings.tsx`; `apps/mobile/app/(tabs)/library.tsx` now reuses `SourcesScreen` in library mode for route-level parity with web `/sources?tab=library`.
+- Added tab wrappers for the then-current mobile IA experiment, including `apps/mobile/app/(tabs)/discover.tsx`; this approach was later superseded by the unified `Sources` tab.
 - Updated mobile route mapping so backend paths (`/nav`, `/sources`, `/settings`, `/review-queue`, `/performance`) resolve to tab-contained routes, keeping bottom navigation persistent and consistent.
+
+### 2026-04-14 - Sources IA follow-up
+
+- The 2026-03-28 six-tab mobile navigation experiment was superseded.
+- Mobile top-level navigation now mirrors web with one `Sources` workspace instead of separate `Library` and `Discover` tabs.
+- `Library` and `Discover` remain only as internal states inside `apps/mobile/app/sources.tsx`, and route normalization targets the unified sources workspace.
 
 ### 2026-03-28 - Card-style parity troubleshooting closure
 

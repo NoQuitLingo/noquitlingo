@@ -3,7 +3,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Home,
   BookOpen,
-  Compass,
   ListChecks,
   BarChart2,
   Settings,
@@ -55,17 +54,10 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="library"
+        name="sources"
         options={{
-          title: "Library",
+          title: "Sources",
           tabBarIcon: ({ color }) => <BookOpen size={16} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="discover"
-        options={{
-          title: "Discover",
-          tabBarIcon: ({ color }) => <Compass size={16} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -97,4 +89,3 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
-

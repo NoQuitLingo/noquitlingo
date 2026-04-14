@@ -540,7 +540,7 @@ NativeWind 的 `bg-black/50` 语法不生效，导致背景完全透明。
 
 ### 完整示例
 
-见 `apps/mobile/app/(tabs)/library.tsx` 中的书籍选择器 Modal。
+见 `apps/mobile/app/sources.tsx` 中的书籍选择器 Modal。
 
 ---
 
