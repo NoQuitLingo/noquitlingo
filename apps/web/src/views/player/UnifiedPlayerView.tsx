@@ -650,6 +650,20 @@ export default function UnifiedPlayerView() {
     ],
   );
 
+  const handleSaveCurrentSentence = useCallback(() => {
+    markPodcastInteraction();
+    const activeIndex = audioState.activeSegmentIndex;
+    if (activeIndex < 0) return;
+    const segment = segments[activeIndex];
+    if (!segment) return;
+    handleToggleSentenceBookmark(segment);
+  }, [
+    audioState.activeSegmentIndex,
+    handleToggleSentenceBookmark,
+    markPodcastInteraction,
+    segments,
+  ]);
+
   useEffect(() => {
     const imageUrl =
       sourceType === "podcast"
@@ -1421,6 +1435,7 @@ export default function UnifiedPlayerView() {
     focusListening,
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
+    handleSaveCurrentSentence,
     markPodcastInteraction,
     adjustSubtitleOffset,
     subtitleOffsetStepSeconds: SUBTITLE_OFFSET_STEP_SECONDS,

@@ -23,6 +23,7 @@ interface UsePlayerHotkeysParams {
   focusListening: boolean;
   focusQuickMarkEnabled: boolean;
   handleMarkUnclearAtCurrentSentence: () => void;
+  handleSaveCurrentSentence: () => void;
   markPodcastInteraction: () => void;
   adjustSubtitleOffset: (deltaSeconds: number) => void;
   subtitleOffsetStepSeconds: number;
@@ -33,6 +34,26 @@ interface UsePlayerHotkeysParams {
   };
   seekNextSentence: () => void;
   seekPrevSentence: () => void;
+}
+
+export function getPlayerSKeyAction({
+  key,
+  ctrlKey,
+  focusListening,
+}: {
+  key: string;
+  ctrlKey: boolean;
+  focusListening: boolean;
+}): "save-current-sentence" | "quick-jump" | null {
+  if (key === "Enter" && ctrlKey) {
+    return "quick-jump";
+  }
+
+  if (key !== "s" && key !== "S") {
+    return null;
+  }
+
+  return focusListening ? "save-current-sentence" : "quick-jump";
 }
 
 const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -65,6 +86,7 @@ export function usePlayerHotkeys({
   focusListening,
   focusQuickMarkEnabled,
   handleMarkUnclearAtCurrentSentence,
+  handleSaveCurrentSentence,
   markPodcastInteraction,
   adjustSubtitleOffset,
   subtitleOffsetStepSeconds,
@@ -228,7 +250,19 @@ export function usePlayerHotkeys({
         return;
       }
 
-      if (event.key === "s" || (event.key === "Enter" && event.ctrlKey)) {
+      const sKeyAction = getPlayerSKeyAction({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        focusListening,
+      });
+      if (sKeyAction === "save-current-sentence") {
+        if (event.repeat) return;
+        event.preventDefault();
+        handleSaveCurrentSentence();
+        return;
+      }
+
+      if (sKeyAction === "quick-jump") {
         event.preventDefault();
         enterQuickJump();
       }
@@ -260,6 +294,7 @@ export function usePlayerHotkeys({
     focusListening,
     focusQuickMarkEnabled,
     handleMarkUnclearAtCurrentSentence,
+    handleSaveCurrentSentence,
     cancelFocusReplayFlow,
     quickJumpInputRef,
     setQuickJumpInput,

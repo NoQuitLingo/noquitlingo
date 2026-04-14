@@ -361,7 +361,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-text-muted">
-                    Transcript hidden - click Show Transcript when needed.
+                    Click Show Transcript when needed
                   </p>
                 )}
 

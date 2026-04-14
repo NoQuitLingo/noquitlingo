@@ -823,6 +823,15 @@ export function AudioPlayerUI({
     );
   }, [segments, state.activeSegmentIndex, state.currentTime]);
 
+  const activeSegmentSentenceKey = useMemo(() => {
+    if (!activeSegment || !getSentenceKey) return null;
+    return getSentenceKey(activeSegment);
+  }, [activeSegment, getSentenceKey]);
+
+  const isActiveSegmentBookmarked =
+    activeSegmentSentenceKey != null &&
+    Boolean(bookmarkedSentenceKeys?.has(activeSegmentSentenceKey));
+
   // Handle segment click to seek
   const handleSegmentClick = useCallback(
     (index: number) => {
@@ -957,19 +966,34 @@ export function AudioPlayerUI({
                   Quick Action
                 </div>
                 <div className="mt-2 flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
-                  <button
-                    onClick={() => onFocusMark?.()}
-                    disabled={!onFocusMark}
-                    className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
-                      M
-                    </span>
-                    Mark Unclear
-                  </button>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                    <button
+                      onClick={() => onFocusMark?.()}
+                      disabled={!onFocusMark}
+                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
+                        M
+                      </span>
+                      Mark Unclear
+                    </button>
+                    <button
+                      onClick={() =>
+                        activeSegment &&
+                        onToggleSentenceBookmark?.(activeSegment)
+                      }
+                      disabled={!activeSegment || !onToggleSentenceBookmark}
+                      className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[11px] font-mono uppercase tracking-wider text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-accent-primary/30 bg-accent-primary/10 px-1 text-[10px] text-accent-primary">
+                        S
+                      </span>
+                      {isActiveSegmentBookmarked ? "Saved" : "Save Sentence"}
+                    </button>
+                  </div>
                   <p className="text-[11px] text-text-muted sm:text-right">
-                    Rewinds {focusMarkLeadSeconds}s and replays x
-                    {focusReplayCount}.
+                    M rewinds {focusMarkLeadSeconds}s and replays x
+                    {focusReplayCount}. S bookmarks the current sentence.
                   </p>
                 </div>
               </div>
