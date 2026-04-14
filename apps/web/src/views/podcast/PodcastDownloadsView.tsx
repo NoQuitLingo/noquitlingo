@@ -29,6 +29,10 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import {
+  dismissTranscriptLongPressHint,
+  shouldShowTranscriptLongPressHint,
+} from "../../components/podcast/transcriptActionHint";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
@@ -172,6 +176,9 @@ export default function PodcastDownloadsView() {
     number | string | null
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
+  const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
+    shouldShowTranscriptLongPressHint,
+  );
   const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
   const desktopTaskSyncReadyRef = useRef(false);
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
@@ -180,6 +187,20 @@ export default function PodcastDownloadsView() {
     () => Object.keys(downloadState).length,
     [downloadState],
   );
+  const transcriptHintEpisodeId = useMemo(
+    () =>
+      episodes.find(
+        (item) =>
+          resolveTranscriptStatus(
+            item.episode.transcript_status || transcriptStatus[item.episode.id],
+          ) === "completed",
+      )?.episode.id ?? null,
+    [episodes, transcriptStatus],
+  );
+  const dismissTranscriptActionHint = useCallback(() => {
+    dismissTranscriptLongPressHint();
+    setShowTranscriptActionHint(false);
+  }, []);
 
   const loadFavoriteIds = useCallback(async () => {
     try {
@@ -530,6 +551,7 @@ export default function PodcastDownloadsView() {
         episode.transcript_status || transcriptStatus[episode.id] || "none";
 
       if (status === "completed") {
+        dismissTranscriptActionHint();
         // Navigate to unified player
         navigate(`/player/podcast/${episode.id}`);
         return;
@@ -592,6 +614,7 @@ export default function PodcastDownloadsView() {
     [
       navigate,
       addToast,
+      dismissTranscriptActionHint,
       transcriptStatus,
       settings?.transcriptionRemoteEnabled,
       settings?.transcriptionRemoteProvider,
@@ -630,7 +653,7 @@ export default function PodcastDownloadsView() {
 
           if (status === "completed") {
             addToast(
-              "Transcription complete! You can now enter intensive listening mode.",
+              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
               "success",
             );
           } else if (status === "failed") {
@@ -1078,6 +1101,13 @@ export default function PodcastDownloadsView() {
                           )}
                           {transcriptBadgeMeta.label}
                         </span>
+                        {showTranscriptActionHint &&
+                          transcriptHintEpisodeId === ep.id &&
+                          mobileTranscriptStatus === "completed" && (
+                            <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
+                              Tap to open. Press and hold to retranscribe.
+                            </span>
+                          )}
 
                         {!isFinished && progressPercent > 0 && (
                           <span className="text-accent-primary ml-auto font-bold animate-in fade-in duration-500">

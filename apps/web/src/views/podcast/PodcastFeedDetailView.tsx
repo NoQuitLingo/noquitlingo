@@ -3,7 +3,7 @@
  * Enhanced with offline download support and progress tracking.
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -40,6 +40,10 @@ import {
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
 import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
+import {
+  dismissTranscriptLongPressHint,
+  shouldShowTranscriptLongPressHint,
+} from "../../components/podcast/transcriptActionHint";
 import {
   getTranscriptDesktopButtonClass,
   getTranscriptActionIconKind,
@@ -218,6 +222,9 @@ export default function PodcastFeedDetailView() {
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
+  const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
+    shouldShowTranscriptLongPressHint,
+  );
   const [error, setError] = useState<string | null>(null);
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
     new Set(),
@@ -647,6 +654,20 @@ export default function PodcastFeedDetailView() {
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
+  const transcriptHintEpisodeId = useMemo(
+    () =>
+      episodes.find(
+        (episode) =>
+          resolveTranscriptStatus(
+            episode.transcript_status || transcriptStatus[episode.id],
+          ) === "completed",
+      )?.id ?? null,
+    [episodes, transcriptStatus],
+  );
+  const dismissTranscriptActionHint = useCallback(() => {
+    dismissTranscriptLongPressHint();
+    setShowTranscriptActionHint(false);
+  }, []);
 
   // Handle intensive listening mode button click
   const handleIntensiveListening = useCallback(
@@ -655,6 +676,7 @@ export default function PodcastFeedDetailView() {
         episode.transcript_status || transcriptStatus[episode.id] || "none";
 
       if (status === "completed") {
+        dismissTranscriptActionHint();
         // Navigate to unified player
         navigate(`/player/podcast/${episode.id}`);
         return;
@@ -729,6 +751,7 @@ export default function PodcastFeedDetailView() {
     [
       navigate,
       addToast,
+      dismissTranscriptActionHint,
       transcriptStatus,
       offlineEpisodes,
       startDownload,
@@ -768,7 +791,7 @@ export default function PodcastFeedDetailView() {
 
           if (status === "completed") {
             addToast(
-              "Transcription complete! You can now enter intensive listening mode.",
+              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
               "success",
             );
           } else if (status === "failed") {
@@ -1465,6 +1488,13 @@ export default function PodcastFeedDetailView() {
                             )}
                             {transcriptBadgeMeta.label}
                           </span>
+                          {showTranscriptActionHint &&
+                            transcriptHintEpisodeId === episode.id &&
+                            episodeTranscriptStatus === "completed" && (
+                              <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
+                                Tap to open. Press and hold to retranscribe.
+                              </span>
+                            )}
                           {(() => {
                             if (isFinished) {
                               // Badge removed in favor of Solid Green Check Button

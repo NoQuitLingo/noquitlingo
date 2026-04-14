@@ -20,6 +20,10 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
+import {
+  dismissTranscriptLongPressHint,
+  shouldShowTranscriptLongPressHint,
+} from "../../components/podcast/transcriptActionHint";
 import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -138,9 +142,26 @@ export default function PodcastFavoritesView() {
     number | string | null
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
+  const [showTranscriptActionHint, setShowTranscriptActionHint] = useState(
+    shouldShowTranscriptLongPressHint,
+  );
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
   );
+  const transcriptHintEpisodeId = useMemo(
+    () =>
+      items.find(
+        (item) =>
+          resolveTranscriptStatus(
+            item.episode.transcript_status || transcriptStatus[item.episode.id],
+          ) === "completed",
+      )?.episode.id ?? null,
+    [items, transcriptStatus],
+  );
+  const dismissTranscriptActionHint = useCallback(() => {
+    dismissTranscriptLongPressHint();
+    setShowTranscriptActionHint(false);
+  }, []);
 
   const favoritesByTime = useMemo(() => {
     return [...items].sort((a, b) => {
@@ -297,7 +318,10 @@ export default function PodcastFavoritesView() {
           );
 
           if (status === "completed") {
-            addToast("Transcription complete", "success");
+            addToast(
+              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
+              "success",
+            );
           } else if (status === "failed") {
             addToast("Transcription failed. Please retry.", "error");
           } else if (status === "pending" || status === "processing") {
@@ -318,6 +342,7 @@ export default function PodcastFavoritesView() {
         episode.transcript_status || transcriptStatus[episode.id] || "none";
 
       if (status === "completed") {
+        dismissTranscriptActionHint();
         navigate(`/player/podcast/${episode.id}`);
         setSwipedEpisodeId(null);
         return;
@@ -377,6 +402,7 @@ export default function PodcastFavoritesView() {
     [
       navigate,
       addToast,
+      dismissTranscriptActionHint,
       transcriptStatus,
       settings?.transcriptionRemoteEnabled,
       settings?.transcriptionRemoteProvider,
@@ -696,6 +722,13 @@ export default function PodcastFavoritesView() {
                 )}
                 {transcriptBadgeMeta.label}
               </span>
+              {showTranscriptActionHint &&
+                transcriptHintEpisodeId === episode.id &&
+                episodeTranscriptStatus === "completed" && (
+                  <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
+                    Tap to open. Press and hold to retranscribe.
+                  </span>
+                )}
               {!isFinished && position > 0 && (
                 <span className="text-accent-primary font-mono">
                   {progressPercent}% COMPLETE
