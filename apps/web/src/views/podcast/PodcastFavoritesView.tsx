@@ -39,7 +39,7 @@ import {
   resolveTranscriptStatus,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
+import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -412,9 +412,7 @@ export default function PodcastFavoritesView() {
             ? settings.transcriptionRemoteModel || null
             : null
           : null;
-        const localFilePath = desktopRuntime
-          ? await getDesktopExportedAudioPathAsync(episode.id)
-          : null;
+        const localFilePath = await resolveTranscriptLocalFilePath(episode.id);
 
         const result = await podcastApi.transcribeEpisode(
           episode.id,
