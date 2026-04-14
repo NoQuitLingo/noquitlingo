@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Trash2,
@@ -33,6 +33,7 @@ import {
   dismissTranscriptLongPressHint,
   shouldShowTranscriptLongPressHint,
 } from "../../components/podcast/transcriptActionHint";
+import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
@@ -53,6 +54,10 @@ import {
   upsertDesktopTask,
 } from "../../utils/desktopBridge";
 import { getDesktopExportedAudioPathAsync } from "../../utils/desktopAudioLibrary";
+import {
+  createTranscriptActionController,
+  type TranscriptConfirmRequest,
+} from "./transcriptActionBehavior";
 
 interface PodcastFeed {
   id: number;
@@ -115,6 +120,15 @@ interface PodcastContextValue {
   finishedEpisodes: Set<number>;
 }
 
+interface ConfirmAction {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmText: string;
+  isDanger: boolean;
+  onConfirm: () => Promise<void> | void;
+}
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   return "Unknown error";
@@ -160,6 +174,9 @@ export default function PodcastDownloadsView() {
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
   const [clearing, setClearing] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
+    null,
+  );
   // Transcription state: { [episodeId]: 'none' | 'pending' | 'processing' | 'completed' | 'failed' }
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
@@ -201,6 +218,25 @@ export default function PodcastDownloadsView() {
     dismissTranscriptLongPressHint();
     setShowTranscriptActionHint(false);
   }, []);
+  const openTranscriptConfirmAction = useCallback(
+    (request: TranscriptConfirmRequest) => {
+      setConfirmAction({
+        isOpen: true,
+        title: request.title,
+        message: request.message,
+        confirmText: request.confirmText,
+        isDanger: false,
+        onConfirm: async () => {
+          try {
+            await request.onConfirm();
+          } finally {
+            setConfirmAction(null);
+          }
+        },
+      });
+    },
+    [],
+  );
 
   const loadFavoriteIds = useCallback(async () => {
     try {
@@ -550,7 +586,7 @@ export default function PodcastDownloadsView() {
       const status =
         episode.transcript_status || transcriptStatus[episode.id] || "none";
 
-      if (status === "completed") {
+      if (status === "completed" && !forceRestart) {
         dismissTranscriptActionHint();
         // Navigate to unified player
         navigate(`/player/podcast/${episode.id}`);
@@ -627,6 +663,70 @@ export default function PodcastDownloadsView() {
     ],
   );
 
+  const createTranscriptPressHandlers = useCallback(
+    (
+      episode: PodcastEpisode,
+      status: ReturnType<typeof resolveTranscriptStatus>,
+      options?: { closeSwipeRail?: boolean },
+    ) => {
+      const closeSwipeRail = options?.closeSwipeRail === true;
+      const closeInteractions = () => {
+        if (closeSwipeRail) {
+          setSwipedEpisodeId(null);
+        }
+      };
+      const controller = createTranscriptActionController(status, {
+        navigate: () => {
+          closeInteractions();
+          void handleIntensiveListening(episode);
+        },
+        showProgress: () => {
+          closeInteractions();
+          addToast(
+            "Transcription in progress. Press and hold to force restart if it seems stuck.",
+            "info",
+          );
+        },
+        startTranscription: (forceRestart) => {
+          closeInteractions();
+          void handleIntensiveListening(episode, forceRestart);
+        },
+        openConfirm: (request) => {
+          closeInteractions();
+          openTranscriptConfirmAction(request);
+        },
+      });
+      const pressController = createTranscriptLongPressController({
+        onClick: controller.onPrimaryAction,
+        onLongPress: controller.onLongPressAction,
+      });
+
+      return {
+        onClick: (e: MouseEvent<HTMLButtonElement>) => {
+          e.stopPropagation();
+          pressController.onClick(e);
+        },
+        onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+          e.stopPropagation();
+          pressController.onPointerDown(e);
+        },
+        onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
+          e.stopPropagation();
+          pressController.onPointerUp();
+        },
+        onPointerLeave: (e: PointerEvent<HTMLButtonElement>) => {
+          e.stopPropagation();
+          pressController.onPointerLeave();
+        },
+        onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => {
+          e.stopPropagation();
+          pressController.onPointerCancel();
+        },
+      };
+    },
+    [addToast, handleIntensiveListening, openTranscriptConfirmAction],
+  );
+
   // Poll transcript status
   const pollTranscriptStatus = useCallback(
     async (episodeId: number) => {
@@ -682,54 +782,31 @@ export default function PodcastDownloadsView() {
       episode.transcript_status || transcriptStatus[episode.id],
     );
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
-
-    if (status === "pending" || status === "processing") {
-      return (
-        <button
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            handleIntensiveListening(episode, true);
-          }}
-          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
-          title="Generating transcript... Click to restart if stuck"
-        >
-          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
-        </button>
-      );
-    }
-
-    if (status === "completed") {
-      return (
-        <button
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            handleIntensiveListening(episode);
-          }}
-          className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
-          title="Enter intensive listening mode"
-        >
-          <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
-        </button>
-      );
-    }
-
-    // Default: not transcribed
-    const generateTitle = withAliyunCostEstimate(
-      "Generate transcript for intensive listening",
-      episode.duration_seconds,
-      settings,
-    );
+    const pressHandlers = createTranscriptPressHandlers(episode, status);
+    const title =
+      status === "none"
+        ? withAliyunCostEstimate(
+            "Generate transcript for intensive listening",
+            episode.duration_seconds,
+            settings,
+          )
+        : getTranscriptActionMeta(status).title;
 
     return (
       <button
-        onClick={(e: MouseEvent<HTMLButtonElement>) => {
-          e.stopPropagation();
-          handleIntensiveListening(episode);
-        }}
+        onClick={pressHandlers.onClick}
+        onPointerDown={pressHandlers.onPointerDown}
+        onPointerUp={pressHandlers.onPointerUp}
+        onPointerLeave={pressHandlers.onPointerLeave}
+        onPointerCancel={pressHandlers.onPointerCancel}
         className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
-        title={generateTitle}
+        title={title}
       >
-        <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+        {status === "pending" || status === "processing" ? (
+          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+        ) : (
+          <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+        )}
       </button>
     );
   };
@@ -928,6 +1005,10 @@ export default function PodcastDownloadsView() {
               const transcriptStatusIconKind = getTranscriptStatusIconKind(
                 mobileTranscriptStatus,
               );
+              const mobileTranscriptPressHandlers =
+                createTranscriptPressHandlers(ep, mobileTranscriptStatus, {
+                  closeSwipeRail: true,
+                });
 
               // Calculate completion status
               const isCurrentEp = currentEpisode?.id === ep.id;
@@ -984,9 +1065,13 @@ export default function PodcastDownloadsView() {
                     ) : (
                       <BookOpen className="w-4 h-4" />
                     ),
-                  onClick: () => void handleIntensiveListening(ep),
-                  disabled:
-                    isDownloading || mobileTranscriptStatus === "processing",
+                  onClick: mobileTranscriptPressHandlers.onClick,
+                  onPointerDown: mobileTranscriptPressHandlers.onPointerDown,
+                  onPointerUp: mobileTranscriptPressHandlers.onPointerUp,
+                  onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
+                  onPointerCancel:
+                    mobileTranscriptPressHandlers.onPointerCancel,
+                  disabled: isDownloading,
                   className: `${
                     isDownloading
                       ? "text-text-muted/50 bg-bg-elevated border-border/70"
@@ -1198,6 +1283,30 @@ export default function PodcastDownloadsView() {
             })}
           </div>
         )}
+
+        <Dialog
+          isOpen={Boolean(confirmAction?.isOpen)}
+          onClose={() => setConfirmAction(null)}
+          title={confirmAction?.title}
+          footer={
+            <>
+              <DialogButton
+                variant="ghost"
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </DialogButton>
+              <DialogButton
+                variant={confirmAction?.isDanger ? "danger" : "primary"}
+                onClick={confirmAction?.onConfirm}
+              >
+                {confirmAction?.confirmText || "Confirm"}
+              </DialogButton>
+            </>
+          }
+        >
+          <p>{confirmAction?.message}</p>
+        </Dialog>
 
         <Dialog
           isOpen={showClearConfirm}

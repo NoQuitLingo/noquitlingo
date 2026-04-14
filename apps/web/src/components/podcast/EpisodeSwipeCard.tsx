@@ -146,7 +146,11 @@ export default function EpisodeSwipeCard({
           <button
             type="button"
             key={index}
-            onClick={() => action.onClick()}
+            onClick={action.onClick}
+            onPointerDown={action.onPointerDown}
+            onPointerUp={action.onPointerUp}
+            onPointerLeave={action.onPointerLeave}
+            onPointerCancel={action.onPointerCancel}
             disabled={action.disabled}
             className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors active:scale-95 ${
               action.className || ""
