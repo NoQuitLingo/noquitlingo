@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { audiobookApi, podcastApi, reviewApi } from "@lumoralingo/api";
+import { apiPost, audiobookApi, podcastApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
@@ -32,6 +32,7 @@ import {
   SkipForward,
   Settings2,
   Trash2,
+  Bookmark,
 } from "lucide-react-native";
 
 type UnifiedSourceType = "podcast" | "audiobook";
@@ -41,6 +42,7 @@ type SegmentItem = {
   text: string;
   startTime: number;
   endTime: number;
+  segmentIndex: number;
 };
 
 type UnclearMark = {
@@ -54,6 +56,15 @@ type StudyBasketItem = {
   text: string;
   startTime: number;
   endTime: number;
+  segmentIndex: number;
+};
+
+type BookmarkedSentence = {
+  id: string;
+  text: string;
+  startTime: number;
+  endTime: number;
+  segmentIndex: number;
 };
 
 const STORAGE_PREFIX = "mobile:unified-player";
@@ -69,6 +80,12 @@ const formatSeconds = (seconds: number) => {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${mins}:${String(secs).padStart(2, "0")}`;
+};
+
+const parseSegmentIndexFromId = (id: string) => {
+  const parts = id.split("-");
+  const index = Number(parts[parts.length - 1]);
+  return Number.isFinite(index) ? Math.max(0, Math.floor(index)) : -1;
 };
 
 const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
@@ -109,6 +126,7 @@ const parseStoredStudyBasket = (raw: string | null): StudyBasketItem[] => {
           text: text.trim(),
           startTime: 0,
           endTime: 0,
+          segmentIndex: -1,
         }))
         .filter((item) => item.text.length > 0);
     }
@@ -119,6 +137,32 @@ const parseStoredStudyBasket = (raw: string | null): StudyBasketItem[] => {
         text: String(item?.text || "").trim(),
         startTime: Number(item?.startTime || 0),
         endTime: Number(item?.endTime || 0),
+        segmentIndex:
+          typeof item?.segmentIndex === "number"
+            ? item.segmentIndex
+            : parseSegmentIndexFromId(String(item?.id || "")),
+      }))
+      .filter((item) => item.id && item.text);
+  } catch {
+    return [];
+  }
+};
+
+const parseStoredBookmarks = (raw: string | null): BookmarkedSentence[] => {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => ({
+        id: String(item?.id || ""),
+        text: String(item?.text || "").trim(),
+        startTime: Number(item?.startTime || 0),
+        endTime: Number(item?.endTime || 0),
+        segmentIndex:
+          typeof item?.segmentIndex === "number"
+            ? item.segmentIndex
+            : parseSegmentIndexFromId(String(item?.id || "")),
       }))
       .filter((item) => item.id && item.text);
   } catch {
@@ -138,6 +182,9 @@ export default function UnifiedPlayerRoute() {
   );
   const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
   const [studyBasket, setStudyBasket] = useState<StudyBasketItem[]>([]);
+  const [bookmarkedSentences, setBookmarkedSentences] = useState<
+    BookmarkedSentence[]
+  >([]);
   const [isAudioReady, setIsAudioReady] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
@@ -168,6 +215,9 @@ export default function UnifiedPlayerRoute() {
   const basketStorageKey = storageScopeKey
     ? `${STORAGE_PREFIX}:basket:${storageScopeKey}`
     : null;
+  const bookmarkStorageKey = storageScopeKey
+    ? `${STORAGE_PREFIX}:bookmarks:${storageScopeKey}`
+    : null;
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -180,6 +230,12 @@ export default function UnifiedPlayerRoute() {
   );
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
+  );
+  const focusListeningQuickMarkEnabled = useSettingsStore(
+    (state) => state.focusListeningQuickMarkEnabled,
+  );
+  const focusListeningTranscriptRevealOnDemand = useSettingsStore(
+    (state) => state.focusListeningTranscriptRevealOnDemand,
   );
   const setPodcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setPodcastSubtitleOffsetSeconds,
@@ -221,26 +277,29 @@ export default function UnifiedPlayerRoute() {
   useEffect(() => {
     let cancelled = false;
 
-    if (!unclearStorageKey || !basketStorageKey) {
+    if (!unclearStorageKey || !basketStorageKey || !bookmarkStorageKey) {
       setUnclearMarks([]);
       setStudyBasket([]);
+      setBookmarkedSentences([]);
       return;
     }
 
     void (async () => {
-      const [storedUnclear, storedBasket] = await Promise.all([
+      const [storedUnclear, storedBasket, storedBookmarks] = await Promise.all([
         AsyncStorage.getItem(unclearStorageKey),
         AsyncStorage.getItem(basketStorageKey),
+        AsyncStorage.getItem(bookmarkStorageKey),
       ]);
       if (cancelled) return;
       setUnclearMarks(parseStoredUnclearMarks(storedUnclear));
       setStudyBasket(parseStoredStudyBasket(storedBasket));
+      setBookmarkedSentences(parseStoredBookmarks(storedBookmarks));
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [basketStorageKey, unclearStorageKey]);
+  }, [basketStorageKey, bookmarkStorageKey, unclearStorageKey]);
 
   useEffect(() => {
     if (!unclearStorageKey) return;
@@ -251,6 +310,14 @@ export default function UnifiedPlayerRoute() {
     if (!basketStorageKey) return;
     void AsyncStorage.setItem(basketStorageKey, JSON.stringify(studyBasket));
   }, [basketStorageKey, studyBasket]);
+
+  useEffect(() => {
+    if (!bookmarkStorageKey) return;
+    void AsyncStorage.setItem(
+      bookmarkStorageKey,
+      JSON.stringify(bookmarkedSentences),
+    );
+  }, [bookmarkStorageKey, bookmarkedSentences]);
 
   const podcastQuery = useQuery({
     queryKey: ["mobile-unified-player", "podcast", contentId],
@@ -291,6 +358,7 @@ export default function UnifiedPlayerRoute() {
           text: block.text,
           startTime: block.start_time,
           endTime: block.end_time,
+          segmentIndex: index,
         }));
     }
 
@@ -307,6 +375,7 @@ export default function UnifiedPlayerRoute() {
         text: block.text || block.sentences?.join(" ") || "",
         startTime: block.start_time as number,
         endTime: block.end_time as number,
+        segmentIndex: index,
       }))
       .filter((item) => item.text.trim().length > 0);
   }, [
@@ -513,18 +582,23 @@ export default function UnifiedPlayerRoute() {
     return next;
   }, [adjustedSegments, collocationDisplayLevel, getCollocations]);
 
+  const buildReviewPayload = useCallback(
+    (item: { text: string; segmentIndex: number }) => ({
+      source_id: `${normalizedSourceType}:${contentId}:${Math.max(0, item.segmentIndex)}`,
+      sentence_index: Math.max(0, item.segmentIndex),
+      sentence_text: item.text.trim(),
+      difficulty_type: "vocabulary",
+    }),
+    [contentId, normalizedSourceType],
+  );
+
   const addToReviewMutation = useMutation({
-    mutationFn: (text: string) => {
-      const normalized = text.trim();
+    mutationFn: (item: { text: string; segmentIndex: number }) => {
+      const normalized = item.text.trim();
       if (!normalized) {
         throw new Error("Empty text");
       }
-      return reviewApi.addToQueue({
-        word: normalized,
-        sentence: normalized,
-        source_id: `${normalizedSourceType}:${contentId}:unified-player`,
-        source_type: normalizedSourceType ?? undefined,
-      });
+      return apiPost("/api/review/create", buildReviewPayload(item));
     },
     onSuccess: () => {
       Alert.alert("Added", "Added selection to review queue.");
@@ -535,6 +609,52 @@ export default function UnifiedPlayerRoute() {
         mutationError instanceof Error
           ? mutationError.message
           : "Failed to add to review queue.",
+      );
+    },
+  });
+
+  const addCollectedToReviewMutation = useMutation({
+    mutationFn: async () => {
+      const bucket = new Map<string, StudyBasketItem | BookmarkedSentence>();
+
+      studyBasket.forEach((item) => {
+        bucket.set(item.id, item);
+      });
+      bookmarkedSentences.forEach((item) => {
+        bucket.set(item.id, item);
+      });
+
+      if (bucket.size === 0) {
+        throw new Error("No collected items");
+      }
+
+      for (const item of bucket.values()) {
+        await apiPost("/api/review/create", buildReviewPayload(item));
+      }
+
+      return bucket.size;
+    },
+    onSuccess: (count) => {
+      setStudyBasket([]);
+      setBookmarkedSentences([]);
+      trackEvent({
+        event_name: "unified_player_batch_add_review",
+        module: "player",
+        action: "batch_add_review",
+        source_type: normalizedSourceType || undefined,
+        content_id: contentId,
+        count,
+      });
+      Alert.alert("Added", `Added ${count} collected item(s) to review.`);
+    },
+    onError: (mutationError) => {
+      Alert.alert(
+        "Failed",
+        mutationError instanceof Error
+          ? mutationError.message === "No collected items"
+            ? "Collect a sentence or bookmark first."
+            : mutationError.message
+          : "Failed to add collected items to review.",
       );
     },
   });
@@ -806,6 +926,7 @@ export default function UnifiedPlayerRoute() {
           text: selectedSegment.text,
           startTime: selectedSegment.startTime,
           endTime: selectedSegment.endTime,
+          segmentIndex: selectedSegment.segmentIndex,
         },
       ];
     });
@@ -818,6 +939,50 @@ export default function UnifiedPlayerRoute() {
       position_seconds: selectedSegment.startTime,
     });
   };
+
+  const toggleSelectedBookmark = () => {
+    if (!selectedSegment) {
+      Alert.alert("No selection", "Select a sentence first.");
+      return;
+    }
+
+    const exists = bookmarkedSentences.some(
+      (item) => item.id === selectedSegment.id,
+    );
+
+    setBookmarkedSentences((prev) => {
+      if (prev.some((item) => item.id === selectedSegment.id)) {
+        return prev.filter((item) => item.id !== selectedSegment.id);
+      }
+      return [
+        {
+          id: selectedSegment.id,
+          text: selectedSegment.text,
+          startTime: selectedSegment.startTime,
+          endTime: selectedSegment.endTime,
+          segmentIndex: selectedSegment.segmentIndex,
+        },
+        ...prev,
+      ];
+    });
+
+    trackEvent({
+      event_name: "unified_player_bookmark_toggle",
+      module: "player",
+      action: exists ? "bookmark_remove" : "bookmark_add",
+      source_type: normalizedSourceType || undefined,
+      content_id: contentId,
+      position_seconds: selectedSegment.startTime,
+      attributes: {
+        segment_id: selectedSegment.id,
+        segment_index: selectedSegment.segmentIndex,
+      },
+    });
+  };
+
+  const selectedSegmentBookmarked = selectedSegment
+    ? bookmarkedSentences.some((item) => item.id === selectedSegment.id)
+    : false;
 
   if (!normalizedSourceType || !contentId) {
     return (
@@ -994,19 +1159,26 @@ export default function UnifiedPlayerRoute() {
             <Text className="text-text-primary font-semibold">
               Focus + Unclear
             </Text>
-            <Text className="text-text-muted text-xs">
-              Replay x{Math.max(0, unclearMarkAutoReplayCount)}
-            </Text>
-          </View>
-          <View className="flex-row gap-2 mb-3">
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-accent-warning/10 border border-accent-warning/30"
-              onPress={markUnclear}
-            >
-              <Text className="text-accent-warning text-xs font-bold uppercase">
-                Mark Unclear
+            <View className="items-end">
+              <Text className="text-text-muted text-xs">
+                Replay x{Math.max(0, unclearMarkAutoReplayCount)}
               </Text>
-            </TouchableOpacity>
+              <Text className="text-text-muted text-[10px] uppercase">
+                Quick mark {focusListeningQuickMarkEnabled ? "on" : "off"}
+              </Text>
+            </View>
+          </View>
+          <View className="flex-row flex-wrap gap-2 mb-3">
+            {focusListeningQuickMarkEnabled ? (
+              <TouchableOpacity
+                className="px-3 py-2 rounded-lg bg-accent-warning/10 border border-accent-warning/30"
+                onPress={markUnclear}
+              >
+                <Text className="text-accent-warning text-xs font-bold uppercase">
+                  Mark Unclear
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
               onPress={async () => {
@@ -1037,6 +1209,12 @@ export default function UnifiedPlayerRoute() {
               </Text>
             </TouchableOpacity>
           </View>
+          {!focusListeningQuickMarkEnabled ? (
+            <Text className="text-text-muted text-xs mb-3">
+              Quick mark is disabled in Settings. Replay controls remain
+              available.
+            </Text>
+          ) : null}
 
           <View className="flex-row items-center gap-2">
             <TouchableOpacity
@@ -1094,7 +1272,7 @@ export default function UnifiedPlayerRoute() {
                   >
                     {mark.text}
                   </Text>
-                  <View className="flex-row gap-2 mt-2">
+                  <View className="flex-row flex-wrap gap-2 mt-2">
                     <TouchableOpacity
                       className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
                       onPress={async () => {
@@ -1157,7 +1335,7 @@ export default function UnifiedPlayerRoute() {
               {studyBasket.length} items
             </Text>
           </View>
-          <View className="flex-row gap-2 mb-3">
+          <View className="flex-row flex-wrap gap-2 mb-3">
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
               onPress={addSelectionToBasket}
@@ -1169,6 +1347,41 @@ export default function UnifiedPlayerRoute() {
                 </Text>
               </View>
             </TouchableOpacity>
+            <TouchableOpacity
+              className={`px-3 py-2 rounded-lg border ${
+                selectedSegmentBookmarked
+                  ? "bg-accent-info/10 border-accent-info/30"
+                  : "bg-bg-elevated border-border-default"
+              }`}
+              onPress={toggleSelectedBookmark}
+            >
+              <View className="flex-row items-center">
+                <Bookmark
+                  size={12}
+                  color={selectedSegmentBookmarked ? "#3B82F6" : "#4b5563"}
+                />
+                <Text
+                  className={`text-xs font-bold uppercase ml-1 ${
+                    selectedSegmentBookmarked
+                      ? "text-accent-info"
+                      : "text-text-secondary"
+                  }`}
+                >
+                  {selectedSegmentBookmarked ? "Saved" : "Save Sentence"}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            {studyBasket.length > 0 || bookmarkedSentences.length > 0 ? (
+              <TouchableOpacity
+                className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
+                disabled={addCollectedToReviewMutation.isPending}
+                onPress={() => addCollectedToReviewMutation.mutate()}
+              >
+                <Text className="text-accent-info text-xs font-bold uppercase">
+                  Add All To Review
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             {studyBasket.length > 0 ? (
               <TouchableOpacity
                 className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
@@ -1194,11 +1407,16 @@ export default function UnifiedPlayerRoute() {
               >
                 {item.text}
               </Text>
-              <View className="flex-row gap-2">
+              <View className="flex-row flex-wrap gap-2">
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
                   disabled={addToReviewMutation.isPending}
-                  onPress={() => addToReviewMutation.mutate(item.text)}
+                  onPress={() =>
+                    addToReviewMutation.mutate({
+                      text: item.text,
+                      segmentIndex: item.segmentIndex,
+                    })
+                  }
                 >
                   <Text className="text-accent-info text-[10px] font-bold uppercase">
                     Add to Review
@@ -1232,10 +1450,96 @@ export default function UnifiedPlayerRoute() {
           ))}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4">
-          <Text className="text-text-primary font-semibold mb-2">
-            Transcript Segments
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-text-primary font-semibold">
+              Saved Sentences
+            </Text>
+            <Text className="text-text-muted text-xs">
+              {bookmarkedSentences.length} items
+            </Text>
+          </View>
+          <Text className="text-text-muted text-xs mb-3">
+            Keep important transcript lines for later review.
           </Text>
+          {bookmarkedSentences.length === 0 ? (
+            <Text className="text-text-muted text-sm">
+              Save a selected sentence to keep it across re-entry.
+            </Text>
+          ) : null}
+          {bookmarkedSentences.map((item) => (
+            <View
+              key={item.id}
+              className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+            >
+              <Text className="text-text-muted text-[10px] mb-1">
+                {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
+              </Text>
+              <Text
+                className="text-text-secondary text-xs mb-2"
+                numberOfLines={2}
+              >
+                {item.text}
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                <TouchableOpacity
+                  className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                  disabled={addToReviewMutation.isPending}
+                  onPress={() =>
+                    addToReviewMutation.mutate({
+                      text: item.text,
+                      segmentIndex: item.segmentIndex,
+                    })
+                  }
+                >
+                  <Text className="text-accent-info text-[10px] font-bold uppercase">
+                    Add to Review
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+                  onPress={() => openNativePlayer(item.startTime)}
+                >
+                  <Text className="text-accent-primary text-[10px] font-bold uppercase">
+                    Focus
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                  onPress={() =>
+                    setBookmarkedSentences((prev) =>
+                      prev.filter((entry) => entry.id !== item.id),
+                    )
+                  }
+                >
+                  <View className="flex-row items-center">
+                    <Trash2 size={11} color="#B8B8B8" />
+                    <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
+                      Remove
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4">
+          <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-text-primary font-semibold">
+              Transcript Segments
+            </Text>
+            <Text className="text-text-muted text-[10px] uppercase">
+              Reveal{" "}
+              {focusListeningTranscriptRevealOnDemand ? "on tap" : "always"}
+            </Text>
+          </View>
+          {focusListeningTranscriptRevealOnDemand ? (
+            <Text className="text-text-muted text-xs mb-3">
+              Tap a sentence to reveal it and use quick actions without exposing
+              the full transcript at once.
+            </Text>
+          ) : null}
           {adjustedSegments.length === 0 ? (
             <Text className="text-text-muted text-sm">
               No segments available.
@@ -1263,9 +1567,15 @@ export default function UnifiedPlayerRoute() {
                       {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
                     </Text>
                   ) : null}
-                  <Text className="text-text-secondary text-sm">
-                    {segment.text}
-                  </Text>
+                  {focusListeningTranscriptRevealOnDemand && !selected ? (
+                    <Text className="text-text-muted text-sm italic">
+                      Hidden until selected
+                    </Text>
+                  ) : (
+                    <Text className="text-text-secondary text-sm">
+                      {segment.text}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               );
             })
