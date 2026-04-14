@@ -12,6 +12,9 @@ interface CollocationItem {
 
 type CollocationMap = Record<string, CollocationItem[]>;
 
+const normalizeWordToken = (token: string) =>
+  token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
+
 const CSS_STYLES = `
 :root {
   --color-bg-base: #f4f5f7;
@@ -105,6 +108,11 @@ h3 { font-size: 20px; color: var(--color-text-secondary); }
   border-bottom: 2px dashed rgb(var(--color-accent-warning));
   color: rgb(var(--color-accent-warning));
   background-color: rgba(var(--color-accent-warning), 0.08);
+}
+
+.highlight-wordbook {
+  background-color: rgba(var(--color-accent-primary), 0.08);
+  border-bottom: 2px solid rgba(var(--color-accent-primary), 0.4);
 }
 
 /* Unclear Sentence (Dashed Underline) */
@@ -215,6 +223,7 @@ function renderSentence(
   highlightSet?: Record<string, number>, // rank
   studyHighlightSet?: Record<string, boolean>,
   studyPhraseSet?: Set<string>,
+  wordbookHighlights?: Set<string>,
   highlightFilter: { min: number; max: number } = { min: 0, max: 99999 },
   collocations: CollocationItem[] = [],
 ) {
@@ -312,9 +321,7 @@ function renderSentence(
     }
 
     const part = words[i];
-    const cleanWord = part
-      .toLowerCase()
-      .replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
+    const cleanWord = normalizeWordToken(part);
     const isWord = /^[a-zA-Z\u00C0-\u00FF'-]+$/.test(cleanWord);
 
     if (!isWord) {
@@ -329,6 +336,8 @@ function renderSentence(
       Object.prototype.hasOwnProperty.call(studyHighlightSet, cleanWord)
     ) {
       classes += " highlight-studying";
+    } else if (wordbookHighlights?.has(cleanWord)) {
+      classes += " highlight-wordbook";
     } else if (
       highlightSet &&
       Object.prototype.hasOwnProperty.call(highlightSet, cleanWord)
@@ -352,6 +361,7 @@ export function generateArticleHTML(
   baseUrl: string = "",
   highlightFilter: { min: number; max: number } = { min: 0, max: 99999 },
   collocationsBySentence: CollocationMap = {},
+  wordbookHighlights: Set<string> = new Set<string>(),
 ) {
   let globalSentenceIndex = 0;
 
@@ -369,7 +379,7 @@ export function generateArticleHTML(
               const isUnclear = article.unclearSentenceMap?.[idx];
               const sentenceCollocations = collocationsBySentence[s] || [];
               // Use data-unclear attribute for detection
-              return `<span class="sentence" data-index="${idx}" data-unclear="${!!isUnclear}">${renderSentence(s, article.highlightSet, article.studyHighlightSet, article.studyPhraseSet, highlightFilter, sentenceCollocations)}</span>`;
+              return `<span class="sentence" data-index="${idx}" data-unclear="${!!isUnclear}">${renderSentence(s, article.highlightSet, article.studyHighlightSet, article.studyPhraseSet, wordbookHighlights, highlightFilter, sentenceCollocations)}</span>`;
             })
             .join(" ");
           return `<p>${sentencesHtml}</p>`;
@@ -394,7 +404,7 @@ export function generateArticleHTML(
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <style>
         ${CSS_STYLES}
-        ${showHighlights ? "" : ".highlight-studying, .highlight-new { color: inherit; background-color: transparent; font-weight: normal; }"}
+        ${showHighlights ? "" : ".highlight-studying, .highlight-new, .highlight-wordbook { color: inherit; background-color: transparent; border-bottom-color: transparent; font-weight: normal; }"}
     </style>
 </head>
 <body class="${showHighlights ? "show-highlights" : ""}">

@@ -12,6 +12,7 @@ export interface SettingsState {
   collocationDisplayLevel: "basic" | "core" | "full";
   focusListeningQuickMarkEnabled: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
+  activeWordbookWords: string[];
   podcastSubtitleOffsetSeconds: number;
   audiobookSubtitleOffsetSeconds: number;
   unclearMarkAutoReplayCount: number;
@@ -36,6 +37,7 @@ export interface SettingsState {
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setFocusListeningQuickMarkEnabled: (enabled: boolean) => void;
   setFocusListeningTranscriptRevealOnDemand: (enabled: boolean) => void;
+  setActiveWordbookWords: (words: string[]) => void;
   setPodcastSubtitleOffsetSeconds: (seconds: number) => void;
   setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
   setUnclearMarkAutoReplayCount: (count: number) => void;

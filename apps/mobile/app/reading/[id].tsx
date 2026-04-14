@@ -19,6 +19,10 @@ import { proficiencyApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { UniversalWebView } from "../../src/components/UniversalWebView";
 import { generateArticleHTML } from "../../src/utils/htmlGenerator";
+import {
+  extractCustomWordbookHighlights,
+  toCustomWordbookSet,
+} from "../../src/utils/customWordbook";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
@@ -175,6 +179,18 @@ function ReadingScreen() {
     return result;
   }, [rawCollocationsBySentence, collocationDisplayLevel]);
 
+  const activeWordbookSet = useMemo(
+    () => toCustomWordbookSet(settings.activeWordbookWords),
+    [settings.activeWordbookWords],
+  );
+
+  const activeWordbookHighlights = useMemo(() => {
+    if (!article?.content || activeWordbookSet.size === 0) {
+      return new Set<string>();
+    }
+    return extractCustomWordbookHighlights(article.content, activeWordbookSet);
+  }, [activeWordbookSet, article?.content]);
+
   const htmlContent = useMemo(() => {
     if (!article) return undefined;
     return generateArticleHTML(
@@ -183,8 +199,15 @@ function ReadingScreen() {
       getApiBaseUrl(),
       HIGHLIGHT_OPTIONS[highlightOptionIndex],
       collocationsBySentence,
+      activeWordbookHighlights,
     );
-  }, [article, showHighlights, highlightOptionIndex, collocationsBySentence]);
+  }, [
+    activeWordbookHighlights,
+    article,
+    showHighlights,
+    highlightOptionIndex,
+    collocationsBySentence,
+  ]);
 
   // Generate HTML source with stable reference
   const htmlSource = useMemo(

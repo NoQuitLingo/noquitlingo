@@ -19,6 +19,7 @@ export const useSettingsStore = create<SettingsState>()(
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
+      activeWordbookWords: [],
       podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
@@ -50,6 +51,8 @@ export const useSettingsStore = create<SettingsState>()(
       setFocusListeningTranscriptRevealOnDemand: (
         focusListeningTranscriptRevealOnDemand,
       ) => set({ focusListeningTranscriptRevealOnDemand }),
+      setActiveWordbookWords: (activeWordbookWords) =>
+        set({ activeWordbookWords }),
       setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
         set({ podcastSubtitleOffsetSeconds }),
       setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>

@@ -22,6 +22,10 @@ import {
 import CollocationLevelSwitch from "../../../src/components/content/CollocationLevelSwitch";
 import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
+  extractCustomWordbookHighlights,
+  toCustomWordbookSet,
+} from "../../../src/utils/customWordbook";
+import {
   ChevronLeft,
   CircleAlert,
   Pause,
@@ -80,6 +84,31 @@ const formatSeconds = (seconds: number) => {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${mins}:${String(secs).padStart(2, "0")}`;
+};
+
+const normalizeWordToken = (token: string) =>
+  token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
+
+const renderHighlightedText = (text: string, highlights: Set<string>) => {
+  if (!text.trim() || highlights.size === 0) {
+    return text;
+  }
+
+  return text.split(/(\s+)/).map((part, index) => {
+    const normalized = normalizeWordToken(part);
+    if (!normalized || !highlights.has(normalized)) {
+      return part;
+    }
+
+    return (
+      <Text
+        key={`${normalized}-${index}`}
+        className="bg-accent-primary/10 text-text-primary"
+      >
+        {part}
+      </Text>
+    );
+  });
 };
 
 const parseSegmentIndexFromId = (id: string) => {
@@ -248,6 +277,9 @@ export default function UnifiedPlayerRoute() {
   );
   const setCollocationDisplayLevel = useSettingsStore(
     (state) => state.setCollocationDisplayLevel,
+  );
+  const activeWordbookWords = useSettingsStore(
+    (state) => state.activeWordbookWords,
   );
 
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -581,6 +613,26 @@ export default function UnifiedPlayerRoute() {
     });
     return next;
   }, [adjustedSegments, collocationDisplayLevel, getCollocations]);
+
+  const activeWordbookSet = useMemo(
+    () => toCustomWordbookSet(activeWordbookWords),
+    [activeWordbookWords],
+  );
+
+  const activeWordbookHighlightsBySegmentId = useMemo(() => {
+    if (activeWordbookSet.size === 0) {
+      return {} as Record<string, Set<string>>;
+    }
+
+    const next: Record<string, Set<string>> = {};
+    adjustedSegments.forEach((segment) => {
+      next[segment.id] = extractCustomWordbookHighlights(
+        segment.text,
+        activeWordbookSet,
+      );
+    });
+    return next;
+  }, [activeWordbookSet, adjustedSegments]);
 
   const buildReviewPayload = useCallback(
     (item: { text: string; segmentIndex: number }) => ({
@@ -1405,7 +1457,10 @@ export default function UnifiedPlayerRoute() {
                 className="text-text-secondary text-xs mb-2"
                 numberOfLines={2}
               >
-                {item.text}
+                {renderHighlightedText(
+                  item.text,
+                  extractCustomWordbookHighlights(item.text, activeWordbookSet),
+                )}
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 <TouchableOpacity
@@ -1479,7 +1534,10 @@ export default function UnifiedPlayerRoute() {
                 className="text-text-secondary text-xs mb-2"
                 numberOfLines={2}
               >
-                {item.text}
+                {renderHighlightedText(
+                  item.text,
+                  extractCustomWordbookHighlights(item.text, activeWordbookSet),
+                )}
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 <TouchableOpacity
@@ -1534,6 +1592,12 @@ export default function UnifiedPlayerRoute() {
               {focusListeningTranscriptRevealOnDemand ? "on tap" : "always"}
             </Text>
           </View>
+          {activeWordbookWords.length > 0 ? (
+            <Text className="text-text-muted text-xs mb-3">
+              Shared wordbook highlights active for {activeWordbookWords.length}{" "}
+              words.
+            </Text>
+          ) : null}
           {focusListeningTranscriptRevealOnDemand ? (
             <Text className="text-text-muted text-xs mb-3">
               Tap a sentence to reveal it and use quick actions without exposing
@@ -1547,6 +1611,9 @@ export default function UnifiedPlayerRoute() {
           ) : (
             adjustedSegments.map((segment) => {
               const selected = segment.id === selectedSegmentId;
+              const wordbookHighlights =
+                activeWordbookHighlightsBySegmentId[segment.id] ||
+                new Set<string>();
               return (
                 <TouchableOpacity
                   key={segment.id}
@@ -1567,13 +1634,19 @@ export default function UnifiedPlayerRoute() {
                       {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
                     </Text>
                   ) : null}
+                  {wordbookHighlights.size > 0 ? (
+                    <Text className="text-accent-primary text-[10px] mb-1 uppercase font-bold">
+                      {wordbookHighlights.size} wordbook match
+                      {wordbookHighlights.size > 1 ? "es" : ""}
+                    </Text>
+                  ) : null}
                   {focusListeningTranscriptRevealOnDemand && !selected ? (
                     <Text className="text-text-muted text-sm italic">
                       Hidden until selected
                     </Text>
                   ) : (
                     <Text className="text-text-secondary text-sm">
-                      {segment.text}
+                      {renderHighlightedText(segment.text, wordbookHighlights)}
                     </Text>
                   )}
                 </TouchableOpacity>

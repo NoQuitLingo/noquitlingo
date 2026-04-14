@@ -8,3 +8,4 @@ export * from "./proficiency";
 export * from "./audiobook";
 export * from "./sources";
 export * from "./analytics";
+export * from "./user-settings";

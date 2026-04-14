@@ -8,9 +8,15 @@ import {
   Modal,
   TextInput,
   StyleSheet,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { podcastApi } from "@lumoralingo/api";
+import * as DocumentPicker from "expo-document-picker";
+import {
+  podcastApi,
+  userSettingsApi,
+  type WordbookSummary,
+} from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
@@ -24,9 +30,13 @@ import {
   X,
   Gauge,
   Cloud,
+  Upload,
+  BookOpen,
+  Trash2,
+  RefreshCw,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -79,6 +89,7 @@ export default function SettingsScreen() {
     markerModePrefetchExplanation,
     focusListeningQuickMarkEnabled,
     focusListeningTranscriptRevealOnDemand,
+    activeWordbookWords,
     backendOverrideEnabled,
     backendBaseUrl,
     transcriptionRemoteEnabled,
@@ -98,6 +109,7 @@ export default function SettingsScreen() {
     setMarkerModePrefetchExplanation,
     setFocusListeningQuickMarkEnabled,
     setFocusListeningTranscriptRevealOnDemand,
+    setActiveWordbookWords,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setTranscriptionRemoteEnabled,
@@ -113,6 +125,42 @@ export default function SettingsScreen() {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [probeLoading, setProbeLoading] = useState(false);
+  const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
+  const [wordbookBusy, setWordbookBusy] = useState(false);
+  const [wordbookMessage, setWordbookMessage] = useState("");
+
+  const activeWordbooks = wordbooks.filter((book) => book.is_active);
+
+  const refreshWordbooks = async () => {
+    const response = await userSettingsApi.getWordbooks();
+    setWordbooks(Array.isArray(response?.items) ? response.items : []);
+  };
+
+  const syncActiveWordbookWords = async () => {
+    const response = await userSettingsApi.getActiveWordbookWords();
+    setActiveWordbookWords(
+      Array.isArray(response?.words) ? response.words : [],
+    );
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load wordbooks", error);
+          setWordbookMessage("Failed to load wordbooks.");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -220,6 +268,142 @@ export default function SettingsScreen() {
     } finally {
       setProbeLoading(false);
     }
+  };
+
+  const deriveWordbookNameFromFile = (fileName: string) => {
+    const withoutExtension = fileName.replace(/\.[^.]+$/, "").trim();
+    const normalized = withoutExtension
+      .replace(/[\s_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return normalized || "Imported Wordbook";
+  };
+
+  const handleRefreshWordbooks = async () => {
+    setWordbookBusy(true);
+    setWordbookMessage("");
+    try {
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+    } catch (error) {
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Failed to refresh wordbooks.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleImportWordbook = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["text/plain", "text/csv", "text/comma-separated-values"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const expectedName = deriveWordbookNameFromFile(
+        asset.name || "Imported Wordbook",
+      );
+
+      setWordbookBusy(true);
+      setWordbookMessage("");
+
+      let targetBook = wordbooks.find(
+        (book) => book.name.toLowerCase() === expectedName.toLowerCase(),
+      );
+
+      if (!targetBook) {
+        const created = await userSettingsApi.createWordbook(expectedName);
+        targetBook = created.item;
+      }
+
+      const importResult = await userSettingsApi.importWordsToWordbook(
+        targetBook.id,
+        asset.uri,
+        asset.name || `${expectedName}.txt`,
+        asset.mimeType || "text/plain",
+      );
+
+      const nextActiveIds = Array.from(
+        new Set([...activeWordbooks.map((book) => book.id), targetBook.id]),
+      );
+      await userSettingsApi.setActiveWordbooks(nextActiveIds);
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      setWordbookMessage(
+        `Imported ${importResult.imported_count} new words into \"${targetBook.name}\".`,
+      );
+    } catch (error) {
+      console.error("Failed to import wordbook", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Failed to import wordbook.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleToggleWordbook = async (bookId: number) => {
+    const currentActiveIds = activeWordbooks.map((book) => book.id);
+    const nextActiveIds = currentActiveIds.includes(bookId)
+      ? currentActiveIds.filter((id) => id !== bookId)
+      : [...currentActiveIds, bookId];
+
+    setWordbookBusy(true);
+    setWordbookMessage("");
+    try {
+      await userSettingsApi.setActiveWordbooks(nextActiveIds);
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      setWordbookMessage("Active wordbooks updated.");
+    } catch (error) {
+      console.error("Failed to update wordbooks", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Failed to update wordbooks.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
+  };
+
+  const handleDeleteWordbook = async (book: WordbookSummary) => {
+    Alert.alert(
+      "Delete Wordbook",
+      `Delete \"${book.name}\" and remove its highlights?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setWordbookBusy(true);
+              setWordbookMessage("");
+              try {
+                await userSettingsApi.deleteWordbook(book.id);
+                await Promise.all([
+                  refreshWordbooks(),
+                  syncActiveWordbookWords(),
+                ]);
+                setWordbookMessage(`Deleted \"${book.name}\".`);
+              } catch (error) {
+                console.error("Failed to delete wordbook", error);
+                setWordbookMessage(
+                  error instanceof Error
+                    ? error.message
+                    : "Failed to delete wordbook.",
+                );
+              } finally {
+                setWordbookBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const Section = ({ title, children }: any) => (
@@ -385,6 +569,131 @@ export default function SettingsScreen() {
             These controls align the mobile learning loop with web defaults for
             lookup capture, marker prefetch, and intensive listening behavior.
           </Text>
+        </Section>
+
+        <Section title="Shared Wordbooks">
+          <View className="p-4 gap-3">
+            <View className="flex-row gap-2">
+              <TouchableOpacity
+                onPress={handleImportWordbook}
+                disabled={wordbookBusy}
+                className="flex-1 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-3 py-3"
+              >
+                <View className="flex-row items-center justify-center">
+                  {wordbookBusy ? (
+                    <ActivityIndicator size="small" color="#1b1f24" />
+                  ) : (
+                    <Upload size={14} color="#1b1f24" />
+                  )}
+                  <Text className="ml-2 text-accent-primary text-xs font-bold uppercase">
+                    {wordbookBusy ? "Working..." : "Import File"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  void handleRefreshWordbooks();
+                }}
+                disabled={wordbookBusy}
+                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+              >
+                <RefreshCw size={14} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
+
+            <Text className="text-text-muted text-xs leading-5">
+              Import a txt/csv word list. The file name becomes the wordbook
+              name, and active books highlight matching words in mobile reading
+              and intensive player.
+            </Text>
+
+            {activeWordbooks.length > 0 ? (
+              <View className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2">
+                <Text className="text-text-secondary text-xs leading-5">
+                  {activeWordbooks.length} active wordbook
+                  {activeWordbooks.length > 1 ? "s" : ""}: {"\n"}
+                  {activeWordbooks.map((book) => book.name).join(", ")}
+                </Text>
+              </View>
+            ) : null}
+
+            <View className="rounded-xl border border-border-subtle bg-bg-base overflow-hidden">
+              {wordbooks.length === 0 ? (
+                <View className="px-3 py-3">
+                  <Text className="text-text-muted text-sm">
+                    No wordbooks yet. Import a file to create one.
+                  </Text>
+                </View>
+              ) : (
+                wordbooks.map((book, index) => (
+                  <View
+                    key={book.id}
+                    className={`px-3 py-3 ${index < wordbooks.length - 1 ? "border-b border-border-subtle" : ""}`}
+                  >
+                    <View className="flex-row items-start justify-between gap-3">
+                      <View className="flex-1">
+                        <View className="flex-row items-center">
+                          <BookOpen
+                            size={14}
+                            color={book.is_active ? "#1b1f24" : "#6b7280"}
+                          />
+                          <Text className="ml-2 text-text-primary font-medium">
+                            {book.name}
+                          </Text>
+                        </View>
+                        <Text className="text-text-muted text-xs mt-1">
+                          {book.word_count} words
+                          {book.is_active ? " • active in highlights" : ""}
+                        </Text>
+                      </View>
+                      <View className="flex-row items-center gap-2">
+                        <TouchableOpacity
+                          onPress={() => {
+                            void handleToggleWordbook(book.id);
+                          }}
+                          disabled={wordbookBusy}
+                          className={`rounded-lg border px-2.5 py-1.5 ${
+                            book.is_active
+                              ? "border-accent-primary/30 bg-accent-primary/10"
+                              : "border-border-subtle bg-bg-surface"
+                          }`}
+                        >
+                          <Text
+                            className={`text-[10px] font-bold uppercase ${
+                              book.is_active
+                                ? "text-accent-primary"
+                                : "text-text-secondary"
+                            }`}
+                          >
+                            {book.is_active ? "Enabled" : "Enable"}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            void handleDeleteWordbook(book);
+                          }}
+                          disabled={wordbookBusy}
+                          className="rounded-lg border border-border-subtle bg-bg-surface px-2.5 py-1.5"
+                        >
+                          <Trash2 size={12} color="#6b7280" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+
+            <Text className="text-text-muted text-xs">
+              Active highlighted words: {activeWordbookWords.length}
+            </Text>
+
+            {wordbookMessage ? (
+              <Text className="text-accent-primary text-xs leading-5">
+                {wordbookMessage}
+              </Text>
+            ) : null}
+          </View>
         </Section>
 
         <Section title="Backend Connection">
