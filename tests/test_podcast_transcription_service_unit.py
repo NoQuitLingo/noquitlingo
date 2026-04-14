@@ -44,3 +44,30 @@ async def test_queue_transcription_sets_pending_and_starts_background_task():
     assert episode.transcript_status == "pending"
     assert db.commits == 1
     assert len(created_tasks) == 1
+
+
+@pytest.mark.asyncio
+async def test_queue_transcription_requeues_completed_episode_when_forced():
+    created_tasks = []
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    episode = SimpleNamespace(
+        id=12, transcript_status="completed", audio_url="https://audio"
+    )
+    db = _FakeDB(episode)
+
+    status = await transcription_service.queue_episode_transcription(
+        db=db,
+        episode_id=12,
+        force=True,
+        create_task_fn=fake_create_task,
+    )
+
+    assert status == "pending"
+    assert episode.transcript_status == "pending"
+    assert db.commits == 1
+    assert len(created_tasks) == 1
