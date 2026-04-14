@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -6,82 +6,494 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, apiPost } from "@lumoralingo/api";
-import { ChevronLeft, Beaker, Mic, Volume2, Bot } from "lucide-react-native";
+import { Audio } from "expo-av";
+import {
+  authFetch,
+  authService,
+  apiGet,
+  type ApiError,
+} from "@lumoralingo/api";
+import { createBackendResolver } from "@lumoralingo/shared";
+import {
+  cacheDirectory,
+  deleteAsync,
+  EncodingType,
+  writeAsStringAsync,
+} from "expo-file-system/legacy";
+import { Buffer } from "buffer";
+import {
+  ChevronLeft,
+  Beaker,
+  Mic,
+  Volume2,
+  Bot,
+  Radio,
+  RefreshCw,
+  Send,
+  Zap,
+} from "lucide-react-native";
+import { getApiBaseUrl } from "../src/lib/platform-init";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
+type VoiceOption = string | { id: string; name: string };
 
-interface VoiceLabConfig {
-  providers?: Record<string, unknown>;
+interface VoiceLabProviderConfig {
+  voices?: VoiceOption[];
+  models?: string[];
   [key: string]: unknown;
+}
+
+type VoiceLabConfig = Partial<Record<Provider, VoiceLabProviderConfig>>;
+
+const SUPPORTED_PROVIDERS: Provider[] = [
+  "google",
+  "deepgram",
+  "elevenlabs",
+  "dashscope",
+];
+
+const RECORDING_OPTIONS: Audio.RecordingOptions = {
+  android: {
+    extension: ".m4a",
+    outputFormat: Audio.AndroidOutputFormat.MPEG_4,
+    audioEncoder: Audio.AndroidAudioEncoder.AAC,
+    sampleRate: 16000,
+    numberOfChannels: 1,
+    bitRate: 32000,
+  },
+  ios: {
+    extension: ".wav",
+    audioQuality: Audio.IOSAudioQuality.MEDIUM,
+    sampleRate: 16000,
+    numberOfChannels: 1,
+    bitRate: 32000,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: {},
+};
+
+function getVoiceId(voice: VoiceOption | undefined): string {
+  if (!voice) {
+    return "default";
+  }
+  return typeof voice === "string" ? voice : voice.id;
+}
+
+function getVoiceLabel(voice: VoiceOption | undefined): string {
+  if (!voice) {
+    return "default";
+  }
+  return typeof voice === "string" ? voice : voice.name;
+}
+
+function getProviderAccent(provider: Provider): string {
+  if (provider === "deepgram") return "#7c3aed";
+  if (provider === "google") return "#2563eb";
+  if (provider === "elevenlabs") return "#ea580c";
+  return "#0891b2";
 }
 
 export default function VoiceLabRoute() {
   const router = useRouter();
   const [provider, setProvider] = useState<Provider>("google");
   const [ttsText, setTtsText] = useState("Hello, this is a TTS test.");
+  const [ttsVoiceId, setTtsVoiceId] = useState("default");
+  const [ttsModel, setTtsModel] = useState("default");
   const [llmInput, setLlmInput] = useState("Give me a short speaking tip.");
   const [llmOutput, setLlmOutput] = useState("");
   const [loadingTts, setLoadingTts] = useState(false);
   const [loadingLlm, setLoadingLlm] = useState(false);
+  const [recordingState, setRecordingState] = useState<
+    "idle" | "recording" | "captured"
+  >("idle");
+  const [recordingUri, setRecordingUri] = useState<string | null>(null);
+  const [recordingMimeType, setRecordingMimeType] = useState<string | null>(
+    null,
+  );
+  const [transcript, setTranscript] = useState("");
+  const [loadingStt, setLoadingStt] = useState(false);
+  const [liveStatus, setLiveStatus] = useState("offline");
+  const [liveLogs, setLiveLogs] = useState<string[]>([]);
 
-  const { data, isLoading } = useQuery({
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const playbackSoundRef = useRef<Audio.Sound | null>(null);
+  const playbackPathRef = useRef<string | null>(null);
+  const liveSocketRef = useRef<WebSocket | null>(null);
+
+  const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["voice-lab", "config"],
     queryFn: () => apiGet("/api/voice-lab/config") as Promise<VoiceLabConfig>,
   });
 
   const availableProviders = useMemo(() => {
-    const keys = Object.keys(data || {});
-    return keys.length > 0
-      ? keys.filter((k) =>
-          ["google", "deepgram", "elevenlabs", "dashscope"].includes(k),
-        )
-      : ["google", "deepgram", "elevenlabs", "dashscope"];
+    const keys = Object.keys(data || {}).filter((key): key is Provider =>
+      SUPPORTED_PROVIDERS.includes(key as Provider),
+    );
+    return keys.length > 0 ? keys : SUPPORTED_PROVIDERS;
   }, [data]);
 
+  const providerConfig = data?.[provider] ?? {};
+  const availableVoices = providerConfig.voices ?? [];
+  const availableModels = providerConfig.models ?? [];
+  const accentColor = getProviderAccent(provider);
+
+  useEffect(() => {
+    const defaultVoice = getVoiceId(availableVoices[0]);
+    const defaultModel = availableModels[0] || "default";
+    setTtsVoiceId(defaultVoice);
+    setTtsModel(defaultModel);
+  }, [provider, data, availableModels, availableVoices]);
+
+  useEffect(() => {
+    return () => {
+      void cleanupPlayback();
+      void cleanupRecording();
+      disconnectLiveProbe();
+    };
+  }, []);
+
+  const appendLiveLog = (message: string) => {
+    const timestamp = new Date().toLocaleTimeString();
+    setLiveLogs((prev) => [...prev, `[${timestamp}] ${message}`].slice(-20));
+  };
+
+  const cleanupRecording = async () => {
+    if (!recordingRef.current) {
+      return;
+    }
+    try {
+      await recordingRef.current.stopAndUnloadAsync();
+    } catch {
+      // Ignore teardown errors when the recorder is already stopped.
+    }
+    recordingRef.current = null;
+  };
+
+  const cleanupPlayback = async () => {
+    if (playbackSoundRef.current) {
+      try {
+        await playbackSoundRef.current.unloadAsync();
+      } catch {
+        // Ignore teardown errors from already-unloaded sounds.
+      }
+      playbackSoundRef.current = null;
+    }
+
+    if (playbackPathRef.current) {
+      await deleteAsync(playbackPathRef.current, { idempotent: true }).catch(
+        () => {
+          // Ignore temp-file cleanup failures.
+        },
+      );
+      playbackPathRef.current = null;
+    }
+  };
+
+  const disconnectLiveProbe = () => {
+    const socket = liveSocketRef.current;
+    if (!socket) {
+      return;
+    }
+    liveSocketRef.current = null;
+    socket.close();
+    setLiveStatus("offline");
+  };
+
+  const getErrorMessage = async (error: unknown): Promise<string> => {
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+
+    const apiError = error as ApiError | undefined;
+    if (apiError?.response) {
+      try {
+        const payload = await apiError.response.json();
+        if (payload?.detail) {
+          return payload.detail;
+        }
+      } catch {
+        // Ignore parse failures and fall back to generic copy.
+      }
+    }
+
+    return "Request failed.";
+  };
+
   const handleTtsTest = async () => {
-    if (!ttsText.trim()) return;
+    if (!ttsText.trim()) {
+      Alert.alert("Missing text", "Enter some text for the TTS check.");
+      return;
+    }
+
     setLoadingTts(true);
     try {
-      await apiPost("/api/voice-lab/llm", {
-        text: `Return exactly this sentence without changes: ${ttsText}`,
+      await Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
       });
+      await cleanupPlayback();
+
+      const formData = new FormData();
+      formData.append("provider", provider);
+      formData.append("text", ttsText.trim());
+      formData.append("voice_id", ttsVoiceId || "default");
+      formData.append("model", ttsModel || "default");
+
+      const response = await authFetch("/api/voice-lab/tts", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`TTS failed (${response.status})`);
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      const base64Audio = Buffer.from(arrayBuffer).toString("base64");
+      const contentType = response.headers.get("content-type") || "audio/mpeg";
+      const extension = contentType.includes("wav") ? "wav" : "mp3";
+      const filePath = `${cacheDirectory}voice-lab-tts-${Date.now()}.${extension}`;
+
+      await writeAsStringAsync(filePath, base64Audio, {
+        encoding: EncodingType.Base64,
+      });
+
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: filePath },
+        { shouldPlay: true },
+      );
+
+      playbackSoundRef.current = sound;
+      playbackPathRef.current = filePath;
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (!status.isLoaded || !status.didJustFinish) {
+          return;
+        }
+        sound.setOnPlaybackStatusUpdate(null);
+        void cleanupPlayback();
+      });
+    } catch (error) {
+      Alert.alert("TTS failed", await getErrorMessage(error));
     } finally {
       setLoadingTts(false);
     }
   };
 
   const handleLlmTest = async () => {
-    if (!llmInput.trim()) return;
+    if (!llmInput.trim()) {
+      Alert.alert("Missing prompt", "Enter a prompt for the LLM check.");
+      return;
+    }
+
     setLoadingLlm(true);
     try {
-      const result = (await apiPost("/api/voice-lab/llm", {
-        text: llmInput,
-      })) as { text?: string };
+      const formData = new FormData();
+      formData.append("text", llmInput.trim());
+
+      const response = await authFetch("/api/voice-lab/llm", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`LLM failed (${response.status})`);
+      }
+
+      const result = (await response.json()) as { text?: string };
       setLlmOutput(result?.text || "(empty response)");
-    } catch {
-      setLlmOutput("Request failed.");
+    } catch (error) {
+      setLlmOutput(await getErrorMessage(error));
     } finally {
       setLoadingLlm(false);
     }
   };
 
+  const startRecording = async () => {
+    try {
+      await cleanupRecording();
+      await Audio.requestPermissionsAsync();
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+      });
+
+      const { recording } =
+        await Audio.Recording.createAsync(RECORDING_OPTIONS);
+      recordingRef.current = recording;
+      setRecordingState("recording");
+      setTranscript("");
+      setRecordingUri(null);
+      setRecordingMimeType(null);
+    } catch (error) {
+      Alert.alert("Recording failed", await getErrorMessage(error));
+    }
+  };
+
+  const stopRecording = async () => {
+    if (!recordingRef.current) {
+      return;
+    }
+
+    try {
+      await recordingRef.current.stopAndUnloadAsync();
+      const uri = recordingRef.current.getURI();
+      recordingRef.current = null;
+
+      if (!uri) {
+        throw new Error("No audio file was captured.");
+      }
+
+      setRecordingUri(uri);
+      setRecordingMimeType(uri.endsWith(".wav") ? "audio/wav" : "audio/mp4");
+      setRecordingState("captured");
+    } catch (error) {
+      recordingRef.current = null;
+      setRecordingState("idle");
+      Alert.alert("Recording failed", await getErrorMessage(error));
+    }
+  };
+
+  const handleTranscribe = async () => {
+    if (!recordingUri || !recordingMimeType) {
+      Alert.alert("No audio", "Record a short sample first.");
+      return;
+    }
+
+    setLoadingStt(true);
+    try {
+      const formData = new FormData();
+      formData.append("provider", provider);
+      formData.append("file", {
+        uri: recordingUri,
+        name: recordingUri.endsWith(".wav") ? "voice-lab.wav" : "voice-lab.m4a",
+        type: recordingMimeType,
+      } as never);
+
+      const response = await authFetch("/api/voice-lab/stt", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`STT failed (${response.status})`);
+      }
+
+      const result = (await response.json()) as { text?: string };
+      setTranscript(result?.text || "(empty transcript)");
+    } catch (error) {
+      Alert.alert("Transcription failed", await getErrorMessage(error));
+    } finally {
+      setLoadingStt(false);
+    }
+  };
+
+  const toggleLiveProbe = async () => {
+    if (liveSocketRef.current) {
+      appendLiveLog("Disconnected probe.");
+      disconnectLiveProbe();
+      return;
+    }
+
+    try {
+      setLiveStatus("connecting");
+      const token = await authService.getAccessToken();
+      const baseUrl = getApiBaseUrl() || "http://localhost:8000";
+      const socketUrl = new URL(
+        createBackendResolver(baseUrl).resolveWsUrl(
+          `/api/voice-lab/live/${provider}`,
+        ),
+      );
+      if (token) {
+        socketUrl.searchParams.set("token", token);
+      }
+
+      const socket = new WebSocket(socketUrl.toString());
+      liveSocketRef.current = socket;
+
+      socket.onopen = () => {
+        setLiveStatus("connected");
+        appendLiveLog(`Connected to ${provider} live probe.`);
+        socket.send(`mobile-lab-ping:${provider}`);
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data as string) as {
+            type?: string;
+            content?: string;
+          };
+          appendLiveLog(
+            `${payload.type || "message"}: ${payload.content || ""}`,
+          );
+        } catch {
+          appendLiveLog(`message: ${String(event.data)}`);
+        }
+      };
+
+      socket.onerror = () => {
+        setLiveStatus("error");
+        appendLiveLog("WebSocket error.");
+      };
+
+      socket.onclose = () => {
+        liveSocketRef.current = null;
+        setLiveStatus("offline");
+        appendLiveLog("Socket closed.");
+      };
+    } catch (error) {
+      setLiveStatus("error");
+      appendLiveLog(`Probe setup failed: ${await getErrorMessage(error)}`);
+    }
+  };
+
+  const sendLivePing = () => {
+    if (
+      !liveSocketRef.current ||
+      liveSocketRef.current.readyState !== WebSocket.OPEN
+    ) {
+      return;
+    }
+    const message = `ping:${provider}:${Date.now()}`;
+    liveSocketRef.current.send(message);
+    appendLiveLog(`sent: ${message}`);
+  };
+
+  const currentVoice = availableVoices.find(
+    (voice) => getVoiceId(voice) === ttsVoiceId,
+  );
+  const previewModels = availableModels.slice(0, 3);
+
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface">
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
-        <View className="flex-row items-center ml-2">
+        <View className="flex-row items-center">
           <Beaker size={16} color="#1b1f24" />
           <Text className="text-text-primary font-bold ml-2 text-base">
             Voice Lab
           </Text>
         </View>
+        <TouchableOpacity
+          onPress={() => void refetch()}
+          disabled={isFetching}
+          className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default"
+        >
+          {isFetching ? (
+            <ActivityIndicator size="small" color="#1b1f24" />
+          ) : (
+            <RefreshCw color="#1b1f24" size={16} />
+          )}
+        </TouchableOpacity>
       </View>
 
       <ScrollView
@@ -95,7 +507,7 @@ export default function VoiceLabRoute() {
           {availableProviders.map((p) => (
             <TouchableOpacity
               key={p}
-              onPress={() => setProvider(p as Provider)}
+              onPress={() => setProvider(p)}
               className={`px-3 py-2 rounded-lg border ${
                 provider === p
                   ? "bg-accent-primary/10 border-accent-primary"
@@ -114,33 +526,226 @@ export default function VoiceLabRoute() {
         </View>
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center justify-between">
+            <View className="flex-row items-center">
+              <Zap size={16} color={accentColor} />
+              <Text className="text-text-primary font-bold ml-2">
+                {provider === "deepgram"
+                  ? "Deepgram Diagnostics"
+                  : "Provider Diagnostics"}
+              </Text>
+            </View>
+            <Text className="text-text-muted text-xs uppercase font-bold">
+              {isLoading ? "loading" : provider}
+            </Text>
+          </View>
+          <View className="mt-3 gap-2">
+            <Text className="text-text-secondary text-sm">
+              Voices: {availableVoices.length || 0} | Models:{" "}
+              {availableModels.length || 0}
+            </Text>
+            <Text className="text-text-secondary text-sm">
+              Default voice: {getVoiceLabel(currentVoice || availableVoices[0])}
+            </Text>
+            <Text className="text-text-secondary text-sm">
+              Preferred model: {ttsModel || availableModels[0] || "default"}
+            </Text>
+            {provider === "deepgram" && (
+              <Text className="text-text-muted text-xs leading-5">
+                Mobile now probes Deepgram via REST `stt`/`tts` plus the shared
+                live websocket echo route, matching the same backend surface the
+                web lab uses.
+              </Text>
+            )}
+            {previewModels.length > 0 && (
+              <Text className="text-text-muted text-xs leading-5">
+                Model preview: {previewModels.join(", ")}
+              </Text>
+            )}
+          </View>
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center mb-3">
             <Volume2 size={16} color="#1b1f24" />
-            <Text className="text-text-primary font-bold ml-2">
-              Quick TTS Check
-            </Text>
+            <Text className="text-text-primary font-bold ml-2">TTS Check</Text>
           </View>
           <TextInput
             value={ttsText}
             onChangeText={setTtsText}
-            className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+            className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
             placeholder="Enter text"
             placeholderTextColor="#6b7280"
             multiline
           />
+          <View className="flex-row flex-wrap gap-2 mb-3">
+            {availableVoices.slice(0, 6).map((voice) => {
+              const voiceId = getVoiceId(voice);
+              return (
+                <TouchableOpacity
+                  key={voiceId}
+                  onPress={() => setTtsVoiceId(voiceId)}
+                  className={`px-3 py-2 rounded-lg border ${
+                    ttsVoiceId === voiceId
+                      ? "bg-accent-primary/10 border-accent-primary"
+                      : "bg-bg-base border-border-default"
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-bold ${
+                      ttsVoiceId === voiceId
+                        ? "text-accent-primary"
+                        : "text-text-secondary"
+                    }`}
+                  >
+                    {getVoiceLabel(voice)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
           <TouchableOpacity
             onPress={handleTtsTest}
             disabled={loadingTts}
-            className="mt-3 bg-accent-primary/10 border border-accent-primary/30 rounded-lg py-2 items-center"
+            className="bg-accent-primary/10 border border-accent-primary/30 rounded-lg py-3 items-center"
           >
             {loadingTts ? (
               <ActivityIndicator size="small" color="#1b1f24" />
             ) : (
               <Text className="text-accent-primary text-xs font-bold uppercase">
-                Validate Text Path ({provider})
+                Generate And Play Audio
               </Text>
             )}
           </TouchableOpacity>
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center mb-3">
+            <Mic size={16} color="#1b1f24" />
+            <Text className="text-text-primary font-bold ml-2">STT Check</Text>
+          </View>
+          <Text className="text-text-muted text-xs leading-5 mb-3">
+            Record a short clip, then send the capture through
+            `/api/voice-lab/stt`.
+          </Text>
+          <View className="flex-row gap-3 mb-3">
+            <TouchableOpacity
+              onPress={() =>
+                void (recordingState === "recording"
+                  ? stopRecording()
+                  : startRecording())
+              }
+              className={`flex-1 rounded-lg py-3 items-center ${
+                recordingState === "recording"
+                  ? "bg-semantic-danger/10 border border-semantic-danger/30"
+                  : "bg-bg-base border border-border-default"
+              }`}
+            >
+              <Text
+                className={`text-xs font-bold uppercase ${
+                  recordingState === "recording"
+                    ? "text-semantic-danger"
+                    : "text-text-primary"
+                }`}
+              >
+                {recordingState === "recording"
+                  ? "Stop Recording"
+                  : "Start Recording"}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleTranscribe}
+              disabled={loadingStt || recordingState !== "captured"}
+              className={`flex-1 rounded-lg py-3 items-center border ${
+                loadingStt || recordingState !== "captured"
+                  ? "bg-bg-base border-border-default opacity-50"
+                  : "bg-accent-info/10 border-accent-info/30"
+              }`}
+            >
+              {loadingStt ? (
+                <ActivityIndicator size="small" color="#2563eb" />
+              ) : (
+                <Text className="text-accent-info text-xs font-bold uppercase">
+                  Transcribe Capture
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+          <Text className="text-text-muted text-xs mb-3">
+            State: {recordingState}
+          </Text>
+          <View className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[96px]">
+            <Text className="text-text-secondary text-sm leading-6">
+              {transcript || "No transcription yet."}
+            </Text>
+          </View>
+        </View>
+
+        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="flex-row items-center">
+              <Radio size={16} color="#1b1f24" />
+              <Text className="text-text-primary font-bold ml-2">
+                Live Probe
+              </Text>
+            </View>
+            <Text className="text-text-muted text-xs uppercase font-bold">
+              {liveStatus}
+            </Text>
+          </View>
+          <View className="flex-row gap-3 mb-3">
+            <TouchableOpacity
+              onPress={() => void toggleLiveProbe()}
+              className={`flex-1 rounded-lg py-3 items-center border ${
+                liveSocketRef.current
+                  ? "bg-semantic-danger/10 border-semantic-danger/30"
+                  : "bg-accent-primary/10 border-accent-primary/30"
+              }`}
+            >
+              <Text
+                className={`text-xs font-bold uppercase ${
+                  liveSocketRef.current
+                    ? "text-semantic-danger"
+                    : "text-accent-primary"
+                }`}
+              >
+                {liveSocketRef.current ? "Disconnect Probe" : "Connect Probe"}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={sendLivePing}
+              disabled={!liveSocketRef.current}
+              className={`flex-1 rounded-lg py-3 items-center border ${
+                liveSocketRef.current
+                  ? "bg-bg-base border-border-default"
+                  : "bg-bg-base border-border-default opacity-50"
+              }`}
+            >
+              <View className="flex-row items-center">
+                <Send size={14} color="#1b1f24" />
+                <Text className="text-text-primary text-xs font-bold uppercase ml-2">
+                  Send Ping
+                </Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+          <View className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[120px]">
+            {liveLogs.length === 0 ? (
+              <Text className="text-text-muted text-xs leading-5">
+                No live logs yet. Connect to verify websocket auth, routing, and
+                echo.
+              </Text>
+            ) : (
+              liveLogs.map((line) => (
+                <Text
+                  key={line}
+                  className="text-text-secondary text-xs leading-5 font-mono"
+                >
+                  {line}
+                </Text>
+              ))
+            )}
+          </View>
         </View>
 
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
@@ -193,9 +798,7 @@ export default function VoiceLabRoute() {
         <View className="mt-4">
           <Text className="text-text-muted text-xs">
             Config loaded:{" "}
-            {isLoading
-              ? "loading..."
-              : Object.keys(data || {}).join(", ") || "none"}
+            {isLoading ? "loading..." : availableProviders.join(", ") || "none"}
           </Text>
         </View>
       </ScrollView>

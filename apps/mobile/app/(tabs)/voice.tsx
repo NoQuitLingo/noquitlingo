@@ -1,9 +1,4 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-} from "react-native";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -12,9 +7,11 @@ import {
   X,
   MessageSquare,
   Zap,
+  Beaker,
 } from "lucide-react-native";
 import { mobileVoiceClient } from "../../src/services/voice/MobileVoiceClient";
 import { useSettingsStore } from "@lumoralingo/store";
+import { useRouter } from "expo-router";
 
 interface TranscriptItem {
   id: string;
@@ -39,7 +36,8 @@ export default function VoiceLabScreen() {
   const [topic, setTopic] = useState("daily life");
   const [tense, setTense] = useState("present");
   const scrollViewRef = useRef<ScrollView>(null);
-  
+  const router = useRouter();
+
   // Settings
   const { voiceId } = useSettingsStore();
 
@@ -77,15 +75,15 @@ export default function VoiceLabScreen() {
   const handleTranscript = (text: string, isUser: boolean) => {
     // Gemini sends partials or fulls? The backend sends "text" chunks.
     // We'll append to current if same speaker, or new bubble if switched.
-    
+
     // Simplification: Just add new bubble for each message for now.
     // Ideally we debounce/stream update.
-    
+
     setTranscripts((prev) => [
       ...prev,
       { id: Date.now().toString(), text, isUser },
     ]);
-    
+
     // Auto-scroll
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -126,16 +124,31 @@ export default function VoiceLabScreen() {
       {/* Header */}
       <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface">
         <View className="flex-row items-center">
-          <Zap size={20} color="#1b1f24" fill={status === "disconnected" ? "none" : "#1b1f24"} />
+          <Zap
+            size={20}
+            color="#1b1f24"
+            fill={status === "disconnected" ? "none" : "#1b1f24"}
+          />
           <Text className="text-text-primary font-bold ml-2 font-mono">
             NEURAL LINK
           </Text>
         </View>
         <View className="flex-row items-center">
-          <View className={`w-2 h-2 rounded-full mr-2 ${
-            status === "disconnected" ? "bg-red-500" : 
-            status === "connecting" ? "bg-yellow-500" : "bg-green-500"
-          }`} />
+          <TouchableOpacity
+            onPress={() => router.push("/voice-lab")}
+            className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default mr-3"
+          >
+            <Beaker size={16} color="#1b1f24" />
+          </TouchableOpacity>
+          <View
+            className={`w-2 h-2 rounded-full mr-2 ${
+              status === "disconnected"
+                ? "bg-red-500"
+                : status === "connecting"
+                  ? "bg-yellow-500"
+                  : "bg-green-500"
+            }`}
+          />
           <Text className="text-text-muted text-xs uppercase font-bold">
             {status}
           </Text>
@@ -143,7 +156,7 @@ export default function VoiceLabScreen() {
       </View>
 
       {/* Transcript Area */}
-      <ScrollView 
+      <ScrollView
         ref={scrollViewRef}
         className="flex-1 px-4 py-4"
         contentContainerStyle={{ paddingBottom: 20 }}
@@ -166,7 +179,9 @@ export default function VoiceLabScreen() {
                 : "self-start bg-bg-elevated rounded-tl-none border border-border-default"
             }`}
           >
-            <Text className={`font-serif ${t.isUser ? "text-accent-primary" : "text-text-secondary"}`}>
+            <Text
+              className={`font-serif ${t.isUser ? "text-accent-primary" : "text-text-secondary"}`}
+            >
               {t.text}
             </Text>
           </View>
@@ -228,9 +243,7 @@ export default function VoiceLabScreen() {
                 >
                   <Text
                     className={`text-[10px] font-bold uppercase ${
-                      tense === opt.key
-                        ? "text-accent-info"
-                        : "text-text-muted"
+                      tense === opt.key ? "text-accent-info" : "text-text-muted"
                     }`}
                   >
                     {opt.label}
@@ -247,17 +260,15 @@ export default function VoiceLabScreen() {
             onPress={toggleSession}
           >
             <Mic size={24} color="#ffffff" />
-            <Text className="text-bg-base font-bold text-lg ml-2">
-              CONNECT
-            </Text>
+            <Text className="text-bg-base font-bold text-lg ml-2">CONNECT</Text>
           </TouchableOpacity>
         ) : (
           <View className="flex-row items-center gap-6 w-full justify-center">
             <TouchableOpacity
               className="w-12 h-12 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
               onPress={() => {
-                 mobileVoiceClient.disconnect();
-                 setStatus("disconnected");
+                mobileVoiceClient.disconnect();
+                setStatus("disconnected");
               }}
             >
               <X size={20} color="#FF0055" />
@@ -265,11 +276,11 @@ export default function VoiceLabScreen() {
 
             <TouchableOpacity
               className={`w-24 h-24 rounded-full items-center justify-center border-4 ${
-                status === "listening" 
-                  ? "bg-accent-danger/20 border-accent-danger" 
+                status === "listening"
+                  ? "bg-accent-danger/20 border-accent-danger"
                   : status === "speaking"
-                  ? "bg-accent-info/20 border-accent-info"
-                  : "bg-accent-primary/20 border-accent-primary"
+                    ? "bg-accent-info/20 border-accent-info"
+                    : "bg-accent-primary/20 border-accent-primary"
               }`}
               onPressIn={handlePressIn}
               onPressOut={handlePressOut}
@@ -283,11 +294,11 @@ export default function VoiceLabScreen() {
                 <Mic size={40} color="#1b1f24" />
               )}
             </TouchableOpacity>
-             
-             <View className="w-12 h-12" /> 
+
+            <View className="w-12 h-12" />
           </View>
         )}
-        
+
         {status !== "disconnected" && (
           <Text className="text-text-muted text-xs mt-4 font-mono">
             {status === "listening" ? "LISTENING..." : "HOLD TO SPEAK"}
