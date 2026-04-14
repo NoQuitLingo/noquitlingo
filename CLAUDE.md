@@ -164,7 +164,7 @@ test environment account:
 
 ## User Administration
 
-> Detailed guide: [User Administration Playbook](docs/skills/user-administration.md)
+> Detailed guide: [User Administration Playbook](docs/playbooks/user-administration.md)
 
 Use `scripts/user_admin.py` for user management (create, migrate, reset password).
 
@@ -214,7 +214,7 @@ ALLOW_REGISTRATION=true  # Set to false to disable public registration
 
 ## Database Management
 
-> Detailed guide: [Database Management Playbook](docs/skills/database-management.md)
+> Detailed guide: [Database Management Playbook](docs/playbooks/database-management.md)
 
 Use `alembic` for migrations.
 
@@ -269,6 +269,8 @@ Multi-user authentication with JWT tokens, token refresh strategy, and data migr
 - **ORM**: SQLAlchemy 2.0 with async sessions.
 - **Migrations**: Alembic for schema versioning.
 - **Test Isolation**: Tests use `lumoralingo_practice_test` database with transaction rollback per test.
+- **Timestamp Contract**: server-side instants use UTC-aware semantics end-to-end. New ORM instant columns should use `TIMESTAMP(timezone=True)`, application writes should use `app/core/datetime_utils.py` helpers (for example `utc_now()`), and mixed-source aggregation/sorting must normalize legacy values before comparing.
+- **Timestamp Migration Rule**: when converting legacy naive timestamp columns, do not assume one global interpretation. Follow the existing TIMESTAMPTZ migration precedent and classify each column explicitly as historical `Asia/Shanghai` wall-clock data or UTC-semantic data before writing the Alembic `postgresql_using` clause.
 
 ### LLM Service Pattern
 
@@ -363,7 +365,7 @@ High-quality structured data from Collins COBUILD dictionary.
 - **API**: `GET /api/dictionary/collins/{word}`
 - **Ownership**: parsing contracts and payload schemas belong to the shared `lumoralingo_dictionary` package; app code should consume the shared package rather than reintroducing app-local parser or schema shims.
 
-> See: [Dictionary Maintenance Playbook](docs/skills/dictionary-maintenance.md)
+> See: [Dictionary Maintenance Playbook](docs/playbooks/dictionary-maintenance.md)
 
 ### LDOCE Dictionary Parser
 
@@ -390,7 +392,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
   - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token), not legacy `user_settings`/global `access_token`; otherwise cross-backend ID contamination causes downloads badge/list mismatch and wrong episode metadata.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
-  - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the skill runbook.
+  - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the playbook runbook.
 
 ### Audiobook System
 
@@ -447,7 +449,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 
 ### Content Renderer System
 
-Unified rendering system for different content types (epub, podcast, audiobook). See: [Content Renderer Playbook](docs/skills/content-renderer.md)
+Unified rendering system for different content types (epub, podcast, audiobook). See: [Content Renderer Playbook](docs/playbooks/content-renderer.md)
 
 **CRITICAL Memory**:
 
@@ -490,15 +492,15 @@ A centralized logging system that collects both frontend and backend logs.
   > Don't commit `logs/unified.log` to git.
 
 **Categories** (Generic, not vendor-specific):
-| Category | Description | Color |
+| Category        | Description                   | Color  |
 | --------------- | ----------------------------- | ------ |
-| `user_input` | User speech/text, STT results | Blue |
-| `agent_output` | AI responses, TTS | Green |
-| `function_call` | Tool/function executions | Violet |
-| `audio` | Audio processing, chunks | Cyan |
-| `network` | API calls, WebSocket, latency | Yellow |
-| `lifecycle` | Connect/disconnect/init | White |
-| `general` | Default | White |
+| `user_input`    | User speech/text, STT results | Blue   |
+| `agent_output`  | AI responses, TTS             | Green  |
+| `function_call` | Tool/function executions      | Violet |
+| `audio`         | Audio processing, chunks      | Cyan   |
+| `network`       | API calls, WebSocket, latency | Yellow |
+| `lifecycle`     | Connect/disconnect/init       | White  |
+| `general`       | Default                       | White  |
 
 **For AI Debugging**: Read `logs/unified.log` directly:
 
@@ -572,7 +574,7 @@ Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax
 
 ### Content Renderer Pitfalls
 
-See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed pitfalls and solutions.
+See: [Content Renderer Playbook](docs/playbooks/content-renderer.md) for detailed pitfalls and solutions.
 
 **Quick Reference**:
 
@@ -588,7 +590,7 @@ See: [Content Renderer Playbook](docs/skills/content-renderer.md) for detailed p
 
 ### Mobile Viewport & Full-Screen Layout Pitfalls
 
-Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览器上的三个高频陷阱，DevTools 模拟器无法复现。See: [Mobile Viewport Pitfalls Playbook](docs/skills/mobile-viewport-pitfalls.md)
+Web 全屏页面（精听播放器、Audiobook 播放器）在真机移动浏览器上的三个高频陷阱，DevTools 模拟器无法复现。See: [Mobile Viewport Pitfalls Playbook](docs/playbooks/mobile-viewport-pitfalls.md)
 
 **Quick Reference**:
 
@@ -618,31 +620,30 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 
 以下 Playbook 模块包含详细操作指南，需要时按需加载：
 
-| Playbook                       | 路径                                                                                                           | 何时使用                                                              |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **Enhanced API Client**        | [docs/skills/api-client.md](docs/skills/api-client.md)                                                         | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制                |
-| **Content Renderer**           | [docs/skills/content-renderer.md](docs/skills/content-renderer.md)                                             | **内容渲染** - SentenceBlock、Collocation、Renderer 架构              |
-| **Mobile Architecture**        | [docs/playbooks/mobile-architecture.md](docs/playbooks/mobile-architecture.md)                                 | **移动端开发** - 架构契约、跨端内容流与设置一致性                     |
-| **Mobile Dev Pitfalls**        | [docs/skills/mobile-dev-pitfalls.md](docs/skills/mobile-dev-pitfalls.md)                                       | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className      |
-| Mobile Viewport Pitfalls       | [docs/skills/mobile-viewport-pitfalls.md](docs/skills/mobile-viewport-pitfalls.md)                             | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化                |
-| Mobile Quick Reference         | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                                               | **移动端开发** - 快速参考与代码模板                                   |
-| Transcription Service          | [docs/transcription-service.md](docs/transcription-service.md)                                                 | **远程转写服务** - Client/Server 配置指南                             |
-| User Administration            | [docs/skills/user-administration.md](docs/skills/user-administration.md)                                       | **管理用户** - 创建、迁移数据、重置密码                               |
-| Database Management            | [docs/skills/database-management.md](docs/skills/database-management.md)                                       | **数据库维护** - Alembic 迁移命令                                     |
-| Dictionary Maintenance         | [docs/skills/dictionary-maintenance.md](docs/skills/dictionary-maintenance.md)                                 | **词典维护** - Parser Golden Standard 测试                            |
-| Mobile Voice Debugging         | [docs/skills/mobile-voice-debugging.md](docs/skills/mobile-voice-debugging.md)                                 | **移动端调试** - HTTPS 证书与远程调试                                 |
-| Post-Change Verification       | [docs/skills/post-change-verification.md](docs/skills/post-change-verification.md)                             | **代码变更后、通知用户前** - 自动验证变更是否有问题                   |
-| Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                         | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验      |
-| Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)               | **部署运维** - deploy/backup/rollback/health-check 脚本约束           |
-| Web Nav Home Theme V2          | [docs/playbooks/web-nav-home-theme-v2.md](docs/playbooks/web-nav-home-theme-v2.md)                             | **Web 首页导航** - /nav IA、无历史态、Discover Rail、主题与热力图契约 |
-| Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                           | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约               |
-| Unified Unfamiliar Highlights  | [docs/playbooks/unified-unfamiliar-highlights.md](docs/playbooks/unified-unfamiliar-highlights.md)             | **跨材料词汇高亮** - 全局收集、来源保留、Mark Known 回收契约          |
-| Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md)         | 订阅源发现/订阅/书架/下载编排与访问控制契约                           |
-| Local Deployment               | [docs/skills/local-deployment.md](docs/skills/local-deployment.md)                                             | Docker 本地/内网部署                                                  |
-| Voice Integrations             | [docs/skills/voice-integrations.md](docs/skills/voice-integrations.md)                                         | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                    |
-| AUI Streaming Protocol         | [docs/skills/aui-streaming-protocol.md](docs/skills/aui-streaming-protocol.md)                                 | 实现或调试 Agent 实时流式 UI 更新                                     |
-| Podcast Architecture           | [docs/skills/podcast-architecture.md](docs/skills/podcast-architecture.md)                                     | **Podcast 开发** - Apple API 策略与缓存机制                           |
-| SDK Debugging                  | [docs/skills/sdk-debugging.md](docs/skills/sdk-debugging.md)                                                   | 第三方 SDK 调用失败的诊断方法                                         |
-| API Docs Query                 | [docs/skills/api-docs-query.md](docs/skills/api-docs-query.md)                                                 | 查询 ElevenLabs/Deepgram 离线 API 文档                                |
-| Design Tokens Best Practices   | [docs/skills/design-tokens-best-practices.md](docs/skills/design-tokens-best-practices.md)                     | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出            |
-| Content Sources JSON Update    | [.opencode/skills/update-content-sources-json/SKILL.md](.opencode/skills/update-content-sources-json/SKILL.md) | 自动更新 Economist/New Yorker/Atlantic/Wired 内容源与 discover JSON   |
+| Playbook                       | 路径                                                                                                   | 何时使用                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| **Enhanced API Client**        | [docs/playbooks/api-client.md](docs/playbooks/api-client.md)                                           | **HTTP 请求** - 便利方法、错误处理、流式响应、超时控制                |
+| **Content Renderer**           | [docs/playbooks/content-renderer.md](docs/playbooks/content-renderer.md)                               | **内容渲染** - SentenceBlock、Collocation、Renderer 架构              |
+| **Mobile Architecture**        | [docs/playbooks/mobile-architecture.md](docs/playbooks/mobile-architecture.md)                         | **移动端开发** - 架构契约、跨端内容流与设置一致性                     |
+| **Mobile Dev Pitfalls**        | [docs/playbooks/mobile-dev-pitfalls.md](docs/playbooks/mobile-dev-pitfalls.md)                         | **移动端开发** - NativeWind 样式问题、Alpha 语法、条件 className      |
+| Mobile Viewport Pitfalls       | [docs/playbooks/mobile-viewport-pitfalls.md](docs/playbooks/mobile-viewport-pitfalls.md)               | **Web 全屏页面** - dvh/vh 冲突、地址栏手势、控件紧凑化                |
+| Mobile Quick Reference         | [docs/MOBILE_QUICK_REFERENCE.md](docs/MOBILE_QUICK_REFERENCE.md)                                       | **移动端开发** - 快速参考与代码模板                                   |
+| Transcription Service          | [docs/transcription-service.md](docs/transcription-service.md)                                         | **远程转写服务** - Client/Server 配置指南                             |
+| User Administration            | [docs/playbooks/user-administration.md](docs/playbooks/user-administration.md)                         | **管理用户** - 创建、迁移数据、重置密码                               |
+| Database Management            | [docs/playbooks/database-management.md](docs/playbooks/database-management.md)                         | **数据库维护** - Alembic 迁移命令                                     |
+| Dictionary Maintenance         | [docs/playbooks/dictionary-maintenance.md](docs/playbooks/dictionary-maintenance.md)                   | **词典维护** - Parser Golden Standard 测试                            |
+| Mobile Voice Debugging         | [docs/playbooks/mobile-voice-debugging.md](docs/playbooks/mobile-voice-debugging.md)                   | **移动端调试** - HTTPS 证书与远程调试                                 |
+| Post-Change Verification       | [docs/playbooks/post-change-verification.md](docs/playbooks/post-change-verification.md)               | **代码变更后、通知用户前** - 自动验证变更是否有问题                   |
+| Desktop Runtime & Release      | [docs/playbooks/desktop-runtime-release.md](docs/playbooks/desktop-runtime-release.md)                 | **桌面端开发/发布** - Electron 运行时、IPC、打包签名、诊断与校验      |
+| Deployment Script Operations   | [docs/playbooks/deployment-script-operations.md](docs/playbooks/deployment-script-operations.md)       | **部署运维** - deploy/backup/rollback/health-check 脚本约束           |
+| Web Nav Home Theme V2          | [docs/playbooks/web-nav-home-theme-v2.md](docs/playbooks/web-nav-home-theme-v2.md)                     | **Web 首页导航** - /nav IA、无历史态、Discover Rail、主题与热力图契约 |
+| Podcast System Runtime         | [docs/playbooks/podcast-system-runtime.md](docs/playbooks/podcast-system-runtime.md)                   | **Podcast 开发** - 收藏/播放/播放队列/AI 转写与精听契约               |
+| Unified Unfamiliar Highlights  | [docs/playbooks/unified-unfamiliar-highlights.md](docs/playbooks/unified-unfamiliar-highlights.md)     | **跨材料词汇高亮** - 全局收集、来源保留、Mark Known 回收契约          |
+| Content Source Subscription v1 | [docs/playbooks/content-source-subscriptions-v1.md](docs/playbooks/content-source-subscriptions-v1.md) | 订阅源发现/订阅/书架/下载编排与访问控制契约                           |
+| Local Deployment               | [docs/playbooks/local-deployment.md](docs/playbooks/local-deployment.md)                               | Docker 本地/内网部署                                                  |
+| Voice Integrations             | [docs/playbooks/voice-integrations.md](docs/playbooks/voice-integrations.md)                           | 调用 ElevenLabs/Deepgram/Gemini/Dashscope 语音 API                    |
+| AUI Streaming Protocol         | [docs/playbooks/aui-streaming-protocol.md](docs/playbooks/aui-streaming-protocol.md)                   | 实现或调试 Agent 实时流式 UI 更新                                     |
+| Podcast Architecture           | [docs/playbooks/podcast-architecture.md](docs/playbooks/podcast-architecture.md)                       | **Podcast 开发** - Apple API 策略与缓存机制                           |
+| SDK Debugging                  | [docs/playbooks/sdk-debugging.md](docs/playbooks/sdk-debugging.md)                                     | 第三方 SDK 调用失败的诊断方法                                         |
+| API Docs Query                 | [docs/playbooks/api-docs-query.md](docs/playbooks/api-docs-query.md)                                   | 查询 ElevenLabs/Deepgram 离线 API 文档                                |
+| Design Tokens Best Practices   | [docs/playbooks/design-tokens-best-practices.md](docs/playbooks/design-tokens-best-practices.md)       | **设计系统开发** - DTCG 标准、Style Dictionary、多平台输出            |
