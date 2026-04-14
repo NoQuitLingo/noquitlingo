@@ -104,3 +104,15 @@ def resolve_total_active_seconds(
             merged_total = max(merged_total, previous_total + int(position_gain))
 
     return merged_total
+
+
+def resolve_position_elapsed_seconds_v2(
+    previous_last_position_seconds: float,
+    current_position_seconds: float,
+    previous_playback_rate: float,
+) -> float:
+    previous_position = max(0.0, float(previous_last_position_seconds or 0.0))
+    current_position = max(0.0, float(current_position_seconds or 0.0))
+    position_gain = max(0.0, current_position - previous_position)
+    playback_rate = max(0.25, float(previous_playback_rate or 1.0))
+    return position_gain / playback_rate

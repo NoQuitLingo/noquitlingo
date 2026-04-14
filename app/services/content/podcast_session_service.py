@@ -10,9 +10,12 @@ from app.models.content.podcast_orm import (
     PodcastListeningSession,
 )
 from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.core.cache_service import cache_service
 from app.services.content.podcast_session_math import (
     coerce_occurred_at,
+    ensure_utc_datetime,
     hash_session_token,
+    resolve_position_elapsed_seconds_v2,
     resolve_elapsed_seconds_v2,
     resolve_total_active_seconds,
     verify_session_token,
@@ -119,14 +122,31 @@ class PodcastSessionService:
             }
 
         now_utc = datetime.now(timezone.utc)
+        previous_server_ts = ensure_utc_datetime(session.last_server_ts)
         elapsed_seconds = resolve_elapsed_seconds_v2(
             previous_client_ts_ms=session.last_client_ts_ms,
             current_client_ts_ms=int(client_ts_ms),
-            previous_server_ts=session.last_server_ts,
+            previous_server_ts=previous_server_ts,
             now_utc=now_utc,
             max_step_seconds=self.PODCAST_V2_MAX_STEP_SECONDS,
             max_clock_skew_seconds=self.PODCAST_V2_MAX_CLOCK_SKEW_SECONDS,
         )
+        if bool(session.last_is_playing):
+            position_elapsed_seconds = resolve_position_elapsed_seconds_v2(
+                previous_last_position_seconds=session.last_position_seconds,
+                current_position_seconds=position_seconds,
+                previous_playback_rate=session.last_playback_rate,
+            )
+            if previous_server_ts is not None:
+                position_elapsed_seconds = min(
+                    position_elapsed_seconds,
+                    max(0.0, (now_utc - previous_server_ts).total_seconds()),
+                )
+            if (
+                elapsed_seconds >= self.PODCAST_V2_MAX_STEP_SECONDS
+                and position_elapsed_seconds > elapsed_seconds
+            ):
+                elapsed_seconds = position_elapsed_seconds
         applied_delta_seconds = (
             int(round(elapsed_seconds)) if bool(session.last_is_playing) else 0
         )
@@ -171,6 +191,9 @@ class PodcastSessionService:
 
         await db.commit()
         await db.refresh(session)
+
+        if applied_delta_seconds > 0:
+            await cache_service.bump_version("podcast", session.user_id)
 
         return {
             "accepted": True,
@@ -262,6 +285,7 @@ class PodcastSessionService:
         if not session:
             return None
 
+        previous_total_active_seconds = int(session.total_active_seconds or 0)
         session.total_active_seconds = resolve_total_active_seconds(
             previous_total_active_seconds=session.total_active_seconds,
             previous_last_position_seconds=session.last_position_seconds,
@@ -282,6 +306,9 @@ class PodcastSessionService:
             last_position_seconds,
             is_finished=is_finished,
         )
+
+        if int(session.total_active_seconds or 0) > previous_total_active_seconds:
+            await cache_service.bump_version("podcast", session.user_id)
 
         return session
 
@@ -305,6 +332,7 @@ class PodcastSessionService:
             return None
 
         session.ended_at = datetime.now(timezone.utc)
+        previous_total_active_seconds = int(session.total_active_seconds or 0)
         session.total_active_seconds = resolve_total_active_seconds(
             previous_total_active_seconds=session.total_active_seconds,
             previous_last_position_seconds=session.last_position_seconds,
@@ -325,5 +353,8 @@ class PodcastSessionService:
             last_position_seconds,
             is_finished=is_finished,
         )
+
+        if int(session.total_active_seconds or 0) > previous_total_active_seconds:
+            await cache_service.bump_version("podcast", session.user_id)
 
         return session

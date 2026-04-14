@@ -42,6 +42,7 @@ async def api_get_performance(
 
     content_ver = await cache_service.get_version("content", user_id)
     review_ver = await cache_service.get_version("review", user_id)
+    podcast_ver = await cache_service.get_version("podcast", user_id)
     cache_key = cache_service.namespaced(
         "stats",
         "performance",
@@ -53,6 +54,8 @@ async def api_get_performance(
         str(content_ver),
         "rv",
         str(review_ver),
+        "pv",
+        str(podcast_ver),
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:
@@ -95,6 +98,7 @@ async def api_get_study_time_detail(
     resolved_tz, tz_warning = _normalize_timezone(tz)
     content_ver = await cache_service.get_version("content", user_id)
     review_ver = await cache_service.get_version("review", user_id)
+    podcast_ver = await cache_service.get_version("podcast", user_id)
     cache_key = cache_service.namespaced(
         "stats",
         "study_time",
@@ -108,6 +112,8 @@ async def api_get_study_time_detail(
         str(content_ver),
         "rv",
         str(review_ver),
+        "pv",
+        str(podcast_ver),
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:

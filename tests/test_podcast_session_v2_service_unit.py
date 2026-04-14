@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -8,6 +8,9 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastListeningDelta,
     PodcastListeningSession,
+)
+from app.services.content import (
+    podcast_session_service as podcast_session_service_module,
 )
 from app.services.content.podcast_service import podcast_service
 
@@ -272,3 +275,155 @@ async def test_v2_end_does_not_force_episode_finished(db_session):
     assert state is not None
     assert state.current_position_seconds == pytest.approx(40.0)
     assert state.is_finished is False
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_recovers_long_background_gap_from_position_delta(
+    db_session, monkeypatch
+):
+    episode = await _create_episode(db_session, "background-gap")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    bumped = []
+
+    async def fake_bump_version(domain: str, user_id: str) -> int:
+        bumped.append((domain, user_id))
+        return len(bumped)
+
+    monkeypatch.setattr(
+        podcast_session_service_module.cache_service,
+        "bump_version",
+        fake_bump_version,
+    )
+
+    first = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=10,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+
+    session_row = await db_session.get(PodcastListeningSession, session.id)
+    assert session_row is not None
+    session_row.last_server_ts = session_row.last_server_ts - timedelta(hours=1)
+    await db_session.commit()
+
+    second = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=3_601_000,
+        position_seconds=3610,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    assert first is not None and first["applied_delta_seconds"] == 0
+    assert second is not None
+    assert second["applied_delta_seconds"] == 3600
+    assert second["server_total_active_seconds"] == 3600
+    assert bumped == [("podcast", "u1")]
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_caps_position_recovery_to_server_elapsed_time(db_session):
+    episode = await _create_episode(db_session, "seek-cap")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=10,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+
+    session_row = await db_session.get(PodcastListeningSession, session.id)
+    assert session_row is not None
+    session_row.last_server_ts = session_row.last_server_ts - timedelta(seconds=60)
+    await db_session.commit()
+
+    second = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=61_000,
+        position_seconds=3610,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    assert second is not None
+    assert second["applied_delta_seconds"] == 60
+    assert second["server_total_active_seconds"] == 60
+
+
+@pytest.mark.asyncio
+async def test_legacy_update_and_end_bump_podcast_cache_when_totals_increase(
+    db_session, monkeypatch
+):
+    episode = await _create_episode(db_session, "legacy-cache")
+    session = await podcast_service.start_listening_session(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    bumped = []
+
+    async def fake_bump_version(domain: str, user_id: str) -> int:
+        bumped.append((domain, user_id))
+        return len(bumped)
+
+    monkeypatch.setattr(
+        podcast_session_service_module.cache_service,
+        "bump_version",
+        fake_bump_version,
+    )
+
+    updated = await podcast_service.update_listening_session(
+        db_session,
+        session_id=session.id,
+        total_active_seconds=10,
+        last_position_seconds=10,
+        is_finished=False,
+    )
+    ended = await podcast_service.end_listening_session(
+        db_session,
+        session_id=session.id,
+        total_active_seconds=20,
+        last_position_seconds=20,
+        is_finished=True,
+    )
+
+    assert updated is not None
+    assert ended is not None
+    assert bumped == [("podcast", "u1"), ("podcast", "u1")]
