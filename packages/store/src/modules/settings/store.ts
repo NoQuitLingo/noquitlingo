@@ -9,11 +9,16 @@ export const useSettingsStore = create<SettingsState>()(
       theme: "dark",
       ttsRate: 1.0,
       podcastSpeed: 1.0,
+      podcastKeymapMode: "vim",
       voiceId: "en-US-AndrewMultilingualNeural",
       notificationsEnabled: false,
       reminderTime: "20:00",
       autoPronounce: true,
+      autoAddLookupToReview: true,
+      markerModePrefetchExplanation: true,
       collocationDisplayLevel: "core",
+      focusListeningQuickMarkEnabled: true,
+      focusListeningTranscriptRevealOnDemand: true,
       podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
@@ -28,13 +33,23 @@ export const useSettingsStore = create<SettingsState>()(
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
+      setPodcastKeymapMode: (podcastKeymapMode) => set({ podcastKeymapMode }),
       setVoiceId: (voiceId) => set({ voiceId }),
       setNotificationsEnabled: (notificationsEnabled) =>
         set({ notificationsEnabled }),
       setReminderTime: (reminderTime) => set({ reminderTime }),
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
+      setAutoAddLookupToReview: (autoAddLookupToReview) =>
+        set({ autoAddLookupToReview }),
+      setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
+        set({ markerModePrefetchExplanation }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
         set({ collocationDisplayLevel }),
+      setFocusListeningQuickMarkEnabled: (focusListeningQuickMarkEnabled) =>
+        set({ focusListeningQuickMarkEnabled }),
+      setFocusListeningTranscriptRevealOnDemand: (
+        focusListeningTranscriptRevealOnDemand,
+      ) => set({ focusListeningTranscriptRevealOnDemand }),
       setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
         set({ podcastSubtitleOffsetSeconds }),
       setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>

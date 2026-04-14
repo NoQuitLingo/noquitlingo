@@ -71,9 +71,14 @@ export default function SettingsScreen() {
     theme,
     ttsRate,
     podcastSpeed,
+    podcastKeymapMode,
     notificationsEnabled,
     reminderTime,
     autoPronounce,
+    autoAddLookupToReview,
+    markerModePrefetchExplanation,
+    focusListeningQuickMarkEnabled,
+    focusListeningTranscriptRevealOnDemand,
     backendOverrideEnabled,
     backendBaseUrl,
     transcriptionRemoteEnabled,
@@ -85,9 +90,14 @@ export default function SettingsScreen() {
     setTheme,
     setTtsRate,
     setPodcastSpeed,
+    setPodcastKeymapMode,
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
+    setAutoAddLookupToReview,
+    setMarkerModePrefetchExplanation,
+    setFocusListeningQuickMarkEnabled,
+    setFocusListeningTranscriptRevealOnDemand,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setTranscriptionRemoteEnabled,
@@ -163,6 +173,10 @@ export default function SettingsScreen() {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     const nextIndex = (speeds.indexOf(podcastSpeed) + 1) % speeds.length;
     setPodcastSpeed(speeds[nextIndex]);
+  };
+
+  const cyclePodcastKeymapMode = () => {
+    setPodcastKeymapMode(podcastKeymapMode === "vim" ? "standard" : "vim");
   };
 
   const handleProbeTranscription = async () => {
@@ -324,6 +338,47 @@ export default function SettingsScreen() {
             onPress={toggleTheme}
             isLast
           />
+        </Section>
+
+        <Section title="Learning & Intensive Player">
+          <Item
+            icon={Volume2}
+            label="Auto Add Lookup to Review"
+            isSwitch
+            switchValue={autoAddLookupToReview}
+            onSwitch={setAutoAddLookupToReview}
+          />
+          <Item
+            icon={Gauge}
+            label="Marker Prefetch Explanation"
+            isSwitch
+            switchValue={markerModePrefetchExplanation}
+            onSwitch={setMarkerModePrefetchExplanation}
+          />
+          <Item
+            icon={Gauge}
+            label="Podcast Shortcut Mode"
+            value={podcastKeymapMode === "vim" ? "Vim" : "Standard"}
+            onPress={cyclePodcastKeymapMode}
+          />
+          <Item
+            icon={Gauge}
+            label="Focus Listening Quick Mark"
+            isSwitch
+            switchValue={focusListeningQuickMarkEnabled}
+            onSwitch={setFocusListeningQuickMarkEnabled}
+          />
+          <Item
+            icon={Gauge}
+            label="Transcript On-Demand In Review"
+            isSwitch
+            switchValue={focusListeningTranscriptRevealOnDemand}
+            onSwitch={setFocusListeningTranscriptRevealOnDemand}
+          />
+          <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
+            These controls align the mobile learning loop with web defaults for
+            lookup capture, marker prefetch, and intensive listening behavior.
+          </Text>
         </Section>
 
         <Section title="Backend Connection">
