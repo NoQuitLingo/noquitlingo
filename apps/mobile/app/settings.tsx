@@ -342,6 +342,12 @@ export default function SettingsScreen() {
 
         <Section title="Learning & Intensive Player">
           <Item
+            icon={Gauge}
+            label="Reading Calibration"
+            value="5-step check"
+            onPress={() => router.push("/lab/calibration")}
+          />
+          <Item
             icon={Volume2}
             label="Auto Add Lookup to Review"
             isSwitch
