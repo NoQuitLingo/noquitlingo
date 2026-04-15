@@ -77,11 +77,6 @@ export interface ListeningSnapshotIngestV2Response {
   last_seq: number;
 }
 
-interface ApiLikeError {
-  status?: number;
-  message?: string;
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
 };
@@ -338,48 +333,18 @@ export async function syncPosition(episodeId: number, data: PositionSyncData) {
   });
 }
 
-export async function transcribeEpisode(
-  episodeId: number,
-  force = false,
-  remoteUrl: string | null = null,
-  apiKey: string | null = null,
-  remoteProvider: "custom" | "aliyun_official" | "faster_whisper" | null = null,
-  remoteModel: string | null = null,
-  localFilePath: string | null = null,
-) {
-  try {
-    return await apiPost(`${BASE_URL}/episode/${episodeId}/transcribe`, {
-      force,
-      remote_url: remoteUrl || undefined,
-      api_key: apiKey || undefined,
-      remote_provider: remoteProvider || undefined,
-      remote_model: remoteModel || undefined,
-      local_file_path: localFilePath || undefined,
-    });
-  } catch (error: unknown) {
-    const apiError = error as ApiLikeError;
-    if (apiError.status === 409) {
-      return {
-        status: "in_progress",
-        message: apiError.message || "Transcription already in progress",
-      };
-    }
-    throw error;
-  }
-}
-
-export async function probeTranscriptionService(
-  remoteUrl: string | null,
-  apiKey: string | null = null,
-  remoteProvider: "custom" | "aliyun_official" | "faster_whisper" | null = null,
-  remoteModel: string | null = null,
-) {
-  return apiPost(`${BASE_URL}/transcription/probe`, {
-    remote_url: remoteUrl || undefined,
-    api_key: apiKey || undefined,
-    remote_provider: remoteProvider || undefined,
-    remote_model: remoteModel || undefined,
-  });
+export async function saveTranscriptionResult(payload: {
+  episodeId: number;
+  fullText: string;
+  segments: Record<string, unknown>[];
+}) {
+  return apiPost(
+    `${BASE_URL}/episode/${payload.episodeId}/transcription-result`,
+    {
+      full_text: payload.fullText,
+      segments: payload.segments,
+    },
+  );
 }
 
 export async function getRecentlyPlayed(limit = 10) {

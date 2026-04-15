@@ -72,25 +72,6 @@ export default function PodcastIntensiveScreen() {
   const setCollocationDisplayLevel = useSettingsStore(
     (state) => state.setCollocationDisplayLevel,
   );
-  const transcriptionRemoteEnabled = useSettingsStore(
-    (state) => state.transcriptionRemoteEnabled,
-  );
-  const transcriptionRemoteProvider = useSettingsStore(
-    (state) => state.transcriptionRemoteProvider,
-  );
-  const transcriptionRemoteUrl = useSettingsStore(
-    (state) => state.transcriptionRemoteUrl,
-  );
-  const transcriptionRemoteApiKey = useSettingsStore(
-    (state) => state.transcriptionRemoteApiKey,
-  );
-  const transcriptionRemoteAliyunApiKey = useSettingsStore(
-    (state) => state.transcriptionRemoteAliyunApiKey,
-  );
-  const transcriptionRemoteModel = useSettingsStore(
-    (state) => state.transcriptionRemoteModel,
-  );
-
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({ prefetchAhead: 8 });
 
@@ -363,32 +344,9 @@ export default function PodcastIntensiveScreen() {
     if (!numericEpisodeId) return;
     setIsTranscribing(true);
     try {
-      await podcastApi.transcribeEpisode(
-        numericEpisodeId,
-        true,
-        transcriptionRemoteEnabled
-          ? (transcriptionRemoteProvider ?? "custom") === "custom"
-            ? transcriptionRemoteUrl
-            : null
-          : null,
-        transcriptionRemoteEnabled
-          ? (transcriptionRemoteProvider ?? "custom") === "aliyun_official"
-            ? transcriptionRemoteAliyunApiKey
-            : (transcriptionRemoteProvider ?? "custom") === "custom"
-              ? transcriptionRemoteApiKey
-              : null
-          : null,
-        transcriptionRemoteEnabled
-          ? (transcriptionRemoteProvider ?? "custom")
-          : null,
-        transcriptionRemoteEnabled &&
-          (transcriptionRemoteProvider ?? "custom") === "aliyun_official"
-          ? (transcriptionRemoteModel ?? null)
-          : null,
-      );
       Alert.alert(
-        "Transcription Started",
-        "AI transcription has started in background. Please refresh in a moment.",
+        "Desktop only",
+        "Podcast transcript generation currently requires desktop local audio and is not available on mobile yet.",
       );
       trackEvent({
         event_name: "podcast_intensive_transcribe",
@@ -397,10 +355,7 @@ export default function PodcastIntensiveScreen() {
         source_type: "podcast_intensive",
         content_id: String(numericEpisodeId),
       });
-      setTimeout(() => {
-        void refetch();
-      }, 1500);
-    } catch (e: any) {
+    } catch {
       trackEvent({
         event_name: "podcast_intensive_transcribe_failed",
         module: "podcast",
@@ -409,7 +364,7 @@ export default function PodcastIntensiveScreen() {
         content_id: String(numericEpisodeId),
         success: false,
       });
-      Alert.alert("Failed", e?.message || "Could not start transcription.");
+      Alert.alert("Failed", "Could not start transcription.");
     } finally {
       setIsTranscribing(false);
     }

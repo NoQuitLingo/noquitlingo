@@ -30,7 +30,6 @@ import {
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
-import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -39,7 +38,6 @@ import {
   shouldShowSwipeHint,
   type SwipeAction,
 } from "../../components/podcast/episodeSwipeShared";
-import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import {
   dismissTranscriptLongPressHint,
   shouldShowTranscriptLongPressHint,
@@ -53,8 +51,7 @@ import {
   getTranscriptStatusIconKind,
   resolveTranscriptStatus,
 } from "../../components/podcast/transcriptStatus";
-import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
+import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -111,15 +108,6 @@ interface ConfirmAction {
   confirmText: string;
   isDanger: boolean;
   onConfirm: () => Promise<void> | void;
-}
-
-interface GlobalSettings {
-  transcriptionRemoteEnabled?: boolean;
-  transcriptionRemoteProvider?: "custom" | "aliyun_official" | "faster_whisper";
-  transcriptionRemoteUrl?: string;
-  transcriptionRemoteApiKey?: string;
-  transcriptionRemoteAliyunApiKey?: string;
-  transcriptionRemoteModel?: string;
 }
 
 interface PodcastContextValue {
@@ -214,11 +202,7 @@ export default function PodcastFeedDetailView() {
     removeDownload,
     finishedEpisodes,
   } = usePodcast() as PodcastContextValue;
-  const {
-    state: { settings },
-  } = useGlobalState() as { state: { settings: GlobalSettings } };
   const { addToast } = useToast();
-  const desktopRuntime = isDesktopRuntime();
 
   const [feed, setFeed] = useState<PodcastFeed | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -713,62 +697,45 @@ export default function PodcastFeedDetailView() {
       }
 
       // Start transcription and client-side download in parallel
-      // This ensures audio is cached locally while server transcribes
       try {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
-        // Start both operations in parallel
-        const remoteProvider = settings.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteProvider || "aliyun_official"
-          : null;
-        const remoteUrl = settings.transcriptionRemoteEnabled
-          ? remoteProvider === "custom"
-            ? settings.transcriptionRemoteUrl
-            : null
-          : null;
-        const apiKey = settings.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteAliyunApiKey
-            : remoteProvider === "custom"
-              ? settings.transcriptionRemoteApiKey
-              : null
-          : null;
-        const remoteModel = settings.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteModel || null
-            : null
-          : null;
-        const localFilePath = await resolveTranscriptLocalFilePath(episode.id);
+        await runPodcastLocalTranscriptionFlow({
+          episodeId: episode.id,
+          needsDownload: !offlineEpisodes.has(episode.id),
+          ensureDownloaded: async () => {
+            await startDownload(episode);
+          },
+          onStage: (stage) => {
+            if (stage === "downloading") {
+              addToast("Downloading audio for transcription...", "info");
+              return;
+            }
+            if (stage === "transcribing") {
+              setTranscriptStatus((prev) => ({
+                ...prev,
+                [episode.id]: "processing",
+              }));
+              addToast("Generating transcript from local audio...", "info");
+              return;
+            }
+            addToast("Saving transcript...", "info");
+          },
+        });
 
-        const transcribePromise = podcastApi.transcribeEpisode(
-          episode.id,
-          forceRestart,
-          remoteUrl,
-          apiKey,
-          remoteProvider,
-          remoteModel,
-          localFilePath,
+        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
+        setEpisodes((prev) =>
+          prev.map((item) =>
+            item.id === episode.id
+              ? { ...item, transcript_status: "completed" }
+              : item,
+          ),
         );
-
-        // Start client-side download if not already cached
-        const isAlreadyCached = offlineEpisodes.has(episode.id);
-        if (!isAlreadyCached) {
-          // Fire and forget - don't await, let it download in background
-          startDownload(episode);
-        }
-
-        // Wait for transcription API call to complete (just the trigger, not the actual transcription)
-        const result = await transcribePromise;
-        addToast(result.message || "Transcription started", "success");
-
-        // Start polling for status
+        addToast("Transcript ready.", "success");
         pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-        addToast(
-          "Failed to start transcription: " + getErrorMessage(e),
-          "error",
-        );
+        addToast(getErrorMessage(e), "error");
       }
     },
     [
@@ -778,13 +745,6 @@ export default function PodcastFeedDetailView() {
       transcriptStatus,
       offlineEpisodes,
       startDownload,
-      settings.transcriptionRemoteEnabled,
-      settings.transcriptionRemoteProvider,
-      settings.transcriptionRemoteUrl,
-      settings.transcriptionRemoteApiKey,
-      settings.transcriptionRemoteAliyunApiKey,
-      settings.transcriptionRemoteModel,
-      desktopRuntime,
     ],
   );
 
@@ -910,11 +870,7 @@ export default function PodcastFeedDetailView() {
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
-        ? withAliyunCostEstimate(
-            "Generate transcript for intensive listening",
-            episode.duration_seconds,
-            settings,
-          )
+        ? "Generate transcript for intensive listening"
         : getTranscriptActionMeta(status).title;
 
     return (
@@ -1435,11 +1391,7 @@ export default function PodcastFeedDetailView() {
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     episodeTranscriptStatus === "none"
-                      ? withAliyunCostEstimate(
-                          "Generate transcript",
-                          episode.duration_seconds,
-                          settings,
-                        )
+                      ? "Generate transcript"
                       : transcriptActionMeta.title,
                 },
                 {

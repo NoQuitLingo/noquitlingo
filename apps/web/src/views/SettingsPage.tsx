@@ -7,14 +7,11 @@ import {
   ChevronDown,
   Volume2,
   Gauge,
-  Cloud,
-  Loader2,
   Monitor,
   FolderOpen,
   FileUp,
 } from "lucide-react";
 import { useGlobalState } from "../context/GlobalContext";
-import { probeTranscriptionService } from "../api/podcast";
 import {
   createWordbook,
   deleteWordbook,
@@ -163,12 +160,6 @@ interface WebSettings {
   focusListeningTranscriptRevealOnDemand?: boolean;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
-  transcriptionRemoteEnabled: boolean;
-  transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
-  transcriptionRemoteUrl: string;
-  transcriptionRemoteApiKey?: string;
-  transcriptionRemoteAliyunApiKey?: string;
-  transcriptionRemoteModel?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -376,9 +367,6 @@ const Select = ({
 
 const SettingsPage = () => {
   const navigate = useNavigate();
-  const [probeLoading, setProbeLoading] = useState(false);
-  const [probeMessage, setProbeMessage] = useState<string>("");
-  const [probeSuccess, setProbeSuccess] = useState<boolean | null>(null);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,
@@ -530,55 +518,6 @@ const SettingsPage = () => {
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
   }, [wordbookDeleteTarget, wordbookBusy]);
-
-  const handleProbeTranscriptionService = async () => {
-    const provider = settings.transcriptionRemoteProvider || "aliyun_official";
-    const remoteUrl = settings.transcriptionRemoteUrl.trim();
-    const apiKey = (
-      provider === "aliyun_official"
-        ? settings.transcriptionRemoteAliyunApiKey || ""
-        : provider === "custom"
-          ? settings.transcriptionRemoteApiKey || ""
-          : ""
-    ).trim();
-    const remoteModel = (settings.transcriptionRemoteModel || "").trim();
-
-    if (provider === "custom" && !remoteUrl) {
-      setProbeSuccess(false);
-      setProbeMessage("Please provide a server URL first.");
-      return;
-    }
-
-    if (provider === "aliyun_official" && !apiKey) {
-      setProbeSuccess(false);
-      setProbeMessage("Please provide an Aliyun API key first.");
-      return;
-    }
-
-    setProbeLoading(true);
-    setProbeMessage("");
-    setProbeSuccess(null);
-
-    try {
-      const result = await probeTranscriptionService(
-        provider === "custom" ? remoteUrl : null,
-        provider === "faster_whisper" ? null : apiKey || null,
-        provider,
-        provider === "aliyun_official" ? remoteModel || null : null,
-      );
-      setProbeSuccess(Boolean(result?.ok));
-      setProbeMessage(result?.message || "Probe finished.");
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Probe failed. Please check server URL and network.";
-      setProbeSuccess(false);
-      setProbeMessage(message);
-    } finally {
-      setProbeLoading(false);
-    }
-  };
 
   const deriveWordbookNameFromFile = (fileName: string) => {
     const withoutExtension = fileName.replace(/\.[^.]+$/, "").trim();
@@ -976,202 +915,6 @@ const SettingsPage = () => {
                   }
                 />
               </SettingsRow>
-            </SettingsSection>
-
-            {/* Transcription Settings */}
-            <SettingsSection title="Transcription Service" icon={Cloud}>
-              <SettingsRow
-                title="Remote Transcription"
-                description="Offload transcription to a remote GPU server. Useful if running on a low-power device."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.transcriptionRemoteEnabled}
-                  onChange={(val) =>
-                    updateSetting("transcriptionRemoteEnabled", val)
-                  }
-                />
-              </SettingsRow>
-
-              {settings.transcriptionRemoteEnabled && (
-                <>
-                  <SettingsRow
-                    title="Provider"
-                    description="Choose self-hosted endpoint, Aliyun official API, or local faster-whisper override."
-                  >
-                    <div className="w-full grid grid-cols-3 gap-1.5 sm:gap-2 rounded-xl border border-border-default bg-bg-base p-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSetting("transcriptionRemoteProvider", "custom")
-                        }
-                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
-                          settings.transcriptionRemoteProvider === "custom"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-                            : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
-                        }`}
-                      >
-                        <span className="sm:hidden">Custom</span>
-                        <span className="hidden sm:inline">Custom Server</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSetting(
-                            "transcriptionRemoteProvider",
-                            "aliyun_official",
-                          )
-                        }
-                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
-                          settings.transcriptionRemoteProvider ===
-                          "aliyun_official"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-                            : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
-                        }`}
-                      >
-                        <span className="sm:hidden">Aliyun</span>
-                        <span className="hidden sm:inline">
-                          Aliyun Official
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSetting(
-                            "transcriptionRemoteProvider",
-                            "faster_whisper",
-                          )
-                        }
-                        className={`w-full px-2 sm:px-4 py-2 text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wide sm:tracking-wider rounded-lg transition-colors active:scale-95 ${
-                          settings.transcriptionRemoteProvider ===
-                          "faster_whisper"
-                            ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
-                            : "text-text-muted hover:text-text-primary hover:bg-bg-surface"
-                        }`}
-                      >
-                        <span className="sm:hidden">Faster</span>
-                        <span className="hidden sm:inline">Faster Whisper</span>
-                      </button>
-                    </div>
-                  </SettingsRow>
-
-                  {settings.transcriptionRemoteProvider === "custom" && (
-                    <SettingsRow
-                      title="Server URL"
-                      description="The full URL of the remote transcription endpoint (e.g. http://192.168.1.100:8000/transcribe)."
-                    >
-                      <input
-                        type="text"
-                        value={settings.transcriptionRemoteUrl}
-                        onChange={(e) =>
-                          updateSetting(
-                            "transcriptionRemoteUrl",
-                            e.target.value,
-                          )
-                        }
-                        placeholder="http://server:port/transcribe"
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
-                      />
-                    </SettingsRow>
-                  )}
-
-                  {settings.transcriptionRemoteProvider !==
-                    "faster_whisper" && (
-                    <SettingsRow
-                      title="API Key"
-                      description={
-                        settings.transcriptionRemoteProvider ===
-                        "aliyun_official"
-                          ? "Required DashScope API key for Aliyun Bailian official API."
-                          : "Optional API key if the remote server requires authentication."
-                      }
-                    >
-                      <input
-                        type="password"
-                        value={
-                          settings.transcriptionRemoteProvider ===
-                          "aliyun_official"
-                            ? settings.transcriptionRemoteAliyunApiKey || ""
-                            : settings.transcriptionRemoteApiKey || ""
-                        }
-                        onChange={(e) => {
-                          if (
-                            settings.transcriptionRemoteProvider ===
-                            "aliyun_official"
-                          ) {
-                            updateSetting(
-                              "transcriptionRemoteAliyunApiKey",
-                              e.target.value,
-                            );
-                          } else {
-                            updateSetting(
-                              "transcriptionRemoteApiKey",
-                              e.target.value,
-                            );
-                          }
-                        }}
-                        placeholder="sk-..."
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
-                      />
-                    </SettingsRow>
-                  )}
-
-                  {settings.transcriptionRemoteProvider ===
-                    "aliyun_official" && (
-                    <SettingsRow
-                      title="ASR Model"
-                      description="Aliyun transcription model id, e.g. fun-asr."
-                    >
-                      <input
-                        type="text"
-                        value={settings.transcriptionRemoteModel || "fun-asr"}
-                        onChange={(e) =>
-                          updateSetting(
-                            "transcriptionRemoteModel",
-                            e.target.value,
-                          )
-                        }
-                        placeholder="fun-asr"
-                        className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
-                      />
-                    </SettingsRow>
-                  )}
-
-                  <SettingsRow
-                    title="Connection Probe"
-                    description="Manually test whether the configured server URL is reachable."
-                  >
-                    <button
-                      onClick={handleProbeTranscriptionService}
-                      disabled={probeLoading}
-                      className="inline-flex items-center gap-2 bg-accent-primary/20 hover:bg-accent-primary/30 disabled:opacity-60 disabled:cursor-not-allowed border border-accent-primary/40 text-accent-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-                    >
-                      {probeLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Checking...
-                        </>
-                      ) : (
-                        "Check Now"
-                      )}
-                    </button>
-                  </SettingsRow>
-
-                  {probeMessage && (
-                    <div
-                      className={`pt-2 text-sm ${
-                        probeSuccess === null
-                          ? "text-text-secondary"
-                          : probeSuccess
-                            ? "text-semantic-success"
-                            : "text-semantic-danger"
-                      }`}
-                    >
-                      {probeMessage}
-                    </div>
-                  )}
-                </>
-              )}
             </SettingsSection>
 
             {(desktopInfoLoading || desktopInfo) && (

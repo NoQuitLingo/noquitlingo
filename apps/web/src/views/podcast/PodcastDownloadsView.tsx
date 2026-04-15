@@ -35,10 +35,8 @@ import {
 } from "../../components/podcast/transcriptActionHint";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import { usePodcast } from "../../context/PodcastContext";
-import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
-import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import {
   getTranscriptDesktopButtonClass,
   getTranscriptActionIconKind,
@@ -53,7 +51,7 @@ import {
   removeDesktopTask,
   upsertDesktopTask,
 } from "../../utils/desktopBridge";
-import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
+import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -88,15 +86,6 @@ interface DownloadItemState {
   status: "idle" | "downloading" | "done" | "error";
   progress: number;
   error?: string;
-}
-
-interface GlobalSettings {
-  transcriptionRemoteEnabled?: boolean;
-  transcriptionRemoteProvider?: "custom" | "aliyun_official" | "faster_whisper";
-  transcriptionRemoteUrl?: string;
-  transcriptionRemoteApiKey?: string;
-  transcriptionRemoteAliyunApiKey?: string;
-  transcriptionRemoteModel?: string;
 }
 
 interface PodcastContextValue {
@@ -163,9 +152,6 @@ export default function PodcastDownloadsView() {
     cancelDownload,
     finishedEpisodes,
   } = usePodcast() as PodcastContextValue;
-  const {
-    state: { settings },
-  } = useGlobalState() as { state: { settings: GlobalSettings } };
   const { addToast } = useToast();
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
@@ -602,47 +588,47 @@ export default function PodcastDownloadsView() {
       try {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
-        const remoteProvider = settings?.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteProvider || "aliyun_official"
-          : null;
-        const remoteUrl = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "custom"
-            ? settings.transcriptionRemoteUrl
-            : null
-          : null;
-        const apiKey = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteAliyunApiKey
-            : remoteProvider === "custom"
-              ? settings.transcriptionRemoteApiKey
-              : null
-          : null;
-        const remoteModel = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteModel || null
-            : null
-          : null;
-        const localFilePath = await resolveTranscriptLocalFilePath(episode.id);
+        await runPodcastLocalTranscriptionFlow({
+          episodeId: episode.id,
+          needsDownload: !offlineEpisodes.has(episode.id),
+          ensureDownloaded: async () => {
+            await startDownload(episode);
+          },
+          onStage: (stage) => {
+            if (stage === "downloading") {
+              addToast("Downloading audio for transcription...", "info");
+              return;
+            }
+            if (stage === "transcribing") {
+              setTranscriptStatus((prev) => ({
+                ...prev,
+                [episode.id]: "processing",
+              }));
+              addToast("Generating transcript from local audio...", "info");
+              return;
+            }
+            addToast("Saving transcript...", "info");
+          },
+        });
 
-        const result = await podcastApi.transcribeEpisode(
-          episode.id,
-          forceRestart,
-          remoteUrl,
-          apiKey,
-          remoteProvider,
-          remoteModel,
-          localFilePath,
+        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
+        setEpisodes((prev) =>
+          prev.map((item) =>
+            item.episode.id === episode.id
+              ? {
+                  ...item,
+                  episode: { ...item.episode, transcript_status: "completed" },
+                }
+              : item,
+          ),
         );
-        addToast(result.message || "Transcription started", "success");
+        addToast("Transcript ready.", "success");
 
         // Start polling for status
         pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-        addToast(
-          "Failed to start transcription: " + getErrorMessage(e),
-          "error",
-        );
+        addToast(getErrorMessage(e), "error");
       }
     },
     [
@@ -650,12 +636,8 @@ export default function PodcastDownloadsView() {
       addToast,
       dismissTranscriptActionHint,
       transcriptStatus,
-      settings?.transcriptionRemoteEnabled,
-      settings?.transcriptionRemoteProvider,
-      settings?.transcriptionRemoteUrl,
-      settings?.transcriptionRemoteApiKey,
-      settings?.transcriptionRemoteAliyunApiKey,
-      settings?.transcriptionRemoteModel,
+      offlineEpisodes,
+      startDownload,
       desktopRuntime,
       pollTranscriptStatusRef,
     ],
@@ -783,11 +765,7 @@ export default function PodcastDownloadsView() {
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
-        ? withAliyunCostEstimate(
-            "Generate transcript for intensive listening",
-            episode.duration_seconds,
-            settings,
-          )
+        ? "Generate transcript for intensive listening"
         : getTranscriptActionMeta(status).title;
 
     return (
@@ -1078,11 +1056,7 @@ export default function PodcastDownloadsView() {
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     mobileTranscriptStatus === "none"
-                      ? withAliyunCostEstimate(
-                          "Generate transcript",
-                          ep.duration_seconds,
-                          settings,
-                        )
+                      ? "Generate transcript"
                       : transcriptActionMeta.title,
                 },
                 {

@@ -178,27 +178,6 @@ class TranscribeResponse(BaseModel):
     message: str
 
 
-class TranscribeRequest(BaseModel):
-    force: bool = False
-    remote_url: Optional[str] = None
-    api_key: Optional[str] = None
-    local_file_path: Optional[str] = None
-    remote_provider: Optional[
-        Literal["custom", "aliyun_official", "faster_whisper"]
-    ] = None
-    remote_model: Optional[str] = None
-
-
-class TranscriptionProbeRequest(BaseModel):
-    remote_url: Optional[str] = None
-    api_key: Optional[str] = None
-    remote_provider: Optional[
-        Literal["custom", "aliyun_official", "faster_whisper"]
-    ] = None
-    remote_model: Optional[str] = None
-
-
-class TranscriptionProbeResponse(BaseModel):
-    ok: bool
-    status_code: int
-    message: str
+class SaveTranscriptionResultRequest(BaseModel):
+    full_text: str
+    segments: List[Dict[str, Any]]

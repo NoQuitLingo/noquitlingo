@@ -71,3 +71,42 @@ async def test_queue_transcription_requeues_completed_episode_when_forced():
     assert episode.transcript_status == "pending"
     assert db.commits == 1
     assert len(created_tasks) == 1
+
+
+@pytest.mark.asyncio
+async def test_save_episode_transcription_result_updates_episode():
+    episode = SimpleNamespace(
+        id=21,
+        transcript_status="processing",
+        transcript_text=None,
+        transcript_segments=None,
+    )
+    db = _FakeDB(episode)
+    segments = [{"start": 0.0, "end": 1.2, "text": "hello"}]
+
+    await transcription_service.save_episode_transcription_result(
+        db=db,
+        episode_id=21,
+        full_text="hello",
+        segments=segments,
+    )
+
+    assert episode.transcript_status == "completed"
+    assert episode.transcript_text == "hello"
+    assert episode.transcript_segments == segments
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_save_episode_transcription_result_raises_for_unknown_episode():
+    db = _FakeDB(None)
+
+    with pytest.raises(transcription_service.EpisodeNotFoundError):
+        await transcription_service.save_episode_transcription_result(
+            db=db,
+            episode_id=99,
+            full_text="missing",
+            segments=[],
+        )
+
+    assert db.commits == 0

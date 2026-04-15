@@ -33,6 +33,23 @@ class TranscriptionAlreadyRunningError(ValueError):
         super().__init__(f"Transcription already {status}. Use force=true to restart.")
 
 
+async def save_episode_transcription_result(
+    *,
+    db: AsyncSession,
+    episode_id: int,
+    full_text: str,
+    segments: list[dict[str, Any]],
+) -> None:
+    episode = await db.get(PodcastEpisode, episode_id)
+    if not episode:
+        raise EpisodeNotFoundError("Episode not found")
+
+    episode.transcript_status = "completed"
+    episode.transcript_text = full_text
+    episode.transcript_segments = segments
+    await db.commit()
+
+
 async def queue_episode_transcription(
     *,
     db: AsyncSession,

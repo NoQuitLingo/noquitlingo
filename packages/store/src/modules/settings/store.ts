@@ -25,12 +25,6 @@ export const useSettingsStore = create<SettingsState>()(
       unclearMarkAutoReplayCount: 2,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
-      transcriptionRemoteEnabled: false,
-      transcriptionRemoteProvider: "aliyun_official",
-      transcriptionRemoteUrl: "",
-      transcriptionRemoteApiKey: "",
-      transcriptionRemoteAliyunApiKey: "",
-      transcriptionRemoteModel: "fun-asr",
       setTheme: (theme) => set({ theme }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
@@ -62,18 +56,6 @@ export const useSettingsStore = create<SettingsState>()(
       setBackendOverrideEnabled: (backendOverrideEnabled) =>
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
-      setTranscriptionRemoteEnabled: (transcriptionRemoteEnabled) =>
-        set({ transcriptionRemoteEnabled }),
-      setTranscriptionRemoteProvider: (transcriptionRemoteProvider) =>
-        set({ transcriptionRemoteProvider }),
-      setTranscriptionRemoteUrl: (transcriptionRemoteUrl) =>
-        set({ transcriptionRemoteUrl }),
-      setTranscriptionRemoteApiKey: (transcriptionRemoteApiKey) =>
-        set({ transcriptionRemoteApiKey }),
-      setTranscriptionRemoteAliyunApiKey: (transcriptionRemoteAliyunApiKey) =>
-        set({ transcriptionRemoteAliyunApiKey }),
-      setTranscriptionRemoteModel: (transcriptionRemoteModel) =>
-        set({ transcriptionRemoteModel }),
     }),
     {
       name: "lumoralingo-settings",

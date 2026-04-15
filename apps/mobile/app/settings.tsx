@@ -12,11 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
-import {
-  podcastApi,
-  userSettingsApi,
-  type WordbookSummary,
-} from "@lumoralingo/api";
+import { userSettingsApi, type WordbookSummary } from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../src/services/NotificationService";
 import {
@@ -101,12 +97,6 @@ export default function SettingsScreen() {
     activeWordbookWords,
     backendOverrideEnabled,
     backendBaseUrl,
-    transcriptionRemoteEnabled,
-    transcriptionRemoteProvider,
-    transcriptionRemoteUrl,
-    transcriptionRemoteApiKey,
-    transcriptionRemoteAliyunApiKey,
-    transcriptionRemoteModel,
     setTheme,
     setTtsRate,
     setPodcastSpeed,
@@ -121,19 +111,12 @@ export default function SettingsScreen() {
     setActiveWordbookWords,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
-    setTranscriptionRemoteEnabled,
-    setTranscriptionRemoteProvider,
-    setTranscriptionRemoteUrl,
-    setTranscriptionRemoteApiKey,
-    setTranscriptionRemoteAliyunApiKey,
-    setTranscriptionRemoteModel,
   } = useSettingsStore();
   const router = useRouter();
 
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [probeLoading, setProbeLoading] = useState(false);
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] = useState("");
@@ -314,49 +297,6 @@ export default function SettingsScreen() {
 
   const cyclePodcastKeymapMode = () => {
     setPodcastKeymapMode(podcastKeymapMode === "vim" ? "standard" : "vim");
-  };
-
-  const handleProbeTranscription = async () => {
-    const provider = transcriptionRemoteProvider || "aliyun_official";
-    const remoteUrl = transcriptionRemoteUrl?.trim();
-    const apiKey = transcriptionRemoteApiKey?.trim();
-    const aliyunApiKey = transcriptionRemoteAliyunApiKey?.trim();
-    const remoteModel = transcriptionRemoteModel?.trim();
-
-    if (provider === "custom" && !remoteUrl) {
-      Alert.alert(
-        "Missing URL",
-        "Please enter remote transcription server URL.",
-      );
-      return;
-    }
-
-    if (provider === "aliyun_official" && !aliyunApiKey) {
-      Alert.alert("Missing API Key", "Please enter Aliyun API Key.");
-      return;
-    }
-
-    try {
-      setProbeLoading(true);
-      const result = await podcastApi.probeTranscriptionService(
-        provider === "custom" ? (remoteUrl ?? null) : null,
-        provider === "aliyun_official"
-          ? (aliyunApiKey ?? null)
-          : provider === "custom"
-            ? (apiKey ?? null)
-            : null,
-        provider,
-        provider === "aliyun_official" ? (remoteModel ?? null) : null,
-      );
-      Alert.alert(result.ok ? "Probe Success" : "Probe Failed", result.message);
-    } catch (e: any) {
-      Alert.alert(
-        "Probe Failed",
-        e?.message || "Cannot connect to remote server.",
-      );
-    } finally {
-      setProbeLoading(false);
-    }
   };
 
   const deriveWordbookNameFromFile = (fileName: string) => {
@@ -906,163 +846,13 @@ export default function SettingsScreen() {
           )}
         </Section>
 
-        <Section title="Podcast & Transcription">
+        <Section title="Podcast">
           <Item
             icon={Gauge}
             label="Default Podcast Speed"
             value={`${podcastSpeed}x`}
             onPress={cyclePodcastSpeed}
           />
-          <Item
-            icon={Cloud}
-            label="Remote Transcription"
-            isSwitch
-            switchValue={transcriptionRemoteEnabled}
-            onSwitch={setTranscriptionRemoteEnabled}
-            isLast={!transcriptionRemoteEnabled}
-          />
-          {transcriptionRemoteEnabled && (
-            <View className="p-4 gap-3">
-              <View>
-                <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                  Provider
-                </Text>
-                <View className="flex-row gap-2">
-                  <TouchableOpacity
-                    onPress={() => setTranscriptionRemoteProvider("custom")}
-                    className={`px-3 py-2 rounded-lg border ${
-                      transcriptionRemoteProvider === "custom"
-                        ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-subtle"
-                    }`}
-                  >
-                    <Text
-                      className={
-                        transcriptionRemoteProvider === "custom"
-                          ? "text-accent-primary font-bold text-xs"
-                          : "text-text-secondary text-xs"
-                      }
-                    >
-                      Custom Server
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setTranscriptionRemoteProvider("aliyun_official")
-                    }
-                    className={`px-3 py-2 rounded-lg border ${
-                      transcriptionRemoteProvider === "aliyun_official"
-                        ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-subtle"
-                    }`}
-                  >
-                    <Text
-                      className={
-                        transcriptionRemoteProvider === "aliyun_official"
-                          ? "text-accent-primary font-bold text-xs"
-                          : "text-text-secondary text-xs"
-                      }
-                    >
-                      Aliyun Official
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setTranscriptionRemoteProvider("faster_whisper")
-                    }
-                    className={`px-3 py-2 rounded-lg border ${
-                      transcriptionRemoteProvider === "faster_whisper"
-                        ? "bg-accent-primary/20 border-accent-primary/40"
-                        : "bg-bg-base border-border-subtle"
-                    }`}
-                  >
-                    <Text
-                      className={
-                        transcriptionRemoteProvider === "faster_whisper"
-                          ? "text-accent-primary font-bold text-xs"
-                          : "text-text-secondary text-xs"
-                      }
-                    >
-                      Faster Whisper
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {transcriptionRemoteProvider === "custom" && (
-                <View>
-                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                    Server URL
-                  </Text>
-                  <TextInput
-                    value={transcriptionRemoteUrl}
-                    onChangeText={setTranscriptionRemoteUrl}
-                    className={formInputClass}
-                    style={styles.textInputShell}
-                    placeholder="http://server:port/transcribe"
-                    placeholderTextColor="#6b7280"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                </View>
-              )}
-              <View>
-                {transcriptionRemoteProvider !== "faster_whisper" && (
-                  <>
-                    <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                      {transcriptionRemoteProvider === "aliyun_official"
-                        ? "API Key"
-                        : "API Key (Optional)"}
-                    </Text>
-                    <TextInput
-                      value={
-                        transcriptionRemoteProvider === "aliyun_official"
-                          ? transcriptionRemoteAliyunApiKey || ""
-                          : transcriptionRemoteApiKey || ""
-                      }
-                      onChangeText={
-                        transcriptionRemoteProvider === "aliyun_official"
-                          ? setTranscriptionRemoteAliyunApiKey
-                          : setTranscriptionRemoteApiKey
-                      }
-                      className={formInputClass}
-                      style={styles.textInputShell}
-                      placeholder="sk-..."
-                      placeholderTextColor="#6b7280"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                  </>
-                )}
-              </View>
-              {transcriptionRemoteProvider === "aliyun_official" && (
-                <View>
-                  <Text className="text-text-muted text-xs uppercase mb-2 font-bold">
-                    ASR Model
-                  </Text>
-                  <TextInput
-                    value={transcriptionRemoteModel || "fun-asr"}
-                    onChangeText={setTranscriptionRemoteModel}
-                    className={formInputClass}
-                    style={styles.textInputShell}
-                    placeholder="fun-asr"
-                    placeholderTextColor="#6b7280"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                </View>
-              )}
-              <TouchableOpacity
-                onPress={handleProbeTranscription}
-                disabled={probeLoading}
-                className="mt-2 bg-accent-primary/20 border border-accent-primary/40 rounded-xl py-3 items-center"
-              >
-                <Text className="text-accent-primary font-bold">
-                  {probeLoading ? "Checking..." : "Check Connection"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </Section>
 
         <TouchableOpacity

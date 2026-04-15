@@ -17,10 +17,7 @@ from .podcast_download_routes import (
 )
 from .podcast_feed_routes import router as feed_router
 from .podcast_session_routes import router as session_router
-from .podcast_transcription_routes import (
-    _run_transcription,
-    router as transcription_router,
-)
+from .podcast_transcription_routes import router as transcription_router
 
 router = APIRouter(prefix="/api/podcast", tags=["podcast"])
 router.include_router(feed_router)
@@ -35,6 +32,5 @@ __all__ = [
     "verify_signed_url",
     "download_episode",
     "download_episode_head",
-    "_run_transcription",
     "PositionSyncRequest",
 ]

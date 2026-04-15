@@ -27,9 +27,7 @@ import {
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
-import { useGlobalState } from "../../context/GlobalContext";
 import { Dialog, DialogButton, useToast } from "../../components/ui";
-import { withAliyunCostEstimate } from "../../utils/transcriptionCost";
 import {
   getTranscriptDesktopButtonClass,
   getTranscriptActionIconKind,
@@ -38,8 +36,7 @@ import {
   getTranscriptStatusIconKind,
   resolveTranscriptStatus,
 } from "../../components/podcast/transcriptStatus";
-import { isDesktopRuntime } from "../../utils/desktopBridge";
-import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
+import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -70,15 +67,6 @@ interface DownloadItemState {
   status: "idle" | "downloading" | "done" | "error";
   progress: number;
   error?: string;
-}
-
-interface GlobalSettings {
-  transcriptionRemoteEnabled?: boolean;
-  transcriptionRemoteProvider?: "custom" | "aliyun_official" | "faster_whisper";
-  transcriptionRemoteUrl?: string;
-  transcriptionRemoteApiKey?: string;
-  transcriptionRemoteAliyunApiKey?: string;
-  transcriptionRemoteModel?: string;
 }
 
 interface PodcastContextValue {
@@ -125,7 +113,6 @@ function formatDate(value?: string | null) {
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const desktopRuntime = isDesktopRuntime();
   const {
     playEpisode,
     currentEpisode,
@@ -139,9 +126,6 @@ export default function PodcastFavoritesView() {
     downloadState,
     offlineEpisodes,
   } = usePodcast() as PodcastContextValue;
-  const {
-    state: { settings },
-  } = useGlobalState() as { state: { settings: GlobalSettings } };
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const hasFetchedOnce = useRef(false);
@@ -392,45 +376,45 @@ export default function PodcastFavoritesView() {
       try {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
-        const remoteProvider = settings?.transcriptionRemoteEnabled
-          ? settings.transcriptionRemoteProvider || "aliyun_official"
-          : null;
-        const remoteUrl = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "custom"
-            ? settings.transcriptionRemoteUrl
-            : null
-          : null;
-        const apiKey = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteAliyunApiKey
-            : remoteProvider === "custom"
-              ? settings.transcriptionRemoteApiKey
-              : null
-          : null;
-        const remoteModel = settings?.transcriptionRemoteEnabled
-          ? remoteProvider === "aliyun_official"
-            ? settings.transcriptionRemoteModel || null
-            : null
-          : null;
-        const localFilePath = await resolveTranscriptLocalFilePath(episode.id);
+        await runPodcastLocalTranscriptionFlow({
+          episodeId: episode.id,
+          needsDownload: !offlineEpisodes.has(episode.id),
+          ensureDownloaded: async () => {
+            await startDownload(episode);
+          },
+          onStage: (stage) => {
+            if (stage === "downloading") {
+              addToast("Downloading audio for transcription...", "info");
+              return;
+            }
+            if (stage === "transcribing") {
+              setTranscriptStatus((prev) => ({
+                ...prev,
+                [episode.id]: "processing",
+              }));
+              addToast("Generating transcript from local audio...", "info");
+              return;
+            }
+            addToast("Saving transcript...", "info");
+          },
+        });
 
-        const result = await podcastApi.transcribeEpisode(
-          episode.id,
-          forceRestart,
-          remoteUrl,
-          apiKey,
-          remoteProvider,
-          remoteModel,
-          localFilePath,
+        setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
+        setItems((prev) =>
+          prev.map((item) =>
+            item.episode.id === episode.id
+              ? {
+                  ...item,
+                  episode: { ...item.episode, transcript_status: "completed" },
+                }
+              : item,
+          ),
         );
-        addToast(result.message || "Transcription started", "success");
+        addToast("Transcript ready.", "success");
         pollTranscriptStatus(episode.id);
       } catch (error: unknown) {
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
-        addToast(
-          "Failed to start transcription: " + getErrorMessage(error),
-          "error",
-        );
+        addToast(getErrorMessage(error), "error");
       }
     },
     [
@@ -438,13 +422,8 @@ export default function PodcastFavoritesView() {
       addToast,
       dismissTranscriptActionHint,
       transcriptStatus,
-      settings?.transcriptionRemoteEnabled,
-      settings?.transcriptionRemoteProvider,
-      settings?.transcriptionRemoteUrl,
-      settings?.transcriptionRemoteApiKey,
-      settings?.transcriptionRemoteAliyunApiKey,
-      settings?.transcriptionRemoteModel,
-      desktopRuntime,
+      offlineEpisodes,
+      startDownload,
       pollTranscriptStatus,
     ],
   );
@@ -532,11 +511,7 @@ export default function PodcastFavoritesView() {
         className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
         title={
           status === "none"
-            ? withAliyunCostEstimate(
-                "Generate transcript",
-                episode.duration_seconds,
-                settings,
-              )
+            ? "Generate transcript"
             : getTranscriptActionMeta(status).title
         }
       >
@@ -712,11 +687,7 @@ export default function PodcastFavoritesView() {
         } border`,
         title:
           episodeTranscriptStatus === "none"
-            ? withAliyunCostEstimate(
-                "Generate transcript",
-                episode.duration_seconds,
-                settings,
-              )
+            ? "Generate transcript"
             : transcriptActionMeta.title,
       },
       {

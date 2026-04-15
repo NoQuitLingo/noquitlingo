@@ -31,12 +31,6 @@ export interface GlobalSettings {
   collocationDisplayLevel: "basic" | "core" | "full";
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
-  transcriptionRemoteEnabled: boolean;
-  transcriptionRemoteProvider: "custom" | "aliyun_official" | "faster_whisper";
-  transcriptionRemoteUrl: string;
-  transcriptionRemoteApiKey?: string;
-  transcriptionRemoteAliyunApiKey?: string;
-  transcriptionRemoteModel?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -67,12 +61,6 @@ export const DEFAULT_SETTINGS = {
   collocationDisplayLevel: "core" as const,
   backendOverrideEnabled: false,
   backendBaseUrl: "",
-  transcriptionRemoteEnabled: false,
-  transcriptionRemoteProvider: "aliyun_official" as const,
-  transcriptionRemoteUrl: "",
-  transcriptionRemoteApiKey: "",
-  transcriptionRemoteAliyunApiKey: "",
-  transcriptionRemoteModel: "fun-asr",
   desktopContentDownloadDir: "",
 };
 

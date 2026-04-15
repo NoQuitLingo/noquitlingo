@@ -24,7 +24,6 @@ import {
   selectCurrentEpisode,
   selectIsPlaying,
   selectProgress,
-  useSettingsStore,
 } from "@lumoralingo/store";
 import {
   addEpisodeToPlaylist,
@@ -58,25 +57,6 @@ export default function PodcastDetailScreen() {
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const { position, duration } = usePodcastStore(selectProgress);
-
-  const transcriptionRemoteEnabled = useSettingsStore(
-    (state) => state.transcriptionRemoteEnabled,
-  );
-  const transcriptionRemoteProvider = useSettingsStore(
-    (state) => state.transcriptionRemoteProvider,
-  );
-  const transcriptionRemoteUrl = useSettingsStore(
-    (state) => state.transcriptionRemoteUrl,
-  );
-  const transcriptionRemoteApiKey = useSettingsStore(
-    (state) => state.transcriptionRemoteApiKey,
-  );
-  const transcriptionRemoteAliyunApiKey = useSettingsStore(
-    (state) => state.transcriptionRemoteAliyunApiKey,
-  );
-  const transcriptionRemoteModel = useSettingsStore(
-    (state) => state.transcriptionRemoteModel,
-  );
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations();
@@ -371,36 +351,12 @@ export default function PodcastDetailScreen() {
     }
 
     try {
-      upsertEpisodeTranscriptStatus(episode.id, "pending");
-      await podcastApi.transcribeEpisode(
-        episode.id,
-        false,
-        transcriptionRemoteEnabled
-          ? transcriptionRemoteProvider === "custom"
-            ? transcriptionRemoteUrl
-            : null
-          : null,
-        transcriptionRemoteEnabled
-          ? transcriptionRemoteProvider === "aliyun_official"
-            ? transcriptionRemoteAliyunApiKey
-            : transcriptionRemoteProvider === "custom"
-              ? transcriptionRemoteApiKey
-              : null
-          : null,
-        transcriptionRemoteEnabled ? transcriptionRemoteProvider : null,
-        transcriptionRemoteEnabled &&
-          transcriptionRemoteProvider === "aliyun_official"
-          ? transcriptionRemoteModel || null
-          : null,
-      );
       Alert.alert(
-        "Transcription started",
-        "Audio transcription has started. We will keep checking status in background.",
+        "Desktop only",
+        "Podcast transcript generation currently requires desktop local audio and is not available on mobile yet.",
       );
-      void pollTranscriptStatus(episode.id);
-    } catch (e: any) {
-      upsertEpisodeTranscriptStatus(episode.id, "failed");
-      Alert.alert("Failed", e?.message || "Could not start transcription.");
+    } catch {
+      Alert.alert("Failed", "Could not start transcription.");
     }
   };
 
