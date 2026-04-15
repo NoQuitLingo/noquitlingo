@@ -1,4 +1,7 @@
-import type { TranscriptVisualState } from "../../components/podcast/transcriptStatus";
+import {
+  isTranscriptActiveStatus,
+  type TranscriptVisualState,
+} from "../../components/podcast/transcriptStatus";
 
 export type TranscriptConfirmRequest = {
   title: string;
@@ -29,7 +32,7 @@ export function createTranscriptActionController(
       return;
     }
 
-    if (status === "pending" || status === "processing") {
+    if (isTranscriptActiveStatus(status)) {
       showProgress();
       return;
     }
@@ -48,7 +51,7 @@ export function createTranscriptActionController(
             onConfirm: () => startTranscription(true),
           });
         }
-      : status === "pending" || status === "processing"
+      : isTranscriptActiveStatus(status)
         ? () => {
             openConfirm({
               title: "Restart transcription task?",

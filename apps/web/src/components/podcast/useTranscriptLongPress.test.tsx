@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getTranscriptActionMeta } from "./transcriptStatus";
+import {
+  getTranscriptActionMeta,
+  getTranscriptBadgeMeta,
+  resolveTranscriptVisualState,
+} from "./transcriptStatus";
 import { createTranscriptLongPressController } from "./useTranscriptLongPress";
 
 describe("createTranscriptLongPressController", () => {
@@ -69,9 +73,37 @@ describe("createTranscriptLongPressController", () => {
 });
 
 describe("getTranscriptActionMeta", () => {
+  it("prefers local active status over stale completed backend state", () => {
+    expect(
+      resolveTranscriptVisualState({
+        remoteStatus: "completed",
+        localStatus: "processing",
+      }),
+    ).toBe("processing");
+  });
+
+  it("shows a distinct retranscribing state for forced restart", () => {
+    expect(
+      resolveTranscriptVisualState({
+        remoteStatus: "completed",
+        localStatus: "pending",
+        isRetranscribing: true,
+      }),
+    ).toBe("retranscribing");
+    expect(getTranscriptBadgeMeta("retranscribing").label).toBe(
+      "Retranscribing",
+    );
+  });
+
   it("teaches click and hold behavior for completed transcripts", () => {
     expect(getTranscriptActionMeta("completed").title).toBe(
       "Click to enter intensive listening. Press and hold to retranscribe.",
+    );
+  });
+
+  it("teaches retranscription progress behavior distinctly", () => {
+    expect(getTranscriptActionMeta("retranscribing").title).toBe(
+      "Retranscription in progress. Press and hold to force restart if it seems stuck.",
     );
   });
 

@@ -7,7 +7,6 @@ import { saveTranscriptionResult } from "../../api/podcast";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
-const LOCAL_TRANSCRIPTION_API_KEY = "change-me-to-a-secure-random-key";
 
 export type PodcastLocalTranscriptionStage =
   | "downloading"
@@ -55,13 +54,25 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1"
+  );
+}
+
 async function resolveLocalTranscriptionRuntimeOrigin(): Promise<string> {
   const runtimeInfo = await getDesktopRuntimeInfo();
   const rawUrl = runtimeInfo?.appUrl?.trim();
   if (rawUrl) {
     try {
       const parsed = new URL(rawUrl);
-      if (parsed.port === "8000") {
+      if (isLoopbackHost(parsed.hostname)) {
         return parsed.origin;
       }
     } catch {
@@ -82,7 +93,6 @@ async function pollLocalTranscriptionJob(
       {
         headers: {
           Accept: "application/json",
-          "x-api-key": LOCAL_TRANSCRIPTION_API_KEY,
         },
       },
     );
@@ -146,9 +156,6 @@ export async function runDesktopLocalTranscription(
   const runtimeOrigin = await resolveLocalTranscriptionRuntimeOrigin();
   const submitResponse = await fetch(`${runtimeOrigin}/api/transcribe/jobs`, {
     method: "POST",
-    headers: {
-      "x-api-key": LOCAL_TRANSCRIPTION_API_KEY,
-    },
     body: formData,
   });
 

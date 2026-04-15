@@ -34,7 +34,9 @@ import {
   getTranscriptActionMeta,
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
-  resolveTranscriptStatus,
+  isTranscriptActiveStatus,
+  resolveTranscriptVisualState,
+  type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
@@ -149,15 +151,38 @@ export default function PodcastFavoritesView() {
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
   );
+  const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
+    Record<number, boolean>
+  >({});
+  const resolveEpisodeTranscriptStatus = useCallback(
+    (episodeId: number, remoteStatus?: string) =>
+      resolveTranscriptVisualState({
+        remoteStatus,
+        localStatus: transcriptStatus[episodeId],
+        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
+      }),
+    [retranscribingEpisodeIds, transcriptStatus],
+  );
+  const clearRetranscribingEpisode = useCallback((episodeId: number) => {
+    setRetranscribingEpisodeIds((prev) => {
+      if (!prev[episodeId]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[episodeId];
+      return next;
+    });
+  }, []);
   const transcriptHintEpisodeId = useMemo(
     () =>
       items.find(
         (item) =>
-          resolveTranscriptStatus(
-            item.episode.transcript_status || transcriptStatus[item.episode.id],
+          resolveEpisodeTranscriptStatus(
+            item.episode.id,
+            item.episode.transcript_status,
           ) === "completed",
       )?.episode.id ?? null,
-    [items, transcriptStatus],
+    [items, resolveEpisodeTranscriptStatus],
   );
   const dismissTranscriptActionHint = useCallback(() => {
     dismissTranscriptLongPressHint();
@@ -325,6 +350,9 @@ export default function PodcastFavoritesView() {
             | undefined;
           const status = batch?.[0]?.episode?.transcript_status || "none";
           setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
+          if (status !== "pending" && status !== "processing") {
+            clearRetranscribingEpisode(episodeId);
+          }
 
           setItems((prev) =>
             prev.map((entry) =>
@@ -353,13 +381,15 @@ export default function PodcastFavoritesView() {
       };
       poll();
     },
-    [addToast],
+    [addToast, clearRetranscribingEpisode],
   );
 
   const handleIntensiveListening = useCallback(
     async (episode: FavoriteItem["episode"], forceRestart = false) => {
-      const status =
-        episode.transcript_status || transcriptStatus[episode.id] || "none";
+      const status = resolveEpisodeTranscriptStatus(
+        episode.id,
+        episode.transcript_status,
+      );
 
       if (status === "completed" && !forceRestart) {
         dismissTranscriptActionHint();
@@ -368,12 +398,20 @@ export default function PodcastFavoritesView() {
         return;
       }
 
-      if ((status === "pending" || status === "processing") && !forceRestart) {
+      if (isTranscriptActiveStatus(status) && !forceRestart) {
         addToast("Transcription in progress", "info");
         return;
       }
 
       try {
+        if (forceRestart) {
+          setRetranscribingEpisodeIds((prev) => ({
+            ...prev,
+            [episode.id]: true,
+          }));
+        } else {
+          clearRetranscribingEpisode(episode.id);
+        }
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
         await runPodcastLocalTranscriptionFlow({
@@ -384,7 +422,12 @@ export default function PodcastFavoritesView() {
           },
           onStage: (stage) => {
             if (stage === "downloading") {
-              addToast("Downloading audio for transcription...", "info");
+              addToast(
+                forceRestart
+                  ? "Downloading audio for retranscription..."
+                  : "Downloading audio for transcription...",
+                "info",
+              );
               return;
             }
             if (stage === "transcribing") {
@@ -392,13 +435,24 @@ export default function PodcastFavoritesView() {
                 ...prev,
                 [episode.id]: "processing",
               }));
-              addToast("Generating transcript from local audio...", "info");
+              addToast(
+                forceRestart
+                  ? "Regenerating transcript from local audio..."
+                  : "Generating transcript from local audio...",
+                "info",
+              );
               return;
             }
-            addToast("Saving transcript...", "info");
+            addToast(
+              forceRestart
+                ? "Saving regenerated transcript..."
+                : "Saving transcript...",
+              "info",
+            );
           },
         });
 
+        clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         setItems((prev) =>
           prev.map((item) =>
@@ -410,9 +464,13 @@ export default function PodcastFavoritesView() {
               : item,
           ),
         );
-        addToast("Transcript ready.", "success");
+        addToast(
+          forceRestart ? "Transcript regenerated." : "Transcript ready.",
+          "success",
+        );
         pollTranscriptStatus(episode.id);
       } catch (error: unknown) {
+        clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         addToast(getErrorMessage(error), "error");
       }
@@ -420,9 +478,10 @@ export default function PodcastFavoritesView() {
     [
       navigate,
       addToast,
+      clearRetranscribingEpisode,
       dismissTranscriptActionHint,
-      transcriptStatus,
       offlineEpisodes,
+      resolveEpisodeTranscriptStatus,
       startDownload,
       pollTranscriptStatus,
     ],
@@ -431,7 +490,7 @@ export default function PodcastFavoritesView() {
   const createTranscriptPressHandlers = useCallback(
     (
       episode: FavoriteItem["episode"],
-      status: ReturnType<typeof resolveTranscriptStatus>,
+      status: TranscriptVisualState,
       options?: { closeSwipeRail?: boolean },
     ) => {
       const closeSwipeRail = options?.closeSwipeRail === true;
@@ -495,8 +554,9 @@ export default function PodcastFavoritesView() {
   const renderIntensiveListeningButton = (
     episode: FavoriteItem["episode"],
   ): ReactNode => {
-    const status = resolveTranscriptStatus(
-      episode.transcript_status || transcriptStatus[episode.id],
+    const status = resolveEpisodeTranscriptStatus(
+      episode.id,
+      episode.transcript_status,
     );
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
@@ -630,8 +690,9 @@ export default function PodcastFavoritesView() {
     const dState = downloadState[episode.id];
     const isDownloading = dState?.status === "downloading";
     const isError = dState?.status === "error";
-    const episodeTranscriptStatus = resolveTranscriptStatus(
-      episode.transcript_status || transcriptStatus[episode.id],
+    const episodeTranscriptStatus = resolveEpisodeTranscriptStatus(
+      episode.id,
+      episode.transcript_status,
     );
     const transcriptActionMeta = getTranscriptActionMeta(
       episodeTranscriptStatus,

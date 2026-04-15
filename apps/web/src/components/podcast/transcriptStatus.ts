@@ -2,6 +2,7 @@ export type TranscriptVisualState =
   | "none"
   | "pending"
   | "processing"
+  | "retranscribing"
   | "completed"
   | "failed";
 
@@ -23,6 +24,38 @@ export function resolveTranscriptStatus(
   return "none";
 }
 
+export function resolveTranscriptVisualState({
+  remoteStatus,
+  localStatus,
+  isRetranscribing = false,
+}: {
+  remoteStatus?: string;
+  localStatus?: string;
+  isRetranscribing?: boolean;
+}): TranscriptVisualState {
+  const baseStatus = resolveTranscriptStatus(localStatus || remoteStatus);
+  if (
+    isRetranscribing &&
+    (baseStatus === "pending" ||
+      baseStatus === "processing" ||
+      baseStatus === "completed")
+  ) {
+    return "retranscribing";
+  }
+
+  return baseStatus;
+}
+
+export function isTranscriptActiveStatus(
+  status: TranscriptVisualState,
+): boolean {
+  return (
+    status === "pending" ||
+    status === "processing" ||
+    status === "retranscribing"
+  );
+}
+
 export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
   label: string;
   className: string;
@@ -38,6 +71,12 @@ export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
     case "processing":
       return {
         label: "Transcribing",
+        className:
+          "text-accent-primary bg-accent-primary/10 border-accent-primary/25",
+      };
+    case "retranscribing":
+      return {
+        label: "Retranscribing",
         className:
           "text-accent-primary bg-accent-primary/10 border-accent-primary/25",
       };
@@ -75,6 +114,13 @@ export function getTranscriptActionMeta(status: TranscriptVisualState): {
         title:
           "Transcription in progress. Press and hold to force restart if it seems stuck.",
       };
+    case "retranscribing":
+      return {
+        className:
+          "text-accent-primary bg-accent-primary/10 border-accent-primary/25",
+        title:
+          "Retranscription in progress. Press and hold to force restart if it seems stuck.",
+      };
     case "failed":
       return {
         className:
@@ -97,6 +143,7 @@ export function getTranscriptDesktopButtonClass(
       return "text-semantic-success hover:bg-semantic-success/10 hover:border-semantic-success/30";
     case "pending":
     case "processing":
+    case "retranscribing":
       return "text-accent-primary hover:bg-accent-primary/10 hover:border-accent-primary/30";
     case "failed":
       return "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30";
@@ -108,7 +155,7 @@ export function getTranscriptDesktopButtonClass(
 export function getTranscriptStatusIconKind(
   status: TranscriptVisualState,
 ): TranscriptIconKind {
-  if (status === "pending" || status === "processing") {
+  if (isTranscriptActiveStatus(status)) {
     return "loader";
   }
   if (status === "failed") {
@@ -123,7 +170,7 @@ export function getTranscriptStatusIconKind(
 export function getTranscriptActionIconKind(
   status: TranscriptVisualState,
 ): TranscriptActionIconKind {
-  if (status === "pending" || status === "processing") {
+  if (isTranscriptActiveStatus(status)) {
     return "loader";
   }
   return "book";

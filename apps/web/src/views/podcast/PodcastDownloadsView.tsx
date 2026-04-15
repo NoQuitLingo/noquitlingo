@@ -43,7 +43,9 @@ import {
   getTranscriptActionMeta,
   getTranscriptBadgeMeta,
   getTranscriptStatusIconKind,
-  resolveTranscriptStatus,
+  isTranscriptActiveStatus,
+  resolveTranscriptVisualState,
+  type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import {
   isDesktopRuntime,
@@ -186,6 +188,28 @@ export default function PodcastDownloadsView() {
   const desktopTaskSyncReadyRef = useRef(false);
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const desktopRuntime = isDesktopRuntime();
+  const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
+    Record<number, boolean>
+  >({});
+  const resolveEpisodeTranscriptStatus = useCallback(
+    (episodeId: number, remoteStatus?: string) =>
+      resolveTranscriptVisualState({
+        remoteStatus,
+        localStatus: transcriptStatus[episodeId],
+        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
+      }),
+    [retranscribingEpisodeIds, transcriptStatus],
+  );
+  const clearRetranscribingEpisode = useCallback((episodeId: number) => {
+    setRetranscribingEpisodeIds((prev) => {
+      if (!prev[episodeId]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[episodeId];
+      return next;
+    });
+  }, []);
   const downloadStateCount = useMemo(
     () => Object.keys(downloadState).length,
     [downloadState],
@@ -194,11 +218,12 @@ export default function PodcastDownloadsView() {
     () =>
       episodes.find(
         (item) =>
-          resolveTranscriptStatus(
-            item.episode.transcript_status || transcriptStatus[item.episode.id],
+          resolveEpisodeTranscriptStatus(
+            item.episode.id,
+            item.episode.transcript_status,
           ) === "completed",
       )?.episode.id ?? null,
-    [episodes, transcriptStatus],
+    [episodes, resolveEpisodeTranscriptStatus],
   );
   const dismissTranscriptActionHint = useCallback(() => {
     dismissTranscriptLongPressHint();
@@ -356,8 +381,10 @@ export default function PodcastDownloadsView() {
     .map((item) => {
       const episodeId = item.episode.id;
       const download = downloadState[episodeId];
-      const transcript =
-        item.episode.transcript_status || transcriptStatus[episodeId] || "none";
+      const transcript = resolveEpisodeTranscriptStatus(
+        episodeId,
+        item.episode.transcript_status,
+      );
 
       if (download?.status === "downloading") {
         return {
@@ -381,7 +408,7 @@ export default function PodcastDownloadsView() {
         };
       }
 
-      if (transcript === "pending" || transcript === "processing") {
+      if (isTranscriptActiveStatus(transcript)) {
         return {
           id: `tx-${episodeId}`,
           title: item.episode.title,
@@ -569,8 +596,10 @@ export default function PodcastDownloadsView() {
   // Handle intensive listening mode button click
   const handleIntensiveListening = useCallback(
     async (episode: PodcastEpisode, forceRestart = false) => {
-      const status =
-        episode.transcript_status || transcriptStatus[episode.id] || "none";
+      const status = resolveEpisodeTranscriptStatus(
+        episode.id,
+        episode.transcript_status,
+      );
 
       if (status === "completed" && !forceRestart) {
         dismissTranscriptActionHint();
@@ -579,13 +608,21 @@ export default function PodcastDownloadsView() {
         return;
       }
 
-      if ((status === "pending" || status === "processing") && !forceRestart) {
+      if (isTranscriptActiveStatus(status) && !forceRestart) {
         addToast("Transcription in progress. Please wait...", "info");
         return;
       }
 
       // Start transcription
       try {
+        if (forceRestart) {
+          setRetranscribingEpisodeIds((prev) => ({
+            ...prev,
+            [episode.id]: true,
+          }));
+        } else {
+          clearRetranscribingEpisode(episode.id);
+        }
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
 
         await runPodcastLocalTranscriptionFlow({
@@ -596,7 +633,12 @@ export default function PodcastDownloadsView() {
           },
           onStage: (stage) => {
             if (stage === "downloading") {
-              addToast("Downloading audio for transcription...", "info");
+              addToast(
+                forceRestart
+                  ? "Downloading audio for retranscription..."
+                  : "Downloading audio for transcription...",
+                "info",
+              );
               return;
             }
             if (stage === "transcribing") {
@@ -604,13 +646,24 @@ export default function PodcastDownloadsView() {
                 ...prev,
                 [episode.id]: "processing",
               }));
-              addToast("Generating transcript from local audio...", "info");
+              addToast(
+                forceRestart
+                  ? "Regenerating transcript from local audio..."
+                  : "Generating transcript from local audio...",
+                "info",
+              );
               return;
             }
-            addToast("Saving transcript...", "info");
+            addToast(
+              forceRestart
+                ? "Saving regenerated transcript..."
+                : "Saving transcript...",
+              "info",
+            );
           },
         });
 
+        clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
         setEpisodes((prev) =>
           prev.map((item) =>
@@ -622,11 +675,15 @@ export default function PodcastDownloadsView() {
               : item,
           ),
         );
-        addToast("Transcript ready.", "success");
+        addToast(
+          forceRestart ? "Transcript regenerated." : "Transcript ready.",
+          "success",
+        );
 
         // Start polling for status
         pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
+        clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         addToast(getErrorMessage(e), "error");
       }
@@ -634,9 +691,10 @@ export default function PodcastDownloadsView() {
     [
       navigate,
       addToast,
+      clearRetranscribingEpisode,
       dismissTranscriptActionHint,
-      transcriptStatus,
       offlineEpisodes,
+      resolveEpisodeTranscriptStatus,
       startDownload,
       desktopRuntime,
       pollTranscriptStatusRef,
@@ -646,7 +704,7 @@ export default function PodcastDownloadsView() {
   const createTranscriptPressHandlers = useCallback(
     (
       episode: PodcastEpisode,
-      status: ReturnType<typeof resolveTranscriptStatus>,
+      status: TranscriptVisualState,
       options?: { closeSwipeRail?: boolean },
     ) => {
       const closeSwipeRail = options?.closeSwipeRail === true;
@@ -721,6 +779,9 @@ export default function PodcastDownloadsView() {
           const status =
             item.episode?.transcript_status || item.transcript_status || "none";
           setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
+          if (status !== "pending" && status !== "processing") {
+            clearRetranscribingEpisode(episodeId);
+          }
 
           // Update episode in list
           setEpisodes((prev) =>
@@ -749,7 +810,7 @@ export default function PodcastDownloadsView() {
 
       poll();
     },
-    [addToast],
+    [addToast, clearRetranscribingEpisode],
   );
 
   pollTranscriptStatusRef.current = pollTranscriptStatus;
@@ -758,8 +819,9 @@ export default function PodcastDownloadsView() {
   const renderIntensiveListeningButton = (
     episode: PodcastEpisode,
   ): ReactNode => {
-    const status = resolveTranscriptStatus(
-      episode.transcript_status || transcriptStatus[episode.id],
+    const status = resolveEpisodeTranscriptStatus(
+      episode.id,
+      episode.transcript_status,
     );
     const desktopButtonClass = getTranscriptDesktopButtonClass(status);
     const pressHandlers = createTranscriptPressHandlers(episode, status);
@@ -966,8 +1028,9 @@ export default function PodcastDownloadsView() {
               const dState = downloadState[ep.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
-              const mobileTranscriptStatus = resolveTranscriptStatus(
-                ep.transcript_status || transcriptStatus[ep.id],
+              const mobileTranscriptStatus = resolveEpisodeTranscriptStatus(
+                ep.id,
+                ep.transcript_status,
               );
               const transcriptActionMeta = getTranscriptActionMeta(
                 mobileTranscriptStatus,

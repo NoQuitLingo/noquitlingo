@@ -18,20 +18,64 @@ class _DummyAudioInput:
         self.cleaned = True
 
 
+def _make_request(
+    *,
+    origin: str | None = None,
+    base_url: str = "http://127.0.0.1:8000/",
+    client_host: str = "203.0.113.10",
+):
+    headers: dict[str, str] = {}
+    if origin is not None:
+        headers["origin"] = origin
+    return SimpleNamespace(
+        headers=headers,
+        base_url=base_url,
+        client=SimpleNamespace(host=client_host),
+    )
+
+
 @pytest.mark.asyncio
 async def test_verify_api_key_paths(monkeypatch):
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_SERVICE_API_KEYS", ["k1", "k2"])
 
+    remote_request = _make_request()
+
     with pytest.raises(HTTPException) as exc:
-        await router.verify_api_key(None)
+        await router.verify_api_key(remote_request, None)
     assert exc.value.status_code == 401
 
     with pytest.raises(HTTPException) as exc2:
-        await router.verify_api_key("bad")
+        await router.verify_api_key(remote_request, "bad")
     assert exc2.value.status_code == 403
 
-    ok = await router.verify_api_key("k1")
+    ok = await router.verify_api_key(remote_request, "k1")
     assert ok == "k1"
+
+
+@pytest.mark.asyncio
+async def test_verify_api_key_allows_loopback_local_runtime_without_real_key(
+    monkeypatch,
+):
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_SERVICE_API_KEYS", ["k1", "k2"])
+
+    local_proxy_request = _make_request(
+        origin="http://127.0.0.1:5173",
+        base_url="http://127.0.0.1:8000/",
+        client_host="127.0.0.1",
+    )
+    same_origin_local_request = _make_request(
+        origin=None,
+        base_url="http://127.0.0.1:8000/",
+        client_host="127.0.0.1",
+    )
+
+    proxied = await router.verify_api_key(
+        local_proxy_request, "change-me-to-a-secure-random-key"
+    )
+    direct = await router.verify_api_key(same_origin_local_request, None)
+
+    assert proxied == router.LOCAL_RUNTIME_API_KEY_SENTINEL
+    assert direct == router.LOCAL_RUNTIME_API_KEY_SENTINEL
 
 
 @pytest.mark.asyncio

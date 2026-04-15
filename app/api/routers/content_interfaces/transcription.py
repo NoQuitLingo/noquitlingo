@@ -6,12 +6,14 @@ This instance can act as a GPU worker for other instances.
 """
 
 import asyncio
+import ipaddress
 import logging
 import shutil
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any, Optional
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from fastapi import (
@@ -22,6 +24,7 @@ from fastapi import (
     File,
     Depends,
     Form,
+    Request,
 )
 from fastapi.concurrency import run_in_threadpool
 
@@ -37,6 +40,7 @@ router = APIRouter(prefix="/api/transcribe", tags=["transcription"])
 
 # Keep finished jobs for a limited time for client polling.
 JOB_TTL = timedelta(hours=6)
+LOCAL_RUNTIME_API_KEY_SENTINEL = "__local_loopback_runtime__"
 
 
 class _JobStatus:
@@ -48,6 +52,72 @@ class _JobStatus:
 
 _jobs: dict[str, dict[str, Any]] = {}
 _jobs_lock = asyncio.Lock()
+
+
+def _normalize_origin(origin: str) -> str | None:
+    raw = (origin or "").strip()
+    if not raw:
+        return None
+
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return None
+
+    if parsed.scheme not in {"http", "https", "exp"}:
+        return None
+    if not parsed.netloc:
+        return None
+
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _is_local_host(host: str | None) -> bool:
+    if not host:
+        return False
+
+    if host.lower() == "localhost":
+        return True
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        mapped = address.ipv4_mapped
+        return mapped.is_loopback or mapped.is_unspecified
+
+    return address.is_loopback or address.is_unspecified
+
+
+def _is_loopback_origin(origin: str | None) -> bool:
+    normalized = _normalize_origin(origin or "")
+    if not normalized:
+        return False
+
+    try:
+        parsed = urlparse(normalized)
+    except Exception:
+        return False
+
+    return _is_local_host(parsed.hostname)
+
+
+def _is_local_runtime_request(request: Request) -> bool:
+    request_origin = _normalize_origin(request.headers.get("origin", ""))
+    request_base_origin = _normalize_origin(str(request.base_url))
+    request_client_host = request.client.host if request.client else None
+
+    if not (
+        _is_loopback_origin(request_base_origin) and _is_local_host(request_client_host)
+    ):
+        return False
+
+    if not request_origin:
+        return True
+
+    return _is_loopback_origin(request_origin)
 
 
 async def _cleanup_expired_jobs() -> None:
@@ -105,7 +175,10 @@ async def _run_job(job_id: str, audio_input: AudioInput) -> None:
         audio_input.cleanup()
 
 
-async def verify_api_key(x_api_key: Annotated[Optional[str], Header()] = None) -> str:
+async def verify_api_key(
+    request: Request,
+    x_api_key: Annotated[Optional[str], Header()] = None,
+) -> str:
     """
     Verify the API key provided in the header.
     """
@@ -119,11 +192,16 @@ async def verify_api_key(x_api_key: Annotated[Optional[str], Header()] = None) -
         # Better security: require user to change it.
         pass
 
+    if x_api_key and x_api_key in allowed_keys:
+        return x_api_key
+
+    if _is_local_runtime_request(request):
+        return LOCAL_RUNTIME_API_KEY_SENTINEL
+
     if not x_api_key:
         raise HTTPException(status_code=401, detail="Missing API Key")
 
-    if x_api_key not in allowed_keys:
-        raise HTTPException(status_code=403, detail="Invalid API Key")
+    raise HTTPException(status_code=403, detail="Invalid API Key")
 
     return x_api_key
 
