@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../../utils/navHelpers", () => ({
+  resolveAssetUrl: (value?: string | null) => {
+    const trimmed = (value || "").trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) {
+      return trimmed;
+    }
+    if (trimmed.startsWith("/")) {
+      return `http://127.0.0.1:8000${trimmed}`;
+    }
+    return `http://127.0.0.1:8000/${trimmed}`;
+  },
+}));
+
+import { resolveSourceCoverUrl } from "./sourceCoverUrl";
+
+describe("resolveSourceCoverUrl", () => {
+  it("returns undefined for blank values", () => {
+    expect(resolveSourceCoverUrl(undefined)).toBeUndefined();
+    expect(resolveSourceCoverUrl("   ")).toBeUndefined();
+  });
+
+  it("preserves absolute http urls", () => {
+    expect(resolveSourceCoverUrl("https://cdn.example.com/cover.jpg")).toBe(
+      "https://cdn.example.com/cover.jpg",
+    );
+  });
+
+  it("preserves data urls", () => {
+    const dataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD";
+    expect(resolveSourceCoverUrl(dataUrl)).toBe(dataUrl);
+  });
+
+  it("resolves root-relative backend assets", () => {
+    expect(resolveSourceCoverUrl("/api/content/asset?path=cover.jpg")).toBe(
+      "http://127.0.0.1:8000/api/content/asset?path=cover.jpg",
+    );
+  });
+
+  it("resolves plain relative asset paths", () => {
+    expect(resolveSourceCoverUrl("covers/demo.jpg")).toBe(
+      "http://127.0.0.1:8000/covers/demo.jpg",
+    );
+  });
+});

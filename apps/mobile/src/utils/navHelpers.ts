@@ -26,7 +26,7 @@ export const safeTitle = (value?: string, fallback = "Untitled") => {
 export const resolveAssetUrl = (value?: string | null) => {
   const trimmed = (value || "").trim();
   if (!trimmed) return undefined;
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+  if (/^[a-z][a-z\d+.-]*:/i.test(trimmed)) {
     return trimmed;
   }
   const base = getApiBaseUrl().replace(/\/$/, "");

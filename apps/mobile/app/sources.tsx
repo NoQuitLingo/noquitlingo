@@ -12,12 +12,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  authService,
   type SourceDiscoverItem,
   type SourceDownloadItem,
   type SourceShelfItem,
   type SourceSubscriptionItem,
   sourcesApi,
 } from "@lumoralingo/api";
+import { useSettingsStore } from "@lumoralingo/store";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
@@ -34,6 +36,16 @@ import {
   Radio,
   MoreHorizontal,
 } from "lucide-react-native";
+import PodcastSourceLibraryPanel from "../src/features/sources/PodcastSourceLibraryPanel";
+import { buildSourceLibraryCacheScope } from "../src/features/sources/sourceLibraryCacheScope";
+import { buildSourceCoverImageSource } from "../src/features/sources/sourceCoverImage";
+import { resolveSourceCoverUrl } from "../src/features/sources/sourceCoverUrl";
+import {
+  shouldIncludeSubscriptionInLibrary,
+  isBuiltinLocalSource,
+} from "../src/features/sources/sourceLibraryVisibility";
+import { useDiscoverSourceMetrics } from "../src/features/sources/useDiscoverSourceMetrics";
+import { readMobileAccountRegistry } from "../src/lib/platform-init";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
 
@@ -65,10 +77,7 @@ const parseSourceFilter = (value?: string): DiscoverSourceFilter => {
 };
 
 const parseSourceTab = (value?: string): SourceTab =>
-  value === "library" ? "library" : "discover";
-
-const isBuiltinLocalSource = (sourceId: string) =>
-  sourceId.startsWith("builtin:") && sourceId.endsWith(":local");
+  value === "discover" ? "discover" : "library";
 
 const statusRank = (status: string) => {
   switch (status) {
@@ -140,11 +149,6 @@ const getCapabilityRank = (capability: string) => {
   if (capability === "native") return 2;
   if (capability === "derivable") return 1;
   return 0;
-};
-
-const getRenderableCoverUrl = (coverUrl?: string) => {
-  if (!coverUrl) return undefined;
-  return /^https?:\/\//i.test(coverUrl) ? coverUrl : undefined;
 };
 
 const GRID_HORIZONTAL_LINES = [56, 144, 232, 320, 408, 496, 584, 672];
@@ -404,6 +408,10 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(27, 31, 36, 0.12)",
   },
+  coverMediaFill: {
+    width: "100%",
+    height: "100%",
+  },
   selectorButton: {
     borderColor: "#dde1e7",
     backgroundColor: "rgba(245, 247, 250, 0.96)",
@@ -475,6 +483,9 @@ const styles = StyleSheet.create({
   },
   libraryItemCover: {
     borderColor: "rgba(221, 225, 231, 0.86)",
+    width: "100%",
+    aspectRatio: 2 / 3,
+    position: "relative",
   },
   libraryCoverFallbackPanel: {
     borderColor: "rgba(255, 255, 255, 0.28)",
@@ -606,14 +617,26 @@ export function SourcesScreen({
   hideBack?: boolean;
 } = {}) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; source_type?: string }>();
+  const params = useLocalSearchParams<{
+    tab?: string;
+    source_type?: string;
+    q?: string;
+  }>();
   const queryClient = useQueryClient();
+  const backendOverrideEnabled = useSettingsStore(
+    (state) => state.backendOverrideEnabled,
+  );
+  const backendOverrideBaseUrl = useSettingsStore(
+    (state) => state.backendBaseUrl,
+  );
 
   const [activeTab, setActiveTab] = useState<SourceTab>(
     () => forcedTab ?? parseSourceTab(params.tab),
   );
-  const [discoverInput, setDiscoverInput] = useState("");
-  const [discoverQuery, setDiscoverQuery] = useState("");
+  const [discoverInput, setDiscoverInput] = useState(() => params.q ?? "");
+  const [discoverQuery, setDiscoverQuery] = useState(() =>
+    (params.q ?? "").trim(),
+  );
   const [discoverSourceTypeFilter, setDiscoverSourceTypeFilter] =
     useState<DiscoverSourceFilter>(() => parseSourceFilter(params.source_type));
   const [activeSubId, setActiveSubId] = useState<number | null>(null);
@@ -625,6 +648,24 @@ export function SourcesScreen({
     number | null
   >(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [pendingSubscribeSourceId, setPendingSubscribeSourceId] = useState<
+    string | null
+  >(null);
+  const [
+    pendingUnsubscribeSubscriptionId,
+    setPendingUnsubscribeSubscriptionId,
+  ] = useState<number | null>(null);
+  const [localShelfItemCounts, setLocalShelfItemCounts] = useState<
+    Record<number, number | null>
+  >({});
+  const [accountScope, setAccountScope] = useState<{
+    activeAccountId: string | null;
+    activeBackendBaseUrl: string | null;
+  }>({
+    activeAccountId: null,
+    activeBackendBaseUrl: null,
+  });
+  const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
 
   useEffect(() => {
     trackScreenView("sources", {
@@ -633,24 +674,108 @@ export function SourcesScreen({
     });
   }, [activeTab, discoverSourceTypeFilter]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const registry = await readMobileAccountRegistry();
+        if (cancelled) {
+          return;
+        }
+
+        const activeAccount =
+          registry.accounts.find(
+            (account) => account.id === registry.activeAccountId,
+          ) ?? null;
+
+        setAccountScope({
+          activeAccountId: registry.activeAccountId,
+          activeBackendBaseUrl: activeAccount?.backendBaseUrl ?? null,
+        });
+      } catch {
+        if (!cancelled) {
+          setAccountScope({
+            activeAccountId: null,
+            activeBackendBaseUrl: null,
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      let token = await authService.getAccessToken();
+      if (token && (await authService.isTokenExpired())) {
+        try {
+          await authService.refreshAccessToken();
+          token = await authService.getAccessToken();
+        } catch {
+          token = null;
+        }
+      }
+
+      if (!cancelled) {
+        setImageAuthToken(token);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    accountScope.activeAccountId,
+    accountScope.activeBackendBaseUrl,
+    backendOverrideBaseUrl,
+    backendOverrideEnabled,
+  ]);
+
+  const cacheScopeKey = useMemo(
+    () =>
+      buildSourceLibraryCacheScope({
+        activeAccountId: accountScope.activeAccountId,
+        activeBackendBaseUrl: accountScope.activeBackendBaseUrl,
+        backendOverrideEnabled,
+        backendOverrideBaseUrl,
+      }),
+    [
+      accountScope.activeAccountId,
+      accountScope.activeBackendBaseUrl,
+      backendOverrideBaseUrl,
+      backendOverrideEnabled,
+    ],
+  );
+
   const subscriptionsQuery = useQuery({
-    queryKey: ["mobile-sources", "subscriptions"],
+    queryKey: ["mobile-sources", cacheScopeKey, "subscriptions"],
     queryFn: () => sourcesApi.listSubscriptions(),
   });
 
   const downloadsQuery = useQuery({
-    queryKey: ["mobile-sources", "downloads"],
+    queryKey: ["mobile-sources", cacheScopeKey, "downloads"],
     queryFn: () => sourcesApi.listDownloads(),
   });
 
   const discoverQueryState = useQuery({
-    queryKey: ["mobile-sources", "discover", discoverQuery.trim()],
+    queryKey: [
+      "mobile-sources",
+      cacheScopeKey,
+      "discover",
+      discoverQuery.trim(),
+    ],
     queryFn: () =>
       sourcesApi.discoverSources(discoverQuery.trim() || undefined),
   });
 
   const shelfQuery = useQuery({
-    queryKey: ["mobile-sources", "shelf", activeSubId],
+    queryKey: ["mobile-sources", cacheScopeKey, "shelf", activeSubId],
     queryFn: () => sourcesApi.getShelf(activeSubId as number),
     enabled: activeSubId !== null,
   });
@@ -668,31 +793,91 @@ export function SourcesScreen({
   const shelfItems = shelfQuery.data?.items ?? [];
 
   useEffect(() => {
+    const localSubs = subscriptions.filter((sub) =>
+      isBuiltinLocalSource(sub.source_id),
+    );
+    if (localSubs.length === 0) {
+      setLocalShelfItemCounts({});
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const entries = await Promise.all(
+        localSubs.map(async (sub) => {
+          try {
+            const data = await sourcesApi.getShelf(sub.subscription_id, {
+              includeCover: false,
+            });
+            return [
+              sub.subscription_id,
+              Array.isArray(data.items) ? data.items.length : 0,
+            ] as const;
+          } catch {
+            return [sub.subscription_id, null] as const;
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setLocalShelfItemCounts(Object.fromEntries(entries));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [subscriptions]);
+
+  const effectiveSubscriptions = useMemo(
+    () =>
+      subscriptions.filter((sub) =>
+        shouldIncludeSubscriptionInLibrary({
+          sourceId: sub.source_id,
+          localShelfItemCount: localShelfItemCounts[sub.subscription_id],
+          isDesktopRuntime: false,
+          backendOverrideEnabled,
+        }),
+      ),
+    [backendOverrideEnabled, localShelfItemCounts, subscriptions],
+  );
+
+  useEffect(() => {
     if (forcedTab) {
       setActiveTab(forcedTab);
     } else {
       setActiveTab(parseSourceTab(params.tab));
     }
     setDiscoverSourceTypeFilter(parseSourceFilter(params.source_type));
-  }, [forcedTab, params.source_type, params.tab]);
+    setDiscoverInput(params.q ?? "");
+    setDiscoverQuery((params.q ?? "").trim());
+  }, [forcedTab, params.q, params.source_type, params.tab]);
 
   useEffect(() => {
-    if (subscriptions.length === 0) {
+    if (effectiveSubscriptions.length === 0) {
       setActiveSubId(null);
       return;
     }
-    const currentExists = subscriptions.some(
+    const currentExists = effectiveSubscriptions.some(
       (item) => item.subscription_id === activeSubId,
     );
     if (!currentExists) {
-      setActiveSubId(subscriptions[0].subscription_id);
+      setActiveSubId(effectiveSubscriptions[0].subscription_id);
     }
-  }, [activeSubId, subscriptions]);
+  }, [activeSubId, effectiveSubscriptions]);
 
   useEffect(() => {
     setIsSourceMenuOpen(false);
     setOpenDownloadMenuItemId(null);
   }, [activeSubId, activeTab]);
+
+  useEffect(() => {
+    setActiveSubId(null);
+    setIsSourceMenuOpen(false);
+    setOpenDownloadMenuItemId(null);
+    setMessage(null);
+    setLocalShelfItemCounts({});
+  }, [cacheScopeKey]);
 
   const subscriptionsBySourceId = useMemo(() => {
     const map = new Map<string, SourceSubscriptionItem>();
@@ -708,14 +893,28 @@ export function SourcesScreen({
 
   const activeSub = useMemo(
     () =>
-      subscriptions.find((item) => item.subscription_id === activeSubId) ??
-      null,
-    [activeSubId, subscriptions],
+      effectiveSubscriptions.find(
+        (item) => item.subscription_id === activeSubId,
+      ) ?? null,
+    [activeSubId, effectiveSubscriptions],
   );
   const isPodcastSourceActive = activeSub?.source_type === "podcast";
 
+  const { discoverItemCountBySourceId, discoverPreviewCoversBySourceId } =
+    useDiscoverSourceMetrics({
+      isDiscoverMode: activeTab === "discover",
+      effectiveDiscoverItems: discoverItems,
+      subscriptionBySourceId: subscriptionsBySourceId,
+      cacheScopeKey,
+    });
+
   const activePodcastDetailQuery = useQuery({
-    queryKey: ["mobile-sources", "podcast-detail", activeSub?.source_id],
+    queryKey: [
+      "mobile-sources",
+      cacheScopeKey,
+      "podcast-detail",
+      activeSub?.source_id,
+    ],
     queryFn: async () => {
       const response = await sourcesApi.getDiscoverSourceDetail(
         activeSub?.source_id as string,
@@ -755,15 +954,8 @@ export function SourcesScreen({
   const refreshAll = async () => {
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", "subscriptions"],
+        queryKey: ["mobile-sources", cacheScopeKey],
       }),
-      queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", "discover"],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", "downloads"],
-      }),
-      queryClient.invalidateQueries({ queryKey: ["mobile-sources", "shelf"] }),
     ]);
   };
 
@@ -771,7 +963,10 @@ export function SourcesScreen({
     onMutate: () => {
       setMessage(null);
     },
-    mutationFn: (sourceId: string) => sourcesApi.createSubscription(sourceId),
+    mutationFn: (sourceId: string) => {
+      setPendingSubscribeSourceId(sourceId);
+      return sourcesApi.createSubscription(sourceId);
+    },
     onSuccess: async (_data, sourceId) => {
       trackEvent({
         event_name: "sources_subscribe",
@@ -788,14 +983,19 @@ export function SourcesScreen({
         error instanceof Error ? error.message : "Failed to subscribe.",
       );
     },
+    onSettled: () => {
+      setPendingSubscribeSourceId(null);
+    },
   });
 
   const unsubscribeMutation = useMutation({
     onMutate: () => {
       setMessage(null);
     },
-    mutationFn: (subscriptionId: number) =>
-      sourcesApi.deleteSubscription(subscriptionId),
+    mutationFn: (subscriptionId: number) => {
+      setPendingUnsubscribeSubscriptionId(subscriptionId);
+      return sourcesApi.deleteSubscription(subscriptionId);
+    },
     onSuccess: async (_data, subscriptionId) => {
       trackEvent({
         event_name: "sources_unsubscribe",
@@ -812,6 +1012,9 @@ export function SourcesScreen({
         error instanceof Error ? error.message : "Failed to unsubscribe.",
       );
     },
+    onSettled: () => {
+      setPendingUnsubscribeSubscriptionId(null);
+    },
   });
 
   const refreshShelfMutation = useMutation({
@@ -822,7 +1025,7 @@ export function SourcesScreen({
       sourcesApi.refreshShelf(subscriptionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", "shelf", activeSubId],
+        queryKey: ["mobile-sources", cacheScopeKey, "shelf", activeSubId],
       });
       setMessage("Shelf refresh requested.");
     },
@@ -1194,21 +1397,41 @@ export function SourcesScreen({
                         const subscribed = subscribedSourceIds.has(
                           item.source_id,
                         );
+                        const isSubscribePending =
+                          pendingSubscribeSourceId === item.source_id;
+                        const isUnsubscribePending =
+                          linkedSubscription !== undefined &&
+                          pendingUnsubscribeSubscriptionId ===
+                            linkedSubscription.subscription_id;
                         const isActionBusy =
-                          subscribeMutation.isPending ||
-                          unsubscribeMutation.isPending;
-                        const displayModes = [
-                          item.source_type,
-                          ...(item.supports || []),
-                        ]
+                          isSubscribePending || isUnsubscribePending;
+                        const modeOptions = (item.supports || []).filter(
+                          (mode) => mode && mode !== item.source_type,
+                        );
+                        const displayModes = [item.source_type, ...modeOptions]
                           .filter(
                             (mode, index, list) => list.indexOf(mode) === index,
                           )
                           .slice(0, 3);
                         const tone = getBookTone(item.title);
-                        const coverImageUrl = getRenderableCoverUrl(
-                          item.cover_url,
-                        );
+                        const coverImages = (
+                          discoverPreviewCoversBySourceId[item.source_id]
+                            ?.length
+                            ? discoverPreviewCoversBySourceId[item.source_id]
+                            : [resolveSourceCoverUrl(item.cover_url)].filter(
+                                Boolean,
+                              )
+                        ) as string[];
+                        const stackedCoverImages =
+                          coverImages.length >= 3
+                            ? coverImages.slice(0, 3)
+                            : coverImages.length === 2
+                              ? [coverImages[0], coverImages[1], undefined]
+                              : coverImages.length === 1
+                                ? [undefined, coverImages[0], undefined]
+                                : [];
+                        const sourceCount =
+                          discoverItemCountBySourceId[item.source_id];
                         const glowStyle =
                           item.source_type === "podcast"
                             ? { backgroundColor: "rgba(79, 70, 229, 0.16)" }
@@ -1246,9 +1469,11 @@ export function SourcesScreen({
                                 ]}
                               >
                                 <Text className="text-[11px] font-semibold text-text-secondary">
-                                  {subscribed
-                                    ? "Subscribed"
-                                    : `${displayModes.length} mode${displayModes.length === 1 ? "" : "s"}`}
+                                  {typeof sourceCount === "number"
+                                    ? sourceCount.toLocaleString()
+                                    : sourceCount === undefined
+                                      ? "..."
+                                      : "--"}
                                 </Text>
                               </View>
                             </View>
@@ -1344,6 +1569,7 @@ export function SourcesScreen({
                                 },
                               ].map((card, coverIndex) => {
                                 const isPrimary = coverIndex === 1;
+                                const imageUrl = stackedCoverImages[coverIndex];
                                 return (
                                   <View
                                     key={`${item.source_id}-cover-${coverIndex}`}
@@ -1360,10 +1586,13 @@ export function SourcesScreen({
                                       },
                                     ]}
                                   >
-                                    {coverImageUrl && isPrimary ? (
+                                    {imageUrl ? (
                                       <Image
-                                        source={{ uri: coverImageUrl }}
-                                        className="h-full w-full"
+                                        source={buildSourceCoverImageSource(
+                                          imageUrl,
+                                          imageAuthToken,
+                                        )}
+                                        style={styles.coverMediaFill}
                                         resizeMode="cover"
                                       />
                                     ) : (
@@ -1414,7 +1643,7 @@ export function SourcesScreen({
                     )}
                   </View>
                 </>
-              ) : subscriptions.length > 0 ? (
+              ) : effectiveSubscriptions.length > 0 ? (
                 <>
                   <View style={styles.elevatedGlassCard} className="mb-5 p-4">
                     <Text className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
@@ -1457,7 +1686,7 @@ export function SourcesScreen({
 
                     {isSourceMenuOpen ? (
                       <View style={styles.selectorMenu} className="mt-2 p-1.5">
-                        {subscriptions.map((sub) => {
+                        {effectiveSubscriptions.map((sub) => {
                           const active = sub.subscription_id === activeSubId;
                           return (
                             <TouchableOpacity
@@ -1533,95 +1762,23 @@ export function SourcesScreen({
                   </View>
 
                   {isPodcastSourceActive ? (
-                    <View style={styles.glassCard} className="mb-4 p-4">
-                      <Text className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-text-muted">
-                        Podcast Source Actions
-                      </Text>
-                      <Text className="text-xl font-serif font-bold text-text-primary">
-                        {activeSub?.title}
-                      </Text>
-                      {activeSub?.summary ? (
-                        <Text className="mt-2 text-sm leading-6 text-text-muted">
-                          {activeSub.summary}
-                        </Text>
-                      ) : null}
-                      <View className="mt-3 flex-row flex-wrap gap-2">
-                        {activePodcastDetailQuery.data?.author ? (
-                          <View
-                            style={[
-                              styles.subtleBadge,
-                              styles.discoverSourceBadge,
-                            ]}
-                          >
-                            <Text className="text-[10px] font-semibold uppercase text-text-secondary">
-                              {activePodcastDetailQuery.data.author}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {activePodcastDetailQuery.data?.category ? (
-                          <View
-                            style={[
-                              styles.subtleBadge,
-                              styles.discoverSourceBadge,
-                            ]}
-                          >
-                            <Text className="text-[10px] font-semibold uppercase text-text-secondary">
-                              {activePodcastDetailQuery.data.category}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <View className="mt-4 flex-row flex-wrap gap-2">
-                        {activePodcastDetailQuery.data?.rss_url ? (
-                          <TouchableOpacity
-                            className="rounded-full px-3 py-2"
-                            style={styles.tabPillActive}
-                            onPress={() => {
-                              const previewPath = mapBackendRouteToMobile(
-                                "/podcast/preview",
-                                {
-                                  rss_url:
-                                    activePodcastDetailQuery.data?.rss_url,
-                                },
-                              );
-                              router.push(previewPath as never);
-                            }}
-                          >
-                            <Text className="text-text-inverse text-xs font-semibold uppercase">
-                              Open Channel Preview
-                            </Text>
-                          </TouchableOpacity>
-                        ) : null}
-                        <TouchableOpacity
-                          className="rounded-full border px-3 py-2"
-                          style={styles.neutralBorderSurface}
-                          onPress={() =>
-                            router.push("/podcast?tab=library" as never)
-                          }
-                        >
-                          <Text className="text-text-secondary text-xs font-semibold uppercase">
-                            Open Podcast Library
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          className="rounded-full border px-3 py-2"
-                          style={styles.neutralBorderSurface}
-                          onPress={() => {
-                            if (activeSubId !== null) {
-                              unsubscribeMutation.mutate(activeSubId);
-                            }
-                          }}
-                          disabled={
-                            unsubscribeMutation.isPending ||
-                            activeSubId === null
-                          }
-                        >
-                          <Text className="text-text-secondary text-xs font-semibold uppercase">
-                            Unsubscribe Source
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
+                    <PodcastSourceLibraryPanel
+                      sourceTitle={activeSub?.title ?? "Podcast Source"}
+                      sourceSummary={activeSub?.summary}
+                      activeRssUrl={activePodcastDetailQuery.data?.rss_url}
+                      activeAuthor={activePodcastDetailQuery.data?.author}
+                      activeCategory={activePodcastDetailQuery.data?.category}
+                      unsubscribing={
+                        activeSubId !== null &&
+                        pendingUnsubscribeSubscriptionId === activeSubId
+                      }
+                      onNotify={setMessage}
+                      onUnsubscribe={() => {
+                        if (activeSubId !== null) {
+                          unsubscribeMutation.mutate(activeSubId);
+                        }
+                      }}
+                    />
                   ) : shelfLoading && shelfItems.length === 0 ? (
                     <View
                       style={styles.glassCard}
@@ -1706,7 +1863,7 @@ export function SourcesScreen({
                             canTriggerDownload &&
                             !isDownloading &&
                             download?.status !== "completed";
-                          const coverImageUrl = getRenderableCoverUrl(
+                          const coverImageUrl = resolveSourceCoverUrl(
                             item.cover_url,
                           );
                           const CoverFallbackIcon =
@@ -1744,7 +1901,7 @@ export function SourcesScreen({
                               >
                                 <View className="relative">
                                   <View
-                                    className="aspect-[2/3] overflow-hidden rounded-[20px] border"
+                                    className="overflow-hidden rounded-[20px] border"
                                     style={[
                                       styles.libraryItemCover,
                                       { backgroundColor: tone.cover },
@@ -1752,8 +1909,11 @@ export function SourcesScreen({
                                   >
                                     {coverImageUrl ? (
                                       <Image
-                                        source={{ uri: coverImageUrl }}
-                                        className="h-full w-full"
+                                        source={buildSourceCoverImageSource(
+                                          coverImageUrl,
+                                          imageAuthToken,
+                                        )}
+                                        style={styles.coverMediaFill}
                                         resizeMode="cover"
                                       />
                                     ) : (
