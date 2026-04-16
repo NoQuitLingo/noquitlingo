@@ -1,7 +1,6 @@
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
-  readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
 import { saveTranscriptionResult } from "../../api/podcast";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
@@ -32,22 +31,6 @@ interface RunPodcastLocalTranscriptionFlowInput {
     segments: Record<string, unknown>[];
   }) => Promise<unknown>;
   onStage?: (stage: PodcastLocalTranscriptionStage) => void;
-}
-
-function decodeBase64ToBytes(dataBase64: string): Uint8Array {
-  const raw = atob(dataBase64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i += 1) {
-    bytes[i] = raw.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  return bytes.buffer.slice(
-    bytes.byteOffset,
-    bytes.byteOffset + bytes.byteLength,
-  ) as ArrayBuffer;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -136,22 +119,8 @@ export async function runDesktopLocalTranscription(
     throw new Error("Local podcast transcription requires desktop runtime.");
   }
 
-  const binary = await readDesktopBinaryFile(localFilePath);
-  if (!binary) {
-    throw new Error("Couldn't generate transcript from local audio.");
-  }
-
-  const bytes = decodeBase64ToBytes(binary.dataBase64);
-  const file = new File(
-    [toArrayBuffer(bytes)],
-    binary.fileName || "podcast-audio.mp3",
-    {
-      type: binary.mimeType || "audio/mpeg",
-    },
-  );
-
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("local_file_path", localFilePath);
 
   const runtimeOrigin = await resolveLocalTranscriptionRuntimeOrigin();
   const submitResponse = await fetch(`${runtimeOrigin}/api/transcribe/jobs`, {

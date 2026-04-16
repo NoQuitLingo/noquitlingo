@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopRuntimeInfo: vi.fn(async () => null),
   isDesktopRuntime: vi.fn(() => false),
-  readDesktopBinaryFile: vi.fn(async () => null),
 }));
 
 import {
@@ -13,7 +12,6 @@ import {
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
-  readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
 
 describe("runPodcastLocalTranscriptionFlow", () => {
@@ -21,7 +19,6 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     vi.clearAllMocks();
     vi.mocked(getDesktopRuntimeInfo).mockResolvedValue(null);
     vi.mocked(isDesktopRuntime).mockReturnValue(false);
-    vi.mocked(readDesktopBinaryFile).mockResolvedValue(null);
     vi.unstubAllGlobals();
   });
 
@@ -95,7 +92,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     ).rejects.toThrow("Couldn't find downloaded audio for transcription.");
   });
 
-  it("uses the desktop app origin for local transcription requests in dev", async () => {
+  it("uses the desktop app origin and submits local_file_path for local transcription jobs", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
     vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
       platform: "win32",
@@ -103,11 +100,6 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       backendMode: "external",
       appUrl: "http://127.0.0.1:5173/",
       logPath: "C:/temp/desktop.log",
-    });
-    vi.mocked(readDesktopBinaryFile).mockResolvedValue({
-      fileName: "42.mp3",
-      mimeType: "audio/mpeg",
-      dataBase64: "AQID",
     });
 
     const fetchMock = vi
@@ -141,6 +133,11 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       expect.objectContaining({
         method: "POST",
       }),
+    );
+    const firstBody = fetchMock.mock.calls[0]?.[1]?.body;
+    expect(firstBody).toBeInstanceOf(FormData);
+    expect((firstBody as FormData).get("local_file_path")).toBe(
+      "C:/Downloads/podcasts/42.mp3",
     );
     expect(fetchMock.mock.calls[0]?.[1]).not.toEqual(
       expect.objectContaining({

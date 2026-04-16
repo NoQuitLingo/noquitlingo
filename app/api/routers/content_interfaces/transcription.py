@@ -300,6 +300,7 @@ async def transcribe_audio(
 async def submit_transcription_job(
     file: UploadFile | None = File(None),
     audio_url: Annotated[Optional[str], Form()] = None,
+    local_file_path: Annotated[Optional[str], Form()] = None,
     api_key: str = Depends(verify_api_key),
 ):
     """
@@ -310,16 +311,22 @@ async def submit_transcription_job(
     await _cleanup_expired_jobs()
 
     requested_audio_url = audio_url
+    requested_local_file_path = (local_file_path or "").strip() or None
+    input_count = (
+        int(file is not None)
+        + int(bool(requested_audio_url))
+        + int(bool(requested_local_file_path))
+    )
 
-    if file and requested_audio_url:
+    if input_count > 1:
         raise HTTPException(
             status_code=400,
-            detail="Provide exactly one input: file or audio_url",
+            detail="Provide exactly one input: file, audio_url, or local_file_path",
         )
-    if not file and not requested_audio_url:
+    if input_count == 0:
         raise HTTPException(
             status_code=400,
-            detail="Missing input. Provide file (multipart) or audio_url",
+            detail="Missing input. Provide file (multipart), audio_url, or local_file_path",
         )
 
     source_label = "audio_url"
@@ -340,6 +347,17 @@ async def submit_transcription_job(
             except Exception:
                 pass
             raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
+    elif requested_local_file_path:
+        if api_key != LOCAL_RUNTIME_API_KEY_SENTINEL:
+            raise HTTPException(
+                status_code=400,
+                detail="local_file_path is only available to the local runtime",
+            )
+        try:
+            audio_input = AudioInput.from_file(requested_local_file_path)
+            source_label = requested_local_file_path
+        except FileNotFoundError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     else:
         try:
             source_audio_url = requested_audio_url

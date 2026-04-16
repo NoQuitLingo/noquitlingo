@@ -175,3 +175,9 @@ export function getTranscriptActionIconKind(
   }
   return "book";
 }
+
+export function shouldRenderTranscriptSpinner(
+  status: TranscriptVisualState,
+): boolean {
+  return isTranscriptActiveStatus(status);
+}

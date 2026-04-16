@@ -36,8 +36,10 @@ import {
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
+  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
@@ -115,6 +117,7 @@ function formatDate(value?: string | null) {
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const desktopRuntime = isDesktopRuntime();
   const {
     playEpisode,
     currentEpisode,
@@ -403,6 +406,14 @@ export default function PodcastFavoritesView() {
         return;
       }
 
+      if (!desktopRuntime) {
+        addToast(
+          "Podcast transcript generation currently requires desktop local audio.",
+          "info",
+        );
+        return;
+      }
+
       try {
         if (forceRestart) {
           setRetranscribingEpisodeIds((prev) => ({
@@ -479,6 +490,7 @@ export default function PodcastFavoritesView() {
       navigate,
       addToast,
       clearRetranscribingEpisode,
+      desktopRuntime,
       dismissTranscriptActionHint,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
@@ -575,7 +587,7 @@ export default function PodcastFavoritesView() {
             : getTranscriptActionMeta(status).title
         }
       >
-        {status === "pending" || status === "processing" ? (
+        {shouldRenderTranscriptSpinner(status) ? (
           <Loader2 className="w-5 h-5 animate-spin" />
         ) : (
           <BookOpen className="w-5 h-5" />

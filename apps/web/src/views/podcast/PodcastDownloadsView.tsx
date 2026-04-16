@@ -45,6 +45,7 @@ import {
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
+  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import {
@@ -613,6 +614,14 @@ export default function PodcastDownloadsView() {
         return;
       }
 
+      if (!desktopRuntime) {
+        addToast(
+          "Podcast transcript generation currently requires desktop local audio.",
+          "info",
+        );
+        return;
+      }
+
       // Start transcription
       try {
         if (forceRestart) {
@@ -840,7 +849,7 @@ export default function PodcastDownloadsView() {
         className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
         title={title}
       >
-        {status === "pending" || status === "processing" ? (
+        {shouldRenderTranscriptSpinner(status) ? (
           <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
         ) : (
           <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />

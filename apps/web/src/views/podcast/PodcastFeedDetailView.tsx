@@ -51,8 +51,10 @@ import {
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
+  shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
@@ -205,6 +207,7 @@ export default function PodcastFeedDetailView() {
     finishedEpisodes,
   } = usePodcast() as PodcastContextValue;
   const { addToast } = useToast();
+  const desktopRuntime = isDesktopRuntime();
 
   const [feed, setFeed] = useState<PodcastFeed | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -724,6 +727,14 @@ export default function PodcastFeedDetailView() {
         return;
       }
 
+      if (!desktopRuntime) {
+        addToast(
+          "Podcast transcript generation currently requires desktop local audio.",
+          "info",
+        );
+        return;
+      }
+
       // Start transcription and client-side download in parallel
       try {
         if (forceRestart) {
@@ -798,6 +809,7 @@ export default function PodcastFeedDetailView() {
       navigate,
       addToast,
       clearRetranscribingEpisode,
+      desktopRuntime,
       dismissTranscriptActionHint,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
@@ -944,7 +956,7 @@ export default function PodcastFeedDetailView() {
         className={`flex-shrink-0 p-2 sm:p-3 rounded-lg transition-colors border border-transparent ${desktopButtonClass}`}
         title={title}
       >
-        {status === "pending" || status === "processing" ? (
+        {shouldRenderTranscriptSpinner(status) ? (
           <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
         ) : (
           <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />

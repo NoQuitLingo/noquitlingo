@@ -174,24 +174,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Api Voice Token */
-        post: operations["api_voice_token_api_voice_token_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/dict-assets/{file_path}": {
+    "/api/performance": {
         parameters: {
             query?: never;
             header?: never;
@@ -199,10 +182,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Dict Asset
-         * @description Unified endpoint for dictionary assets (CSS, JS, Images).
+         * Api Get Performance
+         * @description Get simplified performance dashboard data.
+         *     Returns: study_time (Sentence Study + Reading), reading_stats, memory_curve.
          */
-        get: operations["get_dict_asset_dict_assets__file_path__get"];
+        get: operations["api_get_performance_api_performance_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -211,15 +195,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dict/resource": {
+    "/api/performance/study-time": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Resource Legacy */
-        get: operations["get_resource_legacy_dict_resource_get"];
+        /**
+         * Api Get Study Time Detail
+         * @description Get detailed daily study time breakdown.
+         *
+         *     The 'tz' parameter specifies the user's local timezone for correct daily grouping.
+         *     Without this, early morning sessions (e.g., 7AM Beijing time) would be incorrectly
+         *     attributed to the previous day (since 7AM Beijing = 23:00 UTC previous day).
+         */
+        get: operations["api_get_study_time_detail_api_performance_study_time_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -228,41 +219,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/lookup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Api Dict Lookup */
-        post: operations["api_dict_lookup_api_dictionary_lookup_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/dictionary/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Api Dict Context */
-        post: operations["api_dict_context_api_dictionary_context_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/dictionary/collins/{word}": {
+    "/api/verify/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -270,82 +227,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Collins Word
-         * @description Get structured dictionary data for a word from Collins COBUILD.
+         * Get Health
+         * @description Get system health status for autonomous verification.
          *
-         *     Returns parsed data including:
-         *     - Headword, pronunciations (UK/US IPA), audio URLs
-         *     - Word frequency (1-5)
-         *     - Inflections (forms like simmers, simmered, etc.)
-         *     - Senses with definitions, examples, translations
-         *     - Synonyms, phrasal verbs
-         *
-         *     If the word is a cross-reference (e.g., "unequivocally" -> "unequivocal"),
-         *     automatically follows the reference and returns the base word's definition.
-         *
-         *     Example: GET /api/dictionary/collins/simmer
+         *     Returns recent errors from both frontend and backend,
+         *     plus system connectivity status.
          */
-        get: operations["get_collins_word_api_dictionary_collins__word__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/dictionary/ldoce/{word}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Ldoce Word
-         * @description Get structured dictionary data for a word from Longman LDOCE.
-         *
-         *     Returns parsed data including:
-         *     - Headword, pronunciations (BrE/AmE), audio URLs
-         *     - Multiple entries (verb, noun, etc.)
-         *     - Senses with definitions, examples, translations
-         *     - Collocations, phrasal verbs
-         *
-         *     Example: GET /api/dictionary/ldoce/simmer
-         */
-        get: operations["get_ldoce_word_api_dictionary_ldoce__word__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/dictionary/{source}/{word}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Dictionary Word
-         * @description Unified dictionary lookup endpoint.
-         *
-         *     Args:
-         *         source: Dictionary source - "collins" or "ldoce"
-         *         word: Word to lookup
-         *         include_raw_html: Include raw HTML for debugging
-         *
-         *     Returns:
-         *         Structured dictionary data from the specified source.
-         *
-         *     Examples:
-         *         GET /api/dictionary/collins/simmer
-         *         GET /api/dictionary/ldoce/simmer
-         */
-        get: operations["get_dictionary_word_api_dictionary__source___word__get"];
+        get: operations["get_health_api_verify_health_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -454,6 +342,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Continue Items */
+        get: operations["get_continue_items_api_content_continue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/player/{source_type}/{content_id}": {
         parameters: {
             query?: never;
@@ -479,467 +384,6 @@ export interface paths {
         get: operations["get_player_content_api_content_player__source_type___content_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/performance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Api Get Performance
-         * @description Get simplified performance dashboard data.
-         *     Returns: study_time (Sentence Study + Reading), reading_stats, memory_curve.
-         */
-        get: operations["api_get_performance_api_performance_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/performance/study-time": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Api Get Study Time Detail
-         * @description Get detailed daily study time breakdown.
-         *
-         *     The 'tz' parameter specifies the user's local timezone for correct daily grouping.
-         *     Without this, early morning sessions (e.g., 7AM Beijing time) would be incorrectly
-         *     attributed to the previous day (since 7AM Beijing = 23:00 UTC previous day).
-         */
-        get: operations["api_get_study_time_detail_api_performance_study_time_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-lab/config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Config
-         * @description Get available providers, voices, and models.
-         */
-        get: operations["get_config_api_voice_lab_config_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-lab/tts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Tts Endpoint
-         * @description Generate speech from text.
-         */
-        post: operations["tts_endpoint_api_voice_lab_tts_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-lab/stt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stt Endpoint
-         * @description Transcribe audio file.
-         */
-        post: operations["stt_endpoint_api_voice_lab_stt_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-lab/assess": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Assess Endpoint
-         * @description Assess pronunciation quality.
-         */
-        post: operations["assess_endpoint_api_voice_lab_assess_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-lab/llm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Llm Endpoint
-         * @description Simple LLM wrapper for Voice Lab Conversation Loop.
-         */
-        post: operations["llm_endpoint_api_voice_lab_llm_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/aui/debug/render": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Debug Render Ui
-         * @description Simulate the Agent deciding to render a UI component.
-         */
-        post: operations["debug_render_ui_api_aui_debug_render_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/aui/input": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit User Input to Agent
-         * @description Receives user interactions (clicks, form submits) and signals the waiting Agent.
-         *     Used for Human-in-the-Loop (HITL) flows where the agent pauses for user input.
-         */
-        post: operations["handle_aui_input_api_aui_input_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{word}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get all context resources for a word
-         * @description Get all saved context resources for a word.
-         *     Optionally filter by context type.
-         */
-        get: operations["get_word_contexts_api_context__word__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{word}/extract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Extract contexts from dictionary and save
-         * @description Extract example sentences from loaded dictionaries.
-         *     Optionally save to database (default: True).
-         */
-        post: operations["extract_and_save_contexts_api_context__word__extract_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{context_id}/audio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get TTS audio for a context
-         * @description Generate TTS audio for a context resource.
-         *     Returns MP3 audio stream.
-         */
-        get: operations["get_context_audio_api_context__context_id__audio_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{context_id}/learn": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Update learning status for a context
-         * @description Update the learning status (unseen/learning/mastered) for a context.
-         */
-        post: operations["update_learning_status_api_context__context_id__learn_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{word}/progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get learning progress for a word
-         * @description Get learning progress statistics for a word.
-         *     Returns total contexts and counts by status.
-         */
-        get: operations["get_word_progress_api_context__word__progress_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/id/{context_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get a single context by ID
-         * @description Get a single context resource by its ID.
-         */
-        get: operations["get_context_by_id_api_context_id__context_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Text To Speech
-         * @description Convert text to speech and return audio stream.
-         *
-         *     Args:
-         *         text: Text to speak
-         *         voice: Optional voice name (defaults to en-US-AndrewMultilingualNeural)
-         *
-         *     Returns:
-         *         Audio stream (MP3)
-         */
-        get: operations["text_to_speech_api_tts_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/negotiation/interact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Interact
-         * @description Handle user interaction in the Recursive Negotiation Loop.
-         *     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
-         */
-        post: operations["interact_api_negotiation_interact_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/negotiation/next-content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Next Content
-         * @description Get the next piece of content from the content feeder.
-         *
-         *     Args:
-         *         word: Optional specific word to look up.
-         *         book: Optional book code (e.g. 'cet4', 'coca') to select words from.
-         *         book_start: Optional min sequence number (inclusive)
-         *         book_end: Optional max sequence number (inclusive)
-         *         exclude: Optional word to exclude (for SKIP functionality)
-         *         rss_url: Optional RSS feed URL (for Reading Mode)
-         *         epub_file: Optional EPUB filename (for EPUB Mode)
-         *         article_idx: Optional article index for sequential reading
-         *         sentence_idx: Optional sentence index within article
-         *
-         *     Returns:
-         *         FeedContent with a real dictionary example.
-         */
-        get: operations["get_next_content_api_negotiation_next_content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/negotiation/difficult-words": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Difficult Words
-         * @description Get the user's most difficult words (highest HUH? rate).
-         *
-         *     Returns:
-         *         List of words sorted by difficulty score.
-         */
-        get: operations["get_difficult_words_api_negotiation_difficult_words_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/negotiation/word-examples": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Word Examples
-         * @description Get ALL examples for a word, grouped by sense.
-         *
-         *     Args:
-         *         word: The word to look up.
-         *
-         *     Returns:
-         *         WordExampleSet with all senses and examples.
-         */
-        get: operations["get_word_examples_api_negotiation_word_examples_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/negotiation/context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Context
-         * @description Generate a micro-scenario for a given word/example.
-         */
-        post: operations["generate_context_api_negotiation_context_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1001,55 +445,6 @@ export interface paths {
          *     - end: max sequence (inclusive)
          */
         get: operations["get_next_word_api_books__code__next_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/inspect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Inspect Word
-         * @description Inspect a word: look up definition AND record learning context.
-         *
-         *     This endpoint:
-         *     1. Returns dictionary definition (Collins + LDOCE if available)
-         *     2. Records the source context in VocabLearningLog for later review
-         *
-         *     Example:
-         *         GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
-         */
-        get: operations["inspect_word_api_inspect_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/inspect/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Word History
-         * @description Get learning history for a word: all contexts where it was encountered.
-         *
-         *     Enables "Where did I learn this word?" feature during review.
-         */
-        get: operations["get_word_history_api_inspect_history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1158,67 +553,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/proficiency/word": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Word Proficiency
-         * @description Explicitly update a word's status (e.g., Mark as Known).
-         */
-        put: operations["update_word_proficiency_api_proficiency_word_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/proficiency/sweep": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sweep Words
-         * @description Batch mark words as known (Sweep) and analyze frequency bands.
-         */
-        post: operations["sweep_words_api_proficiency_sweep_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/proficiency/calibrate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Calibrate Proficiency
-         * @description Process a calibration session to update proficiency and diagnose syntax gaps.
-         */
-        post: operations["calibrate_proficiency_api_proficiency_calibrate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/proficiency/calibration/session": {
+    "/api/content/audiobook/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1226,10 +561,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Calibration Session
-         * @description Get a new batch of sentences for the calibration session.
+         * List Audiobooks
+         * @description List all available audiobooks.
          */
-        get: operations["get_calibration_session_api_proficiency_calibration_session_get"];
+        get: operations["list_audiobooks_api_content_audiobook__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1238,7 +573,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/proficiency/calibration/level": {
+    "/api/content/audiobook/{book_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1246,36 +581,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Calibration Level
-         * @description Get user's saved calibration level.
-         *     Used by Reading Mode to auto-select highlight band.
+         * Get Audiobook
+         * @description Get audiobook content with subtitle segments for a specific track.
          */
-        get: operations["get_calibration_level_api_proficiency_calibration_level_get"];
-        /**
-         * Save Calibration Level
-         * @description Save user's calibration level.
-         *     Called after calibration is complete.
-         */
-        put: operations["save_calibration_level_api_proficiency_calibration_level_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/last-session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Last Session
-         * @description Get the user's last studied article/session.
-         */
-        get: operations["get_last_session_api_sentence_study_last_session_get"];
+        get: operations["get_audiobook_api_content_audiobook__book_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1284,7 +593,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/{source_id}/progress": {
+    "/api/content/audiobook/{book_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audiobook Progress */
+        get: operations["get_audiobook_progress_api_content_audiobook__book_id__progress_get"];
+        /** Upsert Audiobook Progress */
+        put: operations["upsert_audiobook_progress_api_content_audiobook__book_id__progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/{book_id}/tracks": {
         parameters: {
             query?: never;
             header?: never;
@@ -1292,10 +619,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Study Progress
-         * @description Get study progress for an article.
+         * Get Tracks
+         * @description Get list of tracks for an audiobook.
          */
-        get: operations["get_study_progress_api_sentence_study__source_id__progress_get"];
+        get: operations["get_tracks_api_content_audiobook__book_id__tracks_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1304,7 +631,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/{source_id}/study-highlights": {
+    "/api/content/audiobook/{book_id}/audio": {
         parameters: {
             query?: never;
             header?: never;
@@ -1312,12 +639,34 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Study Highlights
-         * @description Get all words/phrases looked up during study of an article.
-         *
-         *     Used for the 'COMPLETED' view to highlight all looked-up items in the full article.
+         * Get Audio
+         * @description Stream the audio file for a specific track.
          */
-        get: operations["get_study_highlights_api_sentence_study__source_id__study_highlights_get"];
+        get: operations["get_audio_api_content_audiobook__book_id__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Head Audio
+         * @description HEAD request for audio file (for range request support).
+         */
+        head: operations["head_audio_api_content_audiobook__book_id__audio_head"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/{book_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cover
+         * @description Serve local audiobook cover image if available.
+         */
+        get: operations["get_cover_api_content_audiobook__book_id__cover_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1326,7 +675,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/record": {
+    "/api/content/audiobook/{book_id}/transcribe": {
         parameters: {
             query?: never;
             header?: never;
@@ -1336,541 +685,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Record Learning
-         * @description Record a sentence learning result.
+         * Transcribe Audiobook
+         * @description Trigger AI transcription for an audiobook track.
+         *     Generates an SRT subtitle file in the book's directory.
          */
-        post: operations["record_learning_api_sentence_study_record_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/simplify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Simplify Sentence
-         * @description Generate simplified version of a sentence using streaming LLM.
-         */
-        post: operations["simplify_sentence_api_sentence_study_simplify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Overview
-         * @description Generate article overview with English summary and Chinese translation.
-         *     Cache priority: in-memory -> DB -> LLM generation.
-         */
-        post: operations["generate_overview_api_sentence_study_overview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/explain-word": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Explain Word In Context
-         * @description Stream LLM explanation of a word in its sentence context.
-         */
-        post: operations["explain_word_in_context_api_sentence_study_explain_word_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/explain-word-sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Explain Word Sync
-         * @description Non-streaming version for React Native mobile app.
-         *     Returns complete JSON response with explanation.
-         */
-        post: operations["explain_word_sync_api_sentence_study_explain_word_sync_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/detect-collocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Detect Collocations
-         * @description Detect common collocations/phrases in a sentence using LLM.
-         */
-        post: operations["detect_collocations_api_sentence_study_detect_collocations_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/prefetch-collocations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Prefetch Collocations
-         * @description Background prefetch collocations for upcoming sentences (lookahead).
-         */
-        post: operations["prefetch_collocations_api_sentence_study_prefetch_collocations_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/detect-collocations-batch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Detect Collocations Batch
-         * @description Detect collocations for multiple sentences at once (max 10).
-         *     Useful for batch loading when scrolling through content.
-         *     Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
-         */
-        post: operations["detect_collocations_batch_api_sentence_study_detect_collocations_batch_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Queue
-         * @description Get sentences due for review (scheduled_review <= now).
-         */
-        get: operations["get_review_queue_api_sentence_study_queue_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Complete Review
-         * @description Complete a review and reschedule the sentence.
-         */
-        post: operations["complete_review_api_sentence_study_review_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get User Profile */
-        get: operations["get_user_profile_api_sentence_study_profile_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-session/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Voice Session
-         * @description Start a new voice learning session.
-         */
-        post: operations["start_voice_session_api_voice_session_start_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-session/heartbeat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Voice Session
-         * @description Update voice session with current metrics (called periodically).
-         */
-        put: operations["update_voice_session_api_voice_session_heartbeat_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-session/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End Voice Session
-         * @description End a voice learning session.
-         */
-        post: operations["end_voice_session_api_voice_session_end_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/debug/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Schedule Debug
-         * @description Get detailed review schedule for debugging purposes.
-         *     Returns items grouped by date (YYYY-MM-DD), including logic trace.
-         */
-        get: operations["get_review_schedule_debug_api_review_debug_schedule_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/debug/memory-curve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Memory Curve Debug
-         * @description Get detailed debug info for memory curve analysis.
-         *     Shows ReviewLog data, interval distribution, and bucket statistics.
-         */
-        get: operations["get_memory_curve_debug_api_review_debug_memory_curve_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/context/{item_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Context
-         * @description Get context (surrounding sentences) for a review item.
-         *     Resolves the source content via ContentService.
-         */
-        get: operations["get_review_context_api_review_context__item_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Queue
-         * @description Get review items that are due for review (next_review_at <= now).
-         */
-        get: operations["get_review_queue_api_review_queue_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/random": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Random Review
-         * @description Get random review items for extra practice (does not affect SM-2 schedule).
-         */
-        get: operations["get_random_review_api_review_random_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Undo Last Review
-         * @description Undo the last review action for the user.
-         *     Restores the item's state (interval, rep, EF) and deletes the log.
-         */
-        post: operations["undo_last_review_api_review_undo_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Complete Review
-         * @description Complete a review and update SM-2 scheduling parameters.
-         */
-        post: operations["complete_review_api_review_complete_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Review Item
-         * @description Create a new review item (typically called when user studies a sentence).
-         */
-        post: operations["create_review_item_api_review_create_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/memory-curve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Memory Curve
-         * @description Get memory curve statistics comparing theoretical Ebbinghaus curve
-         *     with user's actual retention rate at key time points.
-         *
-         *     Delegates to shared function in app.database.performance.
-         */
-        get: operations["get_memory_curve_api_review_memory_curve_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Stats
-         * @description Get overall review statistics for the user.
-         */
-        get: operations["get_review_stats_api_review_stats_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/verify/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Health
-         * @description Get system health status for autonomous verification.
-         *
-         *     Returns recent errors from both frontend and backend,
-         *     plus system connectivity status.
-         */
-        get: operations["get_health_api_verify_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/generated-images/{word}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Generated Image
-         * @description Get cached image by word and context hash.
-         */
-        get: operations["get_generated_image_api_generated_images__word__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/generated-images/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Image
-         * @description Generate or retrieve cached image.
-         */
-        post: operations["generate_image_api_generated_images_generate_post"];
+        post: operations["transcribe_audiobook_api_content_audiobook__book_id__transcribe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2167,6 +986,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/progress/cleanup-unsubscribed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cleanup Unsubscribed Progress */
+        post: operations["cleanup_unsubscribed_progress_api_podcast_progress_cleanup_unsubscribed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/favorites": {
         parameters: {
             query?: never;
@@ -2214,6 +1050,57 @@ export interface paths {
         post: operations["add_episode_favorite_api_podcast_episode__episode_id__favorite_post"];
         /** Remove Episode Favorite */
         delete: operations["remove_episode_favorite_api_podcast_episode__episode_id__favorite_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/session/start-v2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Session V2 */
+        post: operations["start_session_v2_api_podcast_session_start_v2_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/session/ingest-v2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest Session V2 */
+        post: operations["ingest_session_v2_api_podcast_session_ingest_v2_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/session/end-v2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End Session V2 */
+        post: operations["end_session_v2_api_podcast_session_end_v2_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2373,7 +1260,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/transcription/probe": {
+    "/api/podcast/episode/{episode_id}/transcription-result": {
         parameters: {
             query?: never;
             header?: never;
@@ -2382,15 +1269,67 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Probe Transcription Service */
-        post: operations["probe_transcription_service_api_podcast_transcription_probe_post"];
+        /** Save Transcription Result */
+        post: operations["save_transcription_result_api_podcast_episode__episode_id__transcription_result_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/episode/{episode_id}/transcribe": {
+    "/api/discover/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover Sources */
+        get: operations["discover_sources_api_discover_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/sources/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discover Source Detail */
+        get: operations["discover_source_detail_api_discover_sources__source_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Subscriptions */
+        get: operations["get_subscriptions_api_subscriptions_get"];
+        put?: never;
+        /** Create Subscription */
+        post: operations["create_subscription_api_subscriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{subscription_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2399,8 +1338,1039 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Transcribe Episode */
-        post: operations["transcribe_episode_api_podcast_episode__episode_id__transcribe_post"];
+        post?: never;
+        /** Delete Subscription */
+        delete: operations["delete_subscription_api_subscriptions__subscription_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{subscription_id}/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Subscription Shelf */
+        get: operations["get_subscription_shelf_api_subscriptions__subscription_id__shelf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{subscription_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Subscription Shelf */
+        post: operations["refresh_subscription_shelf_api_subscriptions__subscription_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shelf/items/{item_db_id}/modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item Modes */
+        get: operations["get_item_modes_api_shelf_items__item_db_id__modes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shelf/items/{item_db_id}/prepare-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Mode */
+        post: operations["prepare_mode_api_shelf_items__item_db_id__prepare_mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shelf/items/{item_db_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Item */
+        post: operations["open_item_api_shelf_items__item_db_id__open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shelf/items/{item_db_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Native Item */
+        post: operations["download_native_item_api_shelf_items__item_db_id__download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Downloads */
+        get: operations["list_downloads_api_downloads_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Download */
+        get: operations["get_download_api_downloads__download_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Download */
+        delete: operations["delete_download_api_downloads__download_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Download */
+        post: operations["verify_download_api_downloads__download_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Audio
+         * @description Accept an audio file and return transcription results.
+         *
+         *     This endpoint is designed to be called by other instances of this application
+         *     configured with RemoteTranscriptionEngine.
+         */
+        post: operations["transcribe_audio_api_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcribe/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Transcription Job
+         * @description Submit an async transcription job.
+         *
+         *     Returns quickly with a job_id. Clients should poll GET /api/transcribe/jobs/{job_id}.
+         */
+        post: operations["submit_transcription_job_api_transcribe_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcribe/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transcription Job Status
+         * @description Poll an async transcription job status.
+         *
+         *     Returns one of: pending, processing, completed, failed.
+         */
+        get: operations["get_transcription_job_status_api_transcribe_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/events/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Events */
+        post: operations["batch_events_api_analytics_events_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Events */
+        get: operations["get_events_api_analytics_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/stats/basic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Basic Stats */
+        get: operations["get_basic_stats_api_analytics_stats_basic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict-assets/{file_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dict Asset
+         * @description Unified endpoint for dictionary assets (CSS, JS, Images).
+         */
+        get: operations["get_dict_asset_dict_assets__file_path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dict/resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Resource Legacy */
+        get: operations["get_resource_legacy_dict_resource_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Api Dict Lookup */
+        post: operations["api_dict_lookup_api_dictionary_lookup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Api Dict Context */
+        post: operations["api_dict_context_api_dictionary_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/collins/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Collins Word
+         * @description Get structured dictionary data for a word from Collins COBUILD.
+         *
+         *     Returns parsed data including:
+         *     - Headword, pronunciations (UK/US IPA), audio URLs
+         *     - Word frequency (1-5)
+         *     - Inflections (forms like simmers, simmered, etc.)
+         *     - Senses with definitions, examples, translations
+         *     - Synonyms, phrasal verbs
+         *
+         *     If the word is a cross-reference (e.g., "unequivocally" -> "unequivocal"),
+         *     automatically follows the reference and returns the base word's definition.
+         *
+         *     Example: GET /api/dictionary/collins/simmer
+         */
+        get: operations["get_collins_word_api_dictionary_collins__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/ldoce/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ldoce Word
+         * @description Get structured dictionary data for a word from Longman LDOCE.
+         *
+         *     Returns parsed data including:
+         *     - Headword, pronunciations (BrE/AmE), audio URLs
+         *     - Multiple entries (verb, noun, etc.)
+         *     - Senses with definitions, examples, translations
+         *     - Collocations, phrasal verbs
+         *
+         *     Example: GET /api/dictionary/ldoce/simmer
+         */
+        get: operations["get_ldoce_word_api_dictionary_ldoce__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/{source}/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dictionary Word
+         * @description Unified dictionary lookup endpoint.
+         *
+         *     Args:
+         *         source: Dictionary source - "collins" or "ldoce"
+         *         word: Word to lookup
+         *         include_raw_html: Include raw HTML for debugging
+         *
+         *     Returns:
+         *         Structured dictionary data from the specified source.
+         *
+         *     Examples:
+         *         GET /api/dictionary/collins/simmer
+         *         GET /api/dictionary/ldoce/simmer
+         */
+        get: operations["get_dictionary_word_api_dictionary__source___word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/last-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Last Session
+         * @description Get the user's last studied article/session.
+         */
+        get: operations["get_last_session_api_sentence_study_last_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/{source_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Study Progress
+         * @description Get study progress for an article.
+         */
+        get: operations["get_study_progress_api_sentence_study__source_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/{source_id}/study-highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Study Highlights
+         * @description Get all words/phrases looked up during study of an article.
+         *
+         *     Used for the 'COMPLETED' view to highlight all looked-up items in the full article.
+         */
+        get: operations["get_study_highlights_api_sentence_study__source_id__study_highlights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Learning
+         * @description Record a sentence learning result.
+         */
+        post: operations["record_learning_api_sentence_study_record_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/simplify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simplify Sentence
+         * @description Generate simplified version of a sentence using streaming LLM.
+         */
+        post: operations["simplify_sentence_api_sentence_study_simplify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Overview
+         * @description Generate article overview with English summary and Chinese translation.
+         *     Cache priority: in-memory -> DB -> LLM generation.
+         */
+        post: operations["generate_overview_api_sentence_study_overview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/explain-word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain Word In Context
+         * @description Stream LLM explanation of a word in its sentence context.
+         */
+        post: operations["explain_word_in_context_api_sentence_study_explain_word_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/explain-word-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain Word Sync
+         * @description Non-streaming version for React Native mobile app.
+         *     Returns complete JSON response with explanation.
+         */
+        post: operations["explain_word_sync_api_sentence_study_explain_word_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/detect-collocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detect Collocations
+         * @description Detect common collocations/phrases in a sentence using LLM.
+         */
+        post: operations["detect_collocations_api_sentence_study_detect_collocations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/prefetch-collocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prefetch Collocations
+         * @description Background prefetch collocations for upcoming sentences (lookahead).
+         */
+        post: operations["prefetch_collocations_api_sentence_study_prefetch_collocations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/detect-collocations-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detect Collocations Batch
+         * @description Detect collocations for multiple sentences at once (max 10).
+         *     Useful for batch loading when scrolling through content.
+         *     Backend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.
+         */
+        post: operations["detect_collocations_batch_api_sentence_study_detect_collocations_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Queue
+         * @description Get sentences due for review (scheduled_review <= now).
+         */
+        get: operations["get_review_queue_api_sentence_study_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Review
+         * @description Complete a review and reschedule the sentence.
+         */
+        post: operations["complete_review_api_sentence_study_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sentence-study/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get User Profile */
+        get: operations["get_user_profile_api_sentence_study_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proficiency/word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Word Proficiency
+         * @description Explicitly update a word's status (e.g., Mark as Known).
+         */
+        put: operations["update_word_proficiency_api_proficiency_word_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proficiency/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sweep Words
+         * @description Batch mark words as known (Sweep) and analyze frequency bands.
+         */
+        post: operations["sweep_words_api_proficiency_sweep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proficiency/calibrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calibrate Proficiency
+         * @description Process a calibration session to update proficiency and diagnose syntax gaps.
+         */
+        post: operations["calibrate_proficiency_api_proficiency_calibrate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proficiency/calibration/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Calibration Session
+         * @description Get a new batch of sentences for the calibration session.
+         */
+        get: operations["get_calibration_session_api_proficiency_calibration_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proficiency/calibration/level": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Calibration Level
+         * @description Get user's saved calibration level.
+         *     Used by Reading Mode to auto-select highlight band.
+         */
+        get: operations["get_calibration_level_api_proficiency_calibration_level_get"];
+        /**
+         * Save Calibration Level
+         * @description Save user's calibration level.
+         *     Called after calibration is complete.
+         */
+        put: operations["save_calibration_level_api_proficiency_calibration_level_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/debug/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Schedule Debug
+         * @description Get detailed review schedule for debugging purposes.
+         *     Returns items grouped by date (YYYY-MM-DD), including logic trace.
+         */
+        get: operations["get_review_schedule_debug_api_review_debug_schedule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/debug/memory-curve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Curve Debug
+         * @description Get detailed debug info for memory curve analysis.
+         *     Shows ReviewLog data, interval distribution, and bucket statistics.
+         */
+        get: operations["get_memory_curve_debug_api_review_debug_memory_curve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/context/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Context
+         * @description Get context (surrounding sentences) for a review item.
+         *     Resolves the source content via ContentService.
+         */
+        get: operations["get_review_context_api_review_context__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Queue
+         * @description Get review items that are due for review (next_review_at <= now).
+         */
+        get: operations["get_review_queue_api_review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/random": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Random Review
+         * @description Get random review items for extra practice (does not affect SM-2 schedule).
+         */
+        get: operations["get_random_review_api_review_random_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Last Review
+         * @description Undo the last review action for the user.
+         *     Restores the item's state (interval, rep, EF) and deletes the log.
+         */
+        post: operations["undo_last_review_api_review_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Review
+         * @description Complete a review and update SM-2 scheduling parameters.
+         */
+        post: operations["complete_review_api_review_complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Review Item
+         * @description Create a new review item (typically called when user studies a sentence).
+         */
+        post: operations["create_review_item_api_review_create_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/memory-curve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory Curve
+         * @description Get memory curve statistics comparing theoretical Ebbinghaus curve
+         *     with user's actual retention rate at key time points.
+         *
+         *     Delegates to shared function in app.database.performance.
+         */
+        get: operations["get_memory_curve_api_review_memory_curve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review Stats
+         * @description Get overall review statistics for the user.
+         */
+        get: operations["get_review_stats_api_review_stats_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2423,6 +2393,40 @@ export interface paths {
          *     Different sentences with the same word are always logged.
          */
         post: operations["log_vocabulary_lookup_api_vocabulary_log_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vocabulary/logs/{log_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Lookup Log */
+        delete: operations["delete_lookup_log_api_vocabulary_logs__log_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vocabulary/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lookup Logs */
+        get: operations["get_lookup_logs_api_vocabulary_logs_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2502,189 +2506,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Unfamiliar Items
-         * @description Get user's unfamiliar items (words + collocations/phrases) with related signals.
-         *
-         *     Aggregates from:
-         *     1. SentenceLearningRecord.word_clicks / phrase_clicks
-         *     2. VocabLearningLog lookup history
-         *     3. ReviewItem queue metadata
-         *     4. WordProficiency difficulty signals
-         */
+        /** Get Unfamiliar Items */
         get: operations["get_unfamiliar_items_api_vocabulary_unfamiliar_items_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/audiobook/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Audiobooks
-         * @description List all available audiobooks.
-         */
-        get: operations["list_audiobooks_api_content_audiobook__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/audiobook/{book_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Audiobook
-         * @description Get audiobook content with subtitle segments for a specific track.
-         */
-        get: operations["get_audiobook_api_content_audiobook__book_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/audiobook/{book_id}/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Tracks
-         * @description Get list of tracks for an audiobook.
-         */
-        get: operations["get_tracks_api_content_audiobook__book_id__tracks_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/audiobook/{book_id}/audio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Audio
-         * @description Stream the audio file for a specific track.
-         */
-        get: operations["get_audio_api_content_audiobook__book_id__audio_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        /**
-         * Head Audio
-         * @description HEAD request for audio file (for range request support).
-         */
-        head: operations["head_audio_api_content_audiobook__book_id__audio_head"];
-        patch?: never;
-        trace?: never;
-    };
-    "/api/content/audiobook/{book_id}/transcribe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Transcribe Audiobook
-         * @description Trigger AI transcription for an audiobook track.
-         *     Generates an SRT subtitle file in the book's directory.
-         */
-        post: operations["transcribe_audiobook_api_content_audiobook__book_id__transcribe_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/transcribe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Transcribe Audio
-         * @description Accept an audio file and return transcription results.
-         *
-         *     This endpoint is designed to be called by other instances of this application
-         *     configured with RemoteTranscriptionEngine.
-         */
-        post: operations["transcribe_audio_api_transcribe_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/transcribe/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit Transcription Job
-         * @description Submit an async transcription job.
-         *
-         *     Returns quickly with a job_id. Clients should poll GET /api/transcribe/jobs/{job_id}.
-         */
-        post: operations["submit_transcription_job_api_transcribe_jobs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/transcribe/jobs/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Transcription Job Status
-         * @description Poll an async transcription job status.
-         *
-         *     Returns one of: pending, processing, completed, failed.
-         */
-        get: operations["get_transcription_job_status_api_transcribe_jobs__job_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2705,6 +2528,674 @@ export interface paths {
         /** Save Study Basket */
         put: operations["save_study_basket_api_study_basket__source_type___content_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Wordbooks */
+        get: operations["list_wordbooks_api_settings_wordbooks_get"];
+        put?: never;
+        /** Create Wordbook */
+        post: operations["create_wordbook_api_settings_wordbooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks/{book_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Wordbook File */
+        post: operations["import_wordbook_file_api_settings_wordbooks__book_id__import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Active Wordbooks */
+        patch: operations["set_active_wordbooks_api_settings_wordbooks_active_patch"];
+        trace?: never;
+    };
+    "/api/settings/wordbooks/{book_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Wordbook */
+        delete: operations["delete_wordbook_api_settings_wordbooks__book_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/wordbooks/active-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Active Wordbook Words */
+        get: operations["get_active_wordbook_words_api_settings_wordbooks_active_words_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Api Voice Token */
+        post: operations["api_voice_token_api_voice_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-lab/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Config
+         * @description Get available providers, voices, and models.
+         */
+        get: operations["get_config_api_voice_lab_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-lab/tts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tts Endpoint
+         * @description Generate speech from text.
+         */
+        post: operations["tts_endpoint_api_voice_lab_tts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-lab/stt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stt Endpoint
+         * @description Transcribe audio file.
+         */
+        post: operations["stt_endpoint_api_voice_lab_stt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-lab/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assess Endpoint
+         * @description Assess pronunciation quality.
+         */
+        post: operations["assess_endpoint_api_voice_lab_assess_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-lab/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Llm Endpoint
+         * @description Simple LLM wrapper for Voice Lab Conversation Loop.
+         */
+        post: operations["llm_endpoint_api_voice_lab_llm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-session/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Voice Session
+         * @description Start a new voice learning session.
+         */
+        post: operations["start_voice_session_api_voice_session_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-session/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Voice Session
+         * @description Update voice session with current metrics (called periodically).
+         */
+        put: operations["update_voice_session_api_voice_session_heartbeat_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voice-session/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Voice Session
+         * @description End a voice learning session.
+         */
+        post: operations["end_voice_session_api_voice_session_end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Text To Speech
+         * @description Convert text to speech and return audio stream.
+         *
+         *     Args:
+         *         text: Text to speak
+         *         voice: Optional voice name (defaults to en-US-AndrewMultilingualNeural)
+         *
+         *     Returns:
+         *         Audio stream (MP3)
+         */
+        get: operations["text_to_speech_api_tts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/negotiation/interact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Interact
+         * @description Handle user interaction in the Recursive Negotiation Loop.
+         *     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
+         */
+        post: operations["interact_api_negotiation_interact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/negotiation/next-content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Next Content
+         * @description Get the next piece of content from the content feeder.
+         *
+         *     Args:
+         *         word: Optional specific word to look up.
+         *         book: Optional book code (e.g. 'cet4', 'coca') to select words from.
+         *         book_start: Optional min sequence number (inclusive)
+         *         book_end: Optional max sequence number (inclusive)
+         *         exclude: Optional word to exclude (for SKIP functionality)
+         *         rss_url: Optional RSS feed URL (for Reading Mode)
+         *         epub_file: Optional EPUB filename (for EPUB Mode)
+         *         article_idx: Optional article index for sequential reading
+         *         sentence_idx: Optional sentence index within article
+         *
+         *     Returns:
+         *         FeedContent with a real dictionary example.
+         */
+        get: operations["get_next_content_api_negotiation_next_content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/negotiation/difficult-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Difficult Words
+         * @description Get the user's most difficult words (highest HUH? rate).
+         *
+         *     Returns:
+         *         List of words sorted by difficulty score.
+         */
+        get: operations["get_difficult_words_api_negotiation_difficult_words_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/negotiation/word-examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Word Examples
+         * @description Get ALL examples for a word, grouped by sense.
+         *
+         *     Args:
+         *         word: The word to look up.
+         *
+         *     Returns:
+         *         WordExampleSet with all senses and examples.
+         */
+        get: operations["get_word_examples_api_negotiation_word_examples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/negotiation/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Context
+         * @description Generate a micro-scenario for a given word/example.
+         */
+        post: operations["generate_context_api_negotiation_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get all context resources for a word
+         * @description Get all saved context resources for a word.
+         *     Optionally filter by context type.
+         */
+        get: operations["get_word_contexts_api_context__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/{word}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract contexts from dictionary and save
+         * @description Extract example sentences from loaded dictionaries.
+         *     Optionally save to database (default: True).
+         */
+        post: operations["extract_and_save_contexts_api_context__word__extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/{context_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get TTS audio for a context
+         * @description Generate TTS audio for a context resource.
+         *     Returns MP3 audio stream.
+         */
+        get: operations["get_context_audio_api_context__context_id__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/{context_id}/learn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update learning status for a context
+         * @description Update the learning status (unseen/learning/mastered) for a context.
+         */
+        post: operations["update_learning_status_api_context__context_id__learn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/{word}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get learning progress for a word
+         * @description Get learning progress statistics for a word.
+         *     Returns total contexts and counts by status.
+         */
+        get: operations["get_word_progress_api_context__word__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/context/id/{context_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a single context by ID
+         * @description Get a single context resource by its ID.
+         */
+        get: operations["get_context_by_id_api_context_id__context_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect Word
+         * @description Inspect a word: look up definition AND record learning context.
+         *
+         *     This endpoint:
+         *     1. Returns dictionary definition (Collins + LDOCE if available)
+         *     2. Records the source context in VocabLearningLog for later review
+         *
+         *     Example:
+         *         GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
+         */
+        get: operations["inspect_word_api_inspect_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inspect/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Word History
+         * @description Get learning history for a word: all contexts where it was encountered.
+         *
+         *     Enables "Where did I learn this word?" feature during review.
+         */
+        get: operations["get_word_history_api_inspect_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generated-images/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Generated Image
+         * @description Get cached image by word and context hash.
+         */
+        get: operations["get_generated_image_api_generated_images__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generated-images/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Image
+         * @description Generate or retrieve cached image.
+         */
+        post: operations["generate_image_api_generated_images_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/aui/debug/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Debug Render Ui
+         * @description Simulate the Agent deciding to render a UI component.
+         */
+        post: operations["debug_render_ui_api_aui_debug_render_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/aui/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit User Input to Agent
+         * @description Receives user interactions (clicks, form submits) and signals the waiting Agent.
+         *     Used for Human-in-the-Loop (HITL) flows where the agent pauses for user input.
+         */
+        post: operations["handle_aui_input_api_aui_input_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2810,6 +3301,170 @@ export interface components {
              */
             client_timestamp?: number | null;
         };
+        /** AnalyticsBatchRequest */
+        AnalyticsBatchRequest: {
+            /** Events */
+            events?: components["schemas"]["AnalyticsEventInput"][];
+        };
+        /** AnalyticsBatchResponse */
+        AnalyticsBatchResponse: {
+            /**
+             * Accepted
+             * @default 0
+             */
+            accepted: number;
+            /**
+             * Deduped
+             * @default 0
+             */
+            deduped: number;
+            /**
+             * Rejected
+             * @default 0
+             */
+            rejected: number;
+            /** Errors */
+            errors?: string[];
+        };
+        /** AnalyticsEventInput */
+        AnalyticsEventInput: {
+            /** Event Name */
+            event_name: string;
+            /** Module */
+            module: string;
+            /** Action */
+            action: string;
+            /** Source */
+            source: string;
+            /** Source Type */
+            source_type?: string | null;
+            /** Content Id */
+            content_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Position Seconds */
+            position_seconds?: number | null;
+            /** Count */
+            count?: number | null;
+            /** Success */
+            success?: boolean | null;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Event Version
+             * @default 1
+             */
+            event_version: number;
+            /** Client Event Id */
+            client_event_id?: string | null;
+            /** Dedupe Key */
+            dedupe_key: string;
+            /** Attributes */
+            attributes?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
+        /** AnalyticsEventRecord */
+        AnalyticsEventRecord: {
+            /** Id */
+            id: number;
+            /** Event Name */
+            event_name: string;
+            /** Module */
+            module: string;
+            /** Action */
+            action: string;
+            /** Source */
+            source: string;
+            /** Source Type */
+            source_type?: string | null;
+            /** Content Id */
+            content_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Position Seconds */
+            position_seconds?: number | null;
+            /** Count */
+            count?: number | null;
+            /** Success */
+            success?: boolean | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Event Version */
+            event_version: number;
+            /** Client Event Id */
+            client_event_id?: string | null;
+            /** Dedupe Key */
+            dedupe_key: string;
+            /** Attributes */
+            attributes?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+        };
+        /** AnalyticsEventsListResponse */
+        AnalyticsEventsListResponse: {
+            /** Items */
+            items?: components["schemas"]["AnalyticsEventRecord"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** AudiobookProgressUpsertRequest */
+        AudiobookProgressUpsertRequest: {
+            /**
+             * Track Index
+             * @default 0
+             */
+            track_index: number;
+            /**
+             * Position Seconds
+             * @default 0
+             */
+            position_seconds: number;
+            /**
+             * Duration Seconds
+             * @default 0
+             */
+            duration_seconds: number;
+            /**
+             * Is Finished
+             * @default false
+             */
+            is_finished: boolean;
+            /** Last Mode */
+            last_mode?: string | null;
+        };
         /** BatchEpisodesRequest */
         BatchEpisodesRequest: {
             /** Episode Ids */
@@ -2840,6 +3495,14 @@ export interface components {
         };
         /** Body_import_opml_streaming_api_podcast_opml_import_stream_post */
         Body_import_opml_streaming_api_podcast_opml_import_stream_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post */
+        Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
             /**
              * File
              * Format: binary
@@ -2893,6 +3556,8 @@ export interface components {
             file?: string | null;
             /** Audio Url */
             audio_url?: string | null;
+            /** Local File Path */
+            local_file_path?: string | null;
         };
         /** Body_transcribe_audio_api_transcribe_post */
         Body_transcribe_audio_api_transcribe_post: {
@@ -3399,6 +4064,101 @@ export interface components {
             /** Words */
             words: string[];
         };
+        /** DiscoverSourceDetailResponse */
+        DiscoverSourceDetailResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            source: components["schemas"]["SourceDetail"];
+        };
+        /**
+         * DiscoverSourceType
+         * @enum {string}
+         */
+        DiscoverSourceType: "reading" | "podcast" | "audiobook";
+        /** DiscoverSourcesResponse */
+        DiscoverSourcesResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Items */
+            items?: components["schemas"]["SourceSummary"][];
+        };
+        /** DownloadCreateResponse */
+        DownloadCreateResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            download: components["schemas"]["DownloadRecordItem"];
+        };
+        /** DownloadListResponse */
+        DownloadListResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Items */
+            items?: components["schemas"]["DownloadRecordItem"][];
+        };
+        /** DownloadRecordItem */
+        DownloadRecordItem: {
+            /** Download Id */
+            download_id: number;
+            /** Source Id */
+            source_id: string;
+            /** Item Db Id */
+            item_db_id: number;
+            /** Item Id */
+            item_id: string;
+            /** Title */
+            title: string;
+            mode?: components["schemas"]["LearningMode"] | null;
+            /** Storage Backend */
+            storage_backend: string;
+            /** Local Path */
+            local_path?: string | null;
+            /** Status */
+            status: string;
+            /** Progress Bytes */
+            progress_bytes: number;
+            /** Total Bytes */
+            total_bytes?: number | null;
+            /** Last Verified At */
+            last_verified_at?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DownloadVerifyResponse */
+        DownloadVerifyResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Download Id */
+            download_id: number;
+            /** Status */
+            status: string;
+            /** Message */
+            message: string;
+        };
         /** EpisodeResponse */
         EpisodeResponse: {
             /** Id */
@@ -3643,6 +4403,8 @@ export interface components {
         HeartbeatRequest: {
             /** Session Id */
             session_id: number;
+            /** Current Sentence Index */
+            current_sentence_index?: number | null;
             /**
              * Max Sentence Reached
              * @default 0
@@ -4131,6 +4893,11 @@ export interface components {
             last_studied_at: string;
         };
         /**
+         * LearningMode
+         * @enum {string}
+         */
+        LearningMode: "reading" | "sentence_study" | "podcast_normal" | "podcast_intensive" | "audiobook_casual" | "audiobook_timeline";
+        /**
          * LearningStatus
          * @description 学习状态
          * @enum {string}
@@ -4147,6 +4914,20 @@ export interface components {
              */
             listening_mode: "normal" | "intensive";
         };
+        /** ListeningSessionStartV2Response */
+        ListeningSessionStartV2Response: {
+            /** Session Id */
+            session_id: number;
+            /** Session Token */
+            session_token: string;
+            /**
+             * Tracking Version
+             * @default 2
+             */
+            tracking_version: number;
+            /** Started At */
+            started_at: string;
+        };
         /** ListeningSessionUpdateRequest */
         ListeningSessionUpdateRequest: {
             /** Session Id */
@@ -4160,6 +4941,50 @@ export interface components {
              * @default false
              */
             is_finished: boolean;
+        };
+        /** ListeningSnapshotIngestV2Request */
+        ListeningSnapshotIngestV2Request: {
+            /** Session Id */
+            session_id: number;
+            /** Session Token */
+            session_token?: string | null;
+            /** Seq */
+            seq: number;
+            /** Client Ts Ms */
+            client_ts_ms: number;
+            /**
+             * Position Seconds
+             * @default 0
+             */
+            position_seconds: number;
+            /**
+             * Playback Rate
+             * @default 1
+             */
+            playback_rate: number;
+            /** Is Playing */
+            is_playing: boolean;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
+            /**
+             * Is Finished
+             * @default false
+             */
+            is_finished: boolean;
+        };
+        /** ListeningSnapshotIngestV2Response */
+        ListeningSnapshotIngestV2Response: {
+            /** Accepted */
+            accepted: boolean;
+            /** Applied Delta Seconds */
+            applied_delta_seconds: number;
+            /** Server Total Active Seconds */
+            server_total_active_seconds: number;
+            /** Last Seq */
+            last_seq: number;
         };
         /**
          * LogEntryResponse
@@ -4244,6 +5069,25 @@ export interface components {
             /** Successful Reviews */
             successful_reviews: number;
         };
+        /** ModeCapabilitiesResponse */
+        ModeCapabilitiesResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Item Db Id */
+            item_db_id: number;
+            /** Mode Capabilities */
+            mode_capabilities?: {
+                [key: string]: components["schemas"]["ModeCapabilityState"];
+            };
+        };
+        /**
+         * ModeCapabilityState
+         * @enum {string}
+         */
+        ModeCapabilityState: "native" | "derivable" | "unsupported";
         /**
          * NegotiationContext
          * @description The context of what is being negotiated.
@@ -4346,6 +5190,24 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** OpenItemRequest */
+        OpenItemRequest: {
+            mode: components["schemas"]["LearningMode"];
+        };
+        /** OpenItemResponse */
+        OpenItemResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Path */
+            path: string;
+            /** Query */
+            query?: {
+                [key: string]: string;
+            };
+        };
         /**
          * OverviewRequest
          * @description Request to generate article overview with context.
@@ -4401,6 +5263,25 @@ export interface components {
         PrefetchCollocationsRequest: {
             /** Sentences */
             sentences: string[];
+        };
+        /** PrepareModeRequest */
+        PrepareModeRequest: {
+            mode: components["schemas"]["LearningMode"];
+        };
+        /** PrepareModeResponse */
+        PrepareModeResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Item Db Id */
+            item_db_id: number;
+            mode: components["schemas"]["LearningMode"];
+            /** Status */
+            status: string;
+            /** Message */
+            message: string;
         };
         /** PreviewRequest */
         PreviewRequest: {
@@ -4530,7 +5411,7 @@ export interface components {
         /** ReviewQueueResponse */
         ReviewQueueResponse: {
             /** Items */
-            items: components["schemas"]["app__models__review_schemas__ReviewQueueItem"][];
+            items: components["schemas"]["app__models__learning__review_schemas__ReviewQueueItem"][];
             /** Count */
             count: number;
         };
@@ -4573,6 +5454,67 @@ export interface components {
                 [key: string]: components["schemas"]["ReviewScheduleItem"][];
             };
         };
+        /** SaveTranscriptionResultRequest */
+        SaveTranscriptionResultRequest: {
+            /** Full Text */
+            full_text: string;
+            /** Segments */
+            segments: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ShelfItem */
+        ShelfItem: {
+            /** Item Db Id */
+            item_db_id: number;
+            /** Item Id */
+            item_id: string;
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Item Type */
+            item_type: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Mode Capabilities */
+            mode_capabilities?: {
+                [key: string]: components["schemas"]["ModeCapabilityState"];
+            };
+            /** Resources */
+            resources?: {
+                [key: string]: components["schemas"]["ShelfResourceItem"][];
+            };
+        };
+        /** ShelfResourceItem */
+        ShelfResourceItem: {
+            /** Resource Id */
+            resource_id: string;
+            /** Kind */
+            kind: string;
+            /** Mime */
+            mime?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Checksum */
+            checksum?: string | null;
+            /** Download Url */
+            download_url?: string | null;
+        };
+        /** ShelfResponse */
+        ShelfResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Items */
+            items?: components["schemas"]["ShelfItem"][];
+        };
         /** SimplifyRequest */
         SimplifyRequest: {
             /** Sentence */
@@ -4588,6 +5530,38 @@ export interface components {
             prev_sentence?: string | null;
             /** Next Sentence */
             next_sentence?: string | null;
+        };
+        /** SourceDetail */
+        SourceDetail: {
+            /** Source Id */
+            source_id: string;
+            source_type: components["schemas"]["DiscoverSourceType"];
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Supports */
+            supports?: components["schemas"]["LearningMode"][];
+            /** Detail Json */
+            detail_json?: {
+                [key: string]: unknown;
+            };
+        };
+        /** SourceSummary */
+        SourceSummary: {
+            /** Source Id */
+            source_id: string;
+            source_type: components["schemas"]["DiscoverSourceType"];
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Supports */
+            supports?: components["schemas"]["LearningMode"][];
         };
         /** StartSessionResponse */
         StartSessionResponse: {
@@ -4629,6 +5603,8 @@ export interface components {
             lookup_items?: components["schemas"]["StudyBasketLookupItem"][];
             /** Bookmarked Sentences */
             bookmarked_sentences?: components["schemas"]["StudyBasketSentenceItem"][];
+            /** Unclear Marks */
+            unclear_marks?: components["schemas"]["StudyBasketUnclearMarkItem"][];
         };
         /** StudyBasketResponse */
         StudyBasketResponse: {
@@ -4636,6 +5612,8 @@ export interface components {
             lookup_items?: components["schemas"]["StudyBasketLookupItem"][];
             /** Bookmarked Sentences */
             bookmarked_sentences?: components["schemas"]["StudyBasketSentenceItem"][];
+            /** Unclear Marks */
+            unclear_marks?: components["schemas"]["StudyBasketUnclearMarkItem"][];
             /**
              * Source Type
              * @enum {string}
@@ -4656,6 +5634,38 @@ export interface components {
             sentence_index: number;
             /** Source Id */
             source_id: string;
+        };
+        /** StudyBasketUnclearMarkItem */
+        StudyBasketUnclearMarkItem: {
+            /** Key */
+            key: string;
+            /**
+             * Sentence
+             * @default
+             */
+            sentence: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Source Id */
+            source_id: string;
+            /** Marked At Time */
+            marked_at_time?: number | null;
+            /** Start Time */
+            start_time: number;
+            /** End Time */
+            end_time: number;
+            /**
+             * Mark Count
+             * @default 1
+             */
+            mark_count: number;
+            /** Last Marked At */
+            last_marked_at?: string | null;
+            /**
+             * Auto Replay Count Used
+             * @default 2
+             */
+            auto_replay_count_used: number;
         };
         /**
          * StudyHighlightsResponse
@@ -4698,6 +5708,91 @@ export interface components {
             /** Rss Url */
             rss_url: string;
         };
+        /** SubscriptionCreateRequest */
+        SubscriptionCreateRequest: {
+            /** Source Id */
+            source_id: string;
+        };
+        /** SubscriptionCreateResponse */
+        SubscriptionCreateResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            subscription: components["schemas"]["SubscriptionInfo"];
+        };
+        /** SubscriptionInfo */
+        SubscriptionInfo: {
+            /** Subscription Id */
+            subscription_id: number;
+            /** Source Id */
+            source_id: string;
+            /** Status */
+            status: string;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /** Last Opened At */
+            last_opened_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SubscriptionListItem */
+        SubscriptionListItem: {
+            /** Subscription Id */
+            subscription_id: number;
+            /** Source Id */
+            source_id: string;
+            /** Status */
+            status: string;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /** Last Opened At */
+            last_opened_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            source_type: components["schemas"]["DiscoverSourceType"];
+            /** Title */
+            title: string;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Supports */
+            supports?: components["schemas"]["LearningMode"][];
+        };
+        /** SubscriptionListResponse */
+        SubscriptionListResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Items */
+            items?: components["schemas"]["SubscriptionListItem"][];
+        };
         /** SweepPayload */
         SweepPayload: {
             /** Swept Words */
@@ -4724,26 +5819,22 @@ export interface components {
             /** Expires In */
             expires_in: number;
         };
+        /** TranscribeRequest */
+        TranscribeRequest: {
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+            /** Remote Url */
+            remote_url?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+        };
         /** TranscribeResponse */
         TranscribeResponse: {
             /** Status */
             status: string;
-            /** Message */
-            message: string;
-        };
-        /** TranscriptionProbeRequest */
-        TranscriptionProbeRequest: {
-            /** Remote Url */
-            remote_url: string;
-            /** Api Key */
-            api_key?: string | null;
-        };
-        /** TranscriptionProbeResponse */
-        TranscriptionProbeResponse: {
-            /** Ok */
-            ok: boolean;
-            /** Status Code */
-            status_code: number;
             /** Message */
             message: string;
         };
@@ -4857,6 +5948,23 @@ export interface components {
             /** Audio Play Count */
             audio_play_count?: number | null;
         };
+        /** UserActivityBasicStats */
+        UserActivityBasicStats: {
+            /**
+             * Total Events
+             * @default 0
+             */
+            total_events: number;
+            /** Module Counts */
+            module_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Active Days
+             * @default 0
+             */
+            active_days: number;
+        };
         /**
          * UserIntention
          * @description The user's non-verbal signal.
@@ -4937,6 +6045,8 @@ export interface components {
         };
         /** VocabularyContext */
         VocabularyContext: {
+            /** Id */
+            id?: number | null;
             /** Source Type */
             source_type: string;
             /** Source Id */
@@ -4954,6 +6064,46 @@ export interface components {
             created_at: string;
             /** Word */
             word: string;
+        };
+        /** VocabularyDeleteResponse */
+        VocabularyDeleteResponse: {
+            /** Status */
+            status: string;
+            /** Deleted Log Id */
+            deleted_log_id: number;
+            /**
+             * Review Item Updated
+             * @default false
+             */
+            review_item_updated: boolean;
+            /**
+             * Review Item Deleted
+             * @default false
+             */
+            review_item_deleted: boolean;
+        };
+        /** VocabularyLogItem */
+        VocabularyLogItem: {
+            /** Id */
+            id: number;
+            /** Word */
+            word: string;
+            /** Source Type */
+            source_type: string;
+            /** Source Id */
+            source_id?: string | null;
+            /** Context Sentence */
+            context_sentence?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Is Mastered
+             * @default false
+             */
+            is_mastered: boolean;
         };
         /** VocabularyLogRequest */
         VocabularyLogRequest: {
@@ -5059,22 +6209,79 @@ export interface components {
              */
             status: string;
         };
-        /** TranscribeRequest */
-        app__api__routers__audiobook__TranscribeRequest: {
+        /** WordbookActiveWordsResponse */
+        WordbookActiveWordsResponse: {
+            /** Words */
+            words?: string[];
             /**
-             * Force
-             * @default false
+             * Total
+             * @default 0
              */
-            force: boolean;
-            /** Remote Url */
-            remote_url?: string | null;
-            /** Api Key */
-            api_key?: string | null;
+            total: number;
+        };
+        /** WordbookCreateRequest */
+        WordbookCreateRequest: {
+            /** Name */
+            name: string;
+        };
+        /** WordbookCreateResponse */
+        WordbookCreateResponse: {
+            item: components["schemas"]["WordbookSummary"];
+        };
+        /** WordbookImportResponse */
+        WordbookImportResponse: {
+            /** Book Id */
+            book_id: number;
+            /** Imported Count */
+            imported_count: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** WordbookListResponse */
+        WordbookListResponse: {
+            /** Items */
+            items?: components["schemas"]["WordbookSummary"][];
+        };
+        /** WordbookSetActiveRequest */
+        WordbookSetActiveRequest: {
+            /** Book Ids */
+            book_ids?: number[];
+        };
+        /** WordbookSetActiveResponse */
+        WordbookSetActiveResponse: {
+            /** Active Book Ids */
+            active_book_ids?: number[];
+        };
+        /** WordbookSummary */
+        WordbookSummary: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Word Count
+             * @default 0
+             */
+            word_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** EndSessionRequest */
-        app__api__routers__reading__EndSessionRequest: {
+        app__api__routers__content_interfaces__reading__EndSessionRequest: {
             /** Session Id */
             session_id: number;
+            /** Current Sentence Index */
+            current_sentence_index?: number | null;
             /**
              * Max Sentence Reached
              * @default 0
@@ -5097,7 +6304,7 @@ export interface components {
             scroll_jump_count: number | null;
         };
         /** StartSessionRequest */
-        app__api__routers__reading__StartSessionRequest: {
+        app__api__routers__content_interfaces__reading__StartSessionRequest: {
             /** Source Type */
             source_type: string;
             /** Source Id */
@@ -5110,21 +6317,21 @@ export interface components {
             total_sentences: number;
         };
         /** EndSessionRequest */
-        app__api__routers__voice_session__EndSessionRequest: {
+        app__api__routers__voice_interfaces__voice_session__EndSessionRequest: {
             /** Session Id */
             session_id: number;
             /** Total Active Seconds */
             total_active_seconds: number;
         };
         /** StartSessionRequest */
-        app__api__routers__voice_session__StartSessionRequest: {
+        app__api__routers__voice_interfaces__voice_session__StartSessionRequest: {
             /** Source Type */
             source_type?: string | null;
             /** Source Id */
             source_id?: string | null;
         };
         /** ReviewQueueItem */
-        app__models__review_schemas__ReviewQueueItem: {
+        app__models__learning__review_schemas__ReviewQueueItem: {
             /** Id */
             id: number;
             /** Source Id */
@@ -5150,7 +6357,7 @@ export interface components {
          * ReviewQueueItem
          * @description Item in the review queue.
          */
-        app__models__sentence_study_schemas__ReviewQueueItem: {
+        app__models__learning__sentence_study_schemas__ReviewQueueItem: {
             /** Record Id */
             record_id: number;
             /** Source Type */
@@ -5443,177 +6650,13 @@ export interface operations {
             };
         };
     };
-    api_voice_token_api_voice_token_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoiceTokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_dict_asset_dict_assets__file_path__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                file_path: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_resource_legacy_dict_resource_get: {
-        parameters: {
-            query: {
-                path: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_dict_lookup_api_dictionary_lookup_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DictionaryLookupRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_dict_context_api_dictionary_context_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DictionaryContextRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_collins_word_api_dictionary_collins__word__get: {
+    api_get_performance_api_performance_get: {
         parameters: {
             query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
+                days?: number;
             };
             header?: never;
-            path: {
-                word: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5624,7 +6667,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollinsWord"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5638,16 +6681,15 @@ export interface operations {
             };
         };
     };
-    get_ldoce_word_api_dictionary_ldoce__word__get: {
+    api_get_study_time_detail_api_performance_study_time_get: {
         parameters: {
             query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
+                days?: number;
+                /** @description User's IANA timezone (e.g., Asia/Shanghai, America/New_York) */
+                tz?: string;
             };
             header?: never;
-            path: {
-                word: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5658,7 +6700,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LDOCEWord"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5672,17 +6714,11 @@ export interface operations {
             };
         };
     };
-    get_dictionary_word_api_dictionary__source___word__get: {
+    get_health_api_verify_health_get: {
         parameters: {
-            query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
-            };
+            query?: never;
             header?: never;
-            path: {
-                source: "collins" | "ldoce";
-                word: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5693,16 +6729,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollinsWord"] | components["schemas"]["LDOCEWord"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["HealthCheckResponse"];
                 };
             };
         };
@@ -5842,6 +6869,41 @@ export interface operations {
             query: {
                 source_id: string;
                 path: string;
+                token?: string | null;
+                access_token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_continue_items_api_content_continue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -5890,683 +6952,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_get_performance_api_performance_get: {
-        parameters: {
-            query?: {
-                days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_get_study_time_detail_api_performance_study_time_get: {
-        parameters: {
-            query?: {
-                days?: number;
-                /** @description User's IANA timezone (e.g., Asia/Shanghai, America/New_York) */
-                tz?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_config_api_voice_lab_config_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    tts_endpoint_api_voice_lab_tts_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/x-www-form-urlencoded": components["schemas"]["Body_tts_endpoint_api_voice_lab_tts_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    stt_endpoint_api_voice_lab_stt_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_stt_endpoint_api_voice_lab_stt_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    assess_endpoint_api_voice_lab_assess_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_assess_endpoint_api_voice_lab_assess_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    llm_endpoint_api_voice_lab_llm_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/x-www-form-urlencoded": components["schemas"]["Body_llm_endpoint_api_voice_lab_llm_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    debug_render_ui_api_aui_debug_render_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DebugRenderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AUIRenderPacket"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    handle_aui_input_api_aui_input_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AUIUserInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_word_contexts_api_context__word__get: {
-        parameters: {
-            query?: {
-                context_type?: components["schemas"]["ContextType"] | null;
-            };
-            header?: never;
-            path: {
-                word: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextResourceWithAudio"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    extract_and_save_contexts_api_context__word__extract_post: {
-        parameters: {
-            query?: {
-                save?: boolean;
-            };
-            header?: never;
-            path: {
-                word: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextResource"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_context_audio_api_context__context_id__audio_get: {
-        parameters: {
-            query?: {
-                voice?: string | null;
-            };
-            header?: never;
-            path: {
-                context_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_learning_status_api_context__context_id__learn_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                context_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateLearningStatusRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_word_progress_api_context__word__progress_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                word: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WordContextProgress"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_context_by_id_api_context_id__context_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                context_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextResource"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    text_to_speech_api_tts_get: {
-        parameters: {
-            query: {
-                /** @description Text to convert to speech */
-                text: string;
-                /** @description Optional voice name */
-                voice?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    interact_api_negotiation_interact_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NegotiationRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NegotiationResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_next_content_api_negotiation_next_content_get: {
-        parameters: {
-            query?: {
-                word?: string;
-                book?: string;
-                book_start?: number;
-                book_end?: number;
-                exclude?: string;
-                rss_url?: string;
-                epub_file?: string;
-                article_idx?: number;
-                sentence_idx?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedContent"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_difficult_words_api_negotiation_difficult_words_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WordProficiencyResponse"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_word_examples_api_negotiation_word_examples_get: {
-        parameters: {
-            query: {
-                word: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_context_api_negotiation_context_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContextRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContextResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6665,76 +7050,6 @@ export interface operations {
             };
         };
     };
-    inspect_word_api_inspect_get: {
-        parameters: {
-            query: {
-                word: string;
-                /** @description Source type: epub, rss, podcast, plain_text, dictionary */
-                source_type?: string | null;
-                /** @description Source identifier: e.g., 'epub:economist_2024_01' */
-                source_id?: string | null;
-                /** @description The sentence where the word was encountered */
-                context?: string | null;
-                /** @description Audio timestamp in seconds (for podcast/audio sources) */
-                timestamp?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_word_history_api_inspect_history_get: {
-        parameters: {
-            query: {
-                word: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     api_start_reading_api_reading_start_post: {
         parameters: {
             query?: never;
@@ -6744,7 +7059,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__api__routers__reading__StartSessionRequest"];
+                "application/json": components["schemas"]["app__api__routers__content_interfaces__reading__StartSessionRequest"];
             };
         };
         responses: {
@@ -6843,7 +7158,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__api__routers__reading__EndSessionRequest"];
+                "application/json": components["schemas"]["app__api__routers__content_interfaces__reading__EndSessionRequest"];
             };
         };
         responses: {
@@ -6887,18 +7202,14 @@ export interface operations {
             };
         };
     };
-    update_word_proficiency_api_proficiency_word_put: {
+    list_audiobooks_api_content_audiobook__get: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WordUpdatePayload"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -6909,91 +7220,17 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
-    sweep_words_api_proficiency_sweep_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SweepPayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    calibrate_proficiency_api_proficiency_calibrate_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CalibrationPayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_calibration_session_api_proficiency_calibration_session_get: {
+    get_audiobook_api_content_audiobook__book_id__get: {
         parameters: {
             query?: {
-                level?: number;
-                count?: number;
+                track?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                book_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -7018,85 +7255,12 @@ export interface operations {
             };
         };
     };
-    get_calibration_level_api_proficiency_calibration_level_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    save_calibration_level_api_proficiency_calibration_level_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CalibrationLevelPayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_last_session_api_sentence_study_last_session_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LastSessionResponse"] | null;
-                };
-            };
-        };
-    };
-    get_study_progress_api_sentence_study__source_id__progress_get: {
+    get_audiobook_progress_api_content_audiobook__book_id__progress_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                source_id: string;
+                book_id: string;
             };
             cookie?: never;
         };
@@ -7108,72 +7272,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudyProgressResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_study_highlights_api_sentence_study__source_id__study_highlights_get: {
-        parameters: {
-            query?: {
-                total_sentences?: number;
-            };
-            header?: never;
-            path: {
-                source_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudyHighlightsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    record_learning_api_sentence_study_record_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RecordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
                     "application/json": unknown;
                 };
             };
@@ -7188,594 +7286,18 @@ export interface operations {
             };
         };
     };
-    simplify_sentence_api_sentence_study_simplify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SimplifyRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_overview_api_sentence_study_overview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OverviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    explain_word_in_context_api_sentence_study_explain_word_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExplainWordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    explain_word_sync_api_sentence_study_explain_word_sync_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExplainWordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    detect_collocations_api_sentence_study_detect_collocations_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DetectCollocationsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DetectCollocationsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    prefetch_collocations_api_sentence_study_prefetch_collocations_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrefetchCollocationsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    detect_collocations_batch_api_sentence_study_detect_collocations_batch_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DetectCollocationsBatchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DetectCollocationsBatchResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_review_queue_api_sentence_study_queue_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["app__models__sentence_study_schemas__ReviewQueueItem"][];
-                };
-            };
-        };
-    };
-    complete_review_api_sentence_study_review_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_user_profile_api_sentence_study_profile_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProfileResponse"];
-                };
-            };
-        };
-    };
-    start_voice_session_api_voice_session_start_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__routers__voice_session__StartSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartSessionResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_voice_session_api_voice_session_heartbeat_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    end_voice_session_api_voice_session_end_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__routers__voice_session__EndSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_review_schedule_debug_api_review_debug_schedule_get: {
-        parameters: {
-            query?: {
-                days?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewScheduleResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_memory_curve_debug_api_review_debug_memory_curve_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemoryCurveDebugResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_review_context_api_review_context__item_id__get: {
+    upsert_audiobook_progress_api_content_audiobook__book_id__progress_put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                item_id: number;
+                book_id: string;
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewContextResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_review_queue_api_review_queue_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewQueueResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_random_review_api_review_random_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewQueueResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    undo_last_review_api_review_undo_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["app__models__review_schemas__ReviewQueueItem"];
-                };
-            };
-        };
-    };
-    complete_review_api_review_complete_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CompleteReviewRequest"];
+                "application/json": components["schemas"]["AudiobookProgressUpsertRequest"];
             };
         };
         responses: {
@@ -7785,7 +7307,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompleteReviewResponse"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -7799,64 +7321,13 @@ export interface operations {
             };
         };
     };
-    create_review_item_api_review_create_post: {
+    get_tracks_api_content_audiobook__book_id__tracks_get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateReviewRequest"];
+            path: {
+                book_id: string;
             };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateReviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_memory_curve_api_review_memory_curve_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemoryCurveResponse"];
-                };
-            };
-        };
-    };
-    get_review_stats_api_review_stats_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -7870,37 +7341,25 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-        };
-    };
-    get_health_api_verify_health_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthCheckResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
-    get_generated_image_api_generated_images__word__get: {
+    get_audio_api_content_audiobook__book_id__audio_get: {
         parameters: {
-            query: {
-                /** @description Context hash of the sentence */
-                context_hash: string;
+            query?: {
+                track?: number;
             };
             header?: never;
             path: {
-                word: string;
+                book_id: string;
             };
             cookie?: never;
         };
@@ -7926,16 +7385,84 @@ export interface operations {
             };
         };
     };
-    generate_image_api_generated_images_generate_post: {
+    head_audio_api_content_audiobook__book_id__audio_head: {
+        parameters: {
+            query?: {
+                track?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cover_api_content_audiobook__book_id__cover_get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                book_id: string;
+            };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_audiobook_api_content_audiobook__book_id__transcribe_post: {
+        parameters: {
+            query?: {
+                track?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["GenerateImageRequest"];
+                "application/json": components["schemas"]["TranscribeRequest"] | null;
             };
         };
         responses: {
@@ -8503,6 +8030,26 @@ export interface operations {
             };
         };
     };
+    cleanup_unsubscribed_progress_api_podcast_progress_cleanup_unsubscribed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     get_favorites_api_podcast_favorites_get: {
         parameters: {
             query?: {
@@ -8604,6 +8151,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FavoriteToggleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_session_v2_api_podcast_session_start_v2_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListeningSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListeningSessionStartV2Response"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_session_v2_api_podcast_session_ingest_v2_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListeningSnapshotIngestV2Request"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListeningSnapshotIngestV2Response"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_session_v2_api_podcast_session_end_v2_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListeningSnapshotIngestV2Request"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListeningSnapshotIngestV2Response"];
                 };
             };
             /** @description Validation Error */
@@ -8919,53 +8565,18 @@ export interface operations {
             };
         };
     };
-    probe_transcription_service_api_podcast_transcription_probe_post: {
+    save_transcription_result_api_podcast_episode__episode_id__transcription_result_post: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TranscriptionProbeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranscriptionProbeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    transcribe_episode_api_podcast_episode__episode_id__transcribe_post: {
-        parameters: {
-            query?: {
-                force?: boolean;
-            };
             header?: never;
             path: {
                 episode_id: number;
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["app__api__routers__audiobook__TranscribeRequest"] | null;
+                "application/json": components["schemas"]["SaveTranscriptionResultRequest"];
             };
         };
         responses: {
@@ -8985,6 +8596,1805 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_sources_api_discover_sources_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverSourcesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_source_detail_api_discover_sources__source_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverSourceDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subscriptions_api_subscriptions_get: {
+        parameters: {
+            query?: {
+                source_type?: components["schemas"]["DiscoverSourceType"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_subscription_api_subscriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_subscription_api_subscriptions__subscription_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscription_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subscription_shelf_api_subscriptions__subscription_id__shelf_get: {
+        parameters: {
+            query?: {
+                include_cover?: boolean;
+            };
+            header?: never;
+            path: {
+                subscription_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_subscription_shelf_api_subscriptions__subscription_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subscription_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_modes_api_shelf_items__item_db_id__modes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_db_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModeCapabilitiesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_mode_api_shelf_items__item_db_id__prepare_mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_db_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareModeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_item_api_shelf_items__item_db_id__open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_db_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_native_item_api_shelf_items__item_db_id__download_post: {
+        parameters: {
+            query?: {
+                mode?: string | null;
+            };
+            header?: never;
+            path: {
+                item_db_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_downloads_api_downloads_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadListResponse"];
+                };
+            };
+        };
+    };
+    get_download_api_downloads__download_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_download_api_downloads__download_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_download_api_downloads__download_id__verify_post: {
+        parameters: {
+            query?: {
+                strict?: boolean;
+            };
+            header?: never;
+            path: {
+                download_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadVerifyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_audio_api_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_audio_api_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_transcription_job_api_transcribe_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_transcription_job_api_transcribe_jobs_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transcription_job_status_api_transcribe_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_events_api_analytics_events_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyticsBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_events_api_analytics_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                module?: string | null;
+                event_name?: string | null;
+                start_at?: string | null;
+                end_at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsEventsListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_basic_stats_api_analytics_stats_basic_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserActivityBasicStats"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dict_asset_dict_assets__file_path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_resource_legacy_dict_resource_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_dict_lookup_api_dictionary_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictionaryLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_dict_context_api_dictionary_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictionaryContextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_collins_word_api_dictionary_collins__word__get: {
+        parameters: {
+            query?: {
+                /** @description Include raw HTML for debugging */
+                include_raw_html?: boolean;
+            };
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollinsWord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ldoce_word_api_dictionary_ldoce__word__get: {
+        parameters: {
+            query?: {
+                /** @description Include raw HTML for debugging */
+                include_raw_html?: boolean;
+            };
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LDOCEWord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dictionary_word_api_dictionary__source___word__get: {
+        parameters: {
+            query?: {
+                /** @description Include raw HTML for debugging */
+                include_raw_html?: boolean;
+            };
+            header?: never;
+            path: {
+                source: "collins" | "ldoce";
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollinsWord"] | components["schemas"]["LDOCEWord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_last_session_api_sentence_study_last_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastSessionResponse"] | null;
+                };
+            };
+        };
+    };
+    get_study_progress_api_sentence_study__source_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_study_highlights_api_sentence_study__source_id__study_highlights_get: {
+        parameters: {
+            query?: {
+                total_sentences?: number;
+            };
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyHighlightsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_learning_api_sentence_study_record_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    simplify_sentence_api_sentence_study_simplify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimplifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_overview_api_sentence_study_overview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explain_word_in_context_api_sentence_study_explain_word_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainWordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explain_word_sync_api_sentence_study_explain_word_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainWordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detect_collocations_api_sentence_study_detect_collocations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetectCollocationsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectCollocationsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prefetch_collocations_api_sentence_study_prefetch_collocations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrefetchCollocationsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detect_collocations_batch_api_sentence_study_detect_collocations_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetectCollocationsBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectCollocationsBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_queue_api_sentence_study_queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__models__learning__sentence_study_schemas__ReviewQueueItem"][];
+                };
+            };
+        };
+    };
+    complete_review_api_sentence_study_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_profile_api_sentence_study_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    update_word_proficiency_api_proficiency_word_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordUpdatePayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sweep_words_api_proficiency_sweep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SweepPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calibrate_proficiency_api_proficiency_calibrate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibrationPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_calibration_session_api_proficiency_calibration_session_get: {
+        parameters: {
+            query?: {
+                level?: number;
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_calibration_level_api_proficiency_calibration_level_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    save_calibration_level_api_proficiency_calibration_level_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibrationLevelPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_schedule_debug_api_review_debug_schedule_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_memory_curve_debug_api_review_debug_memory_curve_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryCurveDebugResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_context_api_review_context__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewContextResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_queue_api_review_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_random_review_api_review_random_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_last_review_api_review_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__models__learning__review_schemas__ReviewQueueItem"];
+                };
+            };
+        };
+    };
+    complete_review_api_review_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_review_item_api_review_create_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_memory_curve_api_review_memory_curve_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryCurveResponse"];
+                };
+            };
+        };
+    };
+    get_review_stats_api_review_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -9009,6 +10419,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lookup_log_api_vocabulary_logs__log_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                log_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lookup_logs_api_vocabulary_logs_get: {
+        parameters: {
+            query?: {
+                source_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyLogItem"][];
                 };
             };
             /** @description Validation Error */
@@ -9142,296 +10616,6 @@ export interface operations {
             };
         };
     };
-    list_audiobooks_api_content_audiobook__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    get_audiobook_api_content_audiobook__book_id__get: {
-        parameters: {
-            query?: {
-                track?: number;
-            };
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_tracks_api_content_audiobook__book_id__tracks_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_audio_api_content_audiobook__book_id__audio_get: {
-        parameters: {
-            query?: {
-                track?: number;
-            };
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    head_audio_api_content_audiobook__book_id__audio_head: {
-        parameters: {
-            query?: {
-                track?: number;
-            };
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    transcribe_audiobook_api_content_audiobook__book_id__transcribe_post: {
-        parameters: {
-            query?: {
-                track?: number;
-            };
-            header?: never;
-            path: {
-                book_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["app__api__routers__audiobook__TranscribeRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    transcribe_audio_api_transcribe_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_transcribe_audio_api_transcribe_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    submit_transcription_job_api_transcribe_jobs_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_submit_transcription_job_api_transcribe_jobs_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_transcription_job_status_api_transcribe_jobs__job_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-api-key"?: string | null;
-            };
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_study_basket_api_study_basket__source_type___content_id__get: {
         parameters: {
             query?: never;
@@ -9487,6 +10671,1060 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyBasketResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_wordbooks_api_settings_wordbooks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookListResponse"];
+                };
+            };
+        };
+    };
+    create_wordbook_api_settings_wordbooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordbookCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_active_wordbooks_api_settings_wordbooks_active_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordbookSetActiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookSetActiveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_wordbook_api_settings_wordbooks__book_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_wordbook_words_api_settings_wordbooks_active_words_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordbookActiveWordsResponse"];
+                };
+            };
+        };
+    };
+    api_voice_token_api_voice_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_config_api_voice_lab_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    tts_endpoint_api_voice_lab_tts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_tts_endpoint_api_voice_lab_tts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stt_endpoint_api_voice_lab_stt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_stt_endpoint_api_voice_lab_stt_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assess_endpoint_api_voice_lab_assess_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_assess_endpoint_api_voice_lab_assess_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_endpoint_api_voice_lab_llm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_llm_endpoint_api_voice_lab_llm_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_voice_session_api_voice_session_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__routers__voice_interfaces__voice_session__StartSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_voice_session_api_voice_session_heartbeat_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_voice_session_api_voice_session_end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__routers__voice_interfaces__voice_session__EndSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    text_to_speech_api_tts_get: {
+        parameters: {
+            query: {
+                /** @description Text to convert to speech */
+                text: string;
+                /** @description Optional voice name */
+                voice?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    interact_api_negotiation_interact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NegotiationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NegotiationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_next_content_api_negotiation_next_content_get: {
+        parameters: {
+            query?: {
+                word?: string | null;
+                book?: string | null;
+                book_start?: number | null;
+                book_end?: number | null;
+                exclude?: string | null;
+                rss_url?: string | null;
+                epub_file?: string | null;
+                article_idx?: number | null;
+                sentence_idx?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedContent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_difficult_words_api_negotiation_difficult_words_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordProficiencyResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_word_examples_api_negotiation_word_examples_get: {
+        parameters: {
+            query: {
+                word: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_context_api_negotiation_context_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_word_contexts_api_context__word__get: {
+        parameters: {
+            query?: {
+                context_type?: components["schemas"]["ContextType"] | null;
+            };
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResourceWithAudio"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_and_save_contexts_api_context__word__extract_post: {
+        parameters: {
+            query?: {
+                save?: boolean;
+            };
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResource"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_context_audio_api_context__context_id__audio_get: {
+        parameters: {
+            query?: {
+                voice?: string | null;
+            };
+            header?: never;
+            path: {
+                context_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_learning_status_api_context__context_id__learn_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLearningStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_word_progress_api_context__word__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordContextProgress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_context_by_id_api_context_id__context_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                context_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResource"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_word_api_inspect_get: {
+        parameters: {
+            query: {
+                word: string;
+                /** @description Source type: epub, rss, podcast, plain_text, dictionary */
+                source_type?: string | null;
+                /** @description Source identifier: e.g., 'epub:economist_2024_01' */
+                source_id?: string | null;
+                /** @description The sentence where the word was encountered */
+                context?: string | null;
+                /** @description Audio timestamp in seconds (for podcast/audio sources) */
+                timestamp?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_word_history_api_inspect_history_get: {
+        parameters: {
+            query: {
+                word: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_generated_image_api_generated_images__word__get: {
+        parameters: {
+            query: {
+                /** @description Context hash of the sentence */
+                context_hash: string;
+            };
+            header?: never;
+            path: {
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_image_api_generated_images_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateImageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    debug_render_ui_api_aui_debug_render_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebugRenderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AUIRenderPacket"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_aui_input_api_aui_input_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AUIUserInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -370,3 +370,55 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
             file=upload3, audio_url=None, api_key="k1"
         )
     assert exc4.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_submit_job_accepts_local_file_path_for_loopback_runtime(monkeypatch):
+    router._jobs.clear()
+
+    created_tasks = []
+
+    class _AudioInputLocal:
+        def __init__(self, _local_path, _is_temp=False):
+            self.path = _local_path
+            self.is_temp = _is_temp
+
+        @staticmethod
+        def from_file(path):
+            return _AudioInputLocal(path, False)
+
+        def cleanup(self):
+            pass
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    monkeypatch.setattr(router, "AudioInput", _AudioInputLocal)
+    monkeypatch.setattr(router, "uuid4", lambda: SimpleNamespace(hex="job-local"))
+    monkeypatch.setattr(router.asyncio, "create_task", fake_create_task)
+
+    submitted = await router.submit_transcription_job(
+        file=None,
+        audio_url=None,
+        api_key=router.LOCAL_RUNTIME_API_KEY_SENTINEL,
+        local_file_path="C:/Downloads/podcasts/42.mp3",
+    )
+
+    assert submitted == {"job_id": "job-local", "status": router._JobStatus.PENDING}
+    assert len(created_tasks) == 1
+    assert router._jobs["job-local"]["status"] == router._JobStatus.PENDING
+
+
+@pytest.mark.asyncio
+async def test_submit_job_rejects_local_file_path_for_remote_clients(monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await router.submit_transcription_job(
+            file=None,
+            audio_url=None,
+            api_key="k1",
+            local_file_path="C:/Downloads/podcasts/42.mp3",
+        )
+
+    assert exc.value.status_code == 400
