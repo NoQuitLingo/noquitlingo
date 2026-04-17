@@ -34,6 +34,40 @@ describe("mapVocabularyLookupLogsToItems", () => {
     expect(items[0].count).toBe(2);
     expect(items[0].id).toBe(22);
     expect(items[0].sentenceIndex).toBe(8);
+    expect(items[0].createdAt).toBe("2026-04-01T09:05:00.000Z");
+  });
+
+  it("keeps earliest lookup first after deduping repeated clicks", () => {
+    const logs = [
+      makeLog({
+        id: 50,
+        word: "later",
+        context_sentence: "Later sentence.",
+        created_at: "2026-04-01T10:10:00.000Z",
+      }),
+      makeLog({
+        id: 51,
+        word: "earlier",
+        context_sentence: "Earlier sentence.",
+        created_at: "2026-04-01T10:00:00.000Z",
+      }),
+      makeLog({
+        id: 52,
+        word: "earlier",
+        context_sentence: "Earlier sentence.",
+        created_at: "2026-04-01T10:20:00.000Z",
+      }),
+    ];
+
+    const items = mapVocabularyLookupLogsToItems(
+      logs,
+      (sentence) => (sentence === "Earlier sentence." ? 1 : 2),
+      "epub:book:1",
+    );
+
+    expect(items.map((item) => item.text)).toEqual(["earlier", "later"]);
+    expect(items[0].count).toBe(2);
+    expect(items[0].createdAt).toBe("2026-04-01T10:00:00.000Z");
   });
 
   it("keeps separate cards when sentence index differs", () => {

@@ -43,13 +43,14 @@ export const upsertLookupItem = (
       sentence: input.sentence || next[idx].sentence,
       sentenceIndex: input.sentenceIndex,
       sourceId: input.sourceId,
-      createdAt: now,
+      createdAt: next[idx].createdAt || now,
       count: next[idx].count + 1,
     };
     return next;
   }
 
   return [
+    ...prev,
     {
       key: input.key,
       id: input.id,
@@ -60,7 +61,6 @@ export const upsertLookupItem = (
       createdAt: now,
       count: 1,
     },
-    ...prev,
   ];
 };
 

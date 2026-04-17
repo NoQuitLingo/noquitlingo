@@ -8,8 +8,21 @@ import {
 } from "./markerMode";
 
 describe("upsertLookupItem", () => {
-  it("adds a new lookup item at the top", () => {
-    const next = upsertLookupItem([], {
+  it("appends a new lookup item to preserve insertion order", () => {
+    const prev = [
+      {
+        key: "id:7",
+        id: 7,
+        text: "anchor",
+        sentence: "Drop anchor.",
+        sentenceIndex: 1,
+        sourceId: "epub:book:1",
+        createdAt: "2026-03-23T09:00:00.000Z",
+        count: 1,
+      },
+    ];
+
+    const next = upsertLookupItem(prev, {
       key: "epub:3:focus",
       text: "focus",
       sentence: "Stay focused.",
@@ -18,8 +31,8 @@ describe("upsertLookupItem", () => {
       createdAt: "2026-03-23T10:00:00.000Z",
     });
 
-    expect(next).toHaveLength(1);
-    expect(next[0]).toMatchObject({
+    expect(next).toHaveLength(2);
+    expect(next[1]).toMatchObject({
       key: "epub:3:focus",
       text: "focus",
       count: 1,
@@ -54,6 +67,7 @@ describe("upsertLookupItem", () => {
     expect(next[0].count).toBe(2);
     expect(next[0].sentence).toBe("New sentence");
     expect(next[0].sentenceIndex).toBe(2);
+    expect(next[0].createdAt).toBe("2026-03-23T09:00:00.000Z");
   });
 
   it("increments existing item by semantic identity when key differs", () => {
@@ -82,6 +96,7 @@ describe("upsertLookupItem", () => {
     expect(next).toHaveLength(1);
     expect(next[0].id).toBe(11);
     expect(next[0].count).toBe(2);
+    expect(next[0].createdAt).toBe("2026-03-23T09:00:00.000Z");
   });
 });
 

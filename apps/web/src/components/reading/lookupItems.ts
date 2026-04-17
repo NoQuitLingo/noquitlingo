@@ -36,12 +36,14 @@ export const mapVocabularyLookupLogsToItems = (
       const existingTs = new Date(existing.createdAt).getTime();
       const nextTs = new Date(log.created_at).getTime();
       if (nextTs > existingTs) {
-        existing.createdAt = log.created_at;
         existing.id = log.id;
         existing.key = `id:${log.id}`;
         if (sentence) {
           existing.sentence = sentence;
         }
+      }
+      if (nextTs < existingTs) {
+        existing.createdAt = log.created_at;
       }
       return;
     }
@@ -60,6 +62,6 @@ export const mapVocabularyLookupLogsToItems = (
   });
 
   return Array.from(dedup.values()).sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
   );
 };
