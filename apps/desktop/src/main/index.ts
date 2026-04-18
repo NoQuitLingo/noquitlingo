@@ -21,6 +21,7 @@ import {
 import { join } from "node:path";
 import {
   IPC_CHANNELS,
+  type DesktopRendererLogPayload,
   type DesktopNotificationRequest,
   type RuntimeInfo,
 } from "../shared/ipc";
@@ -231,6 +232,72 @@ function logDesktop(message: string): void {
     .catch(() => {
       // Ignore file logging failures.
     });
+}
+
+function sanitizeRendererLogPayload(
+  rawPayload: unknown,
+): DesktopRendererLogPayload | null {
+  if (!rawPayload || typeof rawPayload !== "object") {
+    return null;
+  }
+
+  const candidate = rawPayload as Record<string, unknown>;
+  const message = typeof candidate.message === "string" ? candidate.message : "";
+  const level = typeof candidate.level === "string" ? candidate.level : "info";
+  const category =
+    typeof candidate.category === "string" ? candidate.category : "general";
+  const timestamp =
+    typeof candidate.timestamp === "string"
+      ? candidate.timestamp
+      : new Date().toISOString();
+  const data: Record<string, string | undefined> = {};
+
+  if (candidate.data && typeof candidate.data === "object") {
+    for (const [key, value] of Object.entries(
+      candidate.data as Record<string, unknown>,
+    )) {
+      if (typeof value === "string") {
+        data[key] = value;
+      }
+    }
+  }
+
+  if (!message.trim()) {
+    return null;
+  }
+
+  return {
+    level:
+      level === "log" ||
+      level === "warn" ||
+      level === "error" ||
+      level === "info" ||
+      level === "debug"
+        ? level
+        : "info",
+    message,
+    data,
+    category:
+      category === "user_input" ||
+      category === "agent_output" ||
+      category === "function_call" ||
+      category === "audio" ||
+      category === "network" ||
+      category === "lifecycle" ||
+      category === "general"
+        ? category
+        : "general",
+    timestamp,
+  };
+}
+
+function formatRendererLogMessage(payload: DesktopRendererLogPayload): string {
+  const detailEntries = Object.entries(payload.data)
+    .filter(([, value]) => typeof value === "string" && value.length > 0)
+    .map(([key, value]) => `${key}=${value}`);
+
+  const detailSuffix = detailEntries.length > 0 ? ` ${detailEntries.join(" ")}` : "";
+  return `[renderer:${payload.level}:${payload.category}] ${payload.timestamp} ${payload.message}${detailSuffix}`;
 }
 
 function getOrigin(url: string): string {
@@ -807,6 +874,17 @@ ipcMain.handle(IPC_CHANNELS.openLogDir, async (event) => {
   assertTrustedIpcSender(event, IPC_CHANNELS.openLogDir);
   const result = await shell.openPath(getDesktopLogDir());
   return result || "";
+});
+
+ipcMain.handle(IPC_CHANNELS.writeRendererLog, async (event, rawPayload: unknown) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.writeRendererLog);
+  const payload = sanitizeRendererLogPayload(rawPayload);
+  if (!payload) {
+    return false;
+  }
+
+  logDesktop(formatRendererLogMessage(payload));
+  return true;
 });
 
 ipcMain.on(IPC_CHANNELS.retryLoad, (event) => {

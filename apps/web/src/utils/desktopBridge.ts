@@ -77,6 +77,20 @@ type NativePathName =
 export type DesktopApi = {
   platform?: string;
   retryLoad?: () => void;
+  writeRendererLog?: (payload: {
+    level: "log" | "warn" | "error" | "info" | "debug";
+    message: string;
+    data: Record<string, string | undefined>;
+    category:
+      | "user_input"
+      | "agent_output"
+      | "function_call"
+      | "audio"
+      | "network"
+      | "lifecycle"
+      | "general";
+    timestamp: string;
+  }) => Promise<boolean>;
   openExternal?: (url: string) => Promise<boolean>;
   openFileDialog?: (request?: OpenFileRequest) => Promise<string[]>;
   getRuntimeInfo?: () => Promise<{

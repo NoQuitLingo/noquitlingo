@@ -1,5 +1,6 @@
 export const IPC_CHANNELS = {
   retryLoad: "desktop:retry-load",
+  writeRendererLog: "desktop:renderer-log",
   openLogDir: "desktop:open-log-dir",
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
@@ -30,6 +31,25 @@ export const IPC_CHANNELS = {
   windowToggleMaximize: "desktop:window-toggle-maximize",
   windowClose: "desktop:window-close",
 } as const;
+
+export type DesktopRendererLogLevel = "log" | "warn" | "error" | "info" | "debug";
+
+export type DesktopRendererLogCategory =
+  | "user_input"
+  | "agent_output"
+  | "function_call"
+  | "audio"
+  | "network"
+  | "lifecycle"
+  | "general";
+
+export type DesktopRendererLogPayload = {
+  level: DesktopRendererLogLevel;
+  message: string;
+  data: Record<string, string | undefined>;
+  category: DesktopRendererLogCategory;
+  timestamp: string;
+};
 
 export type RuntimeInfo = {
   platform: NodeJS.Platform;

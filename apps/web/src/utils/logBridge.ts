@@ -120,6 +120,71 @@ function detectCategory(message: string): LogCategory {
   return "general";
 }
 
+function isLoopbackHost(hostname: string | null): boolean {
+  if (!hostname) {
+    return false;
+  }
+
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "0.0.0.0"
+  );
+}
+
+function canUseUnauthenticatedLogIngress(bridgeEndpoint: string): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  try {
+    const targetUrl = new URL(bridgeEndpoint, window.location.origin);
+    const currentUrl = new URL(window.location.origin);
+
+    if (targetUrl.origin === currentUrl.origin) {
+      return true;
+    }
+
+    return (
+      isLoopbackHost(targetUrl.hostname) && isLoopbackHost(currentUrl.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function postLogToDesktop(payload: LogPayload): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  const desktopApi = window.lumoraDesktop;
+  if (!desktopApi?.writeRendererLog) {
+    return false;
+  }
+
+  void desktopApi.writeRendererLog(payload).catch((error) => {
+    originalConsole.error("[LogBridge] Failed to write desktop log:", error);
+  });
+  return true;
+}
+
+function postLogPayload(
+  bridgeEndpoint: string,
+  payload: LogPayload,
+) {
+  return fetch(bridgeEndpoint, {
+    method: "POST",
+    keepalive: true,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
 function sendToBackend(
   level: ConsoleLevel,
   message: unknown,
@@ -216,24 +281,26 @@ function sendToBackend(
     timestamp,
   };
 
-  if (navigator.sendBeacon) {
-    const bridgeEndpoint = resolveApiUrl("/api/logs");
-    const blob = new Blob([JSON.stringify(payload)], {
-      type: "application/json",
-    });
-    navigator.sendBeacon(bridgeEndpoint, blob);
+  const bridgeEndpoint = resolveApiUrl("/api/logs");
+
+  if (postLogToDesktop(payload)) {
     return;
   }
 
-  fetch(resolveApiUrl("/api/logs"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  }).catch((error) => {
-    originalConsole.error("[LogBridge] Failed to send log:", error);
-  });
+  if (canUseUnauthenticatedLogIngress(bridgeEndpoint)) {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([JSON.stringify(payload)], {
+        type: "application/json",
+      });
+      navigator.sendBeacon(bridgeEndpoint, blob);
+      return;
+    }
+
+    postLogPayload(bridgeEndpoint, payload).catch((error) => {
+      originalConsole.error("[LogBridge] Failed to send log:", error);
+    });
+    return;
+  }
 }
 
 export function initLogBridge() {

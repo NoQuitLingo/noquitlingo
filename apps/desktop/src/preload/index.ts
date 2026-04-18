@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
+  DesktopRendererLogPayload,
   DesktopDirectoryEntry,
   DesktopPathStat,
   DesktopTaskInput,
@@ -22,6 +23,10 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
   platform: process.platform,
   retryLoad: () => {
     ipcRenderer.send(IPC_CHANNELS.retryLoad);
+  },
+  writeRendererLog: async (payload: DesktopRendererLogPayload) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.writeRendererLog, payload);
+    return Boolean(result);
   },
   openLogDir: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.openLogDir);

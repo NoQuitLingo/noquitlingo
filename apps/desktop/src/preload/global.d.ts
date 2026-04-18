@@ -1,4 +1,5 @@
 import type {
+  DesktopRendererLogPayload,
   DesktopDirectoryEntry,
   DesktopPathStat,
   DesktopTaskInput,
@@ -20,6 +21,7 @@ import type {
 type LumoraDesktopApi = {
   platform: NodeJS.Platform;
   retryLoad: () => void;
+  writeRendererLog: (payload: DesktopRendererLogPayload) => Promise<boolean>;
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
