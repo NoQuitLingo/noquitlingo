@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiGet, apiPost, apiPut } from "../../api/auth";
+import { apiGet, apiPut } from "../../api/auth";
 import { trackEvent } from "../../utils/analyticsTracker";
 import {
   buildUnclearMarkKey,
@@ -79,16 +79,11 @@ interface StudyBasketUnclearMarkWire {
 interface UseStudyBasketParams {
   sourceType: string | undefined;
   contentId: string | undefined;
-  addToast: (
-    message: string,
-    type?: "success" | "error" | "warning" | "info",
-  ) => void;
 }
 
 export const useStudyBasket = ({
   sourceType,
   contentId,
-  addToast,
 }: UseStudyBasketParams) => {
   const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
   const [bookmarkedSentences, setBookmarkedSentences] = useState<
@@ -96,7 +91,6 @@ export const useStudyBasket = ({
   >([]);
   const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
   const [studyBasketHydrated, setStudyBasketHydrated] = useState(false);
-  const [isAddingToReview, setIsAddingToReview] = useState(false);
 
   const studyBasketScope = useMemo(() => {
     if (!sourceType || !contentId) return null;
@@ -465,98 +459,10 @@ export const useStudyBasket = ({
     setUnclearMarks([]);
   }, []);
 
-  const addAllToReviewQueue = useCallback(async () => {
-    if (isAddingToReview) return false;
-
-    const bucket = new Map<
-      string,
-      {
-        sourceId: string;
-        sentenceIndex: number;
-        sentenceText: string;
-        highlightedItems: Set<string>;
-      }
-    >();
-
-    for (const item of bookmarkedSentences) {
-      bucket.set(item.key, {
-        sourceId: item.sourceId,
-        sentenceIndex: item.sentenceIndex,
-        sentenceText: item.sentence,
-        highlightedItems: new Set<string>(),
-      });
-    }
-
-    for (const item of lookupItems) {
-      const sentenceText = item.sentence || item.text;
-      const groupKey = `${item.sourceId}:${item.sentenceIndex}:${sentenceText}`;
-      const existing = bucket.get(groupKey);
-      if (existing) {
-        existing.highlightedItems.add(item.text);
-      } else {
-        bucket.set(groupKey, {
-          sourceId: item.sourceId,
-          sentenceIndex: item.sentenceIndex,
-          sentenceText,
-          highlightedItems: new Set([item.text]),
-        });
-      }
-    }
-
-    if (bucket.size === 0) {
-      addToast("No words/collocations or saved sentences yet.", "warning");
-      return false;
-    }
-
-    setIsAddingToReview(true);
-    try {
-      for (const payload of bucket.values()) {
-        await apiPost("/api/review/create", {
-          source_id: payload.sourceId,
-          sentence_index: payload.sentenceIndex,
-          sentence_text: payload.sentenceText,
-          highlighted_items: Array.from(payload.highlightedItems),
-          difficulty_type: "vocabulary",
-        });
-      }
-
-      addToast(`Added ${bucket.size} item(s) to review queue.`, "success");
-      trackEvent({
-        event_name: "study_add_to_review",
-        module: "player",
-        action: "submit",
-        source_type: sourceType,
-        content_id: contentId,
-        count: bucket.size,
-      });
-      setLookupItems([]);
-      setBookmarkedSentences([]);
-      setUnclearMarks([]);
-      return true;
-    } catch (error) {
-      console.error(
-        "Failed to add podcast intensive items to review queue:",
-        error,
-      );
-      addToast("Failed to add items to review queue", "error");
-      return false;
-    } finally {
-      setIsAddingToReview(false);
-    }
-  }, [
-    addToast,
-    bookmarkedSentences,
-    contentId,
-    isAddingToReview,
-    lookupItems,
-    sourceType,
-  ]);
-
   return {
     lookupItems,
     bookmarkedSentences,
     unclearMarks,
-    isAddingToReview,
     trackLookup,
     trackUnclearMark,
     toggleSentenceBookmark,
@@ -564,7 +470,6 @@ export const useStudyBasket = ({
     removeBookmarkedSentence,
     removeUnclearMark,
     incrementUnclearMarkJump,
-    addAllToReviewQueue,
     clearAll,
   };
 };

@@ -15,8 +15,6 @@ const baseProps = {
   showStudySidebarMobile: false,
   setShowStudySidebarDesktop: () => {},
   closeStudySidebarMobile: () => {},
-  handleAddAllToReviewQueue: () => {},
-  isAddingToReview: false,
   lastJumpPosition: null,
   returnToLastJumpPosition: () => {},
   lookupItems: [],
@@ -43,6 +41,7 @@ describe("StudyBasketPanel desktop drawer", () => {
 
     expect(html).toContain("Study Basket");
     expect(html).not.toContain('aria-label="Close study basket"');
+    expect(html).not.toContain("Add All to Review");
   });
 
   it("keeps the desktop aside mounted even when collapsed", () => {

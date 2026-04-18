@@ -14,8 +14,8 @@ import {
   useRef,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
-import { apiPut } from "../../api/auth";
+import { ArrowLeft, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
+import { apiPost, apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   getAudiobookProgress,
@@ -169,7 +169,6 @@ export default function UnifiedPlayerView() {
     lookupItems,
     bookmarkedSentences,
     unclearMarks,
-    isAddingToReview,
     trackLookup,
     trackUnclearMark,
     toggleSentenceBookmark,
@@ -177,11 +176,9 @@ export default function UnifiedPlayerView() {
     removeBookmarkedSentence,
     removeUnclearMark,
     incrementUnclearMarkJump,
-    addAllToReviewQueue,
   } = useStudyBasket({
     sourceType,
     contentId,
-    addToast,
   });
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
@@ -203,6 +200,8 @@ export default function UnifiedPlayerView() {
   const [focusReplayNotice, setFocusReplayNotice] = useState<string | null>(
     null,
   );
+  const [isEnqueueingPodcastReview, setIsEnqueueingPodcastReview] =
+    useState(false);
   const [revealedUnclearKeys, setRevealedUnclearKeys] = useState<Set<string>>(
     new Set(),
   );
@@ -533,14 +532,36 @@ export default function UnifiedPlayerView() {
 
   loadContentRef.current = loadContent;
 
-  const handleAddAllToReviewQueue = useCallback(async () => {
-    cancelFocusReplayFlow();
-    const success = await addAllToReviewQueue();
-    if (!success) return;
-    setShowStudySidebarMobile(false);
-    wasPlayingBeforeBasketRef.current = false;
-    setLastJumpPosition(null);
-  }, [addAllToReviewQueue, cancelFocusReplayFlow]);
+  const handleEnqueuePodcastReview = useCallback(async () => {
+    if (
+      sourceType !== "podcast" ||
+      !contentId ||
+      isEnqueueingPodcastReview ||
+      sortedUnclearMarks.length === 0
+    ) {
+      return;
+    }
+
+    setIsEnqueueingPodcastReview(true);
+    try {
+      await apiPost(
+        `/api/content-review/podcast/${encodeURIComponent(contentId)}/enqueue`,
+        {},
+      );
+      addToast("Episode added to Podcast Review Queue", "success");
+    } catch (error) {
+      console.error("Failed to enqueue podcast content review:", error);
+      addToast("Failed to add episode to Podcast Review Queue", "error");
+    } finally {
+      setIsEnqueueingPodcastReview(false);
+    }
+  }, [
+    addToast,
+    contentId,
+    isEnqueueingPodcastReview,
+    sortedUnclearMarks.length,
+    sourceType,
+  ]);
 
   // Convert ContentBlocks to AudioSegments
   const segments = useMemo(() => {
@@ -1479,6 +1500,11 @@ export default function UnifiedPlayerView() {
     typeof bundle?.metadata?.feed_title === "string"
       ? bundle.metadata.feed_title
       : null;
+  const isPodcastCompletionState =
+    sourceType === "podcast" &&
+    (Boolean(bundle?.metadata?.is_finished) ||
+      (audioState.duration > 0 &&
+        audioState.currentTime >= Math.max(audioState.duration - 1, 0)));
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-bg-base">
@@ -1535,6 +1561,42 @@ export default function UnifiedPlayerView() {
         focusReplayNotice={focusReplayNotice}
       />
 
+      {sourceType === "podcast" && isPodcastCompletionState && (
+        <section className="border-b border-border bg-bg-surface/80 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-4xl flex-col gap-3 px-3 py-3 sm:px-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                <CheckCircle2 className="h-3.5 w-3.5 text-accent-primary" />
+                Completion State
+              </div>
+              <p className="mt-2 text-sm leading-6 text-text-secondary">
+                Promote this episode into the Podcast Review Queue once your
+                unclear marks are ready.
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                {sortedUnclearMarks.length > 0
+                  ? `${sortedUnclearMarks.length} unclear sentence${sortedUnclearMarks.length > 1 ? "s" : ""} ready for review.`
+                  : "Mark unclear sentences first to enable review enrollment."}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleEnqueuePodcastReview()}
+              disabled={sortedUnclearMarks.length === 0 || isEnqueueingPodcastReview}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-accent-primary/40 bg-accent-primary/10 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isEnqueueingPodcastReview ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              Add to Podcast Review Queue
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Content with optional sidebar */}
       <div ref={playerShellRef} className="flex-1 flex min-h-0 relative">
         {/* Main content */}
@@ -1548,8 +1610,6 @@ export default function UnifiedPlayerView() {
           openStudySidebarMobile={openStudySidebarMobile}
           setShowStudySidebarDesktop={setShowStudySidebarDesktop}
           closeStudySidebarMobile={closeStudySidebarMobile}
-          handleAddAllToReviewQueue={handleAddAllToReviewQueue}
-          isAddingToReview={isAddingToReview}
           lastJumpPosition={lastJumpPosition}
           returnToLastJumpPosition={returnToLastJumpPosition}
           lookupItems={lookupItems}

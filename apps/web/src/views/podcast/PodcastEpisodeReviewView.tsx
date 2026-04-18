@@ -1,0 +1,590 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Headphones,
+  Loader2,
+  RotateCcw,
+  Volume2,
+} from "lucide-react";
+
+import { apiGet, apiPost } from "../../api/auth";
+import { getContentPlayerBundle } from "../../api/contentPlayer";
+import { useToast } from "../../components/ui/Toast";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
+import type { ContentBlock, ContentBundle } from "../../components/content/types";
+
+interface PodcastReviewItem {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  content_scope_id?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface PodcastReviewSignal {
+  id: number;
+  signal_key?: string;
+  sentence_text: string;
+  sentence_index: number;
+  review_fail_count: number;
+  start_time_seconds?: number | null;
+  end_time_seconds?: number | null;
+}
+
+interface PodcastEpisodeReviewViewProps {
+  item?: PodcastReviewItem;
+  signals?: PodcastReviewSignal[];
+  currentIndex?: number;
+}
+
+const getSignalKey = (signal: PodcastReviewSignal) =>
+  signal.signal_key || `signal:${signal.id}`;
+
+const getTranscriptSentences = (bundle: ContentBundle | null): string[] => {
+  if (!bundle?.blocks) return [];
+  return bundle.blocks
+    .filter((block: ContentBlock) => block.type === "audio_segment")
+    .map((block: ContentBlock) => block.sentences?.[0] || block.text || "");
+};
+
+const playAdvanceCue = async () => {
+  const AudioCtxCtor =
+    (
+      window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      }
+    ).AudioContext ??
+    (
+      window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      }
+    ).webkitAudioContext;
+
+  if (!AudioCtxCtor) {
+    return;
+  }
+
+  const ctx = new AudioCtxCtor();
+  const now = ctx.currentTime;
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  oscillator.type = "triangle";
+  oscillator.frequency.setValueAtTime(880, now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.16);
+  window.setTimeout(() => void ctx.close(), 220);
+};
+
+export default function PodcastEpisodeReviewView({
+  item: previewItem,
+  signals: previewSignals,
+  currentIndex: previewCurrentIndex = 0,
+}: PodcastEpisodeReviewViewProps) {
+  const { itemId } = useParams();
+  const navigate = useNavigate();
+  const { addToast } = useToast();
+  const [item, setItem] = useState<PodcastReviewItem | null>(previewItem || null);
+  const [signals, setSignals] = useState<PodcastReviewSignal[]>(previewSignals || []);
+  const [bundle, setBundle] = useState<ContentBundle | null>(null);
+  const [loading, setLoading] = useState(!previewItem || !previewSignals);
+  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(previewCurrentIndex);
+  const [reviewComplete, setReviewComplete] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [sessionFailCounts, setSessionFailCounts] = useState<Record<string, number>>({});
+  const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const segmentStopAtRef = useRef<number | null>(null);
+
+  const effectiveItem = previewItem || item;
+  const effectiveSignals = previewSignals || signals;
+  const activeSignal = effectiveSignals[currentIndex] || null;
+
+  const episodeId = useMemo(() => {
+    const raw =
+      effectiveItem?.metadata?.episode_id ?? effectiveItem?.content_scope_id ?? null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }, [effectiveItem]);
+
+  const transcriptSentences = useMemo(() => getTranscriptSentences(bundle), [bundle]);
+  const audioUrl = useMemo(
+    () =>
+      bundle?.audio_url
+        ? resolveBackendResourceUrl(bundle.audio_url, { accessTokenFallback: "never" })
+        : "",
+    [bundle?.audio_url],
+  );
+  const highDifficultyCount = useMemo(
+    () =>
+      effectiveSignals.filter(
+        (signal) => (sessionFailCounts[getSignalKey(signal)] || 0) >= 2,
+      ).length,
+    [effectiveSignals, sessionFailCounts],
+  );
+
+  const currentContext = useMemo(() => {
+    if (!activeSignal) {
+      return { previous: null, current: null, next: null };
+    }
+    const idx = activeSignal.sentence_index;
+    return {
+      previous: transcriptSentences[idx - 1] || null,
+      current: transcriptSentences[idx] || activeSignal.sentence_text,
+      next: transcriptSentences[idx + 1] || null,
+    };
+  }, [activeSignal, transcriptSentences]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const handleTimeUpdate = () => {
+      if (
+        segmentStopAtRef.current != null &&
+        audio.currentTime >= segmentStopAtRef.current
+      ) {
+        audio.pause();
+        segmentStopAtRef.current = null;
+      }
+    };
+
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    return () => {
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (previewItem && previewSignals) {
+      return;
+    }
+
+    if (!itemId) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+
+    void Promise.all([
+      apiGet(`/api/content-review/items/${itemId}`) as Promise<PodcastReviewItem>,
+      apiGet(`/api/content-review/items/${itemId}/signals`) as Promise<PodcastReviewSignal[]>,
+    ])
+      .then(([nextItem, nextSignals]) => {
+        if (cancelled) return;
+        setItem(nextItem);
+        setSignals(nextSignals || []);
+      })
+      .catch((error) => {
+        console.error("Failed to load podcast review item:", error);
+        if (!cancelled) {
+          addToast("Failed to load podcast review item", "error");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [addToast, itemId, previewItem, previewSignals]);
+
+  useEffect(() => {
+    if (episodeId == null || previewItem) {
+      return;
+    }
+
+    let cancelled = false;
+    void getContentPlayerBundle("podcast", String(episodeId))
+      .then((nextBundle) => {
+        if (!cancelled) {
+          setBundle(nextBundle as ContentBundle);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load podcast player bundle:", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [episodeId, previewItem]);
+
+  useEffect(() => {
+    if (previewItem || !effectiveItem || sessionId != null || !itemId) {
+      return;
+    }
+
+    let cancelled = false;
+    void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
+      .then((response) => {
+        if (cancelled) return;
+        const nextSessionId = Number(
+          (response as { review_session_id?: number }).review_session_id,
+        );
+        if (Number.isFinite(nextSessionId)) {
+          setSessionId(nextSessionId);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to start podcast review session:", error);
+        if (!cancelled) {
+          addToast("Failed to start podcast review session", "error");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [addToast, effectiveItem, itemId, previewItem, sessionId]);
+
+  const playSignal = useCallback(
+    async (signal: PodcastReviewSignal | null, playbackRate = 1) => {
+      const audio = audioRef.current;
+      if (
+        !audio ||
+        !signal ||
+        signal.start_time_seconds == null ||
+        signal.end_time_seconds == null
+      ) {
+        return;
+      }
+
+      segmentStopAtRef.current = signal.end_time_seconds;
+      audio.playbackRate = playbackRate;
+      audio.currentTime = signal.start_time_seconds;
+      try {
+        await audio.play();
+      } catch (error) {
+        console.warn("[PodcastEpisodeReviewView] Playback failed:", error);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (reviewComplete) {
+      return;
+    }
+    void playSignal(activeSignal, 1);
+  }, [activeSignal, playSignal, reviewComplete]);
+
+  const handleStillUnclear = useCallback(() => {
+    if (!activeSignal) return;
+    const key = getSignalKey(activeSignal);
+    setSessionFailCounts((prev) => ({
+      ...prev,
+      [key]: (prev[key] || 0) + 1,
+    }));
+    setRevealedKeys((prev) => new Set(prev).add(key));
+    void playSignal(activeSignal, 1);
+  }, [activeSignal, playSignal]);
+
+  const handleNext = useCallback(async () => {
+    if (!activeSignal) {
+      return;
+    }
+
+    if (currentIndex >= effectiveSignals.length - 1) {
+      audioRef.current?.pause();
+      setReviewComplete(true);
+      return;
+    }
+
+    await playAdvanceCue();
+    setCurrentIndex((prev) => prev + 1);
+  }, [activeSignal, currentIndex, effectiveSignals.length]);
+
+  const handleCompleteReview = useCallback(async () => {
+    if (!itemId || sessionId == null || previewItem) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiPost(`/api/content-review/items/${itemId}/complete`, {
+        review_session_id: sessionId,
+        signal_count: highDifficultyCount,
+        signals: effectiveSignals
+          .map((signal) => {
+            const failCount = sessionFailCounts[getSignalKey(signal)] || 0;
+            if (failCount <= 0) {
+              return null;
+            }
+            return {
+              signal_type: "podcast_unclear_sentence",
+              signal_key: getSignalKey(signal),
+              sentence_index: signal.sentence_index,
+              sentence_text: signal.sentence_text,
+              review_fail_count: failCount,
+              mark_count: 0,
+              start_time_seconds: signal.start_time_seconds,
+              end_time_seconds: signal.end_time_seconds,
+              metadata: {},
+            };
+          })
+          .filter(Boolean),
+        result_summary: {
+          high_difficulty_count: highDifficultyCount,
+          reviewed_sentence_count: effectiveSignals.length,
+        },
+      });
+      addToast("Podcast review scheduled", "success");
+      navigate("/review?tab=podcast");
+    } catch (error) {
+      console.error("Failed to complete podcast review:", error);
+      addToast("Failed to complete podcast review", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  }, [
+    addToast,
+    effectiveSignals,
+    highDifficultyCount,
+    itemId,
+    navigate,
+    previewItem,
+    sessionFailCounts,
+    sessionId,
+  ]);
+
+  const handleAbandonReview = useCallback(async () => {
+    if (!itemId || sessionId == null || previewItem) {
+      return;
+    }
+
+    if (!window.confirm("Abandon this podcast review and reset it to stage 0?")) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiPost(`/api/content-review/items/${itemId}/abandon`, {
+        review_session_id: sessionId,
+        result_summary: {
+          high_difficulty_count: highDifficultyCount,
+          reviewed_sentence_count: effectiveSignals.length,
+          reason: "manual_abandon",
+        },
+      });
+      addToast("Podcast review reset to stage 0", "warning");
+      navigate("/review?tab=podcast");
+    } catch (error) {
+      console.error("Failed to abandon podcast review:", error);
+      addToast("Failed to abandon podcast review", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  }, [
+    addToast,
+    effectiveSignals.length,
+    highDifficultyCount,
+    itemId,
+    navigate,
+    previewItem,
+    sessionId,
+  ]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg-base text-text-primary">
+        <Loader2 className="h-8 w-8 animate-spin text-accent-primary" />
+      </div>
+    );
+  }
+
+  if (!effectiveItem || effectiveSignals.length === 0) {
+    return (
+      <div className="min-h-screen bg-bg-base px-4 py-10 text-text-primary">
+        <div className="mx-auto max-w-3xl rounded-3xl border border-border bg-bg-surface p-6">
+          <button
+            type="button"
+            onClick={() => navigate("/review?tab=podcast")}
+            className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-text-muted"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Podcast Review
+          </button>
+          <h1 className="mt-4 text-2xl font-semibold">Podcast review unavailable</h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            This episode has no reviewable difficult sentences yet.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-bg-base text-text-primary">
+      {audioUrl ? (
+        <audio ref={audioRef} src={audioUrl} preload="auto" className="hidden" />
+      ) : null}
+
+      <header className="border-b border-border bg-bg-base/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">
+          <button
+            type="button"
+            onClick={() => navigate("/review?tab=podcast")}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-bg-surface text-text-muted transition-colors hover:text-text-primary"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-text-muted">
+              <Headphones className="h-3.5 w-3.5" />
+              Podcast Review
+            </div>
+            <h1 className="mt-1 truncate text-xl font-semibold">{effectiveItem.title}</h1>
+            {effectiveItem.subtitle && (
+              <p className="text-sm text-text-secondary">{effectiveItem.subtitle}</p>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-4 py-6">
+        {reviewComplete ? (
+          <section className="rounded-3xl border border-border bg-bg-surface p-6 shadow-sm">
+            <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-text-muted">
+              <CheckCircle2 className="h-3.5 w-3.5 text-accent-primary" />
+              Session Summary
+            </div>
+            <h2 className="mt-3 text-2xl font-semibold text-text-primary">
+              Review complete. Ready to schedule the next revisit.
+            </h2>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-border bg-bg-base/80 p-4">
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  Reviewed
+                </div>
+                <div className="mt-2 text-3xl font-semibold">{effectiveSignals.length}</div>
+              </div>
+              <div className="rounded-2xl border border-border bg-bg-base/80 p-4">
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  High Difficulty
+                </div>
+                <div className="mt-2 text-3xl font-semibold">{highDifficultyCount}</div>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => void handleCompleteReview()}
+                disabled={submitting || previewItem !== undefined || sessionId == null}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-accent-primary px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-inverse disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                Complete Review
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/review?tab=podcast")}
+                className="inline-flex items-center justify-center rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary"
+              >
+                Return to Review
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-3xl border border-border bg-bg-surface p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  Progress
+                </div>
+                <div className="mt-2 text-3xl font-semibold text-text-primary">
+                  {currentIndex + 1} / {effectiveSignals.length}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleAbandonReview()}
+                disabled={submitting || previewItem !== undefined || sessionId == null}
+                className="inline-flex items-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Abandon
+              </button>
+            </div>
+
+            <div className="mt-6 rounded-3xl border border-border bg-bg-base/85 p-6">
+              <div className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
+                Active Sentence
+              </div>
+              <p className="mt-4 text-2xl leading-9 text-text-primary">
+                {activeSignal?.sentence_text}
+              </p>
+            </div>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => void handleNext()}
+                className="rounded-2xl bg-accent-primary px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-inverse"
+              >
+                Got it, next
+              </button>
+              <button
+                type="button"
+                onClick={() => void playSignal(activeSignal, 1)}
+                disabled={activeSignal?.start_time_seconds == null || activeSignal?.end_time_seconds == null}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Volume2 className="h-4 w-4" />
+                Replay
+              </button>
+              <button
+                type="button"
+                onClick={() => void playSignal(activeSignal, 0.8)}
+                disabled={activeSignal?.start_time_seconds == null || activeSignal?.end_time_seconds == null}
+                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Slower replay
+              </button>
+              <button
+                type="button"
+                onClick={handleStillUnclear}
+                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary"
+              >
+                Still unclear
+              </button>
+            </div>
+
+            {activeSignal && revealedKeys.has(getSignalKey(activeSignal)) && (
+              <div className="mt-6 rounded-3xl border border-border bg-bg-base/80 p-5">
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  Transcript Context
+                </div>
+                <div className="mt-4 space-y-3 text-sm leading-7 text-text-secondary">
+                  {currentContext.previous && (
+                    <p className="opacity-70">{currentContext.previous}</p>
+                  )}
+                  <p className="text-base font-medium text-text-primary">{currentContext.current}</p>
+                  {currentContext.next && <p className="opacity-70">{currentContext.next}</p>}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
