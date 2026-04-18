@@ -76,7 +76,11 @@ The current design does not need a fully mixed universal queue. It only needs a 
 ### Shared rules
 
 - A content review item is created once per user and content scope.
+- If an item is later archived and the user re-enrolls that same content scope, revive the existing row instead of creating a second historical copy.
 - Later revisits update the existing item instead of creating a new one.
+- Launching a content review from a queue creates a dedicated content-review session and returns a `review_session_id`.
+- Completion and abandon writes are keyed by `review_session_id` and must be idempotent.
+- Re-sending the same completion or abandon request for the same session must return the stored result instead of applying scheduling twice.
 - Content review scheduling is driven only by review sessions launched from a content-review queue.
 - Ordinary reading or ordinary podcast playback outside a review queue must not reschedule content review items.
 
@@ -88,15 +92,21 @@ The current design does not need a fully mixed universal queue. It only needs a 
 - In Reading review mode, normal word and collocation lookup remains available through the existing learning popup instead of switching to a review-only modal.
 - Reading review difficulty is tracked at the clicked word or collocation level rather than at the whole-sentence level.
 - Within one Reading review session, repeated clicks on the same word or the same collocation in the same sentence count once.
-- When that review-mode session ends, update the chapter's next due date using review completion and the newly clicked difficult words or collocations from that review session.
+- Completing a Reading review session updates the chapter's next due date using the newly clicked difficult words or collocations from that session.
+- Interrupting a Reading review session without explicit completion or explicit abandon leaves the chapter's schedule unchanged.
+- Explicitly abandoning a Reading review session resets the chapter to stage 0.
 
 ### Podcast rules
 
 - Podcast intensive listening does not auto-enqueue in v1.
 - When the user finishes an intensive episode, the page offers a manual `Add to Podcast Review Queue` action.
 - Each episode has at most one content review item.
+- Re-enqueueing the same episode merges newly added unclear sentences into the existing item and preserves prior review-failure history on already-known signals.
+- The old Podcast sentence-level `Add All to Review` flow is removed from the intensive player so Podcast review has one clear enrollment path.
 - Clicking a Podcast queue item opens a dedicated episode review page built around the episode's unclear sentences instead of replaying the whole episode linearly.
-- When that review session ends, update the episode's next due date using completion and repeated difficulty signals captured during the review.
+- Completing a Podcast review session updates the episode's next due date using repeated difficulty signals captured during the review.
+- Interrupting a Podcast review session without explicit completion or explicit abandon leaves the episode's schedule unchanged.
+- Explicitly abandoning a Podcast review session resets the episode to stage 0.
 
 ## Queue Topology
 
@@ -145,6 +155,10 @@ Constraints:
 
 - unique on `user_id + review_type + content_scope_id`
 
+Archival behavior:
+
+- `archived` items are reactivated by reviving the same row; v1 does not create a brand-new row for the same content scope after archival.
+
 ### 2. `content_review_signals`
 
 Stores difficult subunits that explain why a content item remains hard.
@@ -179,7 +193,37 @@ Rules:
 - Reading signals are created only from Reading review-mode sessions, not from ordinary reading.
 - Reading signals are anchored to the clicked word or collocation within a sentence and should preserve the sentence context for later display.
 - Podcast signals are seeded from existing unclear marks when the episode is added to the Podcast queue.
+- Re-enqueueing a Podcast item only adds newly discovered unclear-sentence signals or refreshes lightweight display metadata; it must not erase existing `review_fail_count`, `last_review_failed_at`, or other review-history fields.
 - Repeated failures during Podcast review update the existing signal rather than creating duplicates.
+
+### 3. `content_review_sessions`
+
+One row per launched review attempt. These rows are retained as the v1 audit trail, so a separate content-review log table is not required yet.
+
+Recommended fields:
+
+- `id`
+- `review_item_id`
+- `user_id`
+- `review_type`
+- `status`
+  - `active`
+  - `completed`
+  - `abandoned`
+  - `interrupted`
+- `started_at`
+- `ended_at` nullable
+- `signal_count` nullable
+- `result_stage` nullable
+- `result_next_due_at` nullable
+- `result_summary` JSON nullable
+
+Rules:
+
+- Queue launch creates a new `active` session and returns `review_session_id`.
+- At most one `active` session may exist per review item and user at a time.
+- If a new session starts while an older one is still `active`, mark the older one `interrupted` without changing the parent item's schedule.
+- Completing or abandoning a session stores the result on that session row so duplicate retries can return the same answer without double-applying scheduling.
 
 ## Scheduling Model
 
@@ -193,33 +237,43 @@ Use a simple content-level ladder instead of SM-2 for v1:
 
 The system stores the current stage and computes the next due date from the resulting stage.
 
+### Session outcomes
+
+Each review session ends in exactly one of these states:
+
+- `completed`: apply the normal stage-transition rules below.
+- `abandoned`: reset to stage 0 and schedule the next review from stage 0.
+- `interrupted`: leave `current_stage` and `next_due_at` unchanged.
+
 ### Reading stage transitions
 
-At review completion, evaluate two signals:
+For a `completed` Reading review session, evaluate two signals:
 
 - whether the user finished the chapter review session
 - how many new difficult words or collocations were clicked during that review session
 
 Recommended rule:
 
-- not finished -> reset to stage 0
-- finished and `0` new difficult words or collocations -> advance by `+1`, capped at stage 4
-- finished and `1-2` new difficult words or collocations -> keep the current stage
-- finished and `>= 3` new difficult words or collocations -> drop by `-1`, floored at stage 0
+- interrupted -> keep the current stage and due date unchanged
+- abandoned -> reset to stage 0
+- completed and `0` new difficult words or collocations -> advance by `+1`, capped at stage 4
+- completed and `1-2` new difficult words or collocations -> keep the current stage
+- completed and `>= 3` new difficult words or collocations -> drop by `-1`, floored at stage 0
 
 ### Podcast stage transitions
 
-At review completion, evaluate two signals:
+For a `completed` Podcast review session, evaluate two signals:
 
 - whether the user completed the episode's difficult-sentence review session
 - how many sentences crossed the repeated-failure threshold during this review session
 
 Recommended rule:
 
-- not finished -> reset to stage 0
-- finished and `0` high-difficulty sentences -> advance by `+1`, capped at stage 4
-- finished and `1-2` high-difficulty sentences -> keep the current stage
-- finished and `>= 3` high-difficulty sentences -> drop by `-1`, floored at stage 0
+- interrupted -> keep the current stage and due date unchanged
+- abandoned -> reset to stage 0
+- completed and `0` high-difficulty sentences -> advance by `+1`, capped at stage 4
+- completed and `1-2` high-difficulty sentences -> keep the current stage
+- completed and `>= 3` high-difficulty sentences -> drop by `-1`, floored at stage 0
 
 This is intentionally simple and explainable. If the product later needs finer adaptation, the stage policy can evolve without changing queue topology.
 
@@ -241,6 +295,7 @@ Clicking a Reading queue item should navigate to the normal Reading route with e
 
 Review mode behavior:
 
+- create a review session on entry and keep the returned `review_session_id` for later writes
 - open at the top of the chapter
 - show review-specific chrome while preserving the existing Reading visual language
 - keep the normal `WordInspector` lookup flow for clicked words and collocations
@@ -253,7 +308,8 @@ Review mode behavior:
 When the user exits or finishes the review-mode chapter session, submit:
 
 - `review_item_id`
-- `finished`
+- `review_session_id`
+- `outcome` with values `completed` or `abandoned`
 - `new_signal_count`
 - list of newly clicked difficult words or collocations for signal upsert
 
@@ -263,6 +319,8 @@ The backend then updates:
 - `current_stage`
 - `next_due_at`
 - `last_reviewed_at`
+
+If the browser closes or the user leaves without an explicit completion or explicit abandon action, treat the session as `interrupted` on the next launch or cleanup pass and leave scheduling unchanged.
 
 ### Important boundary
 
@@ -278,7 +336,8 @@ Button behavior:
 
 - if the episode has no unclear marks, disable the button or show a clear empty-state explanation
 - otherwise upsert one `podcast_episode` content review item
-- seed or refresh its `content_review_signals` from the episode's existing `unclear_marks`
+- seed or merge only new `content_review_signals` from the episode's existing `unclear_marks`
+- preserve any existing review-failure history already attached to matching signals
 
 ### Review page
 
@@ -286,6 +345,7 @@ Clicking a Podcast queue item should open a dedicated episode review page rather
 
 Required behavior:
 
+- create a review session on entry and keep the returned `review_session_id` for later writes
 - show the episode title and review summary
 - run as a one-by-one difficult-sentence flow rather than a full transcript workspace
 - show current progress such as `4 / 12`
@@ -304,7 +364,8 @@ The review page should treat a sentence as a `high-difficulty` signal once the r
 When the user finishes the difficult-sentence review page, submit:
 
 - `review_item_id`
-- `finished`
+- `review_session_id`
+- `outcome` with values `completed` or `abandoned`
 - `high_difficulty_count`
 - sentence-level repeated-failure updates
 
@@ -326,12 +387,14 @@ Recommended shape:
 - `POST /api/content-review/reading/auto-enqueue`
   - internal or route-level entry used by the Reading completion path
 - `POST /api/content-review/podcast/{episode_id}/enqueue`
+- `POST /api/content-review/items/{item_id}/sessions`
 - `GET /api/content-review/items/{item_id}`
 - `GET /api/content-review/items/{item_id}/signals`
 - `POST /api/content-review/items/{item_id}/complete`
+- `POST /api/content-review/items/{item_id}/abandon`
 
 These routes should stay separate from sentence SM-2 endpoints so that the current review contract remains stable.
-Queue responses should include enough summary metadata for the segmented `/review` page, such as due counts and item counts, so the frontend does not need ad-hoc follow-up calls just to render summary cards and empty-state messaging.
+Queue responses should include enough summary metadata for the segmented `/review` page, including both `due_count` and `total_count`, so the frontend can distinguish `nothing enrolled` from `enrolled but nothing due` without ad-hoc follow-up calls.
 
 ## Frontend Changes
 
@@ -351,10 +414,11 @@ Queue responses should include enough summary metadata for the segmented `/revie
 
 ### Podcast
 
-- Add a completion-state enqueue action in intensive listening.
+- Add a completion-state `Add to Podcast Review Queue` action in intensive listening.
 - Add a Podcast section inside the segmented `/review` page.
 - Add a dedicated Podcast difficult-sentence review page.
 - Make the Podcast review page a sequential single-sentence flow rather than a jumpable sentence list workspace.
+- Remove the old Podcast sentence-level `Add All to Review` action from the intensive-player study basket so there is only one Podcast review enrollment path.
 
 ### Shared UI expectations
 
@@ -367,10 +431,13 @@ Queue responses should include enough summary metadata for the segmented `/revie
 ## Error Handling
 
 - Auto-enqueue must be idempotent so repeated Reading completion writes do not create duplicates.
+- Starting a new content-review session must safely interrupt any older still-active session for the same item without changing schedule.
+- Repeating `complete` or `abandon` for the same `review_session_id` must return the stored result and must not apply stage transitions twice.
 - If a Reading chapter still opens but its sentence layout changed, start from the chapter top and tolerate signal drift instead of failing the review entry.
 - If a Podcast item is enqueued without valid transcript-backed unclear sentences, block enqueue or return a clear validation error.
 - If a Podcast sentence loses valid timing data later, keep it visible in the review list but disable precise jump playback for that sentence.
 - If a content review item references content the user can no longer access, keep the row visible with a recoverable error state instead of silently deleting it.
+- If an archived item is re-enrolled, revive the existing row and keep historical session/signal data instead of creating a duplicate item.
 
 ## Testing Strategy
 
@@ -378,18 +445,20 @@ Queue responses should include enough summary metadata for the segmented `/revie
 
 - migration tests for new tables and uniqueness constraints
 - unit tests for Reading first-complete auto-enqueue idempotency
-- unit tests for Podcast manual enqueue dedupe and signal seeding
-- unit tests for stage transition rules for Reading and Podcast
-- API tests for queue filtering, item detail, signal listing, and completion updates
+- unit tests for Podcast manual enqueue dedupe and merge-only signal seeding
+- unit tests for stage transition rules for Reading and Podcast, including `completed`, `abandoned`, and `interrupted` outcomes
+- unit tests for content-review session idempotency and one-active-session semantics
+- API tests for queue filtering, item detail, signal listing, session launch, completion updates, abandon writes, and `due_count` versus `total_count`
 
 ### Frontend
 
 - `/review` segmented landing page rendering, summary strip, tab switching, and empty states
 - Reading queue rendering inside `/review`
-- Reading review-mode entry from queue and completion payload submission
+- Reading review-mode entry from queue, session launch, and completion payload submission with `review_session_id`
 - Reading review-mode word or collocation clicks still opening the normal learning popup while registering token-level difficulty signals
 - Podcast completion action enablement and enqueue feedback
-- Podcast difficult-sentence sequential review flow including replay, transcript reveal, cue-driven next-sentence advance, and repeated-failure updates
+- removal of the old Podcast sentence-level `Add All to Review` action from intensive-player surfaces
+- Podcast difficult-sentence sequential review flow including session launch, replay, transcript reveal, cue-driven next-sentence advance, repeated-failure updates, and explicit abandon behavior
 
 ### Regression safety
 
