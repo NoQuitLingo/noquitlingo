@@ -9,6 +9,8 @@ from app.models.learning.vocabulary_schemas import (
 from app.services.core.cache_service import cache_service
 from app.services.learning import unfamiliar_items_pipeline
 
+UNFAMILIAR_ITEMS_CACHE_TTL_SECONDS = 300
+
 
 def _hash_token(value: Optional[str]) -> str:
     normalized = (value or "").strip().lower()
@@ -76,5 +78,9 @@ async def fetch_unfamiliar_items(
         limit=limit,
         offset=offset,
     )
-    await cache_service.set(key, response.model_dump(mode="json"), ttl_seconds=90)
+    await cache_service.set(
+        key,
+        response.model_dump(mode="json"),
+        ttl_seconds=UNFAMILIAR_ITEMS_CACHE_TTL_SECONDS,
+    )
     return response

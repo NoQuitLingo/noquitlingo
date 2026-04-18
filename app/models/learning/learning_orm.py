@@ -25,6 +25,7 @@ class VocabLearningLog(Base):
     __tablename__ = "vocab_learning_logs"
     __table_args__ = (
         Index("idx_vocab_log_user_word", "user_id", "word"),
+        Index("idx_vocab_log_user_created", "user_id", "created_at"),
         Index("idx_vocab_log_source", "source_type", "source_id"),
     )
 
@@ -168,6 +169,7 @@ class SentenceLearningRecord(Base):
     __tablename__ = "sentence_learning_records"
     __table_args__ = (
         Index("idx_slr_user_source", "user_id", "source_type", "source_id"),
+        Index("idx_slr_user_updated", "user_id", "updated_at"),
         Index("idx_slr_source_sentence", "source_id", "sentence_index"),
     )
 

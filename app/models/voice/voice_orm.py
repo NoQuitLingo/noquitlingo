@@ -61,6 +61,7 @@ class WordProficiency(Base):
     __tablename__ = "word_proficiency"
     __table_args__ = (
         Index("idx_proficiency_user_word", "user_id", "word"),
+        Index("idx_proficiency_user", "user_id"),
         Index("idx_proficiency_difficulty", "difficulty_score"),
     )
 

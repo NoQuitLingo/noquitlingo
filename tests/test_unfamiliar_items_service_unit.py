@@ -96,3 +96,4 @@ async def test_fetch_unfamiliar_items_uses_pipeline(monkeypatch):
         "sort",
         "set",
     ]
+    assert calls[-1] == ("set", "cache:key", 300)

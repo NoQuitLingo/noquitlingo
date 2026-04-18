@@ -24,6 +24,7 @@ class ReviewItem(Base):
     __tablename__ = "review_items"
     __table_args__ = (
         Index("idx_review_user_next", "user_id", "next_review_at"),
+        Index("idx_review_user_created", "user_id", "created_at"),
         Index("idx_review_source", "source_id", "sentence_index"),
         UniqueConstraint(
             "user_id",

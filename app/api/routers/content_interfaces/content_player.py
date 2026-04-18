@@ -1,12 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.services.content.content_service import content_service
+from app.services.core.cache_service import cache_service
 
 router = APIRouter()
+
+PODCAST_PLAYER_STATIC_CACHE_TTL_SECONDS = 120
 
 
 @router.get("/api/content/player/{source_type}/{content_id}")
@@ -31,12 +34,6 @@ async def get_player_content(
     Returns:
         ContentBundle with audio_url and time-aligned segments
     """
-    from app.models.content.content_schemas import (
-        ContentBlock,
-        BlockType,
-        ContentBundle,
-    )
-
     if source_type == "podcast":
         return await _get_podcast_player_content(int(content_id), user_id, db)
     if source_type == "audiobook":
@@ -50,21 +47,26 @@ async def get_player_content(
 
 async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSession):
     """Get podcast episode content for unified player."""
-    from app.models.content.content_schemas import (
-        BlockType,
-        ContentBlock,
-        ContentBundle,
-        SourceType,
-    )
     from app.models.content.podcast_orm import (
         PodcastEpisode,
         PodcastFeed,
         UserEpisodeState,
     )
 
+    cached_bundle = await _get_cached_podcast_player_bundle(episode_id)
+    if cached_bundle is not None:
+        return await _attach_podcast_user_state(cached_bundle, user_id, episode_id, db)
+
     stmt = (
-        select(PodcastEpisode, PodcastFeed)
+        select(PodcastEpisode, PodcastFeed, UserEpisodeState)
         .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+        .outerjoin(
+            UserEpisodeState,
+            and_(
+                UserEpisodeState.episode_id == PodcastEpisode.id,
+                UserEpisodeState.user_id == user_id,
+            ),
+        )
         .where(PodcastEpisode.id == episode_id)
     )
     result = await db.execute(stmt)
@@ -73,7 +75,7 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
     if not row:
         raise HTTPException(status_code=404, detail="Episode not found")
 
-    episode, feed = row
+    episode, feed, user_state = row
 
     if episode.transcript_status != "completed" or not episode.transcript_segments:
         raise HTTPException(
@@ -81,19 +83,66 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
             detail="Transcription not available. Please generate transcription first.",
         )
 
-    state_stmt = select(UserEpisodeState).where(
-        UserEpisodeState.user_id == user_id,
-        UserEpisodeState.episode_id == episode_id,
-    )
-    state_result = await db.execute(state_stmt)
-    user_state = state_result.scalar_one_or_none()
+    bundle = _build_podcast_player_bundle(episode, feed)
+    await _cache_podcast_player_bundle(episode_id, bundle)
+    return _merge_podcast_user_state(bundle, user_state)
 
-    normalized_segments = sorted(
-        episode.transcript_segments,
-        key=lambda seg: (
-            float(seg.get("start_time", 0.0) or 0.0),
-            float(seg.get("end_time", 0.0) or 0.0),
-        ),
+
+def _podcast_player_cache_key(episode_id: int) -> str:
+    return cache_service.namespaced("content", "player", "podcast", str(episode_id))
+
+
+async def _get_cached_podcast_player_bundle(episode_id: int):
+    from app.models.content.content_schemas import ContentBundle
+
+    cached = await cache_service.get(_podcast_player_cache_key(episode_id))
+    if cached is None:
+        return None
+    return ContentBundle.model_validate(cached)
+
+
+async def _cache_podcast_player_bundle(episode_id: int, bundle) -> None:
+    await cache_service.set(
+        _podcast_player_cache_key(episode_id),
+        bundle.model_dump(mode="json"),
+        ttl_seconds=PODCAST_PLAYER_STATIC_CACHE_TTL_SECONDS,
+    )
+
+
+def _is_sorted_segments(segments: list[dict]) -> bool:
+    previous_start = float("-inf")
+    previous_end = float("-inf")
+    for segment in segments:
+        start = float(segment.get("start_time", 0.0) or 0.0)
+        end = float(segment.get("end_time", 0.0) or 0.0)
+        if start < previous_start:
+            return False
+        if start == previous_start and end < previous_end:
+            return False
+        previous_start = start
+        previous_end = end
+    return True
+
+
+def _build_podcast_player_bundle(episode, feed):
+    from app.models.content.content_schemas import (
+        BlockType,
+        ContentBlock,
+        ContentBundle,
+        SourceType,
+    )
+
+    raw_segments = list(episode.transcript_segments or [])
+    normalized_segments = (
+        raw_segments
+        if _is_sorted_segments(raw_segments)
+        else sorted(
+            raw_segments,
+            key=lambda seg: (
+                float(seg.get("start_time", 0.0) or 0.0),
+                float(seg.get("end_time", 0.0) or 0.0),
+            ),
+        )
     )
 
     blocks = []
@@ -103,26 +152,23 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
         if end_time <= start_time:
             end_time = start_time + 0.05
 
-        block = ContentBlock(
-            type=BlockType.AUDIO_SEGMENT,
-            text=seg.get("text", ""),
-            sentences=[seg.get("text", "")],
-            start_time=start_time,
-            end_time=end_time,
+        blocks.append(
+            ContentBlock(
+                type=BlockType.AUDIO_SEGMENT,
+                text=seg.get("text", ""),
+                start_time=start_time,
+                end_time=end_time,
+            )
         )
-        blocks.append(block)
-
-    full_text = " ".join(seg.get("text", "") for seg in normalized_segments)
 
     return ContentBundle(
-        id=f"podcast:{episode_id}",
+        id=f"podcast:{episode.id}",
         source_type=SourceType.PODCAST,
         title=episode.title,
         audio_url=episode.audio_url,
         blocks=blocks,
-        full_text=full_text,
         metadata={
-            "episode_id": episode_id,
+            "episode_id": episode.id,
             "feed_id": feed.id,
             "feed_title": feed.title,
             "description": episode.description,
@@ -131,15 +177,35 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
             if episode.published_at
             else None,
             "image_url": episode.image_url or feed.image_url,
-            "current_position": user_state.current_position_seconds
-            if user_state
-            else 0.0,
-            "is_finished": user_state.is_finished if user_state else False,
             "capabilities": content_service.get_provider(
                 SourceType.PODCAST
             ).get_capabilities(),
         },
     )
+
+
+def _merge_podcast_user_state(bundle, user_state):
+    metadata = dict(bundle.metadata or {})
+    metadata["current_position"] = (
+        user_state.current_position_seconds if user_state else 0.0
+    )
+    metadata["is_finished"] = user_state.is_finished if user_state else False
+    bundle.metadata = metadata
+    return bundle
+
+
+async def _attach_podcast_user_state(
+    bundle, user_id: str, episode_id: int, db: AsyncSession
+):
+    from app.models.content.podcast_orm import UserEpisodeState
+
+    state_stmt = select(UserEpisodeState).where(
+        UserEpisodeState.user_id == user_id,
+        UserEpisodeState.episode_id == episode_id,
+    )
+    state_result = await db.execute(state_stmt)
+    user_state = state_result.scalar_one_or_none()
+    return _merge_podcast_user_state(bundle, user_state)
 
 
 async def _get_audiobook_player_content(
