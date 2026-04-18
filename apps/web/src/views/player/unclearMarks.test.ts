@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildUnclearMarkKey,
+  incrementUnclearMarkJumpCount,
   mergeUnclearMark,
   sortUnclearMarks,
 } from "./unclearMarks";
@@ -46,6 +47,7 @@ describe("mergeUnclearMark", () => {
       startTime: 45.5,
       endTime: 49.1,
       markCount: 1,
+      jumpCount: 0,
       lastMarkedAt: "2026-03-22T09:00:00.000Z",
       autoReplayCountUsed: 2,
     });
@@ -64,6 +66,7 @@ describe("mergeUnclearMark", () => {
         startTime: 45.5,
         endTime: 49.1,
         markCount: 1,
+        jumpCount: 0,
         lastMarkedAt: "2026-03-22T09:00:00.000Z",
         autoReplayCountUsed: 2,
       },
@@ -77,6 +80,7 @@ describe("mergeUnclearMark", () => {
       startTime: 45.5,
       endTime: 49.1,
       markCount: 1,
+      jumpCount: 0,
       lastMarkedAt: "2026-03-22T09:00:01.000Z",
       autoReplayCountUsed: 3,
     });
@@ -84,6 +88,43 @@ describe("mergeUnclearMark", () => {
     expect(next).toHaveLength(1);
     expect(next[0].markCount).toBe(2);
     expect(next[0].autoReplayCountUsed).toBe(3);
+  });
+});
+
+describe("incrementUnclearMarkJumpCount", () => {
+  it("increments jump count for the matching unclear mark only", () => {
+    const next = incrementUnclearMarkJumpCount(
+      [
+        {
+          key: "segment:12",
+          sentence: "A hard sentence.",
+          sentenceIndex: 12,
+          sourceId: "podcast:22879",
+          startTime: 45.5,
+          endTime: 49.1,
+          markCount: 2,
+          jumpCount: 3,
+          lastMarkedAt: "2026-03-22T09:00:00.000Z",
+          autoReplayCountUsed: 2,
+        },
+        {
+          key: "segment:13",
+          sentence: "Another sentence.",
+          sentenceIndex: 13,
+          sourceId: "podcast:22879",
+          startTime: 49.2,
+          endTime: 52.4,
+          markCount: 1,
+          jumpCount: 1,
+          lastMarkedAt: "2026-03-22T09:00:01.000Z",
+          autoReplayCountUsed: 2,
+        },
+      ],
+      "segment:12",
+    );
+
+    expect(next[0].jumpCount).toBe(4);
+    expect(next[1].jumpCount).toBe(1);
   });
 });
 
@@ -98,6 +139,7 @@ describe("sortUnclearMarks", () => {
         startTime: 1,
         endTime: 2,
         markCount: 2,
+        jumpCount: 0,
         lastMarkedAt: "2026-03-22T09:00:00.000Z",
         autoReplayCountUsed: 2,
       },
@@ -109,6 +151,7 @@ describe("sortUnclearMarks", () => {
         startTime: 3,
         endTime: 4,
         markCount: 3,
+        jumpCount: 4,
         lastMarkedAt: "2026-03-22T08:00:00.000Z",
         autoReplayCountUsed: 2,
       },
@@ -120,6 +163,7 @@ describe("sortUnclearMarks", () => {
         startTime: 5,
         endTime: 6,
         markCount: 2,
+        jumpCount: 1,
         lastMarkedAt: "2026-03-22T10:00:00.000Z",
         autoReplayCountUsed: 2,
       },

@@ -7,6 +7,7 @@ export interface UnclearMarkItem {
   startTime: number;
   endTime: number;
   markCount: number;
+  jumpCount: number;
   lastMarkedAt: string;
   autoReplayCountUsed: number;
 }
@@ -45,6 +46,24 @@ export const mergeUnclearMark = (
   };
   const remaining = prev.filter((_, index) => index !== idx);
   return [merged, ...remaining];
+};
+
+export const incrementUnclearMarkJumpCount = (
+  prev: UnclearMarkItem[],
+  key: string,
+): UnclearMarkItem[] => {
+  const idx = prev.findIndex((item) => item.key === key);
+  if (idx < 0) {
+    return prev;
+  }
+
+  const next = [...prev];
+  const target = next[idx];
+  next[idx] = {
+    ...target,
+    jumpCount: Math.max(0, target.jumpCount || 0) + 1,
+  };
+  return next;
 };
 
 const toSafeNumber = (value: unknown): number => {

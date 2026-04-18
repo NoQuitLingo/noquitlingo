@@ -3,6 +3,7 @@ import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { trackEvent } from "../../utils/analyticsTracker";
 import {
   buildUnclearMarkKey,
+  incrementUnclearMarkJumpCount,
   mergeUnclearMark,
   type UnclearMarkItem,
 } from "./unclearMarks";
@@ -33,6 +34,7 @@ export interface UnclearMark {
   startTime: number;
   endTime: number;
   markCount: number;
+  jumpCount: number;
   lastMarkedAt: string;
   autoReplayCountUsed: number;
 }
@@ -69,6 +71,7 @@ interface StudyBasketUnclearMarkWire {
   start_time: number;
   end_time: number;
   mark_count?: number;
+  jump_count?: number;
   last_marked_at?: string;
   auto_replay_count_used?: number;
 }
@@ -140,6 +143,7 @@ export const useStudyBasket = ({
       startTime: item.start_time,
       endTime: item.end_time,
       markCount: item.mark_count || 1,
+      jumpCount: item.jump_count || 0,
       lastMarkedAt: item.last_marked_at || new Date(0).toISOString(),
       autoReplayCountUsed: item.auto_replay_count_used || 2,
     }),
@@ -179,6 +183,7 @@ export const useStudyBasket = ({
       start_time: item.startTime,
       end_time: item.endTime,
       mark_count: item.markCount,
+      jump_count: item.jumpCount,
       last_marked_at: item.lastMarkedAt,
       auto_replay_count_used: item.autoReplayCountUsed,
     }),
@@ -364,6 +369,7 @@ export const useStudyBasket = ({
         startTime: params.startTime,
         endTime: params.endTime,
         markCount: 1,
+        jumpCount: 0,
         lastMarkedAt: new Date().toISOString(),
         autoReplayCountUsed: params.autoReplayCountUsed,
       };
@@ -447,6 +453,10 @@ export const useStudyBasket = ({
 
   const removeUnclearMark = useCallback((key: string) => {
     setUnclearMarks((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  const incrementUnclearMarkJump = useCallback((key: string) => {
+    setUnclearMarks((prev) => incrementUnclearMarkJumpCount(prev, key));
   }, []);
 
   const clearAll = useCallback(() => {
@@ -553,6 +563,7 @@ export const useStudyBasket = ({
     removeLookupItem,
     removeBookmarkedSentence,
     removeUnclearMark,
+    incrementUnclearMarkJump,
     addAllToReviewQueue,
     clearAll,
   };

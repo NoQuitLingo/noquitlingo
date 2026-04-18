@@ -30,6 +30,7 @@ class StudyBasketUnclearMarkItem(BaseModel):
     start_time: float
     end_time: float
     mark_count: int = 1
+    jump_count: int = 0
     last_marked_at: datetime | None = None
     auto_replay_count_used: int = 2
 

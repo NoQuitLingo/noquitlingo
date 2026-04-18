@@ -81,6 +81,7 @@ async def test_get_study_basket_empty_and_existing():
                 "start_time": 4.0,
                 "end_time": 6.0,
                 "mark_count": 2,
+                "jump_count": 5,
                 "last_marked_at": "2025-01-01T00:00:00Z",
                 "auto_replay_count_used": 2,
             }
@@ -96,6 +97,7 @@ async def test_get_study_basket_empty_and_existing():
     )
     assert existing.lookup_items[0].key == "w1"
     assert existing.unclear_marks[0].key == "segment:1"
+    assert existing.unclear_marks[0].jump_count == 5
 
 
 @pytest.mark.asyncio
@@ -130,6 +132,7 @@ async def test_save_study_basket_create_and_update():
                 "start_time": 45.5,
                 "end_time": 49.1,
                 "mark_count": 1,
+                "jump_count": 4,
                 "last_marked_at": "2025-01-03T10:00:00Z",
                 "auto_replay_count_used": 2,
             }
@@ -148,9 +151,11 @@ async def test_save_study_basket_create_and_update():
     assert db_create.commits == 1
     assert created.lookup_items[0].text == "pivot"
     assert created.unclear_marks[0].sentence_index == 12
+    assert created.unclear_marks[0].jump_count == 4
     persisted_create = db_create.added[0].unclear_marks[0]["last_marked_at"]
     assert isinstance(persisted_create, str)
     assert persisted_create.endswith("Z")
+    assert db_create.added[0].unclear_marks[0]["jump_count"] == 4
 
     existing_state = SimpleNamespace(
         lookup_items=[],
@@ -169,4 +174,6 @@ async def test_save_study_basket_create_and_update():
     assert db_update.added == []
     assert updated.lookup_items[0].key == "w1"
     assert updated.unclear_marks[0].key == "segment:12"
+    assert updated.unclear_marks[0].jump_count == 4
     assert isinstance(existing_state.unclear_marks[0]["last_marked_at"], str)
+    assert existing_state.unclear_marks[0]["jump_count"] == 4

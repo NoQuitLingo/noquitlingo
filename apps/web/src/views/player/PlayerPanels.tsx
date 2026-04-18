@@ -50,6 +50,7 @@ interface StudyBasketPanelProps {
     sentenceIndex: number;
     playbackRate?: number;
   }) => void;
+  incrementUnclearMarkJump: (key: string) => void;
   removeUnclearMark: (key: string) => void;
   toggleRevealUnclearSentence: (key: string) => void;
   jumpToSentence: (index: number) => void;
@@ -180,6 +181,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
   focusTranscriptRevealOnDemand,
   revealedUnclearKeys,
   playUnclearMark,
+  incrementUnclearMarkJump,
   removeUnclearMark,
   toggleRevealUnclearSentence,
   jumpToSentence,
@@ -320,13 +322,15 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   runStudyBasketSelection(
                     selectStudyBasketItem,
                     `unclear:${item.key}`,
-                    () =>
+                    () => {
+                      incrementUnclearMarkJump(item.key);
                       playUnclearMark(
                         buildUnclearMarkPlaybackRequest({
                           startTime: item.startTime,
                           sentenceIndex: item.sentenceIndex,
                         }),
-                      ),
+                      );
+                    },
                   )
                 }
                 data-selected-study-basket-item={
@@ -341,7 +345,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   <span className="text-[11px] text-text-muted font-mono">
                     #{item.sentenceIndex} •{" "}
                     {formatStudyBasketTime(item.markedAtTime ?? item.startTime)}{" "}
-                    • x{item.markCount}
+                    • mark x{item.markCount} • jump x{item.jumpCount}
                   </span>
                   <button
                     onClick={(event) => {
@@ -369,6 +373,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   <button
                     onClick={(event) => {
                       event.stopPropagation();
+                      incrementUnclearMarkJump(item.key);
                       playUnclearMark(
                         buildUnclearMarkPlaybackRequest({
                           startTime: item.startTime,
@@ -383,6 +388,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   <button
                     onClick={(event) => {
                       event.stopPropagation();
+                      incrementUnclearMarkJump(item.key);
                       playUnclearMark(
                         buildUnclearMarkPlaybackRequest({
                           startTime: item.startTime,
@@ -398,6 +404,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
                   <button
                     onClick={(event) => {
                       event.stopPropagation();
+                      incrementUnclearMarkJump(item.key);
                       playUnclearMark(
                         buildUnclearMarkPlaybackRequest({
                           startTime: item.startTime,
@@ -455,6 +462,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   focusTranscriptRevealOnDemand,
   revealedUnclearKeys,
   playUnclearMark,
+  incrementUnclearMarkJump,
   removeUnclearMark,
   toggleRevealUnclearSentence,
   jumpToSentence,
@@ -585,6 +593,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
             revealedUnclearKeys={revealedUnclearKeys}
             playUnclearMark={playUnclearMark}
+            incrementUnclearMarkJump={incrementUnclearMarkJump}
             removeUnclearMark={removeUnclearMark}
             toggleRevealUnclearSentence={toggleRevealUnclearSentence}
             jumpToSentence={jumpToSentence}
@@ -659,6 +668,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
             revealedUnclearKeys={revealedUnclearKeys}
             playUnclearMark={playUnclearMark}
+            incrementUnclearMarkJump={incrementUnclearMarkJump}
             removeUnclearMark={removeUnclearMark}
             toggleRevealUnclearSentence={toggleRevealUnclearSentence}
             jumpToSentence={jumpToSentence}

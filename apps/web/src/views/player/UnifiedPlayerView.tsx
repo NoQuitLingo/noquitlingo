@@ -176,6 +176,7 @@ export default function UnifiedPlayerView() {
     removeLookupItem,
     removeBookmarkedSentence,
     removeUnclearMark,
+    incrementUnclearMarkJump,
     addAllToReviewQueue,
   } = useStudyBasket({
     sourceType,
@@ -1559,6 +1560,7 @@ export default function UnifiedPlayerView() {
           focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
           revealedUnclearKeys={revealedUnclearKeys}
           playUnclearMark={playUnclearMark}
+          incrementUnclearMarkJump={incrementUnclearMarkJump}
           removeUnclearMark={removeUnclearMark}
           toggleRevealUnclearSentence={toggleRevealUnclearSentence}
           jumpToSentence={jumpToSentence}

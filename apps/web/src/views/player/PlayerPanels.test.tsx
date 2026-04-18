@@ -27,6 +27,7 @@ const baseProps = {
   focusTranscriptRevealOnDemand: false,
   revealedUnclearKeys: new Set<string>(),
   playUnclearMark: () => {},
+  incrementUnclearMarkJump: () => {},
   removeUnclearMark: () => {},
   toggleRevealUnclearSentence: () => {},
   jumpToSentence: () => {},
@@ -98,6 +99,7 @@ describe("StudyBasketPanel desktop drawer", () => {
             startTime: 15,
             endTime: 18,
             markCount: 2,
+            jumpCount: 5,
             lastMarkedAt: new Date(0).toISOString(),
             autoReplayCountUsed: 2,
           },
@@ -113,6 +115,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(
       html.split("The transcript line is difficult.").length - 1,
     ).toBeGreaterThan(1);
+    expect(html).toContain("jump x<!-- -->5");
   });
 
   it("renders a persistent selected style for the chosen study basket item", () => {
