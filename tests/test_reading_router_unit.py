@@ -166,3 +166,122 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
     monkeypatch.setattr(router, "get_reading_stats_v2", _stats)
     stats = await router.api_reading_stats(user_id="u1", db=_FakeDb())
     assert stats["validated_words"] == 999
+
+
+@pytest.mark.asyncio
+async def test_api_heartbeat_enqueues_content_review_on_first_finish(monkeypatch):
+    hb_body = router.HeartbeatRequest(
+        session_id=10,
+        current_sentence_index=9,
+        max_sentence_reached=9,
+        total_active_seconds=20,
+        total_idle_seconds=2,
+        scroll_jump_count=1,
+    )
+
+    async def _update(**_kwargs):
+        return True
+
+    async def _noop_upsert(*_args, **_kwargs):
+        return None
+
+    captured = []
+
+    async def fake_enqueue(*, db, user_id, source_id, title, total_sentences):
+        captured.append(
+            {
+                "user_id": user_id,
+                "source_id": source_id,
+                "title": title,
+                "total_sentences": total_sentences,
+            }
+        )
+
+    reading_session = type(
+        "ReadingSessionStub",
+        (),
+        {
+            "source_type": "epub",
+            "source_id": "epub:book:0",
+            "total_sentences": 10,
+            "article_title": "Chapter 1",
+        },
+    )()
+    db = _FakeDb(reading_session)
+
+    monkeypatch.setattr(router, "update_reading_session", _update)
+    monkeypatch.setattr(router, "upsert_progress_cursor", _noop_upsert)
+    monkeypatch.setattr(
+        router.content_review_service,
+        "upsert_reading_chapter_item",
+        fake_enqueue,
+        raising=False,
+    )
+
+    await router.api_heartbeat(hb_body, user_id="u1", db=db)
+
+    assert captured[-1]["user_id"] == "u1"
+    assert captured[-1]["source_id"] == "epub:book:0"
+    assert captured[-1]["title"] == "Chapter 1"
+    assert captured[-1]["total_sentences"] == 10
+
+
+@pytest.mark.asyncio
+async def test_api_end_reading_enqueues_content_review_on_first_finish(monkeypatch):
+    async def _end(**_kwargs):
+        return {"success": True, "validated_words": 88}
+
+    async def _noop_upsert(*_args, **_kwargs):
+        return None
+
+    captured = []
+
+    async def fake_enqueue(*, db, user_id, source_id, title, total_sentences):
+        captured.append(
+            {
+                "user_id": user_id,
+                "source_id": source_id,
+                "title": title,
+                "total_sentences": total_sentences,
+            }
+        )
+
+    reading_session = type(
+        "ReadingSessionStub",
+        (),
+        {
+            "source_type": "epub",
+            "source_id": "epub:book:0",
+            "total_sentences": 10,
+            "max_sentence_reached": 9,
+            "article_title": "Chapter 1",
+        },
+    )()
+    db = _FakeDb(reading_session)
+
+    monkeypatch.setattr(router, "end_reading_session", _end)
+    monkeypatch.setattr(router, "upsert_progress_cursor", _noop_upsert)
+    monkeypatch.setattr(
+        router.content_review_service,
+        "upsert_reading_chapter_item",
+        fake_enqueue,
+        raising=False,
+    )
+
+    await router.api_end_reading(
+        router.EndSessionRequest(
+            session_id=10,
+            current_sentence_index=9,
+            max_sentence_reached=9,
+            total_active_seconds=30,
+            total_idle_seconds=3,
+            scroll_jump_count=2,
+        ),
+        user_id="u1",
+        db=db,
+    )
+
+    assert captured[-1]["user_id"] == "u1"
+    assert captured[-1]["source_id"] == "epub:book:0"
+    assert captured[-1]["title"] == "Chapter 1"
+    assert captured[-1]["total_sentences"] == 10

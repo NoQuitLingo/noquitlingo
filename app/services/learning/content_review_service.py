@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentReviewItem, ContentReviewSession, ContentReviewSignal
+from app.services.core.source_id import parse_source_id
 
 
 STAGE_INTERVAL_DAYS = [1, 3, 7, 14, 30]
@@ -209,6 +210,37 @@ async def upsert_content_review_item(
         )
         await _finalize_write(db, retry_existing, commit=commit)
         return retry_existing, False
+
+
+async def upsert_reading_chapter_item(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    source_id: str,
+    title: str,
+    total_sentences: int,
+) -> tuple[ContentReviewItem, bool]:
+    parsed = parse_source_id(source_id)
+    metadata = {
+        "chapter_source_id": source_id,
+        "total_sentences": max(int(total_sentences), 0),
+    }
+    subtitle = None
+    if parsed and parsed.source_type == "epub":
+        metadata["book_id"] = parsed.item_id
+        metadata["chapter_index"] = parsed.unit_index
+        subtitle = parsed.item_id
+
+    return await upsert_content_review_item(
+        db=db,
+        user_id=user_id,
+        review_type="reading_chapter",
+        source_type="epub",
+        content_scope_id=source_id,
+        title=title or source_id,
+        subtitle=subtitle,
+        metadata=metadata,
+    )
 
 
 async def upsert_content_review_signal(
