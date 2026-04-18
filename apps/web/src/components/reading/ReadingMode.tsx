@@ -6,7 +6,8 @@ import React, {
   useMemo,
 } from "react";
 import type { RefObject } from "react";
-import { ArrowLeft, ListChecks, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ListChecks, Loader2, RotateCcw, Trash2 } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
@@ -138,6 +139,17 @@ interface LightboxImage {
   caption?: string;
 }
 
+interface ReadingReviewSignalPayload {
+  signal_type: "reading_review_token";
+  signal_key: string;
+  sentence_index: number;
+  sentence_text: string;
+  signal_text: string;
+  mark_count: number;
+  review_fail_count: number;
+  metadata: Record<string, unknown>;
+}
+
 /**
  * Reading Mode - Premium Article Reader
  * Features:
@@ -147,6 +159,17 @@ interface LightboxImage {
  * - Source Awareness (where did I learn this?)
  */
 const ReadingMode = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const bootstrapTarget = useMemo(
+    () => resolveReadingBootstrapTarget(location.search),
+    [location.search],
+  );
+  const isContentReviewMode =
+    bootstrapTarget.reviewMode === "content_review" &&
+    bootstrapTarget.reviewItemId !== null;
+  const reviewItemId = bootstrapTarget.reviewItemId;
+
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [selectedArticle, setSelectedArticle] =
@@ -226,6 +249,13 @@ const ReadingMode = () => {
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
+  const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
+  const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
+  const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
+  const [reviewSignals, setReviewSignals] = useState<
+    Record<string, ReadingReviewSignalPayload>
+  >({});
 
   // Word explanation (shared hook)
   const {
@@ -328,6 +358,10 @@ const ReadingMode = () => {
   // Track inspected words for Sweep
   const inspectedWordsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
+  const reviewSignalsList = useMemo(
+    () => Object.values(reviewSignals),
+    [reviewSignals],
+  );
 
   const calibrationBanner =
     calibrationBannerDismissed ||
@@ -464,6 +498,12 @@ const ReadingMode = () => {
 
         // Vocabulary highlights from custom imported wordbook (Settings)
         data.highlightSet = buildCustomHighlightSetForArticle(data);
+        if (isContentReviewMode) {
+          data.metadata = {
+            ...(data.metadata || {}),
+            resume_sentence_index: 0,
+          };
+        }
         // Study highlights baseline: global unknown list from bundle.study_highlights
         // (aggregated from SentenceLearningRecord word/phrase clicks).
         // Then we merge source-scoped lookup logs below for per-article lookup cards.
@@ -488,6 +528,8 @@ const ReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
         setSelectedArticle(data);
+        setReviewSignals({});
+        setReviewSessionId(null);
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
 
@@ -580,6 +622,11 @@ const ReadingMode = () => {
         // Start reading session tracking
         await shutdownTracker();
 
+        if (isContentReviewMode) {
+          trackerRef.current = null;
+          return;
+        }
+
         if (
           isUnmountedRef.current ||
           loadEpoch !== articleLoadEpochRef.current
@@ -623,6 +670,7 @@ const ReadingMode = () => {
     [
       buildCustomHighlightSetForArticle,
       fetchAllLookupLogsForSource,
+      isContentReviewMode,
       resolveSentenceIndex,
       shutdownTracker,
     ],
@@ -636,8 +684,7 @@ const ReadingMode = () => {
     }
     initializedRef.current = true;
 
-    const { sourceId: urlSourceId, preferredBookId } =
-      resolveReadingBootstrapTarget(window.location.search);
+    const { sourceId: urlSourceId, preferredBookId } = bootstrapTarget;
 
     if (urlSourceId) {
       console.log("Cross-mode navigation to:", urlSourceId);
@@ -648,7 +695,7 @@ const ReadingMode = () => {
     } else {
       void Promise.all([fetchBooks(preferredBookId || undefined)]);
     }
-  }, [loadArticle, fetchBooks]);
+  }, [bootstrapTarget, loadArticle, fetchBooks]);
 
   useEffect(() => {
     setSelectedArticle((prev) => {
@@ -687,6 +734,57 @@ const ReadingMode = () => {
       void shutdownTracker();
     };
   }, [shutdownTracker]);
+
+  useEffect(() => {
+    if (
+      !isContentReviewMode ||
+      !selectedArticle ||
+      reviewItemId === null ||
+      reviewSessionId !== null ||
+      isReviewSessionLoading
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsReviewSessionLoading(true);
+
+    void apiPost(`/api/content-review/items/${reviewItemId}/sessions`, {})
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        const nextSessionId = Number(
+          (response as { review_session_id?: number }).review_session_id,
+        );
+        if (!Number.isFinite(nextSessionId)) {
+          throw new Error("Missing review_session_id");
+        }
+        setReviewSessionId(nextSessionId);
+      })
+      .catch((error) => {
+        console.error("Failed to start reading content review session:", error);
+        if (!cancelled) {
+          addToast("Failed to start reading review session", "error");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsReviewSessionLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    addToast,
+    isContentReviewMode,
+    isReviewSessionLoading,
+    reviewItemId,
+    reviewSessionId,
+    selectedArticle,
+  ]);
 
   const playTtsAudio = useCallback(async (text: string) => {
     if (!text) return;
@@ -789,7 +887,7 @@ const ReadingMode = () => {
 
   const handleWordClick = useCallback(
     (word: string, sentence: string) => {
-      if (markerModeEnabled) {
+      if (effectiveMarkerModeEnabled) {
         const normalizedText = word.toLowerCase().trim();
         const sourceId = (selectedArticle?.id || "").trim();
         if (!normalizedText || !sourceId) {
@@ -862,14 +960,42 @@ const ReadingMode = () => {
         sourceType: "epub",
         sourceId: selectedArticle?.id || null,
       });
+      if (isContentReviewMode && selectedArticle?.id) {
+        const normalizedText = word.toLowerCase().trim().replace(/\s+/g, " ");
+        const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+        const signalKey = `${selectedArticle.id}:${sentenceIndex}:${normalizedText}`;
+
+        setReviewSignals((prev) => {
+          if (prev[signalKey]) {
+            return prev;
+          }
+
+          return {
+            ...prev,
+            [signalKey]: {
+              signal_type: "reading_review_token",
+              signal_key: signalKey,
+              sentence_index: sentenceIndex,
+              sentence_text: sentence || normalizedText,
+              signal_text: normalizedText,
+              mark_count: 1,
+              review_fail_count: 0,
+              metadata: {
+                source_id: selectedArticle.id,
+                is_collocation: normalizedText.includes(" "),
+              },
+            },
+          };
+        });
+      }
       inspectedWordsRef.current.add(word.toLowerCase());
     },
     [
+      effectiveMarkerModeEnabled,
       hookHandleWordClick,
-      markerModeEnabled,
+      isContentReviewMode,
       playTtsAudio,
       resolveSentenceIndex,
-      selectedArticle?.id,
       selectedArticle,
       settings.autoPronounce,
       settings.markerModePrefetchExplanation,
@@ -1023,9 +1149,99 @@ const ReadingMode = () => {
     setIsLoading(false);
     setSelectedArticle(null);
     setLookupItems([]);
+    setReviewSignals({});
+    setReviewSessionId(null);
     setLookupSidebarMobileOpen(false);
     closeInspector();
-  }, [closeInspector, shutdownTracker]);
+    if (isContentReviewMode) {
+      navigate("/review?tab=reading");
+    }
+  }, [closeInspector, isContentReviewMode, navigate, shutdownTracker]);
+
+  const handleCompleteContentReview = useCallback(async () => {
+    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+      return;
+    }
+
+    setIsReviewSubmitting(true);
+    try {
+      await apiPost(`/api/content-review/items/${reviewItemId}/complete`, {
+        review_session_id: reviewSessionId,
+        signal_count: reviewSignalsList.length,
+        signals: reviewSignalsList,
+        result_summary: {
+          source_id: selectedArticle?.id || "",
+          title: selectedArticle?.title || "",
+          signal_count: reviewSignalsList.length,
+        },
+      });
+      addToast("Reading review scheduled", "success");
+      navigate("/review?tab=reading");
+    } catch (error) {
+      console.error("Failed to complete reading content review:", error);
+      addToast("Failed to complete reading review", "error");
+    } finally {
+      setIsReviewSubmitting(false);
+    }
+  }, [
+    addToast,
+    isContentReviewMode,
+    navigate,
+    reviewItemId,
+    reviewSessionId,
+    reviewSignalsList,
+    selectedArticle?.id,
+    selectedArticle?.title,
+  ]);
+
+  const abandonContentReview = useCallback(async () => {
+    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+      return;
+    }
+
+    setIsReviewSubmitting(true);
+    try {
+      await apiPost(`/api/content-review/items/${reviewItemId}/abandon`, {
+        review_session_id: reviewSessionId,
+        result_summary: {
+          source_id: selectedArticle?.id || "",
+          title: selectedArticle?.title || "",
+          signal_count: reviewSignalsList.length,
+          reason: "manual_abandon",
+        },
+      });
+      addToast("Reading review reset to stage 0", "warning");
+      navigate("/review?tab=reading");
+    } catch (error) {
+      console.error("Failed to abandon reading content review:", error);
+      addToast("Failed to abandon reading review", "error");
+    } finally {
+      setIsReviewSubmitting(false);
+    }
+  }, [
+    addToast,
+    isContentReviewMode,
+    navigate,
+    reviewItemId,
+    reviewSessionId,
+    reviewSignalsList.length,
+    selectedArticle?.id,
+    selectedArticle?.title,
+  ]);
+
+  const promptAbandonContentReview = useCallback(() => {
+    setConfirmAction({
+      isOpen: true,
+      title: "Abandon Reading Review",
+      message:
+        "This will reset the chapter back to stage 0. Leave the session unfinished instead if you want to keep its current schedule.",
+      confirmText: "Abandon",
+      onConfirm: async () => {
+        setConfirmAction(null);
+        await abandonContentReview();
+      },
+    });
+  }, [abandonContentReview]);
 
   const handleImageClick = useCallback(
     (src: string, alt?: string, caption?: string) => {
@@ -1050,6 +1266,73 @@ const ReadingMode = () => {
 
   return (
     <>
+      {isContentReviewMode && selectedArticle && (
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[95] md:inset-x-auto md:right-6 md:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] md:bottom-auto md:w-[360px]">
+          <section className="pointer-events-auto rounded-3xl border border-border bg-bg-surface/95 p-4 shadow-2xl backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.28em] text-text-muted">
+                  Content Review
+                </div>
+                <div className="mt-2 text-lg font-semibold text-text-primary">
+                  {selectedArticle.title}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">
+                  Click words or collocations that still feel difficult. Each one
+                  counts once in this review session.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-bg-base/80 px-3 py-2 text-right">
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  Signals
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-text-primary">
+                  {reviewSignalsList.length}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-border bg-bg-base/80 px-3 py-3 text-xs text-text-secondary">
+              {isReviewSessionLoading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Starting review session...
+                </span>
+              ) : reviewSessionId ? (
+                <span>Review session #{reviewSessionId} is active.</span>
+              ) : (
+                <span>Session unavailable. Reload this review if the actions stay disabled.</span>
+              )}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCompleteContentReview()}
+                disabled={reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-accent-primary px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-inverse transition-colors hover:bg-accent-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isReviewSubmitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                Complete Review
+              </button>
+              <button
+                type="button"
+                onClick={promptAbandonContentReview}
+                disabled={reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary transition-colors hover:border-semantic-danger/40 hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Abandon
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       <ReaderView
         article={selectedArticle}
         visibleCount={visibleCount}
@@ -1060,8 +1343,10 @@ const ReadingMode = () => {
         highlightedWordCount={selectedArticle.highlightSet?.size || 0}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
-        markerModeEnabled={markerModeEnabled}
-        setMarkerModeEnabled={setMarkerModeEnabled}
+        markerModeEnabled={effectiveMarkerModeEnabled}
+        setMarkerModeEnabled={
+          isContentReviewMode ? () => {} : setMarkerModeEnabled
+        }
         onSentenceClick={(sentence, info) => {
           setSelectedSentence(sentence);
           setSelectedSentenceInfo((info || null) as UnclearSentenceInfo | null);

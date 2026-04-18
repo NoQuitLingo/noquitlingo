@@ -22,7 +22,7 @@ export const APP_TOP_NAV_TABS: TopNavTab[] = [
     id: "review",
     label: "Review",
     icon: ListChecks,
-    path: "/review-queue",
+    path: "/review",
   },
   { id: "stats", label: "Stats", icon: BarChart2, path: "/performance" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },

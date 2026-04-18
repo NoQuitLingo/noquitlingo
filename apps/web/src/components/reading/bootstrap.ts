@@ -1,6 +1,8 @@
 interface ReadingBootstrapTarget {
   sourceId: string | null;
   preferredBookId: string | null;
+  reviewMode: "content_review" | null;
+  reviewItemId: number | null;
 }
 
 const parseEpubItemIdFromSourceId = (sourceId: string): string | null => {
@@ -17,11 +19,21 @@ export const resolveReadingBootstrapTarget = (
 ): ReadingBootstrapTarget => {
   const params = new URLSearchParams(search);
   const sourceId = params.get("source_id")?.trim() || null;
+  const reviewMode =
+    params.get("review_mode") === "content_review" ? "content_review" : null;
+  const reviewItemIdRaw = params.get("review_item_id");
+  const parsedReviewItemId = reviewItemIdRaw ? Number(reviewItemIdRaw) : null;
+  const reviewItemId =
+    parsedReviewItemId !== null && Number.isFinite(parsedReviewItemId)
+      ? parsedReviewItemId
+      : null;
 
   if (sourceId) {
     return {
       sourceId,
       preferredBookId: parseEpubItemIdFromSourceId(sourceId),
+      reviewMode,
+      reviewItemId,
     };
   }
 
@@ -29,5 +41,7 @@ export const resolveReadingBootstrapTarget = (
   return {
     sourceId: null,
     preferredBookId: bookId,
+    reviewMode,
+    reviewItemId,
   };
 };

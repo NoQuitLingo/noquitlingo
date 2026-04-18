@@ -29,6 +29,7 @@ const ReadingMode = lazy(() => import("./views/ReadingMode"));
 const NavDashboard = lazy(() => import("./views/NavDashboard"));
 const LabCalibration = lazy(() => import("./components/lab/LabCalibration"));
 const SentenceStudy = lazy(() => import("./components/sentence-study"));
+const ReviewHub = lazy(() => import("./views/ReviewHub"));
 const ReviewQueue = lazy(() => import("./views/ReviewQueue"));
 const ReviewDebug = lazy(() => import("./views/ReviewDebug"));
 const MemoryCurveDebug = lazy(() => import("./views/MemoryCurveDebug"));
@@ -215,13 +216,22 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/review-queue"
+          path="/review"
+          element={
+            <ProtectedRoute>
+              <ReviewHub />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/review/sentences"
           element={
             <ProtectedRoute>
               <ReviewQueue />
             </ProtectedRoute>
           }
         />
+        <Route path="/review-queue" element={<Navigate to="/review/sentences" replace />} />
         <Route
           path="/debug"
           element={

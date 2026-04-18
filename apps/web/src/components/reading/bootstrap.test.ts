@@ -9,6 +9,8 @@ describe("resolveReadingBootstrapTarget", () => {
     ).toEqual({
       sourceId: "epub:065eafb32f935ab9:0",
       preferredBookId: "065eafb32f935ab9",
+      reviewMode: null,
+      reviewItemId: null,
     });
   });
 
@@ -16,6 +18,8 @@ describe("resolveReadingBootstrapTarget", () => {
     expect(resolveReadingBootstrapTarget("?book_id=fac03dbac40b30c7")).toEqual({
       sourceId: null,
       preferredBookId: "fac03dbac40b30c7",
+      reviewMode: null,
+      reviewItemId: null,
     });
   });
 
@@ -27,6 +31,21 @@ describe("resolveReadingBootstrapTarget", () => {
     ).toEqual({
       sourceId: "epub:065eafb32f935ab9:0",
       preferredBookId: "065eafb32f935ab9",
+      reviewMode: null,
+      reviewItemId: null,
+    });
+  });
+
+  it("recognizes queue-launched reading review mode", () => {
+    expect(
+      resolveReadingBootstrapTarget(
+        "?source_id=epub%3Abook%3A0&review_item_id=12&review_mode=content_review",
+      ),
+    ).toEqual({
+      sourceId: "epub:book:0",
+      preferredBookId: "book",
+      reviewMode: "content_review",
+      reviewItemId: 12,
     });
   });
 });
