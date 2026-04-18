@@ -8,6 +8,7 @@ from app.core.db import get_db
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
     CompleteContentReviewRequest,
+    EnqueuePodcastContentReviewResponse,
     ContentReviewItemResponse,
     ContentReviewQueueResponse,
     ContentReviewSessionResultResponse,
@@ -40,6 +41,28 @@ async def get_reading_content_review_queue(
         due_count=due_count,
         total_count=total_count,
     )
+
+
+@router.post(
+    "/podcast/{episode_id}/enqueue", response_model=EnqueuePodcastContentReviewResponse
+)
+async def enqueue_podcast_content_review_item(
+    episode_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        item_id, created = await content_review_service.enqueue_podcast_episode_item(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+    except content_review_service.ContentReviewSourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return EnqueuePodcastContentReviewResponse(item_id=item_id, created=created)
 
 
 @router.get("/podcast/queue", response_model=ContentReviewQueueResponse)

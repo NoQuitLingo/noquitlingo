@@ -8,7 +8,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentReviewItem, ContentReviewSession, ContentReviewSignal
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
+from app.models.orm import (
+    ContentReviewItem,
+    ContentReviewSession,
+    ContentReviewSignal,
+    StudyBasketState,
+)
 from app.services.core.source_id import parse_source_id
 
 
@@ -22,6 +28,10 @@ class ContentReviewItemNotFoundError(ValueError):
 
 
 class ContentReviewSessionNotFoundError(ValueError):
+    pass
+
+
+class ContentReviewSourceNotFoundError(ValueError):
     pass
 
 
@@ -59,6 +69,68 @@ def _merge_metadata(
     if updates:
         merged.update(dict(updates))
     return merged
+
+
+def build_podcast_signal_seed(
+    unclear_marks: Sequence[Mapping[str, Any]] | None,
+) -> list[Dict[str, Any]]:
+    merged: Dict[str, Dict[str, Any]] = {}
+
+    for raw_mark in unclear_marks or ():
+        sentence_index_raw = raw_mark.get("sentence_index")
+        try:
+            sentence_index = int(sentence_index_raw)
+        except (TypeError, ValueError):
+            continue
+
+        source_id = str(raw_mark.get("source_id") or "").strip()
+        parsed = parse_source_id(source_id) if source_id else None
+        signal_key = (
+            source_id
+            if parsed and parsed.source_type == "podcast"
+            else f"podcast:unknown:{sentence_index}"
+        )
+
+        seed = merged.setdefault(
+            signal_key,
+            {
+                "signal_type": "podcast_unclear_sentence",
+                "signal_key": signal_key,
+                "sentence_index": sentence_index,
+                "sentence_text": str(raw_mark.get("sentence") or ""),
+                "signal_text": None,
+                "start_time_seconds": raw_mark.get("start_time"),
+                "end_time_seconds": raw_mark.get("end_time"),
+                "mark_count": 0,
+                "review_fail_count": 0,
+                "metadata": {},
+            },
+        )
+
+        seed["mark_count"] += max(int(raw_mark.get("mark_count", 1) or 0), 0)
+        seed["sentence_text"] = seed["sentence_text"] or str(
+            raw_mark.get("sentence") or ""
+        )
+        if seed["start_time_seconds"] is None and raw_mark.get("start_time") is not None:
+            seed["start_time_seconds"] = raw_mark.get("start_time")
+        if seed["end_time_seconds"] is None and raw_mark.get("end_time") is not None:
+            seed["end_time_seconds"] = raw_mark.get("end_time")
+
+        seed["metadata"] = _merge_metadata(
+            seed.get("metadata"),
+            {
+                key: raw_mark[key]
+                for key in (
+                    "marked_at_time",
+                    "jump_count",
+                    "auto_replay_count_used",
+                    "last_marked_at",
+                )
+                if raw_mark.get(key) is not None
+            },
+        )
+
+    return sorted(merged.values(), key=lambda item: (item["sentence_index"], item["signal_key"]))
 
 
 async def _finalize_write(
@@ -241,6 +313,72 @@ async def upsert_reading_chapter_item(
         subtitle=subtitle,
         metadata=metadata,
     )
+
+
+async def enqueue_podcast_episode_item(
+    *, db: AsyncSession, user_id: str, episode_id: int
+) -> tuple[int, bool]:
+    basket_stmt = select(StudyBasketState).where(
+        StudyBasketState.user_id == user_id,
+        StudyBasketState.source_type == "podcast",
+        StudyBasketState.content_id == str(episode_id),
+    )
+    basket_result = await db.execute(basket_stmt)
+    basket_state = basket_result.scalar_one_or_none()
+    unclear_marks = list(basket_state.unclear_marks or []) if basket_state else []
+    seeds = build_podcast_signal_seed(unclear_marks)
+    if not seeds:
+        raise ValueError("Podcast review requires at least one unclear sentence")
+
+    episode_stmt = (
+        select(PodcastEpisode, PodcastFeed.title)
+        .join(PodcastFeed, PodcastFeed.id == PodcastEpisode.feed_id)
+        .where(PodcastEpisode.id == int(episode_id))
+    )
+    episode_result = await db.execute(episode_stmt)
+    episode_row = episode_result.one_or_none()
+    if episode_row is None:
+        raise ContentReviewSourceNotFoundError("Podcast episode not found")
+
+    episode, feed_title = episode_row
+    item, created = await upsert_content_review_item(
+        db=db,
+        user_id=user_id,
+        review_type="podcast_episode",
+        source_type="podcast",
+        content_scope_id=str(episode.id),
+        title=episode.title,
+        subtitle=feed_title,
+        metadata={
+            "episode_id": str(episode.id),
+            "episode_title": episode.title,
+            "feed_title": feed_title,
+            "unclear_sentence_count": len(seeds),
+        },
+        commit=False,
+    )
+
+    for seed in seeds:
+        await upsert_content_review_signal(
+            db=db,
+            review_item_id=item.id,
+            user_id=user_id,
+            signal_type=str(seed["signal_type"]),
+            signal_key=str(seed["signal_key"]),
+            sentence_index=int(seed["sentence_index"]),
+            sentence_text=str(seed["sentence_text"]),
+            signal_text=seed.get("signal_text"),
+            start_time_seconds=seed.get("start_time_seconds"),
+            end_time_seconds=seed.get("end_time_seconds"),
+            mark_count=int(seed.get("mark_count", 0) or 0),
+            review_fail_count=int(seed.get("review_fail_count", 0) or 0),
+            metadata=seed.get("metadata") or {},
+            commit=False,
+        )
+
+    await db.commit()
+    await db.refresh(item)
+    return item.id, created
 
 
 async def upsert_content_review_signal(

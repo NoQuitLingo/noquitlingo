@@ -206,3 +206,29 @@ async def test_complete_and_abandon_content_review_item(monkeypatch):
     assert complete_payload.result_stage == 2
     assert abandon_payload.status == "abandoned"
     assert abandon_payload.result_stage == 0
+
+
+@pytest.mark.asyncio
+async def test_enqueue_podcast_content_review_item(monkeypatch):
+    router = _load_router_module()
+
+    async def fake_enqueue(*, db, user_id, episode_id):
+        assert user_id == "u1"
+        assert episode_id == 9
+        return 77, True
+
+    monkeypatch.setattr(
+        router.content_review_service,
+        "enqueue_podcast_episode_item",
+        fake_enqueue,
+        raising=False,
+    )
+
+    payload = await router.enqueue_podcast_content_review_item(
+        episode_id=9,
+        user_id="u1",
+        db=object(),
+    )
+
+    assert payload.item_id == 77
+    assert payload.created is True
