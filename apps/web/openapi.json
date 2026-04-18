@@ -4491,6 +4491,408 @@
         }
       }
     },
+    "/api/content-review/reading/queue": {
+      "get": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Get Reading Content Review Queue",
+        "operationId": "get_reading_content_review_queue_api_content_review_reading_queue_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentReviewQueueResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/podcast/{episode_id}/enqueue": {
+      "post": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Enqueue Podcast Content Review Item",
+        "operationId": "enqueue_podcast_content_review_item_api_content_review_podcast__episode_id__enqueue_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuePodcastContentReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/podcast/queue": {
+      "get": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Get Podcast Content Review Queue",
+        "operationId": "get_podcast_content_review_queue_api_content_review_podcast_queue_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentReviewQueueResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/items/{item_id}/sessions": {
+      "post": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Start Content Review Session",
+        "operationId": "start_content_review_session_api_content_review_items__item_id__sessions_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartContentReviewSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/items/{item_id}": {
+      "get": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Get Content Review Item",
+        "operationId": "get_content_review_item_api_content_review_items__item_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentReviewItemResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/items/{item_id}/signals": {
+      "get": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Get Content Review Signals",
+        "operationId": "get_content_review_signals_api_content_review_items__item_id__signals_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContentReviewSignalResponse"
+                  },
+                  "title": "Response Get Content Review Signals Api Content Review Items  Item Id  Signals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/items/{item_id}/complete": {
+      "post": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Complete Content Review Item",
+        "operationId": "complete_content_review_item_api_content_review_items__item_id__complete_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteContentReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentReviewSessionResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content-review/items/{item_id}/abandon": {
+      "post": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Abandon Content Review Item",
+        "operationId": "abandon_content_review_item_api_content_review_items__item_id__abandon_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbandonContentReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentReviewSessionResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/dict-assets/{file_path}": {
       "get": {
         "summary": "Get Dict Asset",
@@ -8603,6 +9005,24 @@
         "title": "AUIUserInput",
         "description": "Schema for user input sent from frontend to agent."
       },
+      "AbandonContentReviewRequest": {
+        "properties": {
+          "review_session_id": {
+            "type": "integer",
+            "title": "Review Session Id"
+          },
+          "result_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_session_id"
+        ],
+        "title": "AbandonContentReviewRequest"
+      },
       "AnalyticsBatchRequest": {
         "properties": {
           "events": {
@@ -9795,6 +10215,36 @@
         "title": "CollocationItem",
         "description": "A detected collocation/phrase."
       },
+      "CompleteContentReviewRequest": {
+        "properties": {
+          "review_session_id": {
+            "type": "integer",
+            "title": "Review Session Id"
+          },
+          "signal_count": {
+            "type": "integer",
+            "title": "Signal Count",
+            "default": 0
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/ContentReviewSignalUpsert"
+            },
+            "type": "array",
+            "title": "Signals"
+          },
+          "result_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_session_id"
+        ],
+        "title": "CompleteContentReviewRequest"
+      },
       "CompleteReviewRequest": {
         "properties": {
           "item_id": {
@@ -9845,6 +10295,393 @@
           "repetition"
         ],
         "title": "CompleteReviewResponse"
+      },
+      "ContentReviewItemResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "review_type": {
+            "type": "string",
+            "enum": [
+              "reading_chapter",
+              "podcast_episode"
+            ],
+            "title": "Review Type"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "content_scope_id": {
+            "type": "string",
+            "title": "Content Scope Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ],
+            "title": "Status"
+          },
+          "current_stage": {
+            "type": "integer",
+            "title": "Current Stage"
+          },
+          "next_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Due At"
+          },
+          "last_reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reviewed At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "metadata_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "review_type",
+          "source_type",
+          "content_scope_id",
+          "title",
+          "status",
+          "current_stage",
+          "next_due_at",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ContentReviewItemResponse"
+      },
+      "ContentReviewQueueResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContentReviewItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "due_count": {
+            "type": "integer",
+            "title": "Due Count"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "due_count",
+          "total_count"
+        ],
+        "title": "ContentReviewQueueResponse"
+      },
+      "ContentReviewSessionResultResponse": {
+        "properties": {
+          "review_item_id": {
+            "type": "integer",
+            "title": "Review Item Id"
+          },
+          "review_session_id": {
+            "type": "integer",
+            "title": "Review Session Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "abandoned",
+              "interrupted"
+            ],
+            "title": "Status"
+          },
+          "result_stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Stage"
+          },
+          "result_next_due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Next Due At"
+          },
+          "signal_count": {
+            "type": "integer",
+            "title": "Signal Count",
+            "default": 0
+          },
+          "result_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Result Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_item_id",
+          "review_session_id",
+          "status"
+        ],
+        "title": "ContentReviewSessionResultResponse"
+      },
+      "ContentReviewSignalResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "review_item_id": {
+            "type": "integer",
+            "title": "Review Item Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "signal_type": {
+            "type": "string",
+            "enum": [
+              "reading_review_token",
+              "podcast_unclear_sentence"
+            ],
+            "title": "Signal Type"
+          },
+          "signal_key": {
+            "type": "string",
+            "title": "Signal Key"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "title": "Sentence Index"
+          },
+          "sentence_text": {
+            "type": "string",
+            "title": "Sentence Text"
+          },
+          "signal_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Text"
+          },
+          "start_time_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time Seconds"
+          },
+          "end_time_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time Seconds"
+          },
+          "mark_count": {
+            "type": "integer",
+            "title": "Mark Count"
+          },
+          "review_fail_count": {
+            "type": "integer",
+            "title": "Review Fail Count"
+          },
+          "last_marked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Marked At"
+          },
+          "last_review_failed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Review Failed At"
+          },
+          "metadata_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "review_item_id",
+          "user_id",
+          "signal_type",
+          "signal_key",
+          "sentence_index",
+          "sentence_text",
+          "mark_count",
+          "review_fail_count"
+        ],
+        "title": "ContentReviewSignalResponse"
+      },
+      "ContentReviewSignalUpsert": {
+        "properties": {
+          "signal_type": {
+            "type": "string",
+            "enum": [
+              "reading_review_token",
+              "podcast_unclear_sentence"
+            ],
+            "title": "Signal Type"
+          },
+          "signal_key": {
+            "type": "string",
+            "title": "Signal Key"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "title": "Sentence Index"
+          },
+          "sentence_text": {
+            "type": "string",
+            "title": "Sentence Text"
+          },
+          "signal_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Text"
+          },
+          "start_time_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time Seconds"
+          },
+          "end_time_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time Seconds"
+          },
+          "mark_count": {
+            "type": "integer",
+            "title": "Mark Count",
+            "default": 0
+          },
+          "review_fail_count": {
+            "type": "integer",
+            "title": "Review Fail Count",
+            "default": 0
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signal_type",
+          "signal_key",
+          "sentence_index",
+          "sentence_text"
+        ],
+        "title": "ContentReviewSignalUpsert"
       },
       "ContextRequest": {
         "properties": {
@@ -10472,6 +11309,24 @@
           "message"
         ],
         "title": "DownloadVerifyResponse"
+      },
+      "EnqueuePodcastContentReviewResponse": {
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "title": "Item Id"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "created"
+        ],
+        "title": "EnqueuePodcastContentReviewResponse"
       },
       "EpisodeResponse": {
         "properties": {
@@ -13629,6 +14484,23 @@
         ],
         "title": "SourceSummary"
       },
+      "StartContentReviewSessionResponse": {
+        "properties": {
+          "review_session_id": {
+            "type": "integer",
+            "title": "Review Session Id"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ContentReviewItemResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_session_id",
+          "item"
+        ],
+        "title": "StartContentReviewSessionResponse"
+      },
       "StartSessionResponse": {
         "properties": {
           "session_id": {
@@ -13841,6 +14713,11 @@
             "type": "integer",
             "title": "Mark Count",
             "default": 1
+          },
+          "jump_count": {
+            "type": "integer",
+            "title": "Jump Count",
+            "default": 0
           },
           "last_marked_at": {
             "anyOf": [

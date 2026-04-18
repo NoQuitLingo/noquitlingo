@@ -1618,6 +1618,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content-review/reading/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reading Content Review Queue */
+        get: operations["get_reading_content_review_queue_api_content_review_reading_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/podcast/{episode_id}/enqueue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueue Podcast Content Review Item */
+        post: operations["enqueue_podcast_content_review_item_api_content_review_podcast__episode_id__enqueue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/podcast/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Podcast Content Review Queue */
+        get: operations["get_podcast_content_review_queue_api_content_review_podcast_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/items/{item_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Content Review Session */
+        post: operations["start_content_review_session_api_content_review_items__item_id__sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Review Item */
+        get: operations["get_content_review_item_api_content_review_items__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/items/{item_id}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Review Signals */
+        get: operations["get_content_review_signals_api_content_review_items__item_id__signals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/items/{item_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Content Review Item */
+        post: operations["complete_content_review_item_api_content_review_items__item_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content-review/items/{item_id}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Abandon Content Review Item */
+        post: operations["abandon_content_review_item_api_content_review_items__item_id__abandon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dict-assets/{file_path}": {
         parameters: {
             query?: never;
@@ -3301,6 +3437,15 @@ export interface components {
              */
             client_timestamp?: number | null;
         };
+        /** AbandonContentReviewRequest */
+        AbandonContentReviewRequest: {
+            /** Review Session Id */
+            review_session_id: number;
+            /** Result Summary */
+            result_summary?: {
+                [key: string]: unknown;
+            };
+        };
         /** AnalyticsBatchRequest */
         AnalyticsBatchRequest: {
             /** Events */
@@ -3843,6 +3988,22 @@ export interface components {
             /** Confidence */
             confidence?: number | null;
         };
+        /** CompleteContentReviewRequest */
+        CompleteContentReviewRequest: {
+            /** Review Session Id */
+            review_session_id: number;
+            /**
+             * Signal Count
+             * @default 0
+             */
+            signal_count: number;
+            /** Signals */
+            signals?: components["schemas"]["ContentReviewSignalUpsert"][];
+            /** Result Summary */
+            result_summary?: {
+                [key: string]: unknown;
+            };
+        };
         /** CompleteReviewRequest */
         CompleteReviewRequest: {
             /** Item Id */
@@ -3865,6 +4026,160 @@ export interface components {
             new_ef: number;
             /** Repetition */
             repetition: number;
+        };
+        /** ContentReviewItemResponse */
+        ContentReviewItemResponse: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: string;
+            /**
+             * Review Type
+             * @enum {string}
+             */
+            review_type: "reading_chapter" | "podcast_episode";
+            /** Source Type */
+            source_type: string;
+            /** Content Scope Id */
+            content_scope_id: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /** Current Stage */
+            current_stage: number;
+            /**
+             * Next Due At
+             * Format: date-time
+             */
+            next_due_at: string;
+            /** Last Reviewed At */
+            last_reviewed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Metadata Json */
+            metadata_json?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ContentReviewQueueResponse */
+        ContentReviewQueueResponse: {
+            /** Items */
+            items?: components["schemas"]["ContentReviewItemResponse"][];
+            /** Due Count */
+            due_count: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** ContentReviewSessionResultResponse */
+        ContentReviewSessionResultResponse: {
+            /** Review Item Id */
+            review_item_id: number;
+            /** Review Session Id */
+            review_session_id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "abandoned" | "interrupted";
+            /** Result Stage */
+            result_stage?: number | null;
+            /** Result Next Due At */
+            result_next_due_at?: string | null;
+            /**
+             * Signal Count
+             * @default 0
+             */
+            signal_count: number;
+            /** Result Summary */
+            result_summary?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ContentReviewSignalResponse */
+        ContentReviewSignalResponse: {
+            /** Id */
+            id: number;
+            /** Review Item Id */
+            review_item_id: number;
+            /** User Id */
+            user_id: string;
+            /**
+             * Signal Type
+             * @enum {string}
+             */
+            signal_type: "reading_review_token" | "podcast_unclear_sentence";
+            /** Signal Key */
+            signal_key: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /** Signal Text */
+            signal_text?: string | null;
+            /** Start Time Seconds */
+            start_time_seconds?: number | null;
+            /** End Time Seconds */
+            end_time_seconds?: number | null;
+            /** Mark Count */
+            mark_count: number;
+            /** Review Fail Count */
+            review_fail_count: number;
+            /** Last Marked At */
+            last_marked_at?: string | null;
+            /** Last Review Failed At */
+            last_review_failed_at?: string | null;
+            /** Metadata Json */
+            metadata_json?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ContentReviewSignalUpsert */
+        ContentReviewSignalUpsert: {
+            /**
+             * Signal Type
+             * @enum {string}
+             */
+            signal_type: "reading_review_token" | "podcast_unclear_sentence";
+            /** Signal Key */
+            signal_key: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /** Signal Text */
+            signal_text?: string | null;
+            /** Start Time Seconds */
+            start_time_seconds?: number | null;
+            /** End Time Seconds */
+            end_time_seconds?: number | null;
+            /**
+             * Mark Count
+             * @default 0
+             */
+            mark_count: number;
+            /**
+             * Review Fail Count
+             * @default 0
+             */
+            review_fail_count: number;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * ContextRequest
@@ -4158,6 +4473,13 @@ export interface components {
             status: string;
             /** Message */
             message: string;
+        };
+        /** EnqueuePodcastContentReviewResponse */
+        EnqueuePodcastContentReviewResponse: {
+            /** Item Id */
+            item_id: number;
+            /** Created */
+            created: boolean;
         };
         /** EpisodeResponse */
         EpisodeResponse: {
@@ -5563,6 +5885,12 @@ export interface components {
             /** Supports */
             supports?: components["schemas"]["LearningMode"][];
         };
+        /** StartContentReviewSessionResponse */
+        StartContentReviewSessionResponse: {
+            /** Review Session Id */
+            review_session_id: number;
+            item: components["schemas"]["ContentReviewItemResponse"];
+        };
         /** StartSessionResponse */
         StartSessionResponse: {
             /** Session Id */
@@ -5659,6 +5987,11 @@ export interface components {
              * @default 1
              */
             mark_count: number;
+            /**
+             * Jump Count
+             * @default 0
+             */
+            jump_count: number;
             /** Last Marked At */
             last_marked_at?: string | null;
             /**
@@ -9269,6 +9602,262 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserActivityBasicStats"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reading_content_review_queue_api_content_review_reading_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enqueue_podcast_content_review_item_api_content_review_podcast__episode_id__enqueue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnqueuePodcastContentReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_content_review_queue_api_content_review_podcast_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_content_review_session_api_content_review_items__item_id__sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartContentReviewSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_review_item_api_content_review_items__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_review_signals_api_content_review_items__item_id__signals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewSignalResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_content_review_item_api_content_review_items__item_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteContentReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewSessionResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    abandon_content_review_item_api_content_review_items__item_id__abandon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbandonContentReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentReviewSessionResultResponse"];
                 };
             };
             /** @description Validation Error */
