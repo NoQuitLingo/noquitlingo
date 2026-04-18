@@ -1,0 +1,475 @@
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any, Dict, Iterable, Mapping, Sequence
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.datetime_utils import utc_now
+from app.models.orm import ContentReviewItem, ContentReviewSession, ContentReviewSignal
+
+
+STAGE_INTERVAL_DAYS = [1, 3, 7, 14, 30]
+REVIEW_TYPES = {"reading_chapter", "podcast_episode"}
+SESSION_OUTCOMES = {"completed", "abandoned", "interrupted"}
+
+
+class ContentReviewItemNotFoundError(ValueError):
+    pass
+
+
+class ContentReviewSessionNotFoundError(ValueError):
+    pass
+
+
+def stage_to_interval_days(stage: int) -> int:
+    bounded_stage = max(0, min(int(stage), len(STAGE_INTERVAL_DAYS) - 1))
+    return STAGE_INTERVAL_DAYS[bounded_stage]
+
+
+def compute_next_stage(
+    review_type: str, *, current_stage: int, outcome: str, signal_count: int
+) -> int:
+    if review_type not in REVIEW_TYPES:
+        raise ValueError(f"Unsupported content review type: {review_type}")
+    if outcome not in SESSION_OUTCOMES:
+        raise ValueError(f"Unsupported content review outcome: {outcome}")
+
+    stage = max(0, min(int(current_stage), len(STAGE_INTERVAL_DAYS) - 1))
+    count = max(int(signal_count), 0)
+
+    if outcome == "interrupted":
+        return stage
+    if outcome == "abandoned":
+        return 0
+    if count == 0:
+        return min(stage + 1, len(STAGE_INTERVAL_DAYS) - 1)
+    if count <= 2:
+        return stage
+    return max(stage - 1, 0)
+
+
+def _merge_metadata(
+    existing: Mapping[str, Any] | None, updates: Mapping[str, Any] | None
+) -> Dict[str, Any]:
+    merged = dict(existing or {})
+    if updates:
+        merged.update(dict(updates))
+    return merged
+
+
+async def _finalize_write(
+    db: AsyncSession, instance: Any, *, commit: bool
+) -> None:
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    await db.refresh(instance)
+
+
+async def get_content_review_item(
+    *, db: AsyncSession, user_id: str, item_id: int
+) -> ContentReviewItem | None:
+    stmt = select(ContentReviewItem).where(
+        ContentReviewItem.id == item_id,
+        ContentReviewItem.user_id == user_id,
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_content_review_signals(
+    *, db: AsyncSession, user_id: str, item_id: int
+) -> list[ContentReviewSignal]:
+    stmt = (
+        select(ContentReviewSignal)
+        .where(
+            ContentReviewSignal.review_item_id == item_id,
+            ContentReviewSignal.user_id == user_id,
+        )
+        .order_by(ContentReviewSignal.sentence_index.asc(), ContentReviewSignal.id.asc())
+    )
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_due_queue(
+    *, db: AsyncSession, user_id: str, review_type: str, limit: int = 20
+) -> tuple[list[ContentReviewItem], int, int]:
+    now = utc_now()
+
+    due_stmt = (
+        select(ContentReviewItem)
+        .where(ContentReviewItem.user_id == user_id)
+        .where(ContentReviewItem.review_type == review_type)
+        .where(ContentReviewItem.status == "active")
+        .where(ContentReviewItem.next_due_at <= now)
+        .order_by(ContentReviewItem.next_due_at.asc(), ContentReviewItem.id.asc())
+        .limit(limit)
+    )
+    due_result = await db.execute(due_stmt)
+    items = list(due_result.scalars().all())
+
+    due_count_stmt = (
+        select(func.count())
+        .select_from(ContentReviewItem)
+        .where(ContentReviewItem.user_id == user_id)
+        .where(ContentReviewItem.review_type == review_type)
+        .where(ContentReviewItem.status == "active")
+        .where(ContentReviewItem.next_due_at <= now)
+    )
+    total_count_stmt = (
+        select(func.count())
+        .select_from(ContentReviewItem)
+        .where(ContentReviewItem.user_id == user_id)
+        .where(ContentReviewItem.review_type == review_type)
+        .where(ContentReviewItem.status == "active")
+    )
+
+    due_count_result = await db.execute(due_count_stmt)
+    total_count_result = await db.execute(total_count_stmt)
+    due_count = int(due_count_result.scalar() or 0)
+    total_count = int(total_count_result.scalar() or 0)
+    return items, due_count, total_count
+
+
+async def upsert_content_review_item(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    review_type: str,
+    source_type: str,
+    content_scope_id: str,
+    title: str,
+    subtitle: str | None = None,
+    status: str = "active",
+    metadata: Mapping[str, Any] | None = None,
+    current_stage: int | None = None,
+    next_due_at=None,
+    commit: bool = True,
+) -> tuple[ContentReviewItem, bool]:
+    stmt = select(ContentReviewItem).where(
+        ContentReviewItem.user_id == user_id,
+        ContentReviewItem.review_type == review_type,
+        ContentReviewItem.content_scope_id == content_scope_id,
+    )
+    result = await db.execute(stmt)
+    existing = result.scalar_one_or_none()
+
+    if existing:
+        existing.source_type = source_type
+        existing.title = title
+        existing.subtitle = subtitle
+        existing.status = status if existing.status != "active" else existing.status
+        if existing.status == "archived" and status == "active":
+            existing.status = "active"
+        if current_stage is not None:
+            existing.current_stage = max(
+                0, min(int(current_stage), len(STAGE_INTERVAL_DAYS) - 1)
+            )
+        if next_due_at is not None:
+            existing.next_due_at = next_due_at
+        existing.metadata_json = _merge_metadata(existing.metadata_json, metadata)
+        await _finalize_write(db, existing, commit=commit)
+        return existing, False
+
+    item = ContentReviewItem(
+        user_id=user_id,
+        review_type=review_type,
+        source_type=source_type,
+        content_scope_id=content_scope_id,
+        title=title,
+        subtitle=subtitle,
+        status=status,
+        current_stage=max(0, min(int(current_stage or 0), len(STAGE_INTERVAL_DAYS) - 1)),
+        next_due_at=next_due_at or utc_now(),
+        metadata_json=dict(metadata or {}),
+    )
+    db.add(item)
+
+    try:
+        await _finalize_write(db, item, commit=commit)
+        return item, True
+    except IntegrityError:
+        await db.rollback()
+        retry_result = await db.execute(stmt)
+        retry_existing = retry_result.scalar_one_or_none()
+        if retry_existing is None:
+            raise
+        retry_existing.source_type = source_type
+        retry_existing.title = title
+        retry_existing.subtitle = subtitle
+        if retry_existing.status == "archived" and status == "active":
+            retry_existing.status = "active"
+        retry_existing.metadata_json = _merge_metadata(
+            retry_existing.metadata_json, metadata
+        )
+        await _finalize_write(db, retry_existing, commit=commit)
+        return retry_existing, False
+
+
+async def upsert_content_review_signal(
+    *,
+    db: AsyncSession,
+    review_item_id: int,
+    user_id: str,
+    signal_type: str,
+    signal_key: str,
+    sentence_index: int,
+    sentence_text: str,
+    signal_text: str | None = None,
+    start_time_seconds: float | None = None,
+    end_time_seconds: float | None = None,
+    mark_count: int = 0,
+    review_fail_count: int = 0,
+    metadata: Mapping[str, Any] | None = None,
+    commit: bool = True,
+) -> tuple[ContentReviewSignal, bool]:
+    stmt = select(ContentReviewSignal).where(
+        ContentReviewSignal.review_item_id == review_item_id,
+        ContentReviewSignal.signal_key == signal_key,
+    )
+    result = await db.execute(stmt)
+    existing = result.scalar_one_or_none()
+    now = utc_now()
+
+    if existing:
+        existing.sentence_index = sentence_index
+        existing.sentence_text = sentence_text
+        if signal_text is not None:
+            existing.signal_text = signal_text
+        if start_time_seconds is not None:
+            existing.start_time_seconds = start_time_seconds
+        if end_time_seconds is not None:
+            existing.end_time_seconds = end_time_seconds
+        if mark_count > 0:
+            existing.mark_count += int(mark_count)
+            existing.last_marked_at = now
+        if review_fail_count > 0:
+            existing.review_fail_count += int(review_fail_count)
+            existing.last_review_failed_at = now
+        existing.metadata_json = _merge_metadata(existing.metadata_json, metadata)
+        await _finalize_write(db, existing, commit=commit)
+        return existing, False
+
+    signal = ContentReviewSignal(
+        review_item_id=review_item_id,
+        user_id=user_id,
+        signal_type=signal_type,
+        signal_key=signal_key,
+        sentence_index=sentence_index,
+        sentence_text=sentence_text,
+        signal_text=signal_text,
+        start_time_seconds=start_time_seconds,
+        end_time_seconds=end_time_seconds,
+        mark_count=max(int(mark_count), 0),
+        review_fail_count=max(int(review_fail_count), 0),
+        last_marked_at=now if mark_count > 0 else None,
+        last_review_failed_at=now if review_fail_count > 0 else None,
+        metadata_json=dict(metadata or {}),
+    )
+    db.add(signal)
+
+    try:
+        await _finalize_write(db, signal, commit=commit)
+        return signal, True
+    except IntegrityError:
+        await db.rollback()
+        retry_result = await db.execute(stmt)
+        retry_existing = retry_result.scalar_one_or_none()
+        if retry_existing is None:
+            raise
+        return await upsert_content_review_signal(
+            db=db,
+            review_item_id=review_item_id,
+            user_id=user_id,
+            signal_type=signal_type,
+            signal_key=signal_key,
+            sentence_index=sentence_index,
+            sentence_text=sentence_text,
+            signal_text=signal_text,
+            start_time_seconds=start_time_seconds,
+            end_time_seconds=end_time_seconds,
+            mark_count=mark_count,
+            review_fail_count=review_fail_count,
+            metadata=metadata,
+            commit=commit,
+        )
+
+
+def build_session_result_payload(
+    *, session: ContentReviewSession, review_item_id: int
+) -> Dict[str, Any]:
+    return {
+        "review_item_id": review_item_id,
+        "review_session_id": session.id,
+        "status": session.status,
+        "result_stage": session.result_stage,
+        "result_next_due_at": session.result_next_due_at,
+        "signal_count": int(session.signal_count or 0),
+        "result_summary": dict(session.result_summary or {}),
+    }
+
+
+async def start_content_review_session(
+    *, db: AsyncSession, user_id: str, item_id: int, commit: bool = True
+) -> tuple[ContentReviewItem, ContentReviewSession]:
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    if item is None:
+        raise ContentReviewItemNotFoundError("Content review item not found")
+
+    active_stmt = select(ContentReviewSession).where(
+        ContentReviewSession.review_item_id == item.id,
+        ContentReviewSession.user_id == user_id,
+        ContentReviewSession.status == "active",
+    )
+    active_result = await db.execute(active_stmt)
+    active_sessions = list(active_result.scalars().all())
+    now = utc_now()
+    for session in active_sessions:
+        session.status = "interrupted"
+        session.ended_at = now
+        session.signal_count = session.signal_count or 0
+        session.result_stage = item.current_stage
+        session.result_next_due_at = item.next_due_at
+        session.result_summary = dict(session.result_summary or {})
+
+    session = ContentReviewSession(
+        review_item_id=item.id,
+        user_id=user_id,
+        review_type=item.review_type,
+        status="active",
+    )
+    db.add(session)
+    await _finalize_write(db, session, commit=commit)
+    await db.refresh(item)
+    return item, session
+
+
+async def _apply_session_outcome(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    item_id: int,
+    review_session_id: int,
+    outcome: str,
+    signal_count: int = 0,
+    signals: Sequence[Mapping[str, Any]] | None = None,
+    result_summary: Mapping[str, Any] | None = None,
+    commit: bool = True,
+) -> Dict[str, Any]:
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    if item is None:
+        raise ContentReviewItemNotFoundError("Content review item not found")
+
+    session_stmt = select(ContentReviewSession).where(
+        ContentReviewSession.id == review_session_id,
+        ContentReviewSession.review_item_id == item_id,
+        ContentReviewSession.user_id == user_id,
+    )
+    session_result = await db.execute(session_stmt)
+    session = session_result.scalar_one_or_none()
+    if session is None:
+        raise ContentReviewSessionNotFoundError("Content review session not found")
+
+    if session.status != "active":
+        return build_session_result_payload(session=session, review_item_id=item.id)
+
+    normalized_signal_count = max(int(signal_count), 0)
+    for signal_payload in signals or []:
+        payload = dict(signal_payload)
+        await upsert_content_review_signal(
+            db=db,
+            review_item_id=item.id,
+            user_id=user_id,
+            signal_type=str(payload["signal_type"]),
+            signal_key=str(payload["signal_key"]),
+            sentence_index=int(payload.get("sentence_index", 0)),
+            sentence_text=str(payload.get("sentence_text", "")),
+            signal_text=payload.get("signal_text"),
+            start_time_seconds=payload.get("start_time_seconds"),
+            end_time_seconds=payload.get("end_time_seconds"),
+            mark_count=int(payload.get("mark_count", 0) or 0),
+            review_fail_count=int(payload.get("review_fail_count", 0) or 0),
+            metadata=payload.get("metadata") or {},
+            commit=False,
+        )
+
+    next_stage = compute_next_stage(
+        item.review_type,
+        current_stage=item.current_stage,
+        outcome=outcome,
+        signal_count=normalized_signal_count,
+    )
+    now = utc_now()
+    next_due_at = now + timedelta(days=stage_to_interval_days(next_stage))
+
+    item.current_stage = next_stage
+    item.last_reviewed_at = now
+    item.next_due_at = next_due_at
+
+    session.status = outcome
+    session.ended_at = now
+    session.signal_count = normalized_signal_count
+    session.result_stage = next_stage
+    session.result_next_due_at = next_due_at
+    session.result_summary = _merge_metadata(
+        {"signal_count": normalized_signal_count}, result_summary
+    )
+
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    await db.refresh(item)
+    await db.refresh(session)
+    return build_session_result_payload(session=session, review_item_id=item.id)
+
+
+async def complete_content_review_session(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    item_id: int,
+    review_session_id: int,
+    signal_count: int = 0,
+    signals: Sequence[Mapping[str, Any]] | None = None,
+    result_summary: Mapping[str, Any] | None = None,
+    commit: bool = True,
+) -> Dict[str, Any]:
+    return await _apply_session_outcome(
+        db=db,
+        user_id=user_id,
+        item_id=item_id,
+        review_session_id=review_session_id,
+        outcome="completed",
+        signal_count=signal_count,
+        signals=signals,
+        result_summary=result_summary,
+        commit=commit,
+    )
+
+
+async def abandon_content_review_session(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    item_id: int,
+    review_session_id: int,
+    result_summary: Mapping[str, Any] | None = None,
+    commit: bool = True,
+) -> Dict[str, Any]:
+    return await _apply_session_outcome(
+        db=db,
+        user_id=user_id,
+        item_id=item_id,
+        review_session_id=review_session_id,
+        outcome="abandoned",
+        signal_count=0,
+        signals=(),
+        result_summary=result_summary,
+        commit=commit,
+    )

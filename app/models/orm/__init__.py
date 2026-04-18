@@ -30,6 +30,11 @@ from app.models.ai_tools.cache_orm import (
     GeneratedImage,
 )
 from app.models.learning.review_orm import ReviewItem, ReviewLog
+from app.models.learning.content_review_orm import (
+    ContentReviewItem,
+    ContentReviewSignal,
+    ContentReviewSession,
+)
 from app.models.aui.aui_orm import AUIInputRecord
 
 __all__ = [
@@ -61,5 +66,8 @@ __all__ = [
     "GeneratedImage",
     "ReviewItem",
     "ReviewLog",
+    "ContentReviewItem",
+    "ContentReviewSignal",
+    "ContentReviewSession",
     "AUIInputRecord",
 ]

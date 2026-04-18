@@ -1,0 +1,120 @@
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+ContentReviewType = Literal["reading_chapter", "podcast_episode"]
+ContentReviewItemStatus = Literal["active", "archived"]
+ContentReviewSignalType = Literal[
+    "reading_review_token", "podcast_unclear_sentence"
+]
+ContentReviewSessionStatus = Literal[
+    "active", "completed", "abandoned", "interrupted"
+]
+
+
+class ContentReviewSignalUpsert(BaseModel):
+    signal_type: ContentReviewSignalType
+    signal_key: str
+    sentence_index: int
+    sentence_text: str
+    signal_text: Optional[str] = None
+    start_time_seconds: Optional[float] = None
+    end_time_seconds: Optional[float] = None
+    mark_count: int = 0
+    review_fail_count: int = 0
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ContentReviewItemResponse(BaseModel):
+    id: int
+    user_id: str
+    review_type: ContentReviewType
+    source_type: str
+    content_scope_id: str
+    title: str
+    subtitle: Optional[str] = None
+    status: ContentReviewItemStatus
+    current_stage: int
+    next_due_at: datetime
+    last_reviewed_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+    metadata: Dict[str, Any] = Field(default_factory=dict, alias="metadata_json")
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class ContentReviewSignalResponse(BaseModel):
+    id: int
+    review_item_id: int
+    user_id: str
+    signal_type: ContentReviewSignalType
+    signal_key: str
+    sentence_index: int
+    sentence_text: str
+    signal_text: Optional[str] = None
+    start_time_seconds: Optional[float] = None
+    end_time_seconds: Optional[float] = None
+    mark_count: int
+    review_fail_count: int
+    last_marked_at: Optional[datetime] = None
+    last_review_failed_at: Optional[datetime] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict, alias="metadata_json")
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class ContentReviewSessionResponse(BaseModel):
+    id: int
+    review_item_id: int
+    user_id: str
+    review_type: ContentReviewType
+    status: ContentReviewSessionStatus
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+    signal_count: Optional[int] = None
+    result_stage: Optional[int] = None
+    result_next_due_at: Optional[datetime] = None
+    result_summary: Optional[Dict[str, Any]] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ContentReviewQueueResponse(BaseModel):
+    items: List[ContentReviewItemResponse] = Field(default_factory=list)
+    due_count: int
+    total_count: int
+
+
+class StartContentReviewSessionResponse(BaseModel):
+    review_session_id: int
+    item: ContentReviewItemResponse
+
+
+class ContentReviewSessionResultResponse(BaseModel):
+    review_item_id: int
+    review_session_id: int
+    status: Literal["completed", "abandoned", "interrupted"]
+    result_stage: Optional[int] = None
+    result_next_due_at: Optional[datetime] = None
+    signal_count: int = 0
+    result_summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+class CompleteContentReviewRequest(BaseModel):
+    review_session_id: int
+    signal_count: int = 0
+    signals: List[ContentReviewSignalUpsert] = Field(default_factory=list)
+    result_summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+class AbandonContentReviewRequest(BaseModel):
+    review_session_id: int
+    result_summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+class EnqueuePodcastContentReviewResponse(BaseModel):
+    item_id: int
+    created: bool
