@@ -166,26 +166,7 @@ const PerformanceReport = () => {
 
         <div className="relative z-10 mx-auto max-w-7xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           {/* Header */}
-          <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="flex items-center gap-6">
-              <button
-                onClick={() => navigateBackOr(navigate)}
-                className="group flex h-12 w-12 items-center justify-center rounded-full border border-border bg-bg-surface text-text-muted transition-all hover:bg-bg-elevated hover:text-text-primary"
-              >
-                <ChevronLeft className="w-6 h-6 transition-transform group-hover:-translate-x-1" />
-              </button>
-              <div>
-                <div className="flex items-center gap-3 mb-2">
-                  <span className="px-2 py-0.5 rounded bg-accent-primary/10 border border-accent-primary/20 text-accent-primary text-[10px] font-bold uppercase tracking-widest">
-                    Analytics
-                  </span>
-                </div>
-                <h2 className="text-4xl font-serif font-bold tracking-tight text-text-primary md:text-5xl">
-                  Performance
-                </h2>
-              </div>
-            </div>
-
+          <header className="mb-4 flex flex-col justify-between gap-6">
             {/* Date Range Selector */}
             <div className="flex flex-col items-end gap-4">
               <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
