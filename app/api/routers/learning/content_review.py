@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -8,6 +8,7 @@ from app.core.db import get_db
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
     CompleteContentReviewRequest,
+    EnqueuePodcastContentReviewRequest,
     EnqueuePodcastContentReviewResponse,
     ContentReviewItemResponse,
     ContentReviewQueueResponse,
@@ -48,6 +49,9 @@ async def get_reading_content_review_queue(
 )
 async def enqueue_podcast_content_review_item(
     episode_id: int,
+    req: EnqueuePodcastContentReviewRequest = Body(
+        default_factory=EnqueuePodcastContentReviewRequest
+    ),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -56,6 +60,11 @@ async def enqueue_podcast_content_review_item(
             db=db,
             user_id=user_id,
             episode_id=episode_id,
+            unclear_marks=(
+                [mark.model_dump() for mark in req.unclear_marks]
+                if req.unclear_marks is not None
+                else None
+            ),
         )
     except content_review_service.ContentReviewSourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -98,6 +107,8 @@ async def start_content_review_session(
         )
     except content_review_service.ContentReviewItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except content_review_service.ContentReviewItemUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     return StartContentReviewSessionResponse(
         review_session_id=session.id,

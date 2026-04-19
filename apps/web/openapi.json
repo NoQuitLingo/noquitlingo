@@ -4562,6 +4562,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnqueuePodcastContentReviewRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -11310,6 +11319,26 @@
         ],
         "title": "DownloadVerifyResponse"
       },
+      "EnqueuePodcastContentReviewRequest": {
+        "properties": {
+          "unclear_marks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PodcastUnclearMarkPayload"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unclear Marks"
+          }
+        },
+        "type": "object",
+        "title": "EnqueuePodcastContentReviewRequest"
+      },
       "EnqueuePodcastContentReviewResponse": {
         "properties": {
           "item_id": {
@@ -13579,6 +13608,82 @@
         ],
         "title": "PasswordChange",
         "description": "Change password while logged in."
+      },
+      "PodcastUnclearMarkPayload": {
+        "properties": {
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence"
+          },
+          "sentence_index": {
+            "type": "integer",
+            "title": "Sentence Index"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "marked_at_time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marked At Time"
+          },
+          "start_time": {
+            "type": "number",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "number",
+            "title": "End Time"
+          },
+          "mark_count": {
+            "type": "integer",
+            "title": "Mark Count",
+            "default": 1
+          },
+          "jump_count": {
+            "type": "integer",
+            "title": "Jump Count",
+            "default": 0
+          },
+          "last_marked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Marked At"
+          },
+          "auto_replay_count_used": {
+            "type": "integer",
+            "title": "Auto Replay Count Used",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentence_index",
+          "source_id",
+          "start_time",
+          "end_time"
+        ],
+        "title": "PodcastUnclearMarkPayload"
       },
       "PositionSyncRequest": {
         "properties": {

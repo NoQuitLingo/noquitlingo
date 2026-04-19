@@ -1,4 +1,8 @@
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 
 def _load_compute_next_stage():
@@ -17,6 +21,71 @@ def _load_build_podcast_signal_seed():
         pytest.fail(f"build_podcast_signal_seed unavailable: {exc}")
 
     return build_podcast_signal_seed
+
+
+def _load_build_podcast_signal_upserts():
+    try:
+        from app.services.learning.content_review_service import (
+            build_podcast_signal_upserts,
+        )
+    except Exception as exc:  # pragma: no cover - red phase helper
+        pytest.fail(f"build_podcast_signal_upserts unavailable: {exc}")
+
+    return build_podcast_signal_upserts
+
+
+def _load_service_module():
+    try:
+        from app.services.learning import content_review_service as module
+    except Exception as exc:  # pragma: no cover - red phase helper
+        pytest.fail(f"content_review_service module unavailable: {exc}")
+
+    return module
+
+
+class _FakeScalarResult:
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class _FakeListResult:
+    def __init__(self, values):
+        self._values = list(values)
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return list(self._values)
+
+
+class _FakeDb:
+    def __init__(self, execute_results):
+        self._execute_results = list(execute_results)
+        self.rollback_calls = 0
+        self.commit_calls = 0
+        self.added = []
+        self.refreshed = []
+
+    async def execute(self, _stmt):
+        if not self._execute_results:
+            raise AssertionError("No fake execute result configured")
+        return self._execute_results.pop(0)
+
+    def add(self, instance):
+        self.added.append(instance)
+
+    async def rollback(self):
+        self.rollback_calls += 1
+
+    async def commit(self):
+        self.commit_calls += 1
+
+    async def refresh(self, instance):
+        self.refreshed.append(instance)
 
 
 def test_compute_next_stage_for_reading():
@@ -115,3 +184,303 @@ def test_build_podcast_signal_seed_dedupes_and_merges_mark_count():
     assert seeded[0]["signal_key"] == "podcast:9:2"
     assert seeded[0]["sentence_index"] == 2
     assert seeded[0]["mark_count"] == 3
+
+
+def test_build_podcast_signal_upserts_only_adds_new_mark_count():
+    build_podcast_signal_upserts = _load_build_podcast_signal_upserts()
+
+    existing_signals = [
+        SimpleNamespace(signal_key="podcast:9:2", mark_count=3),
+    ]
+    seeds = [
+        {
+            "signal_type": "podcast_unclear_sentence",
+            "signal_key": "podcast:9:2",
+            "sentence_index": 2,
+            "sentence_text": "A",
+            "signal_text": None,
+            "start_time_seconds": 10.0,
+            "end_time_seconds": 12.0,
+            "mark_count": 4,
+            "review_fail_count": 0,
+            "metadata": {},
+        },
+        {
+            "signal_type": "podcast_unclear_sentence",
+            "signal_key": "podcast:9:4",
+            "sentence_index": 4,
+            "sentence_text": "B",
+            "signal_text": None,
+            "start_time_seconds": 20.0,
+            "end_time_seconds": 22.0,
+            "mark_count": 2,
+            "review_fail_count": 0,
+            "metadata": {},
+        },
+    ]
+
+    upserts = build_podcast_signal_upserts(existing_signals, seeds)
+    upserts_by_key = {item["signal_key"]: item for item in upserts}
+
+    assert upserts_by_key["podcast:9:2"]["mark_count"] == 1
+    assert upserts_by_key["podcast:9:4"]["mark_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_complete_content_review_session_derives_signal_count_from_signals(
+    monkeypatch,
+):
+    service = _load_service_module()
+    now = datetime.now(UTC)
+    item = SimpleNamespace(
+        id=7,
+        review_type="reading_chapter",
+        current_stage=1,
+        next_due_at=now,
+        last_reviewed_at=None,
+    )
+    session = SimpleNamespace(
+        id=70,
+        review_item_id=7,
+        user_id="u1",
+        status="active",
+        ended_at=None,
+        signal_count=None,
+        result_stage=None,
+        result_next_due_at=None,
+        result_summary=None,
+    )
+    db = _FakeDb([_FakeScalarResult(session)])
+    upsert_calls = []
+
+    async def fake_get_item(*, db, user_id, item_id):
+        assert user_id == "u1"
+        assert item_id == 7
+        return item
+
+    async def fake_upsert(**kwargs):
+        upsert_calls.append(kwargs)
+        return SimpleNamespace(), True
+
+    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
+    monkeypatch.setattr(service, "upsert_content_review_signal", fake_upsert)
+
+    payload = await service.complete_content_review_session(
+        db=db,
+        user_id="u1",
+        item_id=7,
+        review_session_id=70,
+        signal_count=0,
+        signals=[
+            {
+                "signal_type": "reading_review_token",
+                "signal_key": "epub:book:0:hard",
+                "sentence_index": 2,
+                "sentence_text": "Hard sentence",
+                "signal_text": "hard",
+                "mark_count": 1,
+                "review_fail_count": 0,
+                "metadata": {},
+            }
+        ],
+    )
+
+    assert upsert_calls
+    assert payload["signal_count"] == 1
+    assert item.current_stage == 1
+
+
+@pytest.mark.asyncio
+async def test_complete_content_review_session_preserves_explicit_aggregate_signal_count(
+    monkeypatch,
+):
+    service = _load_service_module()
+    now = datetime.now(UTC)
+    item = SimpleNamespace(
+        id=8,
+        review_type="podcast_episode",
+        current_stage=1,
+        next_due_at=now,
+        last_reviewed_at=None,
+    )
+    session = SimpleNamespace(
+        id=80,
+        review_item_id=8,
+        user_id="u1",
+        status="active",
+        ended_at=None,
+        signal_count=None,
+        result_stage=None,
+        result_next_due_at=None,
+        result_summary=None,
+    )
+    db = _FakeDb([_FakeScalarResult(session)])
+
+    async def fake_get_item(*, db, user_id, item_id):
+        return item
+
+    async def fake_upsert(**kwargs):
+        return SimpleNamespace(), True
+
+    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
+    monkeypatch.setattr(service, "upsert_content_review_signal", fake_upsert)
+
+    payload = await service.complete_content_review_session(
+        db=db,
+        user_id="u1",
+        item_id=8,
+        review_session_id=80,
+        signal_count=3,
+        signals=[
+            {
+                "signal_type": "podcast_unclear_sentence",
+                "signal_key": "podcast:8:2",
+                "sentence_index": 2,
+                "sentence_text": "Hard sentence",
+                "review_fail_count": 2,
+                "mark_count": 0,
+                "metadata": {},
+            }
+        ],
+    )
+
+    assert payload["signal_count"] == 3
+    assert item.current_stage == 0
+
+
+@pytest.mark.asyncio
+async def test_complete_podcast_review_session_keeps_zero_high_difficulty_count(
+    monkeypatch,
+):
+    service = _load_service_module()
+    now = datetime.now(UTC)
+    item = SimpleNamespace(
+        id=10,
+        review_type="podcast_episode",
+        current_stage=1,
+        next_due_at=now,
+        last_reviewed_at=None,
+    )
+    session = SimpleNamespace(
+        id=100,
+        review_item_id=10,
+        user_id="u1",
+        status="active",
+        ended_at=None,
+        signal_count=None,
+        result_stage=None,
+        result_next_due_at=None,
+        result_summary=None,
+    )
+    db = _FakeDb([_FakeScalarResult(session)])
+
+    async def fake_get_item(*, db, user_id, item_id):
+        return item
+
+    async def fake_upsert(**kwargs):
+        return SimpleNamespace(), True
+
+    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
+    monkeypatch.setattr(service, "upsert_content_review_signal", fake_upsert)
+
+    payload = await service.complete_content_review_session(
+        db=db,
+        user_id="u1",
+        item_id=10,
+        review_session_id=100,
+        signal_count=0,
+        signals=[
+            {
+                "signal_type": "podcast_unclear_sentence",
+                "signal_key": "podcast:10:2",
+                "sentence_index": 2,
+                "sentence_text": "Needs one replay",
+                "review_fail_count": 1,
+                "mark_count": 0,
+                "metadata": {},
+            }
+        ],
+    )
+
+    assert payload["signal_count"] == 0
+    assert item.current_stage == 2
+
+
+@pytest.mark.asyncio
+async def test_start_content_review_session_rejects_unavailable_items(monkeypatch):
+    service = _load_service_module()
+    now = datetime.now(UTC)
+
+    async def fake_get_item(*, db, user_id, item_id):
+        return SimpleNamespace(
+            id=item_id,
+            user_id=user_id,
+            review_type="reading_chapter",
+            current_stage=0,
+            next_due_at=now + timedelta(days=1),
+            status="active",
+        )
+
+    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
+
+    with pytest.raises(service.ContentReviewItemUnavailableError):
+        await service.start_content_review_session(
+            db=_FakeDb([_FakeListResult([])]),
+            user_id="u1",
+            item_id=9,
+        )
+
+
+@pytest.mark.asyncio
+async def test_start_content_review_session_recovers_from_duplicate_session_insert(
+    monkeypatch,
+):
+    service = _load_service_module()
+    now = datetime.now(UTC)
+    item = SimpleNamespace(
+        id=12,
+        user_id="u1",
+        review_type="reading_chapter",
+        current_stage=0,
+        next_due_at=now,
+        status="active",
+    )
+    existing_session = SimpleNamespace(
+        id=99,
+        review_item_id=12,
+        user_id="u1",
+        review_type="reading_chapter",
+        status="active",
+        ended_at=None,
+        signal_count=None,
+        result_stage=None,
+        result_next_due_at=None,
+        result_summary=None,
+    )
+    db = _FakeDb([
+        _FakeListResult([]),
+        _FakeScalarResult(existing_session),
+    ])
+    finalize_calls = 0
+
+    async def fake_get_item(*, db, user_id, item_id):
+        return item
+
+    async def fake_finalize(db, instance, *, commit):
+        nonlocal finalize_calls
+        finalize_calls += 1
+        raise IntegrityError("insert", {}, Exception("duplicate active session"))
+
+    monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
+    monkeypatch.setattr(service, "_finalize_write", fake_finalize)
+
+    returned_item, returned_session = await service.start_content_review_session(
+        db=db,
+        user_id="u1",
+        item_id=12,
+    )
+
+    assert finalize_calls == 1
+    assert db.rollback_calls == 1
+    assert returned_item is item
+    assert returned_session is existing_session

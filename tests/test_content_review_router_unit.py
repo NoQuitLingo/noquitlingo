@@ -6,7 +6,9 @@ import pytest
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
     CompleteContentReviewRequest,
+    EnqueuePodcastContentReviewRequest,
 )
+from fastapi import HTTPException
 
 
 def _load_router_module():
@@ -119,6 +121,27 @@ async def test_start_content_review_session_returns_session_and_item(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_start_content_review_session_returns_conflict_for_unavailable_item(
+    monkeypatch,
+):
+    router = _load_router_module()
+
+    async def fake_start(*, user_id, item_id, db):
+        raise router.content_review_service.ContentReviewItemUnavailableError(
+            "Content review item is not currently due"
+        )
+
+    monkeypatch.setattr(
+        router.content_review_service, "start_content_review_session", fake_start
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await router.start_content_review_session(item_id=12, user_id="u1", db=object())
+
+    assert exc_info.value.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_get_content_review_item_and_signals(monkeypatch):
     router = _load_router_module()
 
@@ -212,9 +235,23 @@ async def test_complete_and_abandon_content_review_item(monkeypatch):
 async def test_enqueue_podcast_content_review_item(monkeypatch):
     router = _load_router_module()
 
-    async def fake_enqueue(*, db, user_id, episode_id):
+    async def fake_enqueue(*, db, user_id, episode_id, unclear_marks):
         assert user_id == "u1"
         assert episode_id == 9
+        assert unclear_marks == [
+            {
+                "sentence": "Hard line",
+                "sentence_index": 2,
+                "source_id": "podcast:9:2",
+                "marked_at_time": 11.5,
+                "start_time": 10.0,
+                "end_time": 12.0,
+                "mark_count": 2,
+                "jump_count": 1,
+                "last_marked_at": "2026-04-18T12:00:00Z",
+                "auto_replay_count_used": 2,
+            }
+        ]
         return 77, True
 
     monkeypatch.setattr(
@@ -226,6 +263,22 @@ async def test_enqueue_podcast_content_review_item(monkeypatch):
 
     payload = await router.enqueue_podcast_content_review_item(
         episode_id=9,
+        req=EnqueuePodcastContentReviewRequest(
+            unclear_marks=[
+                {
+                    "sentence": "Hard line",
+                    "sentence_index": 2,
+                    "source_id": "podcast:9:2",
+                    "marked_at_time": 11.5,
+                    "start_time": 10.0,
+                    "end_time": 12.0,
+                    "mark_count": 2,
+                    "jump_count": 1,
+                    "last_marked_at": "2026-04-18T12:00:00Z",
+                    "auto_replay_count_used": 2,
+                }
+            ]
+        ),
         user_id="u1",
         db=object(),
     )

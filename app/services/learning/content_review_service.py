@@ -27,6 +27,10 @@ class ContentReviewItemNotFoundError(ValueError):
     pass
 
 
+class ContentReviewItemUnavailableError(ValueError):
+    pass
+
+
 class ContentReviewSessionNotFoundError(ValueError):
     pass
 
@@ -131,6 +135,31 @@ def build_podcast_signal_seed(
         )
 
     return sorted(merged.values(), key=lambda item: (item["sentence_index"], item["signal_key"]))
+
+
+def build_podcast_signal_upserts(
+    existing_signals: Sequence[Any],
+    seeds: Sequence[Mapping[str, Any]],
+) -> list[Dict[str, Any]]:
+    existing_by_key = {
+        str(getattr(signal, "signal_key", "") or ""): signal
+        for signal in existing_signals
+        if getattr(signal, "signal_key", None)
+    }
+    upserts: list[Dict[str, Any]] = []
+
+    for seed in seeds:
+        payload = dict(seed)
+        existing = existing_by_key.get(str(payload.get("signal_key") or ""))
+        if existing is not None:
+            existing_mark_count = max(int(getattr(existing, "mark_count", 0) or 0), 0)
+            payload["mark_count"] = max(
+                int(payload.get("mark_count", 0) or 0) - existing_mark_count,
+                0,
+            )
+        upserts.append(payload)
+
+    return upserts
 
 
 async def _finalize_write(
@@ -316,16 +345,22 @@ async def upsert_reading_chapter_item(
 
 
 async def enqueue_podcast_episode_item(
-    *, db: AsyncSession, user_id: str, episode_id: int
+    *,
+    db: AsyncSession,
+    user_id: str,
+    episode_id: int,
+    unclear_marks: Sequence[Mapping[str, Any]] | None = None,
 ) -> tuple[int, bool]:
-    basket_stmt = select(StudyBasketState).where(
-        StudyBasketState.user_id == user_id,
-        StudyBasketState.source_type == "podcast",
-        StudyBasketState.content_id == str(episode_id),
-    )
-    basket_result = await db.execute(basket_stmt)
-    basket_state = basket_result.scalar_one_or_none()
-    unclear_marks = list(basket_state.unclear_marks or []) if basket_state else []
+    if unclear_marks is None:
+        basket_stmt = select(StudyBasketState).where(
+            StudyBasketState.user_id == user_id,
+            StudyBasketState.source_type == "podcast",
+            StudyBasketState.content_id == str(episode_id),
+        )
+        basket_result = await db.execute(basket_stmt)
+        basket_state = basket_result.scalar_one_or_none()
+        unclear_marks = list(basket_state.unclear_marks or []) if basket_state else []
+
     seeds = build_podcast_signal_seed(unclear_marks)
     if not seeds:
         raise ValueError("Podcast review requires at least one unclear sentence")
@@ -358,7 +393,15 @@ async def enqueue_podcast_episode_item(
         commit=False,
     )
 
-    for seed in seeds:
+    existing_signals = []
+    if not created:
+        existing_signals = await get_content_review_signals(
+            db=db,
+            user_id=user_id,
+            item_id=item.id,
+        )
+
+    for seed in build_podcast_signal_upserts(existing_signals, seeds):
         await upsert_content_review_signal(
             db=db,
             review_item_id=item.id,
@@ -491,14 +534,31 @@ async def start_content_review_session(
     if item is None:
         raise ContentReviewItemNotFoundError("Content review item not found")
 
+    now = utc_now()
+    if item.status != "active":
+        raise ContentReviewItemUnavailableError("Content review item is not active")
+    if item.next_due_at > now:
+        raise ContentReviewItemUnavailableError(
+            "Content review item is not currently due"
+        )
+
     active_stmt = select(ContentReviewSession).where(
         ContentReviewSession.review_item_id == item.id,
         ContentReviewSession.user_id == user_id,
         ContentReviewSession.status == "active",
     )
+    active_session_stmt = (
+        select(ContentReviewSession)
+        .where(
+            ContentReviewSession.review_item_id == item.id,
+            ContentReviewSession.user_id == user_id,
+            ContentReviewSession.status == "active",
+        )
+        .order_by(ContentReviewSession.started_at.desc())
+        .limit(1)
+    )
     active_result = await db.execute(active_stmt)
     active_sessions = list(active_result.scalars().all())
-    now = utc_now()
     for session in active_sessions:
         session.status = "interrupted"
         session.ended_at = now
@@ -514,7 +574,15 @@ async def start_content_review_session(
         status="active",
     )
     db.add(session)
-    await _finalize_write(db, session, commit=commit)
+    try:
+        await _finalize_write(db, session, commit=commit)
+    except IntegrityError:
+        await db.rollback()
+        retry_result = await db.execute(active_session_stmt)
+        retry_session = retry_result.scalar_one_or_none()
+        if retry_session is None:
+            raise
+        return item, retry_session
     await db.refresh(item)
     return item, session
 
@@ -548,9 +616,18 @@ async def _apply_session_outcome(
     if session.status != "active":
         return build_session_result_payload(session=session, review_item_id=item.id)
 
-    normalized_signal_count = max(int(signal_count), 0)
-    for signal_payload in signals or []:
-        payload = dict(signal_payload)
+    materialized_signals = [dict(signal_payload) for signal_payload in (signals or ())]
+    explicit_signal_count = max(int(signal_count), 0)
+    if item.review_type == "podcast_episode":
+        derived_signal_count = sum(
+            1
+            for payload in materialized_signals
+            if int(payload.get("review_fail_count", 0) or 0) >= 2
+        )
+    else:
+        derived_signal_count = len(materialized_signals)
+    normalized_signal_count = max(explicit_signal_count, derived_signal_count)
+    for payload in materialized_signals:
         await upsert_content_review_signal(
             db=db,
             review_item_id=item.id,

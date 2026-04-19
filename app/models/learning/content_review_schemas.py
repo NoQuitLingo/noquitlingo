@@ -115,6 +115,23 @@ class AbandonContentReviewRequest(BaseModel):
     result_summary: Dict[str, Any] = Field(default_factory=dict)
 
 
+class PodcastUnclearMarkPayload(BaseModel):
+    sentence: Optional[str] = None
+    sentence_index: int
+    source_id: str
+    marked_at_time: Optional[float] = None
+    start_time: float
+    end_time: float
+    mark_count: int = 1
+    jump_count: int = 0
+    last_marked_at: Optional[str] = None
+    auto_replay_count_used: int = 0
+
+
+class EnqueuePodcastContentReviewRequest(BaseModel):
+    unclear_marks: Optional[List[PodcastUnclearMarkPayload]] = None
+
+
 class EnqueuePodcastContentReviewResponse(BaseModel):
     item_id: int
     created: bool

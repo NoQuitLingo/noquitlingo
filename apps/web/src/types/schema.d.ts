@@ -4474,6 +4474,11 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** EnqueuePodcastContentReviewRequest */
+        EnqueuePodcastContentReviewRequest: {
+            /** Unclear Marks */
+            unclear_marks?: components["schemas"]["PodcastUnclearMarkPayload"][] | null;
+        };
         /** EnqueuePodcastContentReviewResponse */
         EnqueuePodcastContentReviewResponse: {
             /** Item Id */
@@ -5551,6 +5556,38 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PodcastUnclearMarkPayload */
+        PodcastUnclearMarkPayload: {
+            /** Sentence */
+            sentence?: string | null;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Source Id */
+            source_id: string;
+            /** Marked At Time */
+            marked_at_time?: number | null;
+            /** Start Time */
+            start_time: number;
+            /** End Time */
+            end_time: number;
+            /**
+             * Mark Count
+             * @default 1
+             */
+            mark_count: number;
+            /**
+             * Jump Count
+             * @default 0
+             */
+            jump_count: number;
+            /** Last Marked At */
+            last_marked_at?: string | null;
+            /**
+             * Auto Replay Count Used
+             * @default 0
+             */
+            auto_replay_count_used: number;
         };
         /** PositionSyncRequest */
         PositionSyncRequest: {
@@ -9655,7 +9692,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EnqueuePodcastContentReviewRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

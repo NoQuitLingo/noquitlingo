@@ -54,6 +54,7 @@ import {
 import { resolvePodcastAudioSource } from "./podcastAudioSource";
 import { sortUnclearMarks } from "./unclearMarks";
 import { mergePodcastResumePosition } from "./podcastResumePosition";
+import { buildPodcastReviewEnqueuePayload } from "./podcastReviewPayload";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,
@@ -546,7 +547,7 @@ export default function UnifiedPlayerView() {
     try {
       await apiPost(
         `/api/content-review/podcast/${encodeURIComponent(contentId)}/enqueue`,
-        {},
+        buildPodcastReviewEnqueuePayload(sortedUnclearMarks),
       );
       addToast("Episode added to Podcast Review Queue", "success");
     } catch (error) {
@@ -559,7 +560,7 @@ export default function UnifiedPlayerView() {
     addToast,
     contentId,
     isEnqueueingPodcastReview,
-    sortedUnclearMarks.length,
+    sortedUnclearMarks,
     sourceType,
   ]);
 
