@@ -18,6 +18,7 @@ import {
   getPodcastReviewEpisodeId,
   getPodcastReviewLoopWindow,
 } from "./podcastReviewPlayback";
+import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 
 interface PodcastReviewItem {
@@ -111,9 +112,15 @@ export default function PodcastEpisodeReviewView({
   const [lastAutoplayKey, setLastAutoplayKey] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [audioReady, setAudioReady] = useState(false);
+  const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const segmentStartAtRef = useRef<number | null>(null);
   const segmentStopAtRef = useRef<number | null>(null);
+
+  const setAudioNode = useCallback((node: HTMLAudioElement | null) => {
+    audioRef.current = node;
+    setAudioElement(node);
+  }, []);
 
   const effectiveItem = previewItem || item;
   const effectiveSignals = previewSignals || signals;
@@ -147,27 +154,16 @@ export default function PodcastEpisodeReviewView({
   }, [activeSignal, transcriptSentences]);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    if (!audioElement) {
+      return;
+    }
 
-    const handleTimeUpdate = () => {
-      if (
-        segmentStartAtRef.current != null &&
-        segmentStopAtRef.current != null &&
-        audio.currentTime >= segmentStopAtRef.current
-      ) {
-        audio.currentTime = segmentStartAtRef.current;
-        void audio.play().catch((error) => {
-          console.warn("[PodcastEpisodeReviewView] Loop replay failed:", error);
-        });
-      }
-    };
-
-    audio.addEventListener("timeupdate", handleTimeUpdate);
-    return () => {
-      audio.removeEventListener("timeupdate", handleTimeUpdate);
-    };
-  }, []);
+    return bindPodcastReviewLoop(
+      audioElement,
+      segmentStartAtRef,
+      segmentStopAtRef,
+    );
+  }, [audioElement]);
 
   useEffect(() => {
     if (previewItem && previewSignals) {
@@ -313,7 +309,11 @@ export default function PodcastEpisodeReviewView({
   const playSignal = useCallback(
     async (signal: PodcastReviewSignal | null, playbackRate = 1) => {
       const audio = audioRef.current;
-      const loopWindow = getPodcastReviewLoopWindow(signal);
+      const loopWindow = getPodcastReviewLoopWindow(
+        signal,
+        undefined,
+        audio?.duration,
+      );
       if (!audio || !loopWindow) {
         return;
       }
@@ -521,7 +521,12 @@ export default function PodcastEpisodeReviewView({
 
   return (
     <div className="min-h-screen bg-bg-base text-text-primary">
-      <audio ref={audioRef} src={audioUrl || undefined} preload="auto" className="hidden" />
+      <audio
+        ref={setAudioNode}
+        src={audioUrl || undefined}
+        preload="auto"
+        className="hidden"
+      />
 
       <header className="border-b border-border bg-bg-base/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">

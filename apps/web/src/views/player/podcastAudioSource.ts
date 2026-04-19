@@ -14,6 +14,11 @@ export type ResolvedPodcastAudioSource = {
   reason?: string;
 };
 
+const GENERIC_BINARY_MIME_TYPES = new Set([
+  "application/octet-stream",
+  "binary/octet-stream",
+]);
+
 function buildEpisodeProxyCacheKey(episodeId: number): string | null {
   if (!Number.isFinite(episodeId) || episodeId <= 0) {
     return null;
@@ -29,6 +34,49 @@ function buildEpisodePlaybackUrl(
   return resolveBackendResourceUrl(remoteAudioUrl, {
     accessTokenFallback: "never",
   });
+}
+
+function inferAudioMimeTypeFromPath(filePath: string): string | null {
+  const match = filePath.trim().toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
+  const ext = match?.[1];
+  if (!ext) {
+    return null;
+  }
+
+  switch (ext) {
+    case "mp3":
+    case "mpeg":
+      return "audio/mpeg";
+    case "m4a":
+    case "mp4":
+      return "audio/mp4";
+    case "wav":
+      return "audio/wav";
+    case "ogg":
+    case "oga":
+    case "opus":
+      return "audio/ogg";
+    case "aac":
+      return "audio/aac";
+    case "flac":
+      return "audio/flac";
+    case "webm":
+      return "audio/webm";
+    default:
+      return null;
+  }
+}
+
+function resolveDesktopAudioMimeType(filePath: string, mimeType: string): string {
+  const normalizedMimeType = mimeType.trim().toLowerCase();
+  if (
+    normalizedMimeType &&
+    !GENERIC_BINARY_MIME_TYPES.has(normalizedMimeType)
+  ) {
+    return normalizedMimeType;
+  }
+
+  return inferAudioMimeTypeFromPath(filePath) || "audio/mpeg";
 }
 
 function base64ToBlob(dataBase64: string, mimeType: string): Blob | null {
@@ -73,8 +121,12 @@ export async function resolvePodcastAudioSource(
         await resolveDesktopExportedAudioPathForPlayback(episodeId);
       if (localPath) {
         const payload = await readDesktopBinaryFile(localPath);
+        const mimeType = resolveDesktopAudioMimeType(
+          payload?.fileName || localPath,
+          payload?.mimeType || "",
+        );
         const blob = payload?.dataBase64
-          ? base64ToBlob(payload.dataBase64, payload?.mimeType || "audio/mpeg")
+          ? base64ToBlob(payload.dataBase64, mimeType)
           : null;
         if (blob && blob.size > 0) {
           return {

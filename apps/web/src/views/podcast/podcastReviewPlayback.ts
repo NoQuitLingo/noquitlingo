@@ -42,6 +42,7 @@ export function getPodcastReviewEpisodeId(
 export function getPodcastReviewLoopWindow(
   signal: PodcastReviewSignalTimingLike | null | undefined,
   tailSeconds = PODCAST_REVIEW_LOOP_TAIL_SECONDS,
+  maxStopTimeSeconds?: number | null,
 ): { startTime: number; stopTime: number } | null {
   if (
     signal?.start_time_seconds == null ||
@@ -59,9 +60,19 @@ export function getPodcastReviewLoopWindow(
   const startTime = Math.max(0, rawStart);
   const endTime = rawEnd > startTime ? rawEnd : startTime + 0.05;
   const normalizedTail = Number.isFinite(tailSeconds) && tailSeconds > 0 ? tailSeconds : 0;
+  const rawStopTime = endTime + normalizedTail;
+  const normalizedMaxStopTime =
+    typeof maxStopTimeSeconds === "number" &&
+    Number.isFinite(maxStopTimeSeconds) &&
+    maxStopTimeSeconds > startTime
+      ? maxStopTimeSeconds
+      : null;
 
   return {
     startTime,
-    stopTime: endTime + normalizedTail,
+    stopTime:
+      normalizedMaxStopTime != null
+        ? Math.min(rawStopTime, normalizedMaxStopTime)
+        : rawStopTime,
   };
 }

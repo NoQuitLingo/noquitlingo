@@ -52,4 +52,29 @@ describe("getPodcastReviewLoopWindow", () => {
       }),
     ).toBeNull();
   });
+
+  it("clamps the loop tail to the media duration near the episode end", () => {
+    const getLoopWindow = getPodcastReviewLoopWindow as unknown as (
+      signal: {
+        start_time_seconds?: number | null;
+        end_time_seconds?: number | null;
+      },
+      tailSeconds?: number,
+      maxStopTimeSeconds?: number | null,
+    ) => { startTime: number; stopTime: number } | null;
+
+    expect(
+      getLoopWindow(
+        {
+          start_time_seconds: 95,
+          end_time_seconds: 99,
+        },
+        2,
+        100,
+      ),
+    ).toEqual({
+      startTime: 95,
+      stopTime: 100,
+    });
+  });
 });

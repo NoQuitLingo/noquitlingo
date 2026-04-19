@@ -90,6 +90,41 @@ describe("resolvePodcastAudioUrl", () => {
     }
   });
 
+  it("normalizes generic desktop binary MIME for mp3 playback", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
+      "C:/Downloads/podcasts/103.mp3",
+    );
+    vi.mocked(readDesktopBinaryFile).mockResolvedValue({
+      fileName: "103.mp3",
+      mimeType: "application/octet-stream",
+      dataBase64: "AQID",
+    });
+
+    let createdBlobType: string | null = null;
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockImplementation((blob: Blob | MediaSource) => {
+        if (blob instanceof Blob) {
+          createdBlobType = blob.type;
+        }
+        return "blob:desktop-audio";
+      });
+
+    try {
+      const resolved = await resolvePodcastAudioSource(
+        103,
+        "https://cdn/ep3.mp3",
+      );
+
+      expect(resolved.source).toBe("desktop-file");
+      expect(resolved.audioUrl).toBe("blob:desktop-audio");
+      expect(createdBlobType).toBe("audio/mpeg");
+    } finally {
+      createObjectUrlSpy.mockRestore();
+    }
+  });
+
   it("uses episode-proxy cache key before remote URL", async () => {
     vi.mocked(getCachedAudioUrl)
       .mockResolvedValueOnce("blob:cached-proxy")
