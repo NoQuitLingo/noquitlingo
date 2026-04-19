@@ -639,27 +639,6 @@ const SettingsPage = () => {
         />
 
         <div className="relative z-10 mx-auto max-w-3xl p-4 sm:p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
-          {/* Header */}
-          <header className="mb-8 sm:mb-12 flex items-start gap-3 sm:gap-6">
-            <button
-              onClick={() => navigateBackOr(navigate)}
-              className="mt-0.5 h-10 w-10 sm:h-12 sm:w-12 rounded-full flex items-center justify-center bg-bg-surface border border-border text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-all group"
-            >
-              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-2xl sm:text-4xl md:text-5xl font-serif font-bold tracking-tight text-text-primary leading-tight">
-                System Settings
-              </h1>
-              <div className="flex items-center gap-2 sm:gap-3 mt-2 sm:mt-3">
-                <div className="h-px w-6 sm:w-8 bg-accent-primary/50" />
-                <p className="text-[10px] sm:text-xs text-accent-primary font-mono uppercase tracking-[0.18em] sm:tracking-widest leading-tight">
-                  Configuration & Preferences
-                </p>
-              </div>
-            </div>
-          </header>
-
           <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
             {/* General Settings */}
             <SettingsSection title="General Preferences" icon={Volume2}>
