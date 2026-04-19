@@ -68,20 +68,25 @@ export async function resolvePodcastAudioSource(
   }
 
   if (isDesktopRuntime()) {
-    const localPath =
-      await resolveDesktopExportedAudioPathForPlayback(episodeId);
-    if (localPath) {
-      const payload = await readDesktopBinaryFile(localPath);
-      const blob = payload?.dataBase64
-        ? base64ToBlob(payload.dataBase64, payload?.mimeType || "audio/mpeg")
-        : null;
-      if (blob && blob.size > 0) {
-        return {
-          audioUrl: URL.createObjectURL(blob),
-          source: "desktop-file",
-          reason: "desktop-local-file",
-        };
+    try {
+      const localPath =
+        await resolveDesktopExportedAudioPathForPlayback(episodeId);
+      if (localPath) {
+        const payload = await readDesktopBinaryFile(localPath);
+        const blob = payload?.dataBase64
+          ? base64ToBlob(payload.dataBase64, payload?.mimeType || "audio/mpeg")
+          : null;
+        if (blob && blob.size > 0) {
+          return {
+            audioUrl: URL.createObjectURL(blob),
+            source: "desktop-file",
+            reason: "desktop-local-file",
+          };
+        }
       }
+    } catch {
+      // Fall through to cache/remote resolution when the local desktop file
+      // index is stale or IPC file access fails.
     }
   }
 

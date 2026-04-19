@@ -1563,21 +1563,17 @@ export default function UnifiedPlayerView() {
       />
 
       {sourceType === "podcast" && isPodcastCompletionState && (
-        <section className="border-b border-border bg-bg-surface/80 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-4xl flex-col gap-3 px-3 py-3 sm:px-4 md:flex-row md:items-center md:justify-between">
-            <div>
+        <section className="border-b border-border bg-bg-surface/70 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-3 px-3 py-2.5 sm:px-4">
+            <div className="min-w-0 flex-1">
               <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.22em] text-text-muted">
                 <CheckCircle2 className="h-3.5 w-3.5 text-accent-primary" />
                 Completion State
               </div>
-              <p className="mt-2 text-sm leading-6 text-text-secondary">
-                Promote this episode into the Podcast Review Queue once your
-                unclear marks are ready.
-              </p>
-              <p className="mt-1 text-xs text-text-muted">
+              <p className="mt-1 text-xs leading-5 text-text-secondary">
                 {sortedUnclearMarks.length > 0
-                  ? `${sortedUnclearMarks.length} unclear sentence${sortedUnclearMarks.length > 1 ? "s" : ""} ready for review.`
-                  : "Mark unclear sentences first to enable review enrollment."}
+                  ? `${sortedUnclearMarks.length} unclear sentence${sortedUnclearMarks.length > 1 ? "s" : ""} ready. Add this episode to Podcast Review when you finish listening.`
+                  : "Mark unclear sentences first to enable Podcast Review enrollment."}
               </p>
             </div>
 
@@ -1585,7 +1581,7 @@ export default function UnifiedPlayerView() {
               type="button"
               onClick={() => void handleEnqueuePodcastReview()}
               disabled={sortedUnclearMarks.length === 0 || isEnqueueingPodcastReview}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-accent-primary/40 bg-accent-primary/10 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-accent-primary/40 bg-accent-primary/10 px-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-primary transition-colors hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isEnqueueingPodcastReview ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

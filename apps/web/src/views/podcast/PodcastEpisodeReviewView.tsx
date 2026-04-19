@@ -12,8 +12,13 @@ import {
 import { apiGet, apiPost } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import { useToast } from "../../components/ui/Toast";
-import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import type { ContentBlock, ContentBundle } from "../../components/content/types";
+import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
+import {
+  getPodcastReviewEpisodeId,
+  getPodcastReviewLoopWindow,
+} from "./podcastReviewPlayback";
+import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 
 interface PodcastReviewItem {
   id: number;
@@ -102,28 +107,25 @@ export default function PodcastEpisodeReviewView({
   const [submitting, setSubmitting] = useState(false);
   const [sessionFailCounts, setSessionFailCounts] = useState<Record<string, number>>({});
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
+  const [contextVisibleKeys, setContextVisibleKeys] = useState<Set<string>>(new Set());
+  const [lastAutoplayKey, setLastAutoplayKey] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState("");
+  const [audioReady, setAudioReady] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const segmentStartAtRef = useRef<number | null>(null);
   const segmentStopAtRef = useRef<number | null>(null);
 
   const effectiveItem = previewItem || item;
   const effectiveSignals = previewSignals || signals;
   const activeSignal = effectiveSignals[currentIndex] || null;
+  const activeSignalKey = activeSignal ? getSignalKey(activeSignal) : null;
 
-  const episodeId = useMemo(() => {
-    const raw =
-      effectiveItem?.metadata?.episode_id ?? effectiveItem?.content_scope_id ?? null;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : null;
-  }, [effectiveItem]);
+  const episodeId = useMemo(
+    () => getPodcastReviewEpisodeId(effectiveItem),
+    [effectiveItem],
+  );
 
   const transcriptSentences = useMemo(() => getTranscriptSentences(bundle), [bundle]);
-  const audioUrl = useMemo(
-    () =>
-      bundle?.audio_url
-        ? resolveBackendResourceUrl(bundle.audio_url, { accessTokenFallback: "never" })
-        : "",
-    [bundle?.audio_url],
-  );
   const highDifficultyCount = useMemo(
     () =>
       effectiveSignals.filter(
@@ -150,11 +152,14 @@ export default function PodcastEpisodeReviewView({
 
     const handleTimeUpdate = () => {
       if (
+        segmentStartAtRef.current != null &&
         segmentStopAtRef.current != null &&
         audio.currentTime >= segmentStopAtRef.current
       ) {
-        audio.pause();
-        segmentStopAtRef.current = null;
+        audio.currentTime = segmentStartAtRef.current;
+        void audio.play().catch((error) => {
+          console.warn("[PodcastEpisodeReviewView] Loop replay failed:", error);
+        });
       }
     };
 
@@ -225,6 +230,59 @@ export default function PodcastEpisodeReviewView({
   }, [episodeId, previewItem]);
 
   useEffect(() => {
+    if (episodeId == null || !bundle?.audio_url) {
+      setAudioUrl("");
+      return;
+    }
+
+    let cancelled = false;
+    void resolvePodcastAudioSource(episodeId, bundle.audio_url)
+      .then((resolvedAudio) => {
+        if (!cancelled) {
+          setAudioUrl(resolvedAudio.audioUrl);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to resolve podcast review audio source:", error);
+        if (!cancelled) {
+          setAudioUrl("");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bundle?.audio_url, episodeId]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audioUrl || !audio) {
+      setAudioReady(false);
+      return;
+    }
+
+    const markReady = () => {
+      setAudioReady(true);
+    };
+    const markNotReady = () => {
+      setAudioReady(false);
+    };
+
+    setAudioReady(audio.readyState >= HTMLMediaElement.HAVE_METADATA);
+    audio.addEventListener("loadedmetadata", markReady);
+    audio.addEventListener("canplay", markReady);
+    audio.addEventListener("emptied", markNotReady);
+    audio.addEventListener("error", markNotReady);
+
+    return () => {
+      audio.removeEventListener("loadedmetadata", markReady);
+      audio.removeEventListener("canplay", markReady);
+      audio.removeEventListener("emptied", markNotReady);
+      audio.removeEventListener("error", markNotReady);
+    };
+  }, [audioUrl]);
+
+  useEffect(() => {
     if (previewItem || !effectiveItem || sessionId != null || !itemId) {
       return;
     }
@@ -255,18 +313,15 @@ export default function PodcastEpisodeReviewView({
   const playSignal = useCallback(
     async (signal: PodcastReviewSignal | null, playbackRate = 1) => {
       const audio = audioRef.current;
-      if (
-        !audio ||
-        !signal ||
-        signal.start_time_seconds == null ||
-        signal.end_time_seconds == null
-      ) {
+      const loopWindow = getPodcastReviewLoopWindow(signal);
+      if (!audio || !loopWindow) {
         return;
       }
 
-      segmentStopAtRef.current = signal.end_time_seconds;
+      segmentStartAtRef.current = loopWindow.startTime;
+      segmentStopAtRef.current = loopWindow.stopTime;
       audio.playbackRate = playbackRate;
-      audio.currentTime = signal.start_time_seconds;
+      audio.currentTime = loopWindow.startTime;
       try {
         await audio.play();
       } catch (error) {
@@ -276,12 +331,36 @@ export default function PodcastEpisodeReviewView({
     [],
   );
 
-  useEffect(() => {
-    if (reviewComplete) {
+  const handleRevealCurrentSentence = useCallback(() => {
+    if (!activeSignal) {
       return;
     }
+
+    setRevealedKeys((prev) => new Set(prev).add(getSignalKey(activeSignal)));
+  }, [activeSignal]);
+
+  useEffect(() => {
+    const nextAutoplayKey = getAutoplaySignalKey({
+      audioReady,
+      reviewComplete,
+      activeSignalKey,
+      lastAutoplayKey,
+    });
+
+    if (!nextAutoplayKey || !activeSignal) {
+      return;
+    }
+
+    setLastAutoplayKey(nextAutoplayKey);
     void playSignal(activeSignal, 1);
-  }, [activeSignal, playSignal, reviewComplete]);
+  }, [
+    activeSignal,
+    activeSignalKey,
+    audioReady,
+    lastAutoplayKey,
+    playSignal,
+    reviewComplete,
+  ]);
 
   const handleStillUnclear = useCallback(() => {
     if (!activeSignal) return;
@@ -291,6 +370,7 @@ export default function PodcastEpisodeReviewView({
       [key]: (prev[key] || 0) + 1,
     }));
     setRevealedKeys((prev) => new Set(prev).add(key));
+    setContextVisibleKeys((prev) => new Set(prev).add(key));
     void playSignal(activeSignal, 1);
   }, [activeSignal, playSignal]);
 
@@ -301,10 +381,15 @@ export default function PodcastEpisodeReviewView({
 
     if (currentIndex >= effectiveSignals.length - 1) {
       audioRef.current?.pause();
+      segmentStartAtRef.current = null;
+      segmentStopAtRef.current = null;
       setReviewComplete(true);
       return;
     }
 
+    audioRef.current?.pause();
+    segmentStartAtRef.current = null;
+    segmentStopAtRef.current = null;
     await playAdvanceCue();
     setCurrentIndex((prev) => prev + 1);
   }, [activeSignal, currentIndex, effectiveSignals.length]);
@@ -399,6 +484,12 @@ export default function PodcastEpisodeReviewView({
     sessionId,
   ]);
 
+  const activeSentenceText = currentContext.current || activeSignal?.sentence_text || "";
+  const isActiveSentenceRevealed =
+    activeSignal != null && revealedKeys.has(getSignalKey(activeSignal));
+  const isContextVisible =
+    activeSignal != null && contextVisibleKeys.has(getSignalKey(activeSignal));
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg-base text-text-primary">
@@ -430,9 +521,7 @@ export default function PodcastEpisodeReviewView({
 
   return (
     <div className="min-h-screen bg-bg-base text-text-primary">
-      {audioUrl ? (
-        <audio ref={audioRef} src={audioUrl} preload="auto" className="hidden" />
-      ) : null}
+      <audio ref={audioRef} src={audioUrl || undefined} preload="auto" className="hidden" />
 
       <header className="border-b border-border bg-bg-base/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">
@@ -526,11 +615,33 @@ export default function PodcastEpisodeReviewView({
             </div>
 
             <div className="mt-6 rounded-3xl border border-border bg-bg-base/85 p-6">
-              <div className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
-                Active Sentence
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
+                  Current Sentence
+                </div>
+                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
+                  Auto loop: sentence + 2s
+                </div>
               </div>
-              <p className="mt-4 text-2xl leading-9 text-text-primary">
-                {activeSignal?.sentence_text}
+              <button
+                type="button"
+                onClick={handleRevealCurrentSentence}
+                className="mt-4 block w-full rounded-2xl border border-border/70 bg-bg-surface/80 px-4 py-4 text-left transition-colors hover:border-accent-primary/30 hover:bg-bg-elevated"
+              >
+                <p
+                  className={`text-xl leading-9 text-text-primary transition-[filter,opacity] ${
+                    isActiveSentenceRevealed
+                      ? "blur-none opacity-100"
+                      : "select-none blur-sm opacity-90"
+                  }`}
+                >
+                  {activeSentenceText}
+                </p>
+              </button>
+              <p className="mt-3 text-sm text-text-secondary">
+                Click the blurred line to reveal the transcript. Use{" "}
+                <span className="font-medium text-text-primary">Still unclear</span>{" "}
+                to reveal context and restart the loop.
               </p>
             </div>
 
@@ -568,7 +679,7 @@ export default function PodcastEpisodeReviewView({
               </button>
             </div>
 
-            {activeSignal && revealedKeys.has(getSignalKey(activeSignal)) && (
+            {activeSignal && isContextVisible && (
               <div className="mt-6 rounded-3xl border border-border bg-bg-base/80 p-5">
                 <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
                   Transcript Context

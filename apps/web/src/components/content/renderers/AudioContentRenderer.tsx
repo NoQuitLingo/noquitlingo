@@ -31,6 +31,7 @@ import {
   type SegmentRange,
 } from "../shared/collocationWindow";
 import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
+import { getSegmentSentences } from "../../../views/player/segmentText";
 
 const ACTIVE_SEGMENT_CENTER_TOLERANCE_PX = 36;
 const ACTIVE_SEGMENT_CENTER_MAX_RETRY_FRAMES = 72;
@@ -346,13 +347,13 @@ function AudioSegmentBlock({
       </div>
 
       {/* Sentences */}
-      <div
-        className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
-      >
-        {segment.sentences.map((sentence: string, idx: number) => {
-          const collocations = getCollocations?.(sentence) || [];
-          return (
-            <SentenceBlock
+        <div
+          className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
+        >
+          {getSegmentSentences(segment).map((sentence: string, idx: number) => {
+            const collocations = getCollocations?.(sentence) || [];
+            return (
+              <SentenceBlock
               key={idx}
               text={sentence}
               highlightSet={highlightSet}
@@ -1136,7 +1137,7 @@ function AudioContentRendererComponent(props: ContentRendererProps) {
       .map((block, idx) => ({
         index: idx,
         text: block.text || "",
-        sentences: block.sentences || [block.text || ""],
+        sentences: getSegmentSentences(block),
         startTime: block.start_time || 0,
         endTime: block.end_time || 0,
       }));

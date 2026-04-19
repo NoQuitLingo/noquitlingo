@@ -108,6 +108,25 @@ describe("resolvePodcastAudioUrl", () => {
     );
   });
 
+  it("falls back to cache when desktop local-file resolution throws", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockRejectedValue(
+      new Error("desktop index missing"),
+    );
+    vi.mocked(getCachedAudioUrl).mockResolvedValueOnce("blob:cached-proxy");
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+    );
+
+    expect(resolved.audioUrl).toBe("blob:cached-proxy");
+    expect(resolved.source).toBe("cache");
+    expect(getCachedAudioUrl).toHaveBeenCalledWith(
+      "/api/podcast/episode/101/download",
+    );
+  });
+
   it("falls back to remote URL when no cache is found", async () => {
     vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
 

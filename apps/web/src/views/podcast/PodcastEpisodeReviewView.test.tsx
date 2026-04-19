@@ -4,9 +4,39 @@ import { renderToString } from "react-dom/server";
 
 import { ToastProvider } from "../../components/ui/Toast";
 import PodcastEpisodeReviewView from "./PodcastEpisodeReviewView";
+import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
 
 describe("PodcastEpisodeReviewView", () => {
-  it("renders current progress and the active difficult sentence", () => {
+  it("waits for audio readiness before auto-playing a review signal", () => {
+    expect(
+      getAutoplaySignalKey({
+        audioReady: false,
+        reviewComplete: false,
+        activeSignalKey: "podcast:1:2",
+        lastAutoplayKey: null,
+      }),
+    ).toBeNull();
+
+    expect(
+      getAutoplaySignalKey({
+        audioReady: true,
+        reviewComplete: false,
+        activeSignalKey: "podcast:1:2",
+        lastAutoplayKey: null,
+      }),
+    ).toBe("podcast:1:2");
+
+    expect(
+      getAutoplaySignalKey({
+        audioReady: true,
+        reviewComplete: false,
+        activeSignalKey: "podcast:1:2",
+        lastAutoplayKey: "podcast:1:2",
+      }),
+    ).toBeNull();
+  });
+
+  it("renders progress without revealing the active sentence transcript by default", () => {
     const html = renderToString(
       <ToastProvider>
         <MemoryRouter>
@@ -28,6 +58,8 @@ describe("PodcastEpisodeReviewView", () => {
     );
 
     expect(html.replace(/<!-- -->/g, "")).toContain("1 / 1");
+    expect(html).toContain("Click the blurred line to reveal the transcript.");
     expect(html).toContain("Hard line");
+    expect(html).not.toContain("Transcript Context");
   });
 });
