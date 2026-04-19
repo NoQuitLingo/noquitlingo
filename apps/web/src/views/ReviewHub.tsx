@@ -128,9 +128,6 @@ const SummaryCard = ({
           {typeof totalCount === "number" ? ` · ${totalCount} enrolled` : ""}
         </div>
       </div>
-      <div className="rounded-xl border border-border bg-bg-base/80 p-2.5 text-text-secondary">
-        <Icon className="h-5 w-5" />
-      </div>
     </div>
   </div>
 );
@@ -358,46 +355,15 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary">
-      {showTopNav && (
-        <div className="hidden md:block">
-          <AppTopNav activeTab="review" />
-        </div>
-      )}
+      <AppTopNav activeTab="review" />
 
       <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-base to-bg-base" />
         <div className="pointer-events-none absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "linear-gradient(rgb(var(--color-border-default-rgb) / 0.7) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.7) 1px, transparent 1px)", backgroundSize: "72px 72px" }} />
 
-        <header
-          className="relative z-10 flex shrink-0 items-center justify-between border-b border-border bg-bg-base/90 px-4 pb-3 backdrop-blur-md"
-          style={{
-            paddingTop: "calc(env(safe-area-inset-top) + 0.75rem)",
-            minHeight: "calc(3.5rem + env(safe-area-inset-top))",
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigateBackOr(navigate)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back</span>
-            </button>
-            <div>
-              <div className="text-[11px] uppercase tracking-[0.3em] text-text-muted">
-                Review
-              </div>
-              <h1 className="mt-1 text-lg font-semibold text-text-primary">
-                Split your review work by unit, not by accident.
-              </h1>
-            </div>
-          </div>
-        </header>
-
-        <main className="relative z-10 flex-1 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 md:px-6 md:pt-6">
+        <main className="relative z-10 flex-1 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 md:p-12 md:pb-12">
           <div className="mx-auto max-w-6xl space-y-5">
-            <section className="grid gap-3 md:grid-cols-3">
+            <section className="grid gap-3 grid-cols-3">
               <SummaryCard
                 label="Sentence"
                 dueCount={data.sentence.dueCount}
@@ -426,11 +392,10 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
                       key={id}
                       type="button"
                       onClick={() => setTab(id)}
-                      className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] transition-colors ${
-                        isActive
+                      className={`inline-flex flex-1 min-w-[100px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] transition-colors sm:flex-initial sm:min-w-0 ${isActive
                           ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/15"
                           : "border border-border bg-bg-base/85 text-text-secondary hover:border-accent-primary/30 hover:text-text-primary"
-                      }`}
+                        }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
                       {label}
