@@ -1,6 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowLeft, ArrowRight, ListChecks, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ListChecks,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 import type {
   BookmarkedSentence,
   LookupItem,
@@ -53,6 +60,10 @@ interface StudyBasketPanelProps {
   toggleRevealUnclearSentence: (key: string) => void;
   jumpToSentence: (index: number) => void;
   defaultUnclearMarkRewindSeconds: number;
+  showPodcastReviewAction?: boolean;
+  canEnqueuePodcastReview?: boolean;
+  isEnqueueingPodcastReview?: boolean;
+  onEnqueuePodcastReview?: () => void;
   selectedStudyBasketItemKey?: string | null;
   selectStudyBasketItem?: (key: string) => void;
 }
@@ -132,7 +143,49 @@ export function areStudyBasketPanelPropsEqual(
     prev.revealedUnclearKeys === next.revealedUnclearKeys &&
     prev.defaultUnclearMarkRewindSeconds ===
       next.defaultUnclearMarkRewindSeconds &&
+    prev.showPodcastReviewAction === next.showPodcastReviewAction &&
+    prev.canEnqueuePodcastReview === next.canEnqueuePodcastReview &&
+    prev.isEnqueueingPodcastReview === next.isEnqueueingPodcastReview &&
     prev.selectedStudyBasketItemKey === next.selectedStudyBasketItemKey
+  );
+}
+
+interface PodcastReviewActionProps {
+  canEnqueuePodcastReview: boolean;
+  isEnqueueingPodcastReview: boolean;
+  onEnqueuePodcastReview?: () => void;
+}
+
+function PodcastReviewAction({
+  canEnqueuePodcastReview,
+  isEnqueueingPodcastReview,
+  onEnqueuePodcastReview,
+}: PodcastReviewActionProps) {
+  return (
+    <div className="space-y-1.5">
+      <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted">
+        <CheckCircle2 className="h-3 w-3 text-accent-primary/80" />
+        Review Queue
+      </div>
+      <button
+        type="button"
+        onClick={() => onEnqueuePodcastReview?.()}
+        disabled={!canEnqueuePodcastReview || isEnqueueingPodcastReview}
+        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent-primary transition-colors hover:border-accent-primary/45 hover:bg-accent-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isEnqueueingPodcastReview ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <CheckCircle2 className="h-3.5 w-3.5" />
+        )}
+        Add to Podcast Review Queue
+      </button>
+      {!canEnqueuePodcastReview && !isEnqueueingPodcastReview && (
+        <p className="text-[11px] leading-relaxed text-text-muted">
+          Mark unclear sentences first.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -459,6 +512,10 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   toggleRevealUnclearSentence,
   jumpToSentence,
   defaultUnclearMarkRewindSeconds,
+  showPodcastReviewAction = false,
+  canEnqueuePodcastReview = false,
+  isEnqueueingPodcastReview = false,
+  onEnqueuePodcastReview,
   selectedStudyBasketItemKey: controlledSelectedStudyBasketItemKey,
   selectStudyBasketItem: controlledSelectStudyBasketItem,
 }: StudyBasketPanelProps) {
@@ -557,6 +614,13 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
+          {showPodcastReviewAction && (
+            <PodcastReviewAction
+              canEnqueuePodcastReview={canEnqueuePodcastReview}
+              isEnqueueingPodcastReview={isEnqueueingPodcastReview}
+              onEnqueuePodcastReview={onEnqueuePodcastReview}
+            />
+          )}
         </div>
 
         <div
@@ -616,16 +680,25 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             : "translate-y-[110%] pointer-events-none"
         }`}
       >
-        <div className="p-3 border-b border-border flex items-center justify-between">
-          <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-            Study Basket
+        <div className="p-3 border-b border-border space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
+              Study Basket
+            </div>
+            <button
+              onClick={closeStudySidebarMobile}
+              className="text-text-muted hover:text-text-primary"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={closeStudySidebarMobile}
-            className="text-text-muted hover:text-text-primary"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          {showPodcastReviewAction && (
+            <PodcastReviewAction
+              canEnqueuePodcastReview={canEnqueuePodcastReview}
+              isEnqueueingPodcastReview={isEnqueueingPodcastReview}
+              onEnqueuePodcastReview={onEnqueuePodcastReview}
+            />
+          )}
         </div>
         <div className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
           <div className="text-xs text-text-muted">
