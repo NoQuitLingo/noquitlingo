@@ -8209,6 +8209,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 q?: string | null;
+                progress_filter?: "all" | "unfinished" | "finished";
             };
             header?: never;
             path: {

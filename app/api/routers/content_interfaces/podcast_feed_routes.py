@@ -1,5 +1,5 @@
 import json
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
@@ -171,6 +171,7 @@ async def get_feed_detail(
     limit: int = 50,
     offset: int = 0,
     q: Optional[str] = None,
+    progress_filter: Literal["all", "unfinished", "finished"] = "all",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> FeedDetailResponse:
@@ -181,6 +182,7 @@ async def get_feed_detail(
         limit=limit,
         offset=offset,
         query=q,
+        progress_filter=progress_filter,
     )
     if not data:
         raise HTTPException(status_code=404, detail="Feed not found")

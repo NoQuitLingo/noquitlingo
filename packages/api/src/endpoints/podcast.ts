@@ -100,7 +100,13 @@ export const podcastApi = {
     return apiGet("/api/podcast/feeds") as Promise<PodcastFeed[]>;
   },
 
-  async getFeed(feedId: number, limit = 50, offset = 0, query = "") {
+  async getFeed(
+    feedId: number,
+    limit = 50,
+    offset = 0,
+    query = "",
+    progressFilter: "all" | "unfinished" | "finished" = "all",
+  ) {
     const params = new URLSearchParams({
       limit: String(limit),
       offset: String(offset),
@@ -108,6 +114,9 @@ export const podcastApi = {
     const normalizedQuery = query.trim();
     if (normalizedQuery) {
       params.set("q", normalizedQuery);
+    }
+    if (progressFilter !== "all") {
+      params.set("progress_filter", progressFilter);
     }
     return apiGet(
       `/api/podcast/feed/${feedId}?${params.toString()}`,

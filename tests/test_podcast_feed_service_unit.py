@@ -44,6 +44,16 @@ class _FakeDB:
         self.commits += 1
 
 
+class _RecordingDB(_FakeDB):
+    def __init__(self, results):
+        super().__init__(results)
+        self.statements = []
+
+    async def execute(self, stmt):
+        self.statements.append(stmt)
+        return await super().execute(stmt)
+
+
 @pytest.mark.asyncio
 async def test_parse_feed_extracts_metadata_and_audio_entries(monkeypatch):
     service = PodcastFeedService()
@@ -218,3 +228,102 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
     assert data["total_episodes"] == 1
     assert len(data["episodes"]) == 1
     assert data["episodes"][0]["id"] == 9
+
+
+@pytest.mark.asyncio
+async def test_get_feed_with_episodes_filters_finished_rows_in_count_and_page_queries():
+    service = PodcastFeedService()
+
+    feed = SimpleNamespace(id=1)
+    episode = SimpleNamespace(
+        id=11,
+        guid="guid-11",
+        title="Finished Episode",
+        description="desc",
+        audio_url="https://audio.mp3",
+        file_size=123,
+        duration_seconds=45,
+        chapters=[],
+        image_url=None,
+        published_at=datetime.utcnow(),
+        transcript_status="completed",
+    )
+    state = SimpleNamespace(current_position_seconds=45.0, is_finished=True)
+
+    db = _RecordingDB(
+        [
+            _ExecResult(scalar_one_or_none=SimpleNamespace(id=1)),
+            _ExecResult(scalar_one_or_none=feed),
+            _ExecResult(scalar_one=1),
+            _ExecResult(all_rows=[(episode, state)]),
+        ]
+    )
+
+    data = await service.get_feed_with_episodes(
+        db=db,
+        user_id="u1",
+        feed_id=1,
+        limit=1,
+        offset=0,
+        query="",
+        progress_filter="finished",
+    )
+
+    compiled = "\n".join(
+        str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        for stmt in db.statements[2:]
+    ).lower()
+
+    assert data is not None
+    assert data["total_episodes"] == 1
+    assert "is_finished" in compiled
+    assert "true" in compiled
+
+
+@pytest.mark.asyncio
+async def test_get_feed_with_episodes_filters_unfinished_rows_in_count_and_page_queries():
+    service = PodcastFeedService()
+
+    feed = SimpleNamespace(id=1)
+    episode = SimpleNamespace(
+        id=12,
+        guid="guid-12",
+        title="Unfinished Episode",
+        description="desc",
+        audio_url="https://audio.mp3",
+        file_size=123,
+        duration_seconds=45,
+        chapters=[],
+        image_url=None,
+        published_at=datetime.utcnow(),
+        transcript_status="none",
+    )
+
+    db = _RecordingDB(
+        [
+            _ExecResult(scalar_one_or_none=SimpleNamespace(id=1)),
+            _ExecResult(scalar_one_or_none=feed),
+            _ExecResult(scalar_one=1),
+            _ExecResult(all_rows=[(episode, None)]),
+        ]
+    )
+
+    data = await service.get_feed_with_episodes(
+        db=db,
+        user_id="u1",
+        feed_id=1,
+        limit=1,
+        offset=0,
+        query="",
+        progress_filter="unfinished",
+    )
+
+    compiled = "\n".join(
+        str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        for stmt in db.statements[2:]
+    ).lower()
+
+    assert data is not None
+    assert data["total_episodes"] == 1
+    assert "is_finished" in compiled
+    assert "is null" in compiled or "false" in compiled

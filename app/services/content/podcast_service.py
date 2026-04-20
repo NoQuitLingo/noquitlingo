@@ -401,6 +401,7 @@ class PodcastService:
         limit: int = 50,
         offset: int = 0,
         query: Optional[str] = None,
+        progress_filter: str = "all",
     ) -> Optional[Dict[str, Any]]:
         return await self.feed.get_feed_with_episodes(
             db=db,
@@ -409,6 +410,7 @@ class PodcastService:
             limit=limit,
             offset=offset,
             query=query,
+            progress_filter=progress_filter,
         )
 
     # --- Trending / Top Charts ---

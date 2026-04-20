@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 import feedparser
 import httpx
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -200,6 +200,7 @@ class PodcastFeedService:
         limit: int = 50,
         offset: int = 0,
         query: Optional[str] = None,
+        progress_filter: str = "all",
     ) -> Optional[Dict[str, Any]]:
         sub_stmt = select(PodcastFeedSubscription).where(
             PodcastFeedSubscription.feed_id == feed_id,
@@ -216,12 +217,37 @@ class PodcastFeedService:
             return None
 
         search_text = (query or "").strip()
+        progress_filter = (
+            progress_filter
+            if progress_filter in {"all", "unfinished", "finished"}
+            else "all"
+        )
         episode_filters = [PodcastEpisode.feed_id == feed_id]
         if search_text:
             pattern = f"%{search_text}%"
             episode_filters.append(PodcastEpisode.title.ilike(pattern))
 
-        count_stmt = select(func.count(PodcastEpisode.id)).where(*episode_filters)
+        if progress_filter == "finished":
+            episode_filters.append(UserEpisodeState.is_finished.is_(True))
+        elif progress_filter == "unfinished":
+            episode_filters.append(
+                or_(
+                    UserEpisodeState.id.is_(None),
+                    UserEpisodeState.is_finished.is_(False),
+                )
+            )
+
+        user_state_join = and_(
+            UserEpisodeState.episode_id == PodcastEpisode.id,
+            UserEpisodeState.user_id == user_id,
+        )
+
+        count_stmt = (
+            select(func.count(PodcastEpisode.id))
+            .select_from(PodcastEpisode)
+            .outerjoin(UserEpisodeState, user_state_join)
+            .where(*episode_filters)
+        )
         count_result = await db.execute(count_stmt)
         total_episodes = count_result.scalar_one()
 
@@ -229,10 +255,7 @@ class PodcastFeedService:
             select(PodcastEpisode, UserEpisodeState)
             .outerjoin(
                 UserEpisodeState,
-                and_(
-                    UserEpisodeState.episode_id == PodcastEpisode.id,
-                    UserEpisodeState.user_id == user_id,
-                ),
+                user_state_join,
             )
             .where(*episode_filters)
             .order_by(PodcastEpisode.published_at.desc())

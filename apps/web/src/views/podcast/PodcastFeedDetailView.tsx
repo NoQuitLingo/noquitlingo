@@ -60,6 +60,11 @@ import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
+import {
+  matchesEpisodeProgressFilter,
+  resolveEpisodeProgressSnapshot,
+  type EpisodeProgressFilter,
+} from "./podcastFeedProgressFilter";
 
 interface PodcastFeed {
   id: number;
@@ -236,6 +241,8 @@ export default function PodcastFeedDetailView() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [episodeQuery, setEpisodeQuery] = useState("");
+  const [progressFilter, setProgressFilter] =
+    useState<EpisodeProgressFilter>("all");
 
   // Auto-refresh state
   const hasAutoRefreshedRef = useRef(false);
@@ -255,12 +262,17 @@ export default function PodcastFeedDetailView() {
   const resumeResolveInFlightRef = useRef<number | null>(null);
   const episodeCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const loadFeedRef = useRef<
-    (reset?: boolean, query?: string) => Promise<void>
+    (
+      reset?: boolean,
+      query?: string,
+      progressFilterOverride?: EpisodeProgressFilter,
+    ) => Promise<void>
   >(async () => {});
   const handleRefreshRef = useRef<(silent?: boolean) => Promise<void>>(
     async () => {},
   );
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
+  const didInitProgressFilterRef = useRef(false);
 
   // Update refs on every render
   lastTimeRef.current = currentTime;
@@ -306,7 +318,7 @@ export default function PodcastFeedDetailView() {
   useEffect(() => {
     setSearchInput("");
     setEpisodeQuery("");
-    void loadFeedRef.current(true, "");
+    void loadFeedRef.current(true, "", progressFilter);
     void loadFavoriteIds();
     checkedSizeIdsRef.current.clear();
     hasAutoRefreshedRef.current = false; // Reset for new feed
@@ -314,8 +326,17 @@ export default function PodcastFeedDetailView() {
 
   useEffect(() => {
     if (!feedId) return;
-    void loadFeedRef.current(false, episodeQuery);
+    void loadFeedRef.current(false, episodeQuery, progressFilter);
   }, [episodeQuery, feedId]);
+
+  useEffect(() => {
+    if (!didInitProgressFilterRef.current) {
+      didInitProgressFilterRef.current = true;
+      return;
+    }
+    if (!feedId) return;
+    void loadFeedRef.current(true, episodeQuery, progressFilter);
+  }, [progressFilter]);
 
   useEffect(() => {
     episodeQueryRef.current = episodeQuery;
@@ -366,6 +387,7 @@ export default function PodcastFeedDetailView() {
               PAGE_SIZE,
               cursor,
               "",
+              progressFilter,
             )) as FeedDetailResponse;
             if (!result.episodes || result.episodes.length === 0) {
               break;
@@ -459,7 +481,11 @@ export default function PodcastFeedDetailView() {
     }
   }, [episodes]);
 
-  async function loadFeed(reset = false, query = episodeQueryRef.current) {
+  async function loadFeed(
+    reset = false,
+    query = episodeQueryRef.current,
+    progressFilterOverride: EpisodeProgressFilter = progressFilter,
+  ) {
     try {
       if (reset) {
         window.scrollTo(0, 0);
@@ -473,6 +499,7 @@ export default function PodcastFeedDetailView() {
         PAGE_SIZE,
         0,
         query,
+        progressFilterOverride,
       )) as FeedDetailResponse;
 
       setFeed(result.feed);
@@ -513,6 +540,7 @@ export default function PodcastFeedDetailView() {
         PAGE_SIZE,
         offset,
         episodeQuery,
+        progressFilter,
       )) as FeedDetailResponse;
 
       setEpisodes((prev) => [...prev, ...result.episodes]);
@@ -702,6 +730,38 @@ export default function PodcastFeedDetailView() {
       )?.id ?? null,
     [episodes, resolveEpisodeTranscriptStatus],
   );
+  const visibleEpisodes = useMemo(
+    () =>
+      episodes.filter((episode) => {
+        const isCurrentEpisode = currentEpisode?.id === episode.id;
+        const isFinished = resolveEpisodeProgressSnapshot({
+          episode,
+          isCurrentEpisode,
+          currentTime,
+          duration,
+          localState: localProgress[episode.id],
+          finishedEpisodes,
+        }).isFinished;
+
+        return matchesEpisodeProgressFilter(progressFilter, isFinished);
+      }),
+    [
+      currentEpisode?.id,
+      currentTime,
+      duration,
+      episodes,
+      finishedEpisodes,
+      localProgress,
+      progressFilter,
+    ],
+  );
+  const emptyEpisodeMessage = episodeQuery
+    ? "No episodes match this keyword."
+    : progressFilter === "unfinished"
+      ? "No unfinished episodes in this feed."
+      : progressFilter === "finished"
+        ? "No finished episodes in this feed."
+        : "No episodes available in this feed.";
   const dismissTranscriptActionHint = useCallback(() => {
     dismissTranscriptLongPressHint();
     setShowTranscriptActionHint(false);
@@ -1334,58 +1394,59 @@ export default function PodcastFeedDetailView() {
             />
           </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            {([
+              ["all", "All"],
+              ["unfinished", "Unfinished"],
+              ["finished", "Finished"],
+            ] as const).map(([value, label]) => {
+              const isActive = progressFilter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    setSwipedEpisodeId(null);
+                    setProgressFilter(value);
+                  }}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${
+                    isActive
+                      ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                      : "border-border bg-bg-surface text-text-muted hover:border-border-hover hover:text-text-primary"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
           {episodeQuery && (
             <p className="text-xs text-text-muted font-mono uppercase tracking-wider">
-              Search: "{episodeQuery}" ({episodes.length}/{totalEpisodes}{" "}
-              loaded)
+              Search: "{episodeQuery}" ({visibleEpisodes.length}/{totalEpisodes}{" "}
+              shown)
             </p>
           )}
 
           <div className="space-y-3">
-            {episodes.length === 0 && (
+            {visibleEpisodes.length === 0 && (
               <div className="bg-bg-surface/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
-                {episodeQuery
-                  ? "No episodes match this keyword."
-                  : "No episodes available in this feed."}
+                {emptyEpisodeMessage}
               </div>
             )}
 
-            {episodes.map((episode) => {
+            {visibleEpisodes.map((episode) => {
               const isCurrentEpisode = currentEpisode?.id === episode.id;
               const isOffline = offlineEpisodes.has(episode.id);
-
-              // Calculate completion status
-              // Priority: Current Playback -> Local Progress -> DB Data
-              const localState = localProgress[episode.id];
-
-              // Use actual audio duration for current episode (RSS metadata may differ)
-              const episodeDuration =
-                isCurrentEpisode && duration > 0
-                  ? duration
-                  : episode.duration_seconds || 1;
-
-              let position = episode.current_position ?? 0;
-              let isFinished =
-                finishedEpisodes.has(episode.id) ||
-                Boolean(episode.is_finished);
-
-              if (isCurrentEpisode) {
-                position = currentTime;
-                // Visual check for current episode
-                isFinished =
-                  isFinished || (duration > 0 && currentTime >= duration - 2);
-              } else if (localState) {
-                position = localState.current_position;
-                isFinished = localState.is_finished || isFinished;
-              }
-
-              const progressPercent = Math.min(
-                100,
-                Math.round((position / episodeDuration) * 100),
-              );
-              // Final safety check for visual completion (99% rule)
-              isFinished =
-                isFinished || (position > 0 && progressPercent >= 99);
+              const { position, progressPercent, isFinished } =
+                resolveEpisodeProgressSnapshot({
+                  episode,
+                  isCurrentEpisode,
+                  currentTime,
+                  duration,
+                  localState: localProgress[episode.id],
+                  finishedEpisodes,
+                });
 
               const dState = downloadState[episode.id];
               const isDownloading = dState?.status === "downloading";

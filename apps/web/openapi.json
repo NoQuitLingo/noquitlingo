@@ -2207,6 +2207,21 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "name": "progress_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "unfinished",
+                "finished"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Progress Filter"
+            }
           }
         ],
         "responses": {

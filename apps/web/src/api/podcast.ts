@@ -151,6 +151,7 @@ export async function getFeedDetail(
   limit = 50,
   offset = 0,
   query = "",
+  progressFilter: "all" | "unfinished" | "finished" = "all",
 ) {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -159,6 +160,9 @@ export async function getFeedDetail(
   const normalizedQuery = query.trim();
   if (normalizedQuery) {
     params.set("q", normalizedQuery);
+  }
+  if (progressFilter !== "all") {
+    params.set("progress_filter", progressFilter);
   }
   return apiGet(`${BASE_URL}/feed/${feedId}?${params.toString()}`);
 }

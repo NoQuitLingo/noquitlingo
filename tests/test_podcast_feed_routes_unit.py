@@ -242,6 +242,41 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_feed_detail_forwards_progress_filter(monkeypatch):
+    async def fake_feed_with_episodes(db, user_id, feed_id, **kwargs):
+        assert feed_id == 1
+        assert kwargs["progress_filter"] == "unfinished"
+        return {
+            "feed": SimpleNamespace(
+                id=feed_id,
+                title="Feed",
+                description=None,
+                author=None,
+                image_url=None,
+                rss_url="rss",
+                category=None,
+            ),
+            "episodes": [],
+            "is_subscribed": True,
+            "total_episodes": 0,
+        }
+
+    monkeypatch.setattr(
+        router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
+    )
+
+    detail = await router.get_feed_detail(
+        1,
+        q="",
+        progress_filter="unfinished",
+        user_id="u1",
+        db=object(),
+    )
+
+    assert detail.feed.id == 1
+
+
+@pytest.mark.asyncio
 async def test_opml_import_export_and_favorites(monkeypatch):
     async def fake_import(db, user_id, opml_text):
         return {"total": 1, "imported": 1, "skipped": 0, "errors": []}
