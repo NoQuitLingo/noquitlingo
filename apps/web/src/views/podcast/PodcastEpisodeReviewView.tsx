@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CheckCircle2,
-  Headphones,
   Loader2,
   RotateCcw,
   Volume2,
@@ -532,7 +531,7 @@ export default function PodcastEpisodeReviewView({
   }
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col">
       <audio
         ref={setAudioNode}
         src={audioUrl || undefined}
@@ -540,21 +539,18 @@ export default function PodcastEpisodeReviewView({
         className="hidden"
       />
 
-      <header className="border-b border-border bg-bg-base/90 backdrop-blur-xl">
+      <header className="shrink-0 border-b border-border bg-bg-base/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4">
           <button
             type="button"
             onClick={() => navigate("/review?tab=podcast")}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-bg-surface text-text-muted transition-colors hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back</span>
           </button>
           <div className="min-w-0 flex-1">
-            <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-text-muted">
-              <Headphones className="h-3.5 w-3.5" />
-              Podcast Review
-            </div>
-            <h1 className="mt-1 truncate text-xl font-semibold">{effectiveItem.title}</h1>
+            <h1 className="truncate text-xl font-semibold">{effectiveItem.title}</h1>
             {effectiveItem.subtitle && (
               <p className="text-sm text-text-secondary">{effectiveItem.subtitle}</p>
             )}
@@ -562,7 +558,7 @@ export default function PodcastEpisodeReviewView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-6">
+      <main className="mx-auto w-full max-w-4xl flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
         {reviewComplete ? (
           <section className="rounded-3xl border border-border bg-bg-surface p-6 shadow-sm">
             <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-text-muted">
@@ -691,11 +687,11 @@ export default function PodcastEpisodeReviewView({
               )}
             </div>
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
               <button
                 type="button"
                 onClick={() => void handleNext()}
-                className="rounded-2xl bg-accent-primary px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-inverse"
+                className="rounded-2xl bg-accent-primary px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-inverse sm:text-xs sm:tracking-[0.18em]"
               >
                 Got it, next
               </button>
@@ -703,7 +699,7 @@ export default function PodcastEpisodeReviewView({
                 type="button"
                 onClick={() => void playSignal(activeSignal, 1)}
                 disabled={activeSignal?.start_time_seconds == null || activeSignal?.end_time_seconds == null}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
                 <Volume2 className="h-4 w-4" />
                 Replay
@@ -712,14 +708,14 @@ export default function PodcastEpisodeReviewView({
                 type="button"
                 onClick={() => void playSignal(activeSignal, 0.8)}
                 disabled={activeSignal?.start_time_seconds == null || activeSignal?.end_time_seconds == null}
-                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
                 Slower replay
               </button>
               <button
                 type="button"
                 onClick={handleStillUnclear}
-                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary"
+                className="rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary sm:text-xs sm:tracking-[0.18em]"
               >
                 Still unclear
               </button>

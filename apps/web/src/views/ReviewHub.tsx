@@ -354,14 +354,14 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   };
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary">
-      <AppTopNav activeTab="review" />
+    <div className="relative h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col">
+      {showTopNav && <AppTopNav activeTab="review" />}
 
       <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-elevated via-bg-base to-bg-base" />
         <div className="pointer-events-none absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "linear-gradient(rgb(var(--color-border-default-rgb) / 0.7) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.7) 1px, transparent 1px)", backgroundSize: "72px 72px" }} />
 
-        <main className="relative z-10 flex-1 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 md:p-12 md:pb-12">
+        <main className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 md:p-12 md:pb-12">
           <div className="mx-auto max-w-6xl space-y-5">
             <section className="grid gap-3 grid-cols-3">
               <SummaryCard

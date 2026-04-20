@@ -63,6 +63,7 @@ describe("PodcastEpisodeReviewView", () => {
     expect(normalizedHtml).toContain(
       "Click to open a hero-style subtitle focus. Use",
     );
+    expect(normalizedHtml).toContain("Back");
     expect(normalizedHtml).toContain("Still unclear");
     expect(normalizedHtml).toContain("to replay and mark it as difficult.");
     expect(normalizedHtml).toContain("Hard line");

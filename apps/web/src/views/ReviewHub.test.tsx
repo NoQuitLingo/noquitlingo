@@ -53,5 +53,8 @@ describe("ReviewHub", () => {
     expect(html).toContain(
       "/reading?source_id=epub%3Abook%3A0&amp;review_item_id=12&amp;review_mode=content_review",
     );
+    expect(html).toContain(
+      "h-safe-viewport overflow-hidden bg-bg-base text-text-primary flex flex-col",
+    );
   });
 });

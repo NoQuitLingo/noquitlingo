@@ -2,7 +2,7 @@ import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import type { Dispatch, MouseEvent, RefObject, SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ChevronLeft,
+  ArrowLeft,
   Zap,
   Loader2,
   CheckCheck,
@@ -546,12 +546,10 @@ const ReaderView = ({
       <header className="relative z-[60] min-h-16 border-b border-border/60 flex items-center justify-between px-2 sm:px-4 md:px-8 bg-bg-base/80 backdrop-blur-xl shrink-0">
         <button
           onClick={onBackToLibrary}
-          className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-bg-elevated"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg-surface/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-bg-elevated hover:text-text-primary"
         >
-          <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-          <span className="hidden sm:inline text-xs font-bold uppercase tracking-widest">
-            Library
-          </span>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back</span>
         </button>
 
         {/* Highlight Controls */}

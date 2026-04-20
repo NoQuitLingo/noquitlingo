@@ -1186,7 +1186,7 @@ const ReviewQueue = () => {
 
         {/* Main content */}
         <main
-          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-hidden pt-2 md:pt-4 ${
+          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-y-auto overscroll-y-contain pt-2 md:pt-4 ${
             currentEpisode
               ? "pb-[calc(2.8rem+env(safe-area-inset-bottom,0px))] md:pb-4"
               : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4"
