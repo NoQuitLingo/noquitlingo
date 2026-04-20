@@ -3,6 +3,9 @@ import type { ReactNode, MouseEvent } from "react";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 
+export const DIALOG_ROOT_Z_INDEX = 120;
+const DIALOG_ROOT_Z_CLASS = "z-[120]";
+
 interface DialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -97,7 +100,9 @@ export const Dialog = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className={`fixed inset-0 ${DIALOG_ROOT_Z_CLASS} flex items-center justify-center p-4`}
+    >
       {/* Backdrop with blur */}
       <div
         className="absolute inset-0 bg-accent-primary/70 backdrop-blur-md transition-opacity"

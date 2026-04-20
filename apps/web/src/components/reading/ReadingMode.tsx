@@ -47,6 +47,12 @@ import {
   getDesktopLookupTriggerStyle,
   READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS,
 } from "./desktopInsets";
+import {
+  getReadingReviewSessionArticleId,
+  READING_LOOKUP_BACKDROP_Z_CLASS,
+  READING_LOOKUP_PANEL_Z_CLASS,
+  READING_REVIEW_PANEL_Z_CLASS,
+} from "./reviewState";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
 import {
@@ -353,6 +359,7 @@ const ReadingMode = () => {
   const trackerRef = useRef<ReadingTracker | null>(null);
   const articleLoadEpochRef = useRef(0);
   const jumpRetryTimerRef = useRef<number | null>(null);
+  const reviewSessionRequestEpochRef = useRef(0);
   const isUnmountedRef = useRef(false);
 
   // Track inspected words for Sweep
@@ -362,6 +369,7 @@ const ReadingMode = () => {
     () => Object.values(reviewSignals),
     [reviewSignals],
   );
+  const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
 
   const calibrationBanner =
     calibrationBannerDismissed ||
@@ -738,20 +746,23 @@ const ReadingMode = () => {
   useEffect(() => {
     if (
       !isContentReviewMode ||
-      !selectedArticle ||
+      !selectedArticleId ||
       reviewItemId === null ||
-      reviewSessionId !== null ||
-      isReviewSessionLoading
+      reviewSessionId !== null
     ) {
       return;
     }
 
+    const requestEpoch = ++reviewSessionRequestEpochRef.current;
     let cancelled = false;
     setIsReviewSessionLoading(true);
 
     void apiPost(`/api/content-review/items/${reviewItemId}/sessions`, {})
       .then((response) => {
-        if (cancelled) {
+        if (
+          cancelled ||
+          requestEpoch !== reviewSessionRequestEpochRef.current
+        ) {
           return;
         }
         const nextSessionId = Number(
@@ -764,12 +775,18 @@ const ReadingMode = () => {
       })
       .catch((error) => {
         console.error("Failed to start reading content review session:", error);
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          requestEpoch === reviewSessionRequestEpochRef.current
+        ) {
           addToast("Failed to start reading review session", "error");
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (
+          !isUnmountedRef.current &&
+          requestEpoch === reviewSessionRequestEpochRef.current
+        ) {
           setIsReviewSessionLoading(false);
         }
       });
@@ -780,10 +797,9 @@ const ReadingMode = () => {
   }, [
     addToast,
     isContentReviewMode,
-    isReviewSessionLoading,
     reviewItemId,
     reviewSessionId,
-    selectedArticle,
+    selectedArticleId,
   ]);
 
   const playTtsAudio = useCallback(async (text: string) => {
@@ -1267,7 +1283,9 @@ const ReadingMode = () => {
   return (
     <>
       {isContentReviewMode && selectedArticle && (
-        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[95] md:inset-x-auto md:right-6 md:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] md:bottom-auto md:w-[360px]">
+        <div
+          className={`pointer-events-none fixed inset-x-4 bottom-4 ${READING_REVIEW_PANEL_Z_CLASS} md:inset-x-auto md:right-6 md:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] md:bottom-auto md:w-[360px]`}
+        >
           <section className="pointer-events-auto rounded-3xl border border-border bg-bg-surface/95 p-4 shadow-2xl backdrop-blur-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1382,7 +1400,7 @@ const ReadingMode = () => {
       {!lookupSidebarOpen && (
         <button
           onClick={() => setLookupSidebarOpen(true)}
-          className="hidden lg:flex fixed right-0 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          className={`hidden lg:flex fixed right-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors`}
           style={getDesktopLookupTriggerStyle()}
           title="Expand lookup list"
         >
@@ -1393,7 +1411,7 @@ const ReadingMode = () => {
 
       {lookupSidebarOpen && (
         <aside
-          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 z-[80] w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
+          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 ${READING_LOOKUP_PANEL_Z_CLASS} w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
         >
           <div className="p-3 border-b border-border flex items-center justify-between">
             <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
@@ -1459,7 +1477,7 @@ const ReadingMode = () => {
 
       <button
         onClick={() => setLookupSidebarMobileOpen(true)}
-        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
+        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           lookupSidebarMobileOpen
             ? "opacity-0 pointer-events-none"
             : "opacity-100"
@@ -1472,14 +1490,14 @@ const ReadingMode = () => {
 
       {lookupSidebarMobileOpen && (
         <button
-          className="lg:hidden fixed inset-0 z-40 bg-text-primary/20"
+          className={`lg:hidden fixed inset-0 ${READING_LOOKUP_BACKDROP_Z_CLASS} bg-text-primary/20`}
           onClick={() => setLookupSidebarMobileOpen(false)}
           aria-label="Close lookups"
         />
       )}
 
       <aside
-        className={`lg:hidden fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
+        className={`lg:hidden fixed inset-x-0 bottom-0 ${READING_LOOKUP_PANEL_Z_CLASS} max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
           lookupSidebarMobileOpen
             ? "translate-y-0"
             : "translate-y-[110%] pointer-events-none"
