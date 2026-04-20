@@ -77,9 +77,21 @@ class ContentReviewSessionResponse(BaseModel):
     signal_count: Optional[int] = None
     result_stage: Optional[int] = None
     result_next_due_at: Optional[datetime] = None
+    progress_state: Optional[Dict[str, Any]] = None
+    progress_updated_at: Optional[datetime] = None
     result_summary: Optional[Dict[str, Any]] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PodcastReviewProgressState(BaseModel):
+    review_type: Literal["podcast_episode"]
+    active_signal_key: Optional[str] = None
+    completed_signal_keys: List[str] = Field(default_factory=list)
+    session_fail_counts: Dict[str, int] = Field(default_factory=dict)
+    revealed_signal_keys: List[str] = Field(default_factory=list)
+    context_visible_signal_keys: List[str] = Field(default_factory=list)
+    review_complete: bool = False
 
 
 class ContentReviewQueueResponse(BaseModel):
@@ -91,6 +103,17 @@ class ContentReviewQueueResponse(BaseModel):
 class StartContentReviewSessionResponse(BaseModel):
     review_session_id: int
     item: ContentReviewItemResponse
+    resumed: bool = False
+    progress_state: Optional[PodcastReviewProgressState] = None
+
+
+class UpdateContentReviewProgressRequest(BaseModel):
+    progress_state: PodcastReviewProgressState
+
+
+class UpdateContentReviewProgressResponse(BaseModel):
+    review_session_id: int
+    progress_state: PodcastReviewProgressState
 
 
 class ContentReviewSessionResultResponse(BaseModel):

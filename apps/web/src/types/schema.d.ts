@@ -1686,6 +1686,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content-review/items/{item_id}/sessions/{session_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Content Review Session Progress */
+        put: operations["update_content_review_session_progress_api_content_review_items__item_id__sessions__session_id__progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content-review/items/{item_id}": {
         parameters: {
             query?: never;
@@ -5557,6 +5574,31 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PodcastReviewProgressState */
+        PodcastReviewProgressState: {
+            /**
+             * Review Type
+             * @constant
+             */
+            review_type: "podcast_episode";
+            /** Active Signal Key */
+            active_signal_key?: string | null;
+            /** Completed Signal Keys */
+            completed_signal_keys?: string[];
+            /** Session Fail Counts */
+            session_fail_counts?: {
+                [key: string]: number;
+            };
+            /** Revealed Signal Keys */
+            revealed_signal_keys?: string[];
+            /** Context Visible Signal Keys */
+            context_visible_signal_keys?: string[];
+            /**
+             * Review Complete
+             * @default false
+             */
+            review_complete: boolean;
+        };
         /** PodcastUnclearMarkPayload */
         PodcastUnclearMarkPayload: {
             /** Sentence */
@@ -5927,6 +5969,12 @@ export interface components {
             /** Review Session Id */
             review_session_id: number;
             item: components["schemas"]["ContentReviewItemResponse"];
+            /**
+             * Resumed
+             * @default false
+             */
+            resumed: boolean;
+            progress_state?: components["schemas"]["PodcastReviewProgressState"] | null;
         };
         /** StartSessionResponse */
         StartSessionResponse: {
@@ -6288,6 +6336,16 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** UpdateContentReviewProgressRequest */
+        UpdateContentReviewProgressRequest: {
+            progress_state: components["schemas"]["PodcastReviewProgressState"];
+        };
+        /** UpdateContentReviewProgressResponse */
+        UpdateContentReviewProgressResponse: {
+            /** Review Session Id */
+            review_session_id: number;
+            progress_state: components["schemas"]["PodcastReviewProgressState"];
         };
         /**
          * UpdateLearningStatusRequest
@@ -9767,6 +9825,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartContentReviewSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_content_review_session_progress_api_content_review_items__item_id__sessions__session_id__progress_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContentReviewProgressRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateContentReviewProgressResponse"];
                 };
             };
             /** @description Validation Error */

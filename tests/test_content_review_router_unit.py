@@ -6,6 +6,7 @@ import pytest
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
     CompleteContentReviewRequest,
+    UpdateContentReviewProgressRequest,
     EnqueuePodcastContentReviewRequest,
 )
 from fastapi import HTTPException
@@ -107,6 +108,7 @@ async def test_start_content_review_session_returns_session_and_item(monkeypatch
         return (
             _make_item(item_id=item_id, review_type="reading_chapter", title="Chapter 12"),
             SimpleNamespace(id=99),
+            False,
         )
 
     monkeypatch.setattr(
@@ -118,6 +120,7 @@ async def test_start_content_review_session_returns_session_and_item(monkeypatch
     assert payload.review_session_id == 99
     assert payload.item.id == 12
     assert payload.item.title == "Chapter 12"
+    assert payload.resumed is False
 
 
 @pytest.mark.asyncio
@@ -229,6 +232,51 @@ async def test_complete_and_abandon_content_review_item(monkeypatch):
     assert complete_payload.result_stage == 2
     assert abandon_payload.status == "abandoned"
     assert abandon_payload.result_stage == 0
+
+
+@pytest.mark.asyncio
+async def test_update_content_review_session_progress_route_returns_snapshot(
+    monkeypatch,
+):
+    router = _load_router_module()
+
+    async def fake_update(**kwargs):
+        assert kwargs["item_id"] == 16
+        assert kwargs["review_session_id"] == 160
+        return {
+            "review_session_id": 160,
+            "progress_state": {
+                "review_type": "podcast_episode",
+                "active_signal_key": "podcast:16:8",
+                "completed_signal_keys": [],
+                "session_fail_counts": {},
+                "revealed_signal_keys": [],
+                "context_visible_signal_keys": [],
+                "review_complete": False,
+            },
+        }
+
+    monkeypatch.setattr(
+        router.content_review_service,
+        "update_content_review_session_progress",
+        fake_update,
+    )
+
+    payload = await router.update_content_review_session_progress(
+        item_id=16,
+        session_id=160,
+        req=UpdateContentReviewProgressRequest(
+            progress_state={
+                "review_type": "podcast_episode",
+                "active_signal_key": "podcast:16:8",
+            }
+        ),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert payload.review_session_id == 160
+    assert payload.progress_state.active_signal_key == "podcast:16:8"
 
 
 @pytest.mark.asyncio

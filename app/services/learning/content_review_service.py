@@ -75,6 +75,44 @@ def _merge_metadata(
     return merged
 
 
+def normalize_podcast_review_progress_state(
+    payload: Mapping[str, Any] | None,
+) -> Dict[str, Any]:
+    raw = dict(payload or {})
+    completed_signal_keys = [
+        str(value).strip()
+        for value in raw.get("completed_signal_keys") or ()
+        if str(value).strip()
+    ]
+    revealed_signal_keys = [
+        str(value).strip()
+        for value in raw.get("revealed_signal_keys") or ()
+        if str(value).strip()
+    ]
+    context_visible_signal_keys = [
+        str(value).strip()
+        for value in raw.get("context_visible_signal_keys") or ()
+        if str(value).strip()
+    ]
+    session_fail_counts = {
+        str(key).strip(): max(int(value or 0), 0)
+        for key, value in dict(raw.get("session_fail_counts") or {}).items()
+        if str(key).strip()
+    }
+
+    return {
+        "review_type": "podcast_episode",
+        "active_signal_key": str(raw.get("active_signal_key") or "").strip() or None,
+        "completed_signal_keys": list(dict.fromkeys(completed_signal_keys)),
+        "session_fail_counts": session_fail_counts,
+        "revealed_signal_keys": list(dict.fromkeys(revealed_signal_keys)),
+        "context_visible_signal_keys": list(
+            dict.fromkeys(context_visible_signal_keys)
+        ),
+        "review_complete": bool(raw.get("review_complete", False)),
+    }
+
+
 def build_podcast_signal_seed(
     unclear_marks: Sequence[Mapping[str, Any]] | None,
 ) -> list[Dict[str, Any]]:
@@ -529,7 +567,7 @@ def build_session_result_payload(
 
 async def start_content_review_session(
     *, db: AsyncSession, user_id: str, item_id: int, commit: bool = True
-) -> tuple[ContentReviewItem, ContentReviewSession]:
+) -> tuple[ContentReviewItem, ContentReviewSession, bool]:
     item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
     if item is None:
         raise ContentReviewItemNotFoundError("Content review item not found")
@@ -542,11 +580,6 @@ async def start_content_review_session(
             "Content review item is not currently due"
         )
 
-    active_stmt = select(ContentReviewSession).where(
-        ContentReviewSession.review_item_id == item.id,
-        ContentReviewSession.user_id == user_id,
-        ContentReviewSession.status == "active",
-    )
     active_session_stmt = (
         select(ContentReviewSession)
         .where(
@@ -557,21 +590,37 @@ async def start_content_review_session(
         .order_by(ContentReviewSession.started_at.desc())
         .limit(1)
     )
-    active_result = await db.execute(active_stmt)
-    active_sessions = list(active_result.scalars().all())
-    for session in active_sessions:
-        session.status = "interrupted"
-        session.ended_at = now
-        session.signal_count = session.signal_count or 0
-        session.result_stage = item.current_stage
-        session.result_next_due_at = item.next_due_at
-        session.result_summary = dict(session.result_summary or {})
+    interrupted_session_stmt = (
+        select(ContentReviewSession)
+        .where(
+            ContentReviewSession.review_item_id == item.id,
+            ContentReviewSession.user_id == user_id,
+            ContentReviewSession.status == "interrupted",
+            ContentReviewSession.progress_state.is_not(None),
+        )
+        .order_by(ContentReviewSession.started_at.desc())
+        .limit(1)
+    )
+    active_result = await db.execute(active_session_stmt)
+    active_session = active_result.scalar_one_or_none()
+    if active_session is not None:
+        return item, active_session, True
+
+    interrupted_result = await db.execute(interrupted_session_stmt)
+    interrupted_session = interrupted_result.scalar_one_or_none()
+    inherited_progress_state = (
+        dict(interrupted_session.progress_state or {})
+        if interrupted_session is not None and interrupted_session.progress_state
+        else None
+    )
 
     session = ContentReviewSession(
         review_item_id=item.id,
         user_id=user_id,
         review_type=item.review_type,
         status="active",
+        progress_state=inherited_progress_state,
+        progress_updated_at=now if inherited_progress_state else None,
     )
     db.add(session)
     try:
@@ -582,9 +631,48 @@ async def start_content_review_session(
         retry_session = retry_result.scalar_one_or_none()
         if retry_session is None:
             raise
-        return item, retry_session
+        return item, retry_session, True
     await db.refresh(item)
-    return item, session
+    return item, session, bool(inherited_progress_state)
+
+
+async def update_content_review_session_progress(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    item_id: int,
+    review_session_id: int,
+    progress_state: Mapping[str, Any] | None,
+    commit: bool = True,
+) -> Dict[str, Any]:
+    item = await get_content_review_item(db=db, user_id=user_id, item_id=item_id)
+    if item is None:
+        raise ContentReviewItemNotFoundError("Content review item not found")
+
+    session_stmt = select(ContentReviewSession).where(
+        ContentReviewSession.id == review_session_id,
+        ContentReviewSession.review_item_id == item_id,
+        ContentReviewSession.user_id == user_id,
+    )
+    session_result = await db.execute(session_stmt)
+    session = session_result.scalar_one_or_none()
+    if session is None:
+        raise ContentReviewSessionNotFoundError("Content review session not found")
+    if session.status != "active":
+        raise ContentReviewItemUnavailableError("Content review session is not active")
+
+    normalized_progress_state = normalize_podcast_review_progress_state(progress_state)
+    session.progress_state = normalized_progress_state
+    session.progress_updated_at = utc_now()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
+    await db.refresh(session)
+    return {
+        "review_session_id": session.id,
+        "progress_state": dict(session.progress_state or {}),
+    }
 
 
 async def _apply_session_outcome(

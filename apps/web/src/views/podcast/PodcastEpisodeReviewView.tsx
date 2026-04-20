@@ -8,7 +8,7 @@ import {
   Volume2,
 } from "lucide-react";
 
-import { apiGet, apiPost } from "../../api/auth";
+import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import { useToast } from "../../components/ui/Toast";
 import type { ContentBlock, ContentBundle } from "../../components/content/types";
@@ -40,6 +40,25 @@ interface PodcastReviewSignal {
   end_time_seconds?: number | null;
 }
 
+interface PodcastReviewProgressState {
+  review_type: "podcast_episode";
+  active_signal_key?: string | null;
+  completed_signal_keys?: string[];
+  session_fail_counts?: Record<string, number>;
+  revealed_signal_keys?: string[];
+  context_visible_signal_keys?: string[];
+  review_complete?: boolean;
+}
+
+interface PodcastReviewResumeState {
+  currentIndex: number;
+  completedSignalKeys: string[];
+  sessionFailCounts: Record<string, number>;
+  revealedSignalKeys: string[];
+  contextVisibleSignalKeys: string[];
+  reviewComplete: boolean;
+}
+
 interface PodcastEpisodeReviewViewProps {
   item?: PodcastReviewItem;
   signals?: PodcastReviewSignal[];
@@ -48,6 +67,142 @@ interface PodcastEpisodeReviewViewProps {
 
 const getSignalKey = (signal: PodcastReviewSignal) =>
   signal.signal_key || `signal:${signal.id}`;
+
+const normalizeSignalKeys = (values: Iterable<unknown> | null | undefined) =>
+  Array.from(
+    new Set(
+      Array.from(values || [])
+        .map((value) => String(value || "").trim())
+        .filter(Boolean),
+    ),
+  );
+
+const normalizeSessionFailCounts = (
+  value: Record<string, number> | null | undefined,
+) => {
+  const normalized: Record<string, number> = {};
+  for (const [key, rawCount] of Object.entries(value || {})) {
+    const nextKey = String(key || "").trim();
+    if (!nextKey) {
+      continue;
+    }
+    const nextCount = Number(rawCount);
+    normalized[nextKey] = Number.isFinite(nextCount)
+      ? Math.max(Math.trunc(nextCount), 0)
+      : 0;
+  }
+  return normalized;
+};
+
+const findFirstIncompleteSignalIndex = (
+  signals: PodcastReviewSignal[],
+  completedSignalKeys: string[],
+) => {
+  const completedSet = new Set(completedSignalKeys);
+  return signals.findIndex((signal) => !completedSet.has(getSignalKey(signal)));
+};
+
+const findNextIncompleteSignalIndex = (
+  signals: PodcastReviewSignal[],
+  completedSignalKeys: string[],
+  currentIndex: number,
+) => {
+  const completedSet = new Set(completedSignalKeys);
+  for (let index = currentIndex + 1; index < signals.length; index += 1) {
+    if (!completedSet.has(getSignalKey(signals[index]))) {
+      return index;
+    }
+  }
+  for (let index = 0; index < signals.length; index += 1) {
+    if (!completedSet.has(getSignalKey(signals[index]))) {
+      return index;
+    }
+  }
+  return -1;
+};
+
+export function resolvePodcastReviewResumeState({
+  signals,
+  progressState,
+}: {
+  signals: PodcastReviewSignal[];
+  progressState: PodcastReviewProgressState | null | undefined;
+}): PodcastReviewResumeState {
+  const completedSignalKeys = normalizeSignalKeys(
+    progressState?.completed_signal_keys,
+  );
+  const revealedSignalKeys = normalizeSignalKeys(progressState?.revealed_signal_keys);
+  const contextVisibleSignalKeys = normalizeSignalKeys(
+    progressState?.context_visible_signal_keys,
+  );
+  const sessionFailCounts = normalizeSessionFailCounts(
+    progressState?.session_fail_counts,
+  );
+  const activeSignalKey =
+    typeof progressState?.active_signal_key === "string"
+      ? progressState.active_signal_key.trim() || null
+      : null;
+  const firstIncompleteIndex = findFirstIncompleteSignalIndex(
+    signals,
+    completedSignalKeys,
+  );
+  const activeIndex = activeSignalKey
+    ? signals.findIndex((signal) => getSignalKey(signal) === activeSignalKey)
+    : -1;
+
+  let currentIndex = 0;
+  let reviewComplete = Boolean(progressState?.review_complete);
+
+  if (activeIndex >= 0) {
+    currentIndex = activeIndex;
+  } else if (firstIncompleteIndex >= 0) {
+    currentIndex = firstIncompleteIndex;
+  }
+
+  if (reviewComplete && firstIncompleteIndex >= 0) {
+    reviewComplete = false;
+    currentIndex = firstIncompleteIndex;
+  }
+
+  return {
+    currentIndex,
+    completedSignalKeys,
+    sessionFailCounts,
+    revealedSignalKeys,
+    contextVisibleSignalKeys,
+    reviewComplete,
+  };
+}
+
+export function buildPodcastReviewProgressState({
+  signals,
+  currentIndex,
+  completedSignalKeys,
+  sessionFailCounts,
+  revealedKeys,
+  contextVisibleKeys,
+  reviewComplete,
+}: {
+  signals: PodcastReviewSignal[];
+  currentIndex: number;
+  completedSignalKeys: string[];
+  sessionFailCounts: Record<string, number>;
+  revealedKeys: Set<string>;
+  contextVisibleKeys: Set<string>;
+  reviewComplete: boolean;
+}): PodcastReviewProgressState {
+  const activeSignal = signals[currentIndex] || null;
+  return {
+    review_type: "podcast_episode",
+    active_signal_key:
+      !reviewComplete && activeSignal ? getSignalKey(activeSignal) : null,
+    completed_signal_keys: normalizeSignalKeys(completedSignalKeys),
+    session_fail_counts: normalizeSessionFailCounts(sessionFailCounts),
+    revealed_signal_keys: normalizeSignalKeys(revealedKeys),
+    context_visible_signal_keys: normalizeSignalKeys(contextVisibleKeys),
+    review_complete: reviewComplete,
+  };
+}
 
 const getTranscriptSentences = (bundle: ContentBundle | null): string[] => {
   if (!bundle?.blocks) return [];
@@ -105,7 +260,11 @@ export default function PodcastEpisodeReviewView({
   const [loading, setLoading] = useState(!previewItem || !previewSignals);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(previewCurrentIndex);
+  const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
   const [reviewComplete, setReviewComplete] = useState(false);
+  const [progressReady, setProgressReady] = useState(
+    Boolean(previewItem && previewSignals),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [sessionFailCounts, setSessionFailCounts] = useState<Record<string, number>>({});
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
@@ -127,6 +286,27 @@ export default function PodcastEpisodeReviewView({
   const effectiveSignals = previewSignals || signals;
   const activeSignal = effectiveSignals[currentIndex] || null;
   const activeSignalKey = activeSignal ? getSignalKey(activeSignal) : null;
+  const progressState = useMemo(
+    () =>
+      buildPodcastReviewProgressState({
+        signals: effectiveSignals,
+        currentIndex,
+        completedSignalKeys,
+        sessionFailCounts,
+        revealedKeys,
+        contextVisibleKeys,
+        reviewComplete,
+      }),
+    [
+      completedSignalKeys,
+      contextVisibleKeys,
+      currentIndex,
+      effectiveSignals,
+      revealedKeys,
+      reviewComplete,
+      sessionFailCounts,
+    ],
+  );
 
   const episodeId = useMemo(
     () => getPodcastReviewEpisodeId(effectiveItem),
@@ -280,20 +460,43 @@ export default function PodcastEpisodeReviewView({
   }, [audioUrl]);
 
   useEffect(() => {
-    if (previewItem || !effectiveItem || sessionId != null || !itemId) {
+    if (
+      previewItem ||
+      !effectiveItem ||
+      sessionId != null ||
+      !itemId ||
+      loading ||
+      effectiveSignals.length === 0
+    ) {
       return;
     }
 
     let cancelled = false;
+    setProgressReady(false);
     void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(
-          (response as { review_session_id?: number }).review_session_id,
-        );
-        if (Number.isFinite(nextSessionId)) {
-          setSessionId(nextSessionId);
+        const sessionResponse = response as {
+          review_session_id?: number;
+          progress_state?: PodcastReviewProgressState | null;
+        };
+        const nextSessionId = Number(sessionResponse.review_session_id);
+        if (!Number.isFinite(nextSessionId)) {
+          throw new Error("Missing review_session_id");
         }
+        const resumeState = resolvePodcastReviewResumeState({
+          signals: effectiveSignals,
+          progressState: sessionResponse.progress_state,
+        });
+        setSessionId(nextSessionId);
+        setCurrentIndex(resumeState.currentIndex);
+        setCompletedSignalKeys(resumeState.completedSignalKeys);
+        setSessionFailCounts(resumeState.sessionFailCounts);
+        setRevealedKeys(new Set(resumeState.revealedSignalKeys));
+        setContextVisibleKeys(new Set(resumeState.contextVisibleSignalKeys));
+        setReviewComplete(resumeState.reviewComplete);
+        setLastAutoplayKey(null);
+        setProgressReady(true);
       })
       .catch((error) => {
         console.error("Failed to start podcast review session:", error);
@@ -305,7 +508,48 @@ export default function PodcastEpisodeReviewView({
     return () => {
       cancelled = true;
     };
-  }, [addToast, effectiveItem, itemId, previewItem, sessionId]);
+  }, [
+    addToast,
+    effectiveItem,
+    effectiveSignals,
+    itemId,
+    loading,
+    previewItem,
+    sessionId,
+  ]);
+
+  useEffect(() => {
+    if (
+      previewItem ||
+      sessionId == null ||
+      !itemId ||
+      loading ||
+      !progressReady ||
+      effectiveSignals.length === 0
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void apiPut(`/api/content-review/items/${itemId}/sessions/${sessionId}/progress`, {
+        progress_state: progressState,
+      }).catch((error) => {
+        console.warn("Failed to save podcast review progress:", error);
+      });
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    effectiveSignals.length,
+    itemId,
+    loading,
+    previewItem,
+    progressReady,
+    progressState,
+    sessionId,
+  ]);
 
   const playSignal = useCallback(
     async (signal: PodcastReviewSignal | null, playbackRate = 1) => {
@@ -380,20 +624,28 @@ export default function PodcastEpisodeReviewView({
       return;
     }
 
-    if (currentIndex >= effectiveSignals.length - 1) {
-      audioRef.current?.pause();
-      segmentStartAtRef.current = null;
-      segmentStopAtRef.current = null;
-      setReviewComplete(true);
-      return;
-    }
+    const nextCompletedSignalKeys = normalizeSignalKeys([
+      ...completedSignalKeys,
+      getSignalKey(activeSignal),
+    ]);
+    const nextIndex = findNextIncompleteSignalIndex(
+      effectiveSignals,
+      nextCompletedSignalKeys,
+      currentIndex,
+    );
 
     audioRef.current?.pause();
     segmentStartAtRef.current = null;
     segmentStopAtRef.current = null;
     await playAdvanceCue();
-    setCurrentIndex((prev) => prev + 1);
-  }, [activeSignal, currentIndex, effectiveSignals.length]);
+    setCompletedSignalKeys(nextCompletedSignalKeys);
+    if (nextIndex < 0) {
+      setReviewComplete(true);
+      return;
+    }
+    setReviewComplete(false);
+    setCurrentIndex(nextIndex);
+  }, [activeSignal, completedSignalKeys, currentIndex, effectiveSignals]);
 
   const handleCompleteReview = useCallback(async () => {
     if (!itemId || sessionId == null || previewItem) {

@@ -15,6 +15,8 @@ from app.models.learning.content_review_schemas import (
     ContentReviewSessionResultResponse,
     ContentReviewSignalResponse,
     StartContentReviewSessionResponse,
+    UpdateContentReviewProgressRequest,
+    UpdateContentReviewProgressResponse,
 )
 from app.services.learning import content_review_service
 
@@ -100,7 +102,7 @@ async def start_content_review_session(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        item, session = await content_review_service.start_content_review_session(
+        item, session, resumed = await content_review_service.start_content_review_session(
             db=db,
             user_id=user_id,
             item_id=item_id,
@@ -113,7 +115,39 @@ async def start_content_review_session(
     return StartContentReviewSessionResponse(
         review_session_id=session.id,
         item=_item_response(item),
+        resumed=resumed,
+        progress_state=dict(getattr(session, "progress_state", None) or {}) or None,
     )
+
+
+@router.put(
+    "/items/{item_id}/sessions/{session_id}/progress",
+    response_model=UpdateContentReviewProgressResponse,
+)
+async def update_content_review_session_progress(
+    item_id: int,
+    session_id: int,
+    req: UpdateContentReviewProgressRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        payload = await content_review_service.update_content_review_session_progress(
+            db=db,
+            user_id=user_id,
+            item_id=item_id,
+            review_session_id=session_id,
+            progress_state=req.progress_state.model_dump(),
+        )
+    except (
+        content_review_service.ContentReviewItemNotFoundError,
+        content_review_service.ContentReviewSessionNotFoundError,
+    ) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except content_review_service.ContentReviewItemUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    return UpdateContentReviewProgressResponse(**payload)
 
 
 @router.get("/items/{item_id}", response_model=ContentReviewItemResponse)

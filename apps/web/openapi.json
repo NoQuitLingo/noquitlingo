@@ -4690,6 +4690,72 @@
         }
       }
     },
+    "/api/content-review/items/{item_id}/sessions/{session_id}/progress": {
+      "put": {
+        "tags": [
+          "content-review"
+        ],
+        "summary": "Update Content Review Session Progress",
+        "operationId": "update_content_review_session_progress_api_content_review_items__item_id__sessions__session_id__progress_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContentReviewProgressRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateContentReviewProgressResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/content-review/items/{item_id}": {
       "get": {
         "tags": [
@@ -13609,6 +13675,64 @@
         "title": "PasswordChange",
         "description": "Change password while logged in."
       },
+      "PodcastReviewProgressState": {
+        "properties": {
+          "review_type": {
+            "type": "string",
+            "const": "podcast_episode",
+            "title": "Review Type"
+          },
+          "active_signal_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Signal Key"
+          },
+          "completed_signal_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Signal Keys"
+          },
+          "session_fail_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Session Fail Counts"
+          },
+          "revealed_signal_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Revealed Signal Keys"
+          },
+          "context_visible_signal_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Context Visible Signal Keys"
+          },
+          "review_complete": {
+            "type": "boolean",
+            "title": "Review Complete",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_type"
+        ],
+        "title": "PodcastReviewProgressState"
+      },
       "PodcastUnclearMarkPayload": {
         "properties": {
           "sentence": {
@@ -14597,6 +14721,21 @@
           },
           "item": {
             "$ref": "#/components/schemas/ContentReviewItemResponse"
+          },
+          "resumed": {
+            "type": "boolean",
+            "title": "Resumed",
+            "default": false
+          },
+          "progress_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PodcastReviewProgressState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -15460,6 +15599,35 @@
           "offset"
         ],
         "title": "UnfamiliarItemsResponse"
+      },
+      "UpdateContentReviewProgressRequest": {
+        "properties": {
+          "progress_state": {
+            "$ref": "#/components/schemas/PodcastReviewProgressState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "progress_state"
+        ],
+        "title": "UpdateContentReviewProgressRequest"
+      },
+      "UpdateContentReviewProgressResponse": {
+        "properties": {
+          "review_session_id": {
+            "type": "integer",
+            "title": "Review Session Id"
+          },
+          "progress_state": {
+            "$ref": "#/components/schemas/PodcastReviewProgressState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review_session_id",
+          "progress_state"
+        ],
+        "title": "UpdateContentReviewProgressResponse"
       },
       "UpdateLearningStatusRequest": {
         "properties": {

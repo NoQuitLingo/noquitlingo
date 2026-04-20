@@ -163,6 +163,10 @@ class ContentReviewSession(Base):
     result_next_due_at: Mapped[Optional[datetime]] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
+    progress_state: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    progress_updated_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     result_summary: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
     review_item: Mapped["ContentReviewItem"] = relationship(
