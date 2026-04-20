@@ -57,9 +57,15 @@ describe("PodcastEpisodeReviewView", () => {
       </ToastProvider>,
     );
 
-    expect(html.replace(/<!-- -->/g, "")).toContain("1 / 1");
-    expect(html).toContain("Click the blurred line to reveal the transcript.");
-    expect(html).toContain("Hard line");
-    expect(html).not.toContain("Transcript Context");
+    const normalizedHtml = html.replace(/<!-- -->/g, "").replace(/\s+/g, " ");
+
+    expect(normalizedHtml).toContain("1 / 1");
+    expect(normalizedHtml).toContain(
+      "Click to open a hero-style subtitle focus. Use",
+    );
+    expect(normalizedHtml).toContain("Still unclear");
+    expect(normalizedHtml).toContain("to replay and mark it as difficult.");
+    expect(normalizedHtml).toContain("Hard line");
+    expect(normalizedHtml).not.toContain("Transcript Context");
   });
 });

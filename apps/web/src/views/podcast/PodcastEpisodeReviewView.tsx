@@ -15,8 +15,10 @@ import { useToast } from "../../components/ui/Toast";
 import type { ContentBlock, ContentBundle } from "../../components/content/types";
 import { getAutoplaySignalKey } from "./podcastReviewAutoplay";
 import {
+  getPodcastReviewTranscriptWindow,
   getPodcastReviewEpisodeId,
   getPodcastReviewLoopWindow,
+  shouldShowPodcastReviewContext,
 } from "./podcastReviewPlayback";
 import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
@@ -487,8 +489,18 @@ export default function PodcastEpisodeReviewView({
   const activeSentenceText = currentContext.current || activeSignal?.sentence_text || "";
   const isActiveSentenceRevealed =
     activeSignal != null && revealedKeys.has(getSignalKey(activeSignal));
-  const isContextVisible =
-    activeSignal != null && contextVisibleKeys.has(getSignalKey(activeSignal));
+  const isContextVisible = shouldShowPodcastReviewContext(
+    activeSignalKey,
+    revealedKeys,
+    contextVisibleKeys,
+  );
+  const transcriptWindowLines = getPodcastReviewTranscriptWindow({
+    previous: currentContext.previous,
+    current: currentContext.current,
+    next: currentContext.next,
+    fallbackCurrent: activeSentenceText,
+    isContextVisible,
+  });
 
   if (loading) {
     return (
@@ -619,7 +631,7 @@ export default function PodcastEpisodeReviewView({
               </button>
             </div>
 
-            <div className="mt-6 rounded-3xl border border-border bg-bg-base/85 p-6">
+            <div className="mt-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
                   Current Sentence
@@ -631,23 +643,52 @@ export default function PodcastEpisodeReviewView({
               <button
                 type="button"
                 onClick={handleRevealCurrentSentence}
-                className="mt-4 block w-full rounded-2xl border border-border/70 bg-bg-surface/80 px-4 py-4 text-left transition-colors hover:border-accent-primary/30 hover:bg-bg-elevated"
+                className="group mt-4 block w-full text-center transition-transform duration-200"
               >
-                <p
-                  className={`text-xl leading-9 text-text-primary transition-[filter,opacity] ${
-                    isActiveSentenceRevealed
-                      ? "blur-none opacity-100"
-                      : "select-none blur-sm opacity-90"
-                  }`}
-                >
-                  {activeSentenceText}
-                </p>
+                <div className="mx-auto flex min-h-[260px] max-w-5xl flex-col justify-center px-4 py-6 sm:min-h-[320px] sm:px-8 sm:py-10">
+                  <div className="flex flex-col items-center justify-center gap-3 sm:gap-5">
+                    {transcriptWindowLines.map((line) => {
+                      const isOnlyHiddenCurrent =
+                        !isContextVisible && line.isActive && line.key === "current";
+
+                      return (
+                        <div key={line.key} className="w-full">
+                          <p
+                            className={`leading-[1.18] ${
+                              line.isActive
+                                ? "mx-auto max-w-4xl text-[clamp(1.3rem,2.8vw,2.2rem)] font-semibold tracking-[-0.02em] text-text-primary"
+                                : "mx-auto max-w-4xl text-[clamp(0.82rem,1.45vw,1.05rem)] font-medium tracking-[-0.01em] text-text-muted opacity-35"
+                            } ${
+                              isOnlyHiddenCurrent && !isActiveSentenceRevealed
+                                ? "select-none blur-[10px] opacity-80"
+                                : "blur-none"
+                            }`}
+                            style={
+                              line.isActive
+                                ? undefined
+                                : line.key === "previous"
+                                  ? { transform: "translateY(-10px)" }
+                                  : { transform: "translateY(10px)" }
+                            }
+                          >
+                            {line.text}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </button>
-              <p className="mt-3 text-sm text-text-secondary">
-                Click the blurred line to reveal the transcript. Use{" "}
-                <span className="font-medium text-text-primary">Still unclear</span>{" "}
-                to reveal context and restart the loop.
-              </p>
+
+              {!isContextVisible && (
+                <p className="mt-3 text-center text-sm text-text-secondary">
+                  Click to open a hero-style subtitle focus. Use{" "}
+                  <span className="font-medium text-text-primary">
+                    Still unclear
+                  </span>{" "}
+                  to replay and mark it as difficult.
+                </p>
+              )}
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -683,21 +724,6 @@ export default function PodcastEpisodeReviewView({
                 Still unclear
               </button>
             </div>
-
-            {activeSignal && isContextVisible && (
-              <div className="mt-6 rounded-3xl border border-border bg-bg-base/80 p-5">
-                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  Transcript Context
-                </div>
-                <div className="mt-4 space-y-3 text-sm leading-7 text-text-secondary">
-                  {currentContext.previous && (
-                    <p className="opacity-70">{currentContext.previous}</p>
-                  )}
-                  <p className="text-base font-medium text-text-primary">{currentContext.current}</p>
-                  {currentContext.next && <p className="opacity-70">{currentContext.next}</p>}
-                </div>
-              </div>
-            )}
           </section>
         )}
       </main>

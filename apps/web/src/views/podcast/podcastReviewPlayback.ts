@@ -8,6 +8,12 @@ interface PodcastReviewSignalTimingLike {
   end_time_seconds?: number | null;
 }
 
+export interface PodcastReviewTranscriptLine {
+  key: "previous" | "current" | "next";
+  text: string;
+  isActive: boolean;
+}
+
 export const PODCAST_REVIEW_LOOP_TAIL_SECONDS = 2;
 
 function parsePositiveInteger(value: unknown): number | null {
@@ -75,4 +81,44 @@ export function getPodcastReviewLoopWindow(
         ? Math.min(rawStopTime, normalizedMaxStopTime)
         : rawStopTime,
   };
+}
+
+export function shouldShowPodcastReviewContext(
+  signalKey: string | null,
+  revealedKeys: ReadonlySet<string>,
+  contextVisibleKeys: ReadonlySet<string>,
+): boolean {
+  if (!signalKey) {
+    return false;
+  }
+
+  return revealedKeys.has(signalKey) || contextVisibleKeys.has(signalKey);
+}
+
+export function getPodcastReviewTranscriptWindow(params: {
+  previous: string | null;
+  current: string | null;
+  next: string | null;
+  fallbackCurrent: string;
+  isContextVisible: boolean;
+}): PodcastReviewTranscriptLine[] {
+  const currentText = params.current || params.fallbackCurrent;
+
+  if (!params.isContextVisible) {
+    return [{ key: "current", text: currentText, isActive: true }];
+  }
+
+  const lines: PodcastReviewTranscriptLine[] = [];
+
+  if (params.previous) {
+    lines.push({ key: "previous", text: params.previous, isActive: false });
+  }
+
+  lines.push({ key: "current", text: currentText, isActive: true });
+
+  if (params.next) {
+    lines.push({ key: "next", text: params.next, isActive: false });
+  }
+
+  return lines;
 }
