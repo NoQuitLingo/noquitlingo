@@ -10,6 +10,32 @@ import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTrack
 
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
 
+interface ResolvePodcastInitialSeekPositionArgs {
+  currentPosition: unknown;
+  duration: unknown;
+  isFinished?: boolean;
+}
+
+export function resolvePodcastInitialSeekPosition({
+  currentPosition,
+  duration,
+}: ResolvePodcastInitialSeekPositionArgs): number | null {
+  const safeDuration = Number(duration || 0);
+  const safePosition = Number(currentPosition || 0);
+
+  if (!Number.isFinite(safeDuration) || safeDuration <= 0) {
+    return null;
+  }
+  if (!Number.isFinite(safePosition) || safePosition <= 1) {
+    return null;
+  }
+  if (safePosition >= safeDuration - 1) {
+    return null;
+  }
+
+  return safePosition;
+}
+
 type PodcastAudioState = Pick<
   AudioPlayerState,
   "isPlaying" | "currentTime" | "duration" | "playbackRate"
@@ -115,17 +141,18 @@ export function usePodcastSessionLifecycle({
     if (podcastInitialSeekAppliedRef.current === bundle.id) return;
     if (!audioState.duration || audioState.duration <= 0) return;
 
-    const isFinished = Boolean(bundle.metadata?.is_finished);
-    const currentPosition = Number(bundle.metadata?.current_position || 0);
+    // Intensive mode should resume from the latest mid-track position even if
+    // the episode was fully completed on a previous pass.
+    const initialSeekPosition = resolvePodcastInitialSeekPosition({
+      currentPosition: bundle.metadata?.current_position,
+      duration: audioState.duration,
+      isFinished: bundle.metadata?.is_finished,
+    });
 
-    if (
-      !isFinished &&
-      currentPosition > 1 &&
-      currentPosition < audioState.duration - 1
-    ) {
-      audioActions.seekTo(currentPosition);
-      podcastCurrentTimeRef.current = currentPosition;
-      podcastLastPositionRef.current = currentPosition;
+    if (initialSeekPosition !== null) {
+      audioActions.seekTo(initialSeekPosition);
+      podcastCurrentTimeRef.current = initialSeekPosition;
+      podcastLastPositionRef.current = initialSeekPosition;
     }
 
     podcastInitialSeekAppliedRef.current = bundle.id;
