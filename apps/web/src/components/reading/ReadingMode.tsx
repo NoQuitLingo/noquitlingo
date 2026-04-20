@@ -64,6 +64,7 @@ import {
   stopAndReleaseTts,
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
+import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 
 import { useToast, Dialog, DialogButton } from "../ui";
 
@@ -429,7 +430,7 @@ const ReadingMode = () => {
   }, [selectedBookFilename]);
 
   // --- Actions ---
-  const fetchArticleList = async (filename: string) => {
+  const fetchArticleList = useCallback(async (filename: string) => {
     if (!filename) return;
     setIsLoading(true);
     try {
@@ -454,7 +455,7 @@ const ReadingMode = () => {
       console.error(e);
     }
     setIsLoading(false);
-  };
+  }, []);
 
   const shutdownTracker = useCallback(async () => {
     const tracker = trackerRef.current;
@@ -1171,8 +1172,21 @@ const ReadingMode = () => {
     closeInspector();
     if (isContentReviewMode) {
       navigate("/review?tab=reading");
+      return;
     }
-  }, [closeInspector, isContentReviewMode, navigate, shutdownTracker]);
+    await refreshReadingLibraryAfterExit({
+      isContentReviewMode,
+      selectedBookFilename,
+      refreshArticleList: fetchArticleList,
+    });
+  }, [
+    closeInspector,
+    fetchArticleList,
+    isContentReviewMode,
+    navigate,
+    selectedBookFilename,
+    shutdownTracker,
+  ]);
 
   const handleCompleteContentReview = useCallback(async () => {
     if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
