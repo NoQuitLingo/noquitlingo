@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Volume2, X, Bookmark, Loader2, Sparkles } from "lucide-react-native";
 import DictionaryResults from "./DictionaryResults";
+import { SimpleMarkdown } from "./SimpleMarkdown";
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -128,9 +129,21 @@ export function DictionaryModal({
                     />
                   )}
                 </View>
-                <Text className="text-text-primary leading-7 font-serif text-base">
-                  {contextExplanation || "Analyzing..."}
-                </Text>
+                {contextExplanation ? (
+                  <SimpleMarkdown
+                    style={{
+                      color: "#1b1f24",
+                      lineHeight: 28,
+                      fontSize: 16,
+                    }}
+                  >
+                    {contextExplanation}
+                  </SimpleMarkdown>
+                ) : (
+                  <Text className="text-text-primary leading-7 font-serif text-base">
+                    Analyzing...
+                  </Text>
+                )}
 
                 {/* Image Generation Section */}
                 {(isGeneratingImage || generatedImage || imagePrompt) && (

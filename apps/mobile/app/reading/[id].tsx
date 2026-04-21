@@ -3,9 +3,10 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Share,
   Modal,
   Alert,
+  ScrollView,
+  Pressable,
 } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -15,7 +16,8 @@ import {
   filterCollocationsByLevel,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
-import { proficiencyApi } from "@lumoralingo/api";
+import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
+import { proficiencyApi, apiDelete, apiGet, authService } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { UniversalWebView } from "../../src/components/UniversalWebView";
 import { generateArticleHTML } from "../../src/utils/htmlGenerator";
@@ -36,13 +38,24 @@ import {
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronLeft,
-  MoreHorizontal,
   Settings,
   CheckCheck,
   X,
 } from "lucide-react-native";
 import { WebViewMessageEvent } from "react-native-webview";
 import { Audio } from "expo-av";
+import {
+  filterOutMasteredLookupItems,
+  mapReadingLookupLogsToItems,
+  type ReadingLookupItem,
+  type ReadingLookupLogItem,
+  upsertLookupItem,
+} from "../../src/features/reading/lookupItems";
+import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
+import {
+  buildJumpToSentenceScript,
+  getResumeSentenceIndex,
+} from "../../src/features/reading/resume";
 
 const HIGHLIGHT_OPTIONS = [
   { label: "All Unknown", min: 0, max: 99999 },
@@ -67,7 +80,6 @@ function ReadingScreen() {
   // Hooks
   const { article, isLoading, tracker, refetch } = useArticleReader(id);
 
-  const explainer = useWordExplainer();
   const settings = useSettingsStore();
   const { collocationsMap, loadCollocations } = useCollocationLoader({
     enabled: !!article,
@@ -78,6 +90,13 @@ function ReadingScreen() {
   const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [lookupVisible, setLookupVisible] = useState(false);
+  const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
+  const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
+  const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
+    [],
+  );
+  const [accessToken, setAccessToken] = useState("");
   const [rawCollocationsBySentence, setRawCollocationsBySentence] = useState<
     Record<string, any[]>
   >({});
@@ -95,6 +114,7 @@ function ReadingScreen() {
   const audioRef = useRef<Audio.Sound | null>(null);
 
   const webViewRef = useRef<any>(null);
+  const resumedSourceRef = useRef<string | null>(null);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -119,10 +139,137 @@ function ReadingScreen() {
     return sentences;
   }, [article?.blocks]);
 
+  const articleSourceId = useMemo(() => {
+    if (article?.source_id) {
+      return article.source_id;
+    }
+    return id || "";
+  }, [article?.source_id, id]);
+
+  const suppressedLookupTextSet = useMemo(
+    () => new Set(suppressedLookupTexts),
+    [suppressedLookupTexts],
+  );
+
+  const resolveSentenceIndex = useCallback(
+    (sentence: string) => {
+      const normalizedSentence = sentence.replace(/\s+/g, " ").trim();
+      if (!normalizedSentence) {
+        return 0;
+      }
+
+      const index = allSentences.findIndex(
+        (candidate) =>
+          candidate.replace(/\s+/g, " ").trim() === normalizedSentence,
+      );
+      return index >= 0 ? index : 0;
+    },
+    [allSentences],
+  );
+
+  const loadLookupItems = useCallback(
+    async (sourceId: string) => {
+      const normalizedSourceId = sourceId.trim();
+      if (!normalizedSourceId) {
+        setLookupItems([]);
+        setLookupLoadFailed(false);
+        return;
+      }
+
+      try {
+        const params = new URLSearchParams({
+          source_id: normalizedSourceId,
+          limit: "200",
+          offset: "0",
+        });
+        const logs = (await apiGet(
+          `/api/vocabulary/logs?${params.toString()}`,
+        )) as ReadingLookupLogItem[];
+        const mapped = filterOutMasteredLookupItems(
+          mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
+        );
+        setLookupItems(mapped);
+        setLookupLoadFailed(false);
+      } catch (error) {
+        console.error("Failed to load reading lookup logs", error);
+        setLookupItems([]);
+        setLookupLoadFailed(true);
+      }
+    },
+    [resolveSentenceIndex],
+  );
+
+  const handleLookupLogged = useCallback(
+    (payload: LookupLoggedPayload) => {
+      const sourceId = (payload.sourceId || articleSourceId || "").trim();
+      if (!sourceId || sourceId !== articleSourceId.trim()) {
+        return;
+      }
+      void loadLookupItems(sourceId);
+    },
+    [articleSourceId, loadLookupItems],
+  );
+
+  const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
+
+  const renderArticle = useMemo(
+    () =>
+      buildReadingRenderArticle(
+        article,
+        lookupItems,
+        suppressedLookupTextSet,
+      ),
+    [article, lookupItems, suppressedLookupTextSet],
+  );
+
+  const resumeSentenceIndex = useMemo(
+    () => getResumeSentenceIndex(renderArticle),
+    [renderArticle],
+  );
+
   useEffect(() => {
     setIsInitialContentReady(false);
     setRawCollocationsBySentence({});
   }, [article?.source_id]);
+
+  useEffect(() => {
+    setLookupVisible(false);
+    setLookupItems([]);
+    setLookupLoadFailed(false);
+    setSuppressedLookupTexts([]);
+    resumedSourceRef.current = null;
+  }, [articleSourceId]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadAccessToken = async () => {
+      try {
+        const token = await authService.getAccessToken();
+        if (!cancelled) {
+          setAccessToken(token?.trim() || "");
+        }
+      } catch {
+        if (!cancelled) {
+          setAccessToken("");
+        }
+      }
+    };
+
+    void loadAccessToken();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [articleSourceId]);
+
+  useEffect(() => {
+    if (!articleSourceId) {
+      return;
+    }
+
+    void loadLookupItems(articleSourceId);
+  }, [articleSourceId, loadLookupItems]);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,21 +339,23 @@ function ReadingScreen() {
   }, [activeWordbookSet, article?.content]);
 
   const htmlContent = useMemo(() => {
-    if (!article) return undefined;
+    if (!renderArticle) return undefined;
     return generateArticleHTML(
-      article,
+      renderArticle,
       showHighlights,
       getApiBaseUrl(),
       HIGHLIGHT_OPTIONS[highlightOptionIndex],
       collocationsBySentence,
       activeWordbookHighlights,
+      accessToken,
     );
   }, [
     activeWordbookHighlights,
-    article,
+    renderArticle,
     showHighlights,
     highlightOptionIndex,
     collocationsBySentence,
+    accessToken,
   ]);
 
   // Generate HTML source with stable reference
@@ -244,7 +393,11 @@ function ReadingScreen() {
     }
   };
 
-  const handleWordClick = async (word: string, sentence: string) => {
+  const handleWordClick = (word: string, sentence: string) => {
+    const normalizedText = word.toLowerCase().trim();
+    const normalizedSourceId = articleSourceId.trim();
+    const sentenceIndex = resolveSentenceIndex(sentence);
+
     trackEvent({
       event_name: "reading_word_tap",
       module: "reading",
@@ -260,7 +413,23 @@ function ReadingScreen() {
       playTtsAudio(word);
     }
 
-    await explainer.handleWordClick(word, sentence);
+    if (normalizedText && normalizedSourceId) {
+      setLookupItems((prev) =>
+        upsertLookupItem(prev, {
+          key: `temp:${normalizedSourceId}:${sentenceIndex}:${normalizedText}`,
+          text: normalizedText,
+          sentence,
+          sentenceIndex,
+          sourceId: normalizedSourceId,
+        }),
+      );
+      setLookupLoadFailed(false);
+    }
+
+    explainer.handleWordClick(word, sentence, undefined, {
+      sourceType: "epub",
+      sourceId: normalizedSourceId || null,
+    });
   };
 
   const handleSentenceClick = (text: string) => {
@@ -310,6 +479,57 @@ function ReadingScreen() {
     setModalVisible(false);
     explainer.closeInspector();
   };
+
+  const handleLookupPress = useCallback((item: ReadingLookupItem) => {
+    setLookupVisible(false);
+    webViewRef.current?.injectJavaScript(
+      buildJumpToSentenceScript(item.sentenceIndex),
+    );
+  }, []);
+
+  const handleReaderLoadEnd = useCallback(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (!normalizedSourceId || resumeSentenceIndex === null) {
+      return;
+    }
+    if (resumedSourceRef.current === normalizedSourceId) {
+      return;
+    }
+
+    webViewRef.current?.injectJavaScript(
+      buildJumpToSentenceScript(resumeSentenceIndex),
+    );
+    resumedSourceRef.current = normalizedSourceId;
+  }, [articleSourceId, resumeSentenceIndex]);
+
+  const handleDeleteLookupItem = useCallback(
+    async (item: ReadingLookupItem) => {
+      const normalizedText = item.text.toLowerCase().trim();
+      const previousItems = lookupItems;
+
+      setLookupItems((prev) => prev.filter((entry) => entry.key !== item.key));
+      setSuppressedLookupTexts((prev) =>
+        prev.includes(normalizedText) ? prev : [...prev, normalizedText],
+      );
+
+      if (!item.id) {
+        return;
+      }
+
+      try {
+        await apiDelete(`/api/vocabulary/logs/${item.id}`);
+        void refetch();
+      } catch (error) {
+        console.error("Failed to delete lookup", error);
+        setLookupItems(previousItems);
+        setSuppressedLookupTexts((prev) =>
+          prev.filter((entry) => entry !== normalizedText),
+        );
+        Alert.alert("Error", "Failed to delete lookup record.");
+      }
+    },
+    [lookupItems, refetch],
+  );
 
   const handleSweep = async () => {
     if (!article?.highlightSet) return;
@@ -425,6 +645,15 @@ function ReadingScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            className="p-2 mr-1"
+            onPress={() => setLookupVisible(true)}
+          >
+            <Text className="text-text-secondary font-bold text-[11px]">
+              LOOKUPS
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             className="p-2"
             onPress={() => setSettingsVisible(true)}
           >
@@ -439,6 +668,7 @@ function ReadingScreen() {
           ref={webViewRef}
           source={htmlSource}
           onMessage={handleMessage}
+          onLoadEnd={handleReaderLoadEnd}
           javaScriptEnabled={true}
           domStorageEnabled={true}
           originWhitelist={["*"]}
@@ -532,6 +762,85 @@ function ReadingScreen() {
             <Text className="text-text-muted text-xs text-center">
               Marks all currently highlighted words as known.
             </Text>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={lookupVisible}
+        onRequestClose={() => setLookupVisible(false)}
+      >
+        <View className="flex-1 justify-end">
+          <Pressable
+            className="absolute inset-0 bg-black/50"
+            onPress={() => setLookupVisible(false)}
+          />
+          <View className="bg-bg-surface rounded-t-3xl p-6 border-t border-border-default">
+            <View className="flex-row justify-between items-center mb-4">
+              <View>
+                <Text className="text-xl font-bold font-serif text-text-primary">
+                  Lookups
+                </Text>
+                <Text className="text-text-muted text-xs mt-1">
+                  Collected reading lookups for this article.
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setLookupVisible(false)}>
+                <X size={24} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420 }}>
+              {lookupItems.map((item) => (
+                <View
+                  key={item.key}
+                  className="flex-row items-start border border-border-default rounded-2xl bg-bg-elevated px-4 py-3 mb-3"
+                >
+                  <TouchableOpacity
+                    className="flex-1 pr-3"
+                    onPress={() => handleLookupPress(item)}
+                  >
+                    <View className="flex-row items-center justify-between">
+                      <Text className="text-text-primary font-bold text-sm">
+                        {item.text}
+                      </Text>
+                      {item.count > 1 ? (
+                        <Text className="text-text-muted text-[11px] font-bold uppercase">
+                          {item.count}x
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text
+                      className="text-text-secondary text-xs mt-2"
+                      numberOfLines={2}
+                    >
+                      {item.sentence || "Jump back to this sentence."}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    className="p-1"
+                    onPress={() => {
+                      void handleDeleteLookupItem(item);
+                    }}
+                  >
+                    <X size={18} color="#6b7280" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              {lookupItems.length === 0 ? (
+                <View className="border border-border-default rounded-2xl bg-bg-elevated px-4 py-5">
+                  <Text className="text-text-secondary text-sm text-center">
+                    {lookupLoadFailed
+                      ? "Could not load lookup history right now."
+                      : "No lookups yet for this article."}
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
           </View>
         </View>
       </Modal>

@@ -35,6 +35,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
+import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -469,15 +470,18 @@ function useStreamingSimplify() {
 
       const url = `${getApiBaseUrl()}/api/sentence-study/simplify`;
 
-      const es = new EventSource(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
-        body: JSON.stringify(params),
-        pollingInterval: 0,
-      });
+      const es = new EventSource(
+        url,
+        await buildAuthenticatedSseOptions({
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify(params),
+          pollingInterval: 0,
+        }),
+      );
 
       eventSourceRef.current = es;
 
@@ -564,19 +568,22 @@ function useStreamingOverview() {
 
       const url = `${getApiBaseUrl()}/api/sentence-study/overview`;
 
-      const es = new EventSource(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
-        body: JSON.stringify({
-          title,
-          full_text: fullText,
-          total_sentences: totalSentences,
+      const es = new EventSource(
+        url,
+        await buildAuthenticatedSseOptions({
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify({
+            title,
+            full_text: fullText,
+            total_sentences: totalSentences,
+          }),
+          pollingInterval: 0,
         }),
-        pollingInterval: 0,
-      });
+      );
 
       eventSourceRef.current = es;
 

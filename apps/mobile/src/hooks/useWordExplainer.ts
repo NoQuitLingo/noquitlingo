@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { apiGet, apiPost } from "@lumoralingo/api";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../lib/platform-init";
+import { buildAuthenticatedSseOptions } from "../lib/authenticatedSse";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -15,11 +16,30 @@ export interface InspectorData {
   found: boolean;
 }
 
+export interface LookupSourceMeta {
+  sourceType?: string;
+  sourceId?: string | null;
+}
+
+export interface LookupLoggedPayload {
+  id?: number;
+  lookupWord: string;
+  selectedText: string;
+  contextSentence: string;
+  sourceType: string;
+  sourceId?: string | null;
+}
+
+interface UseWordExplainerOptions {
+  onLookupLogged?: (payload: LookupLoggedPayload) => void;
+}
+
 /**
  * useWordExplainer for React Native Mobile
  * Uses react-native-sse for real-time streaming
  */
-export function useWordExplainer() {
+export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const { onLookupLogged } = options;
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [isPhrase, setIsPhrase] = useState(false);
@@ -28,6 +48,10 @@ export function useWordExplainer() {
   );
   const [isInspecting, setIsInspecting] = useState(false);
   const [currentSentenceContext, setCurrentSentenceContext] = useState("");
+  const [lookupSource, setLookupSource] = useState<LookupSourceMeta>({
+    sourceType: "sentence_study",
+    sourceId: null,
+  });
 
   const [extraContext, setExtraContext] = useState<ExtraContext>({
     prevSentence: null,
@@ -84,6 +108,31 @@ export function useWordExplainer() {
 
     const fetchData = async () => {
       try {
+        if (lookupWord) {
+          const logRes = await apiPost("/api/vocabulary/log", {
+            word: lookupWord,
+            context_sentence: currentSentenceContext,
+            source_type: lookupSource.sourceType || "sentence_study",
+            source_id: lookupSource.sourceId || undefined,
+          }).catch((err) => {
+            console.error("Failed to log vocab lookup:", err);
+            return null;
+          });
+
+          if (!cancelled && onLookupLogged) {
+            const lookupId =
+              logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+            onLookupLogged({
+              id: lookupId,
+              lookupWord,
+              selectedText: selectedWord || lookupWord,
+              contextSentence: currentSentenceContext,
+              sourceType: lookupSource.sourceType || "sentence_study",
+              sourceId: lookupSource.sourceId || null,
+            });
+          }
+        }
+
         let combinedData = await fetchBothDictionaries(lookupWord);
 
         // Heuristic Fallback: If not found and it's a phrase, try to find a key word
@@ -252,7 +301,7 @@ export function useWordExplainer() {
     return () => {
       cancelled = true;
     };
-  }, [lookupWord]);
+  }, [lookupWord, lookupSource]);
 
   // Stream context explanation using react-native-sse
   useEffect(() => {
@@ -261,6 +310,7 @@ export function useWordExplainer() {
     }
 
     const currentRequestId = ++requestIdRef.current;
+    let cancelled = false;
 
     // Cleanup previous EventSource
     if (eventSourceRef.current) {
@@ -275,68 +325,86 @@ export function useWordExplainer() {
 
     const url = `${getApiBaseUrl()}/api/sentence-study/explain-word`;
 
-    const es = new EventSource(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
-      },
-      body: JSON.stringify({
-        text: selectedWord,
-        sentence: currentSentenceContext,
-        prev_sentence: extraContext.prevSentence,
-        next_sentence: extraContext.nextSentence,
-        style: explainStyle,
-      }),
-      pollingInterval: 0, // Disable auto-reconnection
-      debug: false,
-    });
-
-    eventSourceRef.current = es;
-
-    es.addEventListener("message", (event) => {
-      if (requestIdRef.current !== currentRequestId) return;
-
-      const data = event.data;
-      if (!data) return;
-
+    const connect = async () => {
       try {
-        const parsed = JSON.parse(data);
+        const options = await buildAuthenticatedSseOptions({
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
+          body: JSON.stringify({
+            text: selectedWord,
+            sentence: currentSentenceContext,
+            prev_sentence: extraContext.prevSentence,
+            next_sentence: extraContext.nextSentence,
+            style: explainStyle,
+          }),
+          pollingInterval: 0,
+          debug: false,
+        });
 
-        if (parsed.type === "chunk") {
-          setContextExplanation((prev) => prev + parsed.content);
-        } else if (parsed.type === "image_check") {
-          if (parsed.suitable && parsed.image_prompt) {
-            setImagePrompt(parsed.image_prompt);
+        if (cancelled || requestIdRef.current !== currentRequestId) {
+          return;
+        }
+
+        const es = new EventSource(url, options);
+        eventSourceRef.current = es;
+
+        es.addEventListener("message", (event) => {
+          if (requestIdRef.current !== currentRequestId) return;
+
+          const data = event.data;
+          if (!data) return;
+
+          try {
+            const parsed = JSON.parse(data);
+
+            if (parsed.type === "chunk") {
+              setContextExplanation((prev) => prev + parsed.content);
+            } else if (parsed.type === "image_check") {
+              if (parsed.suitable && parsed.image_prompt) {
+                setImagePrompt(parsed.image_prompt);
+              }
+            } else if (parsed.type === "done") {
+              setIsExplaining(false);
+            }
+          } catch (e) {
+            console.error("[useWordExplainer] SSE parse error:", e);
           }
-        } else if (parsed.type === "done") {
+        });
+
+        es.addEventListener("error", (event: any) => {
+          if (requestIdRef.current !== currentRequestId) return;
+
+          if (event.type === "error") {
+            console.error(
+              "[useWordExplainer] SSE Connection error:",
+              event.message,
+            );
+          } else if (event.type === "exception") {
+            console.error("[useWordExplainer] SSE Exception:", event.message);
+          }
+          setIsExplaining(false);
+        });
+
+        es.addEventListener("close" as any, () => {
+          if (requestIdRef.current === currentRequestId) {
+            setIsExplaining(false);
+          }
+        });
+      } catch (error) {
+        if (!cancelled && requestIdRef.current === currentRequestId) {
+          console.error("[useWordExplainer] Failed to start SSE:", error);
           setIsExplaining(false);
         }
-      } catch (e) {
-        console.error("[useWordExplainer] SSE parse error:", e);
       }
-    });
+    };
 
-    es.addEventListener("error", (event: any) => {
-      if (requestIdRef.current !== currentRequestId) return;
-
-      if (event.type === "error") {
-        console.error(
-          "[useWordExplainer] SSE Connection error:",
-          event.message,
-        );
-      } else if (event.type === "exception") {
-        console.error("[useWordExplainer] SSE Exception:", event.message);
-      }
-    });
-
-    es.addEventListener("close" as any, () => {
-      if (requestIdRef.current === currentRequestId) {
-        setIsExplaining(false);
-      }
-    });
+    void connect();
 
     return () => {
+      cancelled = true;
       if (eventSourceRef.current) {
         eventSourceRef.current.removeAllEventListeners();
         eventSourceRef.current.close();
@@ -346,26 +414,41 @@ export function useWordExplainer() {
   }, [selectedWord, currentSentenceContext, explainStyle, extraContext]);
 
   // Handle word/phrase click
-  const handleWordClick = useCallback((word: string, sentence: string) => {
-    if (!word) return;
+  const handleWordClick = useCallback(
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      sourceMeta?: LookupSourceMeta,
+    ) => {
+      if (!word) return;
 
-    const cleanWord = word.toLowerCase().trim();
-    if (cleanWord.length < 2) return;
+      const cleanWord = word.toLowerCase().trim();
+      if (cleanWord.length < 2) return;
 
-    const hasMultipleWords = cleanWord.includes(" ");
+      const hasMultipleWords = cleanWord.includes(" ");
 
-    setIsPhrase(hasMultipleWords);
-    setInspectorData(null);
-    setCurrentSentenceContext(sentence || "");
-    setContextExplanation("");
-    setGeneratedImage(null);
-    setIsGeneratingImage(false);
-    setImagePrompt(null);
-    setExplainStyle("default");
+      setIsPhrase(hasMultipleWords);
+      setInspectorData(null);
+      setCurrentSentenceContext(sentence || "");
+      setContextExplanation("");
+      setGeneratedImage(null);
+      setIsGeneratingImage(false);
+      setImagePrompt(null);
+      setExplainStyle("default");
+      setLookupSource({
+        sourceType: sourceMeta?.sourceType || "sentence_study",
+        sourceId: sourceMeta?.sourceId || null,
+      });
 
-    setSelectedWord(cleanWord);
-    setLookupWord(cleanWord);
-  }, []);
+      setSelectedWord(cleanWord);
+
+      const wordToLookup =
+        keyWord && keyWord.trim() ? keyWord.toLowerCase().trim() : cleanWord;
+      setLookupWord(wordToLookup);
+    },
+    [],
+  );
 
   // Close inspector
   const closeInspector = useCallback(() => {
@@ -383,6 +466,7 @@ export function useWordExplainer() {
     setGeneratedImage(null);
     setImagePrompt(null);
     setIsPhrase(false);
+    setLookupSource({ sourceType: "sentence_study", sourceId: null });
   }, []);
 
   // Change explanation style
