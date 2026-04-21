@@ -303,9 +303,9 @@ export default function PlayerBar() {
               {mobileHubView === "player" && episode ? (
                 <div
                   key="mobile-player-view"
-                  className="animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
+                  className="relative animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-200 overflow-visible rounded-2xl border border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl"
                 >
-                  <div className="flex items-center justify-between border-b border-border-default/70 bg-bg-elevated/70 px-3 py-1.5">
+                  <div className="flex items-center justify-between rounded-t-2xl border-b border-border-default/70 bg-bg-elevated/70 px-3 py-1.5">
                     <button
                       type="button"
                       onClick={() => setMobileHubView("menu")}
