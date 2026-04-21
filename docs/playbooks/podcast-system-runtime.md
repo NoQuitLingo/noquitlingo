@@ -53,9 +53,10 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Server-side rules:
   - `seq` must be strictly increasing per session.
   - duplicate/out-of-order (`seq <= last_seq`) are safe no-op and must never reduce totals.
-  - committed study time is derived from elapsed clock delta when previous snapshot was playing, then persisted to `podcast_listening_deltas`.
+  - committed study time is derived from elapsed clock delta when the previous snapshot was study-active, then persisted to `podcast_listening_deltas`.
+  - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused, so repeated jump/lookup work still contributes through the same committed delta ledger.
   - `podcast_listening_sessions.total_active_seconds` is monotonic committed total.
-- Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+  - Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
 
 ## Web Tracker Contract
 
@@ -63,6 +64,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Both normal mode (`PodcastContext.tsx`) and intensive mode (`UnifiedPlayerView.tsx`) must use this tracker; avoid separate active-time implementations.
 - Trigger points to preserve:
   - periodic heartbeat while playing
+  - periodic heartbeat while intensive transcript interaction is still active
   - pause
   - `visibilitychange` hidden
   - `pagehide` / `beforeunload`

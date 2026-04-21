@@ -5309,6 +5309,11 @@ export interface components {
             /** Is Playing */
             is_playing: boolean;
             /**
+             * Is Interacting
+             * @default false
+             */
+            is_interacting: boolean;
+            /**
              * Reason
              * @enum {string}
              */

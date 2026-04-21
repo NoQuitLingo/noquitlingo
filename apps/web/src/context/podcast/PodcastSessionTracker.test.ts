@@ -180,4 +180,53 @@ describe("PodcastSessionTracker", () => {
       reason: "pause",
     });
   });
+
+  it("includes interaction state in v2 payloads", async () => {
+    const ingestMock = vi.fn(async (payload) => ({
+      accepted: true,
+      applied_delta_seconds: 0,
+      server_total_active_seconds: 0,
+      last_seq: payload.seq,
+    }));
+
+    const tracker = new PodcastSessionTracker(
+      {
+        episodeId: 8,
+        listeningMode: "intensive",
+        getSnapshot: () =>
+          ({
+            positionSeconds: 42,
+            playbackRate: 1,
+            isPlaying: false,
+            isInteracting: true,
+            clientTsMs: 1_700_000_200_000,
+          }) as never,
+      },
+      {
+        startListeningSessionV2: vi.fn(async () => ({
+          session_id: 18,
+          session_token: "token-18",
+          tracking_version: 2,
+          started_at: new Date().toISOString(),
+        })),
+        ingestListeningSessionV2: ingestMock,
+        endListeningSessionV2: vi.fn(async () => ({
+          accepted: true,
+          applied_delta_seconds: 0,
+          server_total_active_seconds: 0,
+          last_seq: 1,
+        })),
+      },
+    );
+
+    await tracker.start();
+    await tracker.ingest("manual");
+
+    expect(ingestMock).toHaveBeenCalledTimes(1);
+    expect(ingestMock.mock.calls[0][0]).toMatchObject({
+      is_playing: false,
+      is_interacting: true,
+      reason: "manual",
+    });
+  });
 });

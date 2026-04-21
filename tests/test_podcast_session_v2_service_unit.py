@@ -386,6 +386,62 @@ async def test_v2_ingest_caps_position_recovery_to_server_elapsed_time(db_sessio
 
 
 @pytest.mark.asyncio
+async def test_v2_ingest_counts_paused_interaction_windows(db_session):
+    episode = await _create_episode(db_session, "interaction-window")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="intensive",
+    )
+
+    first = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=120,
+        playback_rate=1.0,
+        is_playing=False,
+        is_interacting=True,
+        reason="manual",
+        user_id="u1",
+    )
+    second = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=120,
+        playback_rate=1.0,
+        is_playing=False,
+        is_interacting=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    third = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=3,
+        client_ts_ms=11_000,
+        position_seconds=120,
+        playback_rate=1.0,
+        is_playing=False,
+        is_interacting=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    assert first is not None and first["applied_delta_seconds"] == 0
+    assert second is not None and second["applied_delta_seconds"] == 5
+    assert third is not None and third["applied_delta_seconds"] == 5
+    assert third["server_total_active_seconds"] == 10
+
+
+@pytest.mark.asyncio
 async def test_legacy_update_and_end_bump_podcast_cache_when_totals_increase(
     db_session, monkeypatch
 ):

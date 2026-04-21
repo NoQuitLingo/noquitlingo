@@ -11,6 +11,7 @@ export interface PodcastSessionSnapshot {
   positionSeconds: number;
   playbackRate: number;
   isPlaying: boolean;
+  isInteracting?: boolean;
   clientTsMs?: number;
 }
 
@@ -183,6 +184,7 @@ export class PodcastSessionTracker {
       position_seconds: snapshot.positionSeconds,
       playback_rate: snapshot.playbackRate,
       is_playing: snapshot.isPlaying,
+      is_interacting: snapshot.isInteracting,
       reason,
       is_finished: isFinished,
     };

@@ -86,6 +86,7 @@ class PodcastSessionService:
         position_seconds: float,
         playback_rate: float,
         is_playing: bool,
+        is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
         user_id: Optional[str] = None,
@@ -123,6 +124,7 @@ class PodcastSessionService:
 
         now_utc = datetime.now(timezone.utc)
         previous_server_ts = ensure_utc_datetime(session.last_server_ts)
+        current_is_active = bool(is_playing) or bool(is_interacting)
         elapsed_seconds = resolve_elapsed_seconds_v2(
             previous_client_ts_ms=session.last_client_ts_ms,
             current_client_ts_ms=int(client_ts_ms),
@@ -172,7 +174,10 @@ class PodcastSessionService:
         session.last_client_ts_ms = int(client_ts_ms)
         session.last_server_ts = now_utc
         session.last_position_seconds = max(0.0, float(position_seconds or 0.0))
-        session.last_is_playing = bool(is_playing)
+        # For v2 sessions this field stores the last committed active-study state,
+        # not just literal audio playback, so intensive transcript interaction can
+        # contribute to study time without changing the aggregation model.
+        session.last_is_playing = current_is_active
         session.last_playback_rate = float(playback_rate or 1.0)
 
         if reason == "end" or is_finished:
@@ -213,6 +218,7 @@ class PodcastSessionService:
         position_seconds: float,
         playback_rate: float,
         is_playing: bool,
+        is_interacting: bool = False,
         reason: str,
         is_finished: bool = False,
         user_id: Optional[str] = None,
@@ -226,6 +232,7 @@ class PodcastSessionService:
             position_seconds=position_seconds,
             playback_rate=playback_rate,
             is_playing=is_playing,
+            is_interacting=is_interacting,
             reason=reason or "end",
             is_finished=is_finished,
             user_id=user_id,

@@ -386,6 +386,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
   - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
   - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
+  - Intensive podcast v2 tracking may mark bounded paused transcript work as study-active through snapshot `is_interacting`; stats still read only committed delta rows, but those rows can now include active jump/lookup windows in intensive mode.
   - Podcast v2 delta timestamp contract is UTC-aware (`podcast_listening_deltas.occurred_at`): keep epoch/client timestamp conversion in UTC and avoid naive datetime writes.
   - Web normal + intensive podcast playback must share `PodcastSessionTracker` (committed-only semantics, no client-estimated study-time merge into performance totals).
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` (including `sendBeacon` ingest URL and remote `audio_url` playback fallback) so backend override applies consistently.

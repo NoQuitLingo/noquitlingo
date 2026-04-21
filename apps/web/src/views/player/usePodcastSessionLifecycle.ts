@@ -13,7 +13,14 @@ const PODCAST_INTENSIVE_IDLE_MS = 60_000;
 interface ResolvePodcastInitialSeekPositionArgs {
   currentPosition: unknown;
   duration: unknown;
-  isFinished?: boolean;
+  isFinished?: unknown;
+}
+
+interface ShouldHeartbeatPodcastSessionArgs {
+  isPlaying: boolean;
+  idleUntilMs: number;
+  nowMs?: number;
+  isDocumentHidden?: boolean;
 }
 
 export function resolvePodcastInitialSeekPosition({
@@ -34,6 +41,28 @@ export function resolvePodcastInitialSeekPosition({
   }
 
   return safePosition;
+}
+
+function isPodcastInteractionActiveAt({
+  idleUntilMs,
+  nowMs = Date.now(),
+  isDocumentHidden =
+    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+}: Omit<ShouldHeartbeatPodcastSessionArgs, "isPlaying">): boolean {
+  return !isDocumentHidden && nowMs <= idleUntilMs;
+}
+
+export function shouldHeartbeatPodcastSession({
+  isPlaying,
+  idleUntilMs,
+  nowMs = Date.now(),
+  isDocumentHidden =
+    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+}: ShouldHeartbeatPodcastSessionArgs): boolean {
+  return (
+    isPlaying ||
+    isPodcastInteractionActiveAt({ idleUntilMs, nowMs, isDocumentHidden })
+  );
 }
 
 type PodcastAudioState = Pick<
@@ -59,8 +88,6 @@ export function usePodcastSessionLifecycle({
   const podcastSessionIdRef = useRef<number | null>(null);
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
   const [podcastSessionId, setPodcastSessionId] = useState<number | null>(null);
-  const podcastActiveSecondsRef = useRef(0);
-  const podcastActiveLastTickMsRef = useRef(0);
   const podcastActiveIdleUntilMsRef = useRef(0);
   const podcastLastPositionRef = useRef<number>(0);
   const podcastFinalizedRef = useRef(false);
@@ -78,22 +105,7 @@ export function usePodcastSessionLifecycle({
       podcastActiveIdleUntilMsRef.current,
       now + PODCAST_INTENSIVE_IDLE_MS,
     );
-    if (podcastActiveLastTickMsRef.current <= 0) {
-      podcastActiveLastTickMsRef.current = now;
-    }
   }, [sourceType]);
-
-  const accumulatePodcastActiveSeconds = useCallback((now = Date.now()) => {
-    const last = podcastActiveLastTickMsRef.current || now;
-    const elapsedMs = Math.max(0, now - last);
-    podcastActiveLastTickMsRef.current = now;
-
-    if (!document.hidden && now <= podcastActiveIdleUntilMsRef.current) {
-      podcastActiveSecondsRef.current += elapsedMs / 1000;
-    }
-
-    return podcastActiveSecondsRef.current;
-  }, []);
 
   const finalizePodcastSession = useCallback(
     async (isFinished: boolean) => {
@@ -221,7 +233,6 @@ export function usePodcastSessionLifecycle({
     }
 
     const pauseAt = Date.now();
-    accumulatePodcastActiveSeconds(pauseAt);
     podcastActiveIdleUntilMsRef.current = pauseAt;
 
     const position = podcastCurrentTimeRef.current || 0;
@@ -250,7 +261,6 @@ export function usePodcastSessionLifecycle({
     audioState.isPlaying,
     audioState.playbackRate,
     audioState.duration,
-    accumulatePodcastActiveSeconds,
   ]);
 
   useEffect(() => {
@@ -275,6 +285,9 @@ export function usePodcastSessionLifecycle({
           positionSeconds: podcastCurrentTimeRef.current || 0,
           playbackRate: podcastPlaybackRateRef.current || 1,
           isPlaying: podcastIsPlayingRef.current,
+          isInteracting: isPodcastInteractionActiveAt({
+            idleUntilMs: podcastActiveIdleUntilMsRef.current,
+          }),
         }),
       });
 
@@ -286,7 +299,6 @@ export function usePodcastSessionLifecycle({
           podcastSessionIdRef.current = res.session_id;
           setPodcastSessionId(res.session_id);
           podcastLastPositionRef.current = podcastCurrentTimeRef.current || 0;
-          podcastActiveLastTickMsRef.current = Date.now();
 
           if (audioState.isPlaying) {
             void tracker.ingest("manual").catch((error: unknown) => {
@@ -342,7 +354,14 @@ export function usePodcastSessionLifecycle({
     }
 
     const timer = window.setInterval(() => {
-      if (!podcastIsPlayingRef.current) return;
+      if (
+        !shouldHeartbeatPodcastSession({
+          isPlaying: podcastIsPlayingRef.current,
+          idleUntilMs: podcastActiveIdleUntilMsRef.current,
+        })
+      ) {
+        return;
+      }
       podcastLastPositionRef.current = podcastCurrentTimeRef.current || 0;
 
       const tracker = podcastSessionTrackerRef.current;
@@ -388,8 +407,6 @@ export function usePodcastSessionLifecycle({
     podcastSessionTrackerRef.current = null;
     podcastSessionIdRef.current = null;
     setPodcastSessionId(null);
-    podcastActiveSecondsRef.current = 0;
-    podcastActiveLastTickMsRef.current = 0;
     podcastActiveIdleUntilMsRef.current = 0;
     podcastLastPositionRef.current = 0;
     podcastIsPlayingRef.current = false;

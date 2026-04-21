@@ -66,6 +66,7 @@ export interface ListeningSnapshotIngestV2Request {
   position_seconds: number;
   playback_rate: number;
   is_playing: boolean;
+  is_interacting?: boolean;
   reason: ListeningSnapshotReason;
   is_finished?: boolean;
 }

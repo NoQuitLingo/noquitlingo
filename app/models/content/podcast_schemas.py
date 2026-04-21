@@ -134,6 +134,7 @@ class ListeningSnapshotIngestV2Request(BaseModel):
     position_seconds: float = 0.0
     playback_rate: float = 1.0
     is_playing: bool
+    is_interacting: bool = False
     reason: Literal["heartbeat", "pause", "hidden", "pagehide", "end", "manual"]
     is_finished: bool = False
 
