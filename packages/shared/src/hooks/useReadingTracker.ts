@@ -135,6 +135,7 @@ export function useReadingTracker({
       try {
         await readingApi.sendHeartbeat({
           session_id: sessionId,
+          current_sentence_index: stateRef.current.lastSentenceIdx,
           max_sentence_reached: stateRef.current.maxSentenceReached,
           total_active_seconds: Math.round(
             stateRef.current.totalActiveMs / 1000,
@@ -175,6 +176,7 @@ export function useReadingTracker({
       readingApi
         .endSession({
           session_id: sessionId,
+          current_sentence_index: stateRef.current.lastSentenceIdx,
           max_sentence_reached: stateRef.current.maxSentenceReached,
           total_active_seconds: Math.round(
             stateRef.current.totalActiveMs / 1000,

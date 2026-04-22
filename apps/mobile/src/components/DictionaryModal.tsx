@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useCallback } from "react";
+import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
 import { Volume2, X, Bookmark, Loader2, Sparkles } from "lucide-react-native";
 import DictionaryResults from "./DictionaryResults";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { getDictionaryModalResetToken } from "./dictionaryModalState";
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -58,6 +59,33 @@ export function DictionaryModal({
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
+
+  const resetToken = useMemo(
+    () =>
+      getDictionaryModalResetToken({
+        visible,
+        selectedWord,
+        currentSentenceContext,
+      }),
+    [visible, selectedWord, currentSentenceContext],
+  );
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
+    const resetScrollPosition = () => {
+      scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+      const frameId = requestAnimationFrame(resetScrollPosition);
+      return () => cancelAnimationFrame(frameId);
+    }
+
+    resetScrollPosition();
+  }, [resetToken, visible]);
 
   const defaultTab = useMemo(() => {
     if (inspectorData?.ldoce?.found) return "LDOCE";

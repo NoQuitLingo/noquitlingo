@@ -1,0 +1,78 @@
+import type { ArticleDetail } from "@lumoralingo/shared";
+
+export type NativeReadingArticle = ArticleDetail;
+
+interface NativeReadingNodeBase {
+  nodeId: string;
+  blockIndex: number;
+}
+
+export interface NativeHeadingNode extends NativeReadingNodeBase {
+  kind: "heading" | "subtitle";
+  text: string;
+  level?: number;
+}
+
+export interface NativeParagraphNode extends NativeReadingNodeBase {
+  kind: "paragraph";
+  sentences: string[];
+  sentenceStartIndex: number;
+  sentenceEndIndex: number;
+}
+
+export interface NativeImageNode extends NativeReadingNodeBase {
+  kind: "image";
+  imagePath: string;
+  alt?: string;
+  caption?: string;
+}
+
+export type NativeReadingNode =
+  | NativeHeadingNode
+  | NativeParagraphNode
+  | NativeImageNode;
+
+export interface NormalizedArticleNodes {
+  nodes: NativeReadingNode[];
+  sentenceToNodeIndex: Record<number, number>;
+  totalSentenceCount: number;
+}
+
+export interface SentenceAnchorEntry {
+  itemIndex: number;
+  offsetWithinItem?: number;
+}
+
+export interface SentenceAnchorRegistry {
+  anchors: Map<number, SentenceAnchorEntry>;
+}
+
+export type NativeSentenceTokenVariant =
+  | "plain"
+  | "word"
+  | "study-word"
+  | "study-phrase"
+  | "vocab"
+  | "collocation";
+
+export interface NativeSentenceTokenSpan {
+  key: string;
+  text: string;
+  variant: NativeSentenceTokenVariant;
+  lookupText?: string;
+}
+
+export type SentenceScrollPlan =
+  | {
+      kind: "coarse";
+      sentenceIndex: number;
+      itemIndex: number;
+      requiresMeasurement: true;
+    }
+  | {
+      kind: "fine";
+      sentenceIndex: number;
+      itemIndex: number;
+      offsetWithinItem: number;
+      requiresMeasurement: false;
+    };

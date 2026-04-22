@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+
+const getLookupSpans = (
+  spans: ReturnType<typeof buildNativeSentenceTokenSpans>,
+) => spans.filter((span) => span.lookupText);
+
+describe("buildNativeSentenceTokenSpans", () => {
+  it("lets study phrases beat collocation styling", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        showHighlights: true,
+        studyPhraseSet: new Set(["big deal"]),
+        collocations: [
+          {
+            text: "big deal",
+            start_word_idx: 3,
+            end_word_idx: 4,
+            key_word: "deal",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "big deal",
+        lookupText: "big deal",
+        variant: "study-phrase",
+      }),
+    );
+  });
+
+  it("applies study-word styling to isolated tokens", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on clarity.",
+        showHighlights: true,
+        studyWordSet: new Set(["focus"]),
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "Focus",
+        lookupText: "focus",
+        variant: "study-word",
+      }),
+    );
+  });
+
+  it("applies vocabulary styling only when the token is still unknown", () => {
+    const highlighted = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on clarity.",
+        showHighlights: true,
+        highlightSet: new Set(["clarity"]),
+      }),
+    );
+
+    const suppressed = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on clarity.",
+        showHighlights: true,
+        highlightSet: new Set(["clarity"]),
+        knownWords: new Set(["clarity"]),
+      }),
+    );
+
+    expect(highlighted).toContainEqual(
+      expect.objectContaining({
+        text: "clarity",
+        lookupText: "clarity",
+        variant: "vocab",
+      }),
+    );
+    expect(suppressed).toContainEqual(
+      expect.objectContaining({
+        text: "clarity",
+        lookupText: "clarity",
+        variant: "word",
+      }),
+    );
+  });
+
+  it("suppresses collocation emphasis when the phrase is already known", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        showHighlights: true,
+        knownWords: new Set(["big deal"]),
+        collocations: [
+          {
+            text: "big deal",
+            start_word_idx: 3,
+            end_word_idx: 4,
+            key_word: "deal",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({
+        lookupText: "big deal",
+      }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "big",
+        lookupText: "big",
+        variant: "word",
+      }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "deal",
+        lookupText: "deal",
+        variant: "word",
+      }),
+    );
+  });
+});

@@ -24,6 +24,7 @@ export interface StartSessionResponse {
 
 export interface HeartbeatRequest {
   session_id: number;
+  current_sentence_index?: number;
   max_sentence_reached: number;
   total_active_seconds: number;
   total_idle_seconds: number;

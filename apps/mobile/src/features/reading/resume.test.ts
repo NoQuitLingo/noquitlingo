@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildJumpToSentenceScript,
+  getReaderLoadRestorePlan,
   getResumeSentenceIndex,
+  isReaderBootstrapReady,
+  shouldWaitForStableInitialReaderLoad,
 } from "./resume";
 
 describe("getResumeSentenceIndex", () => {
@@ -22,10 +24,145 @@ describe("getResumeSentenceIndex", () => {
   });
 });
 
-describe("buildJumpToSentenceScript", () => {
-  it("builds the webview jump script for a valid sentence index", () => {
-    expect(buildJumpToSentenceScript(8)).toBe(
-      "window.jumpToSentence && window.jumpToSentence(8); true;",
-    );
+describe("shouldWaitForStableInitialReaderLoad", () => {
+  it("waits for stable initial html when resuming from a saved sentence", () => {
+    expect(shouldWaitForStableInitialReaderLoad(8)).toBe(true);
+  });
+
+  it("keeps progressive first paint when opening from the top", () => {
+    expect(shouldWaitForStableInitialReaderLoad(null)).toBe(false);
+  });
+});
+
+describe("getReaderLoadRestorePlan", () => {
+  it("prefers the current visible sentence after a live html reload", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: 27,
+        resumeSentenceIndex: 8,
+        hasAppliedResume: true,
+        shouldRestoreCurrentSentence: true,
+      }),
+    ).toEqual({
+      sentenceIndex: 27,
+      behavior: "smooth",
+      waitForInteractions: false,
+    });
+  });
+
+  it("restores the current sentence after any same-article reload once initial resume has run", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: 27,
+        resumeSentenceIndex: 8,
+        hasAppliedResume: true,
+        shouldRestoreCurrentSentence: false,
+      }),
+    ).toEqual({
+      sentenceIndex: 27,
+      behavior: "auto",
+      waitForInteractions: false,
+    });
+  });
+
+  it("falls back to the initial resume sentence before that resume is applied", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: null,
+        resumeSentenceIndex: 8,
+        hasAppliedResume: false,
+        shouldRestoreCurrentSentence: false,
+      }),
+    ).toEqual({
+      sentenceIndex: 8,
+      behavior: "auto",
+      waitForInteractions: true,
+    });
+  });
+
+  it("still prefers the initial resume sentence before resume is applied even if the top sentence is visible", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: 0,
+        resumeSentenceIndex: 8,
+        hasAppliedResume: false,
+        shouldRestoreCurrentSentence: false,
+      }),
+    ).toEqual({
+      sentenceIndex: 8,
+      behavior: "auto",
+      waitForInteractions: true,
+    });
+  });
+
+  it("returns null when there is no position to restore", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: null,
+        resumeSentenceIndex: 8,
+        hasAppliedResume: true,
+        shouldRestoreCurrentSentence: false,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("isReaderBootstrapReady", () => {
+  it("waits for settings hydration before the resumed reader first paint", () => {
+    expect(
+      isReaderBootstrapReady({
+        isInitialContentReady: true,
+        shouldWaitForStableInitialLoad: true,
+        isAccessTokenReady: true,
+        isLookupBootstrapReady: true,
+        isSettingsHydrated: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("unblocks the resumed reader once settings hydration finishes", () => {
+    expect(
+      isReaderBootstrapReady({
+        isInitialContentReady: true,
+        shouldWaitForStableInitialLoad: true,
+        isAccessTokenReady: true,
+        isLookupBootstrapReady: true,
+        isSettingsHydrated: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("still waits for lookup and token bootstrap during resume", () => {
+    expect(
+      isReaderBootstrapReady({
+        isInitialContentReady: true,
+        shouldWaitForStableInitialLoad: true,
+        isAccessTokenReady: false,
+        isLookupBootstrapReady: true,
+        isSettingsHydrated: true,
+      }),
+    ).toBe(false);
+
+    expect(
+      isReaderBootstrapReady({
+        isInitialContentReady: true,
+        shouldWaitForStableInitialLoad: true,
+        isAccessTokenReady: true,
+        isLookupBootstrapReady: false,
+        isSettingsHydrated: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps non-resume opens blocked only on initial content and settings hydration", () => {
+    expect(
+      isReaderBootstrapReady({
+        isInitialContentReady: true,
+        shouldWaitForStableInitialLoad: false,
+        isAccessTokenReady: false,
+        isLookupBootstrapReady: false,
+        isSettingsHydrated: true,
+      }),
+    ).toBe(true);
   });
 });

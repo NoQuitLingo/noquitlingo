@@ -586,6 +586,7 @@ Windows testing conflicts, Tailwind CSS variable issues, NativeWind alpha syntax
 
 - JSON payload persistence pitfall: when writing Pydantic objects into SQLAlchemy `JSON/JSONB` columns (e.g., study basket payloads), use `model_dump(mode="json")` instead of plain `model_dump()` to avoid `datetime` serialization failures at DB commit.
 - Multi-account desktop/web pitfall: if podcast downloads badge count differs from downloads list, first verify offline scope source (`active account backend/token`) before backend debugging; mixed scopes can show foreign episode IDs and seemingly random titles.
+- Expo SDK 54 mobile pitfall: `expo` bundles native `react-native-worklets@0.5.1`; under `pnpm`, permissive peer resolution from `react-native-reanimated` can float JS `react-native-worklets` to `0.7.x` and crash at startup with `WorkletsError` version mismatch. Keep `apps/mobile/package.json` pinned to `react-native-worklets: 0.5.1` unless the native shell/SDK is upgraded in sync.
 
 ### Content Renderer Pitfalls
 
@@ -622,7 +623,8 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 - Detailed mobile architecture rules moved to `docs/playbooks/mobile-architecture.md`.
 - Memory contract (keep in mind):
   - Reading/Sentence Study list entry stays shared in `UnifiedArticleListMobile.tsx`, with catalog/units legacy compatibility (`items/books`, `units/articles`).
-  - Mobile reading collocations must keep shared loader + `htmlGenerator.ts` rendering, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
+  - Mobile Reading article rendering is native-first under `apps/mobile/src/features/reading/native/` (`NativeReadingRenderer` + sentence anchor registry + bottom-sheet lookup sheet); do not reintroduce the old mobile `WebView`/`htmlGenerator.ts` reading path.
+  - Mobile reading collocation/filter semantics must stay aligned with web `SentenceBlock.tsx`, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).
   - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.

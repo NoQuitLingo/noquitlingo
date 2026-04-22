@@ -5,8 +5,7 @@ import {
   TouchableOpacity,
   Modal,
   Alert,
-  ScrollView,
-  Pressable,
+  InteractionManager,
 } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,8 +18,6 @@ import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import { proficiencyApi, apiDelete, apiGet, authService } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import { UniversalWebView } from "../../src/components/UniversalWebView";
-import { generateArticleHTML } from "../../src/utils/htmlGenerator";
 import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
@@ -42,7 +39,6 @@ import {
   CheckCheck,
   X,
 } from "lucide-react-native";
-import { WebViewMessageEvent } from "react-native-webview";
 import { Audio } from "expo-av";
 import {
   filterOutMasteredLookupItems,
@@ -53,9 +49,33 @@ import {
 } from "../../src/features/reading/lookupItems";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
-  buildJumpToSentenceScript,
+  getReaderLoadRestorePlan,
   getResumeSentenceIndex,
+  isReaderBootstrapReady,
+  shouldWaitForStableInitialReaderLoad,
 } from "../../src/features/reading/resume";
+import { normalizeArticleNodes } from "../../src/features/reading/native/normalizeArticleNodes";
+import {
+  NativeReadingRenderer,
+  type NativeReadingRendererHandle,
+} from "../../src/features/reading/native/NativeReadingRenderer";
+import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
+
+type PersistApi = {
+  hasHydrated?: () => boolean;
+  onHydrate?: (listener: (state: unknown) => void) => () => void;
+  onFinishHydration?: (listener: (state: unknown) => void) => () => void;
+};
+
+type InteractionHandle = {
+  cancel?: () => void;
+};
+
+const settingsPersist = (
+  useSettingsStore as typeof useSettingsStore & { persist?: PersistApi }
+).persist;
+
+const getIsSettingsHydrated = () => settingsPersist?.hasHydrated?.() ?? true;
 
 const HIGHLIGHT_OPTIONS = [
   { label: "All Unknown", min: 0, max: 99999 },
@@ -93,14 +113,19 @@ function ReadingScreen() {
   const [lookupVisible, setLookupVisible] = useState(false);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
+  const [isLookupBootstrapReady, setIsLookupBootstrapReady] = useState(false);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
   const [accessToken, setAccessToken] = useState("");
+  const [isAccessTokenReady, setIsAccessTokenReady] = useState(false);
   const [rawCollocationsBySentence, setRawCollocationsBySentence] = useState<
     Record<string, any[]>
   >({});
   const [isInitialContentReady, setIsInitialContentReady] = useState(false);
+  const [isSettingsHydrated, setIsSettingsHydrated] = useState(
+    getIsSettingsHydrated,
+  );
 
   // Sentence Inspector State
   const [inspectorVisible, setInspectorVisible] = useState(false);
@@ -113,7 +138,9 @@ function ReadingScreen() {
   // Audio Ref
   const audioRef = useRef<Audio.Sound | null>(null);
 
-  const webViewRef = useRef<any>(null);
+  const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
+  const lastKnownSentenceIndexRef = useRef<number | null>(null);
+  const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const resumedSourceRef = useRef<string | null>(null);
 
   // Cleanup audio on unmount
@@ -226,6 +253,10 @@ function ReadingScreen() {
     () => getResumeSentenceIndex(renderArticle),
     [renderArticle],
   );
+  const shouldWaitForStableInitialLoad = useMemo(
+    () => shouldWaitForStableInitialReaderLoad(resumeSentenceIndex),
+    [resumeSentenceIndex],
+  );
 
   useEffect(() => {
     setIsInitialContentReady(false);
@@ -233,15 +264,46 @@ function ReadingScreen() {
   }, [article?.source_id]);
 
   useEffect(() => {
+    // Wait for persisted settings before the first WebView paint so a late
+    // hydration pass cannot replace the HTML source mid-resume.
+    setIsSettingsHydrated(getIsSettingsHydrated());
+
+    const unsubscribeHydrate = settingsPersist?.onHydrate?.(() => {
+      setIsSettingsHydrated(false);
+    });
+    const unsubscribeFinish = settingsPersist?.onFinishHydration?.(() => {
+      setIsSettingsHydrated(true);
+    });
+
+    return () => {
+      unsubscribeHydrate?.();
+      unsubscribeFinish?.();
+    };
+  }, []);
+
+  useEffect(() => {
     setLookupVisible(false);
     setLookupItems([]);
     setLookupLoadFailed(false);
+    setIsLookupBootstrapReady(false);
     setSuppressedLookupTexts([]);
+    setIsAccessTokenReady(false);
+    pendingInitialResumeRef.current?.cancel?.();
+    pendingInitialResumeRef.current = null;
+    lastKnownSentenceIndexRef.current = null;
     resumedSourceRef.current = null;
   }, [articleSourceId]);
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!articleSourceId) {
+      setAccessToken("");
+      setIsAccessTokenReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const loadAccessToken = async () => {
       try {
@@ -252,6 +314,10 @@ function ReadingScreen() {
       } catch {
         if (!cancelled) {
           setAccessToken("");
+        }
+      } finally {
+        if (!cancelled) {
+          setIsAccessTokenReady(true);
         }
       }
     };
@@ -264,11 +330,27 @@ function ReadingScreen() {
   }, [articleSourceId]);
 
   useEffect(() => {
+    let cancelled = false;
+
     if (!articleSourceId) {
-      return;
+      setIsLookupBootstrapReady(true);
+      return () => {
+        cancelled = true;
+      };
     }
 
-    void loadLookupItems(articleSourceId);
+    const hydrateLookupItems = async () => {
+      await loadLookupItems(articleSourceId);
+      if (!cancelled) {
+        setIsLookupBootstrapReady(true);
+      }
+    };
+
+    void hydrateLookupItems();
+
+    return () => {
+      cancelled = true;
+    };
   }, [articleSourceId, loadLookupItems]);
 
   useEffect(() => {
@@ -294,6 +376,11 @@ function ReadingScreen() {
     };
 
     const withTimeout = async () => {
+      if (shouldWaitForStableInitialLoad) {
+        await hydrateCollocationsSnapshot();
+        return;
+      }
+
       const timeout = new Promise<void>((resolve) => {
         setTimeout(resolve, 800);
       });
@@ -310,7 +397,12 @@ function ReadingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [allSentences, loadCollocations, collocationsMap]);
+  }, [
+    allSentences,
+    loadCollocations,
+    collocationsMap,
+    shouldWaitForStableInitialLoad,
+  ]);
 
   const collocationDisplayLevel = settings.collocationDisplayLevel || "core";
   const setCollocationDisplayLevel = settings.setCollocationDisplayLevel;
@@ -338,60 +430,40 @@ function ReadingScreen() {
     return extractCustomWordbookHighlights(article.content, activeWordbookSet);
   }, [activeWordbookSet, article?.content]);
 
-  const htmlContent = useMemo(() => {
-    if (!renderArticle) return undefined;
-    return generateArticleHTML(
-      renderArticle,
-      showHighlights,
-      getApiBaseUrl(),
-      HIGHLIGHT_OPTIONS[highlightOptionIndex],
-      collocationsBySentence,
-      activeWordbookHighlights,
-      accessToken,
-    );
-  }, [
-    activeWordbookHighlights,
-    renderArticle,
-    showHighlights,
-    highlightOptionIndex,
-    collocationsBySentence,
-    accessToken,
-  ]);
+  const visibleHighlightSet = useMemo(() => {
+    const next = new Set<string>(activeWordbookHighlights);
+    const highlightFilter = HIGHLIGHT_OPTIONS[highlightOptionIndex];
 
-  // Generate HTML source with stable reference
-  const htmlSource = useMemo(
-    () => (htmlContent ? { html: htmlContent } : undefined),
-    [htmlContent],
+    Object.entries(article?.highlightSet || {}).forEach(([word, rank]) => {
+      if (
+        typeof rank === "number" &&
+        rank >= highlightFilter.min &&
+        rank < highlightFilter.max
+      ) {
+        next.add(word);
+      }
+    });
+
+    return next;
+  }, [activeWordbookHighlights, article?.highlightSet, highlightOptionIndex]);
+
+  const normalizedArticleNodes = useMemo(
+    () => normalizeArticleNodes(renderArticle),
+    [renderArticle],
   );
 
-  // Handle WebView Messages
-  const handleMessage = (event: WebViewMessageEvent) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
+  const getSentenceCollocations = useCallback(
+    (sentence: string) => collocationsBySentence[sentence] || [],
+    [collocationsBySentence],
+  );
 
-      switch (data.type) {
-        case "wordClick":
-          const { word, sentence } = data.payload;
-          handleWordClick(word, sentence);
-          break;
-        case "sentenceClick":
-          const { text } = data.payload;
-          handleSentenceClick(text);
-          break;
-        case "imageClick":
-          if (data.payload.src) {
-            setLightboxImage(data.payload.src);
-            setLightboxVisible(true);
-          }
-          break;
-        case "sentenceView":
-          tracker.onSentenceView(data.payload);
-          break;
-      }
-    } catch (e) {
-      console.warn("Failed to parse WebView message", e);
-    }
-  };
+  const handleVisibleSentenceChange = useCallback(
+    (sentenceIndex: number) => {
+      lastKnownSentenceIndexRef.current = sentenceIndex;
+      tracker.onSentenceView(sentenceIndex);
+    },
+    [tracker],
+  );
 
   const handleWordClick = (word: string, sentence: string) => {
     const normalizedText = word.toLowerCase().trim();
@@ -408,6 +480,7 @@ function ReadingScreen() {
     });
     tracker.onWordClick();
     setModalVisible(true);
+    lastKnownSentenceIndexRef.current = sentenceIndex;
 
     if (settings.autoPronounce) {
       playTtsAudio(word);
@@ -443,6 +516,14 @@ function ReadingScreen() {
     setSelectedSentence(text);
     setInspectorVisible(true);
   };
+
+  const handleImagePress = useCallback((imageUrl: string) => {
+    if (!imageUrl) {
+      return;
+    }
+    setLightboxImage(imageUrl);
+    setLightboxVisible(true);
+  }, []);
 
   const playTtsAudio = useCallback(async (text: string) => {
     if (!text) return;
@@ -482,25 +563,9 @@ function ReadingScreen() {
 
   const handleLookupPress = useCallback((item: ReadingLookupItem) => {
     setLookupVisible(false);
-    webViewRef.current?.injectJavaScript(
-      buildJumpToSentenceScript(item.sentenceIndex),
-    );
+    lastKnownSentenceIndexRef.current = item.sentenceIndex;
+    rendererRef.current?.jumpToSentence(item.sentenceIndex);
   }, []);
-
-  const handleReaderLoadEnd = useCallback(() => {
-    const normalizedSourceId = articleSourceId.trim();
-    if (!normalizedSourceId || resumeSentenceIndex === null) {
-      return;
-    }
-    if (resumedSourceRef.current === normalizedSourceId) {
-      return;
-    }
-
-    webViewRef.current?.injectJavaScript(
-      buildJumpToSentenceScript(resumeSentenceIndex),
-    );
-    resumedSourceRef.current = normalizedSourceId;
-  }, [articleSourceId, resumeSentenceIndex]);
 
   const handleDeleteLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
@@ -578,7 +643,70 @@ function ReadingScreen() {
     );
   };
 
-  if (isLoading || !article || !isInitialContentReady) {
+  const readerBootstrapReady = isReaderBootstrapReady({
+    isInitialContentReady,
+    shouldWaitForStableInitialLoad,
+    isAccessTokenReady,
+    isLookupBootstrapReady,
+    isSettingsHydrated,
+  });
+
+  useEffect(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (!readerBootstrapReady || !normalizedSourceId) {
+      return;
+    }
+
+    const restorePlan = getReaderLoadRestorePlan({
+      currentSentenceIndex: null,
+      resumeSentenceIndex,
+      hasAppliedResume: resumedSourceRef.current === normalizedSourceId,
+      shouldRestoreCurrentSentence: false,
+    });
+
+    if (restorePlan === null) {
+      return;
+    }
+
+    const applyRestore = () => {
+      pendingInitialResumeRef.current = null;
+      rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
+        animated: restorePlan.behavior !== "auto",
+      });
+
+      handleVisibleSentenceChange(restorePlan.sentenceIndex);
+
+      if (
+        resumeSentenceIndex !== null &&
+        restorePlan.sentenceIndex === resumeSentenceIndex
+      ) {
+        resumedSourceRef.current = normalizedSourceId;
+      }
+    };
+
+    if (restorePlan.waitForInteractions) {
+      pendingInitialResumeRef.current?.cancel?.();
+      pendingInitialResumeRef.current = InteractionManager.runAfterInteractions(
+        applyRestore,
+      );
+
+      return () => {
+        pendingInitialResumeRef.current?.cancel?.();
+        pendingInitialResumeRef.current = null;
+      };
+    }
+
+    applyRestore();
+
+    return undefined;
+  }, [
+    articleSourceId,
+    handleVisibleSentenceChange,
+    readerBootstrapReady,
+    resumeSentenceIndex,
+  ]);
+
+  if (isLoading || !article || !readerBootstrapReady) {
     return (
       <View className="flex-1 justify-center items-center bg-bg-base">
         <ActivityIndicator size="large" color="#1b1f24" />
@@ -662,18 +790,27 @@ function ReadingScreen() {
         </View>
       </View>
 
-      {/* WebView */}
+      {/* Native Reading Renderer */}
       <View className="flex-1 bg-bg-base">
-        <UniversalWebView
-          ref={webViewRef}
-          source={htmlSource}
-          onMessage={handleMessage}
-          onLoadEnd={handleReaderLoadEnd}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          originWhitelist={["*"]}
-          style={{ backgroundColor: "#f4f5f7" }}
-          containerStyle={{ backgroundColor: "#f4f5f7" }}
+        <NativeReadingRenderer
+          key={articleSourceId}
+          ref={rendererRef}
+          nodes={normalizedArticleNodes.nodes}
+          sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
+          initialSentenceIndex={resumeSentenceIndex}
+          sourceId={articleSourceId}
+          baseUrl={getApiBaseUrl()}
+          accessToken={accessToken}
+          showHighlights={showHighlights}
+          highlightSet={visibleHighlightSet}
+          studyWordSet={renderArticle?.studyWordSet}
+          studyPhraseSet={renderArticle?.studyPhraseSet}
+          unclearSentenceMap={renderArticle?.unclearSentenceMap}
+          getCollocations={getSentenceCollocations}
+          onWordPress={handleWordClick}
+          onSentencePress={(text) => handleSentenceClick(text)}
+          onImagePress={handleImagePress}
+          onVisibleSentenceChange={handleVisibleSentenceChange}
         />
       </View>
 
@@ -766,84 +903,23 @@ function ReadingScreen() {
         </View>
       </Modal>
 
-      <Modal
-        animationType="slide"
-        transparent={true}
+      <ReadingLookupSheet
         visible={lookupVisible}
-        onRequestClose={() => setLookupVisible(false)}
-      >
-        <View className="flex-1 justify-end">
-          <Pressable
-            className="absolute inset-0 bg-black/50"
-            onPress={() => setLookupVisible(false)}
-          />
-          <View className="bg-bg-surface rounded-t-3xl p-6 border-t border-border-default">
-            <View className="flex-row justify-between items-center mb-4">
-              <View>
-                <Text className="text-xl font-bold font-serif text-text-primary">
-                  Lookups
-                </Text>
-                <Text className="text-text-muted text-xs mt-1">
-                  Collected reading lookups for this article.
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setLookupVisible(false)}>
-                <X size={24} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ maxHeight: 420 }}>
-              {lookupItems.map((item) => (
-                <View
-                  key={item.key}
-                  className="flex-row items-start border border-border-default rounded-2xl bg-bg-elevated px-4 py-3 mb-3"
-                >
-                  <TouchableOpacity
-                    className="flex-1 pr-3"
-                    onPress={() => handleLookupPress(item)}
-                  >
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-text-primary font-bold text-sm">
-                        {item.text}
-                      </Text>
-                      {item.count > 1 ? (
-                        <Text className="text-text-muted text-[11px] font-bold uppercase">
-                          {item.count}x
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text
-                      className="text-text-secondary text-xs mt-2"
-                      numberOfLines={2}
-                    >
-                      {item.sentence || "Jump back to this sentence."}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    className="p-1"
-                    onPress={() => {
-                      void handleDeleteLookupItem(item);
-                    }}
-                  >
-                    <X size={18} color="#6b7280" />
-                  </TouchableOpacity>
-                </View>
-              ))}
-
-              {lookupItems.length === 0 ? (
-                <View className="border border-border-default rounded-2xl bg-bg-elevated px-4 py-5">
-                  <Text className="text-text-secondary text-sm text-center">
-                    {lookupLoadFailed
-                      ? "Could not load lookup history right now."
-                      : "No lookups yet for this article."}
-                  </Text>
-                </View>
-              ) : null}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        items={lookupItems}
+        loadFailed={lookupLoadFailed}
+        onClose={() => setLookupVisible(false)}
+        onJumpToSentence={(sentenceIndex) => {
+          const item = lookupItems.find(
+            (entry) => entry.sentenceIndex === sentenceIndex,
+          );
+          if (item) {
+            handleLookupPress(item);
+          }
+        }}
+        onDeleteItem={(item) => {
+          void handleDeleteLookupItem(item);
+        }}
+      />
 
       {/* Dictionary Modal */}
       <DictionaryModal
