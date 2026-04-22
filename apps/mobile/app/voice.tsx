@@ -1,5 +1,1 @@
-import VoiceScreen from "./(tabs)/voice";
-
-export default function VoiceRoute() {
-  return <VoiceScreen />;
-}
+export { default } from "../src/features/voice/screens/VoiceScreen";

@@ -1,5 +1,1 @@
-import AudiobookScreen from "../(tabs)/audiobook";
-
-export default function AudiobookIndexRoute() {
-  return <AudiobookScreen />;
-}
+export { default } from "../../src/features/audiobook/screens/AudiobookLibraryScreen";

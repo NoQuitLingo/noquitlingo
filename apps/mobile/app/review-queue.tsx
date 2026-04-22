@@ -1,5 +1,1 @@
-import ReviewScreen from "./(tabs)/index";
-
-export default function ReviewQueueRoute() {
-  return <ReviewScreen />;
-}
+export { default } from "../src/features/review/screens/ReviewScreen";
