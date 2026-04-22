@@ -129,46 +129,20 @@ function RootContent() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="nav" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="auth" />
+        <Stack.Screen name="reading" />
+        <Stack.Screen name="podcast" />
+        <Stack.Screen name="audiobook" />
+        <Stack.Screen name="performance" />
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />
         <Stack.Screen name="sources" />
-        <Stack.Screen name="reading/index" />
         <Stack.Screen name="sentence-study" />
-        <Stack.Screen name="performance" />
-        <Stack.Screen name="performance/debug" />
-        <Stack.Screen name="performance/memory-debug" />
-        <Stack.Screen name="performance/analytics-debug" />
         <Stack.Screen name="review-queue" />
-        <Stack.Screen name="podcast/index" options={{ animation: "none" }} />
-        <Stack.Screen name="podcast/opml" options={{ animation: "none" }} />
-        <Stack.Screen
-          name="podcast/playlists"
-          options={{ animation: "none" }}
-        />
-        <Stack.Screen
-          name="podcast/playlist/[playlistId]"
-          options={{ animation: "none" }}
-        />
-        <Stack.Screen
-          name="podcast/favorites"
-          options={{ animation: "none" }}
-        />
-        <Stack.Screen
-          name="podcast/downloads"
-          options={{ animation: "none" }}
-        />
-        <Stack.Screen name="podcast/[id]" options={{ animation: "none" }} />
-        <Stack.Screen name="podcast/preview" options={{ animation: "none" }} />
-        <Stack.Screen name="audiobook/index" />
         <Stack.Screen name="weak-points" />
-        <Stack.Screen name="auth/login" />
-        <Stack.Screen name="auth/register" />
-        <Stack.Screen name="reading/[id]" />
         <Stack.Screen name="study/[id]" />
         <Stack.Screen name="books" />
         <Stack.Screen name="books/[filename]" />
-        <Stack.Screen name="audiobook/[bookId]" />
-        <Stack.Screen name="podcast/intensive" />
         <Stack.Screen name="player/[sourceType]/[contentId]" />
       </Stack>
       <PlayerBar />

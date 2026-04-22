@@ -1,0 +1,5 @@
+import { Stack } from "expo-router";
+
+export default function AudiobookLayout() {
+  return <Stack screenOptions={{ headerShown: false }} />;
+}
