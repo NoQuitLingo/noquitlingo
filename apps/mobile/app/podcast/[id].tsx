@@ -8,14 +8,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import {
+  usePodcastFeedDetailQuery,
   usePodcastMutations,
   useFavoriteEpisodeIds,
 } from "@lumoralingo/shared";
-import {
-  FeedDetailResponse,
-  PodcastEpisode,
-  podcastApi,
-} from "@lumoralingo/api";
+import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft, RefreshCw } from "lucide-react-native";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
@@ -31,6 +28,7 @@ import {
 } from "../../src/utils/podcastPlaylists";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,20 +36,13 @@ export default function PodcastDetailScreen() {
   const feedId = parseInt(id, 10);
   const PAGE_SIZE = 50;
 
-  const [data, setData] = useState<FeedDetailResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isFetching, setIsFetching] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [totalEpisodes, setTotalEpisodes] = useState(0);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
   const hasAutoRefreshedRef = useRef(false);
-  const hasBootstrappedQueryRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
@@ -69,122 +60,66 @@ export default function PodcastDetailScreen() {
     [favoriteIds],
   );
 
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    hasNextPage,
+    error,
+    refetch,
+    fetchNextPage,
+  } = usePodcastFeedDetailQuery(feedId, debouncedQuery, PAGE_SIZE);
+
+  const totalEpisodes = data?.total_episodes || 0;
+
   const upsertEpisodeTranscriptStatus = useCallback(
     (episodeId: number, status: string) => {
       setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
-      setData((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          episodes: prev.episodes.map((episode) =>
-            episode.id === episodeId
-              ? { ...episode, transcript_status: status }
-              : episode,
-          ),
-        };
-      });
     },
     [],
   );
 
-  const loadFeed = useCallback(
-    async (nextQuery: string, options?: { silent?: boolean }) => {
-      if (!Number.isFinite(feedId) || feedId <= 0) return;
-      const silent = Boolean(options?.silent);
-      try {
-        if (silent) {
-          setAutoRefreshing(true);
-        } else {
-          setIsLoading(true);
-        }
-        setError(null);
-
-        const result = await podcastApi.getFeed(
-          feedId,
-          PAGE_SIZE,
-          0,
-          nextQuery,
-        );
-        setData(result);
-        setOffset(result.episodes.length);
-        setTotalEpisodes(result.total_episodes || result.episodes.length);
-      } catch (e: any) {
-        setError(e?.message || "Failed to load podcast feed");
-      } finally {
-        setIsLoading(false);
-        setIsFetching(false);
-        setAutoRefreshing(false);
-      }
-    },
-    [feedId],
-  );
-
-  const refetch = useCallback(async () => {
-    setIsFetching(true);
-    await loadFeed(query);
-  }, [loadFeed, query]);
-
   const handleRefreshFeed = useCallback(
     async (silent = false) => {
       if (!Number.isFinite(feedId) || feedId <= 0) return;
+      if (silent) {
+        setAutoRefreshing(true);
+      }
       try {
-        if (!silent) {
-          setIsFetching(true);
-        }
         await podcastApi.refreshFeed(feedId);
       } catch {
         if (!silent) {
           Alert.alert("Refresh failed", "Could not refresh this podcast feed.");
         }
       } finally {
-        await loadFeed(query, { silent });
+        await refetch();
+        if (silent) {
+          setAutoRefreshing(false);
+        }
       }
     },
-    [feedId, loadFeed, query],
+    [feedId, refetch],
   );
 
   const loadMore = useCallback(async () => {
-    if (!data) return;
-    if (isLoadingMore || offset >= totalEpisodes) return;
-
-    try {
-      setIsLoadingMore(true);
-      const result = await podcastApi.getFeed(feedId, PAGE_SIZE, offset, query);
-      setData((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          episodes: [...prev.episodes, ...result.episodes],
-          total_episodes: result.total_episodes,
-        };
-      });
-      setOffset((prev) => prev + result.episodes.length);
-      setTotalEpisodes(result.total_episodes || totalEpisodes);
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [data, feedId, isLoadingMore, offset, query, totalEpisodes]);
+    if (!hasNextPage || isFetchingNextPage) return;
+    await fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   useEffect(() => {
     setQuery("");
+    setDebouncedQuery("");
     setTranscriptStatus({});
     hasAutoRefreshedRef.current = false;
-    hasBootstrappedQueryRef.current = false;
-    setIsFetching(true);
-    void loadFeed("");
-  }, [feedId, loadFeed]);
+  }, [feedId]);
 
   useEffect(() => {
-    if (!hasBootstrappedQueryRef.current) {
-      hasBootstrappedQueryRef.current = true;
-      return;
-    }
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = setTimeout(() => {
-      setIsFetching(true);
-      void loadFeed(query);
+      setDebouncedQuery(query.trim());
     }, 300);
 
     return () => {
@@ -192,7 +127,7 @@ export default function PodcastDetailScreen() {
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [query, loadFeed]);
+  }, [query]);
 
   useEffect(() => {
     if (!data?.is_subscribed || hasAutoRefreshedRef.current) {
@@ -277,7 +212,7 @@ export default function PodcastDetailScreen() {
           onPress: async () => {
             try {
               await unsubscribe(data.feed.id);
-              router.replace("/podcast");
+              router.replace(mobileRoutes.podcastRoot() as never);
             } catch (e) {
               console.error(e);
             }
@@ -338,7 +273,7 @@ export default function PodcastDetailScreen() {
     );
 
     if (status === "completed") {
-      router.push(`/player/podcast/${episode.id}`);
+      router.push(mobileRoutes.unifiedPlayer("podcast", episode.id) as never);
       return;
     }
 
@@ -409,8 +344,8 @@ export default function PodcastDetailScreen() {
         query={query}
         onQueryChange={setQuery}
         totalEpisodes={totalEpisodes}
-        hasMore={offset < totalEpisodes}
-        loadingMore={isLoadingMore}
+        hasMore={Boolean(hasNextPage)}
+        loadingMore={isFetchingNextPage}
         onLoadMore={() => {
           void loadMore();
         }}
@@ -421,10 +356,7 @@ export default function PodcastDetailScreen() {
         currentPositionSeconds={currentPositionSeconds}
         currentDurationSeconds={currentDurationSeconds}
         onPlayEpisode={(episode) => {
-          router.push({
-            pathname: "/podcast/player",
-            params: { episodeId: episode.id },
-          });
+          router.push(mobileRoutes.podcastPlayer(episode.id) as never);
         }}
         onIntensiveEpisode={handleIntensiveEpisode}
         favoriteEpisodeIds={favoriteIdSet}

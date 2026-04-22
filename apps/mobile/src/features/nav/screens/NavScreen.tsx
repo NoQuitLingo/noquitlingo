@@ -35,10 +35,13 @@ import {
   type SourceShelfItem,
 } from "@lumoralingo/api";
 import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
-import { useQuery } from "@tanstack/react-query";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
+import {
+  useMobileNavDashboardQuery,
+  useMobileNavDiscoverRailQuery,
+} from "../queries";
 import {
   buildImageSource,
   buildRowItems,
@@ -377,90 +380,7 @@ export default function NavScreen() {
     protectedCoverQueuedRef.current.clear();
   }, [imageAuthToken]);
 
-  const dashboardQuery = useQuery({
-    queryKey: ["mobile-nav", "dashboard"],
-    queryFn: async () => {
-      const [
-        subscriptionsResp,
-        downloadsResp,
-        catalogResp,
-        continueResp,
-        podcastFeedsResp,
-      ] = await Promise.all([
-        sourcesApi.listSubscriptions(),
-        sourcesApi.listDownloads(),
-        apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
-        apiGet("/api/content/continue") as Promise<ContinueResponse>,
-        podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
-      ]);
-
-      const subscriptions = Array.isArray(subscriptionsResp?.items)
-        ? subscriptionsResp.items
-        : [];
-      const downloads = Array.isArray(downloadsResp?.items)
-        ? downloadsResp.items
-        : [];
-      const catalogItems = Array.isArray(catalogResp?.items)
-        ? catalogResp.items
-        : [];
-      const continueRecords = Array.isArray(continueResp?.items)
-        ? continueResp.items
-        : [];
-      const podcastFeeds = Array.isArray(podcastFeedsResp)
-        ? podcastFeedsResp
-        : [];
-
-      const shelfEntries = await Promise.all(
-        subscriptions.map(async (sub) => {
-          try {
-            const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
-            return [
-              sub.subscription_id,
-              Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-            ] as const;
-          } catch {
-            return [sub.subscription_id, []] as const;
-          }
-        }),
-      );
-
-      const epubCoverByItemId: Record<string, string> = {};
-      for (const item of catalogItems) {
-        if (!item || typeof item !== "object") continue;
-        const filename =
-          typeof item.filename === "string" && item.filename.trim()
-            ? item.filename.trim()
-            : "";
-        const id =
-          typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
-        const thumb =
-          typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
-            ? resolveAssetUrl(item.thumbnail_url) || ""
-            : "";
-        if (thumb) {
-          if (filename) {
-            epubCoverByItemId[filename] = thumb;
-          }
-          if (id) {
-            epubCoverByItemId[id] = thumb;
-          }
-        }
-      }
-
-      return {
-        subscriptions,
-        downloads,
-        shelfBySubscription: Object.fromEntries(shelfEntries) as Record<
-          number,
-          SourceShelfItem[]
-        >,
-        continueRecords,
-        podcastFeeds,
-        epubCoverByItemId,
-      };
-    },
-    staleTime: 30_000,
-  });
+  const dashboardQuery = useMobileNavDashboardQuery();
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     setEpubDetails((prev) => {
@@ -800,62 +720,12 @@ export default function NavScreen() {
     }
   }, [shouldShowDiscoverRail]);
 
-  const discoverQuery = useQuery({
-    queryKey: ["mobile-nav", "discover-rail", shouldShowDiscoverRail],
-    enabled:
-      !dashboardQuery.isLoading &&
+  const discoverQuery = useMobileNavDiscoverRailQuery(
+    !dashboardQuery.isLoading &&
       !dashboardQuery.error &&
       view === "home" &&
       shouldShowDiscoverRail,
-    queryFn: async () => {
-      const [discoverResult, podcastResult] = await Promise.allSettled([
-        sourcesApi.discoverSources(undefined, 40),
-        podcastApi.getTrending(40),
-      ]);
-
-      const data: DiscoverRailData = {
-        readingSources: [],
-        audiobookSources: [],
-        podcastSources: [],
-        errorMessage: null,
-      };
-
-      const errors: string[] = [];
-
-      if (discoverResult.status === "fulfilled") {
-        const items = Array.isArray(discoverResult.value?.items)
-          ? discoverResult.value.items
-          : [];
-        data.readingSources = items.filter(
-          (item) => item.source_type === "reading",
-        );
-        data.audiobookSources = items.filter(
-          (item) => item.source_type === "audiobook",
-        );
-      } else {
-        errors.push("Discover sources unavailable");
-      }
-
-      if (podcastResult.status === "fulfilled") {
-        const trending = Array.isArray(podcastResult.value)
-          ? podcastResult.value
-          : [];
-        data.podcastSources = trending.map((item) => ({
-          ...item,
-          title: safeTitle(item.title, "Podcast"),
-        }));
-      } else {
-        errors.push("Podcast trending unavailable");
-      }
-
-      if (errors.length > 0) {
-        data.errorMessage = errors.join(" · ");
-      }
-
-      return data;
-    },
-    staleTime: 60_000,
-  });
+  );
 
   const discoverRail = discoverQuery.data;
 

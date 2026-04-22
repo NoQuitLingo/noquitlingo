@@ -20,7 +20,7 @@ import {
   sourcesApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronDown,
@@ -37,6 +37,14 @@ import {
   MoreHorizontal,
 } from "lucide-react-native";
 import PodcastSourceLibraryPanel from "../PodcastSourceLibraryPanel";
+import {
+  mobileSourcesQueryKeys,
+  usePodcastSourceDetailQuery,
+  useSourceDiscoverQuery,
+  useSourceDownloadsQuery,
+  useSourceShelfQuery,
+  useSourceSubscriptionsQuery,
+} from "../queries";
 import { buildSourceLibraryCacheScope } from "../sourceLibraryCacheScope";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceCoverUrl } from "../sourceCoverUrl";
@@ -754,32 +762,10 @@ export function SourcesScreen({
     ],
   );
 
-  const subscriptionsQuery = useQuery({
-    queryKey: ["mobile-sources", cacheScopeKey, "subscriptions"],
-    queryFn: () => sourcesApi.listSubscriptions(),
-  });
-
-  const downloadsQuery = useQuery({
-    queryKey: ["mobile-sources", cacheScopeKey, "downloads"],
-    queryFn: () => sourcesApi.listDownloads(),
-  });
-
-  const discoverQueryState = useQuery({
-    queryKey: [
-      "mobile-sources",
-      cacheScopeKey,
-      "discover",
-      discoverQuery.trim(),
-    ],
-    queryFn: () =>
-      sourcesApi.discoverSources(discoverQuery.trim() || undefined),
-  });
-
-  const shelfQuery = useQuery({
-    queryKey: ["mobile-sources", cacheScopeKey, "shelf", activeSubId],
-    queryFn: () => sourcesApi.getShelf(activeSubId as number),
-    enabled: activeSubId !== null,
-  });
+  const subscriptionsQuery = useSourceSubscriptionsQuery(cacheScopeKey);
+  const downloadsQuery = useSourceDownloadsQuery(cacheScopeKey);
+  const discoverQueryState = useSourceDiscoverQuery(cacheScopeKey, discoverQuery);
+  const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId);
 
   const subscriptions = subscriptionsQuery.data?.items ?? [];
   const discoverItems = discoverQueryState.data?.items ?? [];
@@ -909,21 +895,11 @@ export function SourcesScreen({
       cacheScopeKey,
     });
 
-  const activePodcastDetailQuery = useQuery({
-    queryKey: [
-      "mobile-sources",
-      cacheScopeKey,
-      "podcast-detail",
-      activeSub?.source_id,
-    ],
-    queryFn: async () => {
-      const response = await sourcesApi.getDiscoverSourceDetail(
-        activeSub?.source_id as string,
-      );
-      return (response?.source?.detail_json || {}) as PodcastSourceDetail;
-    },
-    enabled: activeSub?.source_type === "podcast" && !!activeSub?.source_id,
-  });
+  const activePodcastDetailQuery = usePodcastSourceDetailQuery(
+    cacheScopeKey,
+    activeSub?.source_type,
+    activeSub?.source_id,
+  );
 
   const downloadByItemId = useMemo(() => {
     const map = new Map<number, SourceDownloadItem>();
@@ -955,7 +931,7 @@ export function SourcesScreen({
   const refreshAll = async () => {
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", cacheScopeKey],
+        queryKey: mobileSourcesQueryKeys.base(cacheScopeKey),
       }),
     ]);
   };
@@ -1026,7 +1002,7 @@ export function SourcesScreen({
       sourcesApi.refreshShelf(subscriptionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
-        queryKey: ["mobile-sources", cacheScopeKey, "shelf", activeSubId],
+        queryKey: mobileSourcesQueryKeys.shelf(cacheScopeKey, activeSubId),
       });
       setMessage("Shelf refresh requested.");
     },

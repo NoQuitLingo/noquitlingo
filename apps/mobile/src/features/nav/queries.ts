@@ -1,0 +1,211 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  apiGet,
+  podcastApi,
+  sourcesApi,
+  type ItunesSearchResult,
+  type PodcastFeed,
+  type SourceDiscoverItem,
+  type SourceDownloadItem,
+  type SourceShelfItem,
+  type SourceSubscriptionItem,
+} from "@lumoralingo/api";
+import { resolveAssetUrl, safeTitle } from "../../utils/navHelpers";
+
+type ContinueApiItem = {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook";
+  content_id: string;
+  source_id?: string;
+  mode:
+    | "reading"
+    | "sentence_study"
+    | "podcast_normal"
+    | "podcast_intensive"
+    | "audiobook_casual"
+    | "audiobook_timeline";
+  title: string;
+  subtitle?: string;
+  cover_image_url?: string | null;
+  progress_percent?: number | null;
+  updated_at?: string | null;
+  path: string;
+  source_collection_id?: "reading" | "podcast" | "audiobook";
+  source_card_id?: string;
+};
+
+type ContinueResponse = {
+  items?: ContinueApiItem[];
+};
+
+type EpubCatalogItem = {
+  id?: string;
+  filename?: string;
+  thumbnail_url?: string | null;
+};
+
+type EpubCatalogResponse = {
+  items?: EpubCatalogItem[];
+};
+
+export type MobileNavDashboardData = {
+  subscriptions: SourceSubscriptionItem[];
+  downloads: SourceDownloadItem[];
+  shelfBySubscription: Record<number, SourceShelfItem[]>;
+  continueRecords: ContinueApiItem[];
+  podcastFeeds: PodcastFeed[];
+  epubCoverByItemId: Record<string, string>;
+};
+
+export type MobileNavDiscoverRailData = {
+  readingSources: SourceDiscoverItem[];
+  audiobookSources: SourceDiscoverItem[];
+  podcastSources: ItunesSearchResult[];
+  errorMessage: string | null;
+};
+
+export const mobileNavQueryKeys = {
+  dashboard: () => ["mobile-nav", "dashboard"] as const,
+  discoverRail: (enabled: boolean) =>
+    ["mobile-nav", "discover-rail", enabled] as const,
+};
+
+export function useMobileNavDashboardQuery() {
+  return useQuery({
+    queryKey: mobileNavQueryKeys.dashboard(),
+    queryFn: async (): Promise<MobileNavDashboardData> => {
+      const [
+        subscriptionsResp,
+        downloadsResp,
+        catalogResp,
+        continueResp,
+        podcastFeedsResp,
+      ] = await Promise.all([
+        sourcesApi.listSubscriptions(),
+        sourcesApi.listDownloads(),
+        apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
+        apiGet("/api/content/continue") as Promise<ContinueResponse>,
+        podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
+      ]);
+
+      const subscriptions = Array.isArray(subscriptionsResp?.items)
+        ? subscriptionsResp.items
+        : [];
+      const downloads = Array.isArray(downloadsResp?.items)
+        ? downloadsResp.items
+        : [];
+      const catalogItems = Array.isArray(catalogResp?.items)
+        ? catalogResp.items
+        : [];
+      const continueRecords = Array.isArray(continueResp?.items)
+        ? continueResp.items
+        : [];
+      const podcastFeeds = Array.isArray(podcastFeedsResp)
+        ? podcastFeedsResp
+        : [];
+
+      const shelfEntries = await Promise.all(
+        subscriptions.map(async (sub) => {
+          try {
+            const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
+            return [
+              sub.subscription_id,
+              Array.isArray(shelfResp?.items) ? shelfResp.items : [],
+            ] as const;
+          } catch {
+            return [sub.subscription_id, []] as const;
+          }
+        }),
+      );
+
+      const epubCoverByItemId: Record<string, string> = {};
+      for (const item of catalogItems) {
+        if (!item || typeof item !== "object") continue;
+        const filename =
+          typeof item.filename === "string" && item.filename.trim()
+            ? item.filename.trim()
+            : "";
+        const id =
+          typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
+        const thumb =
+          typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
+            ? resolveAssetUrl(item.thumbnail_url) || ""
+            : "";
+        if (thumb) {
+          if (filename) {
+            epubCoverByItemId[filename] = thumb;
+          }
+          if (id) {
+            epubCoverByItemId[id] = thumb;
+          }
+        }
+      }
+
+      return {
+        subscriptions,
+        downloads,
+        shelfBySubscription: Object.fromEntries(shelfEntries) as Record<
+          number,
+          SourceShelfItem[]
+        >,
+        continueRecords,
+        podcastFeeds,
+        epubCoverByItemId,
+      };
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useMobileNavDiscoverRailQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: mobileNavQueryKeys.discoverRail(enabled),
+    enabled,
+    queryFn: async (): Promise<MobileNavDiscoverRailData> => {
+      const [discoverResult, podcastResult] = await Promise.allSettled([
+        sourcesApi.discoverSources(undefined, 40),
+        podcastApi.getTrending(40),
+      ]);
+
+      const data: MobileNavDiscoverRailData = {
+        readingSources: [],
+        audiobookSources: [],
+        podcastSources: [],
+        errorMessage: null,
+      };
+
+      const errors: string[] = [];
+
+      if (discoverResult.status === "fulfilled") {
+        const items = Array.isArray(discoverResult.value?.items)
+          ? discoverResult.value.items
+          : [];
+        data.readingSources = items.filter((item) => item.source_type === "reading");
+        data.audiobookSources = items.filter(
+          (item) => item.source_type === "audiobook",
+        );
+      } else {
+        errors.push("Discover sources unavailable");
+      }
+
+      if (podcastResult.status === "fulfilled") {
+        const trending = Array.isArray(podcastResult.value)
+          ? podcastResult.value
+          : [];
+        data.podcastSources = trending.map((item) => ({
+          ...item,
+          title: safeTitle(item.title, "Podcast"),
+        }));
+      } else {
+        errors.push("Podcast trending unavailable");
+      }
+
+      if (errors.length > 0) {
+        data.errorMessage = errors.join(" · ");
+      }
+
+      return data;
+    },
+    staleTime: 60_000,
+  });
+}
