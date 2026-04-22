@@ -23,7 +23,6 @@ import {
 import { authService } from "@lumoralingo/api";
 import {
   setStorageAdapter,
-  rehydratePersistedStores,
   useSettingsStore,
 } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -200,10 +199,6 @@ export function initializePlatformAdapters() {
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(asyncStorageAdapter));
   setStorageAdapter(asyncStorageAdapter);
-
-  // Trigger re-hydration now that the real storage adapter is set
-  // (Stores may have already tried to hydrate with the default broken localStorage)
-  rehydratePersistedStores();
 
   // 2. Set platform adapter for shared hooks
   setPlatformAdapter({

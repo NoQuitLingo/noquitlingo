@@ -6,7 +6,22 @@
 import { StateStorage } from "zustand/middleware";
 import { TokenStorage, localStorageAdapter } from "@lumoralingo/api";
 
-let storageAdapter: TokenStorage = localStorageAdapter;
+const canUseBrowserLocalStorage = typeof localStorage !== "undefined";
+
+let storageAdapter: TokenStorage | null = canUseBrowserLocalStorage
+  ? localStorageAdapter
+  : null;
+let adapterReadyResolvers: Array<(adapter: TokenStorage) => void> = [];
+
+async function waitForStorageAdapter(): Promise<TokenStorage> {
+  if (storageAdapter) {
+    return storageAdapter;
+  }
+
+  return new Promise((resolve) => {
+    adapterReadyResolvers.push(resolve);
+  });
+}
 
 /**
  * Set the storage adapter for cross-platform compatibility
@@ -14,13 +29,16 @@ let storageAdapter: TokenStorage = localStorageAdapter;
  */
 export function setStorageAdapter(adapter: TokenStorage) {
   storageAdapter = adapter;
+  const pendingResolvers = adapterReadyResolvers;
+  adapterReadyResolvers = [];
+  pendingResolvers.forEach((resolve) => resolve(adapter));
 }
 
 /**
  * Get the current storage adapter
  */
 export function getStorageAdapter(): TokenStorage {
-  return storageAdapter;
+  return storageAdapter ?? localStorageAdapter;
 }
 
 /**
@@ -33,26 +51,15 @@ export function getStorageAdapter(): TokenStorage {
  */
 export const zustandStorage: StateStorage = {
   getItem: async (name: string): Promise<string | null> => {
-    try {
-      return await storageAdapter.getItem(name);
-    } catch {
-      // localStorage doesn't exist in React Native - return null
-      // until the real adapter is set via setStorageAdapter()
-      return null;
-    }
+    const adapter = await waitForStorageAdapter();
+    return await adapter.getItem(name);
   },
   setItem: async (name: string, value: string): Promise<void> => {
-    try {
-      await storageAdapter.setItem(name, value);
-    } catch {
-      // Silently fail if adapter not ready yet
-    }
+    const adapter = await waitForStorageAdapter();
+    await adapter.setItem(name, value);
   },
   removeItem: async (name: string): Promise<void> => {
-    try {
-      await storageAdapter.removeItem(name);
-    } catch {
-      // Silently fail if adapter not ready yet
-    }
+    const adapter = await waitForStorageAdapter();
+    await adapter.removeItem(name);
   },
 };
