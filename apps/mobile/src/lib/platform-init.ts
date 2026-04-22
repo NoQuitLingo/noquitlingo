@@ -28,6 +28,7 @@ import {
 } from "@lumoralingo/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
+import { invalidateMobilePersistenceScopeCache } from "./persistenceScope";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -140,6 +141,7 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
     resolveLegacyBackendOrigin: () =>
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
   });
+  invalidateMobilePersistenceScopeCache();
   return syncApiBaseUrlFromRuntime();
 }
 
@@ -151,6 +153,7 @@ export async function activateMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
   const registry = await setActiveAccount(accountId, asyncStorageAdapter);
+  invalidateMobilePersistenceScopeCache();
   await syncApiBaseUrlFromRuntime();
   return registry;
 }
@@ -159,6 +162,7 @@ export async function removeMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
   const registry = await removeAccountProfile(accountId, asyncStorageAdapter);
+  invalidateMobilePersistenceScopeCache();
   await syncApiBaseUrlFromRuntime();
   return registry;
 }
@@ -171,6 +175,7 @@ export async function beginMobileLoginAccountAttempt(input: {
     input,
     asyncStorageAdapter,
   );
+  invalidateMobilePersistenceScopeCache();
   await syncApiBaseUrlFromRuntime();
   return attempt;
 }
@@ -179,6 +184,7 @@ export async function rollbackMobileLoginAccountAttempt(
   attempt: LoginAccountAttempt,
 ): Promise<void> {
   await rollbackSharedLoginAccountAttempt(attempt, asyncStorageAdapter);
+  invalidateMobilePersistenceScopeCache();
   await syncApiBaseUrlFromRuntime();
 }
 

@@ -4,6 +4,10 @@ import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import {
+  migrateLegacyStorageKey,
+  resolveScopedPersistenceKey,
+} from "../lib/persistenceScope";
 
 class AudioService {
   private sound: Audio.Sound | null = null;
@@ -191,6 +195,16 @@ class AudioService {
     return id;
   }
 
+  private async getPodcastPositionStorageKey(episodeId: number) {
+    const legacyKey = `podcast_position_${episodeId}`;
+    const scopedKey = await resolveScopedPersistenceKey(
+      "mobile:podcast:position",
+      episodeId,
+    );
+    await migrateLegacyStorageKey(scopedKey, legacyKey);
+    return scopedKey;
+  }
+
   private onPlaybackStatusUpdate = async (status: any) => {
     const store = usePodcastStore.getState();
 
@@ -226,10 +240,14 @@ class AudioService {
           const currentEpisode = store.currentEpisode;
           if (currentEpisode) {
             // Fire and forget
-            AsyncStorage.setItem(
-              `podcast_position_${currentEpisode.id}`,
-              (status.positionMillis / 1000).toString(),
-            ).catch(() => {});
+            this.getPodcastPositionStorageKey(currentEpisode.id)
+              .then((storageKey) =>
+                AsyncStorage.setItem(
+                  storageKey,
+                  (status.positionMillis / 1000).toString(),
+                ),
+              )
+              .catch(() => {});
             this.lastLocalSaveTimestamp = now;
           }
         }

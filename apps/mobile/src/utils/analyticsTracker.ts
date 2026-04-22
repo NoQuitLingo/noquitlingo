@@ -1,6 +1,10 @@
 import { AppState } from "react-native";
 import { analyticsApi } from "@lumoralingo/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  migrateLegacyStorageKey,
+  resolveScopedPersistenceKey,
+} from "../lib/persistenceScope";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
 
@@ -65,6 +69,15 @@ const MAX_DEBUG_EVENTS = 200;
 const MAX_DEBUG_FLUSHES = 100;
 const MAX_PERSISTED_QUEUE_EVENTS = 500;
 const TRACKER_QUEUE_STORAGE_KEY = "mobile:analytics:queue:v1";
+
+async function resolveTrackerQueueStorageKey() {
+  const scopedKey = await resolveScopedPersistenceKey(
+    "mobile:analytics:queue",
+    "v1",
+  );
+  await migrateLegacyStorageKey(scopedKey, TRACKER_QUEUE_STORAGE_KEY);
+  return scopedKey;
+}
 
 let debugSnapshot: AnalyticsTrackerDebugSnapshot = {
   initialized: false,
@@ -208,15 +221,17 @@ export function createAnalyticsTracker(options?: {
   let queue: AnalyticsQueueEvent[] = [];
   let isFlushing = false;
   let hasHydrated = false;
+  const storageKeyPromise = resolveTrackerQueueStorageKey();
 
   const persistQueue = async () => {
     try {
+      const storageKey = await storageKeyPromise;
       if (queue.length === 0) {
-        await AsyncStorage.removeItem(TRACKER_QUEUE_STORAGE_KEY);
+        await AsyncStorage.removeItem(storageKey);
         return;
       }
       await AsyncStorage.setItem(
-        TRACKER_QUEUE_STORAGE_KEY,
+        storageKey,
         JSON.stringify(queue.slice(-MAX_PERSISTED_QUEUE_EVENTS)),
       );
     } catch {
@@ -226,8 +241,9 @@ export function createAnalyticsTracker(options?: {
 
   const hydrationPromise = (async () => {
     try {
+      const storageKey = await storageKeyPromise;
       const restored = parseStoredQueue(
-        await AsyncStorage.getItem(TRACKER_QUEUE_STORAGE_KEY),
+        await AsyncStorage.getItem(storageKey),
       );
       if (restored.length > 0) {
         queue = [...restored, ...queue].slice(-MAX_PERSISTED_QUEUE_EVENTS);

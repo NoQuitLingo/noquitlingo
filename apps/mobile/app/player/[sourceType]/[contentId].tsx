@@ -22,6 +22,10 @@ import {
 import CollocationLevelSwitch from "../../../src/components/content/CollocationLevelSwitch";
 import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
+  migrateLegacyStorageKey,
+  resolveScopedPersistenceKey,
+} from "../../../src/lib/persistenceScope";
+import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
 } from "../../../src/utils/customWordbook";
@@ -238,15 +242,18 @@ export default function UnifiedPlayerRoute() {
     normalizedSourceType && contentId
       ? `${normalizedSourceType}:${contentId}`
       : null;
-  const unclearStorageKey = storageScopeKey
-    ? `${STORAGE_PREFIX}:unclear:${storageScopeKey}`
-    : null;
-  const basketStorageKey = storageScopeKey
-    ? `${STORAGE_PREFIX}:basket:${storageScopeKey}`
-    : null;
-  const bookmarkStorageKey = storageScopeKey
-    ? `${STORAGE_PREFIX}:bookmarks:${storageScopeKey}`
-    : null;
+  const [storageKeys, setStorageKeys] = useState<{
+    unclear: string | null;
+    basket: string | null;
+    bookmarks: string | null;
+  }>({
+    unclear: null,
+    basket: null,
+    bookmarks: null,
+  });
+  const unclearStorageKey = storageKeys.unclear;
+  const basketStorageKey = storageKeys.basket;
+  const bookmarkStorageKey = storageKeys.bookmarks;
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -305,6 +312,57 @@ export default function UnifiedPlayerRoute() {
       content_id: contentId,
     });
   }, [contentId, normalizedSourceType]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!storageScopeKey) {
+      setStorageKeys({ unclear: null, basket: null, bookmarks: null });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setStorageKeys({ unclear: null, basket: null, bookmarks: null });
+
+    void (async () => {
+      const legacyUnclearKey = `${STORAGE_PREFIX}:unclear:${storageScopeKey}`;
+      const legacyBasketKey = `${STORAGE_PREFIX}:basket:${storageScopeKey}`;
+      const legacyBookmarkKey = `${STORAGE_PREFIX}:bookmarks:${storageScopeKey}`;
+
+      const [unclearKey, basketKey, bookmarkKey] = await Promise.all([
+        resolveScopedPersistenceKey(
+          `${STORAGE_PREFIX}:unclear`,
+          storageScopeKey,
+        ),
+        resolveScopedPersistenceKey(`${STORAGE_PREFIX}:basket`, storageScopeKey),
+        resolveScopedPersistenceKey(
+          `${STORAGE_PREFIX}:bookmarks`,
+          storageScopeKey,
+        ),
+      ]);
+
+      await Promise.all([
+        migrateLegacyStorageKey(unclearKey, legacyUnclearKey),
+        migrateLegacyStorageKey(basketKey, legacyBasketKey),
+        migrateLegacyStorageKey(bookmarkKey, legacyBookmarkKey),
+      ]);
+
+      if (cancelled) {
+        return;
+      }
+
+      setStorageKeys({
+        unclear: unclearKey,
+        basket: basketKey,
+        bookmarks: bookmarkKey,
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storageScopeKey]);
 
   useEffect(() => {
     let cancelled = false;

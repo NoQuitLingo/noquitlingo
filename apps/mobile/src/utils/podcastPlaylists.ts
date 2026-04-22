@@ -1,4 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  migrateLegacyStorageKey,
+  resolveScopedPersistenceKey,
+} from "../lib/persistenceScope";
 
 export interface PodcastPlaylistItem {
   episodeId: number;
@@ -15,9 +19,18 @@ export interface PodcastPlaylist {
 
 const STORAGE_KEY = "podcast_playlists_v1";
 
+async function resolveStorageKey() {
+  const scopedKey = await resolveScopedPersistenceKey(
+    "mobile:podcast:playlists",
+    "v1",
+  );
+  await migrateLegacyStorageKey(scopedKey, STORAGE_KEY);
+  return scopedKey;
+}
+
 async function loadRaw(): Promise<PodcastPlaylist[]> {
   try {
-    const data = await AsyncStorage.getItem(STORAGE_KEY);
+    const data = await AsyncStorage.getItem(await resolveStorageKey());
     if (!data) return [];
     const parsed = JSON.parse(data);
     return Array.isArray(parsed) ? (parsed as PodcastPlaylist[]) : [];
@@ -27,7 +40,7 @@ async function loadRaw(): Promise<PodcastPlaylist[]> {
 }
 
 async function saveRaw(playlists: PodcastPlaylist[]): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(playlists));
+  await AsyncStorage.setItem(await resolveStorageKey(), JSON.stringify(playlists));
 }
 
 export async function getPlaylists(): Promise<PodcastPlaylist[]> {
