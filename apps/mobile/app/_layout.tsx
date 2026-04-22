@@ -30,6 +30,7 @@ import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
+import { mobileRoutes } from "../src/navigation/routes";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -102,10 +103,10 @@ function RootContent() {
 
     if (!user && !inAuthGroup) {
       // Redirect to the login screen
-      router.replace("/auth/login");
+      router.replace(mobileRoutes.authLogin() as never);
     } else if (user && inAuthGroup) {
       // Redirect to the home screen
-      router.replace("/(tabs)/nav");
+      router.replace(mobileRoutes.tabHome() as never);
     }
   }, [user, segments, isInitialized, fontsLoaded]);
 

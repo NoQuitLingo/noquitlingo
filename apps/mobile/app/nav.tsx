@@ -38,6 +38,7 @@ import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
 import { useQuery } from "@tanstack/react-query";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
+import { mobileRoutes } from "../src/navigation/routes";
 import {
   buildImageSource,
   buildRowItems,
@@ -311,7 +312,7 @@ export default function NavScreen() {
 
   useEffect(() => {
     if (segments[0] === "nav") {
-      router.replace("/(tabs)/nav");
+      router.replace(mobileRoutes.tabHome() as never);
     }
   }, [router, segments]);
 

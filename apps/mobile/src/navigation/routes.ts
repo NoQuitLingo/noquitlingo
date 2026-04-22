@@ -1,0 +1,112 @@
+type RouteQueryValue = string | number | boolean | null | undefined;
+
+const toPathSegment = (value: string | number) =>
+  encodeURIComponent(String(value));
+
+const withQuery = (
+  pathname: string,
+  query?: Record<string, RouteQueryValue>,
+) => {
+  if (!query) {
+    return pathname;
+  }
+
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => {
+    if (value === null || value === undefined) {
+      return;
+    }
+    params.set(key, String(value));
+  });
+
+  const text = params.toString();
+  return text ? `${pathname}?${text}` : pathname;
+};
+
+export const tabNavigatorRoutes = Object.freeze({
+  home: "/(tabs)/nav",
+  sources: "/(tabs)/sources",
+  review: "/(tabs)",
+  settings: "/(tabs)/settings",
+  stats: "/(tabs)/stats",
+});
+
+export const mobileRoutes = Object.freeze({
+  home: () => "/",
+  authLogin: (query?: Record<string, RouteQueryValue>) =>
+    withQuery("/auth/login", query),
+  authRegister: () => "/auth/register",
+  labCalibration: () => "/lab/calibration",
+  nav: () => "/nav",
+  reviewQueue: () => "/review-queue",
+  sources: (query?: Record<string, RouteQueryValue>) =>
+    withQuery("/sources", query),
+  readingIndex: (query?: Record<string, RouteQueryValue>) =>
+    withQuery("/reading", query),
+  sentenceStudy: (query?: Record<string, RouteQueryValue>) =>
+    withQuery("/sentence-study", query),
+  studyDetail: (sourceId: string) => `/study/${toPathSegment(sourceId)}`,
+  voice: () => "/voice",
+  voiceLab: () => "/voice-lab",
+  performance: () => "/performance",
+  performanceDebug: () => "/performance/debug",
+  performanceMemoryDebug: () => "/performance/memory-debug",
+  performanceAnalyticsDebug: () => "/performance/analytics-debug",
+  tabHome: () => tabNavigatorRoutes.home,
+  tabSources: (query?: Record<string, RouteQueryValue>) =>
+    withQuery(tabNavigatorRoutes.sources, query),
+  tabReview: (query?: Record<string, RouteQueryValue>) =>
+    withQuery(tabNavigatorRoutes.review, query),
+  tabSettings: () => tabNavigatorRoutes.settings,
+  tabStats: (query?: Record<string, RouteQueryValue>) =>
+    withQuery(tabNavigatorRoutes.stats, query),
+  podcastRoot: (query?: Record<string, RouteQueryValue>) =>
+    withQuery("/podcast", query),
+  podcastFromNavSource: () =>
+    withQuery("/podcast", { from: "nav", collection: "podcast" }),
+  podcastFeed: (feedId: string | number) =>
+    `/podcast/${toPathSegment(feedId)}`,
+  podcastPreview: (rssUrl?: string) =>
+    withQuery("/podcast/preview", rssUrl ? { rss_url: rssUrl } : undefined),
+  podcastPlaylists: () => "/podcast/playlists",
+  podcastPlaylist: (playlistId: string) =>
+    `/podcast/playlist/${toPathSegment(playlistId)}`,
+  podcastFavoritesTab: () => withQuery("/podcast", { tab: "favorites" }),
+  podcastDownloadsTab: () => withQuery("/podcast", { tab: "downloads" }),
+  podcastPlaylistsTab: () => withQuery("/podcast", { tab: "playlists" }),
+  podcastLibraryTab: () => withQuery("/podcast", { tab: "library" }),
+  podcastSearchTab: () => withQuery("/podcast", { tab: "search" }),
+  podcastPlayer: (episodeId: string | number) => ({
+    pathname: "/podcast/player",
+    params: { episodeId: String(episodeId) },
+  }),
+  podcastIntensive: (episodeId: string | number) =>
+    withQuery("/podcast/intensive", { episodeId }),
+  audiobookLibrary: () => "/audiobook",
+  audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
+  audiobookPlayer: (bookId: string) =>
+    `/player/audiobook/${toPathSegment(bookId)}`,
+  unifiedPlayer: (
+    sourceType: "podcast" | "audiobook",
+    contentId: string | number,
+  ) => `/player/${toPathSegment(sourceType)}/${toPathSegment(contentId)}`,
+});
+
+const tabNavigatorPublicPaths = new Set<string>([
+  "/",
+  "/nav",
+  "/sources",
+  "/podcast",
+  "/audiobook",
+  "/voice",
+  "/stats",
+  "/settings",
+]);
+
+export const isTabNavigatorPath = (pathname: string) =>
+  tabNavigatorPublicPaths.has(pathname) || pathname.startsWith("/(tabs)");
+
+export const shouldHideGlobalPlayerBar = (pathname: string) =>
+  pathname.includes("/podcast/player") ||
+  pathname.includes("/podcast/intensive") ||
+  pathname.startsWith("/auth/");

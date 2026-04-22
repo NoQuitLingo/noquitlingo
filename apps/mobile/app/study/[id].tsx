@@ -36,6 +36,7 @@ import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -686,7 +687,9 @@ export default function StudyScreen() {
           </Text>
           <TouchableOpacity
             className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
-            onPress={() => router.replace("/(tabs)/sources?tab=library")}
+            onPress={() =>
+              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+            }
           >
             <Text className="text-accent-primary font-bold">Go to Sources</Text>
           </TouchableOpacity>
@@ -917,7 +920,9 @@ export default function StudyScreen() {
         {view === "COMPLETED" && (
           <CompletedView
             stats={studyHighlights}
-            onFinish={() => router.replace("/(tabs)/sources?tab=library")}
+            onFinish={() =>
+              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+            }
           />
         )}
       </View>

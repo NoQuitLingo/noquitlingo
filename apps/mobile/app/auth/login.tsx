@@ -20,6 +20,7 @@ import {
   initializeAuthRuntimeFromStorage,
   rollbackMobileLoginAccountAttempt,
 } from "../../src/lib/platform-init";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -223,10 +224,10 @@ export default function LoginScreen() {
           )}
         </TouchableOpacity>
 
-        <TouchableOpacity
-          className="mt-6 items-center py-2"
-          onPress={() => router.push("/auth/register")}
-        >
+          <TouchableOpacity
+            className="mt-6 items-center py-2"
+            onPress={() => router.push(mobileRoutes.authRegister() as never)}
+          >
           <Text className="text-text-secondary">
             {isAddAccountMode
               ? "Need a brand new account? "
@@ -238,7 +239,7 @@ export default function LoginScreen() {
         {isAddAccountMode ? (
           <TouchableOpacity
             className="items-center py-2"
-            onPress={() => router.replace("/(tabs)/settings")}
+            onPress={() => router.replace(mobileRoutes.tabSettings() as never)}
           >
             <Text className="text-text-secondary">
               <Text className="text-accent-primary">

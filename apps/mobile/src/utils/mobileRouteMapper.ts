@@ -1,3 +1,5 @@
+import { mobileRoutes, tabNavigatorRoutes } from "../navigation/routes";
+
 type RouteQueryValue = string | number | boolean | null | undefined;
 
 export type RouteQuery = Record<string, RouteQueryValue>;
@@ -32,28 +34,28 @@ const withQuery = (pathname: string, query: URLSearchParams) => {
 
 export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   const normalizedPath = (path || "").trim();
-  if (!normalizedPath) return "/(tabs)/nav";
+  if (!normalizedPath) return mobileRoutes.tabHome();
 
   const { pathname, params } = normalizeInput(normalizedPath, query);
 
   if (pathname === "/nav") {
-    return withQuery("/(tabs)/nav", params);
+    return withQuery(tabNavigatorRoutes.home, params);
   }
 
   if (pathname === "/sources") {
-    return withQuery("/(tabs)/sources", params);
+    return withQuery(tabNavigatorRoutes.sources, params);
   }
 
   if (pathname === "/settings") {
-    return withQuery("/(tabs)/settings", params);
+    return withQuery(tabNavigatorRoutes.settings, params);
   }
 
   if (pathname === "/review-queue") {
-    return withQuery("/(tabs)", params);
+    return withQuery(tabNavigatorRoutes.review, params);
   }
 
   if (pathname === "/performance") {
-    return withQuery("/(tabs)/stats", params);
+    return withQuery(tabNavigatorRoutes.stats, params);
   }
 
   if (pathname === "/reading") {

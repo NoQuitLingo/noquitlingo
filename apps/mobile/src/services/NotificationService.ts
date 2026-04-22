@@ -1,6 +1,7 @@
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { mobileRoutes } from "../navigation/routes";
 
 // Configure how notifications behave when the app is foregrounded
 Notifications.setNotificationHandler({
@@ -91,7 +92,7 @@ class NotificationService {
           title: "Time to Practice! 🧠",
           body: "Keep your streak alive. 15 minutes a day masters the tense.",
           sound: true,
-          data: { url: "/(tabs)/" },
+          data: { url: mobileRoutes.tabReview() },
         },
         trigger,
       });

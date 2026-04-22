@@ -38,6 +38,7 @@ import {
 } from "expo-file-system/legacy";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
+import { mobileRoutes } from "../../src/navigation/routes";
 import {
   ChevronLeft,
   CloudOff,
@@ -648,7 +649,7 @@ export default function PodcastScreen() {
         {isFromNavPodcastSource ? (
           <TouchableOpacity
             className="mb-2 mt-1 self-start rounded-lg border border-border-default bg-bg-surface px-2.5 py-1.5"
-            onPress={() => router.push("/(tabs)/nav")}
+            onPress={() => router.push(mobileRoutes.tabHome() as never)}
             style={surfaceStyles.input}
           >
             <View className="flex-row items-center">

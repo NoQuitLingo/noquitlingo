@@ -46,6 +46,7 @@ import {
 } from "../src/features/sources/sourceLibraryVisibility";
 import { useDiscoverSourceMetrics } from "../src/features/sources/useDiscoverSourceMetrics";
 import { readMobileAccountRegistry } from "../src/lib/platform-init";
+import { mobileRoutes } from "../src/navigation/routes";
 import { mapBackendRouteToMobile } from "../src/utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../src/utils/analyticsTracker";
 
@@ -2200,13 +2201,15 @@ export function SourcesScreen({
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-4 rounded-full border px-4 py-2"
-                    style={styles.emptyPrimaryButton}
-                    onPress={() => {
-                      if (forcedTab) {
-                        router.push("/(tabs)/sources?tab=discover");
-                        return;
-                      }
-                      setActiveTab("discover");
+                      style={styles.emptyPrimaryButton}
+                      onPress={() => {
+                        if (forcedTab) {
+                          router.push(
+                            mobileRoutes.tabSources({ tab: "discover" }) as never,
+                          );
+                          return;
+                        }
+                        setActiveTab("discover");
                     }}
                   >
                     <Text className="text-xs font-semibold uppercase text-text-secondary">

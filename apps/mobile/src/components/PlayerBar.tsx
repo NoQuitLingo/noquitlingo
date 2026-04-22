@@ -7,6 +7,11 @@ import {
 } from "@lumoralingo/store";
 import { Play, Pause, X } from "lucide-react-native";
 import { audioService } from "../services/AudioService";
+import {
+  isTabNavigatorPath,
+  mobileRoutes,
+  shouldHideGlobalPlayerBar,
+} from "../navigation/routes";
 
 export default function PlayerBar() {
   const router = useRouter();
@@ -15,18 +20,12 @@ export default function PlayerBar() {
   const isPlaying = usePodcastStore(selectIsPlaying);
 
   // Hide on player screen and auth screens
-  const isHidden =
-    pathname.includes("/podcast/player") ||
-    pathname.includes("/podcast/intensive") ||
-    pathname.includes("/auth/");
+  const isHidden = shouldHideGlobalPlayerBar(pathname);
 
   if (!currentEpisode || isHidden) return null;
 
   const handlePress = () => {
-    router.push({
-      pathname: "/podcast/player",
-      params: { episodeId: currentEpisode.id.toString() },
-    });
+    router.push(mobileRoutes.podcastPlayer(currentEpisode.id) as never);
   };
 
   const togglePlay = async (e: any) => {
@@ -48,16 +47,7 @@ export default function PlayerBar() {
   // Routes inside (tabs) usually show tab bar
   // Note: pathname often doesn't include group name in Expo Router v3, check your version behavior
   // Assuming standard tabs are: /library, /podcast, /, /voice, /stats
-  const isTabScreen =
-    [
-      "/sources",
-      "/dictionary",
-      "/podcast",
-      "/audiobook",
-      "/",
-      "/voice",
-      "/stats",
-    ].includes(pathname) || pathname.startsWith("/(tabs)");
+  const isTabScreen = isTabNavigatorPath(pathname);
 
   const bottomClass = isTabScreen ? "bottom-[85px]" : "bottom-6";
 

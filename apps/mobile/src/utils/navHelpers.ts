@@ -1,8 +1,9 @@
 import { getApiBaseUrl } from "../lib/platform-init";
+import { mobileRoutes } from "../navigation/routes";
 
 export type NavCollectionId = "reading" | "podcast" | "audiobook";
 
-export const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
+export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
 export const COLOR_TONES = [
   { base: "rgba(184, 198, 214, 0.16)", orb: "rgba(184, 198, 214, 0.24)" },
@@ -101,5 +102,5 @@ export const isNavFullyEmpty = (input: {
 export const getNoHistoryPrimaryPath = (sourceType: NavCollectionId) => {
   if (sourceType === "reading") return "/reading";
   if (sourceType === "podcast") return PODCAST_SOURCE_ENTRY_PATH;
-  return "/audiobook";
+  return mobileRoutes.audiobookLibrary();
 };

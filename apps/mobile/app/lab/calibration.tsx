@@ -19,6 +19,7 @@ import {
   ChevronLeft,
 } from "lucide-react-native";
 import { useState } from "react";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 // --- Sub-Views ---
 
@@ -273,8 +274,10 @@ export default function CalibrationScreen() {
   const { state, actions } = useProficiencyTest();
 
   // Handle navigation
-  const handleHome = () => router.replace("/(tabs)/sources?tab=library");
-  const handleApply = () => router.replace("/(tabs)/sources?tab=library");
+  const handleHome = () =>
+    router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+  const handleApply = () =>
+    router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
