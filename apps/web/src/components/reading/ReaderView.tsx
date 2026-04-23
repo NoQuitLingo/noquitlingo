@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
+import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
@@ -42,7 +43,7 @@ interface ReaderViewProps {
   wordbookSize: number;
   highlightedWordCount: number;
   selectedWord: string | null;
-  onWordClick: (word: string, sentence: string) => void;
+  onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   markerModeEnabled: boolean;
   setMarkerModeEnabled: (enabled: boolean) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -386,35 +387,21 @@ const ReaderView = ({
     (e: MouseEvent<HTMLElement>) => {
       const target = e.target as HTMLElement;
 
-      // Check if clicking on an unclear sentence (not on a word)
-      // Walk up the tree to find if we clicked inside an unclear sentence
-      let el: HTMLElement | null = target;
-      while (el && el !== e.currentTarget) {
-        if (el.dataset?.unclearSentence === "true") {
-          // Only trigger sentence click if we didn't click on a word
-          if (!target.dataset?.word) {
-            const sentenceText = el.dataset.sentenceText;
-            const unclearChoice = el.dataset.unclearChoice;
-            if (sentenceText && onSentenceClick) {
-              onSentenceClick(sentenceText, { unclear_choice: unclearChoice });
-            }
-            return;
-          }
-          break;
+      const action = resolveReadingClickAction(target, e.currentTarget);
+      if (!action) return;
+
+      if (action.type === "sentence") {
+        if (onSentenceClick) {
+          onSentenceClick(action.sentence, {
+            unclear_choice: action.unclearChoice,
+          });
         }
-        el = el.parentElement;
+        return;
       }
 
-      // Handle word click (existing logic)
-      const word = target.dataset?.word;
-      const sentence = target.dataset?.sentence;
+      if (action.word.length < 2) return;
 
-      if (!word) return;
-
-      const cleanWord = word.toLowerCase();
-      if (cleanWord.length < 2) return;
-
-      onWordClick(cleanWord, sentence || "");
+      onWordClick(action.word, action.sentence, action.keyWord);
 
       // Track word click for reading quality (skip in marker mode to avoid
       // per-click write amplification while rapid marking).

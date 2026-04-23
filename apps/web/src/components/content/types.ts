@@ -137,7 +137,7 @@ export interface ContentRendererProps {
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 
   /** 词汇点击回调 */
-  onWordClick?: (word: string, sentence: string) => void;
+  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
 
   /** 句子点击回调 */
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;

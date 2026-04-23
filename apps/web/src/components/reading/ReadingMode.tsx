@@ -903,7 +903,7 @@ const ReadingMode = () => {
   );
 
   const handleWordClick = useCallback(
-    (word: string, sentence: string) => {
+    (word: string, sentence: string, keyWord?: string) => {
       if (effectiveMarkerModeEnabled) {
         const normalizedText = word.toLowerCase().trim();
         const sourceId = (selectedArticle?.id || "").trim();
@@ -973,7 +973,7 @@ const ReadingMode = () => {
         playTtsAudio(word);
       }
 
-      hookHandleWordClick(word, sentence, undefined, {
+      hookHandleWordClick(word, sentence, keyWord, {
         sourceType: "epub",
         sourceId: selectedArticle?.id || null,
       });

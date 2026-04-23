@@ -10,6 +10,7 @@ import type {
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
 import { buildContentAssetUrl } from "../../../utils/mediaUrl";
+import { resolveReadingClickAction } from "../../reading/clickDelegation";
 
 type LegacySentenceItem = string | { text?: string };
 type LegacyContentBundle = ContentBundle & {
@@ -154,33 +155,24 @@ function TextContentRendererComponent({
     (e: React.MouseEvent) => {
       const target = e.target as HTMLElement;
 
-      // 检查不清楚句子点击
-      let el: HTMLElement | null = target;
-      while (el && el !== e.currentTarget) {
-        if (el.dataset?.unclearSentence === "true") {
-          if (!target.dataset?.word) {
-            const sentenceText = el.dataset.sentenceText;
-            const unclearChoice = el.dataset.unclearChoice;
-            if (sentenceText && onSentenceClick) {
-              onSentenceClick(sentenceText, { unclear_choice: unclearChoice });
-            }
-            return;
-          }
-          break;
+      const action = resolveReadingClickAction(
+        target,
+        e.currentTarget as HTMLElement,
+      );
+      if (!action) return;
+
+      if (action.type === "sentence") {
+        if (onSentenceClick) {
+          onSentenceClick(action.sentence, {
+            unclear_choice: action.unclearChoice,
+          });
         }
-        el = el.parentElement;
+        return;
       }
 
-      // 词汇点击
-      const word = target.dataset?.word;
-      const sentence = target.dataset?.sentence;
+      if (action.word.length < 2) return;
 
-      if (!word) return;
-
-      const cleanWord = word.toLowerCase();
-      if (cleanWord.length < 2) return;
-
-      onWordClick?.(cleanWord, sentence || "");
+      onWordClick?.(action.word, action.sentence, action.keyWord);
       trackerRef?.current?.onWordClick();
       tracker?.onWordClick();
     },

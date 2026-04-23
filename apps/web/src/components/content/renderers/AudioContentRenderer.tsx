@@ -258,7 +258,7 @@ interface AudioSegmentBlockProps {
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
   onClick?: () => void;
-  onWordClick?: (word: string, sentence: string) => void;
+  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
   isBookmarked?: boolean;
   onToggleBookmark?: (segment: AudioSegment) => void;
 }
@@ -283,12 +283,13 @@ function AudioSegmentBlock({
       const target = e.target as HTMLElement;
       const word = target.dataset?.word;
       const sentence = target.dataset?.sentence;
+      const keyWord = target.dataset?.keyWord;
 
       // Only allow word/collocation lookup on the currently active subtitle.
       // For non-active lines, any click should jump playback to that line.
       if (isActive && word && onWordClick) {
         e.stopPropagation();
-        onWordClick(word.toLowerCase(), sentence || "");
+        onWordClick(word.toLowerCase(), sentence || "", keyWord || undefined);
       } else {
         // Click on segment itself to seek
         onClick?.();

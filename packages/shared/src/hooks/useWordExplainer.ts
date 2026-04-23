@@ -102,31 +102,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
     const fetchData = async () => {
       try {
-        // Log the lookup in background (fire and forget)
-        if (lookupWord) {
-          const logRes = await apiPost("/api/vocabulary/log", {
-            word: lookupWord,
-            context_sentence: currentSentenceContext,
-            source_type: lookupSource.sourceType || "sentence_study",
-            source_id: lookupSource.sourceId || undefined,
-          }).catch((err) => {
-            console.error("Failed to log vocab lookup:", err);
-            return null;
-          });
-
-          if (!cancelled && onLookupLogged) {
-            const lookupId =
-              logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-            onLookupLogged({
-              id: lookupId,
-              lookupWord,
-              selectedText: selectedWord || lookupWord,
-              contextSentence: currentSentenceContext,
-              sourceType: lookupSource.sourceType || "sentence_study",
-              sourceId: lookupSource.sourceId || null,
-            });
-          }
-        }
+        const logPromise = lookupWord
+          ? apiPost("/api/vocabulary/log", {
+              word: lookupWord,
+              context_sentence: currentSentenceContext,
+              source_type: lookupSource.sourceType || "sentence_study",
+              source_id: lookupSource.sourceId || undefined,
+            }).catch((err) => {
+              console.error("Failed to log vocab lookup:", err);
+              return null;
+            })
+          : Promise.resolve(null);
 
         // 1. Try initial lookup (either keyWord or full phrase)
         let combinedData = await fetchBothDictionaries(lookupWord);
@@ -285,6 +271,20 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
         if (!cancelled) {
           setInspectorData(combinedData);
+        }
+
+        const logRes = await logPromise;
+        if (!cancelled && onLookupLogged) {
+          const lookupId =
+            logRes && typeof logRes.id === "number" ? logRes.id : undefined;
+          onLookupLogged({
+            id: lookupId,
+            lookupWord,
+            selectedText: selectedWord || lookupWord,
+            contextSentence: currentSentenceContext,
+            sourceType: lookupSource.sourceType || "sentence_study",
+            sourceId: lookupSource.sourceId || null,
+          });
         }
       } catch (e) {
         console.error("Dictionary fetch error:", e);
