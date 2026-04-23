@@ -44,7 +44,7 @@ class _FakeParsed:
 async def test_get_next_content_returns_fallback_when_lookup_empty(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+    async def fake_lookup_collins(_word: str):
         return _FakeParsed(False, None)
 
     from app.services.content import content_feeder as module
@@ -62,7 +62,7 @@ async def test_get_next_content_returns_fallback_when_lookup_empty(monkeypatch):
 async def test_get_next_content_returns_dictionary_example(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+    async def fake_lookup_collins(_word: str):
         sense = _FakeSense(
             "a useful meaning",
             [_FakeExample("This is a real example.", "这是一个真实例句")],
@@ -87,7 +87,7 @@ async def test_get_next_content_returns_dictionary_example(monkeypatch):
 async def test_get_next_content_deduplicates_used_example(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+    async def fake_lookup_collins(_word: str):
         sense = _FakeSense("meaning", [_FakeExample("Same example")])
         return _FakeParsed(True, _FakeEntry([sense]))
 
@@ -108,7 +108,7 @@ async def test_get_next_content_deduplicates_used_example(monkeypatch):
 async def test_get_all_examples_returns_grouped_result(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+    async def fake_lookup_collins(_word: str):
         senses = [
             _FakeSense("def-1", [_FakeExample("ex-1", "zh-1", "pattern-1")]),
             _FakeSense("def-2", [_FakeExample("ex-2", "zh-2")]),
@@ -134,7 +134,7 @@ async def test_get_all_examples_returns_grouped_result(monkeypatch):
 async def test_get_next_content_content_mode_with_highlights_and_wsd(monkeypatch):
     feeder = ContentFeeder()
 
-    async def fake_lookup_collins(_word: str, include_raw_html: bool = False):
+    async def fake_lookup_collins(_word: str):
         sense = _FakeSense("context meaning", [_FakeExample("x")])
         return _FakeParsed(True, _FakeEntry([sense]))
 

@@ -49,6 +49,17 @@ def test_shared_dictionary_package_uses_canonical_import_path():
     assert AppCollinsWord is CollinsWord
 
 
+def test_dictionary_response_models_do_not_expose_raw_html():
+    from lumoralingo_dictionary.schemas.collins import CollinsWord
+    from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+
+    collins_dump = CollinsWord(word="mucus", found=False).model_dump(exclude_none=True)
+    ldoce_dump = LDOCEWord(word="mucus", found=False).model_dump(exclude_none=True)
+
+    assert "raw_html" not in collins_dump
+    assert "raw_html" not in ldoce_dump
+
+
 def test_dictionary_query_service_imports_exist():
     from app.services.dictionary.query_service import dictionary_query_service
     from app.services.dictionary.query_service import create_dictionary_query_service
@@ -283,7 +294,7 @@ async def test_remote_query_service_fetches_structured_response(monkeypatch):
 
         async def get(self, url, params=None, headers=None):
             assert url == "http://dict-service/api/dictionary/ldoce/mucus"
-            assert params == {"include_raw_html": "true"}
+            assert params is None
             assert headers == {"X-Dictionary-Service-Key": "secret"}
             return _Response()
 
@@ -294,7 +305,7 @@ async def test_remote_query_service_fetches_structured_response(monkeypatch):
     service = RemoteDictionaryQueryService(
         base_url="http://dict-service", timeout_seconds=3.0, api_key="secret"
     )
-    result = await service.lookup_ldoce("mucus", include_raw_html=True)
+    result = await service.lookup_ldoce("mucus")
 
     assert result.found is True
 
@@ -495,7 +506,7 @@ async def test_lookup_collins_follows_cross_reference_when_entry_has_no_senses(
     monkeypatch.setattr(
         collins_parser,
         "parse",
-        lambda html, word, include_raw_html=False: (
+        lambda html, word: (
             CollinsWord(
                 word=word,
                 found=True,
@@ -560,7 +571,7 @@ async def test_main_backend_and_microservice_wrappers_share_collins_redirect_beh
     monkeypatch.setattr(
         collins_parser,
         "parse",
-        lambda html, word, include_raw_html=False: (
+        lambda html, word: (
             CollinsWord(
                 word=word,
                 found=True,

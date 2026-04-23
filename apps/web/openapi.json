@@ -5058,42 +5058,6 @@
         }
       }
     },
-    "/api/dictionary/lookup": {
-      "post": {
-        "summary": "Api Dict Lookup",
-        "operationId": "api_dict_lookup_api_dictionary_lookup_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DictionaryLookupRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/dictionary/context": {
       "post": {
         "summary": "Api Dict Context",
@@ -5149,18 +5113,6 @@
               "type": "string",
               "title": "Word"
             }
-          },
-          {
-            "name": "include_raw_html",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Include raw HTML for debugging",
-              "default": false,
-              "title": "Include Raw Html"
-            },
-            "description": "Include raw HTML for debugging"
           }
         ],
         "responses": {
@@ -5201,18 +5153,6 @@
               "type": "string",
               "title": "Word"
             }
-          },
-          {
-            "name": "include_raw_html",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Include raw HTML for debugging",
-              "default": false,
-              "title": "Include Raw Html"
-            },
-            "description": "Include raw HTML for debugging"
           }
         ],
         "responses": {
@@ -5242,7 +5182,7 @@
     "/api/dictionary/{source}/{word}": {
       "get": {
         "summary": "Get Dictionary Word",
-        "description": "Unified dictionary lookup endpoint.\n\nArgs:\n    source: Dictionary source - \"collins\" or \"ldoce\"\n    word: Word to lookup\n    include_raw_html: Include raw HTML for debugging\n\nReturns:\n    Structured dictionary data from the specified source.\n\nExamples:\n    GET /api/dictionary/collins/simmer\n    GET /api/dictionary/ldoce/simmer",
+        "description": "Unified dictionary lookup endpoint.\n\nArgs:\n    source: Dictionary source - \"collins\" or \"ldoce\"\n    word: Word to lookup\nReturns:\n    Structured dictionary data from the specified source.\n\nExamples:\n    GET /api/dictionary/collins/simmer\n    GET /api/dictionary/ldoce/simmer",
         "operationId": "get_dictionary_word_api_dictionary__source___word__get",
         "parameters": [
           {
@@ -5266,18 +5206,6 @@
               "type": "string",
               "title": "Word"
             }
-          },
-          {
-            "name": "include_raw_html",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Include raw HTML for debugging",
-              "default": false,
-              "title": "Include Raw Html"
-            },
-            "description": "Include raw HTML for debugging"
           }
         ],
         "responses": {
@@ -10195,18 +10123,6 @@
               }
             ],
             "description": "Dictionary entry"
-          },
-          "raw_html": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Raw Html",
-            "description": "Original HTML (for debugging, excluded by default)"
           }
         },
         "type": "object",
@@ -11148,19 +11064,6 @@
           "sentence"
         ],
         "title": "DictionaryContextRequest"
-      },
-      "DictionaryLookupRequest": {
-        "properties": {
-          "word": {
-            "type": "string",
-            "title": "Word"
-          }
-        },
-        "type": "object",
-        "required": [
-          "word"
-        ],
-        "title": "DictionaryLookupRequest"
       },
       "DifficultWordsResponse": {
         "properties": {
@@ -12819,18 +12722,6 @@
             "type": "array",
             "title": "Entries",
             "description": "Dictionary entries (one per POS)"
-          },
-          "raw_html": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Raw Html",
-            "description": "Original HTML (for debugging)"
           }
         },
         "type": "object",

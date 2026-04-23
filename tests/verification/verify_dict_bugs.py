@@ -2,7 +2,7 @@ import os
 import sys
 import logging
 import asyncio
-from lumoralingo_dictionary.factories import create_local_query_service
+from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
 # Add project root to path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -17,14 +17,14 @@ logger = logging.getLogger(__name__)
 
 async def check_collins_unequivocal():
     logger.info("--- Checking Collins: unequivocal ---")
-    service = create_local_query_service(base_dir=r"resources/dictionaries")
-    result = await service.lookup_collins("unequivocal", include_raw_html=True)
+    backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
+    collins_html = await backend.lookup_html("collins", "unequivocal")
 
-    if not result.raw_html:
-        logger.error("No Collins raw_html found for 'unequivocal'.")
+    if not collins_html:
+        logger.error("No Collins html found for 'unequivocal'.")
         return
 
-    parsed = collins_parser.parse(result.raw_html, "unequivocal")
+    parsed = collins_parser.parse(collins_html, "unequivocal")
     if parsed.found:
         logger.info(f"  Parsed successfully! Senses: {len(parsed.entry.senses)}")
         for i, sense in enumerate(parsed.entry.senses):
@@ -35,14 +35,14 @@ async def check_collins_unequivocal():
 
 async def check_ldoce_epicentre():
     logger.info("--- Checking LDOCE: epicentre ---")
-    service = create_local_query_service(base_dir=r"resources/dictionaries")
-    result = await service.lookup_ldoce("epicentre", include_raw_html=True)
+    backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
+    ldoce_html = await backend.lookup_html("ldoce", "epicentre")
 
-    if not result.raw_html:
+    if not ldoce_html:
         logger.error("LDOCE dictionary not found or 'epicentre' not in it.")
         return
 
-    parsed = ldoce_parser.parse(result.raw_html, "epicentre")
+    parsed = ldoce_parser.parse(ldoce_html, "epicentre")
 
     if parsed.found:
         logger.info("Parsed successfully!")

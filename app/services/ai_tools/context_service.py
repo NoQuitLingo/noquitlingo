@@ -188,6 +188,33 @@ class ContextService:
         # Limit results
         return cleaned_examples[:8]  # Limit to 8 best examples per dictionary
 
+    def _extract_structured_examples(self, word: str, result, source: str) -> List[str]:
+        raw_examples: List[str] = []
+
+        if source == "Collins" and getattr(result, "entry", None):
+            for sense in result.entry.senses:
+                raw_examples.extend(example.text for example in sense.examples)
+                raw_examples.extend(example.text for example in sense.note_examples)
+        elif source == "LDOCE":
+            for entry in getattr(result, "entries", []):
+                for sense in getattr(entry, "senses", []):
+                    raw_examples.extend(example.text for example in sense.examples)
+
+        cleaned_examples = []
+        seen = set()
+        for raw in raw_examples:
+            cleaned = re.sub(r"\s+", " ", (raw or "").strip())
+            if not cleaned or len(cleaned) < 15:
+                continue
+
+            normalized = cleaned.lower().strip(".")
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            cleaned_examples.append(cleaned)
+
+        return cleaned_examples[:8]
+
     async def extract_from_dictionary(self, word: str) -> List[ContextResourceSchema]:
         """
         Extract example sentences from dictionaries and return as context resources.
@@ -195,23 +222,28 @@ class ContextService:
         """
         contexts = []
 
-        collins = await dictionary_query_service.lookup_collins(
-            word, include_raw_html=True
-        )
-        ldoce = await dictionary_query_service.lookup_ldoce(word, include_raw_html=True)
+        collins = await dictionary_query_service.lookup_collins(word)
+        ldoce = await dictionary_query_service.lookup_ldoce(word)
 
         results = [
-            ("Collins", collins.raw_html if collins.found else None),
-            ("LDOCE", ldoce.raw_html if ldoce.found else None),
+            ("Collins", collins),
+            ("LDOCE", ldoce),
         ]
 
-        for dict_name, html_content in results:
-            if not html_content:
+        seen_examples = set()
+
+        for dict_name, parsed_result in results:
+            if not getattr(parsed_result, "found", False):
                 continue
 
-            examples = self._extract_examples_from_html(html_content, dict_name)
+            examples = self._extract_structured_examples(word, parsed_result, dict_name)
 
             for example in examples:
+                normalized = example.lower().strip(".")
+                if normalized in seen_examples:
+                    continue
+                seen_examples.add(normalized)
+
                 ctx = ContextResourceSchema(
                     id=0,  # Not saved yet
                     word=word,

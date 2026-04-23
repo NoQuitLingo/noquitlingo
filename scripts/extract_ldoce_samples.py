@@ -12,7 +12,7 @@ import asyncio
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lumoralingo_dictionary.factories import create_local_query_service
+from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
 # Sample words to extract
 SAMPLE_WORDS = ["run", "beautiful", "simmer", "hello", "work"]
@@ -21,14 +21,13 @@ OUTPUT_DIR = "tests/fixtures"
 
 
 async def main():
-    service = create_local_query_service(base_dir=r"resources/dictionaries")
+    backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     for word in SAMPLE_WORDS:
         print(f"\nLooking up: {word}")
-        result = await service.lookup_ldoce(word, include_raw_html=True)
-        html = result.raw_html or ""
+        html = await backend.lookup_html("ldoce", word) or ""
         if not html:
             continue
 

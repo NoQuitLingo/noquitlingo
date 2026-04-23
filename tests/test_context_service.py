@@ -156,35 +156,63 @@ class TestContextServiceAsync:
         """Test dictionary extraction integration."""
         service = ContextService()
 
-        # Mock structured dictionary query service
-        with patch.object(service, "_extract_examples_from_html") as mock_extract:
-            mock_extract.return_value = [
-                "Example sentence one.",
-                "Example sentence two.",
+        with patch("app.services.ai_tools.context_service.dictionary_query_service") as mock_service:
+            mock_service.lookup_collins = AsyncMock(
+                return_value=SimpleNamespace(
+                    found=True,
+                    entry=SimpleNamespace(
+                        senses=[
+                            SimpleNamespace(
+                                examples=[
+                                    SimpleNamespace(
+                                        text="The soup simmered gently on the stove."
+                                    ),
+                                    SimpleNamespace(
+                                        text="Leave the tomatoes to simmer for ten minutes."
+                                    ),
+                                ],
+                                note_examples=[
+                                    SimpleNamespace(
+                                        text="The soup simmered gently on the stove."
+                                    ),
+                                ],
+                            )
+                        ]
+                    ),
+                )
+            )
+            mock_service.lookup_ldoce = AsyncMock(
+                return_value=SimpleNamespace(
+                    found=True,
+                    entries=[
+                        SimpleNamespace(
+                            senses=[
+                                SimpleNamespace(
+                                    examples=[
+                                        SimpleNamespace(
+                                            text="The anger continued to simmer beneath the surface."
+                                        ),
+                                        SimpleNamespace(
+                                            text="Leave the tomatoes to simmer for ten minutes."
+                                        ),
+                                    ]
+                                )
+                            ]
+                        )
+                    ],
+                )
+            )
+
+            contexts = await service.extract_from_dictionary("simmer")
+
+            assert [c.text_content for c in contexts] == [
+                "The soup simmered gently on the stove.",
+                "Leave the tomatoes to simmer for ten minutes.",
+                "The anger continued to simmer beneath the surface.",
             ]
-
-            with patch(
-                "app.services.ai_tools.context_service.dictionary_query_service"
-            ) as mock_service:
-                mock_service.lookup_collins = AsyncMock(
-                    return_value=SimpleNamespace(
-                        found=True,
-                        raw_html="<html>...</html>",
-                        entry=SimpleNamespace(senses=[]),
-                    )
-                )
-                mock_service.lookup_ldoce = AsyncMock(
-                    return_value=SimpleNamespace(found=False, raw_html=None, entries=[])
-                )
-
-                contexts = await service.extract_from_dictionary("simmer")
-
-                assert len(contexts) == 2
-                assert all(c.word == "simmer" for c in contexts)
-                assert all(
-                    c.context_type == ContextType.DICTIONARY_EXAMPLE for c in contexts
-                )
-                assert all(c.source == "Collins" for c in contexts)
+            assert all(c.word == "simmer" for c in contexts)
+            assert all(c.context_type == ContextType.DICTIONARY_EXAMPLE for c in contexts)
+            assert [c.source for c in contexts] == ["Collins", "Collins", "LDOCE"]
 
     async def test_generate_tts(self):
         """Test TTS generation integration."""

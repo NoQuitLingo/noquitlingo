@@ -19,12 +19,11 @@ def test_dictionary_microservice_collins_route_returns_schema(
     from dictionary_service.api.routers import dictionary as router
 
     class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
+        async def lookup_collins(self, word):
             assert word == "mucus"
-            assert include_raw_html is False
             return CollinsWord(word=word, found=True)
 
-        async def lookup_ldoce(self, word, include_raw_html=False):
+        async def lookup_ldoce(self, word):
             return LDOCEWord(word=word, found=False)
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
@@ -71,20 +70,19 @@ def test_dictionary_microservice_route_allows_correct_api_key(
     from dictionary_service.api.routers import dictionary as router
 
     class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
-            assert include_raw_html is True
-            return CollinsWord(word=word, found=True, raw_html="<p>ok</p>")
+        async def lookup_collins(self, word):
+            return CollinsWord(word=word, found=True)
 
-        async def lookup_ldoce(self, word, include_raw_html=False):
+        async def lookup_ldoce(self, word):
             return LDOCEWord(word=word, found=False)
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
     monkeypatch.setattr(router.settings, "DICTIONARY_SERVICE_API_KEY", "secret")
 
     response = dictionary_microservice_client.get(
-        "/api/dictionary/collins/mucus?include_raw_html=true",
+        "/api/dictionary/collins/mucus",
         headers={"X-Dictionary-Service-Key": "secret"},
     )
 
     assert response.status_code == 200
-    assert response.json()["raw_html"] == "<p>ok</p>"
+    assert response.json()["found"] is True

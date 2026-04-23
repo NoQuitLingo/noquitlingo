@@ -8,28 +8,27 @@ Usage:
     uv run python scripts/generate_ldoce_golden.py <word> [--output-dir DIR]
 """
 
+import asyncio
 import argparse
 import json
-import sys
-import asyncio
 from pathlib import Path
+import sys
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from lumoralingo_dictionary.factories import create_local_query_service
 from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
 
 async def generate_golden_standard(word: str, output_dir: Path):
     """Generate golden standard HTML and expected JSON for a word."""
 
-    service = create_local_query_service(base_dir=r"resources/dictionaries")
+    backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
     print(f"🔍 Looking up '{word}' in LDOCE...")
 
-    result = await service.lookup_ldoce(word, include_raw_html=True)
-    ldoce_html = result.raw_html
+    ldoce_html = await backend.lookup_html("ldoce", word)
 
     if not ldoce_html:
         print(f"❌ Word '{word}' not found in LDOCE dictionary")
@@ -41,7 +40,7 @@ async def generate_golden_standard(word: str, output_dir: Path):
     print(f"✅ Saved raw HTML to: {html_path}")
 
     # Parse and save structured data (current parser output)
-    parsed = ldoce_parser.parse(ldoce_html, word, include_raw_html=False)
+    parsed = ldoce_parser.parse(ldoce_html, word)
 
     # Convert to dict for JSON serialization
     parsed_dict = parsed.model_dump()

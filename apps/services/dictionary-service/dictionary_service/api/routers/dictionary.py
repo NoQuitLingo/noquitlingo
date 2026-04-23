@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
@@ -16,18 +16,10 @@ router = APIRouter(
 
 
 @router.get("/collins/{word}", response_model=CollinsWord)
-async def get_collins_word(
-    word: str, include_raw_html: bool = Query(default=False)
-) -> CollinsWord:
-    return await dictionary_query_service.lookup_collins(
-        word, include_raw_html=include_raw_html
-    )
+async def get_collins_word(word: str) -> CollinsWord:
+    return await dictionary_query_service.lookup_collins(word)
 
 
 @router.get("/ldoce/{word}", response_model=LDOCEWord)
-async def get_ldoce_word(
-    word: str, include_raw_html: bool = Query(default=False)
-) -> LDOCEWord:
-    return await dictionary_query_service.lookup_ldoce(
-        word, include_raw_html=include_raw_html
-    )
+async def get_ldoce_word(word: str) -> LDOCEWord:
+    return await dictionary_query_service.lookup_ldoce(word)

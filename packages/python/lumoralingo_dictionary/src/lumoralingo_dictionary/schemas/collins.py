@@ -95,9 +95,6 @@ class CollinsWord(BaseModel):
     word: str = Field(..., description="The queried word")
     found: bool = Field(..., description="Whether the word was found")
     entry: Optional[CollinsEntry] = Field(None, description="Dictionary entry")
-    raw_html: Optional[str] = Field(
-        None, description="Original HTML (for debugging, excluded by default)"
-    )
 
     model_config = {
         "json_schema_extra": {

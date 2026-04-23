@@ -7,10 +7,7 @@ from typing import Optional
 import aiosqlite
 
 from lumoralingo_dictionary.contracts import DictionarySource
-from lumoralingo_dictionary.html import (
-    decode_dictionary_definition,
-    process_dictionary_html,
-)
+from lumoralingo_dictionary.html import decode_dictionary_definition
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +71,7 @@ class SQLiteDictionaryBackend:
             if not html_content:
                 continue
 
-            html_content = await self._follow_links(html_content, source, source_db)
-            return process_dictionary_html(
-                html_content, source_db["name"], source_db["subdir"]
-            )
+            return await self._follow_links(html_content, source, source_db)
 
         return None
 

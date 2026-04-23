@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Response, HTTPException, Query, Depends
+from fastapi import APIRouter, Response, HTTPException, Depends
 from pydantic import BaseModel
-import asyncio
 import os
 from pathlib import Path
 import mimetypes
@@ -16,10 +15,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-class DictionaryLookupRequest(BaseModel):
-    word: str
 
 
 class DictionaryContextRequest(BaseModel):
@@ -82,47 +77,6 @@ async def get_resource_legacy(path: str):
     return Response(content=content, media_type=media_type)
 
 
-@router.post("/api/dictionary/lookup")
-async def api_dict_lookup(payload: DictionaryLookupRequest):
-    async def _lookup_result(source: str):
-        try:
-            if source == "collins":
-                result = await dictionary_query_service.lookup_collins(
-                    payload.word, include_raw_html=True
-                )
-                label = "Collins COBUILD"
-            else:
-                result = await dictionary_query_service.lookup_ldoce(
-                    payload.word, include_raw_html=True
-                )
-                label = "Longman LDOCE"
-        except Exception:
-            logger.exception("Dictionary lookup adapter source failed: %s", source)
-            return None
-
-        if not getattr(result, "found", False) or not getattr(result, "raw_html", None):
-            return None
-
-        return {
-            "dictionary": label,
-            "entry": payload.word,
-            "definition": result.raw_html,
-            "source_dir": source,
-        }
-
-    collins_result, ldoce_result = await asyncio.gather(
-        _lookup_result("collins"),
-        _lookup_result("ldoce"),
-    )
-
-    results = [
-        result for result in (collins_result, ldoce_result) if result is not None
-    ]
-    if results:
-        return {"results": results}
-    return {"results": [], "error": "No dictionary entries found."}
-
-
 @router.post("/api/dictionary/context")
 async def api_dict_context(
     payload: DictionaryContextRequest,
@@ -179,10 +133,7 @@ async def api_dict_context(
 
 
 @router.get("/api/dictionary/collins/{word}", response_model=CollinsWord)
-async def get_collins_word(
-    word: str,
-    include_raw_html: bool = Query(False, description="Include raw HTML for debugging"),
-):
+async def get_collins_word(word: str):
     """
     Get structured dictionary data for a word from Collins COBUILD.
 
@@ -198,14 +149,11 @@ async def get_collins_word(
 
     Example: GET /api/dictionary/collins/simmer
     """
-    return await dictionary_query_service.lookup_collins(word, include_raw_html)
+    return await dictionary_query_service.lookup_collins(word)
 
 
 @router.get("/api/dictionary/ldoce/{word}", response_model=LDOCEWord)
-async def get_ldoce_word(
-    word: str,
-    include_raw_html: bool = Query(False, description="Include raw HTML for debugging"),
-):
+async def get_ldoce_word(word: str):
     """
     Get structured dictionary data for a word from Longman LDOCE.
 
@@ -217,14 +165,13 @@ async def get_ldoce_word(
 
     Example: GET /api/dictionary/ldoce/simmer
     """
-    return await dictionary_query_service.lookup_ldoce(word, include_raw_html)
+    return await dictionary_query_service.lookup_ldoce(word)
 
 
 @router.get("/api/dictionary/{source}/{word}")
 async def get_dictionary_word(
     source: Literal["collins", "ldoce"],
     word: str,
-    include_raw_html: bool = Query(False, description="Include raw HTML for debugging"),
 ) -> Union[CollinsWord, LDOCEWord]:
     """
     Unified dictionary lookup endpoint.
@@ -232,8 +179,6 @@ async def get_dictionary_word(
     Args:
         source: Dictionary source - "collins" or "ldoce"
         word: Word to lookup
-        include_raw_html: Include raw HTML for debugging
-
     Returns:
         Structured dictionary data from the specified source.
 
@@ -242,9 +187,9 @@ async def get_dictionary_word(
         GET /api/dictionary/ldoce/simmer
     """
     if source == "collins":
-        return await get_collins_word(word, include_raw_html)
+        return await get_collins_word(word)
     elif source == "ldoce":
-        return await get_ldoce_word(word, include_raw_html)
+        return await get_ldoce_word(word)
     else:
         # This shouldn't happen due to Literal type validation
         return CollinsWord(word=word, found=False)

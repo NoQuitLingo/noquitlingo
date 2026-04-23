@@ -53,24 +53,6 @@ async def inspect_word(
         dictionary_query_service.lookup_ldoce(word),
     )
 
-    raw_results = []
-    if collins_data.found:
-        raw_results.append(
-            {
-                "dictionary": "Collins",
-                "definition": collins_data.raw_html or "",
-                "source_dir": "",
-            }
-        )
-    if ldoce_data.found:
-        raw_results.append(
-            {
-                "dictionary": "LDOCE",
-                "definition": ldoce_data.raw_html or "",
-                "source_dir": "",
-            }
-        )
-
     # 2. Record learning context (async DB operation)
     log_entry = VocabLearningLog(
         user_id=user_id,
@@ -135,7 +117,6 @@ async def inspect_word(
         "review_item_created": review_item_created,
         "collins": collins_data.model_dump() if collins_data else None,
         "ldoce": ldoce_data.model_dump() if ldoce_data else None,
-        "raw_results": raw_results,
     }
 
 

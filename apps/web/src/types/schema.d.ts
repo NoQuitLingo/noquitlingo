@@ -1808,23 +1808,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/lookup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Api Dict Lookup */
-        post: operations["api_dict_lookup_api_dictionary_lookup_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/dictionary/context": {
         parameters: {
             query?: never;
@@ -1916,8 +1899,6 @@ export interface paths {
          *     Args:
          *         source: Dictionary source - "collins" or "ldoce"
          *         word: Word to lookup
-         *         include_raw_html: Include raw HTML for debugging
-         *
          *     Returns:
          *         Structured dictionary data from the specified source.
          *
@@ -3976,11 +3957,6 @@ export interface components {
             found: boolean;
             /** @description Dictionary entry */
             entry?: components["schemas"]["CollinsEntry"] | null;
-            /**
-             * Raw Html
-             * @description Original HTML (for debugging, excluded by default)
-             */
-            raw_html?: string | null;
         };
         /**
          * CollocationItem
@@ -4385,11 +4361,6 @@ export interface components {
             word: string;
             /** Sentence */
             sentence: string;
-        };
-        /** DictionaryLookupRequest */
-        DictionaryLookupRequest: {
-            /** Word */
-            word: string;
         };
         /** DifficultWordsResponse */
         DifficultWordsResponse: {
@@ -5221,11 +5192,6 @@ export interface components {
              * @description Dictionary entries (one per POS)
              */
             entries?: components["schemas"]["LDOCEEntry"][];
-            /**
-             * Raw Html
-             * @description Original HTML (for debugging)
-             */
-            raw_html?: string | null;
         };
         /** LastSessionResponse */
         LastSessionResponse: {
@@ -10074,39 +10040,6 @@ export interface operations {
             };
         };
     };
-    api_dict_lookup_api_dictionary_lookup_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DictionaryLookupRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     api_dict_context_api_dictionary_context_post: {
         parameters: {
             query?: never;
@@ -10142,10 +10075,7 @@ export interface operations {
     };
     get_collins_word_api_dictionary_collins__word__get: {
         parameters: {
-            query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 word: string;
@@ -10176,10 +10106,7 @@ export interface operations {
     };
     get_ldoce_word_api_dictionary_ldoce__word__get: {
         parameters: {
-            query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 word: string;
@@ -10210,10 +10137,7 @@ export interface operations {
     };
     get_dictionary_word_api_dictionary__source___word__get: {
         parameters: {
-            query?: {
-                /** @description Include raw HTML for debugging */
-                include_raw_html?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 source: "collins" | "ldoce";

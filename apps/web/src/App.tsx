@@ -7,7 +7,6 @@ import {
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { GlobalProvider } from "./context/GlobalContext";
-import { DictionaryProvider } from "./context/DictionaryContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
@@ -437,14 +436,12 @@ function App() {
   return (
     <AuthProvider>
       <GlobalProvider>
-        <DictionaryProvider>
-          <PodcastProvider>
-            <BrowserRouter>
-              <AppRoutes />
-              <PlayerBar />
-            </BrowserRouter>
-          </PodcastProvider>
-        </DictionaryProvider>
+        <PodcastProvider>
+          <BrowserRouter>
+            <AppRoutes />
+            <PlayerBar />
+          </BrowserRouter>
+        </PodcastProvider>
       </GlobalProvider>
     </AuthProvider>
   );

@@ -126,82 +126,32 @@ async def test_context_paths(monkeypatch):
     assert "error occurred" in err["explanation"]
 
 
-@pytest.mark.asyncio
-async def test_lookup_adapter_maps_structured_queries_to_legacy_results(monkeypatch):
-    class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
-            return SimpleNamespace(
-                word=word,
-                found=True,
-                raw_html="<div>collins</div>",
-            )
-
-        async def lookup_ldoce(self, word, include_raw_html=False):
-            return SimpleNamespace(
-                word=word,
-                found=True,
-                raw_html="<div>ldoce</div>",
-            )
-
-    monkeypatch.setattr(router, "dictionary_query_service", _Service())
-
-    out = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
-
-    assert out["results"] == [
-        {
-            "dictionary": "Collins COBUILD",
-            "entry": "hello",
-            "definition": "<div>collins</div>",
-            "source_dir": "collins",
-        },
-        {
-            "dictionary": "Longman LDOCE",
-            "entry": "hello",
-            "definition": "<div>ldoce</div>",
-            "source_dir": "ldoce",
-        },
-    ]
-
-
-@pytest.mark.asyncio
-async def test_lookup_adapter_returns_empty_results_when_all_sources_fail(monkeypatch):
-    class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
-            raise RuntimeError("collins down")
-
-        async def lookup_ldoce(self, word, include_raw_html=False):
-            raise RuntimeError("ldoce down")
-
-    monkeypatch.setattr(router, "dictionary_query_service", _Service())
-
-    out = await router.api_dict_lookup(router.DictionaryLookupRequest(word="hello"))
-
-    assert out["results"] == []
-    assert "error" in out
+def test_dictionary_router_no_longer_exposes_legacy_lookup_adapter():
+    assert hasattr(router, "api_dict_lookup") is False
 
 
 @pytest.mark.asyncio
 async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
-    calls: list[tuple[str, str, bool]] = []
+    calls: list[tuple[str, str]] = []
 
     class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
-            calls.append(("collins", word, include_raw_html))
+        async def lookup_collins(self, word):
+            calls.append(("collins", word))
             return CollinsWord(word=word, found=True)
 
-        async def lookup_ldoce(self, word, include_raw_html=False):
-            calls.append(("ldoce", word, include_raw_html))
+        async def lookup_ldoce(self, word):
+            calls.append(("ldoce", word))
             return LDOCEWord(word=word, found=True)
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
-    collins = await router.get_collins_word("alpha", include_raw_html=True)
-    ldoce = await router.get_ldoce_word("beta", include_raw_html=False)
+    collins = await router.get_collins_word("alpha")
+    ldoce = await router.get_ldoce_word("beta")
 
-    async def _collins(word, include_raw_html=False):
+    async def _collins(word):
         return CollinsWord(word=word, found=True)
 
-    async def _ldoce(word, include_raw_html=False):
+    async def _ldoce(word):
         return LDOCEWord(word=word, found=True)
 
     monkeypatch.setattr(router, "get_collins_word", _collins)
@@ -211,7 +161,7 @@ async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
     fallback = await router.get_dictionary_word("unknown", "run")  # type: ignore[arg-type]
     assert collins.found is True
     assert ldoce.found is True
-    assert calls == [("collins", "alpha", True), ("ldoce", "beta", False)]
+    assert calls == [("collins", "alpha"), ("ldoce", "beta")]
     assert c.found is True
     assert l.found is True
     assert fallback.found is False

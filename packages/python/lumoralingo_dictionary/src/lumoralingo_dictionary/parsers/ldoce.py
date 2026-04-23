@@ -55,7 +55,7 @@ class LDOCEParser:
 
     # ========== LRU CACHE ==========
     # Cache parsed results to avoid re-parsing the same HTML.
-    # Key: (hash of HTML, word, include_raw_html)
+    # Key: (hash of HTML, word)
     # Value: LDOCEWord model
     _cache_max_size: int = 500
     _parse_cache = BoundedResultCache(max_size=_cache_max_size)
@@ -63,15 +63,13 @@ class LDOCEParser:
     def __init__(self):
         pass
 
-    def parse(self, html: str, word: str, include_raw_html: bool = False) -> LDOCEWord:
+    def parse(self, html: str, word: str) -> LDOCEWord:
         """
         Parse LDOCE HTML and return structured data.
 
         Args:
             html: Raw HTML from LDOCE MDX
             word: The word being looked up
-            include_raw_html: Whether to include raw HTML in response
-
         Returns:
             LDOCEWord with parsed entries
         """
@@ -86,7 +84,6 @@ class LDOCEParser:
         cache_key = (
             hashlib.md5(html.encode()).hexdigest(),
             word.lower(),
-            include_raw_html,
         )
         if cache_key in self._parse_cache:
             return self._parse_cache[cache_key]
@@ -105,7 +102,6 @@ class LDOCEParser:
                     word=word,
                     found=True,
                     entries=entries,
-                    raw_html=html if include_raw_html else None,
                 )
 
             # Add to cache (with simple eviction if too large)

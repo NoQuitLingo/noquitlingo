@@ -11,7 +11,6 @@ class _Parsed:
     def __init__(self, found: bool, payload: dict):
         self.found = found
         self._payload = payload
-        self.raw_html = payload.get("raw_html")
 
     def model_dump(self):
         return self._payload
@@ -60,10 +59,10 @@ class _FakeDB:
 @pytest.mark.asyncio
 async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
     class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
+        async def lookup_collins(self, word):
             return _Parsed(True, {"source": "collins", "word": word})
 
-        async def lookup_ldoce(self, word, include_raw_html=False):
+        async def lookup_ldoce(self, word):
             return _Parsed(True, {"source": "ldoce", "word": word})
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
@@ -91,10 +90,10 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 @pytest.mark.asyncio
 async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeypatch):
     class _Service:
-        async def lookup_collins(self, word, include_raw_html=False):
+        async def lookup_collins(self, word):
             return _Parsed(False, {})
 
-        async def lookup_ldoce(self, word, include_raw_html=False):
+        async def lookup_ldoce(self, word):
             return _Parsed(False, {})
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())

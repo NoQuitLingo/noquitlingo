@@ -30,32 +30,28 @@ class LocalDictionaryQueryService:
                 "backend is required for shared LocalDictionaryQueryService"
             )
         self._backend = backend
-        self._cache: BoundedResultCache[
-            tuple[str, str, bool], CollinsWord | LDOCEWord
-        ] = BoundedResultCache(max_size=cache_max_size)
-        self._inflight: dict[tuple[str, str, bool], asyncio.Task] = {}
+        self._cache: BoundedResultCache[tuple[str, str], CollinsWord | LDOCEWord] = (
+            BoundedResultCache(max_size=cache_max_size)
+        )
+        self._inflight: dict[tuple[str, str], asyncio.Task] = {}
         self._cache_max_size = cache_max_size
 
-    async def lookup_collins(
-        self, word: str, include_raw_html: bool = False
-    ) -> CollinsWord:
+    async def lookup_collins(self, word: str) -> CollinsWord:
         async def _work():
-            return await self._lookup_collins_uncached(word, include_raw_html)
+            return await self._lookup_collins_uncached(word)
 
-        result = await self._get_or_create("collins", word, include_raw_html, _work)
+        result = await self._get_or_create("collins", word, _work)
         assert isinstance(result, CollinsWord)
         return result
 
-    async def lookup_ldoce(
-        self, word: str, include_raw_html: bool = False
-    ) -> LDOCEWord:
+    async def lookup_ldoce(self, word: str) -> LDOCEWord:
         async def _work():
             html = await self._backend.lookup_html("ldoce", word)
             if not html:
                 return LDOCEWord(word=word, found=False)
-            return ldoce_parser.parse(html, word, include_raw_html=include_raw_html)
+            return ldoce_parser.parse(html, word)
 
-        result = await self._get_or_create("ldoce", word, include_raw_html, _work)
+        result = await self._get_or_create("ldoce", word, _work)
         assert isinstance(result, LDOCEWord)
         return result
 
@@ -68,14 +64,12 @@ class LocalDictionaryQueryService:
             result = await result
         return bool(result)
 
-    async def _lookup_collins_uncached(
-        self, word: str, include_raw_html: bool, depth: int = 0
-    ) -> CollinsWord:
+    async def _lookup_collins_uncached(self, word: str, depth: int = 0) -> CollinsWord:
         html = await self._backend.lookup_html("collins", word)
         if not html:
             return CollinsWord(word=word, found=False)
 
-        parsed = collins_parser.parse(html, word, include_raw_html=include_raw_html)
+        parsed = collins_parser.parse(html, word)
         if not (
             parsed.found
             and parsed.entry
@@ -88,36 +82,25 @@ class LocalDictionaryQueryService:
         if not cross_ref or cross_ref.lower() == word.lower():
             return parsed
 
-        ref_parsed = await self._lookup_collins_uncached(
-            cross_ref, include_raw_html, depth=depth + 1
-        )
+        ref_parsed = await self._lookup_collins_uncached(cross_ref, depth=depth + 1)
         if ref_parsed.found and ref_parsed.entry and len(ref_parsed.entry.senses) > 0:
             return CollinsWord(
                 word=word,
                 found=True,
                 entry=ref_parsed.entry,
-                raw_html=html if include_raw_html else None,
             )
         return parsed
 
-    async def _get_or_create(
-        self, source: str, word: str, include_raw_html: bool, factory
-    ):
-        key = (source, word.lower(), include_raw_html)
+    async def _get_or_create(self, source: str, word: str, factory):
+        key = (source, word.lower())
         started_at = perf_counter()
-        logger.info(
-            "dictionary_lookup_start source=%s word=%s include_raw_html=%s",
-            source,
-            word,
-            include_raw_html,
-        )
+        logger.info("dictionary_lookup_start source=%s word=%s", source, word)
         cached = self._cache.get(key)
         if cached is not None:
             logger.info(
-                "dictionary_cache_hit source=%s word=%s include_raw_html=%s latency_ms=%.2f",
+                "dictionary_cache_hit source=%s word=%s latency_ms=%.2f",
                 source,
                 word,
-                include_raw_html,
                 (perf_counter() - started_at) * 1000,
             )
             return cached
@@ -132,10 +115,9 @@ class LocalDictionaryQueryService:
             result = await task
         except Exception:
             logger.exception(
-                "dictionary_lookup_error source=%s word=%s include_raw_html=%s latency_ms=%.2f",
+                "dictionary_lookup_error source=%s word=%s latency_ms=%.2f",
                 source,
                 word,
-                include_raw_html,
                 (perf_counter() - started_at) * 1000,
             )
             raise
@@ -144,10 +126,9 @@ class LocalDictionaryQueryService:
 
         self._cache_result(key, result)
         logger.info(
-            "dictionary_lookup_complete source=%s word=%s include_raw_html=%s cache_hit=false found=%s latency_ms=%.2f",
+            "dictionary_lookup_complete source=%s word=%s cache_hit=false found=%s latency_ms=%.2f",
             source,
             word,
-            include_raw_html,
             getattr(result, "found", None),
             (perf_counter() - started_at) * 1000,
         )

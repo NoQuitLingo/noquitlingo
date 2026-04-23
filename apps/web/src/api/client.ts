@@ -1,10 +1,5 @@
 import { apiDelete, apiGet, apiPost } from "./auth";
 
-// Dictionary
-export const lookupDictionary = async (word: string) => {
-  return apiPost("/api/dictionary/lookup", { word });
-};
-
 export const explainInContext = async (word: string, sentence: string) => {
   return apiPost("/api/dictionary/context", { word, sentence });
 };

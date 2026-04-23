@@ -5,7 +5,9 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_remote_client_contract_forwards_api_key_and_raw_html(monkeypatch):
+async def test_remote_client_contract_forwards_api_key_without_raw_html_param(
+    monkeypatch,
+):
     from app.services.dictionary.remote_query_service import (
         RemoteDictionaryQueryService,
     )
@@ -21,7 +23,6 @@ async def test_remote_client_contract_forwards_api_key_and_raw_html(monkeypatch)
                 "word": "mucus",
                 "found": True,
                 "entry": None,
-                "raw_html": "<p>ok</p>",
             }
 
     class _Client:
@@ -50,12 +51,12 @@ async def test_remote_client_contract_forwards_api_key_and_raw_html(monkeypatch)
         api_key="secret",
     )
 
-    result = await service.lookup_collins("mucus", include_raw_html=True)
+    result = await service.lookup_collins("mucus")
 
     assert result.found is True
     assert recorded == {
         "url": "http://dict-service/api/dictionary/collins/mucus",
-        "params": {"include_raw_html": "true"},
+        "params": None,
         "headers": {"X-Dictionary-Service-Key": "secret"},
     }
 

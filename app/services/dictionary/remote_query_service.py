@@ -25,53 +25,44 @@ class RemoteDictionaryQueryService:
         self._timeout_seconds = timeout_seconds
         self._api_key = api_key.strip()
 
-    async def lookup_collins(
-        self, word: str, include_raw_html: bool = False
-    ) -> CollinsWord:
-        payload = await self._fetch("collins", word, include_raw_html)
+    async def lookup_collins(self, word: str) -> CollinsWord:
+        payload = await self._fetch("collins", word)
         return CollinsWord.model_validate(payload)
 
-    async def lookup_ldoce(
-        self, word: str, include_raw_html: bool = False
-    ) -> LDOCEWord:
-        payload = await self._fetch("ldoce", word, include_raw_html)
+    async def lookup_ldoce(self, word: str) -> LDOCEWord:
+        payload = await self._fetch("ldoce", word)
         return LDOCEWord.model_validate(payload)
 
     async def is_ready(self) -> bool:
         return True
 
-    async def _fetch(self, source: str, word: str, include_raw_html: bool):
-        params = {"include_raw_html": "true"} if include_raw_html else None
+    async def _fetch(self, source: str, word: str):
         headers = {"X-Dictionary-Service-Key": self._api_key} if self._api_key else None
         logger.info(
-            "dictionary_lookup_start source=%s word=%s include_raw_html=%s remote=true",
+            "dictionary_lookup_start source=%s word=%s remote=true",
             source,
             word,
-            include_raw_html,
         )
         async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
             try:
                 response = await client.get(
                     f"{self._base_url}/api/dictionary/{source}/{word}",
-                    params=params,
                     headers=headers,
                 )
                 response.raise_for_status()
                 payload = response.json()
                 logger.info(
-                    "dictionary_lookup_complete source=%s word=%s include_raw_html=%s remote=true found=%s",
+                    "dictionary_lookup_complete source=%s word=%s remote=true found=%s",
                     source,
                     word,
-                    include_raw_html,
                     payload.get("found"),
                 )
                 return payload
             except Exception:
                 logger.exception(
-                    "dictionary_lookup_error source=%s word=%s include_raw_html=%s remote=true",
+                    "dictionary_lookup_error source=%s word=%s remote=true",
                     source,
                     word,
-                    include_raw_html,
                 )
                 raise DictionaryServiceClientError(
                     f"Dictionary service lookup failed for source={source} word={word}"

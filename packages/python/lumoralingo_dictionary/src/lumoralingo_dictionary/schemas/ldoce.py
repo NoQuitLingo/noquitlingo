@@ -203,7 +203,6 @@ class LDOCEWord(BaseModel):
     entries: List[LDOCEEntry] = Field(
         default_factory=list, description="Dictionary entries (one per POS)"
     )
-    raw_html: Optional[str] = Field(None, description="Original HTML (for debugging)")
 
     model_config = {
         "json_schema_extra": {
