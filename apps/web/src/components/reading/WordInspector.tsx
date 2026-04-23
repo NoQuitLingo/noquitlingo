@@ -18,6 +18,10 @@ import ReactMarkdown from "react-markdown";
 import DangerousHtml from "../Dictionary/DangerousHtml";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
+import {
+  scheduleWordInspectorBackgroundFetch,
+  shouldStartWordInspectorBackgroundFetch,
+} from "./wordInspectorBackgroundFetch";
 
 type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
 
@@ -127,6 +131,7 @@ const WordInspector = ({
   isWordKnown = false,
 }: WordInspectorProps) => {
   const contentScrollRef = useRef<HTMLDivElement>(null);
+  const backgroundFetchKeyRef = useRef<string | null>(null);
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
@@ -140,6 +145,8 @@ const WordInspector = ({
   );
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [usages, setUsages] = useState<HistoryItem[]>([]);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [isUsagesLoading, setIsUsagesLoading] = useState(false);
   const [now] = useState(() => Date.now());
 
   const scrollContentToTop = useCallback(() => {
@@ -207,29 +214,6 @@ const WordInspector = ({
     );
   }, [usages]);
 
-  useEffect(() => {
-    if (selectedWord) {
-      getWordContexts(selectedWord, { limit: 30 })
-        .then((res) => {
-          if (Array.isArray(res)) {
-            setHistory(res as HistoryItem[]);
-          }
-        })
-        .catch(console.error);
-
-      getWordUsages(selectedWord, {
-        limit: 10,
-        excludeSentence: currentSentenceContext || undefined,
-      })
-        .then((res) => {
-          if (Array.isArray(res)) {
-            setUsages(res as HistoryItem[]);
-          }
-        })
-        .catch(console.error);
-    }
-  }, [selectedWord, currentSentenceContext]);
-
   // Update tab when data changes (but only if current tab is invalid)
   const effectiveTab = useMemo(() => {
     if (activeTab === "HISTORY") return "HISTORY";
@@ -240,6 +224,74 @@ const WordInspector = ({
       return "Collins";
     return defaultTab;
   }, [activeTab, typedInspectorData, defaultTab]);
+
+  useEffect(() => {
+    backgroundFetchKeyRef.current = null;
+    setHistory([]);
+    setUsages([]);
+    setIsHistoryLoading(false);
+    setIsUsagesLoading(false);
+  }, [selectedWord, currentSentenceContext]);
+
+  useEffect(() => {
+    const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}`;
+    if (
+      !shouldStartWordInspectorBackgroundFetch({
+        selectedWord,
+        hasInspectorData: typedInspectorData !== null,
+        isInspecting,
+        hasStarted: backgroundFetchKeyRef.current === fetchKey,
+      })
+    ) {
+      return;
+    }
+
+    backgroundFetchKeyRef.current = fetchKey;
+
+    let cancelled = false;
+    const cancelScheduledFetch = scheduleWordInspectorBackgroundFetch(() => {
+      if (cancelled || !selectedWord) {
+        return;
+      }
+
+      setIsHistoryLoading(true);
+      setIsUsagesLoading(true);
+
+      getWordContexts(selectedWord, { limit: 30 })
+        .then((res) => {
+          if (!cancelled && Array.isArray(res)) {
+            setHistory(res as HistoryItem[]);
+          }
+        })
+        .catch(console.error)
+        .finally(() => {
+          if (!cancelled) {
+            setIsHistoryLoading(false);
+          }
+        });
+
+      getWordUsages(selectedWord, {
+        limit: 10,
+        excludeSentence: currentSentenceContext || undefined,
+      })
+        .then((res) => {
+          if (!cancelled && Array.isArray(res)) {
+            setUsages(res as HistoryItem[]);
+          }
+        })
+        .catch(console.error)
+        .finally(() => {
+          if (!cancelled) {
+            setIsUsagesLoading(false);
+          }
+        });
+    });
+
+    return () => {
+      cancelled = true;
+      cancelScheduledFetch();
+    };
+  }, [selectedWord, currentSentenceContext, isInspecting]);
 
   if (!selectedWord) return null;
 
@@ -487,19 +539,35 @@ const WordInspector = ({
                           </div>
                         )}
 
-                      {effectiveTab === "USAGES" && usages.length === 0 && (
+                      {effectiveTab === "USAGES" && isUsagesLoading && (
+                        <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
+                          Loading other usages...
+                        </div>
+                      )}
+
+                      {effectiveTab === "USAGES" &&
+                        !isUsagesLoading &&
+                        usages.length === 0 && (
                         <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
                           No other usages found yet. Keep reading more articles
                           to build context coverage.
                         </div>
+                        )}
+
+                      {effectiveTab === "HISTORY" && isHistoryLoading && (
+                        <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
+                          Loading lookup history...
+                        </div>
                       )}
 
-                      {effectiveTab === "HISTORY" && history.length === 0 && (
+                      {effectiveTab === "HISTORY" &&
+                        !isHistoryLoading &&
+                        history.length === 0 && (
                         <div className="rounded-xl border border-border-default bg-bg-elevated/20 p-4 text-xs text-text-muted">
                           No history yet. Click words/collocations while
                           reading, then reopen this tab.
                         </div>
-                      )}
+                        )}
 
                       <div className="space-y-3">
                         {(effectiveTab === "USAGES"
