@@ -40,3 +40,45 @@ Location: `resources/test_data/ldoce_golden/`
 2. Verify `_current.json` matches the actual dictionary content manually.
 3. If correct, copy content from `_current.json` to `_expected.json` to establish the baseline.
 4. Add the word to the `@pytest.mark.parametrize` list in `tests/test_ldoce_parser_golden.py`.
+
+## Dictionary Benchmark Workflow
+
+Use the dictionary benchmark when query latency or parser regressions need investigation.
+
+### Integrity Benchmark
+
+```bash
+uv run pytest tests/test_dictionary_benchmark_integrity.py -v
+```
+
+This checks representative Collins and LDOCE words against minimum structure thresholds so parser or query optimizations do not silently drop useful data.
+
+### Performance Benchmark
+
+```bash
+uv run python scripts/benchmark_dictionary.py
+uv run python scripts/benchmark_dictionary.py --layer parser --source collins
+uv run python scripts/benchmark_dictionary.py --layer query --source ldoce
+uv run python scripts/benchmark_dictionary.py --layer api --top 20 --output-json tmp/dictionary-benchmark.json
+```
+
+The benchmark reports:
+
+- parser fixture parse timings
+- local query-service cold/hot/repeated timings
+- local API route cold/hot/repeated timings
+- slow-word rankings
+- query concurrency snapshots for inflight/cache behavior
+
+### Benchmark Corpus Rules
+
+- parser benchmark uses fixture-backed words only
+- query and API benchmarks use the broader batch word corpus
+- local query and API layers require dictionary SQLite files under `resources/dictionaries`
+
+### Interpreting Results
+
+- `cold` is measured on a fresh local query service
+- `hot` is measured after warming the same word in that service
+- `repeated` shows cached repeated lookups for distribution analysis
+- when running `--layer all`, cross-layer cache effects can influence later layers; for the cleanest cold numbers, run a single layer at a time

@@ -311,3 +311,26 @@ class TestLDOCEParserExtendedData:
         if noun_entry:
             # Noun should not have verb table
             assert noun_entry.verb_table is None
+
+    def test_complex_entry_work_keeps_popup_heavy_fields(self):
+        """Test that popup-heavy fields remain present for a large entry."""
+        html = self.load_fixture("work")
+        if not html:
+            pytest.skip("work fixture not found")
+
+        result = ldoce_parser.parse(html, "work-popup-regression")
+
+        assert result.found is True
+        assert len(result.entries) >= 2
+
+        verb_entry = next(
+            (entry for entry in result.entries if entry.part_of_speech == "verb"), None
+        )
+        assert verb_entry is not None
+        assert len(verb_entry.senses) >= 5
+        assert len(verb_entry.phrasal_verbs) >= 3
+        assert verb_entry.etymology is not None
+        assert verb_entry.verb_table is not None
+        assert len(verb_entry.extra_examples) >= 5
+        assert verb_entry.thesaurus is not None
+        assert len(verb_entry.collocations) >= 5

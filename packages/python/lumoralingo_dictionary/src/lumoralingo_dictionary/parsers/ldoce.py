@@ -63,6 +63,63 @@ class LDOCEParser:
     def __init__(self):
         pass
 
+    @staticmethod
+    def _find_first_by_class(
+        container: Tag | BeautifulSoup, tag_name: str, class_name: str
+    ) -> Optional[Tag]:
+        return container.find(tag_name, class_=class_name)
+
+    @staticmethod
+    def _find_all_by_class(
+        container: Tag | BeautifulSoup, tag_name: str, class_name: str
+    ) -> List[Tag]:
+        return container.find_all(tag_name, class_=class_name)
+
+    @staticmethod
+    def _find_first_with_classes(
+        container: Tag | BeautifulSoup, tag_name: str, *class_names: str
+    ) -> Optional[Tag]:
+        for tag in container.find_all(tag_name):
+            classes = tag.get("class", [])
+            if all(class_name in classes for class_name in class_names):
+                return tag
+        return None
+
+    @staticmethod
+    def _build_popup_index(buttons_container: Tag) -> dict[str, Tag]:
+        popup_index: dict[str, Tag] = {}
+        pending_button: str | None = None
+
+        for child in buttons_container.children:
+            if not isinstance(child, Tag):
+                continue
+
+            classes = child.get("class", [])
+            if child.name == "span" and "popup-button" in classes:
+                pending_button = child.get_text(strip=True).lower()
+                continue
+
+            if (
+                pending_button
+                and child.name == "div"
+                and "at-link" in classes
+                and pending_button not in popup_index
+            ):
+                popup_index[pending_button] = child
+                pending_button = None
+
+        return popup_index
+
+    @staticmethod
+    def _get_popup_content(
+        popup_index: dict[str, Tag], button_text: str
+    ) -> Optional[Tag]:
+        target = button_text.lower()
+        for key, value in popup_index.items():
+            if target in key:
+                return value
+        return None
+
     def parse(self, html: str, word: str) -> LDOCEWord:
         """
         Parse LDOCE HTML and return structured data.
@@ -118,7 +175,7 @@ class LDOCEParser:
         entries = []
 
         # LDOCE uses span.entry for each entry
-        entry_elements = soup.select("span.entry")
+        entry_elements = self._find_all_by_class(soup, "span", "entry")
 
         for entry_elem in entry_elements:
             entry = self._parse_entry(entry_elem)
@@ -130,26 +187,26 @@ class LDOCEParser:
     def _parse_entry(self, entry_elem: Tag) -> Optional[LDOCEEntry]:
         """Parse a single entry container."""
         # Entry head contains headword, pronunciation, POS
-        entryhead = entry_elem.select_one(".entryhead")
+        entryhead = self._find_first_by_class(entry_elem, "span", "entryhead")
         if not entryhead:
             return None
 
         # Headword
-        hwd_elem = entryhead.select_one(".hwd")
+        hwd_elem = self._find_first_by_class(entryhead, "span", "hwd")
         headword = hwd_elem.get_text() if hwd_elem else ""
         headword = re.sub(r"\s+", " ", headword).strip()
         if not headword:
             return None
 
         # Hyphenation
-        hyph_elem = entryhead.select_one(".hyphenation")
+        hyph_elem = self._find_first_by_class(entryhead, "span", "hyphenation")
         hyphenation = None
         if hyph_elem:
             hyphenation = hyph_elem.get_text()
             hyphenation = re.sub(r"\s+", " ", hyphenation).strip()
 
         # Homograph number (simmer1, simmer2)
-        homnum_elem = entryhead.select_one(".homnum")
+        homnum_elem = self._find_first_by_class(entryhead, "span", "homnum")
         homnum = None
         if homnum_elem:
             try:
@@ -158,21 +215,21 @@ class LDOCEParser:
                 pass
 
         # Part of speech
-        pos_elem = entryhead.select_one(".pos")
+        pos_elem = self._find_first_by_class(entryhead, "span", "pos")
         pos = pos_elem.get_text() if pos_elem else None
         if pos:
             pos = re.sub(r"\s+", " ", pos).strip()
 
         # Inflections (e.g., plural grogs, past tense went)
         inflections = None
-        infl_elem = entryhead.select_one(".inflections")
+        infl_elem = self._find_first_by_class(entryhead, "span", "inflections")
         if infl_elem:
             inflections = infl_elem.get_text()
             inflections = re.sub(r"\s+", " ", inflections).strip()
 
         # Entry-level grammar (e.g., [transitive] for verbs)
         # This is used as fallback when senses don't have their own grammar
-        entry_gram_elem = entryhead.select_one(".gram")
+        entry_gram_elem = self._find_first_by_class(entryhead, "span", "gram")
         entry_grammar = None
         if entry_gram_elem:
             entry_grammar = entry_gram_elem.get_text()
@@ -192,33 +249,32 @@ class LDOCEParser:
 
         # ========== EXTENDED DATA ==========
         # These are extracted from the .buttons popup sections
-        buttons_container = entryhead.select_one(".buttons")
+        buttons_container = self._find_first_by_class(entryhead, "span", "buttons")
+        popup_index = self._build_popup_index(buttons_container) if buttons_container else {}
 
         # Etymology (Word Origin)
-        etymology = (
-            self._extract_etymology(buttons_container) if buttons_container else None
+        etymology = self._extract_etymology(
+            self._get_popup_content(popup_index, "Word Origin")
         )
 
         # Verb Table
-        verb_table = (
-            self._extract_verb_table(buttons_container) if buttons_container else None
+        verb_table = self._extract_verb_table(
+            self._get_popup_content(popup_index, "Verb Table")
         )
 
         # Extra Examples
-        extra_examples = (
-            self._extract_extra_examples(buttons_container) if buttons_container else []
+        extra_examples = self._extract_extra_examples(
+            self._get_popup_content(popup_index, "Examples")
         )
 
         # Thesaurus
-        thesaurus = (
-            self._extract_thesaurus(buttons_container) if buttons_container else None
+        thesaurus = self._extract_thesaurus(
+            self._get_popup_content(popup_index, "Thesaurus")
         )
 
         # Collocations (from popup, not from senses)
-        collocations = (
-            self._extract_popup_collocations(buttons_container)
-            if buttons_container
-            else []
+        collocations = self._extract_popup_collocations(
+            self._get_popup_content(popup_index, "Collocations")
         )
 
         return LDOCEEntry(
@@ -247,13 +303,13 @@ class LDOCEParser:
         pron_ame = None
 
         # Main pronunciation
-        pron_elem = container.select_one(".pron")
+        pron_elem = self._find_first_by_class(container, "span", "pron")
         if pron_elem:
             pron = pron_elem.get_text()
             pron = re.sub(r"\s+", " ", pron).strip()
 
         # American variant
-        ame_elem = container.select_one(".amevarpron")
+        ame_elem = self._find_first_by_class(container, "span", "amevarpron")
         if ame_elem:
             pron_ame_text = ame_elem.get_text()
             pron_ame_text = re.sub(r"\s+", " ", pron_ame_text).strip()
@@ -268,9 +324,11 @@ class LDOCEParser:
         ame_url = None
 
         # Find all audio links
-        for a_tag in container.select('a[href^="sound://"]'):
+        for a_tag in container.find_all(
+            "a", href=lambda href: href and href.startswith("sound://")
+        ):
             href = a_tag.get("href", "")
-            img = a_tag.select_one("img")
+            img = a_tag.find("img")
 
             if img:
                 src = img.get("src", "")
@@ -297,7 +355,7 @@ class LDOCEParser:
         senses = []
 
         # Direct child senses (not inside phrasal verb entries)
-        for sense_elem in entry_elem.select("span.sense"):
+        for sense_elem in self._find_all_by_class(entry_elem, "span", "sense"):
             # Skip senses inside phrasal verb entries
             parent = sense_elem.find_parent("span", class_="phrvbentry")
             if parent:
@@ -319,7 +377,7 @@ class LDOCEParser:
             default_grammar: Entry-level grammar to use as fallback
         """
         # Sense number
-        sensenum_elem = sense_elem.select_one(".sensenum")
+        sensenum_elem = self._find_first_by_class(sense_elem, "span", "sensenum")
         index = 1
         if sensenum_elem:
             try:
@@ -328,7 +386,7 @@ class LDOCEParser:
                 pass
 
         # Grammar: prefer sense-level, fallback to entry-level
-        gram_elem = sense_elem.select_one(".gram")
+        gram_elem = self._find_first_by_class(sense_elem, "span", "gram")
         grammar = gram_elem.get_text() if gram_elem else default_grammar
         if grammar and gram_elem:
             grammar = re.sub(r"\s+", " ", grammar).strip()
@@ -359,15 +417,15 @@ class LDOCEParser:
         definition = ""
         definition_cn = None
 
-        def_elem = container.select_one(".def")
+        def_elem = self._find_first_by_class(container, "span", "def")
         if def_elem:
             # Chinese translation is in <tran> tag
-            tran_elem = def_elem.select_one("tran")
+            tran_elem = def_elem.find("tran")
             if tran_elem:
                 definition_cn = tran_elem.get_text(strip=True)
 
             # English definition
-            en_elem = def_elem.select_one("en")
+            en_elem = def_elem.find("en")
             if en_elem:
                 definition = en_elem.get_text()
                 # Clean up spaces: collapse multiple, and ensure standard spacing
@@ -393,14 +451,14 @@ class LDOCEParser:
         examples = []
 
         # Direct examples in .example spans
-        for example_elem in container.select("span.example"):
+        for example_elem in self._find_all_by_class(container, "span", "example"):
             example = self._parse_example(example_elem)
             if example:
                 examples.append(example)
 
         # Also check gramexa spans (grammar examples with patterns)
-        for gramexa in container.select("span.gramexa"):
-            for example_elem in gramexa.select("span.example"):
+        for gramexa in self._find_all_by_class(container, "span", "gramexa"):
+            for example_elem in self._find_all_by_class(gramexa, "span", "example"):
                 example = self._parse_example(example_elem)
                 if example:
                     examples.append(example)
@@ -410,13 +468,15 @@ class LDOCEParser:
     def _parse_example(self, example_elem: Tag) -> Optional[LDOCEExample]:
         """Parse a single example element."""
         # English text is in <exaen> tag
-        exaen = example_elem.select_one("exaen")
+        exaen = example_elem.find("exaen")
         text = ""
         audio_url = None
 
         if exaen:
             # Get audio if present
-            audio_link = exaen.select_one('a[href^="sound://"]')
+            audio_link = exaen.find(
+                "a", href=lambda href: href and href.startswith("sound://")
+            )
             if audio_link:
                 audio_url = self._make_audio_url(audio_link.get("href", ""))
 
@@ -435,7 +495,7 @@ class LDOCEParser:
 
         # Chinese translation is in <example> tag (inside the span.example)
         translation = None
-        trans_elem = example_elem.select_one("example")
+        trans_elem = example_elem.find("example")
         if trans_elem:
             translation = trans_elem.get_text(strip=True)
 
@@ -446,8 +506,8 @@ class LDOCEParser:
         collocations = []
 
         # Look for collocation patterns
-        for colloc_elem in sense_elem.select("span.collocate"):
-            pattern_elem = colloc_elem.select_one(".colloc")
+        for colloc_elem in self._find_all_by_class(sense_elem, "span", "collocate"):
+            pattern_elem = self._find_first_by_class(colloc_elem, "span", "colloc")
             if not pattern_elem:
                 continue
 
@@ -457,9 +517,11 @@ class LDOCEParser:
 
             # Get examples for this collocation
             examples = []
-            content_div = colloc_elem.select_one("div.content")
+            content_div = self._find_first_by_class(colloc_elem, "div", "content")
             if content_div:
-                for example_elem in content_div.select("span.example"):
+                for example_elem in self._find_all_by_class(
+                    content_div, "span", "example"
+                ):
                     example = self._parse_collocation_example(example_elem)
                     if example:
                         examples.append(example)
@@ -485,7 +547,7 @@ class LDOCEParser:
         """Extract phrasal verbs from an entry."""
         phrasal_verbs = []
 
-        for pv_elem in entry_elem.select("span.phrvbentry"):
+        for pv_elem in self._find_all_by_class(entry_elem, "span", "phrvbentry"):
             pv = self._parse_phrasal_verb(pv_elem)
             if pv:
                 phrasal_verbs.append(pv)
@@ -495,7 +557,7 @@ class LDOCEParser:
     def _parse_phrasal_verb(self, pv_elem: Tag) -> Optional[LDOCEPhrasalVerb]:
         """Parse a phrasal verb entry."""
         # Phrasal verb headword
-        hwd_elem = pv_elem.select_one(".phrvbhwd")
+        hwd_elem = self._find_first_by_class(pv_elem, "span", "phrvbhwd")
         if not hwd_elem:
             return None
 
@@ -504,7 +566,7 @@ class LDOCEParser:
             return None
 
         # Find the sense inside the phrasal verb
-        sense_elem = pv_elem.select_one("span.sense")
+        sense_elem = self._find_first_by_class(pv_elem, "span", "sense")
         if not sense_elem:
             return None
 
@@ -531,26 +593,8 @@ class LDOCEParser:
 
     # ========== EXTENDED DATA EXTRACTION ==========
 
-    def _find_popup_content(
-        self, buttons_container: Tag, button_text: str
-    ) -> Optional[Tag]:
-        """Find the popup content div for a specific button."""
-        if not buttons_container:
-            return None
-
-        # Find button by text
-        for button in buttons_container.select("span.popup-button"):
-            btn_text = button.get_text(strip=True)
-            if button_text.lower() in btn_text.lower():
-                # The at-link div is the next sibling
-                next_sibling = button.find_next_sibling("div", class_="at-link")
-                return next_sibling
-
-        return None
-
-    def _extract_etymology(self, buttons_container: Tag) -> Optional[LDOCEEtymology]:
+    def _extract_etymology(self, at_link: Optional[Tag]) -> Optional[LDOCEEtymology]:
         """Extract word origin/etymology from Word Origin popup."""
-        at_link = self._find_popup_content(buttons_container, "Word Origin")
         if not at_link:
             return None
 
@@ -560,20 +604,20 @@ class LDOCEParser:
         note = None
 
         # Find etymsense which contains the main content
-        etymsense = at_link.select_one(".etymsense")
+        etymsense = self._find_first_by_class(at_link, "span", "etymsense")
         if etymsense:
             # Century
-            century_elem = etymsense.select_one(".etymcentury")
+            century_elem = self._find_first_by_class(etymsense, "span", "etymcentury")
             if century_elem:
                 century = century_elem.get_text(strip=True)
 
             # Origin word
-            origin_elem = etymsense.select_one(".etymorigin")
+            origin_elem = self._find_first_by_class(etymsense, "span", "etymorigin")
             if origin_elem:
                 origin = origin_elem.get_text(strip=True)
 
             # Original meaning
-            meaning_elem = etymsense.select_one(".etymtran")
+            meaning_elem = self._find_first_by_class(etymsense, "span", "etymtran")
             if meaning_elem:
                 meaning = meaning_elem.get_text(strip=True)
 
@@ -593,18 +637,17 @@ class LDOCEParser:
             )
         return None
 
-    def _extract_verb_table(self, buttons_container: Tag) -> Optional[LDOCEVerbTable]:
+    def _extract_verb_table(self, at_link: Optional[Tag]) -> Optional[LDOCEVerbTable]:
         """Extract verb conjugation table from Verb Table popup."""
-        at_link = self._find_popup_content(buttons_container, "Verb Table")
         if not at_link:
             return None
 
-        verbtable = at_link.select_one(".verbtable")
+        verbtable = at_link.find(class_="verbtable")
         if not verbtable:
             return None
 
         # Get lemma
-        lemma_elem = verbtable.select_one(".lemma")
+        lemma_elem = verbtable.find(class_="lemma")
         lemma = lemma_elem.get_text(strip=True) if lemma_elem else ""
         if not lemma:
             return None
@@ -613,14 +656,14 @@ class LDOCEParser:
         continuous_forms = []
 
         # Process each table (Simple Form, Continuous Form)
-        tables = verbtable.select("table")
+        tables = verbtable.find_all("table")
         for table in tables:
-            header = table.select_one("td.header")
+            header = table.find("td", class_="header")
             is_continuous = header and "Continuous" in header.get_text()
 
             current_tense = ""
-            for row in table.select("tr"):
-                cells = row.select("td")
+            for row in table.find_all("tr"):
+                cells = row.find_all("td")
                 if len(cells) < 2:
                     continue
 
@@ -641,8 +684,8 @@ class LDOCEParser:
                 person = cells[1].get_text(strip=True) if len(cells) > 1 else ""
 
                 # Get verb form (last cell)
-                form_elem = row.select_one(".verb_form")
-                aux_elem = row.select_one(".aux")
+                form_elem = row.find(class_="verb_form")
+                aux_elem = row.find(class_="aux")
 
                 if form_elem:
                     form = form_elem.get_text(strip=True)
@@ -668,11 +711,8 @@ class LDOCEParser:
             )
         return None
 
-    def _extract_extra_examples(
-        self, buttons_container: Tag
-    ) -> List[LDOCEExtraExample]:
+    def _extract_extra_examples(self, at_link: Optional[Tag]) -> List[LDOCEExtraExample]:
         """Extract examples from other dictionaries and corpus."""
-        at_link = self._find_popup_content(buttons_container, "Examples")
         if not at_link:
             return []
 
@@ -689,7 +729,7 @@ class LDOCEParser:
                     current_source = "OTHER_DICTIONARIES"
 
         # Get examples from ul.exas
-        for ul in at_link.select("ul.exas"):
+        for ul in self._find_all_by_class(at_link, "ul", "exas"):
             # Check header before this ul
             header = ul.find_previous_sibling("span", class_="entry")
             if header:
@@ -699,7 +739,7 @@ class LDOCEParser:
                 else:
                     current_source = "OTHER_DICTIONARIES"
 
-            for li in ul.select("li"):
+            for li in ul.find_all("li"):
                 # Use separator=' ' to preserve spaces between HTML tags
                 text = li.get_text()
                 # Normalize: collapse multiple spaces, strip edges
@@ -711,9 +751,8 @@ class LDOCEParser:
 
         return extra_examples
 
-    def _extract_thesaurus(self, buttons_container: Tag) -> Optional[LDOCEThesaurus]:
+    def _extract_thesaurus(self, at_link: Optional[Tag]) -> Optional[LDOCEThesaurus]:
         """Extract thesaurus entries and word sets."""
-        at_link = self._find_popup_content(buttons_container, "Thesaurus")
         if not at_link:
             return None
 
@@ -722,30 +761,30 @@ class LDOCEParser:
         word_sets = []
 
         # Get topic from secheading
-        secheading = at_link.select_one(".secheading")
+        secheading = self._find_first_by_class(at_link, "span", "secheading")
         if secheading:
             topic = secheading.get_text(strip=True)
 
         # Get thesaurus entries
-        for exponent in at_link.select("span.exponent"):
-            word_elem = exponent.select_one(".exp.display")
+        for exponent in self._find_all_by_class(at_link, "span", "exponent"):
+            word_elem = self._find_first_with_classes(exponent, "span", "exp", "display")
             if not word_elem:
                 continue
 
             word = word_elem.get_text(strip=True)
 
             # Get definition
-            content = exponent.select_one("div.content")
+            content = self._find_first_by_class(exponent, "div", "content")
             definition = None
             examples = []
 
             if content:
-                def_elem = content.select_one("span.def")
+                def_elem = self._find_first_by_class(content, "span", "def")
                 if def_elem:
                     definition = def_elem.get_text(strip=True)
 
                 # Get examples
-                for ex_elem in content.select("span.example"):
+                for ex_elem in self._find_all_by_class(content, "span", "example"):
                     ex_text = ex_elem.get_text(strip=True)
                     # Remove bullet
                     ex_text = re.sub(r"^[·•\s]+", "", ex_text)
@@ -761,13 +800,13 @@ class LDOCEParser:
             )
 
         # Get word sets
-        for category in at_link.select("span.category"):
-            ws_head = category.select_one(".ws-head")
+        for category in self._find_all_by_class(at_link, "span", "category"):
+            ws_head = self._find_first_by_class(category, "span", "ws-head")
             if ws_head:
                 # Get all words in this category
-                content = category.select_one("div.content")
+                content = self._find_first_by_class(category, "div", "content")
                 if content:
-                    for wswd in content.select(".wswd"):
+                    for wswd in self._find_all_by_class(content, "span", "wswd"):
                         ws_word = wswd.get_text(strip=True)
                         # Remove POS info
                         ws_word = re.sub(
@@ -784,11 +823,8 @@ class LDOCEParser:
             )
         return None
 
-    def _extract_popup_collocations(
-        self, buttons_container: Tag
-    ) -> List[LDOCECollocation]:
+    def _extract_popup_collocations(self, at_link: Optional[Tag]) -> List[LDOCECollocation]:
         """Extract collocations from Collocations popup."""
-        at_link = self._find_popup_content(buttons_container, "Collocations")
         if not at_link:
             return []
 
@@ -796,13 +832,15 @@ class LDOCEParser:
         current_pos = None
 
         # Process sections (organized by part of speech)
-        for section in at_link.select("span.section"):
-            secheading = section.select_one(".secheading")
+        for section in self._find_all_by_class(at_link, "span", "section"):
+            secheading = self._find_first_by_class(section, "span", "secheading")
             if secheading:
                 current_pos = secheading.get_text(strip=True)
 
-            for colloc_elem in section.select("span.collocate"):
-                pattern_elem = colloc_elem.select_one(".colloc.collo")
+            for colloc_elem in self._find_all_by_class(section, "span", "collocate"):
+                pattern_elem = self._find_first_with_classes(
+                    colloc_elem, "span", "colloc", "collo"
+                )
                 if not pattern_elem:
                     continue
 
@@ -812,9 +850,9 @@ class LDOCEParser:
 
                 # Get examples
                 examples = []
-                content = colloc_elem.select_one("div.content")
+                content = self._find_first_by_class(colloc_elem, "div", "content")
                 if content:
-                    for ex_elem in content.select("span.example"):
+                    for ex_elem in self._find_all_by_class(content, "span", "example"):
                         # Use separator=' ' to preserve spaces between HTML tags (e.g., <span class="colloinexa">)
                         ex_text = ex_elem.get_text()
                         # Normalize: remove leading bullets, collapse multiple spaces, strip edges
@@ -834,9 +872,11 @@ class LDOCEParser:
                 )
 
         # Also process .tail collocations (entry-based)
-        for tail in at_link.select("span.tail"):
-            for colloc_elem in tail.select("span.collocate"):
-                pattern_elem = colloc_elem.select_one(".colloc.collo")
+        for tail in self._find_all_by_class(at_link, "span", "tail"):
+            for colloc_elem in self._find_all_by_class(tail, "span", "collocate"):
+                pattern_elem = self._find_first_with_classes(
+                    colloc_elem, "span", "colloc", "collo"
+                )
                 if not pattern_elem:
                     continue
 
@@ -846,11 +886,11 @@ class LDOCEParser:
 
                 # Get examples
                 examples = []
-                content = colloc_elem.select_one("div.content")
+                content = self._find_first_by_class(colloc_elem, "div", "content")
                 if content:
-                    for ex_elem in content.select("span.example"):
+                    for ex_elem in self._find_all_by_class(content, "span", "example"):
                         # Try to get exaen for better text
-                        exaen = ex_elem.select_one("exaen")
+                        exaen = ex_elem.find("exaen")
                         if exaen:
                             # Use separator=' ' to preserve spaces between HTML tags
                             ex_text = exaen.get_text()
@@ -860,7 +900,7 @@ class LDOCEParser:
                         ex_text = re.sub(r"^[·•\s]+", "", ex_text)
                         ex_text = re.sub(r"\s+", " ", ex_text).strip()
                         if ex_text and len(ex_text) > 5:
-                            trans_elem = ex_elem.select_one("example")
+                            trans_elem = ex_elem.find("example")
                             translation = (
                                 trans_elem.get_text(strip=True) if trans_elem else None
                             )
