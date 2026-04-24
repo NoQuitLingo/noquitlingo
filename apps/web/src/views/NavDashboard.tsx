@@ -48,6 +48,7 @@ import {
   isCurrentDashboardRequest,
 } from "./navDashboard/dashboardRequestState";
 import { loadDashboardBootstrap } from "./navDashboard/loadDashboardBootstrap";
+import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
 import {
   backButtonClass,
   CoverCard,
@@ -309,6 +310,7 @@ export default function NavDashboard() {
   const [activeCollectionId, setActiveCollectionId] =
     useState<CollectionId | null>(null);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [shelfLoading, setShelfLoading] = useState(false);
@@ -424,6 +426,10 @@ export default function NavDashboard() {
         );
         if (readingRemoteSubs.length > 0) {
           void (async () => {
+            if (requestVersion !== shelfRequestVersionRef.current) {
+              return;
+            }
+
             const coverEntries = await Promise.all(
               readingRemoteSubs.map(async (sub) => {
                 try {
@@ -531,6 +537,8 @@ export default function NavDashboard() {
         setContinueRecords(continueItems);
         setEpubCoverByItemId({});
 
+        void preloadPodcastRoute().catch(() => undefined);
+
         void bootstrap.epubCatalog.then((catalogItems) => {
           if (
             !isCurrentDashboardRequest(
@@ -576,6 +584,20 @@ export default function NavDashboard() {
     },
     [loadShelfForSubscriptions],
   );
+
+  const warmPodcastRoute = useCallback(() => {
+    void preloadPodcastRoute().catch(() => undefined);
+  }, []);
+
+  const openPodcastHub = useCallback(() => {
+    setPodcastRouteOpening(true);
+    warmPodcastRoute();
+    navigate(PODCAST_SOURCE_ENTRY_PATH);
+  }, [navigate, warmPodcastRoute]);
+
+  useEffect(() => {
+    warmPodcastRoute();
+  }, [warmPodcastRoute]);
 
   useEffect(() => {
     void loadDashboard();
@@ -1094,7 +1116,7 @@ export default function NavDashboard() {
 
   const openCollection = (collectionId: CollectionId) => {
     if (collectionId === "podcast") {
-      navigate(PODCAST_SOURCE_ENTRY_PATH);
+      openPodcastHub();
       return;
     }
     setSearchParams({ collection: collectionId });
@@ -1103,9 +1125,13 @@ export default function NavDashboard() {
 
   const handleNoHistoryPrimaryStart = useCallback(
     (sourceType: CollectionId) => {
+      if (sourceType === "podcast") {
+        openPodcastHub();
+        return;
+      }
       navigate(getNoHistoryPrimaryPath(sourceType));
     },
-    [navigate],
+    [navigate, openPodcastHub],
   );
 
   const handleNoHistoryOpenDiscover = useCallback(() => {
@@ -1120,7 +1146,7 @@ export default function NavDashboard() {
 
   const openSource = (source: SourceCard) => {
     if (source.sourceType === "podcast") {
-      navigate(PODCAST_SOURCE_ENTRY_PATH);
+      openPodcastHub();
       return;
     }
     setSearchParams({ collection: source.collectionId, source: source.id });
@@ -1251,6 +1277,26 @@ export default function NavDashboard() {
         onHomeClick={goHome}
         onTabClick={handleTabClick}
       />
+
+      {podcastRouteOpening ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-bg-base/70 px-6 backdrop-blur-sm"
+        >
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-bg-surface/95 px-5 py-4 shadow-2xl">
+            <Loader2 className="h-5 w-5 animate-spin text-accent-primary" />
+            <div>
+              <p className="text-sm font-bold text-text-primary">
+                Opening Podcast Sources
+              </p>
+              <p className="text-xs text-text-muted">
+                Preparing the podcast workspace...
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div
         ref={contentScrollRef}
@@ -1461,6 +1507,21 @@ export default function NavDashboard() {
                         key={collection.id}
                         type="button"
                         onClick={() => openCollection(collection.id)}
+                        onFocus={
+                          collection.id === "podcast"
+                            ? warmPodcastRoute
+                            : undefined
+                        }
+                        onPointerEnter={
+                          collection.id === "podcast"
+                            ? warmPodcastRoute
+                            : undefined
+                        }
+                        onTouchStart={
+                          collection.id === "podcast"
+                            ? warmPodcastRoute
+                            : undefined
+                        }
                         className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30 sm:gap-5 sm:rounded-[2rem] sm:p-6"
                       >
                         <div className="min-w-0 flex-1">
@@ -1520,7 +1581,10 @@ export default function NavDashboard() {
                 <div className="grid grid-cols-1 gap-4 sm:max-w-sm">
                   <button
                     type="button"
-                    onClick={() => navigate(PODCAST_SOURCE_ENTRY_PATH)}
+                    onClick={openPodcastHub}
+                    onFocus={warmPodcastRoute}
+                    onPointerEnter={warmPodcastRoute}
+                    onTouchStart={warmPodcastRoute}
                     className="group text-left"
                   >
                     <CoverCard
