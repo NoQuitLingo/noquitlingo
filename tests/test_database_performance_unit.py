@@ -2,8 +2,10 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import column
+from sqlalchemy.dialects import postgresql
 
-from app.database import performance
+from app.database import performance, performance_aggregations
 
 
 class _ExecResult:
@@ -93,6 +95,19 @@ async def test_get_daily_study_time_and_channels_success():
     assert out["total_seconds"] == sum(day["total"] for day in out["daily"])
     assert out["podcast_channels"][0]["title"] == "Podcast 1"
     assert out["podcast_channels"][0]["total_minutes"] == 3
+
+
+def test_day_bucket_expression_uses_local_date_for_timestamptz_columns():
+    expr = performance_aggregations._day_trunc_tz(
+        "Asia/Shanghai", column("occurred_at")
+    )
+    compiled = str(
+        expr.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+
+    assert compiled == "date_trunc('day', timezone('Asia/Shanghai', occurred_at))"
 
 
 @pytest.mark.asyncio

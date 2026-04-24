@@ -202,9 +202,9 @@ def _prune_future_daily_rows(daily_data: list[Dict[str, Any]], *, user_tz: str):
 
 
 def _day_trunc_tz(user_tz: str, col):
-    utc_aware = func.timezone("UTC", col)
-    user_local = func.timezone(user_tz, utc_aware)
-    return func.date_trunc("day", user_local)
+    # Study-time event columns are TIMESTAMPTZ; timezone(tz, col) returns the
+    # user's local wall-clock timestamp for correct local-day bucketing.
+    return func.date_trunc("day", func.timezone(user_tz, col))
 
 
 async def fetch_daily_study_data(
