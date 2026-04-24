@@ -65,6 +65,7 @@ import {
   resolveEpisodeProgressSnapshot,
   type EpisodeProgressFilter,
 } from "./podcastFeedProgressFilter";
+import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 
 interface PodcastFeed {
   id: number;
@@ -121,6 +122,7 @@ interface ConfirmAction {
 
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
+  playbackErrorEpisodeId: number | null;
   isPlaying: boolean;
   isLoading: boolean;
   currentTime: number;
@@ -196,6 +198,7 @@ export default function PodcastFeedDetailView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     currentEpisode,
+    playbackErrorEpisodeId,
     isPlaying,
     isLoading,
     currentTime,
@@ -656,11 +659,17 @@ export default function PodcastFeedDetailView() {
   );
 
   function handlePlayEpisode(episode: PodcastEpisode) {
-    if (currentEpisode?.id === episode.id) {
+    const action = resolvePodcastEpisodePlayAction({
+      clickedEpisodeId: episode.id,
+      currentEpisodeId: currentEpisode?.id,
+      playbackErrorEpisodeId,
+    });
+
+    if (action === "toggle") {
       togglePlayPause();
     } else {
-      // Pass null to let playEpisode use internal robust resume logic (local + server + isFinished)
-      playEpisode(episode, feed as PodcastFeed, null);
+      const resumePosition = currentEpisode?.id === episode.id ? currentTime : null;
+      playEpisode(episode, feed as PodcastFeed, resumePosition);
     }
   }
 

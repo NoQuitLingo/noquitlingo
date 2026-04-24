@@ -59,6 +59,7 @@ import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
+import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 
 interface PodcastFeed {
   id: number;
@@ -93,6 +94,7 @@ interface DownloadItemState {
 
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
+  playbackErrorEpisodeId: number | null;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
@@ -140,6 +142,7 @@ export default function PodcastDownloadsView() {
   const navigate = useNavigate();
   const {
     currentEpisode,
+    playbackErrorEpisodeId,
     isPlaying,
     currentTime,
     duration,
@@ -339,11 +342,18 @@ export default function PodcastDownloadsView() {
 
   const handlePlay = (item: EpisodeBatchItem) => {
     setSwipedEpisodeId(null);
-    if (currentEpisode?.id === item.episode.id) {
+    const action = resolvePodcastEpisodePlayAction({
+      clickedEpisodeId: item.episode.id,
+      currentEpisodeId: currentEpisode?.id,
+      playbackErrorEpisodeId,
+    });
+
+    if (action === "toggle") {
       togglePlayPause();
     } else {
-      // Pass null to let playEpisode use internal robust resume logic (local + server + isFinished)
-      playEpisode(item.episode, item.feed, null);
+      const resumePosition =
+        currentEpisode?.id === item.episode.id ? currentTime : null;
+      playEpisode(item.episode, item.feed, resumePosition);
     }
   };
 

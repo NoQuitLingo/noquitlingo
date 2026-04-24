@@ -61,6 +61,7 @@ interface PlaybackQueueItem {
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
   currentFeed: PodcastFeed | null;
+  playbackErrorEpisodeId: number | null;
   isPlaying: boolean;
   isLoading: boolean;
   currentTime: number;
@@ -106,6 +107,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [currentFeed, setCurrentFeed] = useState<PodcastFeed | null>(null);
+  const [playbackErrorEpisodeId, setPlaybackErrorEpisodeId] = useState<
+    number | null
+  >(null);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -154,6 +158,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const playbackQueueRef = useRef<PlaybackQueueItem[] | null>(null);
   const queueIndexRef = useRef(-1);
   const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
+  const pendingLoadedMetadataHandlerRef = useRef<(() => void) | null>(null);
 
   const {
     downloadState,
@@ -314,6 +319,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       audioRef.current.addEventListener("play", () => {
         setIsPlaying(true);
         setIsLoading(false);
+        setPlaybackErrorEpisodeId(null);
 
         const tracker = sessionTrackerRef.current;
         if (tracker) {
@@ -325,6 +331,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       audioRef.current.addEventListener("playing", () => {
         setIsLoading(false);
+        setPlaybackErrorEpisodeId(null);
       });
 
       audioRef.current.addEventListener("pause", () => {
@@ -416,9 +423,18 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         // Ignore error when src is empty (cleanup triggers this)
         if (!audio.src || audio.src === window.location.href) return;
         console.error("Audio error:", e, audio.error);
+        if (pendingLoadedMetadataHandlerRef.current) {
+          audio.removeEventListener(
+            "loadedmetadata",
+            pendingLoadedMetadataHandlerRef.current,
+          );
+          pendingLoadedMetadataHandlerRef.current = null;
+        }
+        intendedPlayingRef.current = false;
         resumePendingRef.current = false;
         setIsLoading(false);
         setIsPlaying(false);
+        setPlaybackErrorEpisodeId(currentEpisodeRef.current?.id ?? null);
       });
     }
 
@@ -721,6 +737,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (!episode?.audio_url) return;
 
       setIsLoading(true);
+      setPlaybackErrorEpisodeId(null);
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
       userPauseInFlightRef.current = false;
@@ -777,8 +794,17 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (pendingLoadedMetadataHandlerRef.current) {
+        audio.removeEventListener(
+          "loadedmetadata",
+          pendingLoadedMetadataHandlerRef.current,
+        );
+        pendingLoadedMetadataHandlerRef.current = null;
+      }
+
       // Define handler for when audio metadata is loaded
       const handleLoaded = async () => {
+        pendingLoadedMetadataHandlerRef.current = null;
         console.log(
           "[Podcast] loadedmetadata fired, resumePosition:",
           resumePosition,
@@ -837,6 +863,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           intendedPlayingRef.current = false;
           resumePendingRef.current = false;
           setIsPlaying(false);
+          setPlaybackErrorEpisodeId(episode.id);
           console.error("Playback failed:", e);
         }
         setIsLoading(false);
@@ -844,24 +871,41 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       // CRITICAL: Add listener BEFORE setting src to avoid race condition
       // The loadedmetadata event might fire immediately if audio is cached
+      pendingLoadedMetadataHandlerRef.current = handleLoaded;
       audio.addEventListener("loadedmetadata", handleLoaded, { once: true });
 
-      const resolvedSource = await resolvePodcastAudioSource(
-        episode.id,
-        episode.audio_url,
-      );
-      const fallbackSrc = episode.audio_url;
-      const audioSrc = resolvedSource.audioUrl || fallbackSrc;
+      try {
+        const resolvedSource = await resolvePodcastAudioSource(
+          episode.id,
+          episode.audio_url,
+        );
+        const fallbackSrc = episode.audio_url;
+        const audioSrc = resolvedSource.audioUrl || fallbackSrc;
 
-      // Now set the source - this triggers loading
-      userPauseInFlightRef.current = true;
-      audio.src = audioSrc;
-      console.log(
-        "[Podcast] Set audio src, source:",
-        resolvedSource.source,
-        "resumePosition:",
-        resumePosition,
-      );
+        // Now set the source - this triggers loading
+        userPauseInFlightRef.current = true;
+        audio.src = audioSrc;
+        console.log(
+          "[Podcast] Set audio src, source:",
+          resolvedSource.source,
+          "resumePosition:",
+          resumePosition,
+        );
+      } catch (error) {
+        if (pendingLoadedMetadataHandlerRef.current) {
+          audio.removeEventListener(
+            "loadedmetadata",
+            pendingLoadedMetadataHandlerRef.current,
+          );
+          pendingLoadedMetadataHandlerRef.current = null;
+        }
+        intendedPlayingRef.current = false;
+        resumePendingRef.current = false;
+        setIsPlaying(false);
+        setIsLoading(false);
+        setPlaybackErrorEpisodeId(episode.id);
+        console.error("Failed to resolve podcast audio source:", error);
+      }
     },
     [playbackRate],
   );
@@ -913,6 +957,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           intendedPlayingRef.current = false;
           setIsPlaying(false);
           setIsLoading(false);
+          setPlaybackErrorEpisodeId(currentEpisode?.id ?? null);
           console.error(error);
         });
     }
@@ -983,6 +1028,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     }
 
     if (audioRef.current) {
+      if (pendingLoadedMetadataHandlerRef.current) {
+        audioRef.current.removeEventListener(
+          "loadedmetadata",
+          pendingLoadedMetadataHandlerRef.current,
+        );
+        pendingLoadedMetadataHandlerRef.current = null;
+      }
       userPauseInFlightRef.current = true;
       intendedPlayingRef.current = false;
       resumePendingRef.current = false;
@@ -995,6 +1047,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setSessionId(null);
     setListenedSeconds(0);
+    setPlaybackErrorEpisodeId(null);
     listenedSecondsRef.current = 0;
     activeListeningSinceRef.current = null;
     playbackQueueRef.current = null;
@@ -1005,6 +1058,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     // Playback State
     currentEpisode,
     currentFeed,
+    playbackErrorEpisodeId,
     isPlaying,
     isLoading,
     currentTime,
