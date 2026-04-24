@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
 
 interface DailyStudyItem {
   date: string;
@@ -19,9 +28,64 @@ interface StudyTimeChartProps {
   dailyData: DailyStudyItem[];
 }
 
+interface StudyTimeTooltipState {
+  index: number;
+  left: number;
+  top: number;
+}
+
+const StudyTimeTooltip = ({
+  day,
+  position,
+}: {
+  day: DailyStudyItem;
+  position: StudyTimeTooltipState;
+}) => (
+  <div
+    aria-hidden="true"
+    className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
+    style={{ left: position.left, top: position.top }}
+  >
+    <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
+      <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
+        {day.date}
+      </div>
+      <div className="space-y-1.5 font-mono">
+        <div className="flex justify-between items-center text-text-primary font-bold">
+          <span>TOTAL</span>
+          <span>{Math.round(day.total / 60)}m</span>
+        </div>
+        <div className="h-px bg-border w-full" />
+        <div className="flex justify-between text-chart-1">
+          <span>Reading</span>
+          <span>{Math.round(day.reading / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-chart-3">
+          <span>Sentence</span>
+          <span>{Math.round(day.sentence_study / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-chart-4">
+          <span>Voice</span>
+          <span>{Math.round(day.voice / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-chart-2">
+          <span>Review</span>
+          <span>{Math.round((day.review || 0) / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-chart-6">
+          <span>Podcast</span>
+          <span>{Math.round((day.podcast || 0) / 60)}m</span>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
+  const [hoverTooltip, setHoverTooltip] =
+    useState<StudyTimeTooltipState | null>(null);
 
   const maxTime = Math.max(...(dailyData || []).map((d) => d.total), 1);
   const minChartWidth = Math.max(320, (dailyData || []).length * 10);
@@ -46,9 +110,11 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
   useEffect(() => {
     if (!dailyData || dailyData.length === 0) {
       setActiveBarIndex(null);
+      setHoverTooltip(null);
       return;
     }
 
+    setHoverTooltip(null);
     setActiveBarIndex((prevIndex) => {
       if (prevIndex === null) return dailyData.length - 1;
       return prevIndex >= dailyData.length ? dailyData.length - 1 : prevIndex;
@@ -67,6 +133,31 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     activeBarIndex !== null && activeBarIndex < dailyData.length
       ? dailyData[activeBarIndex]
       : null;
+  const hoverDay =
+    hoverTooltip !== null && hoverTooltip.index < dailyData.length
+      ? dailyData[hoverTooltip.index]
+      : null;
+
+  const showHoverTooltip = (
+    index: number,
+    event: MouseEvent<HTMLButtonElement> | FocusEvent<HTMLButtonElement>,
+  ) => {
+    if (typeof window === "undefined") return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverTooltip({
+      index,
+      ...getStudyTimeTooltipPosition({
+        triggerRect: {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+        },
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      }),
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -81,6 +172,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
         <div
           ref={scrollContainerRef}
           className="overflow-x-auto overscroll-x-contain pb-1"
+          onScroll={() => setHoverTooltip(null)}
         >
           <div
             className="relative h-40 min-w-full overflow-x-clip border-l border-b border-border flex items-end gap-1 px-2"
@@ -98,45 +190,13 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                   type="button"
                   className="flex-1 group/bar relative isolate flex flex-col justify-end hover:z-50 focus:outline-none"
                   style={{ height: "100%" }}
+                  onMouseEnter={(event) => showHoverTooltip(i, event)}
+                  onFocus={(event) => showHoverTooltip(i, event)}
+                  onMouseLeave={() => setHoverTooltip(null)}
+                  onBlur={() => setHoverTooltip(null)}
                   onClick={() => setActiveBarIndex(i)}
                   aria-label={`View study details for ${d.date}`}
                 >
-                  {/* Tooltip */}
-                  <div className="hidden md:block absolute top-0 left-1/2 -translate-x-1/2 -translate-y-6 opacity-0 group-hover/bar:opacity-100 transition-opacity pointer-events-none z-40">
-                    <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
-                      <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
-                        {d.date}
-                      </div>
-                      <div className="space-y-1.5 font-mono">
-                        <div className="flex justify-between items-center text-text-primary font-bold">
-                          <span>TOTAL</span>
-                          <span>{Math.round(d.total / 60)}m</span>
-                        </div>
-                        <div className="h-px bg-border w-full" />
-                        <div className="flex justify-between text-chart-1">
-                          <span>Reading</span>
-                          <span>{Math.round(d.reading / 60)}m</span>
-                        </div>
-                        <div className="flex justify-between text-chart-3">
-                          <span>Sentence</span>
-                          <span>{Math.round(d.sentence_study / 60)}m</span>
-                        </div>
-                        <div className="flex justify-between text-chart-4">
-                          <span>Voice</span>
-                          <span>{Math.round(d.voice / 60)}m</span>
-                        </div>
-                        <div className="flex justify-between text-chart-2">
-                          <span>Review</span>
-                          <span>{Math.round((d.review || 0) / 60)}m</span>
-                        </div>
-                        <div className="flex justify-between text-chart-6">
-                          <span>Podcast</span>
-                          <span>{Math.round((d.podcast || 0) / 60)}m</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
                   {/* Stacked Bar */}
                   <div
                     className={`relative z-10 w-full flex flex-col justify-end overflow-hidden rounded-t-sm ${activeBarIndex === i ? "ring-2 ring-accent-primary/60" : ""}`}
@@ -177,6 +237,12 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
             })}
           </div>
         </div>
+        {hoverDay && hoverTooltip && typeof document !== "undefined"
+          ? createPortal(
+              <StudyTimeTooltip day={hoverDay} position={hoverTooltip} />,
+              document.body,
+            )
+          : null}
       </div>
 
       {activeDay ? (
