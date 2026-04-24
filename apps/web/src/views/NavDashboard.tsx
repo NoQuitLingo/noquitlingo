@@ -279,6 +279,26 @@ const mergeShelfItemsWithCoverPayload = (
   return changed ? merged : currentItems;
 };
 
+const buildEpubCoverMap = (
+  catalogItems: EpubCatalogItem[],
+): Record<string, string> => {
+  const coverMap: Record<string, string> = {};
+  for (const item of catalogItems) {
+    if (!item || typeof item !== "object") continue;
+    const key =
+      typeof item.filename === "string" && item.filename.trim()
+        ? item.filename.trim()
+        : typeof item.id === "string" && item.id.trim()
+          ? item.id.trim()
+          : "";
+    const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
+    if (key && thumb) {
+      coverMap[key] = thumb;
+    }
+  }
+  return coverMap;
+};
+
 export default function NavDashboard() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -494,7 +514,6 @@ export default function NavDashboard() {
         const {
           subscriptions: subItems,
           downloads,
-          catalogItems,
           continueItems,
         } = await bootstrap.critical;
 
@@ -509,24 +528,20 @@ export default function NavDashboard() {
 
         setSubscriptions(subItems);
         setDownloads(downloads);
-
-        const coverMap: Record<string, string> = {};
-        for (const item of catalogItems) {
-          if (!item || typeof item !== "object") continue;
-          const key =
-            typeof item.filename === "string" && item.filename.trim()
-              ? item.filename.trim()
-              : typeof item.id === "string" && item.id.trim()
-                ? item.id.trim()
-                : "";
-          const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
-          if (key && thumb) {
-            coverMap[key] = thumb;
-          }
-        }
-        setEpubCoverByItemId(coverMap);
-
         setContinueRecords(continueItems);
+        setEpubCoverByItemId({});
+
+        void bootstrap.epubCatalog.then((catalogItems) => {
+          if (
+            !isCurrentDashboardRequest(
+              requestVersion,
+              dashboardRequestVersionRef.current,
+            )
+          ) {
+            return;
+          }
+          setEpubCoverByItemId(buildEpubCoverMap(catalogItems));
+        });
 
         void bootstrap.podcastFeeds.then((podcastItems) => {
           if (

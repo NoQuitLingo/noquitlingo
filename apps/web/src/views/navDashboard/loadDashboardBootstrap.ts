@@ -21,12 +21,10 @@ export interface DashboardBootstrapFetchers<
 export interface DashboardCriticalData<
   SubscriptionItem,
   DownloadItem,
-  EpubCatalogItem,
   ContinueItem,
 > {
   subscriptions: SubscriptionItem[];
   downloads: DownloadItem[];
-  catalogItems: EpubCatalogItem[];
   continueItems: ContinueItem[];
 }
 
@@ -60,19 +58,22 @@ export function loadDashboardBootstrap<
   const critical = Promise.all([
     fetchers.getSubscriptions(),
     fetchers.getDownloads(),
-    fetchers.getEpubCatalog(),
     fetchers.getContinueItems(),
-  ]).then(([subscriptionResp, downloadResp, catalogResp, continueResp]) => ({
+  ]).then(([subscriptionResp, downloadResp, continueResp]) => ({
     subscriptions: normalizeItems(subscriptionResp),
     downloads: normalizeItems(downloadResp),
-    catalogItems: normalizeItems(catalogResp),
     continueItems: normalizeItems(continueResp),
   }));
+
+  const epubCatalog = fetchers
+    .getEpubCatalog()
+    .then((value) => normalizeItems(value))
+    .catch(() => [] as EpubCatalogItem[]);
 
   const podcastFeeds = fetchers
     .getPodcastFeeds()
     .then((value) => normalizePodcastFeeds(value))
     .catch(() => [] as PodcastFeedItem[]);
 
-  return { critical, podcastFeeds };
+  return { critical, epubCatalog, podcastFeeds };
 }
