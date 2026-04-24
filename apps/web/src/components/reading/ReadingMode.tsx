@@ -255,6 +255,15 @@ const ReadingMode = () => {
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
+  const orderedLookupItems = useMemo(() => {
+    return [...lookupItems].sort((a, b) => {
+      const aTs = Date.parse(a.createdAt || "");
+      const bTs = Date.parse(b.createdAt || "");
+      const safeATs = Number.isFinite(aTs) ? aTs : 0;
+      const safeBTs = Number.isFinite(bTs) ? bTs : 0;
+      return safeBTs - safeATs;
+    });
+  }, [lookupItems]);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
@@ -1454,7 +1463,7 @@ const ReadingMode = () => {
                   history.
                 </div>
               )}
-              {lookupItems.map((item) => (
+              {orderedLookupItems.map((item) => (
                 <div
                   key={item.key}
                   className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
@@ -1540,7 +1549,7 @@ const ReadingMode = () => {
             <div className="text-[11px] text-text-muted uppercase tracking-wider">
               Lookups
             </div>
-            {lookupItems.map((item) => (
+            {orderedLookupItems.map((item) => (
               <div
                 key={item.key}
                 className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
