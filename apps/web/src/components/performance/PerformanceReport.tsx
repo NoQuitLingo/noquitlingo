@@ -164,9 +164,9 @@ const PerformanceReport = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-7xl p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
+        <div className="relative z-10 mx-auto max-w-7xl p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-5 sm:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           {/* Header */}
-          <header className="mb-4 flex flex-col justify-between gap-6">
+          <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
             {/* Date Range Selector */}
             <div className="flex flex-col items-end gap-4">
               <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
@@ -228,20 +228,20 @@ const PerformanceReport = () => {
           ) : (
             <>
               {/* KPI Cards Row */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-12">
+              <div className="mb-8 grid grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
                 {/* Study Time Card */}
-                <div className="group relative overflow-hidden rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50">
+                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-accent-primary/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <Clock
-                    className="text-accent-primary mb-4 w-8 h-8 opacity-80"
+                    className="text-accent-primary mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
                     {formatDuration(study_time?.total_minutes || 0)}
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Total Time
                   </div>
-                  <div className="text-[10px] mt-2 text-accent-primary/70 uppercase tracking-wider font-mono">
+                  <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-accent-primary/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
                     Last {days} days
                   </div>
 
@@ -250,52 +250,52 @@ const PerformanceReport = () => {
                 </div>
 
                 {/* Reading Words Card */}
-                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-accent-secondary/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <BookOpen
-                    className="text-accent-secondary mb-4 w-8 h-8 opacity-80"
+                    className="text-accent-secondary mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
                     {formatWordCount(reading_stats?.total_words || 0)}
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Words Read
                   </div>
                   <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-accent-secondary/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Articles Count Card */}
-                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-info/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <FileText
-                    className="text-semantic-info mb-4 w-8 h-8 opacity-80"
+                    className="text-semantic-info mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
                     {reading_stats?.articles_count || 0}
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Articles
                   </div>
                   <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-info/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Clear Rate Card */}
-                <div className="group relative rounded-2xl border border-border bg-bg-surface/95 p-6 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50">
+                <div className="group relative min-w-0 rounded-xl border border-border bg-bg-surface/95 p-3 shadow-xl backdrop-blur-xl transition-all hover:border-semantic-warning/50 sm:rounded-2xl sm:p-5 md:p-6">
                   <Target
-                    className="text-semantic-warning mb-4 w-8 h-8 opacity-80"
+                    className="text-semantic-warning mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-2 text-3xl font-mono font-bold tracking-tighter text-text-primary md:text-4xl">
+                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
                     {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                     Clear Rate
                   </div>
                   <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-semantic-warning/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </div>
 
-              <div className="mb-12">
+              <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card
                   title="Daily Trends"
                   icon={BarChart2}
@@ -346,7 +346,7 @@ const PerformanceReport = () => {
                 </Card>
               </div>
 
-              <div className="mb-12">
+              <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card title="Learning Activity" icon={BarChart2}>
                   <StudyContributionGraph
                     dailyData={
@@ -358,7 +358,7 @@ const PerformanceReport = () => {
                 </Card>
               </div>
 
-              <div className="mb-12">
+              <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card title="Podcast Listening Ranking" icon={BarChart2}>
                   <PodcastChannelRanking
                     channels={studyTimeDetail?.podcast_channels || []}
@@ -447,7 +447,7 @@ const PerformanceReport = () => {
                 </Card>
               )}
 
-              <div className="mt-6">
+              <div className="mt-4 sm:mt-6">
                 <Card title="Memory Curve" icon={Brain}>
                   {memory_curve && memory_curve.total_words_analyzed > 0 ? (
                     <MemoryCurveChart data={memory_curve} />
