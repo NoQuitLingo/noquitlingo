@@ -26,6 +26,7 @@ class PodcastSessionService:
     PODCAST_V2_MAX_STEP_SECONDS = 30.0
     PODCAST_V2_MAX_CLOCK_SKEW_SECONDS = 20.0
     PODCAST_V2_TOKEN_REQUIRED_REASONS = {"hidden", "pagehide"}
+    PODCAST_STATS_CACHE_BUMP_INTERVAL_SECONDS = 45
 
     def __init__(self, update_episode_state_callback: Callable[..., Any]):
         self._update_episode_state = update_episode_state_callback
@@ -198,7 +199,11 @@ class PodcastSessionService:
         await db.refresh(session)
 
         if applied_delta_seconds > 0:
-            await cache_service.bump_version("podcast", session.user_id)
+            await cache_service.bump_version_throttled(
+                "podcast",
+                session.user_id,
+                self.PODCAST_STATS_CACHE_BUMP_INTERVAL_SECONDS,
+            )
 
         return {
             "accepted": True,
@@ -315,7 +320,11 @@ class PodcastSessionService:
         )
 
         if int(session.total_active_seconds or 0) > previous_total_active_seconds:
-            await cache_service.bump_version("podcast", session.user_id)
+            await cache_service.bump_version_throttled(
+                "podcast",
+                session.user_id,
+                self.PODCAST_STATS_CACHE_BUMP_INTERVAL_SECONDS,
+            )
 
         return session
 
@@ -362,6 +371,10 @@ class PodcastSessionService:
         )
 
         if int(session.total_active_seconds or 0) > previous_total_active_seconds:
-            await cache_service.bump_version("podcast", session.user_id)
+            await cache_service.bump_version_throttled(
+                "podcast",
+                session.user_id,
+                self.PODCAST_STATS_CACHE_BUMP_INTERVAL_SECONDS,
+            )
 
         return session

@@ -19,6 +19,7 @@ class CacheService:
         self._default_ttl = max(int(settings.CACHE_DEFAULT_TTL_SECONDS or 120), 1)
         self._memory_store: dict[str, tuple[float, Any]] = {}
         self._version_store: dict[str, int] = {}
+        self._version_bump_times: dict[str, float] = {}
         self._lock = asyncio.Lock()
 
         if self._backend != "memory":
@@ -72,6 +73,24 @@ class CacheService:
         async with self._lock:
             current = self._version_store.get(key, 0) + 1
             self._version_store[key] = current
+            self._version_bump_times[key] = time.time()
+            return current
+
+    async def bump_version_throttled(
+        self, domain: str, user_id: str, min_interval_seconds: int
+    ) -> int:
+        key = self.namespaced("ver", domain, "u", user_id)
+        min_interval = max(int(min_interval_seconds or 1), 1)
+        now = time.time()
+        async with self._lock:
+            current = self._version_store.get(key, 0)
+            last_bumped_at = self._version_bump_times.get(key)
+            if last_bumped_at is not None and now - last_bumped_at < min_interval:
+                return current
+
+            current += 1
+            self._version_store[key] = current
+            self._version_bump_times[key] = now
             return current
 
 

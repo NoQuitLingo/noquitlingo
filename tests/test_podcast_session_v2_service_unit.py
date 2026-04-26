@@ -291,13 +291,15 @@ async def test_v2_ingest_recovers_long_background_gap_from_position_delta(
 
     bumped = []
 
-    async def fake_bump_version(domain: str, user_id: str) -> int:
-        bumped.append((domain, user_id))
+    async def fake_bump_version(
+        domain: str, user_id: str, min_interval_seconds: int
+    ) -> int:
+        bumped.append((domain, user_id, min_interval_seconds))
         return len(bumped)
 
     monkeypatch.setattr(
         podcast_session_service_module.cache_service,
-        "bump_version",
+        "bump_version_throttled",
         fake_bump_version,
     )
 
@@ -336,7 +338,7 @@ async def test_v2_ingest_recovers_long_background_gap_from_position_delta(
     assert second is not None
     assert second["applied_delta_seconds"] == 3600
     assert second["server_total_active_seconds"] == 3600
-    assert bumped == [("podcast", "u1")]
+    assert bumped == [("podcast", "u1", 45)]
 
 
 @pytest.mark.asyncio
@@ -455,13 +457,15 @@ async def test_legacy_update_and_end_bump_podcast_cache_when_totals_increase(
 
     bumped = []
 
-    async def fake_bump_version(domain: str, user_id: str) -> int:
-        bumped.append((domain, user_id))
+    async def fake_bump_version(
+        domain: str, user_id: str, min_interval_seconds: int
+    ) -> int:
+        bumped.append((domain, user_id, min_interval_seconds))
         return len(bumped)
 
     monkeypatch.setattr(
         podcast_session_service_module.cache_service,
-        "bump_version",
+        "bump_version_throttled",
         fake_bump_version,
     )
 
@@ -482,4 +486,4 @@ async def test_legacy_update_and_end_bump_podcast_cache_when_totals_increase(
 
     assert updated is not None
     assert ended is not None
-    assert bumped == [("podcast", "u1"), ("podcast", "u1")]
+    assert bumped == [("podcast", "u1", 45), ("podcast", "u1", 45)]
