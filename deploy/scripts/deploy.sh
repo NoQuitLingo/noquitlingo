@@ -474,6 +474,13 @@ until compose exec postgres pg_isready -U "$DB_USER"; do
   sleep 2
 done
 
+echo -e "${YELLOW}Ensuring pg_stat_statements extension exists...${NC}"
+compose exec -T postgres psql \
+    -U "$DB_USER" \
+    -d "$DB_NAME" \
+    -v ON_ERROR_STOP=1 \
+    -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+
 # 5. Run Migrations
 echo -e "\n${YELLOW}5. Running database migrations...${NC}"
 compose exec app alembic upgrade head
