@@ -47,6 +47,10 @@ import {
   type ReadingLookupLogItem,
   upsertLookupItem,
 } from "../../src/features/reading/lookupItems";
+import {
+  addReadingReviewSignal,
+  type ReadingReviewSignalMap,
+} from "../../src/features/reading/readingReviewSignals";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
 import {
   getReaderLoadRestorePlan,
@@ -126,6 +130,7 @@ function ReadingScreen() {
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
+  const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>({});
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
@@ -142,6 +147,11 @@ function ReadingScreen() {
   const returnToReadingReview = useCallback(() => {
     router.replace(mobileRoutes.tabReview({ tab: "reading" }) as never);
   }, [router]);
+
+  const reviewSignalsList = useMemo(
+    () => Object.values(reviewSignals),
+    [reviewSignals],
+  );
 
   useEffect(() => {
     if (
@@ -190,12 +200,12 @@ function ReadingScreen() {
     try {
       await apiPost(`/api/content-review/items/${reviewItemId}/complete`, {
         review_session_id: reviewSessionId,
-        signal_count: 0,
-        signals: [],
+        signal_count: reviewSignalsList.length,
+        signals: reviewSignalsList,
         result_summary: {
           source_id: article?.source_id || id || "",
           title: article?.title || "",
-          signal_count: 0,
+          signal_count: reviewSignalsList.length,
         },
       });
       returnToReadingReview();
@@ -205,7 +215,7 @@ function ReadingScreen() {
     } finally {
       setIsReviewSubmitting(false);
     }
-  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId]);
+  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId, reviewSignalsList]);
 
   const abandonContentReview = useCallback(() => {
     if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
@@ -227,7 +237,7 @@ function ReadingScreen() {
                 result_summary: {
                   source_id: article?.source_id || id || "",
                   title: article?.title || "",
-                  signal_count: 0,
+                  signal_count: reviewSignalsList.length,
                   reason: "manual_abandon",
                 },
               });
@@ -242,7 +252,7 @@ function ReadingScreen() {
         },
       ],
     );
-  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId]);
+  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId, reviewSignalsList.length]);
 
   // Sentence Inspector State
   const [inspectorVisible, setInspectorVisible] = useState(false);
@@ -404,6 +414,7 @@ function ReadingScreen() {
     setLookupLoadFailed(false);
     setIsLookupBootstrapReady(false);
     setSuppressedLookupTexts([]);
+    setReviewSignals({});
     setIsAccessTokenReady(false);
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
@@ -620,6 +631,17 @@ function ReadingScreen() {
       sourceType: "epub",
       sourceId: normalizedSourceId || null,
     });
+
+    if (isContentReviewMode && normalizedSourceId) {
+      setReviewSignals((prev) =>
+        addReadingReviewSignal(prev, {
+          sourceId: normalizedSourceId,
+          sentenceIndex,
+          sentence,
+          text: normalizedText,
+        }),
+      );
+    }
   };
 
   const handleSentenceClick = (text: string) => {
@@ -922,7 +944,7 @@ function ReadingScreen() {
             {isReviewSessionLoading
               ? "Starting review session..."
               : reviewSessionId
-                ? `Review session #${reviewSessionId} is active.`
+                ? `Review session #${reviewSessionId} is active. ${reviewSignalsList.length} difficulty signal${reviewSignalsList.length === 1 ? "" : "s"} marked.`
                 : "Review session unavailable."}
           </Text>
           <View className="flex-row gap-2 mt-3">

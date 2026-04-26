@@ -8,12 +8,34 @@ export interface VocabularyLogRequest {
 }
 
 export interface VocabularyContext {
+  id?: number;
   source_type: string;
   source_id?: string;
+  source_title?: string | null;
+  source_label?: string | null;
   context_sentence: string;
   created_at: string;
   word: string;
 }
+
+export interface VocabularyContextQueryOptions {
+  limit?: number;
+  excludeSentence?: string;
+}
+
+const buildVocabularyContextQuery = (
+  word: string,
+  options: VocabularyContextQueryOptions = {},
+) => {
+  const params = new URLSearchParams({ word });
+  if (options.limit && options.limit > 0) {
+    params.set("limit", String(options.limit));
+  }
+  if (options.excludeSentence && options.excludeSentence.trim()) {
+    params.set("exclude_sentence", options.excludeSentence.trim());
+  }
+  return params.toString();
+};
 
 export interface DifficultWordsResponse {
   words: string[];
@@ -39,10 +61,24 @@ export const vocabularyApi = {
    */
   async getContexts(
     word: string,
-    limit: number = 50,
+    options: number | VocabularyContextQueryOptions = 50,
+  ): Promise<VocabularyContext[]> {
+    const queryOptions =
+      typeof options === "number" ? { limit: options } : options;
+    return apiGet(
+      `/api/vocabulary/contexts?${buildVocabularyContextQuery(word, queryOptions)}`,
+    );
+  },
+
+  /**
+   * Explore other usages for a word/collocation across learning material.
+   */
+  async getUsages(
+    word: string,
+    options: VocabularyContextQueryOptions = {},
   ): Promise<VocabularyContext[]> {
     return apiGet(
-      `/api/vocabulary/contexts?word=${encodeURIComponent(word)}&limit=${limit}`,
+      `/api/vocabulary/usages?${buildVocabularyContextQuery(word, options)}`,
     );
   },
 

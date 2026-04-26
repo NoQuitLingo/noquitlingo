@@ -7,11 +7,30 @@ import {
   ScrollView,
   ActivityIndicator,
 } from "react-native";
-import { Volume2, X, Bookmark, Loader2, Sparkles } from "lucide-react-native";
+import {
+  Volume2,
+  X,
+  Bookmark,
+  Loader2,
+  Sparkles,
+  Brain,
+  BookOpen,
+  Mic,
+  Calendar,
+} from "lucide-react-native";
+import { vocabularyApi } from "@lumoralingo/api";
 import DictionaryResults from "./DictionaryResults";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
+import {
+  getVocabularySourceLabel,
+  groupVocabularyUsagesBySource,
+  type VocabularyContextItem,
+  type VocabularyUsageGroup,
+} from "./dictionaryContextItems";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+
+type ActiveTab = "LDOCE" | "Collins" | "USAGES" | "HISTORY";
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -32,6 +51,155 @@ interface DictionaryModalProps {
   onAddToReview?: (word: string) => void;
   onPlayAudio: (text: string) => void;
   currentSentenceContext: string;
+}
+
+const formatContextDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
+const getSourceIcon = (sourceType: string) => {
+  if (sourceType.includes("epub")) return BookOpen;
+  if (sourceType.includes("podcast")) return Mic;
+  return Sparkles;
+};
+
+function VocabularyContextCard({
+  item,
+  contextCount,
+}: {
+  item: VocabularyContextItem;
+  contextCount?: number;
+}) {
+  const SourceIcon = getSourceIcon(item.source_type || "");
+
+  return (
+    <View
+      className="mb-3 rounded-xl border border-border bg-bg-elevated p-4"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <View className="flex-row items-center justify-between mb-2">
+        <View className="flex-row items-center flex-1 mr-3">
+          <View className="rounded bg-bg-surface p-1 mr-2">
+            <SourceIcon size={12} color="#0284c7" />
+          </View>
+          <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
+            {(item.source_type || "source").replace(/_/g, " ")}
+          </Text>
+        </View>
+        <View className="flex-row items-center">
+          <Calendar size={11} color="#6b7280" />
+          <Text className="text-[10px] text-text-muted font-mono ml-1">
+            {formatContextDate(item.created_at)}
+          </Text>
+        </View>
+      </View>
+
+      <Text
+        className="text-xs font-medium text-text-secondary mb-2"
+        numberOfLines={1}
+      >
+        {getVocabularySourceLabel(item)}
+        {contextCount && contextCount > 1 ? ` (${contextCount} contexts)` : ""}
+      </Text>
+
+      <Text className="text-text-secondary text-sm leading-6 font-serif">
+        {item.context_sentence}
+      </Text>
+    </View>
+  );
+}
+
+function VocabularyContextSection({
+  activeTab,
+  history,
+  groupedUsages,
+  isHistoryLoading,
+  isUsagesLoading,
+}: {
+  activeTab: "USAGES" | "HISTORY";
+  history: VocabularyContextItem[];
+  groupedUsages: VocabularyUsageGroup[];
+  isHistoryLoading: boolean;
+  isUsagesLoading: boolean;
+}) {
+  const isUsages = activeTab === "USAGES";
+  const isLoading = isUsages ? isUsagesLoading : isHistoryLoading;
+  const contextCount = isUsages
+    ? groupedUsages.reduce((total, group) => total + group.items.length, 0)
+    : history.length;
+
+  return (
+    <View className="mx-4 mt-4">
+      <View className="flex-row items-center justify-between mb-3">
+        <View className="flex-row items-center">
+          <Brain size={14} color="#0284c7" />
+          <Text className="text-accent-info text-xs font-bold uppercase tracking-wider font-mono ml-2">
+            {isUsages ? "Other Usages" : "Lookup History"}
+          </Text>
+        </View>
+        <Text className="text-[10px] text-text-muted font-mono uppercase">
+          {isUsages ? `${contextCount} / 10 contexts` : `${contextCount} encounters`}
+        </Text>
+      </View>
+
+      {isLoading ? (
+        <View
+          className="rounded-xl border border-border bg-bg-elevated p-4 flex-row items-center"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <ActivityIndicator size="small" color="#0284c7" />
+          <Text className="text-text-muted text-xs ml-2 font-mono">
+            {isUsages ? "Loading other usages..." : "Loading lookup history..."}
+          </Text>
+        </View>
+      ) : isUsages ? (
+        groupedUsages.length === 0 ? (
+          <View
+            className="rounded-xl border border-border bg-bg-elevated p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="text-text-muted text-xs leading-5">
+              No other usages found yet. Keep reading more articles to build context coverage.
+            </Text>
+          </View>
+        ) : (
+          groupedUsages.map((group, groupIdx) => (
+            <VocabularyContextCard
+              key={`${group.sourceType}:${group.sourceLabel}:${groupIdx}`}
+              item={{
+                ...group.items[0],
+                source_type: group.sourceType,
+                source_title: group.sourceLabel,
+                created_at: group.createdAt,
+                context_sentence: group.items
+                  .map((entry) => entry.context_sentence)
+                  .join("\n\n"),
+              }}
+              contextCount={group.items.length}
+            />
+          ))
+        )
+      ) : history.length === 0 ? (
+        <View
+          className="rounded-xl border border-border bg-bg-elevated p-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-text-muted text-xs leading-5">
+            No history yet. Click words or collocations while reading, then reopen this tab.
+          </Text>
+        </View>
+      ) : (
+        history.map((item, idx) => (
+          <VocabularyContextCard
+            key={`${item.id ?? idx}:${item.created_at}`}
+            item={item}
+          />
+        ))
+      )}
+    </View>
+  );
 }
 
 export function DictionaryModal({
@@ -56,6 +224,10 @@ export function DictionaryModal({
 }: DictionaryModalProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const [history, setHistory] = useState<VocabularyContextItem[]>([]);
+  const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [isUsagesLoading, setIsUsagesLoading] = useState(false);
 
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
@@ -88,15 +260,78 @@ export function DictionaryModal({
     resetScrollPosition();
   }, [resetToken, visible]);
 
-  const defaultTab = useMemo(() => {
+  const defaultTab = useMemo<ActiveTab>(() => {
     if (inspectorData?.ldoce?.found) return "LDOCE";
     if (inspectorData?.collins?.found) return "Collins";
     return "LDOCE";
   }, [inspectorData]);
 
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("LDOCE");
+
+  useEffect(() => {
+    if (visible) {
+      setActiveTab(defaultTab);
+    }
+  }, [defaultTab, resetToken, visible]);
+
+  useEffect(() => {
+    if (!visible || !selectedWord) {
+      setHistory([]);
+      setUsages([]);
+      setIsHistoryLoading(false);
+      setIsUsagesLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setHistory([]);
+    setUsages([]);
+    setIsHistoryLoading(true);
+    setIsUsagesLoading(true);
+
+    vocabularyApi
+      .getContexts(selectedWord, { limit: 30 })
+      .then((items) => {
+        if (!cancelled && Array.isArray(items)) {
+          setHistory(items as VocabularyContextItem[]);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load mobile lookup history", error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsHistoryLoading(false);
+      });
+
+    vocabularyApi
+      .getUsages(selectedWord, {
+        limit: 10,
+        excludeSentence: currentSentenceContext || undefined,
+      })
+      .then((items) => {
+        if (!cancelled && Array.isArray(items)) {
+          setUsages(items as VocabularyContextItem[]);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load mobile word usages", error);
+      })
+      .finally(() => {
+        if (!cancelled) setIsUsagesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSentenceContext, selectedWord, visible]);
+
+  const groupedUsages = useMemo(
+    () => groupVocabularyUsagesBySource(usages),
+    [usages],
+  );
 
   const effectiveTab = useMemo(() => {
+    if (activeTab === "USAGES" || activeTab === "HISTORY") return activeTab;
     if (activeTab === "LDOCE" && inspectorData?.ldoce?.found) return "LDOCE";
     if (activeTab === "Collins" && inspectorData?.collins?.found)
       return "Collins";
@@ -282,13 +517,12 @@ export function DictionaryModal({
             )}
 
             {/* Dictionary Tabs */}
-            {inspectorData &&
-              (inspectorData.ldoce?.found || inspectorData.collins?.found) && (
+            {selectedWord && (
                 <View
                   className="flex-row border-b border-border mx-4"
                   style={nativeWindFallbacks.borderBottomDefault}
                 >
-                  {inspectorData.ldoce?.found && (
+                  {inspectorData?.ldoce?.found && (
                     <TouchableOpacity
                       onPress={() => setActiveTab("LDOCE")}
                       className={`flex-1 py-3 ${
@@ -313,7 +547,7 @@ export function DictionaryModal({
                       </Text>
                     </TouchableOpacity>
                   )}
-                  {inspectorData.collins?.found && (
+                  {inspectorData?.collins?.found && (
                     <TouchableOpacity
                       onPress={() => setActiveTab("Collins")}
                       className={`flex-1 py-3 ${
@@ -338,6 +572,52 @@ export function DictionaryModal({
                       </Text>
                     </TouchableOpacity>
                   )}
+                  <TouchableOpacity
+                    onPress={() => setActiveTab("USAGES")}
+                    className={`flex-1 py-3 ${
+                      effectiveTab === "USAGES"
+                        ? "border-b-2 border-accent-info bg-accent-info/5"
+                        : ""
+                    }`}
+                    style={
+                      effectiveTab === "USAGES"
+                        ? nativeWindFallbacks.infoBottomBorder
+                        : nativeWindFallbacks.borderBottomTransparent
+                    }
+                  >
+                    <Text
+                      className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+                        effectiveTab === "USAGES"
+                          ? "text-accent-info"
+                          : "text-text-muted"
+                      }`}
+                    >
+                      Usages ({usages.length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setActiveTab("HISTORY")}
+                    className={`flex-1 py-3 ${
+                      effectiveTab === "HISTORY"
+                        ? "border-b-2 border-accent-info bg-accent-info/5"
+                        : ""
+                    }`}
+                    style={
+                      effectiveTab === "HISTORY"
+                        ? nativeWindFallbacks.infoBottomBorder
+                        : nativeWindFallbacks.borderBottomTransparent
+                    }
+                  >
+                    <Text
+                      className={`text-center text-[10px] font-bold uppercase tracking-wider ${
+                        effectiveTab === "HISTORY"
+                          ? "text-accent-info"
+                          : "text-text-muted"
+                      }`}
+                    >
+                      History ({history.length})
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -365,20 +645,45 @@ export function DictionaryModal({
               </View>
             )}
 
-            {inspectorData?.found === false && (
+            {effectiveTab === "USAGES" && (
+              <VocabularyContextSection
+                activeTab="USAGES"
+                history={history}
+                groupedUsages={groupedUsages}
+                isHistoryLoading={isHistoryLoading}
+                isUsagesLoading={isUsagesLoading}
+              />
+            )}
+
+            {effectiveTab === "HISTORY" && (
+              <VocabularyContextSection
+                activeTab="HISTORY"
+                history={history}
+                groupedUsages={groupedUsages}
+                isHistoryLoading={isHistoryLoading}
+                isUsagesLoading={isUsagesLoading}
+              />
+            )}
+
+            {inspectorData?.found === false &&
+              effectiveTab !== "USAGES" &&
+              effectiveTab !== "HISTORY" && (
               <View className="mx-4 mt-4 text-text-secondary text-center py-8">
                 <Text className="text-lg font-serif mb-2">Word not found</Text>
                 <Text className="text-sm font-mono text-text-muted">
                   "{selectedWord}" is not in dictionaries.
                 </Text>
               </View>
-            )}
+              )}
 
-            {!inspectorData && !isInspecting && (
+            {!inspectorData &&
+              !isInspecting &&
+              effectiveTab !== "USAGES" &&
+              effectiveTab !== "HISTORY" && (
               <Text className="text-accent-danger text-center text-sm py-8 font-mono mx-4">
                 Failed to load definition
               </Text>
-            )}
+              )}
           </ScrollView>
 
           {/* Footer Actions */}
