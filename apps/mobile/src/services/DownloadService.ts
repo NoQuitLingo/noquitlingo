@@ -9,11 +9,41 @@ import {
 } from "expo-file-system/legacy";
 import { useDownloadStore } from "@lumoralingo/store";
 import type { PodcastEpisode } from "@lumoralingo/api";
+import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
+import {
+  getScopedPodcastActiveDownload,
+  getScopedPodcastDownload,
+} from "../features/podcast/downloadScope";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
 
+const hashScopeId = (value: string) => {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash << 5) - hash + value.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(36);
+};
+
+const buildDownloadKey = (scopeId: string, episodeId: number) =>
+  `${scopeId}:${episodeId}`;
+
 class DownloadService {
-  private downloadResumables: Record<number, DownloadResumable> = {};
+  private downloadResumables: Record<string, DownloadResumable> = {};
+
+  private async getDownloadScope() {
+    return getActiveMobilePersistenceScope();
+  }
+
+  private async ensurePodcastDirectory(scopeId: string) {
+    const scopedDir = `${PODCAST_DIR}${hashScopeId(scopeId)}/`;
+    const dirInfo = await getInfoAsync(scopedDir);
+    if (!dirInfo.exists) {
+      await makeDirectoryAsync(scopedDir, { intermediates: true });
+    }
+    return scopedDir;
+  }
 
   async init() {
     // Ensure podcast directory exists
@@ -33,10 +63,15 @@ class DownloadService {
         console.log(
           `[DownloadService] Marking orphaned download as paused: ${item.episode?.title || item.episodeId}`,
         );
-        store.updateActiveDownload(item.episodeId, {
-          status: "paused",
-          error: "Interrupted by app restart",
-        });
+        store.updateActiveDownload(
+          item.episodeId,
+          {
+            status: "paused",
+            error: "Interrupted by app restart",
+            scopeId: item.scopeId,
+          },
+          item.scopeId,
+        );
       }
     }
 
@@ -52,7 +87,12 @@ class DownloadService {
    */
   async retryDownload(episodeId: number) {
     const store = useDownloadStore.getState();
-    const activeDownload = store.activeDownloads[episodeId];
+    const scope = await this.getDownloadScope();
+    const activeDownload = getScopedPodcastActiveDownload(
+      store.activeDownloads,
+      episodeId,
+      scope.scopeId,
+    );
 
     if (!activeDownload?.episode) {
       console.error("Cannot retry: no episode data for", episodeId);
@@ -60,25 +100,37 @@ class DownloadService {
     }
 
     // Remove old active download and start fresh
-    store.removeActiveDownload(episodeId);
+    store.removeActiveDownload(episodeId, scope.scopeId);
     await this.downloadEpisode(activeDownload.episode);
   }
 
   async downloadEpisode(episode: PodcastEpisode) {
     const store = useDownloadStore.getState();
+    const scope = await this.getDownloadScope();
+    const scopeId = scope.scopeId;
 
-    if (store.downloads[episode.id] || store.activeDownloads[episode.id]) {
+    if (
+      getScopedPodcastDownload(store.downloads, episode.id, scopeId) ||
+      getScopedPodcastActiveDownload(store.activeDownloads, episode.id, scopeId)
+    ) {
       return;
     }
 
-    const localPath = PODCAST_DIR + `${episode.id}.mp3`;
+    const podcastDir = await this.ensurePodcastDirectory(scopeId);
+    const localPath = podcastDir + `${episode.id}.mp3`;
+    const downloadKey = buildDownloadKey(scopeId, episode.id);
 
     // Initialize active download with episode data for display
-    store.updateActiveDownload(episode.id, {
-      episode,
-      status: "downloading",
-      progress: 0,
-    });
+    store.updateActiveDownload(
+      episode.id,
+      {
+        episode,
+        status: "downloading",
+        progress: 0,
+        scopeId,
+      },
+      scopeId,
+    );
 
     const callback = (downloadProgress: DownloadProgressData) => {
       const expected = downloadProgress.totalBytesExpectedToWrite;
@@ -87,7 +139,7 @@ class DownloadService {
       }
 
       const progress = downloadProgress.totalBytesWritten / expected;
-      store.updateActiveDownload(episode.id, { progress });
+      store.updateActiveDownload(episode.id, { progress, scopeId }, scopeId);
     };
 
     const downloadResumable = createDownloadResumable(
@@ -97,7 +149,7 @@ class DownloadService {
       callback,
     );
 
-    this.downloadResumables[episode.id] = downloadResumable;
+    this.downloadResumables[downloadKey] = downloadResumable;
 
     try {
       const result = await downloadResumable.downloadAsync();
@@ -116,37 +168,56 @@ class DownloadService {
           }
         }
 
-        store.addDownload(episode, result.uri, size);
-        store.removeActiveDownload(episode.id);
-        delete this.downloadResumables[episode.id];
+        store.addDownload(episode, result.uri, size, scopeId);
+        store.removeActiveDownload(episode.id, scopeId);
+        delete this.downloadResumables[downloadKey];
       }
     } catch (e) {
       console.error("Download failed", e);
-      store.updateActiveDownload(episode.id, {
-        status: "error",
-        error: "Download failed",
-      });
-      delete this.downloadResumables[episode.id];
+      store.updateActiveDownload(
+        episode.id,
+        {
+          status: "error",
+          error: "Download failed",
+          scopeId,
+        },
+        scopeId,
+      );
+      delete this.downloadResumables[downloadKey];
     }
   }
 
   async pauseDownload(episodeId: number) {
-    const resumable = this.downloadResumables[episodeId];
+    const scope = await this.getDownloadScope();
+    const resumable = this.downloadResumables[
+      buildDownloadKey(scope.scopeId, episodeId)
+    ];
     if (resumable) {
       await resumable.pauseAsync();
       useDownloadStore
         .getState()
-        .updateActiveDownload(episodeId, { status: "paused" });
+        .updateActiveDownload(
+          episodeId,
+          { status: "paused", scopeId: scope.scopeId },
+          scope.scopeId,
+        );
     }
   }
 
   async resumeDownload(episodeId: number) {
-    const resumable = this.downloadResumables[episodeId];
+    const scope = await this.getDownloadScope();
+    const resumable = this.downloadResumables[
+      buildDownloadKey(scope.scopeId, episodeId)
+    ];
     if (resumable) {
       await resumable.resumeAsync();
       useDownloadStore
         .getState()
-        .updateActiveDownload(episodeId, { status: "downloading" });
+        .updateActiveDownload(
+          episodeId,
+          { status: "downloading", scopeId: scope.scopeId },
+          scope.scopeId,
+        );
       return;
     }
 
@@ -154,22 +225,26 @@ class DownloadService {
   }
 
   async cancelDownload(episodeId: number) {
+    const scope = await this.getDownloadScope();
+    const scopeId = scope.scopeId;
+    const downloadKey = buildDownloadKey(scopeId, episodeId);
+
     // Cancel the in-flight download if it exists
-    const resumable = this.downloadResumables[episodeId];
+    const resumable = this.downloadResumables[downloadKey];
     if (resumable) {
       try {
         await resumable.pauseAsync();
       } catch {
         // Ignore errors if already stopped
       }
-      delete this.downloadResumables[episodeId];
+      delete this.downloadResumables[downloadKey];
     }
 
     // Remove from active downloads
-    useDownloadStore.getState().removeActiveDownload(episodeId);
+    useDownloadStore.getState().removeActiveDownload(episodeId, scopeId);
 
     // Try to delete partially downloaded file
-    const localPath = PODCAST_DIR + `${episodeId}.mp3`;
+    const localPath = `${PODCAST_DIR}${hashScopeId(scopeId)}/${episodeId}.mp3`;
     try {
       await deleteAsync(localPath, { idempotent: true });
     } catch {
@@ -179,7 +254,12 @@ class DownloadService {
 
   async deleteDownload(episodeId: number) {
     const store = useDownloadStore.getState();
-    const download = store.downloads[episodeId];
+    const scope = await this.getDownloadScope();
+    const download = getScopedPodcastDownload(
+      store.downloads,
+      episodeId,
+      scope.scopeId,
+    );
 
     if (download) {
       try {
@@ -187,7 +267,7 @@ class DownloadService {
       } catch (e) {
         console.warn("File delete failed (might be already gone)", e);
       }
-      store.removeDownload(episodeId);
+      store.removeDownload(episodeId, scope.scopeId);
     }
   }
 }

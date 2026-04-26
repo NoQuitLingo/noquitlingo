@@ -35,6 +35,11 @@ import {
 } from "lucide-react-native";
 import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
+import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
+import {
+  getScopedPodcastActiveDownload,
+  selectScopedPodcastDownloads,
+} from "../../features/podcast/downloadScope";
 import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import * as Linking from "expo-linking";
 import { resolveTranscriptStatus } from "./transcriptStatus";
@@ -551,9 +556,14 @@ export const PodcastDetailView = ({
   const [localSearchInput, setLocalSearchInput] = useState("");
   const offlineDownloads = useDownloadStore((s) => s.downloads);
   const activeDownloads = useDownloadStore((s) => s.activeDownloads);
+  const downloadScopeKey = useActiveMobilePersistenceScopeKey();
+  const scopedOfflineDownloads = useMemo(
+    () => selectScopedPodcastDownloads(offlineDownloads, downloadScopeKey),
+    [downloadScopeKey, offlineDownloads],
+  );
   const offlineEpisodeIds = useMemo(
-    () => new Set(Object.keys(offlineDownloads).map((key) => Number(key))),
-    [offlineDownloads],
+    () => new Set(scopedOfflineDownloads.map((item) => item.episode.id)),
+    [scopedOfflineDownloads],
   );
 
   const searchInput = typeof query === "string" ? query : localSearchInput;
@@ -782,7 +792,11 @@ export const PodcastDetailView = ({
           currentPositionSeconds={currentPositionSeconds}
           currentDurationSeconds={currentDurationSeconds}
           isOffline={offlineEpisodeIds.has(item.id)}
-          activeDownload={activeDownloads[item.id]}
+          activeDownload={getScopedPodcastActiveDownload(
+            activeDownloads,
+            item.id,
+            downloadScopeKey,
+          )}
           isFavorite={favoriteEpisodeIds?.has(item.id)}
           isFavoriteLoading={!!favoriteLoading?.[item.id]}
           onPlayEpisode={onPlayEpisode}
@@ -797,6 +811,7 @@ export const PodcastDetailView = ({
       currentDurationSeconds,
       currentEpisodeId,
       currentPositionSeconds,
+      downloadScopeKey,
       favoriteEpisodeIds,
       favoriteLoading,
       feed.image_url,

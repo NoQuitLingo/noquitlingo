@@ -39,6 +39,11 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import {
+  selectScopedPodcastActiveDownloads,
+  selectScopedPodcastDownloads,
+} from "../../src/features/podcast/downloadScope";
 import {
   ChevronLeft,
   CloudOff,
@@ -281,6 +286,7 @@ export default function PodcastScreen() {
   );
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const downloadScopeKey = useActiveMobilePersistenceScopeKey();
 
   useEffect(() => {
     setActiveTab(normalizeTopTab(readStringParam(params.tab)));
@@ -300,10 +306,8 @@ export default function PodcastScreen() {
     isLoading: searchLoading,
     error: searchError,
   } = usePodcastSearch(searchQuery);
-  const downloads = useDownloadStore((state) => Object.values(state.downloads));
-  const activeDownloads = useDownloadStore((state) =>
-    Object.values(state.activeDownloads),
-  );
+  const downloadMap = useDownloadStore((state) => state.downloads);
+  const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const { items: favoriteItems, isLoading: favoritesLoading } =
     usePodcastFavorites(200, 0);
   const { addFavorite, removeFavorite } = usePodcastMutations();
@@ -330,6 +334,16 @@ export default function PodcastScreen() {
     total: number;
     errors?: Array<{ title?: string; rss_url: string; error: string }>;
   } | null>(null);
+
+  const downloads = useMemo(
+    () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
+    [downloadMap, downloadScopeKey],
+  );
+  const activeDownloads = useMemo(
+    () =>
+      selectScopedPodcastActiveDownloads(activeDownloadMap, downloadScopeKey),
+    [activeDownloadMap, downloadScopeKey],
+  );
 
   const sortedDownloads = useMemo(
     () => [...downloads].sort((a, b) => b.downloadedAt - a.downloadedAt),

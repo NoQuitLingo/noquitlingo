@@ -15,9 +15,11 @@ import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { InteractionManager, Platform } from "react-native";
 import {
+  getActiveMobilePersistenceScope,
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
+import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const LOCK_SCREEN_OPTIONS = {
@@ -105,7 +107,12 @@ class AudioService {
     // Determine URI (Local vs Network)
     let uri = episode.audio_url;
     const downloadState = useDownloadStore.getState();
-    const download = downloadState.downloads[episode.id];
+    const downloadScope = await getActiveMobilePersistenceScope();
+    const download = getScopedPodcastDownload(
+      downloadState.downloads,
+      episode.id,
+      downloadScope.scopeId,
+    );
 
     if (download) {
       const fileInfo = await getInfoAsync(download.localPath);

@@ -49,6 +49,11 @@ import {
   getPodcastPlayerPrimaryActions,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "../../src/features/podcast/playerControls";
+import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import {
+  getScopedPodcastActiveDownload,
+  getScopedPodcastDownload,
+} from "../../src/features/podcast/downloadScope";
 
 const PLAYER_ICON_COLOR = "#ffffff";
 
@@ -61,6 +66,7 @@ export default function PodcastPlayerScreen() {
   const id = parseInt(episodeId, 10);
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
   const [openPanel, setOpenPanel] = useState<"speed" | null>(null);
+  const downloadScopeKey = useActiveMobilePersistenceScopeKey();
 
   // Guard against invalid ID
   if (!episodeId || isNaN(id)) {
@@ -98,8 +104,14 @@ export default function PodcastPlayerScreen() {
   const playbackRate = usePodcastStore((state) => state.playbackRate);
 
   // Download State
-  const download = useDownloadStore((state) => state.downloads[id]);
-  const activeDownload = useDownloadStore((state) => state.activeDownloads[id]);
+  const downloadMap = useDownloadStore((state) => state.downloads);
+  const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
+  const download = getScopedPodcastDownload(downloadMap, id, downloadScopeKey);
+  const activeDownload = getScopedPodcastActiveDownload(
+    activeDownloadMap,
+    id,
+    downloadScopeKey,
+  );
 
   // Display Episode: Prefer podcast store > downloaded episode > fetched from API
   const displayEpisode = useMemo(() => {

@@ -8,6 +8,7 @@ export interface DownloadedEpisode {
   localPath: string;
   size: number;
   downloadedAt: number;
+  scopeId?: string;
 }
 
 export interface ActiveDownload {
@@ -15,27 +16,71 @@ export interface ActiveDownload {
   episode: PodcastEpisode; // Store full episode data for display
   progress: number; // 0-1
   status: "pending" | "downloading" | "paused" | "error";
+  scopeId?: string;
   error?: string;
   resumeData?: string; // For FileSystem.createDownloadResumable
 }
 
 interface DownloadState {
-  downloads: Record<number, DownloadedEpisode>;
-  activeDownloads: Record<number, ActiveDownload>;
+  downloads: Record<string, DownloadedEpisode>;
+  activeDownloads: Record<string, ActiveDownload>;
 
   // Actions
   addDownload: (
     episode: PodcastEpisode,
     localPath: string,
     size: number,
+    scopeId?: string,
   ) => void;
-  removeDownload: (episodeId: number) => void;
+  removeDownload: (episodeId: number, scopeId?: string) => void;
   updateActiveDownload: (
     episodeId: number,
     update: Partial<ActiveDownload>,
+    scopeId?: string,
   ) => void;
-  removeActiveDownload: (episodeId: number) => void;
+  removeActiveDownload: (episodeId: number, scopeId?: string) => void;
 }
+
+const normalizeDownloadScopeId = (scopeId: string | null | undefined) =>
+  (scopeId || "").trim();
+
+const buildDownloadKey = (episodeId: number, scopeId?: string) => {
+  const normalizedScopeId = normalizeDownloadScopeId(scopeId);
+  return normalizedScopeId
+    ? `${normalizedScopeId}:${episodeId}`
+    : String(episodeId);
+};
+
+const entryMatchesScope = (
+  item: DownloadedEpisode | ActiveDownload | undefined,
+  episodeId: number,
+  scopeId?: string,
+) => {
+  if (!item) return false;
+  const normalizedScopeId = normalizeDownloadScopeId(scopeId);
+  const itemScopeId = normalizeDownloadScopeId(item.scopeId);
+  const itemEpisodeId = "episodeId" in item ? item.episodeId : item.episode?.id;
+  if (itemEpisodeId !== episodeId) return false;
+  return normalizedScopeId ? itemScopeId === normalizedScopeId : true;
+};
+
+const resolveExistingKey = <T extends DownloadedEpisode | ActiveDownload>(
+  entries: Record<string, T>,
+  episodeId: number,
+  scopeId?: string,
+) => {
+  const scopedKey = buildDownloadKey(episodeId, scopeId);
+  if (entries[scopedKey]) return scopedKey;
+
+  const legacyKey = String(episodeId);
+  if (!scopeId && entries[legacyKey]) return legacyKey;
+
+  return (
+    Object.entries(entries).find(([, item]) =>
+      entryMatchesScope(item, episodeId, scopeId),
+    )?.[0] || scopedKey
+  );
+};
 
 export const useDownloadStore = create<DownloadState>()(
   persist(
@@ -43,41 +88,62 @@ export const useDownloadStore = create<DownloadState>()(
       downloads: {},
       activeDownloads: {},
 
-      addDownload: (episode, localPath, size) =>
+      addDownload: (episode, localPath, size, scopeId) =>
         set((state) => ({
           downloads: {
             ...state.downloads,
-            [episode.id]: {
+            [buildDownloadKey(episode.id, scopeId)]: {
               episode,
               localPath,
               size,
               downloadedAt: Date.now(),
+              scopeId,
             },
           },
         })),
 
-      removeDownload: (episodeId) =>
+      removeDownload: (episodeId, scopeId) =>
         set((state) => {
           const newDownloads = { ...state.downloads };
-          delete newDownloads[episodeId];
+          for (const [key, item] of Object.entries(newDownloads)) {
+            if (entryMatchesScope(item, episodeId, scopeId)) {
+              delete newDownloads[key];
+            }
+          }
           return { downloads: newDownloads };
         }),
 
-      updateActiveDownload: (episodeId, update) =>
-        set((state) => ({
-          activeDownloads: {
-            ...state.activeDownloads,
-            [episodeId]: {
-              ...state.activeDownloads[episodeId],
-              ...update,
+      updateActiveDownload: (episodeId, update, scopeId) =>
+        set((state) => {
+          const nextScopeId = update.scopeId ?? scopeId;
+          const key = resolveExistingKey(
+            state.activeDownloads,
+            episodeId,
+            nextScopeId,
+          );
+          return {
+            activeDownloads: {
+              ...state.activeDownloads,
+              [key]: {
+                episodeId,
+                progress: 0,
+                status: "pending",
+                ...state.activeDownloads[key],
+                ...update,
+                scopeId: nextScopeId ?? state.activeDownloads[key]?.scopeId,
+              },
             },
-          },
-        })),
+          };
+        }),
 
-      removeActiveDownload: (episodeId) =>
+      removeActiveDownload: (episodeId, scopeId) =>
         set((state) => {
           const newActive = { ...state.activeDownloads };
-          delete newActive[episodeId];
+          for (const [key, item] of Object.entries(newActive)) {
+            if (entryMatchesScope(item, episodeId, scopeId)) {
+              delete newActive[key];
+            }
+          }
           return { activeDownloads: newActive };
         }),
     }),
