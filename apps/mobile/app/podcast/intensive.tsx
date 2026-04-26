@@ -126,7 +126,7 @@ export default function PodcastIntensiveScreen() {
       const startPosition = Number(data?.metadata?.current_position || 0);
 
       if (!currentEpisode || currentEpisode.id !== episodeData.id) {
-        await audioService.playEpisode(episodeData, startPosition);
+        await audioService.playEpisode(episodeData, startPosition, "intensive");
       }
     };
 

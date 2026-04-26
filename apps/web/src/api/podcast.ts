@@ -262,16 +262,6 @@ export async function exportOPML() {
   return response.blob();
 }
 
-export async function startListeningSession(
-  episodeId: number,
-  listeningMode: "normal" | "intensive" = "normal",
-) {
-  return apiPost(`${BASE_URL}/session/start`, {
-    episode_id: episodeId,
-    listening_mode: listeningMode,
-  });
-}
-
 export async function startListeningSessionV2(
   episodeId: number,
   listeningMode: "normal" | "intensive" = "normal",
@@ -292,34 +282,6 @@ export async function endListeningSessionV2(
   payload: ListeningSnapshotIngestV2Request,
 ): Promise<ListeningSnapshotIngestV2Response> {
   return apiPost(`${BASE_URL}/session/end-v2`, payload);
-}
-
-export async function updateListeningSession(
-  sessionId: number,
-  activeSeconds: number,
-  position: number,
-  isFinished = false,
-) {
-  return apiPost(`${BASE_URL}/session/update`, {
-    session_id: sessionId,
-    total_active_seconds: Math.floor(activeSeconds),
-    last_position_seconds: position,
-    is_finished: isFinished,
-  });
-}
-
-export async function endListeningSession(
-  sessionId: number,
-  activeSeconds: number,
-  position: number,
-  isFinished = false,
-) {
-  return apiPost(`${BASE_URL}/session/end`, {
-    session_id: sessionId,
-    total_active_seconds: Math.floor(activeSeconds),
-    last_position_seconds: position,
-    is_finished: isFinished,
-  });
 }
 
 export async function getEpisodePosition(episodeId: number) {

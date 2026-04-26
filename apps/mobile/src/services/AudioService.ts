@@ -10,7 +10,12 @@ import {
   useDownloadStore,
   useSettingsStore,
 } from "@lumoralingo/store";
-import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
+import {
+  podcastApi,
+  type ListeningMode,
+  type ListeningSnapshotReason,
+  type PodcastEpisode,
+} from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { InteractionManager, Platform } from "react-native";
@@ -22,6 +27,7 @@ import {
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
+const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
@@ -45,8 +51,8 @@ class AudioService {
 
   // Session Tracking
   private sessionId: number | null = null;
-  private listenedSeconds = 0;
-  private lastUpdateTimestamp = 0; // For calculating listened time
+  private sessionToken: string | null = null;
+  private sessionSeq = 0;
   private lastApiSyncTimestamp = 0; // For throttling API calls
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
@@ -69,7 +75,11 @@ class AudioService {
     }
   }
 
-  async playEpisode(episode: PodcastEpisode, startPosition = 0) {
+  async playEpisode(
+    episode: PodcastEpisode,
+    startPosition = 0,
+    listeningMode: ListeningMode = "normal",
+  ) {
     const store = usePodcastStore.getState();
     const playbackRate = this.getPreferredPlaybackRate();
 
@@ -133,8 +143,8 @@ class AudioService {
 
     // Reset Session State
     this.sessionId = null;
-    this.listenedSeconds = 0;
-    this.lastUpdateTimestamp = 0;
+    this.sessionToken = null;
+    this.sessionSeq = 0;
     this.lastApiSyncTimestamp = Date.now();
 
     try {
@@ -157,12 +167,25 @@ class AudioService {
 
       // Start Session Backend
       try {
-        const res = await podcastApi.session.start(episode.id);
+        const res = await podcastApi.session.startV2(episode.id, listeningMode);
         if (res && res.session_id) {
           this.sessionId = res.session_id;
+          this.sessionToken = res.session_token;
+          this.sessionSeq = 0;
+          await this.commitListeningSnapshot(
+            "manual",
+            this.getPlayerPositionSeconds(player),
+            true,
+            false,
+          ).catch((snapshotError) => {
+            console.warn(
+              "[AudioService] Failed to anchor v2 session:",
+              this.describeSyncError(snapshotError),
+            );
+          });
         }
       } catch (e) {
-        console.error("[AudioService] Failed to start session:", e);
+        console.error("[AudioService] Failed to start v2 session:", e);
       }
     } catch (error) {
       console.error("Failed to load sound", error);
@@ -223,7 +246,6 @@ class AudioService {
       const store = usePodcastStore.getState();
       this.playbackIntent = true;
       store.setIsPlaying(true);
-      this.lastUpdateTimestamp = Date.now(); // Reset timestamp to avoid huge delta
 
       this.runDeferredAudioCommand(async () => {
         if (commandId !== this.audioCommandId || player !== this.player) {
@@ -234,6 +256,12 @@ class AudioService {
           return;
         }
         store.setIsPlaying(true);
+        void this.syncSession(
+          this.getPlayerPositionSeconds(player),
+          "manual",
+          true,
+          { syncPosition: false },
+        );
       });
     }
   }
@@ -326,25 +354,16 @@ class AudioService {
       store.setIsPlaying(effectiveIsPlaying);
       store.setBuffering(Boolean(status.isBuffering && !effectiveIsPlaying));
 
-      // Track listened time
-      if (status.playing) {
-        const now = Date.now();
-        if (this.lastUpdateTimestamp > 0) {
-          const delta = (now - this.lastUpdateTimestamp) / 1000;
-          if (delta > 0 && delta < 5) {
-            // reasonable delta
-            this.listenedSeconds += delta;
-          }
-        }
-        this.lastUpdateTimestamp = now;
+        // Track heartbeat timing
+        if (status.playing) {
+          const now = Date.now();
 
-        // Periodic Sync (every 10s)
+          // Periodic Sync (matches web's v2 podcast heartbeat cadence)
         if (
           this.sessionId &&
-          now - this.lastApiSyncTimestamp > 10000 &&
-          this.listenedSeconds > 0
+          now - this.lastApiSyncTimestamp > PODCAST_SESSION_HEARTBEAT_MS
         ) {
-          this.syncSession(status.currentTime);
+          this.syncSession(status.currentTime, "heartbeat", true);
           this.lastApiSyncTimestamp = now;
         }
 
@@ -359,9 +378,8 @@ class AudioService {
       } else {
         if (wasPlaying && !effectiveIsPlaying) {
           this.saveLocalPodcastPosition(store.currentEpisode, status.currentTime);
-          this.scheduleSessionSync(status.currentTime);
+          this.scheduleSessionSync(status.currentTime, "pause", false);
         }
-        this.lastUpdateTimestamp = 0;
       }
 
       // Mark as finished if very close to end (3-second buffer for playback rate edge cases)
@@ -414,12 +432,16 @@ class AudioService {
     return Math.min(2, Math.max(0.5, rate));
   }
 
-  private scheduleSessionSync(position: number) {
+  private scheduleSessionSync(
+    position: number,
+    reason: ListeningSnapshotReason = "pause",
+    isPlaying = false,
+  ) {
     if (!this.sessionId) return;
     this.clearPendingSessionSync();
     this.pendingSyncTimer = setTimeout(() => {
       this.pendingSyncTimer = null;
-      void this.syncSession(position);
+      void this.syncSession(position, reason, isPlaying);
     }, 1000);
   }
 
@@ -544,29 +566,40 @@ class AudioService {
     return trimmed;
   }
 
-  private async syncSession(position: number) {
+  private async syncSession(
+    position: number,
+    reason: ListeningSnapshotReason = "heartbeat",
+    isPlaying = true,
+    options: { syncPosition?: boolean; isFinished?: boolean } = {},
+  ) {
     if (!this.sessionId) return;
     try {
+      const shouldSyncPosition = options.syncPosition !== false;
+      await this.commitListeningSnapshot(
+        reason,
+        position,
+        isPlaying,
+        Boolean(options.isFinished),
+      );
+
+      if (!shouldSyncPosition) {
+        return;
+      }
+
       const store = usePodcastStore.getState();
       const episodeId = store.currentEpisode?.id;
 
-      if (episodeId) {
-        const deviceId = await this.getDeviceId();
-        await podcastApi.syncPosition(
-          episodeId,
-          position,
-          deviceId,
-          Platform.OS === "ios" ? "ios" : "android",
-        );
-      } else {
-        // Fallback for safety
-        await podcastApi.session.update(
-          this.sessionId,
-          Math.floor(this.listenedSeconds),
-          position,
-          false, // Not finished yet
-        );
+      if (!episodeId) {
+        return;
       }
+
+      const deviceId = await this.getDeviceId();
+      await podcastApi.syncPosition(
+        episodeId,
+        position,
+        deviceId,
+        Platform.OS === "ios" ? "ios" : "android",
+      );
     } catch (e) {
       console.warn("[AudioService] Sync failed:", this.describeSyncError(e));
     }
@@ -598,16 +631,44 @@ class AudioService {
     return "Unknown error";
   }
 
+  private async commitListeningSnapshot(
+    reason: ListeningSnapshotReason,
+    position: number,
+    isPlaying: boolean,
+    isFinished: boolean,
+  ) {
+    if (!this.sessionId || !this.sessionToken) return;
+    this.sessionSeq += 1;
+    const payload = {
+      session_id: this.sessionId,
+      session_token: this.sessionToken,
+      seq: this.sessionSeq,
+      client_ts_ms: Date.now(),
+      position_seconds: Math.max(0, position),
+      playback_rate: this.normalizePlaybackRate(
+        usePodcastStore.getState().playbackRate,
+      ),
+      is_playing: isPlaying,
+      is_interacting: false,
+      reason,
+      is_finished: isFinished,
+    };
+
+    if (reason === "end") {
+      await podcastApi.session.endV2(payload);
+      return;
+    }
+
+    await podcastApi.session.ingestV2(payload);
+  }
+
   private async endSession(position: number, isFinished: boolean) {
-    if (!this.sessionId) return;
+    if (!this.sessionId || !this.sessionToken) return;
     try {
-      await podcastApi.session.end(
-        this.sessionId,
-        Math.floor(this.listenedSeconds),
-        position,
-        isFinished,
-      );
+      await this.commitListeningSnapshot("end", position, false, isFinished);
       this.sessionId = null; // Clear session so we don't update again
+      this.sessionToken = null;
+      this.sessionSeq = 0;
     } catch (e) {
       console.error("[AudioService] End session failed:", e);
     }

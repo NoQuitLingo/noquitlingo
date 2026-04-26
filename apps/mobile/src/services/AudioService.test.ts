@@ -37,6 +37,9 @@ vi.mock("@lumoralingo/api", () => ({
       start: vi.fn(),
       update: vi.fn(),
       end: vi.fn(),
+      startV2: vi.fn(),
+      ingestV2: vi.fn(),
+      endV2: vi.fn(),
     },
     syncPosition: vi.fn(),
   },
@@ -86,9 +89,33 @@ describe("AudioService playback state", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(podcastApi.syncPosition).mockResolvedValue(undefined as any);
-    vi.mocked(podcastApi.session.end).mockResolvedValue(undefined as any);
-    vi.mocked(podcastApi.session.start).mockResolvedValue(undefined as any);
-    vi.mocked(podcastApi.session.update).mockResolvedValue(undefined as any);
+    vi.mocked((podcastApi.session as any).end).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).start).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).update).mockResolvedValue(
+      undefined as any,
+    );
+    vi.mocked((podcastApi.session as any).startV2).mockResolvedValue({
+      session_id: 123,
+      session_token: "token-123",
+      tracking_version: 2,
+      started_at: "2026-01-01T00:00:00Z",
+    });
+    vi.mocked((podcastApi.session as any).ingestV2).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 5,
+      server_total_active_seconds: 5,
+      last_seq: 1,
+    });
+    vi.mocked((podcastApi.session as any).endV2).mockResolvedValue({
+      accepted: true,
+      applied_delta_seconds: 1,
+      server_total_active_seconds: 6,
+      last_seq: 2,
+    });
     player = createMockPlayer();
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     usePodcastStore.getState().reset();
@@ -96,7 +123,8 @@ describe("AudioService playback state", () => {
     (audioService as any).isLoaded = true;
     (audioService as any).playbackSubscription = null;
     (audioService as any).sessionId = null;
-    (audioService as any).lastUpdateTimestamp = 0;
+    (audioService as any).sessionToken = null;
+    (audioService as any).sessionSeq = 0;
     (audioService as any).playbackIntent = null;
     (audioService as any).audioCommandId = 0;
   });
@@ -232,6 +260,94 @@ describe("AudioService playback state", () => {
 
       await playPromise;
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("commits v2 playback snapshots while a mobile podcast is playing", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Stats episode",
+        audio_url: "https://example.com/stats.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
+        42,
+        "normal",
+      );
+      expect((podcastApi.session as any).ingestV2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          seq: 1,
+          position_seconds: 1.2,
+          playback_rate: 1,
+          is_playing: true,
+          reason: "manual",
+          is_finished: false,
+        }),
+      );
+
+      vi.setSystemTime(new Date("2026-01-01T00:00:06Z"));
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 6.2,
+        didJustFinish: false,
+        duration: 60,
+        isLoaded: true,
+        isBuffering: false,
+        playing: true,
+      });
+
+      expect((podcastApi.session as any).ingestV2).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          session_id: 123,
+          session_token: "token-123",
+          seq: 2,
+          position_seconds: 6.2,
+          is_playing: true,
+          reason: "heartbeat",
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back to legacy podcast session endpoints when v2 start fails", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked((podcastApi.session as any).startV2).mockRejectedValueOnce(
+      new Error("v2 unavailable"),
+    );
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Stats episode",
+        audio_url: "https://example.com/stats.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect((podcastApi.session as any).start).not.toHaveBeenCalled();
+      expect((podcastApi.session as any).update).not.toHaveBeenCalled();
+      expect((podcastApi.session as any).end).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
       vi.useRealTimers();
     }
   });

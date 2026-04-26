@@ -44,6 +44,7 @@ import {
   Bookmark,
 } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
+import { PodcastSessionTracker } from "../../../src/services/PodcastSessionTracker";
 
 type UnifiedSourceType = "podcast" | "audiobook";
 
@@ -93,6 +94,7 @@ type BookmarkedSentence = {
 const STORAGE_PREFIX = "mobile:unified-player";
 const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
 const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
+const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -247,6 +249,12 @@ export default function UnifiedPlayerRoute() {
 
   const soundRef = useRef<Audio.Sound | null>(null);
   const replayTransitionRef = useRef(false);
+  const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
+  const podcastSessionStartInFlightRef = useRef(false);
+  const podcastSessionFinalizedRef = useRef(false);
+  const podcastWasPlayingRef = useRef(false);
+  const audioPositionSecondsRef = useRef(0);
+  const isAudioPlayingRef = useRef(false);
 
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
@@ -535,6 +543,14 @@ export default function UnifiedPlayerRoute() {
       ? clamp((audioPositionMillis / audioDurationMillis) * 100, 0, 100)
       : 0;
 
+  useEffect(() => {
+    audioPositionSecondsRef.current = currentAudioSeconds;
+  }, [currentAudioSeconds]);
+
+  useEffect(() => {
+    isAudioPlayingRef.current = isAudioPlaying;
+  }, [isAudioPlaying]);
+
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
       if (!soundRef.current) return;
@@ -646,6 +662,147 @@ export default function UnifiedPlayerRoute() {
       }
     };
   }, [contentId, normalizedSourceType, playbackUrl]);
+
+  useEffect(() => {
+    podcastSessionTrackerRef.current = null;
+    podcastSessionStartInFlightRef.current = false;
+    podcastSessionFinalizedRef.current = false;
+    podcastWasPlayingRef.current = false;
+  }, [contentId, normalizedSourceType]);
+
+  useEffect(() => {
+    if (normalizedSourceType !== "podcast" || !contentId) return;
+    const episodeId = Number(contentId);
+    if (!Number.isFinite(episodeId) || episodeId <= 0) return;
+    if (!isAudioPlaying) return;
+    if (podcastSessionFinalizedRef.current) return;
+    if (
+      podcastSessionTrackerRef.current ||
+      podcastSessionStartInFlightRef.current
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    podcastSessionStartInFlightRef.current = true;
+    const tracker = new PodcastSessionTracker({
+      episodeId,
+      listeningMode: "intensive",
+      getSnapshot: () => ({
+        positionSeconds: audioPositionSecondsRef.current || 0,
+        playbackRate: 1,
+        isPlaying: isAudioPlayingRef.current,
+      }),
+    });
+
+    void tracker
+      .start()
+      .then(() => {
+        if (cancelled) {
+          void tracker.end(false).catch(() => undefined);
+          return null;
+        }
+        podcastSessionTrackerRef.current = tracker;
+        return tracker.ingest("manual");
+      })
+      .catch((sessionError) => {
+        if (cancelled) return;
+        console.warn(
+          "[UnifiedPlayer] Failed to start podcast session:",
+          sessionError,
+        );
+      })
+      .finally(() => {
+        podcastSessionStartInFlightRef.current = false;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [contentId, isAudioPlaying, normalizedSourceType]);
+
+  useEffect(() => {
+    if (normalizedSourceType !== "podcast" || !contentId) {
+      podcastWasPlayingRef.current = isAudioPlaying;
+      return;
+    }
+
+    const justPaused = podcastWasPlayingRef.current && !isAudioPlaying;
+    podcastWasPlayingRef.current = isAudioPlaying;
+    if (!justPaused || podcastSessionFinalizedRef.current) return;
+
+    const tracker = podcastSessionTrackerRef.current;
+    if (!tracker) return;
+    void tracker.ingest("pause").catch((sessionError) => {
+      console.warn(
+        "[UnifiedPlayer] Failed to pause podcast session:",
+        sessionError,
+      );
+    });
+  }, [contentId, isAudioPlaying, normalizedSourceType]);
+
+  useEffect(() => {
+    if (normalizedSourceType !== "podcast" || !contentId) return;
+
+    const timer = setInterval(() => {
+      if (!isAudioPlayingRef.current || podcastSessionFinalizedRef.current) {
+        return;
+      }
+      const tracker = podcastSessionTrackerRef.current;
+      if (!tracker) return;
+      void tracker.ingest("heartbeat").catch((sessionError) => {
+        console.warn(
+          "[UnifiedPlayer] Failed to heartbeat podcast session:",
+          sessionError,
+        );
+      });
+    }, PODCAST_SESSION_HEARTBEAT_MS);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [contentId, normalizedSourceType]);
+
+  useEffect(() => {
+    if (normalizedSourceType !== "podcast" || !contentId) return;
+    if (podcastSessionFinalizedRef.current) return;
+    if (totalAudioSeconds <= 1) return;
+
+    const reachedEnd =
+      currentAudioSeconds >= totalAudioSeconds - 0.5 && !isAudioPlaying;
+    if (!reachedEnd) return;
+
+    podcastSessionFinalizedRef.current = true;
+    const tracker = podcastSessionTrackerRef.current;
+    podcastSessionTrackerRef.current = null;
+    void tracker?.end(true).catch((sessionError) => {
+      console.warn(
+        "[UnifiedPlayer] Failed to end podcast session:",
+        sessionError,
+      );
+    });
+  }, [
+    contentId,
+    currentAudioSeconds,
+    isAudioPlaying,
+    normalizedSourceType,
+    totalAudioSeconds,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (normalizedSourceType !== "podcast") return;
+      if (podcastSessionFinalizedRef.current) return;
+      const tracker = podcastSessionTrackerRef.current;
+      podcastSessionTrackerRef.current = null;
+      void tracker?.end(false).catch((sessionError) => {
+        console.warn(
+          "[UnifiedPlayer] Failed to close podcast session:",
+          sessionError,
+        );
+      });
+    };
+  }, [contentId, normalizedSourceType]);
 
   useEffect(() => {
     if (!adjustedSegments.length) return;

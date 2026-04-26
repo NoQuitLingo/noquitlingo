@@ -74,6 +74,43 @@ export interface PodcastFavoriteItem {
   favorited_at?: string;
 }
 
+export type ListeningMode = "normal" | "intensive";
+
+export type ListeningSnapshotReason =
+  | "heartbeat"
+  | "pause"
+  | "hidden"
+  | "pagehide"
+  | "end"
+  | "manual";
+
+export interface ListeningSessionStartV2Response {
+  session_id: number;
+  session_token: string;
+  tracking_version: number;
+  started_at: string;
+}
+
+export interface ListeningSnapshotIngestV2Request {
+  session_id: number;
+  session_token?: string | null;
+  seq: number;
+  client_ts_ms: number;
+  position_seconds: number;
+  playback_rate: number;
+  is_playing: boolean;
+  is_interacting?: boolean;
+  reason: ListeningSnapshotReason;
+  is_finished?: boolean;
+}
+
+export interface ListeningSnapshotIngestV2Response {
+  accepted: boolean;
+  applied_delta_seconds: number;
+  server_total_active_seconds: number;
+  last_seq: number;
+}
+
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
   feed: {
@@ -263,42 +300,28 @@ export const podcastApi = {
 
   // Session Management
   session: {
-    async start(
+    async startV2(
       episodeId: number,
-      listeningMode: "normal" | "intensive" = "normal",
+      listeningMode: ListeningMode = "normal",
     ) {
-      return apiPost("/api/podcast/session/start", {
+      return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
-      });
+      }) as Promise<ListeningSessionStartV2Response>;
     },
 
-    async update(
-      sessionId: number,
-      totalActive: number,
-      position: number,
-      isFinished = false,
-    ) {
-      return apiPost("/api/podcast/session/update", {
-        session_id: sessionId,
-        total_active_seconds: totalActive,
-        last_position_seconds: position,
-        is_finished: isFinished,
-      });
+    async ingestV2(payload: ListeningSnapshotIngestV2Request) {
+      return apiPost(
+        "/api/podcast/session/ingest-v2",
+        payload,
+      ) as Promise<ListeningSnapshotIngestV2Response>;
     },
 
-    async end(
-      sessionId: number,
-      totalActive: number,
-      position: number,
-      isFinished = false,
-    ) {
-      return apiPost("/api/podcast/session/end", {
-        session_id: sessionId,
-        total_active_seconds: totalActive,
-        last_position_seconds: position,
-        is_finished: isFinished,
-      });
+    async endV2(payload: ListeningSnapshotIngestV2Request) {
+      return apiPost(
+        "/api/podcast/session/end-v2",
+        payload,
+      ) as Promise<ListeningSnapshotIngestV2Response>;
     },
   },
 };

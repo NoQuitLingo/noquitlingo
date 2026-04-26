@@ -1,7 +1,7 @@
 import time
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user, get_current_user_id
@@ -14,7 +14,6 @@ from app.models.content.podcast_schemas import (
     ListeningSessionStartV2Response,
     ListeningSnapshotIngestV2Request,
     ListeningSnapshotIngestV2Response,
-    ListeningSessionUpdateRequest,
     PositionSyncRequest,
     PositionSyncResponse,
 )
@@ -153,97 +152,6 @@ async def end_session_v2(
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
     return result
-
-
-@router.post("/session/start")
-async def start_session(
-    req: ListeningSessionRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    session = await podcast_service.start_listening_session(
-        db,
-        user_id,
-        req.episode_id,
-        listening_mode=req.listening_mode,
-    )
-    return {
-        "session_id": session.id,
-        "started_at": session.started_at.isoformat(),
-    }
-
-
-@router.post("/session/update")
-async def update_session(
-    req: ListeningSessionUpdateRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    _ = user_id
-    session = await podcast_service.update_listening_session(
-        db,
-        req.session_id,
-        req.total_active_seconds,
-        req.last_position_seconds,
-        req.is_finished,
-    )
-    if not session:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=404, detail="Session not found")
-    return {"success": True}
-
-
-@router.post("/session/update-beacon")
-async def update_session_beacon(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-):
-    import json
-
-    try:
-        body = await request.body()
-        data = json.loads(body.decode("utf-8"))
-
-        session_id = data.get("session_id")
-        active_seconds = data.get("active_seconds", 0)
-        position_seconds = data.get("position_seconds", 0)
-
-        if not session_id:
-            return {"success": False, "error": "Missing session_id"}
-
-        is_finished = data.get("is_finished", False)
-        session = await podcast_service.update_listening_session(
-            db,
-            session_id,
-            active_seconds,
-            position_seconds,
-            is_finished=is_finished,
-        )
-        return {"success": session is not None}
-    except Exception as exc:  # pragma: no cover - defensive branch
-        return {"success": False, "error": str(exc)}
-
-
-@router.post("/session/end")
-async def end_session(
-    req: ListeningSessionUpdateRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    _ = user_id
-    session = await podcast_service.end_listening_session(
-        db,
-        req.session_id,
-        req.total_active_seconds,
-        req.last_position_seconds,
-        req.is_finished,
-    )
-    if not session:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=404, detail="Session not found")
-    return {"success": True}
 
 
 @router.get("/episode/{episode_id}/position")

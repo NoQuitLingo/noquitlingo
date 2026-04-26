@@ -54,27 +54,6 @@ class PodcastService:
         self.favorites = PodcastFavoriteService()
         self.sessions = PodcastSessionService(self.update_episode_state)
 
-    @staticmethod
-    def _resolve_total_active_seconds(
-        *,
-        previous_total_active_seconds: int,
-        previous_last_position_seconds: float,
-        reported_total_active_seconds: int,
-        reported_last_position_seconds: float,
-    ) -> int:
-        previous_total = max(int(previous_total_active_seconds or 0), 0)
-        reported_total = max(int(reported_total_active_seconds or 0), 0)
-
-        if previous_total == 0:
-            return reported_total
-
-        previous_position = float(previous_last_position_seconds or 0.0)
-        reported_position = float(reported_last_position_seconds or 0.0)
-        forward_delta = max(reported_position - previous_position, 0.0)
-        recovered_total = previous_total + int(forward_delta)
-
-        return max(previous_total, reported_total, recovered_total)
-
     # --- iTunes Search ---
 
     async def search_itunes(
@@ -719,52 +698,6 @@ class PodcastService:
             reason=reason,
             is_finished=is_finished,
             user_id=user_id,
-        )
-
-    async def start_listening_session(
-        self,
-        db: AsyncSession,
-        user_id: str,
-        episode_id: int,
-        listening_mode: str = "normal",
-    ) -> PodcastListeningSession:
-        return await self.sessions.start_listening_session(
-            db=db,
-            user_id=user_id,
-            episode_id=episode_id,
-            listening_mode=listening_mode,
-        )
-
-    async def update_listening_session(
-        self,
-        db: AsyncSession,
-        session_id: int,
-        total_active_seconds: int,
-        last_position_seconds: float,
-        is_finished: bool = False,
-    ) -> Optional[PodcastListeningSession]:
-        return await self.sessions.update_listening_session(
-            db=db,
-            session_id=session_id,
-            total_active_seconds=total_active_seconds,
-            last_position_seconds=last_position_seconds,
-            is_finished=is_finished,
-        )
-
-    async def end_listening_session(
-        self,
-        db: AsyncSession,
-        session_id: int,
-        total_active_seconds: int,
-        last_position_seconds: float,
-        is_finished: bool = False,
-    ) -> Optional[PodcastListeningSession]:
-        return await self.sessions.end_listening_session(
-            db=db,
-            session_id=session_id,
-            total_active_seconds=total_active_seconds,
-            last_position_seconds=last_position_seconds,
-            is_finished=is_finished,
         )
 
     async def get_recently_played(

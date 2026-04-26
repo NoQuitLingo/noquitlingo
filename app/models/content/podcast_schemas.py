@@ -118,13 +118,6 @@ class BatchEpisodesRequest(BaseModel):
     episode_ids: List[int]
 
 
-class ListeningSessionUpdateRequest(BaseModel):
-    session_id: int
-    total_active_seconds: int
-    last_position_seconds: float
-    is_finished: bool = False
-
-
 class ListeningSessionStartV2Response(BaseModel):
     session_id: int
     session_token: str

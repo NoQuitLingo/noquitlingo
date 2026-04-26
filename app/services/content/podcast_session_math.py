@@ -77,35 +77,6 @@ def coerce_occurred_at(client_ts_ms: int, fallback_now: datetime) -> datetime:
         return fallback_now
 
 
-def resolve_total_active_seconds(
-    previous_total_active_seconds: int,
-    previous_last_position_seconds: float,
-    reported_total_active_seconds: int,
-    reported_last_position_seconds: float,
-) -> int:
-    """Merge reported active seconds with server state conservatively.
-
-    We trust client-reported active time first, then recover missed foreground/
-    background intervals from positive playback position delta after the first
-    meaningful checkpoint in this session.
-    """
-
-    previous_total = max(0, int(previous_total_active_seconds or 0))
-    previous_position = max(0.0, float(previous_last_position_seconds or 0.0))
-    reported_total = max(0, int(reported_total_active_seconds or 0))
-    reported_position = max(0.0, float(reported_last_position_seconds or 0.0))
-
-    merged_total = max(previous_total, reported_total)
-
-    has_checkpoint = previous_total > 0 or previous_position > 0
-    if has_checkpoint:
-        position_gain = max(0.0, reported_position - previous_position)
-        if position_gain > 0:
-            merged_total = max(merged_total, previous_total + int(position_gain))
-
-    return merged_total
-
-
 def resolve_position_elapsed_seconds_v2(
     previous_last_position_seconds: float,
     current_position_seconds: float,

@@ -1106,74 +1106,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/podcast/session/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start Session */
-        post: operations["start_session_api_podcast_session_start_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/podcast/session/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Update Session */
-        post: operations["update_session_api_podcast_session_update_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/podcast/session/update-beacon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Update Session Beacon */
-        post: operations["update_session_beacon_api_podcast_session_update_beacon_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/podcast/session/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** End Session */
-        post: operations["end_session_api_podcast_session_end_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/podcast/episode/{episode_id}/position": {
         parameters: {
             query?: never;
@@ -4510,6 +4442,18 @@ export interface components {
              */
             current_position: number;
             /**
+             * Resume Position Seconds
+             * @default 0
+             */
+            resume_position_seconds: number;
+            /**
+             * Furthest Position Seconds
+             * @default 0
+             */
+            furthest_position_seconds: number;
+            /** Progress Percent */
+            progress_percent?: number | null;
+            /**
              * Is Finished
              * @default false
              */
@@ -5237,20 +5181,6 @@ export interface components {
             tracking_version: number;
             /** Started At */
             started_at: string;
-        };
-        /** ListeningSessionUpdateRequest */
-        ListeningSessionUpdateRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Total Active Seconds */
-            total_active_seconds: number;
-            /** Last Position Seconds */
-            last_position_seconds: number;
-            /**
-             * Is Finished
-             * @default false
-             */
-            is_finished: boolean;
         };
         /** ListeningSnapshotIngestV2Request */
         ListeningSnapshotIngestV2Request: {
@@ -8650,125 +8580,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeningSnapshotIngestV2Response"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    start_session_api_podcast_session_start_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListeningSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_session_api_podcast_session_update_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListeningSessionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_session_beacon_api_podcast_session_update_beacon_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-        };
-    };
-    end_session_api_podcast_session_end_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListeningSessionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
