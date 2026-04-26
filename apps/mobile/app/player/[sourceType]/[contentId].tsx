@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -1751,12 +1752,18 @@ export default function UnifiedPlayerRoute() {
               the full transcript at once.
             </Text>
           ) : null}
-          {adjustedSegments.length === 0 ? (
-            <Text className="text-text-muted text-sm">
-              No segments available.
-            </Text>
-          ) : (
-            adjustedSegments.map((segment) => {
+          <FlatList
+            data={adjustedSegments}
+            keyExtractor={(segment) => segment.id}
+            nestedScrollEnabled
+            style={{ maxHeight: 520 }}
+            contentContainerStyle={{ paddingBottom: 4 }}
+            ListEmptyComponent={
+              <Text className="text-text-muted text-sm">
+                No segments available.
+              </Text>
+            }
+            renderItem={({ item: segment }) => {
               const selected = segment.id === selectedSegmentId;
               const wordbookHighlights =
                 activeWordbookHighlightsBySegmentId[segment.id] ||
@@ -1798,8 +1805,8 @@ export default function UnifiedPlayerRoute() {
                   )}
                 </TouchableOpacity>
               );
-            })
-          )}
+            }}
+          />
         </View>
       </ScrollView>
 

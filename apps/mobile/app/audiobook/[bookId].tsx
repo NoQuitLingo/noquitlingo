@@ -4,6 +4,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
+  FlatList,
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -547,38 +548,41 @@ export default function AudiobookPlayerScreen() {
         </View>
       </View>
 
-      <ScrollView
-        className="flex-1 px-4 pt-4"
-        contentContainerStyle={{ paddingBottom: 30 }}
-      >
-        {segments.length === 0 ? (
+      <FlatList
+        data={segments}
+        keyExtractor={(segment, index) => `${segment.startTime}-${index}`}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: 30,
+        }}
+        ListEmptyComponent={
           <Text className="text-text-muted text-center mt-10">
             No subtitle segments for this track.
           </Text>
-        ) : (
-          segments.map((segment, index) => (
-            <TouchableOpacity
-              key={`${segment.startTime}-${index}`}
-              className={`p-3 rounded-lg mb-2 border ${
+        }
+        renderItem={({ item: segment, index }) => (
+          <TouchableOpacity
+            className={`p-3 rounded-lg mb-2 border ${
+              index === activeSegmentIndex
+                ? "bg-accent-primary/10 border-accent-primary/30"
+                : "bg-bg-surface border-border-default"
+            }`}
+            onPress={() => seekTo(segment.startTime)}
+          >
+            <Text
+              className={
                 index === activeSegmentIndex
-                  ? "bg-accent-primary/10 border-accent-primary/30"
-                  : "bg-bg-surface border-border-default"
-              }`}
-              onPress={() => seekTo(segment.startTime)}
+                  ? "text-accent-primary"
+                  : "text-text-secondary"
+              }
             >
-              <Text
-                className={
-                  index === activeSegmentIndex
-                    ? "text-accent-primary"
-                    : "text-text-secondary"
-                }
-              >
-                {renderSegmentText(segment.text, index === activeSegmentIndex)}
-              </Text>
-            </TouchableOpacity>
-          ))
+              {renderSegmentText(segment.text, index === activeSegmentIndex)}
+            </Text>
+          </TouchableOpacity>
         )}
-      </ScrollView>
+      />
 
       <DictionaryModal
         visible={!!selectedWord}
