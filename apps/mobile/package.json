@@ -9,8 +9,12 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "pnpm run lint:styles",
-    "lint:styles": "node ./scripts/style-audit.mjs"
+    "test": "vitest run src scripts",
+    "test:watch": "vitest src scripts --watch",
+    "test:mobile": "pnpm run test && pnpm run lint",
+    "lint": "pnpm run lint:styles && pnpm run lint:routes",
+    "lint:styles": "node ./scripts/style-audit.mjs",
+    "lint:routes": "node ./scripts/route-audit.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

@@ -1,6 +1,10 @@
 import React from "react";
-import { act, create } from "react-test-renderer";
 import { afterAll, describe, expect, it, vi } from "vitest";
+
+import {
+  renderWithAct,
+  suppressReactTestRendererDeprecationWarning,
+} from "../../test/render";
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -94,22 +98,10 @@ vi.mock("../../../src/utils/analyticsTracker", () => ({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const originalConsoleError = console.error;
-const consoleErrorSpy = vi
-  .spyOn(console, "error")
-  .mockImplementation((...args: Parameters<typeof console.error>) => {
-    if (
-      typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-
-    originalConsoleError(...args);
-  });
+const restoreConsoleError = suppressReactTestRendererDeprecationWarning();
 
 afterAll(() => {
-  consoleErrorSpy.mockRestore();
+  restoreConsoleError();
 });
 
 (globalThis as any).React = React;
@@ -117,11 +109,7 @@ afterAll(() => {
 describe("StatsScreen", () => {
   it("keeps the loading state inside the tab safe-area shell", async () => {
     const { default: StatsScreen } = await import("../../../app/(tabs)/stats");
-    let tree!: ReturnType<typeof create>;
-
-    act(() => {
-      tree = create(<StatsScreen />);
-    });
+    const tree = renderWithAct(<StatsScreen />);
 
     expect(tree.toJSON()?.type).toBe("SafeAreaView");
     expect(tree.root.findByType("SafeAreaView").props.edges).toEqual([

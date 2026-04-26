@@ -1,0 +1,65 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { auditRoutes } from "./route-audit.mjs";
+
+const tempRoots = [];
+
+function createFixture(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mobile-route-audit-"));
+  tempRoots.push(root);
+
+  for (const [relPath, contents] of Object.entries(files)) {
+    const absPath = path.join(root, relPath);
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    fs.writeFileSync(absPath, contents, "utf8");
+  }
+
+  return root;
+}
+
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+describe("route-audit", () => {
+  it("rejects test files inside Expo Router app routes", () => {
+    const root = createFixture({
+      "app/(tabs)/stats.test.tsx": "import { expect } from 'vitest';",
+    });
+
+    const result = auditRoutes({ root });
+
+    expect(result.errors).toContain(
+      "app/(tabs)/stats.test.tsx: test files must live outside app/ because Expo Router loads app/ as routes",
+    );
+  });
+
+  it("rejects Vitest imports inside app routes", () => {
+    const root = createFixture({
+      "app/(tabs)/stats.tsx": "import { describe } from 'vitest';",
+    });
+
+    const result = auditRoutes({ root });
+
+    expect(result.errors).toContain(
+      "app/(tabs)/stats.tsx: do not import vitest from route files",
+    );
+  });
+
+  it("allows normal route files and tests under src", () => {
+    const root = createFixture({
+      "app/(tabs)/stats.tsx": "export { default } from '../../src/features/performance/screens/StatsScreen';",
+      "src/features/performance/stats-screen.test.tsx": "import { expect } from 'vitest';",
+    });
+
+    const result = auditRoutes({ root });
+
+    expect(result.errors).toEqual([]);
+  });
+});
