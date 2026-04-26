@@ -7,43 +7,20 @@ import {
   BarChart2,
   Settings,
 } from "lucide-react-native";
-import { colorTokens } from "../../src/styles/tokens";
+import {
+  FLOATING_TAB_ICON_SIZE,
+  createFloatingTabBarOptions,
+} from "../../src/navigation/tabBarStyle";
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const bottomInset = Math.max(insets.bottom, 4);
+  const tabBarOptions = createFloatingTabBarOptions(insets.bottom);
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colorTokens.bg.surface,
-          borderTopColor: colorTokens.border.subtle,
-          borderTopWidth: 1,
-          paddingTop: 4,
-          paddingBottom: bottomInset,
-          height: 56 + bottomInset,
-          elevation: 0,
-          shadowOpacity: 0,
-        },
-        tabBarItemStyle: {
-          borderRadius: 10,
-          marginHorizontal: 2,
-          marginVertical: 0,
-        },
-        tabBarActiveBackgroundColor: colorTokens.accent.primaryHex,
-        tabBarActiveTintColor: colorTokens.text.inverse,
-        tabBarInactiveTintColor: colorTokens.text.muted,
-        tabBarLabelStyle: {
-          fontFamily: "Inter",
-          fontSize: 10,
-          fontWeight: "600",
-          marginBottom: 0,
-        },
-        tabBarIconStyle: {
-          marginTop: 0,
-        },
+        ...tabBarOptions,
         tabBarHideOnKeyboard: true,
       }}
     >
@@ -51,35 +28,45 @@ export default function TabsLayout() {
         name="nav"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => <Home size={16} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Home size={FLOATING_TAB_ICON_SIZE} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="sources"
         options={{
           title: "Sources",
-          tabBarIcon: ({ color }) => <BookOpen size={16} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <BookOpen size={FLOATING_TAB_ICON_SIZE} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="index"
         options={{
           title: "Review",
-          tabBarIcon: ({ color }) => <ListChecks size={16} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <ListChecks size={FLOATING_TAB_ICON_SIZE} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
           title: "Stats",
-          tabBarIcon: ({ color }) => <BarChart2 size={16} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <BarChart2 size={FLOATING_TAB_ICON_SIZE} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color }) => <Settings size={16} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Settings size={FLOATING_TAB_ICON_SIZE} color={color} />
+          ),
         }}
       />
 
