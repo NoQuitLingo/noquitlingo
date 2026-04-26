@@ -1173,21 +1173,6 @@ export default function NavScreen() {
       edges={["top", "left", "right"]}
       className="flex-1 bg-bg-base"
     >
-      <View pointerEvents="none" className="absolute inset-0">
-        <View
-          className="absolute -top-24 -right-20 h-64 w-64 rounded-full"
-          style={{ backgroundColor: "rgba(200, 208, 220, 0.08)" }}
-        />
-        <View
-          className="absolute top-40 -left-20 h-56 w-56 rounded-full"
-          style={{ backgroundColor: "rgba(59, 130, 246, 0.08)" }}
-        />
-        <View
-          className="absolute bottom-20 right-[-56px] h-56 w-56 rounded-full"
-          style={{ backgroundColor: "rgba(142, 142, 147, 0.08)" }}
-        />
-      </View>
-
       <ScrollView
         className="flex-1 px-4 pt-2"
         showsVerticalScrollIndicator={false}
