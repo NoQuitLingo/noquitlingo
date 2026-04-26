@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
   areStudyBasketPanelPropsEqual,
+  getNearestStudyBasketItemKey,
   getStudyBasketActionButtonClass,
   getStudyBasketItemCardClass,
   getStudyBasketSectionStyle,
@@ -138,6 +139,85 @@ describe("StudyBasketPanel desktop drawer", () => {
 
     expect(html).toContain('data-selected-study-basket-item="true"');
     expect(html).toContain("border-accent-primary/60");
+  });
+
+  it("chooses the study basket item nearest to the resumed playback position", () => {
+    const key = getNearestStudyBasketItemKey({
+      activeSegmentIndex: 91,
+      currentTime: 930,
+      lookupItems: [
+        {
+          key: "lookup-early",
+          kind: "word",
+          text: "early",
+          sentence: "An earlier note.",
+          sentenceIndex: 12,
+          sourceId: "podcast:1:12",
+          count: 1,
+        },
+      ],
+      bookmarkedSentences: [
+        {
+          key: "sentence-near",
+          sentence: "A nearby saved sentence.",
+          sentenceIndex: 92,
+          sourceId: "podcast:1:92",
+        },
+      ],
+      sortedUnclearMarks: [
+        {
+          key: "unclear-late",
+          sentence: "A later unclear mark.",
+          sentenceIndex: 120,
+          sourceId: "podcast:1:120",
+          startTime: 1200,
+          endTime: 1204,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+      ],
+    });
+
+    expect(key).toBe("sentence:sentence-near");
+  });
+
+  it("falls back to unclear mark time when the active segment is not ready", () => {
+    const key = getNearestStudyBasketItemKey({
+      activeSegmentIndex: -1,
+      currentTime: 930,
+      lookupItems: [],
+      bookmarkedSentences: [],
+      sortedUnclearMarks: [
+        {
+          key: "unclear-early",
+          sentence: "An earlier unclear mark.",
+          sentenceIndex: 10,
+          sourceId: "podcast:1:10",
+          startTime: 300,
+          endTime: 304,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+        {
+          key: "unclear-near",
+          sentence: "A nearby unclear mark.",
+          sentenceIndex: 20,
+          sourceId: "podcast:1:20",
+          startTime: 932,
+          endTime: 936,
+          markCount: 1,
+          jumpCount: 0,
+          lastMarkedAt: new Date(0).toISOString(),
+          autoReplayCountUsed: 2,
+        },
+      ],
+    });
+
+    expect(key).toBe("unclear:unclear-near");
   });
 
   it("shows a right-edge mobile opener when the drawer is closed", () => {

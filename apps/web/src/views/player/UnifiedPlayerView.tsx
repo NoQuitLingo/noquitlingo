@@ -1596,6 +1596,8 @@ export default function UnifiedPlayerView() {
           canEnqueuePodcastReview={sortedUnclearMarks.length > 0}
           isEnqueueingPodcastReview={isEnqueueingPodcastReview}
           onEnqueuePodcastReview={() => void handleEnqueuePodcastReview()}
+          activeSegmentIndex={audioState.activeSegmentIndex}
+          currentTime={audioState.currentTime}
         />
 
         {selectedWord && (
