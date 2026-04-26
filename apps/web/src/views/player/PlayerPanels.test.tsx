@@ -7,6 +7,7 @@ import {
   getStudyBasketItemCardClass,
   getStudyBasketSectionStyle,
   scheduleStudyBasketActionAfterPaint,
+  setStudyBasketScrollMode,
   runStudyBasketSelection,
   StudyBasketPanel,
 } from "./PlayerPanels";
@@ -320,15 +321,22 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(calls).toEqual(["schedule", "schedule", "jump"]);
   });
 
-  it("drops expensive hover styling while the drawer is actively scrolling", () => {
-    expect(getStudyBasketItemCardClass(false, true)).not.toContain(
-      "hover:border-accent-primary/40",
+  it("marks the scroll container during active drawer scroll", () => {
+    const scrollRoot = { dataset: {} } as HTMLElement;
+
+    setStudyBasketScrollMode(scrollRoot, true);
+    expect(scrollRoot.dataset.studyBasketScrolling).toBe("true");
+
+    setStudyBasketScrollMode(scrollRoot, false);
+    expect(scrollRoot.dataset.studyBasketScrolling).toBeUndefined();
+  });
+
+  it("keeps per-item classes stable during drawer scroll", () => {
+    expect(getStudyBasketItemCardClass(false, true)).toBe(
+      getStudyBasketItemCardClass(false, false),
     );
-    expect(getStudyBasketItemCardClass(false, true)).not.toContain(
-      "transition-colors",
-    );
-    expect(getStudyBasketActionButtonClass(true)).not.toContain(
-      "hover:bg-bg-elevated",
+    expect(getStudyBasketActionButtonClass(true)).toBe(
+      getStudyBasketActionButtonClass(false),
     );
   });
 

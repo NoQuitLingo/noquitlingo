@@ -213,6 +213,18 @@ export function scrollSelectedStudyBasketItemIntoView(
   selectedItem?.scrollIntoView({ block: "center", behavior: "auto" });
 }
 
+export function setStudyBasketScrollMode(
+  scrollRoot: HTMLElement | null,
+  isScrolling: boolean,
+): void {
+  if (!scrollRoot) return;
+  if (isScrolling) {
+    scrollRoot.dataset.studyBasketScrolling = "true";
+    return;
+  }
+  delete scrollRoot.dataset.studyBasketScrolling;
+}
+
 type StudyBasketActionScheduler = (callback: () => void) => void;
 
 const defaultStudyBasketActionScheduler: StudyBasketActionScheduler = (
@@ -317,23 +329,17 @@ export function getStudyBasketSectionStyle() {
 
 export function getStudyBasketItemCardClass(
   isSelected: boolean,
-  isScrolling = false,
+  _isScrolling = false,
 ) {
-  return `rounded-lg border bg-bg-surface p-2 cursor-pointer ${
-    isScrolling ? "" : "transition-colors"
-  } ${
+  return `rounded-lg border bg-bg-surface p-2 cursor-pointer transition-colors ${
     isSelected
       ? "border-accent-primary/60 bg-accent-primary/10"
-      : isScrolling
-        ? "border-border"
-        : "border-border hover:border-accent-primary/40"
+      : "border-border hover:border-accent-primary/40"
   }`;
 }
 
-export function getStudyBasketActionButtonClass(isScrolling = false) {
-  return `px-2 py-1 rounded border border-border text-[11px] text-text-secondary ${
-    isScrolling ? "" : "hover:text-text-primary hover:bg-bg-elevated"
-  }`;
+export function getStudyBasketActionButtonClass(_isScrolling = false) {
+  return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-elevated";
 }
 
 const StudyBasketContent = memo(function StudyBasketContent({
@@ -380,6 +386,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {lookupItems.map((item) => (
             <div
               key={item.key}
+              data-study-basket-hover-target="true"
               onClick={() =>
                 runStudyBasketSelection(
                   selectStudyBasketItem,
@@ -431,6 +438,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {bookmarkedSentences.map((item) => (
             <div
               key={item.key}
+              data-study-basket-hover-target="true"
               onClick={() =>
                 runStudyBasketSelection(
                   selectStudyBasketItem,
@@ -483,6 +491,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             return (
               <div
                 key={item.key}
+                data-study-basket-hover-target="true"
                 onClick={() =>
                   runStudyBasketSelection(
                     selectStudyBasketItem,
@@ -641,8 +650,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 }: StudyBasketPanelProps) {
   const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
     useState<string | null>(null);
-  const [desktopDrawerIsScrolling, setDesktopDrawerIsScrolling] =
-    useState(false);
   const desktopDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopDrawerScrollStopTimerRef = useRef<number | null>(null);
@@ -742,13 +749,14 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   }, []);
 
   const handleDesktopDrawerScroll = () => {
-    setDesktopDrawerIsScrolling(true);
+    const scrollRoot = desktopDrawerScrollRef.current;
+    setStudyBasketScrollMode(scrollRoot, true);
     if (desktopDrawerScrollStopTimerRef.current != null) {
       window.clearTimeout(desktopDrawerScrollStopTimerRef.current);
     }
     desktopDrawerScrollStopTimerRef.current = window.setTimeout(() => {
       desktopDrawerScrollStopTimerRef.current = null;
-      setDesktopDrawerIsScrolling(false);
+      setStudyBasketScrollMode(scrollRoot, false);
     }, 140);
   };
 
@@ -781,11 +789,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             </div>
             <button
               onClick={() => setShowStudySidebarDesktop(false)}
-              className={`inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted ${
-                desktopDrawerIsScrolling
-                  ? ""
-                  : "hover:text-text-primary hover:bg-bg-elevated transition-colors"
-              }`}
+              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
               title="Collapse study basket"
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -825,7 +829,6 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
             selectedStudyBasketItemKey={selectedStudyBasketItemKey}
             selectStudyBasketItem={resolvedSelectStudyBasketItem}
-            isScrolling={desktopDrawerIsScrolling}
           />
         </div>
       </aside>
