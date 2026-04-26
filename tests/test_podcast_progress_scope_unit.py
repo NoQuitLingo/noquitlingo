@@ -15,6 +15,25 @@ from app.models.orm import ContentProgressCursor
 from app.services.content.podcast_service import podcast_service
 
 
+class _TrackingSession:
+    def __init__(self, session):
+        self._session = session
+        self.sql = []
+
+    async def execute(self, stmt, *args, **kwargs):
+        self.sql.append(str(stmt.compile(compile_kwargs={"literal_binds": True})))
+        return await self._session.execute(stmt, *args, **kwargs)
+
+    async def delete(self, instance):
+        return await self._session.delete(instance)
+
+    async def commit(self):
+        return await self._session.commit()
+
+    def __getattr__(self, name):
+        return getattr(self._session, name)
+
+
 async def _seed_podcast_scope_data(db_session, user_id: str):
     subscribed_feed = PodcastFeed(
         rss_url=f"https://example.com/{user_id}/subscribed.xml",
@@ -361,6 +380,25 @@ async def test_cleanup_unsubscribed_progress_removes_polluted_rows(db_session):
     cursor_content_ids = {row.content_id for row in cursors_result.scalars().all()}
     assert cursor_content_ids == {str(subscribed_episode.id)}
     assert str(other_episode.id) not in cursor_content_ids
+
+
+@pytest.mark.asyncio
+async def test_cleanup_unsubscribed_progress_scopes_episode_lookup(db_session):
+    user_id = "scope_cleanup_query_user"
+    await _seed_podcast_scope_data(db_session, user_id)
+    tracking_session = _TrackingSession(db_session)
+
+    await podcast_service.cleanup_unsubscribed_progress(tracking_session, user_id)
+
+    episode_map_queries = [
+        sql
+        for sql in tracking_session.sql
+        if "SELECT podcast_episodes.id, podcast_episodes.feed_id" in sql
+        and "FROM podcast_episodes" in sql
+    ]
+
+    assert episode_map_queries
+    assert all("WHERE podcast_episodes.id IN" in sql for sql in episode_map_queries)
 
 
 @pytest.mark.asyncio

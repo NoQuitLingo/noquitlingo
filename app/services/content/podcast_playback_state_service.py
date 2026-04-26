@@ -245,33 +245,48 @@ class PodcastPlaybackStateService:
             if isinstance(feed_id, int)
         }
 
-        episode_feed_rows_result = await db.execute(
-            select(PodcastEpisode.id, PodcastEpisode.feed_id)
-        )
-        episode_feed_map = {
-            int(episode_id): int(feed_id)
-            for episode_id, feed_id in episode_feed_rows_result.all()
-            if isinstance(episode_id, int) and isinstance(feed_id, int)
-        }
-
-        removed_state_count = 0
         state_rows_result = await db.execute(
             select(UserEpisodeState).where(UserEpisodeState.user_id == user_id)
         )
-        for row in state_rows_result.scalars().all():
-            feed_id = episode_feed_map.get(int(row.episode_id))
-            if feed_id is None or feed_id not in subscribed_feed_ids:
-                await db.delete(row)
-                removed_state_count += 1
+        state_rows = list(state_rows_result.scalars().all())
 
-        removed_cursor_count = 0
         cursor_rows_result = await db.execute(
             select(ContentProgressCursor).where(
                 ContentProgressCursor.user_id == user_id,
                 ContentProgressCursor.source_type == "podcast",
             )
         )
-        for cursor in cursor_rows_result.scalars().all():
+        cursor_rows = list(cursor_rows_result.scalars().all())
+
+        episode_ids = {int(row.episode_id) for row in state_rows}
+        for cursor in cursor_rows:
+            try:
+                episode_ids.add(int(cursor.content_id))
+            except (TypeError, ValueError):
+                continue
+
+        episode_feed_map: Dict[int, int] = {}
+        if episode_ids:
+            episode_feed_rows_result = await db.execute(
+                select(PodcastEpisode.id, PodcastEpisode.feed_id).where(
+                    PodcastEpisode.id.in_(episode_ids)
+                )
+            )
+            episode_feed_map = {
+                int(episode_id): int(feed_id)
+                for episode_id, feed_id in episode_feed_rows_result.all()
+                if isinstance(episode_id, int) and isinstance(feed_id, int)
+            }
+
+        removed_state_count = 0
+        for row in state_rows:
+            feed_id = episode_feed_map.get(int(row.episode_id))
+            if feed_id is None or feed_id not in subscribed_feed_ids:
+                await db.delete(row)
+                removed_state_count += 1
+
+        removed_cursor_count = 0
+        for cursor in cursor_rows:
             try:
                 episode_id = int(cursor.content_id)
             except (TypeError, ValueError):
