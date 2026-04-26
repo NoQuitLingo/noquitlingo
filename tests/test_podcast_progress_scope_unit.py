@@ -271,6 +271,76 @@ async def test_podcast_continue_uses_resume_but_progress_uses_furthest(db_sessio
 
 
 @pytest.mark.asyncio
+async def test_podcast_continue_uses_last_synced_recency_not_migration_updated_at(
+    db_session,
+):
+    user_id = "migration_recency_user"
+    feed = PodcastFeed(
+        rss_url="https://example.com/migration-recency.xml",
+        title="Migration Recency Feed",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=feed.id))
+
+    old_episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="migration-recency-old",
+        title="Old Episode",
+        audio_url="https://cdn.example.com/old.mp3",
+        duration_seconds=1000,
+    )
+    recent_episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="migration-recency-recent",
+        title="Recent Episode",
+        audio_url="https://cdn.example.com/recent.mp3",
+        duration_seconds=1000,
+    )
+    db_session.add_all([old_episode, recent_episode])
+    await db_session.flush()
+
+    migration_time = datetime.utcnow()
+    old_activity_time = migration_time - timedelta(days=30)
+    recent_activity_time = migration_time - timedelta(minutes=5)
+
+    db_session.add_all(
+        [
+            PodcastEpisodeProgress(
+                user_id=user_id,
+                episode_id=old_episode.id,
+                resume_position_seconds=120,
+                furthest_position_seconds=120,
+                duration_seconds=1000,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=old_activity_time,
+                created_at=old_activity_time,
+                updated_at=migration_time,
+            ),
+            PodcastEpisodeProgress(
+                user_id=user_id,
+                episode_id=recent_episode.id,
+                resume_position_seconds=240,
+                furthest_position_seconds=240,
+                duration_seconds=1000,
+                is_finished=False,
+                last_mode="podcast_normal",
+                last_synced_at=recent_activity_time,
+                created_at=recent_activity_time,
+                updated_at=recent_activity_time,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    items = await continue_items_service.build_continue_items(db_session, user_id)
+    podcast_item = next(item for item in items if item["source_type"] == "podcast")
+
+    assert podcast_item["content_id"] == str(recent_episode.id)
+
+
+@pytest.mark.asyncio
 async def test_continue_items_ignores_unsubscribed_podcast_cursor(db_session):
     user_id = "scope_continue_user"
     subscribed_episode, other_episode = await _seed_podcast_scope_data(

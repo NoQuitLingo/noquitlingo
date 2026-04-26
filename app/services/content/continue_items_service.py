@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Optional, cast
 from urllib.parse import quote
 
-from sqlalchemy import and_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
@@ -11,7 +11,9 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.models.content.content_schemas import SourceType
 from app.models.orm import ContentProgressCursor
+from app.services.content.content_service import content_service
 from app.services.content.podcast_progress_service import calculate_progress_percent
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
@@ -21,6 +23,10 @@ from app.services.core.source_id import parse_source_id
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _podcast_activity_at(progress: PodcastEpisodeProgress) -> datetime | None:
+    return progress.last_synced_at or progress.created_at or progress.updated_at
 
 
 def _list_epub_books() -> list[dict[str, Any]]:
@@ -146,13 +152,21 @@ async def _build_podcast_continue_item(
     db: AsyncSession,
     user_id: str,
 ) -> Optional[dict[str, Any]]:
+    podcast_activity_at = func.coalesce(
+        PodcastEpisodeProgress.last_synced_at,
+        PodcastEpisodeProgress.created_at,
+        PodcastEpisodeProgress.updated_at,
+    )
     podcast_query = (
         select(PodcastEpisodeProgress)
         .where(
             PodcastEpisodeProgress.user_id == user_id,
             PodcastEpisodeProgress.is_finished.is_(False),
         )
-        .order_by(PodcastEpisodeProgress.updated_at.desc())
+        .order_by(
+            podcast_activity_at.desc(),
+            PodcastEpisodeProgress.updated_at.desc(),
+        )
     )
 
     podcast_progress: PodcastEpisodeProgress | None = None
@@ -244,7 +258,7 @@ async def _build_podcast_continue_item(
         "cover_image_url": episode.image_url or feed.image_url,
         "progress_percent": progress_percent,
         "position_seconds": podcast_progress.resume_position_seconds,
-        "updated_at": _iso(podcast_progress.updated_at),
+        "updated_at": _iso(_podcast_activity_at(podcast_progress)),
         "path": (
             f"/player/podcast/{episode.id}"
             if mode == "podcast_intensive"
