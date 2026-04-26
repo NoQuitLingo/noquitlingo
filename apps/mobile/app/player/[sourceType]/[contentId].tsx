@@ -59,6 +59,19 @@ type UnclearMark = {
   markTime: number;
 };
 
+type PodcastReviewUnclearMark = {
+  sentence: string;
+  sentence_index: number;
+  source_id: string;
+  marked_at_time: number;
+  start_time: number;
+  end_time: number;
+  mark_count: number;
+  jump_count: number;
+  last_marked_at: string;
+  auto_replay_count_used: number;
+};
+
 type StudyBasketItem = {
   id: string;
   text: string;
@@ -769,6 +782,70 @@ export default function UnifiedPlayerRoute() {
     },
   });
 
+  const enqueuePodcastReviewMutation = useMutation({
+    mutationFn: async () => {
+      if (normalizedSourceType !== "podcast" || !contentId) {
+        throw new Error("Podcast review is only available for podcast episodes.");
+      }
+      if (unclearMarks.length === 0) {
+        throw new Error("No unclear marks");
+      }
+
+      const unclearPayload: PodcastReviewUnclearMark[] = unclearMarks.map(
+        (mark, index) => {
+          const segment = findSegmentForMark(mark);
+          const sentenceIndex = Math.max(
+            0,
+            segment?.segmentIndex ?? index,
+          );
+          const startTime = Math.max(0, segment?.startTime ?? mark.markTime);
+          const endTime = Math.max(
+            startTime,
+            segment?.endTime ?? mark.markTime,
+          );
+          return {
+            sentence: mark.text,
+            sentence_index: sentenceIndex,
+            source_id: `podcast:${contentId}:${sentenceIndex}`,
+            marked_at_time: mark.markTime,
+            start_time: startTime,
+            end_time: endTime,
+            mark_count: 1,
+            jump_count: 0,
+            last_marked_at: new Date().toISOString(),
+            auto_replay_count_used: Math.max(0, unclearMarkAutoReplayCount),
+          };
+        },
+      );
+
+      return apiPost(
+        `/api/content-review/podcast/${encodeURIComponent(String(contentId))}/enqueue`,
+        { unclear_marks: unclearPayload },
+      );
+    },
+    onSuccess: () => {
+      trackEvent({
+        event_name: "unified_player_enqueue_podcast_review",
+        module: "player",
+        action: "enqueue_podcast_review",
+        source_type: normalizedSourceType || undefined,
+        content_id: contentId,
+        count: unclearMarks.length,
+      });
+      Alert.alert("Added", "Episode added to Podcast Review.");
+    },
+    onError: (mutationError) => {
+      Alert.alert(
+        "Failed",
+        mutationError instanceof Error
+          ? mutationError.message === "No unclear marks"
+            ? "Mark unclear moments first."
+            : mutationError.message
+          : "Failed to add episode to Podcast Review.",
+      );
+    },
+  });
+
   const openNativePlayer = (startAt?: number) => {
     if (!normalizedSourceType || !contentId) {
       return;
@@ -1318,6 +1395,17 @@ export default function UnifiedPlayerRoute() {
                 Replay Next
               </Text>
             </TouchableOpacity>
+            {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
+              <TouchableOpacity
+                className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+                disabled={enqueuePodcastReviewMutation.isPending}
+                onPress={() => enqueuePodcastReviewMutation.mutate()}
+              >
+                <Text className="text-accent-primary text-xs font-bold uppercase">
+                  Add To Podcast Review
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
           {!focusListeningQuickMarkEnabled ? (
             <Text className="text-text-muted text-xs mb-3">

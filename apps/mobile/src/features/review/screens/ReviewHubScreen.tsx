@@ -204,6 +204,10 @@ export default function ReviewHubScreen() {
     );
   };
 
+  const openPodcastReview = (item: ContentReviewHubItem) => {
+    router.push(`/review/podcast/${encodeURIComponent(String(item.id))}` as never);
+  };
+
   const renderSummaryCard = ({
     id,
     label,
@@ -303,14 +307,17 @@ export default function ReviewHubScreen() {
       <View className="gap-3">
         {activeItems.map((item) => {
           const contentItem = item as ContentReviewHubItem;
-          const disabled = activeTab === "podcast";
+          const isPodcast = activeTab === "podcast";
           return (
             <TouchableOpacity
               key={String(contentItem.id)}
-              className={`rounded-3xl p-4 ${disabled ? "opacity-70" : ""}`}
+              className="rounded-3xl p-4"
               style={styles.card}
-              disabled={disabled}
-              onPress={() => openReadingReview(contentItem)}
+              onPress={() =>
+                isPodcast
+                  ? openPodcastReview(contentItem)
+                  : openReadingReview(contentItem)
+              }
             >
               <View className="flex-row items-start justify-between gap-3">
                 <View className="flex-1">
@@ -326,15 +333,10 @@ export default function ReviewHubScreen() {
                 </View>
                 <View className="rounded-full border border-border-default bg-bg-elevated px-3 py-2">
                   <Text className="text-[10px] uppercase tracking-widest text-text-primary font-bold">
-                    {disabled ? "Soon" : "Review"}
+                    Review
                   </Text>
                 </View>
               </View>
-              {disabled ? (
-                <Text className="text-xs text-text-muted mt-3 leading-5">
-                  Podcast review playback lands in the next mobile parity task.
-                </Text>
-              ) : null}
             </TouchableOpacity>
           );
         })}
