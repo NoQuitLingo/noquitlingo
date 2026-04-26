@@ -78,6 +78,11 @@ const DISCOVER_FILTERS: Array<{
   { id: "audiobook", label: "Audiobook" },
 ];
 
+const EMPTY_SUBSCRIPTIONS: SourceSubscriptionItem[] = [];
+const EMPTY_DISCOVER_ITEMS: SourceDiscoverItem[] = [];
+const EMPTY_SHELF_ITEMS: SourceShelfItem[] = [];
+const EMPTY_DOWNLOAD_ITEMS: SourceDownloadItem[] = [];
+
 const parseSourceFilter = (value?: string): DiscoverSourceFilter => {
   if (value === "reading" || value === "podcast" || value === "audiobook") {
     return value;
@@ -767,8 +772,8 @@ export function SourcesScreen({
   const discoverQueryState = useSourceDiscoverQuery(cacheScopeKey, discoverQuery);
   const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId);
 
-  const subscriptions = subscriptionsQuery.data?.items ?? [];
-  const discoverItems = discoverQueryState.data?.items ?? [];
+  const subscriptions = subscriptionsQuery.data?.items ?? EMPTY_SUBSCRIPTIONS;
+  const discoverItems = discoverQueryState.data?.items ?? EMPTY_DISCOVER_ITEMS;
   const filteredDiscoverItems = useMemo(() => {
     if (discoverSourceTypeFilter === "all") {
       return discoverItems;
@@ -777,7 +782,7 @@ export function SourcesScreen({
       (item) => item.source_type === discoverSourceTypeFilter,
     );
   }, [discoverItems, discoverSourceTypeFilter]);
-  const shelfItems = shelfQuery.data?.items ?? [];
+  const shelfItems = shelfQuery.data?.items ?? EMPTY_SHELF_ITEMS;
 
   useEffect(() => {
     const localSubs = subscriptions.filter((sub) =>
@@ -903,7 +908,7 @@ export function SourcesScreen({
 
   const downloadByItemId = useMemo(() => {
     const map = new Map<number, SourceDownloadItem>();
-    for (const item of downloadsQuery.data?.items ?? []) {
+    for (const item of downloadsQuery.data?.items ?? EMPTY_DOWNLOAD_ITEMS) {
       const existing = map.get(item.item_db_id);
       if (!existing || statusRank(item.status) > statusRank(existing.status)) {
         map.set(item.item_db_id, item);
@@ -913,7 +918,9 @@ export function SourcesScreen({
   }, [downloadsQuery.data?.items]);
 
   useEffect(() => {
-    const hasInFlightDownloads = (downloadsQuery.data?.items ?? []).some(
+    const hasInFlightDownloads = (
+      downloadsQuery.data?.items ?? EMPTY_DOWNLOAD_ITEMS
+    ).some(
       (item) => item.status === "downloading" || item.status === "queued",
     );
 
