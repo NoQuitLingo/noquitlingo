@@ -68,9 +68,12 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  CircleAlert,
   Headphones,
+  Mic,
   Play,
   Radio,
+  Search,
   Subtitles,
   Target,
 } from "lucide-react-native";
@@ -171,6 +174,14 @@ type LearningMode = {
   icon: ComponentType<{ size?: number; color?: string }>;
 };
 
+type QuickEntry = {
+  id: string;
+  title: string;
+  description: string;
+  path: string;
+  icon: ComponentType<{ size?: number; color?: string }>;
+};
+
 type DiscoverRailData = {
   readingSources: SourceDiscoverItem[];
   audiobookSources: SourceDiscoverItem[];
@@ -231,6 +242,44 @@ const COLLECTION_META: Record<
     icon: Headphones,
   },
 };
+
+const QUICK_ENTRIES: QuickEntry[] = [
+  {
+    id: "voice",
+    title: "Voice Practice",
+    description: "Scenario and reading-linked speaking sessions.",
+    path: mobileRoutes.voice(),
+    icon: Mic,
+  },
+  {
+    id: "dictionary",
+    title: "Dictionary",
+    description: "Search Collins, LDOCE, usage, and AI explanations.",
+    path: mobileRoutes.dictionary(),
+    icon: Search,
+  },
+  {
+    id: "weak-points",
+    title: "Weak Points",
+    description: "Review unfamiliar words and phrases across materials.",
+    path: mobileRoutes.weakPoints(),
+    icon: CircleAlert,
+  },
+  {
+    id: "podcast",
+    title: "Podcast Hub",
+    description: "Open subscriptions, downloads, favorites, and playlists.",
+    path: mobileRoutes.podcastRoot(),
+    icon: Radio,
+  },
+  {
+    id: "audiobook",
+    title: "Audiobooks",
+    description: "Browse casual listening and timeline subtitle study.",
+    path: mobileRoutes.audiobookLibrary(),
+    icon: Headphones,
+  },
+];
 
 const NAV_COVER_CACHE_DIR = cacheDirectory
   ? `${cacheDirectory}nav-covers/`
@@ -1603,6 +1652,48 @@ export default function NavScreen() {
                     })}
                   </ScrollView>
                 )}
+
+                <SectionHeader
+                  title="Core Tools"
+                  subtitle="Direct access to the Web/Desktop feature set"
+                  rightLabel={`${QUICK_ENTRIES.length} tools`}
+                />
+
+                <View className="flex-row flex-wrap gap-2.5">
+                  {QUICK_ENTRIES.map((entry) => {
+                    const Icon = entry.icon;
+                    return (
+                      <TouchableOpacity
+                        key={entry.id}
+                        className="bg-bg-surface/95 rounded-[24px] px-4 py-4 border border-border-subtle"
+                        style={{ width: (contentWidth - 10) / 2 }}
+                        onPress={() => openPath(entry.path, "core_tool")}
+                      >
+                        <View className="w-10 h-10 rounded-2xl bg-accent-primary/10 border border-accent-primary/20 items-center justify-center mb-3">
+                          <Icon size={17} color={COLOR_ICON_PRIMARY} />
+                        </View>
+                        <Text
+                          className="text-text-primary text-sm font-bold"
+                          numberOfLines={1}
+                        >
+                          {entry.title}
+                        </Text>
+                        <Text
+                          className="text-text-muted text-[11px] mt-1 leading-4"
+                          numberOfLines={3}
+                        >
+                          {entry.description}
+                        </Text>
+                        <View className="mt-3 flex-row items-center">
+                          <Text className="text-text-secondary text-[10px] font-bold uppercase mr-1">
+                            Open
+                          </Text>
+                          <ArrowRight size={11} color={COLOR_ICON_SUBTLE} />
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
 
                 <SectionHeader
                   title="Explore Collections"
