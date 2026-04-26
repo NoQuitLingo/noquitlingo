@@ -203,7 +203,12 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
         published_at=datetime.utcnow(),
         transcript_status="none",
     )
-    state = SimpleNamespace(current_position_seconds=10.5, is_finished=False)
+    state = SimpleNamespace(
+        resume_position_seconds=10.5,
+        furthest_position_seconds=20.0,
+        duration_seconds=45.0,
+        is_finished=False,
+    )
 
     db = _FakeDB(
         [
@@ -228,6 +233,8 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
     assert data["total_episodes"] == 1
     assert len(data["episodes"]) == 1
     assert data["episodes"][0]["id"] == 9
+    assert data["episodes"][0]["current_position"] == 10.5
+    assert data["episodes"][0]["progress_percent"] == 44
 
 
 @pytest.mark.asyncio
@@ -248,7 +255,12 @@ async def test_get_feed_with_episodes_filters_finished_rows_in_count_and_page_qu
         published_at=datetime.utcnow(),
         transcript_status="completed",
     )
-    state = SimpleNamespace(current_position_seconds=45.0, is_finished=True)
+    state = SimpleNamespace(
+        resume_position_seconds=45.0,
+        furthest_position_seconds=45.0,
+        duration_seconds=45.0,
+        is_finished=True,
+    )
 
     db = _RecordingDB(
         [

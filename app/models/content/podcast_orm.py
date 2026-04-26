@@ -165,6 +165,56 @@ class PodcastEpisode(Base):
     )
 
 
+class PodcastEpisodeProgress(Base):
+    """Authoritative per-user podcast progress.
+
+    Resume position can move backward; furthest position is the completion
+    high-water mark used for percent-complete UI.
+    """
+
+    __tablename__ = "podcast_episode_progress"
+    __table_args__ = (
+        UniqueConstraint("user_id", "episode_id", name="uq_podcast_episode_progress"),
+        Index("idx_pep_user_updated", "user_id", "updated_at"),
+        Index("idx_pep_user_episode", "user_id", "episode_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
+    resume_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    furthest_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    duration_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    is_finished: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    device_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    device_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    playback_rate: Mapped[float] = mapped_column(Float, default=1.0)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    episode: Mapped["PodcastEpisode"] = relationship("PodcastEpisode")
+
+    @property
+    def progress_percent(self) -> Optional[int]:
+        duration = float(self.duration_seconds or 0.0)
+        if duration <= 0:
+            return None
+        ratio = float(self.furthest_position_seconds or 0.0) / duration
+        return int(max(0, min(100, round(ratio * 100))))
+
+    @property
+    def current_position_seconds(self) -> float:
+        return float(self.resume_position_seconds or 0.0)
+
+
 class PodcastFavoriteEpisode(Base):
     """
     User favorite relation for podcast episodes.

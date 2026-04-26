@@ -86,6 +86,9 @@ interface PodcastEpisode {
   duration_seconds?: number;
   file_size?: number;
   current_position?: number;
+  resume_position_seconds?: number;
+  furthest_position_seconds?: number;
+  progress_percent?: number | null;
   is_finished?: boolean;
   transcript_status?: string;
   chapters?: unknown[];

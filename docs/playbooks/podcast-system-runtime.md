@@ -33,6 +33,14 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - `resume_episode` query param can auto-start normal-mode playback for target episode (used by nav continue; avoid unexpected switch to intensive mode).
 
+## Progress Authority
+
+- Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
+- `resume_position_seconds` controls continue playback and may move backward when the learner intentionally rewinds and stops there.
+- `furthest_position_seconds` controls `% COMPLETE` and should not move backward during normal sync.
+- Podcast read paths should derive resume, finished state, and completion UI from `PodcastEpisodeProgress`; do not restore podcast progress authority through `content_progress_cursors` or `user_episode_states.current_position_seconds`.
+- `content_progress_cursors` remains the shared cursor for EPUB/audiobook and legacy cleanup only; `UserEpisodeState` remains for legacy device metadata/write compatibility.
+
 ## Performance Aggregation Contracts
 
 - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 by study seconds with channel `image_url`).

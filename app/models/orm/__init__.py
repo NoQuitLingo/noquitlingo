@@ -36,6 +36,7 @@ from app.models.learning.content_review_orm import (
     ContentReviewSession,
 )
 from app.models.aui.aui_orm import AUIInputRecord
+from app.models.content.podcast_orm import PodcastEpisodeProgress
 
 __all__ = [
     "User",
@@ -70,4 +71,5 @@ __all__ = [
     "ContentReviewSignal",
     "ContentReviewSession",
     "AUIInputRecord",
+    "PodcastEpisodeProgress",
 ]

@@ -69,6 +69,11 @@ def build_episode_response(ep: dict) -> EpisodeResponse:
         published_at=ep["published_at"],
         transcript_status=ep["transcript_status"],
         current_position=ep["current_position"],
+        resume_position_seconds=ep.get(
+            "resume_position_seconds", ep["current_position"]
+        ),
+        furthest_position_seconds=ep.get("furthest_position_seconds", 0.0),
+        progress_percent=ep.get("progress_percent"),
         is_finished=ep["is_finished"],
     )
 

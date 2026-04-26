@@ -185,7 +185,7 @@ async def test_sync_endpoint_success(client):
 async def test_resolve_position_endpoint(client):
     """Test resolve_position endpoint."""
 
-    # Case 1: Server is newer
+    # Case 1: Server is authoritative when it has state
     server_ts = datetime.utcnow()
     mock_state = UserEpisodeState(
         current_position_seconds=500.0, last_synced_at=server_ts, is_finished=False
@@ -209,9 +209,9 @@ async def test_resolve_position_endpoint(client):
         data = response.json()
         assert data["conflict_resolved"] is True
         assert data["position"] == 500.0
-        assert data["message"] == "Server is newer"
+        assert data["message"] == "Server is authoritative"
 
-    # Case 2: Client is newer
+    # Case 2: Local timestamps do not override server state before playback
     with patch(
         "app.services.content.podcast_service.podcast_service.get_episode_state",
         return_value=mock_state,
@@ -228,6 +228,6 @@ async def test_resolve_position_endpoint(client):
         )
         assert response.status_code == 200
         data = response.json()
-        assert data["conflict_resolved"] is False
-        assert data["position"] == 100.0
-        assert data["message"] == "Client is newer"
+        assert data["conflict_resolved"] is True
+        assert data["position"] == 500.0
+        assert data["message"] == "Server is authoritative"

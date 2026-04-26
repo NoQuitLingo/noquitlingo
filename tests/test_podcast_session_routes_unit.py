@@ -120,14 +120,27 @@ async def test_update_session_beacon_paths(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_position_sync_and_resolution(monkeypatch):
-    async def fake_get_last_position(db, user_id, episode_id):
-        return 7.5
+    async def fake_get_episode_position_state(db, user_id, episode_id):
+        return SimpleNamespace(
+            resume_position_seconds=7.5,
+            furthest_position_seconds=75.0,
+            duration_seconds=100.0,
+            progress_percent=75,
+            is_finished=False,
+            last_synced_at=datetime(2025, 1, 1, tzinfo=UTC),
+        )
 
     monkeypatch.setattr(
-        router.podcast_service, "get_last_position", fake_get_last_position
+        router.podcast_service, "get_episode_state", fake_get_episode_position_state
     )
     position = await router.get_episode_position(9, user_id="u1", db=object())
-    assert position == {"position_seconds": 7.5}
+    assert position == {
+        "position_seconds": 7.5,
+        "resume_position_seconds": 7.5,
+        "furthest_position_seconds": 75.0,
+        "progress_percent": 75,
+        "is_finished": False,
+    }
 
     req = PositionSyncRequest(
         position=10.0,
@@ -145,7 +158,9 @@ async def test_position_sync_and_resolution(monkeypatch):
     async def fake_get_episode_state(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime(2025, 1, 1, tzinfo=UTC),
-            current_position_seconds=8.0,
+            resume_position_seconds=8.0,
+            furthest_position_seconds=80.0,
+            progress_percent=80,
             is_finished=True,
         )
 
@@ -162,7 +177,9 @@ async def test_position_sync_and_resolution(monkeypatch):
     async def fake_updated(*args, **kwargs):
         return SimpleNamespace(
             id=1,
-            current_position_seconds=8.0,
+            resume_position_seconds=8.0,
+            furthest_position_seconds=80.0,
+            progress_percent=80,
             is_finished=True,
         )
 
@@ -182,24 +199,29 @@ async def test_position_sync_and_resolution(monkeypatch):
     async def old_server(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime.fromtimestamp((req.timestamp - 1000) / 1000),
-            current_position_seconds=3.0,
+            resume_position_seconds=3.0,
+            furthest_position_seconds=30.0,
+            progress_percent=30,
             is_finished=False,
         )
 
     monkeypatch.setattr(router.podcast_service, "get_episode_state", old_server)
-    client_newer = await router.resolve_position(1, req, user_id="u1", db=object())
-    assert client_newer.message == "Client is newer"
+    server_authoritative = await router.resolve_position(1, req, user_id="u1", db=object())
+    assert server_authoritative.message == "Server is authoritative"
+    assert server_authoritative.position == 3.0
 
     async def server_newer(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime.fromtimestamp((req.timestamp + 1000) / 1000),
-            current_position_seconds=99.0,
+            resume_position_seconds=99.0,
+            furthest_position_seconds=99.0,
+            progress_percent=99,
             is_finished=True,
         )
 
     monkeypatch.setattr(router.podcast_service, "get_episode_state", server_newer)
     server_wins = await router.resolve_position(1, req, user_id="u1", db=object())
-    assert server_wins.message == "Server is newer"
+    assert server_wins.message == "Server is authoritative"
     assert server_wins.position == 99.0
 
 

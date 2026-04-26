@@ -23,6 +23,58 @@ from app.services.content.podcast_service import podcast_service
 router = APIRouter()
 
 
+def _resume_position(state) -> float:
+    return float(
+        getattr(
+            state,
+            "resume_position_seconds",
+            getattr(state, "current_position_seconds", 0.0),
+        )
+        or 0.0
+    )
+
+
+def _furthest_position(state) -> float:
+    return float(
+        getattr(state, "furthest_position_seconds", _resume_position(state)) or 0.0
+    )
+
+
+def _progress_percent(state) -> int | None:
+    explicit = getattr(state, "progress_percent", None)
+    if explicit is not None:
+        return int(explicit)
+    duration = float(getattr(state, "duration_seconds", 0.0) or 0.0)
+    if duration <= 0:
+        return None
+    return int(max(0, min(100, round((_furthest_position(state) / duration) * 100))))
+
+
+def _server_timestamp_ms(state) -> float:
+    last_synced_at = getattr(state, "last_synced_at", None)
+    return last_synced_at.timestamp() * 1000 if last_synced_at else time.time() * 1000
+
+
+def _position_response(
+    *,
+    state,
+    conflict_resolved: bool,
+    message: str | None = None,
+) -> PositionSyncResponse:
+    resume_position = _resume_position(state)
+    return PositionSyncResponse(
+        success=True,
+        position=resume_position,
+        is_finished=bool(getattr(state, "is_finished", False)),
+        server_timestamp=_server_timestamp_ms(state),
+        conflict_resolved=conflict_resolved,
+        message=message,
+        resume_position_seconds=resume_position,
+        furthest_position_seconds=_furthest_position(state),
+        progress_percent=_progress_percent(state),
+    )
+
+
 @router.post("/session/start-v2", response_model=ListeningSessionStartV2Response)
 async def start_session_v2(
     req: ListeningSessionRequest,
@@ -200,8 +252,23 @@ async def get_episode_position(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    position = await podcast_service.get_last_position(db, user_id, episode_id)
-    return {"position_seconds": position}
+    state = await podcast_service.get_episode_state(db, user_id, episode_id)
+    if state is None:
+        return {
+            "position_seconds": 0.0,
+            "resume_position_seconds": 0.0,
+            "furthest_position_seconds": 0.0,
+            "progress_percent": None,
+            "is_finished": False,
+        }
+    resume_position = _resume_position(state)
+    return {
+        "position_seconds": resume_position,
+        "resume_position_seconds": resume_position,
+        "furthest_position_seconds": _furthest_position(state),
+        "progress_percent": _progress_percent(state),
+        "is_finished": bool(getattr(state, "is_finished", False)),
+    }
 
 
 @router.post("/episode/{episode_id}/position/sync")
@@ -227,30 +294,25 @@ async def sync_position(
 
     if result is None:
         current_state = await podcast_service.get_episode_state(db, user_id, episode_id)
-        server_ts = (
-            current_state.last_synced_at.timestamp() * 1000
-            if current_state and current_state.last_synced_at
-            else time.time() * 1000
-        )
-        position = current_state.current_position_seconds if current_state else 0.0
-        is_finished = current_state.is_finished if current_state else False
-
-        return PositionSyncResponse(
-            success=True,
-            position=position,
-            is_finished=is_finished,
-            server_timestamp=server_ts,
+        if current_state is None:
+            return PositionSyncResponse(
+                success=True,
+                position=0.0,
+                is_finished=False,
+                server_timestamp=time.time() * 1000,
+                conflict_resolved=True,
+                message="Position not updated (server has newer data)",
+                resume_position_seconds=0.0,
+                furthest_position_seconds=0.0,
+            )
+        return _position_response(
+            state=current_state,
             conflict_resolved=True,
             message="Position not updated (server has newer data)",
         )
 
-    return PositionSyncResponse(
-        success=True,
-        position=result.current_position_seconds,
-        is_finished=result.is_finished,
-        server_timestamp=time.time() * 1000,
-        conflict_resolved=False,
-    )
+    response = _position_response(state=result, conflict_resolved=False)
+    return response.model_copy(update={"server_timestamp": time.time() * 1000})
 
 
 @router.get("/devices")
@@ -279,27 +341,8 @@ async def resolve_position(
             message="No server state found",
         )
 
-    server_ts = (
-        current_state.last_synced_at.timestamp() * 1000
-        if current_state.last_synced_at
-        else 0
-    )
-
-    if request.timestamp > server_ts:
-        return PositionSyncResponse(
-            success=True,
-            position=request.position,
-            is_finished=False,
-            server_timestamp=server_ts,
-            conflict_resolved=False,
-            message="Client is newer",
-        )
-
-    return PositionSyncResponse(
-        success=True,
-        position=current_state.current_position_seconds,
-        is_finished=current_state.is_finished,
-        server_timestamp=server_ts,
+    return _position_response(
+        state=current_state,
         conflict_resolved=True,
-        message="Server is newer",
+        message="Server is authoritative",
     )

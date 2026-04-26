@@ -25,6 +25,9 @@ class PositionSyncResponse(BaseModel):
     server_timestamp: float
     conflict_resolved: bool
     message: Optional[str] = None
+    resume_position_seconds: Optional[float] = None
+    furthest_position_seconds: Optional[float] = None
+    progress_percent: Optional[int] = None
 
 
 class DeviceInfo(BaseModel):
@@ -90,6 +93,9 @@ class EpisodeResponse(BaseModel):
     transcript_segments: Optional[List[dict]] = None  # Time-aligned segments
     # User state for resume playback
     current_position: float = 0.0
+    resume_position_seconds: float = 0.0
+    furthest_position_seconds: float = 0.0
+    progress_percent: Optional[int] = None
     is_finished: bool = False
 
     class Config:

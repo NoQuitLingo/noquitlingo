@@ -45,6 +45,7 @@ import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
+import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 
 interface FavoriteItem {
   episode: {
@@ -55,6 +56,9 @@ interface FavoriteItem {
     published_at?: string | null;
     duration_seconds?: number;
     current_position?: number;
+    resume_position_seconds?: number;
+    furthest_position_seconds?: number;
+    progress_percent?: number | null;
     file_size?: number;
     is_finished?: boolean;
     transcript_status?: string;
@@ -678,26 +682,15 @@ export default function PodcastFavoritesView() {
     const isCurrent = currentEpisode?.id === episode.id;
     const isCurrentAndPlaying = isCurrent && isPlaying;
 
-    // --- Progress / finished state (mirrors PodcastFeedDetailView logic) ---
-    const episodeDuration =
-      isCurrent && duration > 0 ? duration : episode.duration_seconds || 1;
-
-    let position = episode.current_position ?? 0;
-    let isFinished =
-      finishedEpisodes.has(episode.id) || Boolean(episode.is_finished);
-
-    if (isCurrent) {
-      position = currentTime;
-      isFinished = isFinished || (duration > 0 && currentTime >= duration - 2);
-    }
-
-    const progressPercent = Math.min(
-      100,
-      Math.round((position / episodeDuration) * 100),
-    );
-    // 99% rule — treat as finished once nearly complete
-    isFinished = isFinished || (position > 0 && progressPercent >= 99);
-    // -----------------------------------------------------------------------
+    const { position, progressPercent, isFinished } =
+      resolveEpisodeProgressSnapshot({
+        episode,
+        isCurrentEpisode: isCurrent,
+        currentTime,
+        duration,
+        localState: undefined,
+        finishedEpisodes,
+      });
 
     const dState = downloadState[episode.id];
     const isDownloading = dState?.status === "downloading";

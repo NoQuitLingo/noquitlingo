@@ -11453,6 +11453,27 @@
             "title": "Current Position",
             "default": 0.0
           },
+          "resume_position_seconds": {
+            "type": "number",
+            "title": "Resume Position Seconds",
+            "default": 0.0
+          },
+          "furthest_position_seconds": {
+            "type": "number",
+            "title": "Furthest Position Seconds",
+            "default": 0.0
+          },
+          "progress_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Percent"
+          },
           "is_finished": {
             "type": "boolean",
             "title": "Is Finished",

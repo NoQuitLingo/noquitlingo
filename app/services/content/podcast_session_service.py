@@ -9,7 +9,6 @@ from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.services.learning.progress_cursor_service import upsert_progress_cursor
 from app.services.core.cache_service import cache_service
 from app.services.content.podcast_session_math import (
     coerce_occurred_at,
@@ -54,23 +53,6 @@ class PodcastSessionService:
             last_playback_rate=1.0,
         )
         db.add(session)
-
-        await upsert_progress_cursor(
-            db,
-            user_id=user_id,
-            source_type="podcast",
-            content_id=str(episode_id),
-            track_index=0,
-            position_seconds=None,
-            duration_seconds=None,
-            is_finished=None,
-            last_mode=(
-                "podcast_intensive"
-                if listening_mode == "intensive"
-                else "podcast_normal"
-            ),
-            keep_max_position=True,
-        )
 
         await db.commit()
         await db.refresh(session)
@@ -192,6 +174,11 @@ class PodcastSessionService:
             is_finished=is_finished,
             timestamp=now_utc,
             playback_rate=float(playback_rate or 1.0),
+            last_mode=(
+                "podcast_intensive"
+                if session.listening_mode == "intensive"
+                else "podcast_normal"
+            ),
             commit=False,
         )
 
@@ -256,23 +243,6 @@ class PodcastSessionService:
             listening_mode=listening_mode,
         )
         db.add(session)
-
-        await upsert_progress_cursor(
-            db,
-            user_id=user_id,
-            source_type="podcast",
-            content_id=str(episode_id),
-            track_index=0,
-            position_seconds=None,
-            duration_seconds=None,
-            is_finished=None,
-            last_mode=(
-                "podcast_intensive"
-                if listening_mode == "intensive"
-                else "podcast_normal"
-            ),
-            keep_max_position=True,
-        )
 
         await db.commit()
         await db.refresh(session)

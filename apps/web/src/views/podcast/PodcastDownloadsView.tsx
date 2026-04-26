@@ -60,6 +60,7 @@ import {
   type TranscriptConfirmRequest,
 } from "./transcriptActionBehavior";
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
+import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 
 interface PodcastFeed {
   id: number;
@@ -74,6 +75,9 @@ interface PodcastEpisode {
   image_url?: string | null;
   duration_seconds?: number;
   current_position?: number;
+  resume_position_seconds?: number;
+  furthest_position_seconds?: number;
+  progress_percent?: number | null;
   is_finished?: boolean;
   transcript_status?: string;
 }
@@ -1068,24 +1072,20 @@ export default function PodcastDownloadsView() {
                   closeSwipeRail: true,
                 });
 
-              // Calculate completion status
-              const isCurrentEp = currentEpisode?.id === ep.id;
-              const episodeDuration =
-                isCurrentEp && duration > 0
-                  ? duration
-                  : ep.duration_seconds || 1;
-              const position = isCurrentEp
-                ? currentTime
-                : item.last_position_seconds || ep.current_position || 0;
-              const progressPercent = Math.min(
-                100,
-                Math.round((position / episodeDuration) * 100),
-              );
-              const isFinished =
-                finishedEpisodes.has(ep.id) ||
-                item.is_finished ||
-                ep.is_finished ||
-                (position > 0 && progressPercent >= 99);
+              const { progressPercent, isFinished } =
+                resolveEpisodeProgressSnapshot({
+                  episode: {
+                    ...ep,
+                    current_position:
+                      ep.current_position ?? item.last_position_seconds,
+                    is_finished: ep.is_finished || item.is_finished,
+                  },
+                  isCurrentEpisode: isCurrentEpisode,
+                  currentTime,
+                  duration,
+                  localState: undefined,
+                  finishedEpisodes,
+                });
               const isCurrentAndPlaying = isCurrentEpisode && isPlaying;
 
               const mobileActions: SwipeAction[] = [

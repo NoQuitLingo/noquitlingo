@@ -82,7 +82,12 @@ async def test_get_favorite_episodes_returns_progress_and_feed_metadata():
         transcript_status="none",
     )
     feed = SimpleNamespace(id=3, title="Feed 3", image_url="https://feed.jpg")
-    state = SimpleNamespace(current_position_seconds=12.5, is_finished=False)
+    state = SimpleNamespace(
+        resume_position_seconds=12.5,
+        furthest_position_seconds=33.0,
+        duration_seconds=55.0,
+        is_finished=False,
+    )
 
     db = _FakeDB([_ExecResult(all_rows=[(favorite, episode, feed, state)])])
 
@@ -97,3 +102,4 @@ async def test_get_favorite_episodes_returns_progress_and_feed_metadata():
     assert items[0]["episode"]["id"] == 9
     assert items[0]["feed"]["id"] == 3
     assert items[0]["last_position_seconds"] == 12.5
+    assert items[0]["episode"]["progress_percent"] == 60

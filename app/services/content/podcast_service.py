@@ -5,7 +5,8 @@ Handles iTunes search, RSS feed parsing, subscriptions, and OPML import/export.
 Uses the Shared Feed Model:
 - PodcastFeed: Global feed metadata (no user_id)
 - PodcastFeedSubscription: User <-> Feed many-to-many
-- UserEpisodeState: User's playback position & finished status per episode
+- PodcastEpisodeProgress: authoritative resume and furthest progress per episode
+- UserEpisodeState: legacy device/write compatibility metadata
 """
 
 import logging
@@ -24,11 +25,14 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
     PodcastEpisode,
-    UserEpisodeState,
+    PodcastEpisodeProgress,
     PodcastListeningSession,
 )
 from app.services.content.podcast_favorite_service import PodcastFavoriteService
-from app.services.content.podcast_feed_service import PodcastFeedService
+from app.services.content.podcast_feed_service import (
+    PodcastFeedService,
+    build_episode_progress_fields,
+)
 from app.services.content.podcast_playback_state_service import (
     PodcastPlaybackStateService,
 )
@@ -343,13 +347,13 @@ class PodcastService:
             return []
 
         stmt = (
-            select(PodcastEpisode, PodcastFeed, UserEpisodeState)
+            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .outerjoin(
-                UserEpisodeState,
+                PodcastEpisodeProgress,
                 and_(
-                    UserEpisodeState.episode_id == PodcastEpisode.id,
-                    UserEpisodeState.user_id == user_id,
+                    PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                    PodcastEpisodeProgress.user_id == user_id,
                 ),
             )
             .where(PodcastEpisode.id.in_(episode_ids))
@@ -359,7 +363,8 @@ class PodcastService:
         rows = result.all()
 
         episodes = []
-        for episode, feed, state in rows:
+        for episode, feed, progress in rows:
+            progress_fields = build_episode_progress_fields(episode, progress)
             ep_dict = {
                 "episode": {
                     "id": episode.id,
@@ -375,19 +380,14 @@ class PodcastService:
                     if episode.published_at
                     else None,
                     "transcript_status": episode.transcript_status,
-                    "current_position": state.current_position_seconds
-                    if state
-                    else 0.0,
-                    "is_finished": state.is_finished if state else False,
+                    **progress_fields,
                 },
                 "feed": {
                     "id": feed.id,
                     "title": feed.title,
                     "image_url": feed.image_url,
                 },
-                "last_position_seconds": state.current_position_seconds
-                if state
-                else 0.0,
+                "last_position_seconds": progress_fields["resume_position_seconds"],
             }
             episodes.append(ep_dict)
 
@@ -610,8 +610,9 @@ class PodcastService:
         device_type: Optional[str] = None,
         timestamp: Optional[datetime] = None,
         playback_rate: float = 1.0,
+        last_mode: Optional[str] = None,
         commit: bool = True,
-    ) -> Optional[UserEpisodeState]:
+    ) -> Optional[PodcastEpisodeProgress]:
         return await self.playback.update_episode_state(
             db=db,
             user_id=user_id,
@@ -623,12 +624,13 @@ class PodcastService:
             device_type=device_type,
             timestamp=timestamp,
             playback_rate=playback_rate,
+            last_mode=last_mode,
             commit=commit,
         )
 
     async def get_episode_state(
         self, db: AsyncSession, user_id: str, episode_id: int
-    ) -> Optional[UserEpisodeState]:
+    ) -> Optional[PodcastEpisodeProgress]:
         return await self.playback.get_episode_state(db, user_id, episode_id)
 
     async def get_last_position(

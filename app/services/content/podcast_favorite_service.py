@@ -6,10 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
+    PodcastEpisodeProgress,
     PodcastFavoriteEpisode,
     PodcastFeed,
-    UserEpisodeState,
 )
+from app.services.content.podcast_feed_service import build_episode_progress_fields
 
 
 class PodcastFavoriteService:
@@ -64,17 +65,17 @@ class PodcastFavoriteService:
     ) -> List[Dict[str, Any]]:
         stmt = (
             select(
-                PodcastFavoriteEpisode, PodcastEpisode, PodcastFeed, UserEpisodeState
+                PodcastFavoriteEpisode, PodcastEpisode, PodcastFeed, PodcastEpisodeProgress
             )
             .join(
                 PodcastEpisode, PodcastFavoriteEpisode.episode_id == PodcastEpisode.id
             )
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .outerjoin(
-                UserEpisodeState,
+                PodcastEpisodeProgress,
                 and_(
-                    UserEpisodeState.episode_id == PodcastEpisode.id,
-                    UserEpisodeState.user_id == user_id,
+                    PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                    PodcastEpisodeProgress.user_id == user_id,
                 ),
             )
             .where(PodcastFavoriteEpisode.user_id == user_id)
@@ -87,7 +88,8 @@ class PodcastFavoriteService:
         rows = result.all()
 
         items = []
-        for favorite, episode, feed, state in rows:
+        for favorite, episode, feed, progress in rows:
+            progress_fields = build_episode_progress_fields(episode, progress)
             items.append(
                 {
                     "episode": {
@@ -104,19 +106,14 @@ class PodcastFavoriteService:
                         if episode.published_at
                         else None,
                         "transcript_status": episode.transcript_status,
-                        "current_position": state.current_position_seconds
-                        if state
-                        else 0.0,
-                        "is_finished": state.is_finished if state else False,
+                        **progress_fields,
                     },
                     "feed": {
                         "id": feed.id,
                         "title": feed.title,
                         "image_url": feed.image_url,
                     },
-                    "last_position_seconds": state.current_position_seconds
-                    if state
-                    else 0.0,
+                    "last_position_seconds": progress_fields["resume_position_seconds"],
                     "favorited_at": favorite.created_at.isoformat()
                     if favorite.created_at
                     else None,

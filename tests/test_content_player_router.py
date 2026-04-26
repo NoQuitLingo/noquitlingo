@@ -119,7 +119,14 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
         image_url=None,
     )
     feed = SimpleNamespace(id=11, title="Feed title", image_url="img.png")
-    user_state = SimpleNamespace(current_position_seconds=5.5, is_finished=True)
+    user_state = SimpleNamespace(
+        current_position_seconds=850.0,
+        resume_position_seconds=5.5,
+        furthest_position_seconds=850.0,
+        duration_seconds=1000.0,
+        progress_percent=85,
+        is_finished=True,
+    )
     db = _FakeDB([_ExecResult(first_value=(episode, feed, user_state))])
 
     class _FakeCacheService:
@@ -146,6 +153,9 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
     assert bundle.blocks[0].text == "earlier"
     assert bundle.blocks[1].end_time > bundle.blocks[1].start_time
     assert bundle.metadata["current_position"] == 5.5
+    assert bundle.metadata["resume_position_seconds"] == 5.5
+    assert bundle.metadata["furthest_position_seconds"] == 850.0
+    assert bundle.metadata["progress_percent"] == 85
     assert bundle.metadata["is_finished"] is True
     assert bundle.metadata["capabilities"]["has_audio"] is True
 

@@ -4510,6 +4510,18 @@ export interface components {
              */
             current_position: number;
             /**
+             * Resume Position Seconds
+             * @default 0
+             */
+            resume_position_seconds: number;
+            /**
+             * Furthest Position Seconds
+             * @default 0
+             */
+            furthest_position_seconds: number;
+            /** Progress Percent */
+            progress_percent?: number | null;
+            /**
              * Is Finished
              * @default false
              */

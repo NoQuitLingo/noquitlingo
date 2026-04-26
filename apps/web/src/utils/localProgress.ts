@@ -25,20 +25,36 @@ interface LocalPositionRecord {
 }
 
 interface ServerPosition {
-  position_seconds: number;
+  position_seconds?: number;
+  resume_position_seconds?: number;
+  furthest_position_seconds?: number;
+  progress_percent?: number | null;
   is_finished?: boolean;
-}
-
-interface ResolvePositionResponse {
-  position: number;
-  is_finished?: boolean;
-  server_timestamp?: number;
 }
 
 interface LatestPositionResult {
   position: number;
   isFinished: boolean;
   timestamp?: number;
+}
+
+export function resolveLatestPositionFromSources({
+  local,
+  server,
+}: {
+  local: LocalPositionRecord | null;
+  server: ServerPosition | null;
+}): LatestPositionResult {
+  if (server) {
+    return {
+      position: server.resume_position_seconds ?? server.position_seconds ?? 0,
+      isFinished: Boolean(server.is_finished),
+    };
+  }
+  if (local) {
+    return { position: local.position, isFinished: local.isFinished };
+  }
+  return { position: 0, isFinished: false };
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -160,37 +176,7 @@ export async function getLatestPosition(
       console.warn("Failed to fetch server position:", error);
     }
 
-    if (!local && !server) return { position: 0, isFinished: false };
-    if (!local && server) {
-      return {
-        position: server.position_seconds,
-        isFinished: Boolean(server.is_finished),
-      };
-    }
-    if (local && !server) {
-      return { position: local.position, isFinished: local.isFinished };
-    }
-
-    if (!local) return { position: 0, isFinished: false };
-
-    try {
-      const resolveRes = (await podcastApi.resolvePosition(episodeId, {
-        position: local.position,
-        timestamp: local.timestamp,
-        device_id: local.deviceId,
-        device_type: local.deviceType,
-        playback_rate: local.playbackRate,
-      })) as ResolvePositionResponse;
-
-      return {
-        position: resolveRes.position,
-        isFinished: resolveRes.is_finished || local.isFinished,
-        timestamp: resolveRes.server_timestamp,
-      };
-    } catch (error) {
-      console.error("Resolve failed, falling back to local:", error);
-      return { position: local.position, isFinished: local.isFinished };
-    }
+    return resolveLatestPositionFromSources({ local, server });
   } catch (error) {
     console.error("getLatestPosition error:", error);
     return { position: 0, isFinished: false };

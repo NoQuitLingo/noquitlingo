@@ -13,13 +13,36 @@ from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import (
     PodcastEpisode,
+    PodcastEpisodeProgress,
     PodcastFeed,
     PodcastFeedSubscription,
-    UserEpisodeState,
 )
 from app.services.content.podcast_feed_parsing import parse_chapters, parse_duration
+from app.services.content.podcast_progress_service import calculate_progress_percent
 
 logger = logging.getLogger(__name__)
+
+
+def build_episode_progress_fields(
+    episode: PodcastEpisode,
+    progress: Optional[PodcastEpisodeProgress],
+) -> Dict[str, Any]:
+    resume_position = float(progress.resume_position_seconds or 0.0) if progress else 0.0
+    furthest_position = (
+        float(progress.furthest_position_seconds or 0.0) if progress else 0.0
+    )
+    duration_base = (
+        float(progress.duration_seconds or 0.0)
+        if progress and progress.duration_seconds > 0
+        else float(episode.duration_seconds or 0.0)
+    )
+    return {
+        "current_position": resume_position,
+        "resume_position_seconds": resume_position,
+        "furthest_position_seconds": furthest_position,
+        "progress_percent": calculate_progress_percent(furthest_position, duration_base),
+        "is_finished": bool(progress.is_finished) if progress else False,
+    }
 
 
 class PodcastFeedService:
@@ -228,34 +251,34 @@ class PodcastFeedService:
             episode_filters.append(PodcastEpisode.title.ilike(pattern))
 
         if progress_filter == "finished":
-            episode_filters.append(UserEpisodeState.is_finished.is_(True))
+            episode_filters.append(PodcastEpisodeProgress.is_finished.is_(True))
         elif progress_filter == "unfinished":
             episode_filters.append(
                 or_(
-                    UserEpisodeState.id.is_(None),
-                    UserEpisodeState.is_finished.is_(False),
+                    PodcastEpisodeProgress.id.is_(None),
+                    PodcastEpisodeProgress.is_finished.is_(False),
                 )
             )
 
-        user_state_join = and_(
-            UserEpisodeState.episode_id == PodcastEpisode.id,
-            UserEpisodeState.user_id == user_id,
+        user_progress_join = and_(
+            PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+            PodcastEpisodeProgress.user_id == user_id,
         )
 
         count_stmt = (
             select(func.count(PodcastEpisode.id))
             .select_from(PodcastEpisode)
-            .outerjoin(UserEpisodeState, user_state_join)
+            .outerjoin(PodcastEpisodeProgress, user_progress_join)
             .where(*episode_filters)
         )
         count_result = await db.execute(count_stmt)
         total_episodes = count_result.scalar_one()
 
         ep_stmt = (
-            select(PodcastEpisode, UserEpisodeState)
+            select(PodcastEpisode, PodcastEpisodeProgress)
             .outerjoin(
-                UserEpisodeState,
-                user_state_join,
+                PodcastEpisodeProgress,
+                user_progress_join,
             )
             .where(*episode_filters)
             .order_by(PodcastEpisode.published_at.desc())
@@ -266,7 +289,8 @@ class PodcastFeedService:
         rows = ep_result.all()
 
         episodes = []
-        for episode, state in rows:
+        for episode, progress in rows:
+            progress_fields = build_episode_progress_fields(episode, progress)
             episodes.append(
                 {
                     "id": episode.id,
@@ -282,10 +306,7 @@ class PodcastFeedService:
                     if episode.published_at
                     else None,
                     "transcript_status": episode.transcript_status,
-                    "current_position": state.current_position_seconds
-                    if state
-                    else 0.0,
-                    "is_finished": state.is_finished if state else False,
+                    **progress_fields,
                 }
             )
 

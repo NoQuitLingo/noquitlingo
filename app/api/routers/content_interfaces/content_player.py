@@ -49,8 +49,8 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
     """Get podcast episode content for unified player."""
     from app.models.content.podcast_orm import (
         PodcastEpisode,
+        PodcastEpisodeProgress,
         PodcastFeed,
-        UserEpisodeState,
     )
 
     cached_bundle = await _get_cached_podcast_player_bundle(episode_id)
@@ -58,13 +58,13 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
         return await _attach_podcast_user_state(cached_bundle, user_id, episode_id, db)
 
     stmt = (
-        select(PodcastEpisode, PodcastFeed, UserEpisodeState)
+        select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
         .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
         .outerjoin(
-            UserEpisodeState,
+            PodcastEpisodeProgress,
             and_(
-                UserEpisodeState.episode_id == PodcastEpisode.id,
-                UserEpisodeState.user_id == user_id,
+                PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                PodcastEpisodeProgress.user_id == user_id,
             ),
         )
         .where(PodcastEpisode.id == episode_id)
@@ -186,10 +186,32 @@ def _build_podcast_player_bundle(episode, feed):
 
 def _merge_podcast_user_state(bundle, user_state):
     metadata = dict(bundle.metadata or {})
-    metadata["current_position"] = (
-        user_state.current_position_seconds if user_state else 0.0
+    resume_position = float(
+        getattr(
+            user_state,
+            "resume_position_seconds",
+            getattr(user_state, "current_position_seconds", 0.0),
+        )
+        or 0.0
     )
-    metadata["is_finished"] = user_state.is_finished if user_state else False
+    furthest_position = float(
+        getattr(user_state, "furthest_position_seconds", resume_position) or 0.0
+    )
+    duration = float(
+        getattr(user_state, "duration_seconds", metadata.get("duration_seconds", 0.0))
+        or 0.0
+    )
+    progress_percent = getattr(user_state, "progress_percent", None)
+    if progress_percent is None and duration > 0:
+        progress_percent = int(
+            max(0, min(100, round((furthest_position / duration) * 100)))
+        )
+
+    metadata["current_position"] = resume_position
+    metadata["resume_position_seconds"] = resume_position
+    metadata["furthest_position_seconds"] = furthest_position
+    metadata["progress_percent"] = progress_percent
+    metadata["is_finished"] = bool(getattr(user_state, "is_finished", False))
     bundle.metadata = metadata
     return bundle
 
@@ -197,11 +219,11 @@ def _merge_podcast_user_state(bundle, user_state):
 async def _attach_podcast_user_state(
     bundle, user_id: str, episode_id: int, db: AsyncSession
 ):
-    from app.models.content.podcast_orm import UserEpisodeState
+    from app.models.content.podcast_orm import PodcastEpisodeProgress
 
-    state_stmt = select(UserEpisodeState).where(
-        UserEpisodeState.user_id == user_id,
-        UserEpisodeState.episode_id == episode_id,
+    state_stmt = select(PodcastEpisodeProgress).where(
+        PodcastEpisodeProgress.user_id == user_id,
+        PodcastEpisodeProgress.episode_id == episode_id,
     )
     state_result = await db.execute(state_stmt)
     user_state = state_result.scalar_one_or_none()

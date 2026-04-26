@@ -8,12 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.content.podcast_orm import (
     PodcastEpisode,
+    PodcastEpisodeProgress,
     PodcastFeed,
     PodcastFeedSubscription,
     UserEpisodeState,
 )
 from app.models.orm import ContentProgressCursor
-from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.content.podcast_progress_service import podcast_progress_service
 
 
 class PodcastPlaybackStateService:
@@ -33,8 +34,9 @@ class PodcastPlaybackStateService:
         device_type: Optional[str] = None,
         timestamp: Optional[datetime] = None,
         playback_rate: float = 1.0,
+        last_mode: Optional[str] = None,
         commit: bool = True,
-    ) -> Optional[UserEpisodeState]:
+    ) -> Optional[PodcastEpisodeProgress]:
         if timestamp is None:
             timestamp = utc_now()
         timestamp = self._ensure_utc_datetime(timestamp) or utc_now()
@@ -114,46 +116,36 @@ class PodcastPlaybackStateService:
             )
             await db.execute(ep_update_stmt)
 
-        await upsert_progress_cursor(
-            db,
+        progress = await podcast_progress_service.upsert_progress(
+            db=db,
             user_id=user_id,
-            source_type="podcast",
-            content_id=str(episode_id),
-            track_index=0,
-            position_seconds=float(max(resolved_position or 0.0, 0.0)),
+            episode_id=episode_id,
+            position_seconds=float(max(position or 0.0, 0.0)),
             duration_seconds=float(duration) if duration else None,
             is_finished=resolved_is_finished,
-            last_mode=None,
-            keep_max_position=not resolved_is_finished,
+            last_mode=last_mode,
+            device_id=device_id,
+            device_type=device_type,
+            timestamp=timestamp,
+            playback_rate=playback_rate,
+            commit=False,
         )
 
         if commit:
             await db.commit()
-        else:
-            await db.flush()
-
-        state_stmt = select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == episode_id,
-        )
-        result = await db.execute(state_stmt)
-        return result.scalar_one()
+            await db.refresh(progress)
+        return progress
 
     async def get_episode_state(
         self, db: AsyncSession, user_id: str, episode_id: int
-    ) -> Optional[UserEpisodeState]:
-        stmt = select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == episode_id,
-        )
-        result = await db.execute(stmt)
-        return result.scalar_one_or_none()
+    ) -> Optional[PodcastEpisodeProgress]:
+        return await podcast_progress_service.get_progress(db, user_id, episode_id)
 
     async def get_last_position(
         self, db: AsyncSession, user_id: str, episode_id: int
     ) -> float:
         state = await self.get_episode_state(db, user_id, episode_id)
-        return state.current_position_seconds if state else 0.0
+        return state.resume_position_seconds if state else 0.0
 
     async def list_devices(
         self, db: AsyncSession, user_id: str
@@ -185,7 +177,7 @@ class PodcastPlaybackStateService:
         self, db: AsyncSession, user_id: str, limit: int = 10
     ) -> List[Dict[str, Any]]:
         stmt = (
-            select(PodcastEpisode, PodcastFeed, UserEpisodeState)
+            select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
             .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
             .join(
                 PodcastFeedSubscription,
@@ -194,12 +186,17 @@ class PodcastPlaybackStateService:
                     PodcastFeedSubscription.user_id == user_id,
                 ),
             )
-            .join(UserEpisodeState, UserEpisodeState.episode_id == PodcastEpisode.id)
-            .where(
-                UserEpisodeState.user_id == user_id,
-                UserEpisodeState.is_finished == False,  # noqa: E712
+            .join(
+                PodcastEpisodeProgress,
+                and_(
+                    PodcastEpisodeProgress.episode_id == PodcastEpisode.id,
+                    PodcastEpisodeProgress.user_id == user_id,
+                ),
             )
-            .order_by(UserEpisodeState.listened_at.desc())
+            .where(
+                PodcastEpisodeProgress.is_finished == False,  # noqa: E712
+            )
+            .order_by(PodcastEpisodeProgress.updated_at.desc())
             .limit(limit)
         )
 
@@ -207,7 +204,8 @@ class PodcastPlaybackStateService:
         rows = result.all()
 
         recently_played = []
-        for episode, feed, state in rows:
+        for episode, feed, progress in rows:
+            last_played_at = progress.last_synced_at or progress.updated_at
             recently_played.append(
                 {
                     "episode": {
@@ -222,9 +220,9 @@ class PodcastPlaybackStateService:
                         "title": feed.title,
                         "image_url": feed.image_url,
                     },
-                    "last_position_seconds": state.current_position_seconds,
-                    "last_played_at": state.listened_at.isoformat()
-                    if state.listened_at
+                    "last_position_seconds": progress.resume_position_seconds,
+                    "last_played_at": last_played_at.isoformat()
+                    if last_played_at
                     else None,
                 }
             )
@@ -258,12 +256,20 @@ class PodcastPlaybackStateService:
         )
         cursor_rows = list(cursor_rows_result.scalars().all())
 
+        progress_rows_result = await db.execute(
+            select(PodcastEpisodeProgress).where(
+                PodcastEpisodeProgress.user_id == user_id
+            )
+        )
+        progress_rows = list(progress_rows_result.scalars().all())
+
         episode_ids = {int(row.episode_id) for row in state_rows}
         for cursor in cursor_rows:
             try:
                 episode_ids.add(int(cursor.content_id))
             except (TypeError, ValueError):
                 continue
+        episode_ids.update(int(row.episode_id) for row in progress_rows)
 
         episode_feed_map: Dict[int, int] = {}
         if episode_ids:
@@ -297,9 +303,17 @@ class PodcastPlaybackStateService:
                 await db.delete(cursor)
                 removed_cursor_count += 1
 
+        removed_progress_count = 0
+        for progress in progress_rows:
+            feed_id = episode_feed_map.get(int(progress.episode_id))
+            if feed_id is None or feed_id not in subscribed_feed_ids:
+                await db.delete(progress)
+                removed_progress_count += 1
+
         await db.commit()
 
         return {
             "removed_user_episode_states": removed_state_count,
             "removed_content_progress_cursors": removed_cursor_count,
+            "removed_podcast_episode_progress": removed_progress_count,
         }

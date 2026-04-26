@@ -278,6 +278,48 @@ async def test_v2_end_does_not_force_episode_finished(db_session):
 
 
 @pytest.mark.asyncio
+async def test_v2_ingest_lower_position_preserves_furthest_progress(db_session):
+    episode = await _create_episode(db_session, "split-progress")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=850,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="heartbeat",
+        user_id="u1",
+    )
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=6_000,
+        position_seconds=80,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    progress = await podcast_service.get_episode_state(db_session, "u1", episode.id)
+    assert progress is not None
+    assert progress.resume_position_seconds == pytest.approx(80)
+    assert progress.furthest_position_seconds == pytest.approx(850)
+    assert progress.last_mode == "podcast_normal"
+
+
+@pytest.mark.asyncio
 async def test_v2_ingest_recovers_long_background_gap_from_position_delta(
     db_session, monkeypatch
 ):
