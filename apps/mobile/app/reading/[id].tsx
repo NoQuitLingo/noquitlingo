@@ -62,6 +62,7 @@ import {
   buildMarkerModeLookupInput,
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
+import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
 import {
   getReaderLoadRestorePlan,
   getResumeSentenceIndex,
@@ -371,9 +372,23 @@ function ReadingScreen() {
       if (!sourceId || sourceId !== articleSourceId.trim()) {
         return;
       }
+      if (settings.autoAddLookupToReview) {
+        const sentence = payload.contextSentence || "";
+        const reviewPayload = buildLookupReviewPayload({
+          sourceId,
+          sentenceIndex: resolveSentenceIndex(sentence),
+          sentence,
+          text: payload.selectedText || payload.lookupWord,
+        });
+        if (reviewPayload) {
+          void apiPost("/api/review/create", reviewPayload).catch((error) => {
+            console.error("Failed to auto-add lookup to review", error);
+          });
+        }
+      }
       void loadLookupItems(sourceId);
     },
-    [articleSourceId, loadLookupItems],
+    [articleSourceId, loadLookupItems, resolveSentenceIndex, settings.autoAddLookupToReview],
   );
 
   const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
