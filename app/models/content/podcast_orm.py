@@ -108,6 +108,7 @@ class PodcastEpisode(Base):
     __tablename__ = "podcast_episodes"
     __table_args__ = (
         Index("idx_podcast_episode_feed", "feed_id"),
+        Index("idx_podcast_episode_feed_published", "feed_id", "published_at"),
         Index("idx_podcast_episode_guid", "guid"),
         Index("idx_podcast_episode_pub", "published_at"),
     )
