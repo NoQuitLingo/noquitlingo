@@ -196,4 +196,29 @@ describe("NativeImageBlock", () => {
       uri: "https://cdn.example.com/cover.jpg",
     });
   });
+
+  it("passes image alt and caption into lightbox presses", () => {
+    const onPressImage = vi.fn();
+    const tree = renderTree(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/cover.jpg"
+        onPressImage={onPressImage}
+      />,
+    );
+
+    const pressable = tree.root.find(
+      (instance) => instance.type === "Pressable" && instance.props.testID === "image-2",
+    );
+
+    act(() => {
+      pressable.props.onPress();
+    });
+
+    expect(onPressImage).toHaveBeenCalledWith(
+      "https://cdn.example.com/cover.jpg",
+      "Cover",
+      "Caption",
+    );
+  });
 });

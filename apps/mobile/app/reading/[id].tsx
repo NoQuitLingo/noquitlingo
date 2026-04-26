@@ -279,6 +279,8 @@ function ReadingScreen() {
   // Image Lightbox State
   const [lightboxVisible, setLightboxVisible] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [lightboxAltText, setLightboxAltText] = useState<string | null>(null);
+  const [lightboxCaption, setLightboxCaption] = useState<string | null>(null);
 
   // Audio Ref
   const audioRef = useRef<Audio.Sound | null>(null);
@@ -736,11 +738,13 @@ function ReadingScreen() {
     setInspectorVisible(true);
   };
 
-  const handleImagePress = useCallback((imageUrl: string) => {
+  const handleImagePress = useCallback((imageUrl: string, alt?: string, caption?: string) => {
     if (!imageUrl) {
       return;
     }
     setLightboxImage(imageUrl);
+    setLightboxAltText(alt || null);
+    setLightboxCaption(caption || null);
     setLightboxVisible(true);
   }, []);
 
@@ -1291,7 +1295,13 @@ function ReadingScreen() {
       <ImageLightbox
         visible={lightboxVisible}
         imageUrl={lightboxImage}
-        onClose={() => setLightboxVisible(false)}
+        altText={lightboxAltText}
+        caption={lightboxCaption}
+        onClose={() => {
+          setLightboxVisible(false);
+          setLightboxAltText(null);
+          setLightboxCaption(null);
+        }}
       />
     </SafeAreaView>
   );

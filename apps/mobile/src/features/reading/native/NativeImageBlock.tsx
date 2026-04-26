@@ -5,7 +5,7 @@ import type { NativeImageNode } from "./types";
 interface NativeImageBlockProps {
   node: NativeImageNode;
   imageUrl: string;
-  onPressImage?: (imageUrl: string) => void;
+  onPressImage?: (imageUrl: string, alt?: string, caption?: string) => void;
 }
 
 export function NativeImageBlock({
@@ -17,7 +17,11 @@ export function NativeImageBlock({
     <View style={{ paddingHorizontal: 20, paddingVertical: 14 }}>
       <Pressable
         testID={`image-${node.blockIndex}`}
-        onPress={onPressImage ? () => onPressImage(imageUrl) : undefined}
+        onPress={
+          onPressImage
+            ? () => onPressImage(imageUrl, node.alt, node.caption)
+            : undefined
+        }
         style={{
           overflow: "hidden",
           borderRadius: 16,
