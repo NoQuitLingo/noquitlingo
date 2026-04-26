@@ -26,6 +26,7 @@ const withQuery = (
 export const tabNavigatorRoutes = Object.freeze({
   home: "/(tabs)/nav",
   sources: "/(tabs)/sources",
+  podcast: "/(tabs)/podcast",
   review: "/(tabs)",
   settings: "/(tabs)/settings",
   stats: "/(tabs)/stats",
@@ -65,7 +66,10 @@ export const mobileRoutes = Object.freeze({
   podcastRoot: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/podcast", query),
   podcastFromNavSource: () =>
-    withQuery("/podcast", { from: "nav", collection: "podcast" }),
+    withQuery(tabNavigatorRoutes.podcast, {
+      from: "nav",
+      collection: "podcast",
+    }),
   podcastFeed: (feedId: string | number) =>
     `/podcast/${toPathSegment(feedId)}`,
   podcastPreview: (rssUrl?: string) =>

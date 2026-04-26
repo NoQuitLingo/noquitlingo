@@ -6,6 +6,12 @@ import {
 } from "./routes";
 
 describe("mobile podcast routes", () => {
+  it("opens nav podcast sources inside the tab navigator", () => {
+    expect(mobileRoutes.podcastFromNavSource()).toBe(
+      "/(tabs)/podcast?from=nav&collection=podcast",
+    );
+  });
+
   it("keeps a deterministic return target for the full-screen player", () => {
     expect(mobileRoutes.podcastPlayer(42, "/podcast/7")).toEqual({
       pathname: "/podcast/player",
