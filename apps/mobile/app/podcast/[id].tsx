@@ -14,13 +14,13 @@ import {
 } from "@lumoralingo/shared";
 import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
+import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft, RefreshCw } from "lucide-react-native";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   selectIsPlaying,
-  selectProgress,
 } from "@lumoralingo/store";
 import {
   addEpisodeToPlaylist,
@@ -47,7 +47,6 @@ export default function PodcastDetailScreen() {
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
-  const { position, duration } = usePodcastStore(selectProgress);
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations();
@@ -106,6 +105,14 @@ export default function PodcastDetailScreen() {
     if (!hasNextPage || isFetchingNextPage) return;
     await fetchNextPage();
   }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(mobileRoutes.podcastRoot() as never);
+  }, [router]);
 
   useEffect(() => {
     setQuery("");
@@ -170,24 +177,50 @@ export default function PodcastDetailScreen() {
 
   if (error) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base px-4">
-        <Text className="text-accent-danger text-center mb-4">{error}</Text>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="bg-bg-surface px-6 py-3 rounded-lg"
+      <SafeAreaView className="flex-1 bg-bg-base">
+        <View
+          className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+          style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
-          <Text className="text-text-primary">Go Back</Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
+            <ChevronLeft color="#1b1f24" size={24} />
+          </TouchableOpacity>
+          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
+            Podcast
+          </Text>
+        </View>
+        <View className="flex-1 justify-center items-center px-4">
+          <Text className="text-accent-danger text-center mb-4">{error}</Text>
+          <TouchableOpacity
+            onPress={handleBack}
+            className="bg-bg-surface px-6 py-3 rounded-lg"
+          >
+            <Text className="text-text-primary">Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (isLoading || !data) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
-        <ActivityIndicator color="#1b1f24" size="large" />
-        <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
-      </View>
+      <SafeAreaView className="flex-1 bg-bg-base">
+        <View
+          className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
+          style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
+        >
+          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
+            <ChevronLeft color="#1b1f24" size={24} />
+          </TouchableOpacity>
+          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
+            Podcast
+          </Text>
+        </View>
+        <View className="flex-1 justify-center items-center">
+          <ActivityIndicator color="#1b1f24" size="large" />
+          <Text className="text-text-muted mt-4">Loading feed {feedId}...</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -296,8 +329,6 @@ export default function PodcastDetailScreen() {
   };
 
   const currentEpisodeId = currentEpisode?.id ?? null;
-  const currentPositionSeconds = Math.max(0, (position || 0) / 1000);
-  const currentDurationSeconds = Math.max(0, (duration || 0) / 1000);
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
@@ -308,7 +339,7 @@ export default function PodcastDetailScreen() {
         className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
+        <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
           <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
         <Text
@@ -353,10 +384,14 @@ export default function PodcastDetailScreen() {
         transcriptStatus={transcriptStatus}
         currentEpisodeId={currentEpisodeId}
         isCurrentEpisodePlaying={isPlaying}
-        currentPositionSeconds={currentPositionSeconds}
-        currentDurationSeconds={currentDurationSeconds}
         onPlayEpisode={(episode) => {
-          router.push(mobileRoutes.podcastPlayer(episode.id) as never);
+          void audioService.playEpisode(episode);
+          router.push(
+            mobileRoutes.podcastPlayer(
+              episode.id,
+              mobileRoutes.podcastFeed(feedId),
+            ) as never,
+          );
         }}
         onIntensiveEpisode={handleIntensiveEpisode}
         favoriteEpisodeIds={favoriteIdSet}

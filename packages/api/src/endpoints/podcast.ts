@@ -131,7 +131,11 @@ export const podcastApi = {
       throw new Error(`Episode ${episodeId} not found`);
     }
     // Backend returns nested {episode: {...}, feed: {...}}
-    return data[0].episode as PodcastEpisode;
+    const item = data[0] as EpisodeBatchItem;
+    return {
+      ...item.episode,
+      image_url: item.episode.image_url || item.feed?.image_url || undefined,
+    } as PodcastEpisode;
   },
 
   async getEpisodesBatch(episodeIds: number[]) {
@@ -249,9 +253,11 @@ export const podcastApi = {
     deviceType: string = "mobile",
   ) {
     return apiPost(`/api/podcast/episode/${episodeId}/position/sync`, {
-      position_seconds: position,
+      position,
+      timestamp: Date.now(),
       device_id: deviceId,
       device_type: deviceType,
+      playback_rate: 1,
     });
   },
 

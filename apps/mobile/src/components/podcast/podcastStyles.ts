@@ -29,6 +29,11 @@ export const STYLE_TINT_ACCENT_CARD: ViewStyle = {
   backgroundColor: `rgba(${ACCENT_PRIMARY_RGB}, 0.10)`,
 };
 
+export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
+  borderColor: "rgb(199, 210, 254)",
+  backgroundColor: "rgb(248, 250, 255)",
+};
+
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
   borderColor: "rgb(232, 235, 240)",
 };
@@ -39,4 +44,27 @@ export const STYLE_BORDER_SUBTLE: ViewStyle = {
 
 export const STYLE_BORDER_PRIMARY: ViewStyle = {
   borderColor: ACCENT_PRIMARY_HEX,
+};
+
+export const STYLE_PLAYER_FLOATING_SURFACE: ViewStyle = {
+  backgroundColor: "rgba(249, 250, 251, 0.98)",
+  borderColor: "rgb(221, 225, 231)",
+  shadowColor: "#111827",
+  shadowOpacity: 0.14,
+  shadowRadius: 18,
+  shadowOffset: { width: 0, height: 10 },
+  elevation: 8,
+};
+
+export const STYLE_PLAYER_PRIMARY_BUTTON: ViewStyle = {
+  backgroundColor: ACCENT_PRIMARY_HEX,
+  shadowColor: ACCENT_PRIMARY_HEX,
+  shadowOpacity: 0.24,
+  shadowRadius: 14,
+  shadowOffset: { width: 0, height: 8 },
+  elevation: 5,
+};
+
+export const STYLE_PLAYER_COVER_FALLBACK: ViewStyle = {
+  backgroundColor: "rgb(238, 241, 245)",
 };

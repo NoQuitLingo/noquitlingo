@@ -78,9 +78,12 @@ export const mobileRoutes = Object.freeze({
   podcastPlaylistsTab: () => withQuery("/podcast", { tab: "playlists" }),
   podcastLibraryTab: () => withQuery("/podcast", { tab: "library" }),
   podcastSearchTab: () => withQuery("/podcast", { tab: "search" }),
-  podcastPlayer: (episodeId: string | number) => ({
+  podcastPlayer: (episodeId: string | number, returnTo?: string) => ({
     pathname: "/podcast/player",
-    params: { episodeId: String(episodeId) },
+    params: {
+      episodeId: String(episodeId),
+      ...(returnTo ? { returnTo } : {}),
+    },
   }),
   podcastIntensive: (episodeId: string | number) =>
     withQuery("/podcast/intensive", { episodeId }),
@@ -93,6 +96,16 @@ export const mobileRoutes = Object.freeze({
     contentId: string | number,
   ) => `/player/${toPathSegment(sourceType)}/${toPathSegment(contentId)}`,
 });
+
+export const getPodcastPlayerCollapseFallback = (
+  returnTo?: string | string[],
+) => {
+  const value = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+  if (!value || !value.startsWith("/") || value.includes("/podcast/player")) {
+    return mobileRoutes.podcastRoot();
+  }
+  return value;
+};
 
 const tabNavigatorPublicPaths = new Set<string>([
   "/",

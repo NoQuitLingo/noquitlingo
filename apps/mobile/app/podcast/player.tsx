@@ -4,17 +4,17 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
-  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { podcastApi } from "@lumoralingo/api";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ChevronDown,
   Play,
   Pause,
+  Music,
   SkipBack,
   SkipForward,
   Download,
@@ -30,11 +30,25 @@ import {
 } from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
 import { downloadService } from "../../src/services/DownloadService";
+import {
+  STYLE_PLAYER_COVER_FALLBACK,
+  STYLE_PLAYER_PRIMARY_BUTTON,
+} from "../../src/components/podcast/podcastStyles";
+import {
+  getPodcastPlayerCollapseFallback,
+  mobileRoutes,
+} from "../../src/navigation/routes";
+
+const PLAYER_ICON_COLOR = "#ffffff";
 
 export default function PodcastPlayerScreen() {
-  const { episodeId } = useLocalSearchParams<{ episodeId: string }>();
+  const { episodeId, returnTo } = useLocalSearchParams<{
+    episodeId: string;
+    returnTo?: string;
+  }>();
   const router = useRouter();
   const id = parseInt(episodeId, 10);
+  const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
 
   // Guard against invalid ID
   if (!episodeId || isNaN(id)) {
@@ -75,8 +89,19 @@ export default function PodcastPlayerScreen() {
   const activeDownload = useDownloadStore((state) => state.activeDownloads[id]);
 
   // Display Episode: Prefer podcast store > downloaded episode > fetched from API
-  const displayEpisode =
-    currentEpisode?.id === id ? currentEpisode : download?.episode || episode;
+  const displayEpisode = useMemo(() => {
+    const downloadedEpisode = download?.episode;
+    if (currentEpisode?.id === id) {
+      const imageUrl =
+        currentEpisode.image_url ||
+        downloadedEpisode?.image_url ||
+        episode?.image_url;
+      return imageUrl === currentEpisode.image_url
+        ? currentEpisode
+        : { ...currentEpisode, image_url: imageUrl };
+    }
+    return downloadedEpisode || episode;
+  }, [currentEpisode, download?.episode, episode, id]);
 
   // Initialize Audio if needed
   useEffect(() => {
@@ -86,14 +111,19 @@ export default function PodcastPlayerScreen() {
     // If no episode playing, or playing different episode, start this one
     if (!currentEpisode || currentEpisode.id !== displayEpisode.id) {
       audioService.playEpisode(displayEpisode);
+      return;
+    }
+
+    if (!currentEpisode.image_url && displayEpisode.image_url) {
+      usePodcastStore.getState().setEpisode(displayEpisode);
     }
   }, [displayEpisode, currentEpisode]);
 
-  const togglePlay = async () => {
+  const togglePlay = () => {
     if (isPlaying) {
-      await audioService.pause();
+      void audioService.pause();
     } else {
-      await audioService.resume();
+      void audioService.resume();
     }
   };
 
@@ -107,6 +137,14 @@ export default function PodcastPlayerScreen() {
     } else if (displayEpisode) {
       downloadService.downloadEpisode(displayEpisode);
     }
+  };
+
+  const handleCollapse = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+    router.replace(collapseTarget as never);
   };
 
   if (isLoading && !displayEpisode) {
@@ -125,7 +163,7 @@ export default function PodcastPlayerScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={handleCollapse} hitSlop={12}>
           <ChevronDown color="#1b1f24" size={30} />
         </TouchableOpacity>
         <Text className="text-text-muted text-xs font-bold tracking-widest">
@@ -145,13 +183,20 @@ export default function PodcastPlayerScreen() {
       <View className="flex-1 justify-center items-center px-8">
         {/* Artwork */}
         <View className="w-72 h-72 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-10 overflow-hidden">
-          <Image
-            source={{
-              uri:
-                displayEpisode.image_url || "https://via.placeholder.com/300",
-            }}
-            className="w-full h-full"
-          />
+          {displayEpisode.image_url ? (
+            <Image
+              source={{ uri: displayEpisode.image_url }}
+              resizeMode="cover"
+              className="w-full h-full"
+            />
+          ) : (
+            <View
+              className="h-full w-full items-center justify-center"
+              style={STYLE_PLAYER_COVER_FALLBACK}
+            >
+              <Music size={44} color="#6b7280" />
+            </View>
+          )}
         </View>
 
         {/* Info */}
@@ -196,14 +241,24 @@ export default function PodcastPlayerScreen() {
 
           <TouchableOpacity
             onPress={togglePlay}
-            className="w-20 h-20 bg-accent-primary rounded-full items-center justify-center shadow-lg shadow-accent-primary/50"
+            className="w-20 h-20 rounded-full items-center justify-center"
+            style={STYLE_PLAYER_PRIMARY_BUTTON}
           >
             {isBuffering ? (
-              <ActivityIndicator color="#000" />
+              <ActivityIndicator color={PLAYER_ICON_COLOR} />
             ) : isPlaying ? (
-              <Pause color="#000" size={32} fill="#000" />
+              <Pause
+                color={PLAYER_ICON_COLOR}
+                size={32}
+                fill={PLAYER_ICON_COLOR}
+              />
             ) : (
-              <Play color="#000" size={32} fill="#000" className="ml-1" />
+              <Play
+                color={PLAYER_ICON_COLOR}
+                size={32}
+                fill={PLAYER_ICON_COLOR}
+                className="ml-1"
+              />
             )}
           </TouchableOpacity>
 

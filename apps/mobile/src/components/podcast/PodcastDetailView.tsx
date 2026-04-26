@@ -8,7 +8,7 @@ import {
   TextInput,
   StyleSheet,
 } from "react-native";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
 import { FeedDetailResponse, PodcastEpisode } from "@lumoralingo/api";
@@ -43,12 +43,12 @@ import {
   STYLE_BORDER_DEFAULT,
   STYLE_BORDER_PRIMARY,
   STYLE_BORDER_SUBTLE,
-  STYLE_TINT_ACCENT_CARD,
   STYLE_TINT_DANGER,
   STYLE_TINT_DANGER_SOFT,
   STYLE_TINT_PRIMARY,
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
+import { getEpisodeCardPresentation } from "./episodeCardPresentation";
 
 interface Props {
   data: FeedDetailResponse;
@@ -92,6 +92,29 @@ interface TranscriptMeta {
   labelColor: string;
   badgeStyle: ViewStyle;
   actionStyle: ViewStyle;
+}
+
+interface EpisodeDownloadState {
+  status?: string;
+  progress?: number;
+}
+
+interface PodcastEpisodeRowProps {
+  item: PodcastEpisode;
+  feedImageUrl?: string;
+  transcriptStatus?: string;
+  isCurrentEpisode: boolean;
+  isCurrentEpisodePlaying: boolean;
+  currentPositionSeconds?: number;
+  currentDurationSeconds?: number;
+  isOffline: boolean;
+  activeDownload?: EpisodeDownloadState;
+  isFavorite?: boolean;
+  isFavoriteLoading?: boolean;
+  onPlayEpisode: (episode: PodcastEpisode) => void;
+  onIntensiveEpisode?: (episode: PodcastEpisode) => void;
+  onToggleFavorite?: (episodeId: number, nextFavorite: boolean) => void;
+  onAddToPlaylist?: (episodeId: number) => void;
 }
 
 const stripHtml = (value?: string) => (value || "").replace(/<[^>]*>/g, "");
@@ -165,6 +188,8 @@ const styles = StyleSheet.create({
   },
 });
 
+const LIST_CONTENT_CONTAINER_STYLE = { paddingBottom: 24 };
+
 function EpisodeCoverPlayButton({
   imageUrl,
   isCurrent,
@@ -219,6 +244,278 @@ function EpisodeCoverPlayButton({
         )}
       </View>
     </TouchableOpacity>
+  );
+}
+
+const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
+  item,
+  feedImageUrl,
+  transcriptStatus,
+  isCurrentEpisode,
+  isCurrentEpisodePlaying,
+  currentPositionSeconds,
+  currentDurationSeconds,
+  isOffline,
+  activeDownload,
+  isFavorite,
+  isFavoriteLoading,
+  onPlayEpisode,
+  onIntensiveEpisode,
+  onToggleFavorite,
+  onAddToPlaylist,
+}: PodcastEpisodeRowProps) {
+  const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
+  const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
+  const TranscriptIcon = transcriptMeta.icon;
+
+  const fallbackDuration = item.duration_seconds || 1;
+  const effectiveDuration =
+    isCurrentEpisode && (currentDurationSeconds || 0) > 0
+      ? currentDurationSeconds || 0
+      : fallbackDuration;
+  const effectivePosition =
+    isCurrentEpisode && (currentPositionSeconds || 0) >= 0
+      ? currentPositionSeconds || 0
+      : item.current_position || 0;
+  const progressPercent = Math.min(
+    100,
+    Math.round((effectivePosition / Math.max(1, effectiveDuration)) * 100),
+  );
+  const isFinished =
+    !!item.is_finished ||
+    progressPercent >= 99 ||
+    (isCurrentEpisode &&
+      (currentDurationSeconds || 0) > 0 &&
+      (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 2);
+
+  const isDownloading = activeDownload?.status === "downloading";
+  const isDownloadError = activeDownload?.status === "error";
+  const actions: SwipeActionItem[] = [];
+  const cardPresentation = getEpisodeCardPresentation(
+    isCurrentEpisode,
+    isFinished,
+    styles.episodeCardShadow,
+  );
+
+  if (onToggleFavorite) {
+    actions.push({
+      key: "favorite",
+      icon: (
+        <Heart
+          size={16}
+          color={isFavorite ? "#FF5A7A" : "#6b7280"}
+          fill={isFavorite ? "#FF5A7A" : "none"}
+        />
+      ),
+      onPress: () => {
+        onToggleFavorite(item.id, !isFavorite);
+      },
+      style: isFavorite ? STYLE_TINT_DANGER : undefined,
+      disabled: !!isFavoriteLoading,
+    });
+  }
+
+  if (onAddToPlaylist) {
+    actions.push({
+      key: "playlist",
+      icon: <ListPlus size={16} color="#6b7280" />,
+      onPress: () => {
+        onAddToPlaylist(item.id);
+      },
+    });
+  }
+
+  if (onIntensiveEpisode) {
+    actions.push({
+      key: "intensive",
+      icon:
+        mergedTranscriptStatus === "pending" ||
+        mergedTranscriptStatus === "processing" ? (
+          <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+        ) : (
+          <BookOpen size={16} color={transcriptMeta.iconColor} />
+        ),
+      onPress: () => {
+        onIntensiveEpisode(item);
+      },
+      style: transcriptMeta.actionStyle,
+      disabled: mergedTranscriptStatus === "processing",
+    });
+  }
+
+  if (isOffline) {
+    actions.push({
+      key: "remove-download",
+      icon: <CloudOff size={16} color="#16a34a" />,
+      onPress: () => {
+        void downloadService.deleteDownload(item.id);
+      },
+      style: STYLE_TINT_PRIMARY,
+    });
+  } else if (isDownloading) {
+    actions.push({
+      key: "cancel-download",
+      icon: <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />,
+      onPress: () => {
+        void downloadService.cancelDownload(item.id);
+      },
+      style: STYLE_TINT_PRIMARY,
+    });
+  } else if (activeDownload?.status === "error" || activeDownload?.status === "paused") {
+    actions.push({
+      key: "retry-download",
+      icon: <RotateCcw size={16} color="#dc2626" />,
+      onPress: () => {
+        void downloadService.retryDownload(item.id);
+      },
+      style: STYLE_TINT_DANGER,
+    });
+  } else {
+    actions.push({
+      key: "download",
+      icon: <Download size={16} color="#6b7280" />,
+      onPress: () => {
+        void downloadService.downloadEpisode(item);
+      },
+    });
+  }
+
+  return (
+    <TouchableOpacity
+      className="mx-4 mb-1.5"
+      activeOpacity={0.9}
+      onPress={() => onPlayEpisode(item)}
+    >
+      <View className={cardPresentation.className} style={cardPresentation.style}>
+        <View className="flex-row items-center gap-3">
+          <EpisodeCoverPlayButton
+            imageUrl={item.image_url || feedImageUrl}
+            isCurrent={isCurrentEpisode}
+            isPlaying={isCurrentEpisodePlaying}
+            isFinished={isFinished}
+            isDownloading={isDownloading}
+            onPress={() => onPlayEpisode(item)}
+          />
+
+          <View className="flex-1 min-w-0">
+            <View className="flex-row items-start">
+              <Text
+                className={`flex-1 mb-1.5 text-sm font-medium leading-snug ${
+                  isCurrentEpisode
+                    ? "text-accent-primary"
+                    : isFinished
+                      ? "text-text-muted"
+                      : "text-text-primary"
+                }`}
+                numberOfLines={2}
+              >
+                {item.title}
+              </Text>
+            </View>
+
+            <View className="flex-row flex-wrap items-center gap-2">
+              {formatDateLabel(item.published_at) ? (
+                <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
+                  {formatDateLabel(item.published_at)}
+                </Text>
+              ) : null}
+              {formatDurationLabel(item.duration_seconds) ? (
+                <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
+                  {formatDurationLabel(item.duration_seconds)}
+                </Text>
+              ) : null}
+              {isOffline ? (
+                <View
+                  className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-0.5"
+                  style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
+                >
+                  <CloudOff size={10} color="#16a34a" />
+                  <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                    Offline
+                  </Text>
+                </View>
+              ) : null}
+              {!isFinished && effectivePosition > 0 ? (
+                <Text className="ml-auto text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+                  {progressPercent}% COMPLETE
+                </Text>
+              ) : null}
+            </View>
+
+            {isDownloading ? (
+              <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase tracking-wider">
+                DOWNLOADING {Math.round((activeDownload?.progress || 0) * 100)}%
+              </Text>
+            ) : isDownloadError ? (
+              <Text className="mt-1 text-semantic-danger text-[10px] font-mono uppercase tracking-wider">
+                DOWNLOAD FAILED
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View className="mt-2 flex-row items-center">
+          <View
+            className="rounded-md border bg-bg-elevated px-2 py-0.5 flex-row items-center"
+            style={[STYLE_BORDER_DEFAULT, transcriptMeta.badgeStyle]}
+          >
+            <TranscriptIcon size={11} color={transcriptMeta.iconColor} />
+            <Text
+              className="ml-1 text-[10px] font-mono uppercase"
+              style={{ color: transcriptMeta.labelColor } as TextStyle}
+            >
+              {transcriptMeta.label}
+            </Text>
+          </View>
+          <View className="ml-auto flex-row items-center gap-1.5">
+            {actions.map((action) => (
+              <TouchableOpacity
+                key={action.key}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  action.onPress();
+                }}
+                disabled={action.disabled}
+                className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
+                  action.disabled ? "opacity-50" : ""
+                }`}
+                style={[STYLE_BORDER_DEFAULT, action.style]}
+              >
+                {action.icon}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {effectivePosition > 0 && !isFinished ? (
+          <View className="mt-2 h-1 rounded-full bg-bg-elevated overflow-hidden">
+            <View
+              className="h-full bg-accent-primary"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </View>
+        ) : null}
+      </View>
+    </TouchableOpacity>
+  );
+}, areEpisodeRowsEqual);
+
+function areEpisodeRowsEqual(
+  prev: PodcastEpisodeRowProps,
+  next: PodcastEpisodeRowProps,
+) {
+  return (
+    prev.item === next.item &&
+    prev.feedImageUrl === next.feedImageUrl &&
+    prev.transcriptStatus === next.transcriptStatus &&
+    prev.isCurrentEpisode === next.isCurrentEpisode &&
+    prev.isCurrentEpisodePlaying === next.isCurrentEpisodePlaying &&
+    prev.currentPositionSeconds === next.currentPositionSeconds &&
+    prev.currentDurationSeconds === next.currentDurationSeconds &&
+    prev.isOffline === next.isOffline &&
+    prev.activeDownload === next.activeDownload &&
+    prev.isFavorite === next.isFavorite &&
+    prev.isFavoriteLoading === next.isFavoriteLoading
   );
 }
 
@@ -463,12 +760,65 @@ export const PodcastDetailView = ({
     </View>
   );
 
+  const keyExtractor = useCallback(
+    (item: PodcastEpisode) => String(item.guid || item.id),
+    [],
+  );
+
+  const renderEpisodeItem = useCallback(
+    ({ item }: { item: PodcastEpisode }) => {
+      const isCurrentEpisode = currentEpisodeId === item.id;
+      return (
+        <PodcastEpisodeRow
+          item={item}
+          feedImageUrl={feed.image_url || undefined}
+          transcriptStatus={transcriptStatus?.[item.id]}
+          isCurrentEpisode={isCurrentEpisode}
+          isCurrentEpisodePlaying={
+            isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
+          }
+          currentPositionSeconds={currentPositionSeconds}
+          currentDurationSeconds={currentDurationSeconds}
+          isOffline={offlineEpisodeIds.has(item.id)}
+          activeDownload={activeDownloads[item.id]}
+          isFavorite={favoriteEpisodeIds?.has(item.id)}
+          isFavoriteLoading={!!favoriteLoading?.[item.id]}
+          onPlayEpisode={onPlayEpisode}
+          onIntensiveEpisode={onIntensiveEpisode}
+          onToggleFavorite={onToggleFavorite}
+          onAddToPlaylist={onAddToPlaylist}
+        />
+      );
+    },
+    [
+      activeDownloads,
+      currentDurationSeconds,
+      currentEpisodeId,
+      currentPositionSeconds,
+      favoriteEpisodeIds,
+      favoriteLoading,
+      feed.image_url,
+      isCurrentEpisodePlaying,
+      offlineEpisodeIds,
+      onAddToPlaylist,
+      onIntensiveEpisode,
+      onPlayEpisode,
+      onToggleFavorite,
+      transcriptStatus,
+    ],
+  );
+
   return (
     <FlatList
       data={visibleEpisodes}
-      keyExtractor={(item) => String(item.guid || item.id)}
+      keyExtractor={keyExtractor}
       ListHeaderComponent={renderHeader}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
+      initialNumToRender={12}
+      maxToRenderPerBatch={8}
+      updateCellsBatchingPeriod={50}
+      windowSize={7}
+      removeClippedSubviews
       refreshing={!!isRefreshing}
       onRefresh={onRefresh}
       ListEmptyComponent={
@@ -499,268 +849,7 @@ export const PodcastDetailView = ({
           </View>
         ) : null
       }
-      renderItem={({ item }) => {
-        const mergedTranscriptStatus =
-          transcriptStatus?.[item.id] || item.transcript_status;
-        const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
-        const TranscriptIcon = transcriptMeta.icon;
-
-        const isCurrentEpisode = currentEpisodeId === item.id;
-        const fallbackDuration = item.duration_seconds || 1;
-        const effectiveDuration =
-          isCurrentEpisode && (currentDurationSeconds || 0) > 0
-            ? currentDurationSeconds || 0
-            : fallbackDuration;
-        const effectivePosition =
-          isCurrentEpisode && (currentPositionSeconds || 0) >= 0
-            ? currentPositionSeconds || 0
-            : item.current_position || 0;
-        const progressPercent = Math.min(
-          100,
-          Math.round(
-            (effectivePosition / Math.max(1, effectiveDuration)) * 100,
-          ),
-        );
-        const isFinished =
-          !!item.is_finished ||
-          progressPercent >= 99 ||
-          (isCurrentEpisode &&
-            (currentDurationSeconds || 0) > 0 &&
-            (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 2);
-
-        const isOffline = offlineEpisodeIds.has(item.id);
-        const activeDownload = activeDownloads[item.id];
-        const isDownloading = activeDownload?.status === "downloading";
-        const isDownloadError = activeDownload?.status === "error";
-
-        const isFavorite = favoriteEpisodeIds?.has(item.id);
-        const actions: SwipeActionItem[] = [];
-
-        if (onToggleFavorite) {
-          actions.push({
-            key: "favorite",
-            icon: (
-              <Heart
-                size={16}
-                color={isFavorite ? "#FF5A7A" : "#6b7280"}
-                fill={isFavorite ? "#FF5A7A" : "none"}
-              />
-            ),
-            onPress: () => {
-              onToggleFavorite(item.id, !isFavorite);
-            },
-            style: isFavorite ? STYLE_TINT_DANGER : undefined,
-            disabled: !!favoriteLoading?.[item.id],
-          });
-        }
-
-        if (onAddToPlaylist) {
-          actions.push({
-            key: "playlist",
-            icon: <ListPlus size={16} color="#6b7280" />,
-            onPress: () => {
-              onAddToPlaylist(item.id);
-            },
-          });
-        }
-
-        if (onIntensiveEpisode) {
-          actions.push({
-            key: "intensive",
-            icon:
-              mergedTranscriptStatus === "pending" ||
-              mergedTranscriptStatus === "processing" ? (
-                <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
-              ) : (
-                <BookOpen size={16} color={transcriptMeta.iconColor} />
-              ),
-            onPress: () => {
-              onIntensiveEpisode(item);
-            },
-            style: transcriptMeta.actionStyle,
-            disabled: mergedTranscriptStatus === "processing",
-          });
-        }
-
-        if (isOffline) {
-          actions.push({
-            key: "remove-download",
-            icon: <CloudOff size={16} color="#16a34a" />,
-            onPress: () => {
-              void downloadService.deleteDownload(item.id);
-            },
-            style: STYLE_TINT_PRIMARY,
-          });
-        } else if (isDownloading) {
-          actions.push({
-            key: "cancel-download",
-            icon: <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />,
-            onPress: () => {
-              void downloadService.cancelDownload(item.id);
-            },
-            style: STYLE_TINT_PRIMARY,
-          });
-        } else if (
-          activeDownload?.status === "error" ||
-          activeDownload?.status === "paused"
-        ) {
-          actions.push({
-            key: "retry-download",
-            icon: <RotateCcw size={16} color="#dc2626" />,
-            onPress: () => {
-              void downloadService.retryDownload(item.id);
-            },
-            style: STYLE_TINT_DANGER,
-          });
-        } else {
-          actions.push({
-            key: "download",
-            icon: <Download size={16} color="#6b7280" />,
-            onPress: () => {
-              void downloadService.downloadEpisode(item);
-            },
-          });
-        }
-
-        return (
-          <TouchableOpacity
-            className="mx-4 mb-1.5"
-            activeOpacity={0.9}
-            onPress={() => onPlayEpisode(item)}
-          >
-            <View
-              className={`rounded-2xl border p-3 ${
-                isCurrentEpisode
-                  ? "bg-bg-surface"
-                  : isFinished
-                    ? "bg-bg-elevated"
-                    : "bg-bg-surface"
-              }`}
-              style={
-                isCurrentEpisode
-                  ? [
-                      styles.episodeCardShadow,
-                      STYLE_BORDER_DEFAULT,
-                      STYLE_TINT_ACCENT_CARD,
-                    ]
-                  : [styles.episodeCardShadow, STYLE_BORDER_SUBTLE]
-              }
-            >
-              <View className="flex-row items-center gap-3">
-                <EpisodeCoverPlayButton
-                  imageUrl={item.image_url || feed.image_url || undefined}
-                  isCurrent={isCurrentEpisode}
-                  isPlaying={
-                    isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
-                  }
-                  isFinished={isFinished}
-                  isDownloading={isDownloading}
-                  onPress={() => onPlayEpisode(item)}
-                />
-
-                <View className="flex-1 min-w-0">
-                  <View className="flex-row items-start">
-                    <Text
-                      className={`flex-1 mb-1.5 text-sm font-medium leading-snug ${
-                        isCurrentEpisode
-                          ? "text-accent-primary"
-                          : isFinished
-                            ? "text-text-muted"
-                            : "text-text-primary"
-                      }`}
-                      numberOfLines={2}
-                    >
-                      {item.title}
-                    </Text>
-                  </View>
-
-                  <View className="flex-row flex-wrap items-center gap-2">
-                    {formatDateLabel(item.published_at) ? (
-                      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
-                        {formatDateLabel(item.published_at)}
-                      </Text>
-                    ) : null}
-                    {formatDurationLabel(item.duration_seconds) ? (
-                      <Text className="text-text-muted text-[10px] font-mono uppercase tracking-wider">
-                        {formatDurationLabel(item.duration_seconds)}
-                      </Text>
-                    ) : null}
-                    {isOffline ? (
-                      <View
-                        className="flex-row items-center rounded-md border bg-bg-elevated px-2 py-0.5"
-                        style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
-                      >
-                        <CloudOff size={10} color="#16a34a" />
-                        <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
-                          Offline
-                        </Text>
-                      </View>
-                    ) : null}
-                    {!isFinished && effectivePosition > 0 ? (
-                      <Text className="ml-auto text-accent-primary text-[10px] font-mono uppercase tracking-wider">
-                        {progressPercent}% COMPLETE
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {isDownloading ? (
-                    <Text className="mt-1 text-accent-primary text-[10px] font-mono uppercase tracking-wider">
-                      DOWNLOADING{" "}
-                      {Math.round((activeDownload?.progress || 0) * 100)}%
-                    </Text>
-                  ) : isDownloadError ? (
-                    <Text className="mt-1 text-semantic-danger text-[10px] font-mono uppercase tracking-wider">
-                      DOWNLOAD FAILED
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <View className="mt-2 flex-row items-center">
-                <View
-                  className="rounded-md border bg-bg-elevated px-2 py-0.5 flex-row items-center"
-                  style={[STYLE_BORDER_DEFAULT, transcriptMeta.badgeStyle]}
-                >
-                  <TranscriptIcon size={11} color={transcriptMeta.iconColor} />
-                  <Text
-                    className="ml-1 text-[10px] font-mono uppercase"
-                    style={{ color: transcriptMeta.labelColor } as TextStyle}
-                  >
-                    {transcriptMeta.label}
-                  </Text>
-                </View>
-                <View className="ml-auto flex-row items-center gap-1.5">
-                  {actions.map((action) => (
-                    <TouchableOpacity
-                      key={action.key}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        action.onPress();
-                      }}
-                      disabled={action.disabled}
-                      className={`h-9 w-9 items-center justify-center rounded-lg border bg-bg-elevated ${
-                        action.disabled ? "opacity-50" : ""
-                      }`}
-                      style={[STYLE_BORDER_DEFAULT, action.style]}
-                    >
-                      {action.icon}
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              {effectivePosition > 0 && !isFinished ? (
-                <View className="mt-2 h-1 rounded-full bg-bg-elevated overflow-hidden">
-                  <View
-                    className="h-full bg-accent-primary"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </View>
-              ) : null}
-            </View>
-          </TouchableOpacity>
-        );
-      }}
+      renderItem={renderEpisodeItem}
     />
   );
 };

@@ -5,13 +5,20 @@ import {
   selectCurrentEpisode,
   selectIsPlaying,
 } from "@lumoralingo/store";
-import { Play, Pause, X } from "lucide-react-native";
+import { Music, Play, Pause, X } from "lucide-react-native";
 import { audioService } from "../services/AudioService";
 import {
   isTabNavigatorPath,
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "../navigation/routes";
+import {
+  STYLE_PLAYER_COVER_FALLBACK,
+  STYLE_PLAYER_FLOATING_SURFACE,
+  STYLE_PLAYER_PRIMARY_BUTTON,
+} from "./podcast/podcastStyles";
+
+const PLAYER_ICON_COLOR = "#ffffff";
 
 export default function PlayerBar() {
   const router = useRouter();
@@ -25,22 +32,22 @@ export default function PlayerBar() {
   if (!currentEpisode || isHidden) return null;
 
   const handlePress = () => {
-    router.push(mobileRoutes.podcastPlayer(currentEpisode.id) as never);
+    router.push(mobileRoutes.podcastPlayer(currentEpisode.id, pathname) as never);
   };
 
-  const togglePlay = async (e: any) => {
+  const togglePlay = (e: any) => {
     e.stopPropagation();
     if (isPlaying) {
-      await audioService.pause();
+      void audioService.pause();
     } else {
-      await audioService.resume();
+      void audioService.resume();
     }
   };
 
-  const closePlayer = async (e: any) => {
+  const closePlayer = (e: any) => {
     e.stopPropagation();
-    await audioService.unload();
     usePodcastStore.getState().reset();
+    void audioService.unload();
   };
 
   // Adjust bottom position based on if we are likely showing a tab bar
@@ -55,14 +62,23 @@ export default function PlayerBar() {
     <View className={`absolute ${bottomClass} left-0 right-0 px-3 z-50`}>
       <Pressable
         onPress={handlePress}
-        className="bg-zinc-900 border border-border-default rounded-xl p-2 flex-row items-center shadow-lg shadow-black/50"
+        className="border rounded-2xl p-2 flex-row items-center"
+        style={STYLE_PLAYER_FLOATING_SURFACE}
       >
-        <Image
-          source={{
-            uri: currentEpisode.image_url || "https://via.placeholder.com/50",
-          }}
-          className="w-10 h-10 rounded-md bg-bg-surface mr-3"
-        />
+        {currentEpisode.image_url ? (
+          <Image
+            source={{ uri: currentEpisode.image_url }}
+            resizeMode="cover"
+            className="w-10 h-10 rounded-md mr-3"
+          />
+        ) : (
+          <View
+            className="w-10 h-10 rounded-md mr-3 items-center justify-center"
+            style={STYLE_PLAYER_COVER_FALLBACK}
+          >
+            <Music size={16} color="#6b7280" />
+          </View>
+        )}
 
         <View className="flex-1 mr-2">
           <Text
@@ -87,12 +103,18 @@ export default function PlayerBar() {
 
         <TouchableOpacity
           onPress={togglePlay}
-          className="w-8 h-8 rounded-full bg-accent-primary items-center justify-center mr-2"
+          className="w-8 h-8 rounded-full items-center justify-center mr-2"
+          style={STYLE_PLAYER_PRIMARY_BUTTON}
         >
           {isPlaying ? (
-            <Pause size={16} color="black" fill="black" />
+            <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
           ) : (
-            <Play size={16} color="black" fill="black" className="ml-0.5" />
+            <Play
+              size={16}
+              color={PLAYER_ICON_COLOR}
+              fill={PLAYER_ICON_COLOR}
+              className="ml-0.5"
+            />
           )}
         </TouchableOpacity>
 

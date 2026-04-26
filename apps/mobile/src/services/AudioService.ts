@@ -3,7 +3,7 @@ import { usePodcastStore, useDownloadStore } from "@lumoralingo/store";
 import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
+import { InteractionManager, Platform } from "react-native";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
@@ -21,6 +21,9 @@ class AudioService {
   private lastApiSyncTimestamp = 0; // For throttling API calls
   private lastLocalSaveTimestamp = 0; // For throttling local storage writes
   private deviceId: string | null = null;
+  private playbackIntent: boolean | null = null;
+  private audioCommandId = 0;
+  private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
   async init() {
     try {
@@ -44,19 +47,25 @@ class AudioService {
     // If playing same episode, just toggle or ensure playing
     if (store.currentEpisode?.id === episode.id && this.sound) {
       if (!store.isPlaying) {
-        await this.sound.playAsync();
+        void this.resume();
       }
       return;
     }
 
-    // Unload existing
-    if (this.sound) {
-      await this.unload();
-    }
+    ++this.audioCommandId;
+    this.clearPendingSessionSync();
 
     // Update Store
     store.setEpisode(episode);
     store.setBuffering(true);
+    this.playbackIntent = true;
+
+    await this.deferNativeAudioWork();
+
+    // Unload existing after yielding so route transitions and taps stay responsive.
+    if (this.sound) {
+      await this.unload();
+    }
 
     // Determine URI (Local vs Network)
     let uri = episode.audio_url;
@@ -74,6 +83,7 @@ class AudioService {
     // Guard against null/undefined URI
     if (!uri) {
       console.error("No playback URI available for episode:", episode.id);
+      this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
       return;
@@ -105,13 +115,13 @@ class AudioService {
         const res = await podcastApi.session.start(episode.id);
         if (res && res.session_id) {
           this.sessionId = res.session_id;
-          console.log("[AudioService] Session started:", this.sessionId);
         }
       } catch (e) {
         console.error("[AudioService] Failed to start session:", e);
       }
     } catch (error) {
       console.error("Failed to load sound", error);
+      this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
     }
@@ -119,19 +129,53 @@ class AudioService {
 
   async pause() {
     if (this.sound && this.isLoaded) {
-      await this.sound.pauseAsync();
-      // Sync immediately on pause
-      const status = await this.sound.getStatusAsync();
-      if (status.isLoaded) {
-        this.syncSession(status.positionMillis / 1000);
-      }
+      const commandId = ++this.audioCommandId;
+      const sound = this.sound;
+      const store = usePodcastStore.getState();
+      this.playbackIntent = false;
+      store.setIsPlaying(false);
+      store.setBuffering(false);
+
+      this.runDeferredAudioCommand(async () => {
+        if (commandId !== this.audioCommandId || sound !== this.sound) {
+          return;
+        }
+        await sound.pauseAsync();
+        if (commandId !== this.audioCommandId || sound !== this.sound) {
+          return;
+        }
+        store.setIsPlaying(false);
+        // Sync immediately on pause without keeping the UI press blocked.
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded) {
+          if ((status as any).isPlaying === false) {
+            this.playbackIntent = null;
+          }
+          this.scheduleSessionSync(status.positionMillis / 1000);
+        }
+      });
     }
   }
 
   async resume() {
     if (this.sound && this.isLoaded) {
-      await this.sound.playAsync();
+      const commandId = ++this.audioCommandId;
+      const sound = this.sound;
+      const store = usePodcastStore.getState();
+      this.playbackIntent = true;
+      store.setIsPlaying(true);
       this.lastUpdateTimestamp = Date.now(); // Reset timestamp to avoid huge delta
+
+      this.runDeferredAudioCommand(async () => {
+        if (commandId !== this.audioCommandId || sound !== this.sound) {
+          return;
+        }
+        await sound.playAsync();
+        if (commandId !== this.audioCommandId || sound !== this.sound) {
+          return;
+        }
+        store.setIsPlaying(true);
+      });
     }
   }
 
@@ -149,6 +193,7 @@ class AudioService {
 
   async unload() {
     if (this.sound) {
+      this.clearPendingSessionSync();
       // End session if active
       if (this.sessionId) {
         try {
@@ -166,6 +211,7 @@ class AudioService {
       await this.sound.unloadAsync();
       this.sound = null;
       this.isLoaded = false;
+      this.playbackIntent = null;
     }
   }
 
@@ -209,9 +255,10 @@ class AudioService {
     const store = usePodcastStore.getState();
 
     if (status.isLoaded) {
+      const effectiveIsPlaying = this.getEffectiveIsPlaying(status.isPlaying);
       store.setProgress(status.positionMillis, status.durationMillis || 1);
-      store.setBuffering(status.isBuffering);
-      store.setIsPlaying(status.isPlaying);
+      store.setIsPlaying(effectiveIsPlaying);
+      store.setBuffering(Boolean(status.isBuffering && !effectiveIsPlaying));
 
       // Track listened time
       if (status.isPlaying) {
@@ -274,6 +321,50 @@ class AudioService {
     }
   };
 
+  private deferNativeAudioWork() {
+    return new Promise<void>((resolve) => {
+      InteractionManager.runAfterInteractions(() => {
+        resolve();
+      });
+    });
+  }
+
+  private runDeferredAudioCommand(work: () => Promise<void>) {
+    setTimeout(() => {
+      work().catch((error) => {
+        console.warn("[AudioService] Deferred audio command failed:", error);
+      });
+    }, 0);
+  }
+
+  private scheduleSessionSync(position: number) {
+    if (!this.sessionId) return;
+    this.clearPendingSessionSync();
+    this.pendingSyncTimer = setTimeout(() => {
+      this.pendingSyncTimer = null;
+      void this.syncSession(position);
+    }, 1000);
+  }
+
+  private clearPendingSessionSync() {
+    if (!this.pendingSyncTimer) return;
+    clearTimeout(this.pendingSyncTimer);
+    this.pendingSyncTimer = null;
+  }
+
+  private getEffectiveIsPlaying(statusIsPlaying: boolean) {
+    if (this.playbackIntent === null) {
+      return statusIsPlaying;
+    }
+
+    if (statusIsPlaying === this.playbackIntent) {
+      this.playbackIntent = null;
+      return statusIsPlaying;
+    }
+
+    return this.playbackIntent;
+  }
+
   private async syncSession(position: number) {
     if (!this.sessionId) return;
     try {
@@ -298,8 +389,34 @@ class AudioService {
         );
       }
     } catch (e) {
-      console.warn("[AudioService] Sync failed:", e);
+      console.warn("[AudioService] Sync failed:", this.describeSyncError(e));
     }
+  }
+
+  private describeSyncError(error: unknown) {
+    if (error && typeof error === "object") {
+      const maybeError = error as { message?: unknown; status?: unknown };
+      if (
+        typeof maybeError.message === "string" &&
+        maybeError.message &&
+        !maybeError.message.includes("[object Object]")
+      ) {
+        return maybeError.message;
+      }
+      if (maybeError.status !== undefined) {
+        return `HTTP ${String(maybeError.status)}`;
+      }
+    }
+
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+
+    if (typeof error === "string" && error) {
+      return error;
+    }
+
+    return "Unknown error";
   }
 
   private async endSession(position: number, isFinished: boolean) {
@@ -312,7 +429,6 @@ class AudioService {
         isFinished,
       );
       this.sessionId = null; // Clear session so we don't update again
-      console.log("[AudioService] Session ended, finished:", isFinished);
     } catch (e) {
       console.error("[AudioService] End session failed:", e);
     }
