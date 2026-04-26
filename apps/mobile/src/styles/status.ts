@@ -1,5 +1,5 @@
 import type { TextStyle, ViewStyle } from "react-native";
-import { colorTokens } from "./tokens";
+import { colorTokens, rgbaToken } from "./tokens";
 
 const primaryRgb = colorTokens.accent.primaryRgb;
 
@@ -10,23 +10,23 @@ export const statusStyles = {
     textColor: colorTokens.text.muted,
   },
   primary: {
-    borderColor: `rgba(${primaryRgb}, 0.25)`,
-    backgroundColor: `rgba(${primaryRgb}, 0.10)`,
+    borderColor: rgbaToken(primaryRgb, 0.25),
+    backgroundColor: rgbaToken(primaryRgb, 0.1),
     textColor: colorTokens.accent.primaryHex,
   },
   success: {
-    borderColor: "rgba(22, 163, 74, 0.25)",
-    backgroundColor: "rgba(22, 163, 74, 0.10)",
+    borderColor: rgbaToken(colorTokens.semantic.successRgb, 0.25),
+    backgroundColor: rgbaToken(colorTokens.semantic.successRgb, 0.1),
     textColor: colorTokens.semantic.success,
   },
   danger: {
-    borderColor: "rgba(220, 38, 38, 0.25)",
-    backgroundColor: "rgba(220, 38, 38, 0.10)",
+    borderColor: rgbaToken(colorTokens.semantic.dangerRgb, 0.25),
+    backgroundColor: rgbaToken(colorTokens.semantic.dangerRgb, 0.1),
     textColor: colorTokens.semantic.danger,
   },
   dangerSoft: {
-    borderColor: "rgba(220, 38, 38, 0.20)",
-    backgroundColor: "rgba(220, 38, 38, 0.05)",
+    borderColor: rgbaToken(colorTokens.semantic.dangerRgb, 0.2),
+    backgroundColor: rgbaToken(colorTokens.semantic.dangerRgb, 0.05),
     textColor: colorTokens.semantic.danger,
   },
 } as const;

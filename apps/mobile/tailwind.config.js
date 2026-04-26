@@ -32,17 +32,23 @@ module.exports = {
           inverse: "#ffffff",
         },
         border: {
-          DEFAULT: "#e8ebf0",
-          subtle: "#eef1f5",
+          DEFAULT: "#dde1e7",
+          subtle: "#e8ebf0",
           hover: "#1b1f24",
         },
         accent: {
           primary: "rgb(28 28 30)",
           secondary: "rgb(142 142 147)",
           danger: "rgb(255 68 68)",
-          info: "rgb(37 99 235)",
+          info: "rgb(79 70 229)",
           warning: "rgb(178 106 0)",
-          success: "rgb(22 101 52)",
+          success: "rgb(46 125 50)",
+        },
+        semantic: {
+          info: "rgb(37 99 235)",
+          success: "rgb(46 125 50)",
+          warning: "rgb(178 106 0)",
+          danger: "rgb(198 40 40)",
         },
         neon: {
           green: "rgb(160 170 186)",

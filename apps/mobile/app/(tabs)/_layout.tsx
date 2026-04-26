@@ -7,6 +7,7 @@ import {
   BarChart2,
   Settings,
 } from "lucide-react-native";
+import { colorTokens } from "../../src/styles/tokens";
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -17,8 +18,8 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: "#f9fafb",
-          borderTopColor: "#e8ebf0",
+          backgroundColor: colorTokens.bg.surface,
+          borderTopColor: colorTokens.border.subtle,
           borderTopWidth: 1,
           paddingTop: 4,
           paddingBottom: bottomInset,
@@ -31,9 +32,9 @@ export default function TabsLayout() {
           marginHorizontal: 2,
           marginVertical: 0,
         },
-        tabBarActiveBackgroundColor: "#1b1f24",
-        tabBarActiveTintColor: "#ffffff",
-        tabBarInactiveTintColor: "#6b7280",
+        tabBarActiveBackgroundColor: colorTokens.accent.primaryHex,
+        tabBarActiveTintColor: colorTokens.text.inverse,
+        tabBarInactiveTintColor: colorTokens.text.muted,
         tabBarLabelStyle: {
           fontFamily: "Inter",
           fontSize: 10,
