@@ -994,12 +994,17 @@ export default function StatsScreen() {
 
   if (isLoading || !stats) {
     return (
-      <View className="flex-1 items-center justify-center bg-bg-base">
-        <ActivityIndicator size="large" color="#1b1f24" />
-        <Text className="text-accent-primary text-xs font-bold tracking-[0.25em] mt-4">
-          ANALYZING METRICS...
-        </Text>
-      </View>
+      <SafeAreaView
+        edges={["top", "left", "right"]}
+        className="flex-1 bg-bg-base"
+      >
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#1b1f24" />
+          <Text className="text-accent-primary text-xs font-bold tracking-[0.25em] mt-4">
+            ANALYZING METRICS...
+          </Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
