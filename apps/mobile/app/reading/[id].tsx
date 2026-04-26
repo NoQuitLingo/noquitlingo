@@ -41,6 +41,7 @@ import {
 } from "lucide-react-native";
 import { Audio } from "expo-av";
 import {
+  attachLookupId,
   filterOutMasteredLookupItems,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
@@ -57,6 +58,10 @@ import {
   addSuppressedReadingHighlight,
   buildVisibleReadingHighlightSet,
 } from "../../src/features/reading/readingHighlights";
+import {
+  buildMarkerModeLookupInput,
+  shouldOpenDictionaryForReadingTap,
+} from "../../src/features/reading/markerMode";
 import {
   getReaderLoadRestorePlan,
   getResumeSentenceIndex,
@@ -125,6 +130,7 @@ function ReadingScreen() {
 
   // State
   const [showHighlights, setShowHighlights] = useState(true);
+  const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -148,6 +154,7 @@ function ReadingScreen() {
   const [isSettingsHydrated, setIsSettingsHydrated] = useState(
     getIsSettingsHydrated,
   );
+  const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
 
   const returnToReadingReview = useCallback(() => {
     router.replace(mobileRoutes.tabReview({ tab: "reading" }) as never);
@@ -415,6 +422,7 @@ function ReadingScreen() {
 
   useEffect(() => {
     setLookupVisible(false);
+    setMarkerModeEnabled(false);
     setLookupItems([]);
     setLookupLoadFailed(false);
     setIsLookupBootstrapReady(false);
@@ -606,25 +614,67 @@ function ReadingScreen() {
       attributes: { word },
     });
     tracker.onWordClick();
-    setModalVisible(true);
     lastKnownSentenceIndexRef.current = sentenceIndex;
 
     if (settings.autoPronounce) {
       playTtsAudio(word);
     }
 
-    if (normalizedText && normalizedSourceId) {
+    const optimisticLookupInput = buildMarkerModeLookupInput({
+      sourceId: normalizedSourceId,
+      sentenceIndex,
+      text: normalizedText,
+      sentence,
+    });
+
+    if (optimisticLookupInput) {
       setLookupItems((prev) =>
-        upsertLookupItem(prev, {
-          key: `temp:${normalizedSourceId}:${sentenceIndex}:${normalizedText}`,
-          text: normalizedText,
-          sentence,
-          sentenceIndex,
-          sourceId: normalizedSourceId,
-        }),
+        upsertLookupItem(prev, optimisticLookupInput),
       );
       setLookupLoadFailed(false);
     }
+
+    if (
+      !shouldOpenDictionaryForReadingTap({
+        markerModeEnabled: effectiveMarkerModeEnabled,
+        isContentReviewMode,
+      })
+    ) {
+      if (!optimisticLookupInput) {
+        return;
+      }
+
+      void apiPost("/api/vocabulary/log", {
+        word: optimisticLookupInput.text,
+        context_sentence: sentence,
+        source_type: "epub",
+        source_id: optimisticLookupInput.sourceId,
+      })
+        .then((response) => {
+          const lookupId =
+            response && typeof response.id === "number" ? response.id : null;
+          if (lookupId === null) {
+            return;
+          }
+          setLookupItems((prev) =>
+            attachLookupId(prev, optimisticLookupInput.key, lookupId),
+          );
+        })
+        .catch((error) => {
+          console.error("Failed to log marker-mode lookup", error);
+        });
+
+      if (settings.markerModePrefetchExplanation) {
+        explainer.prefetchContextExplanation(
+          optimisticLookupInput.text,
+          sentence,
+          "default",
+        );
+      }
+      return;
+    }
+
+    setModalVisible(true);
 
     explainer.handleWordClick(word, sentence, undefined, {
       sourceType: "epub",
@@ -923,6 +973,26 @@ function ReadingScreen() {
           >
             <Text className="text-text-secondary font-bold text-[11px]">
               LOOKUPS
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            className={`p-2 mr-1 rounded-lg ${
+              effectiveMarkerModeEnabled ? "bg-accent-warning/15" : ""
+            }`}
+            disabled={isContentReviewMode}
+            onPress={() => setMarkerModeEnabled((prev) => !prev)}
+          >
+            <Text
+              className={`font-bold text-[11px] ${
+                effectiveMarkerModeEnabled
+                  ? "text-accent-warning"
+                  : isContentReviewMode
+                    ? "text-text-muted"
+                    : "text-text-secondary"
+              }`}
+            >
+              MARK
             </Text>
           </TouchableOpacity>
 

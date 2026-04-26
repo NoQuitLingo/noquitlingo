@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  attachLookupId,
   filterOutMasteredLookupItems,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
@@ -133,6 +134,28 @@ describe("removeKnownLookupItems", () => {
     );
 
     expect(items.map((item) => item.text)).toEqual(["big deal"]);
+  });
+});
+
+describe("attachLookupId", () => {
+  it("replaces an optimistic marker lookup key with the server log id", () => {
+    const items = attachLookupId(
+      [
+        {
+          key: "temp:one",
+          text: "clarity",
+          sentence: "Clarity matters.",
+          sentenceIndex: 0,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-21T10:00:00.000Z",
+          count: 1,
+        },
+      ],
+      "temp:one",
+      99,
+    );
+
+    expect(items[0]).toMatchObject({ key: "id:99", id: 99 });
   });
 });
 

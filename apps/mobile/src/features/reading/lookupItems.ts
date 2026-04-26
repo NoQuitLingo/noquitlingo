@@ -113,6 +113,38 @@ export const removeKnownLookupItems = (
   return items.filter((item) => normalizeLookupText(item.text) !== normalizedWord);
 };
 
+export const attachLookupId = (
+  items: ReadingLookupItem[],
+  optimisticKey: string,
+  id: number,
+): ReadingLookupItem[] => {
+  const optimisticIdx = items.findIndex((item) => item.key === optimisticKey);
+  if (optimisticIdx < 0) {
+    return items;
+  }
+
+  const existingIdx = items.findIndex(
+    (item, idx) => idx !== optimisticIdx && item.id === id,
+  );
+  if (existingIdx >= 0) {
+    const next = [...items];
+    next[existingIdx] = {
+      ...next[existingIdx],
+      count: next[existingIdx].count + next[optimisticIdx].count,
+    };
+    next.splice(optimisticIdx, 1);
+    return next;
+  }
+
+  const next = [...items];
+  next[optimisticIdx] = {
+    ...next[optimisticIdx],
+    id,
+    key: `id:${id}`,
+  };
+  return next;
+};
+
 export const upsertLookupItem = (
   prev: ReadingLookupItem[],
   input: UpsertLookupInput,

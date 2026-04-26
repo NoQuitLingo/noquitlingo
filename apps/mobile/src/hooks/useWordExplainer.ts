@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { apiGet, apiPost } from "@lumoralingo/api";
+import { apiGet, apiPost, authFetch } from "@lumoralingo/api";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { buildAuthenticatedSseOptions } from "../lib/authenticatedSse";
@@ -69,6 +69,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const requestIdRef = useRef(0);
   // EventSource instance ref for cleanup
   const eventSourceRef = useRef<EventSource | null>(null);
+  const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
 
   // Fetch dictionary data when lookupWord changes
   useEffect(() => {
@@ -493,6 +494,48 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     }
   }, [imagePrompt, selectedWord, currentSentenceContext]);
 
+  const prefetchContextExplanation = useCallback(
+    (word: string, sentence: string, style = "default") => {
+      const cleanWord = (word || "").toLowerCase().trim();
+      const cleanSentence = (sentence || "").trim();
+      const cleanStyle = (style || "default").trim() || "default";
+
+      if (!cleanWord || cleanWord.length < 2 || !cleanSentence) {
+        return;
+      }
+
+      const key = `${cleanWord}::${cleanSentence}::${cleanStyle}`;
+      if (prefetchInFlightRef.current.has(key)) {
+        return;
+      }
+
+      const request = (async () => {
+        try {
+          const response = await authFetch("/api/sentence-study/explain-word", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: cleanWord,
+              sentence: cleanSentence,
+              style: cleanStyle,
+            }),
+          });
+          if (response.ok) {
+            await response.text();
+          }
+        } catch (error) {
+          console.error("[useWordExplainer] Prefetch explanation failed:", error);
+        }
+      })();
+
+      prefetchInFlightRef.current.set(key, request);
+      void request.finally(() => {
+        prefetchInFlightRef.current.delete(key);
+      });
+    },
+    [],
+  );
+
   return {
     selectedWord,
     isPhrase,
@@ -511,6 +554,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setCurrentSentenceContext,
     setExtraContext,
     generateImage,
+    prefetchContextExplanation,
   };
 }
 
