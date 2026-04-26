@@ -13,13 +13,13 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
+import { SafeScreen } from "../../../components/ui/SafeScreen";
+import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
@@ -151,19 +151,6 @@ const resolveResumeState = ({
     reviewComplete,
   };
 };
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "rgba(249, 250, 251, 0.94)",
-    borderColor: "#e8ebf0",
-    borderWidth: 1,
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
-  },
-});
 
 export default function PodcastReviewScreen() {
   const router = useRouter();
@@ -425,23 +412,23 @@ export default function PodcastReviewScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center">
+      <SafeScreen className="items-center justify-center">
         <ActivityIndicator size="large" color="#1b1f24" />
         <Text className="mt-3 text-xs uppercase tracking-widest text-text-muted">
           Loading Podcast Review
         </Text>
-      </SafeAreaView>
+      </SafeScreen>
     );
   }
 
   if (error || !item || signals.length === 0) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base p-5">
+      <SafeScreen className="p-5">
         <TouchableOpacity className="flex-row items-center gap-2 py-3" onPress={backToPodcastReview}>
           <ArrowLeft size={16} color="#6b7280" />
           <Text className="text-text-muted text-xs uppercase tracking-widest">Back</Text>
         </TouchableOpacity>
-        <View className="rounded-3xl p-5 mt-6" style={styles.card}>
+        <SurfaceCard variant="glass" className="rounded-3xl p-5 mt-6">
           <AlertTriangle size={24} color="#b26a00" />
           <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
             Podcast review unavailable
@@ -449,13 +436,13 @@ export default function PodcastReviewScreen() {
           <Text className="text-text-secondary mt-2 leading-5">
             {error || "This episode has no reviewable difficult sentences yet."}
           </Text>
-        </View>
-      </SafeAreaView>
+        </SurfaceCard>
+      </SafeScreen>
     );
   }
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
+    <SafeScreen>
       <View className="px-5 py-4 border-b border-border-default bg-bg-surface">
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
@@ -505,7 +492,7 @@ export default function PodcastReviewScreen() {
         </View>
 
         {reviewComplete ? (
-          <View className="rounded-3xl p-5" style={styles.card}>
+          <SurfaceCard variant="glass" className="rounded-3xl p-5">
             <CheckCircle2 size={32} color="#166534" />
             <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
               Review pass complete
@@ -522,9 +509,9 @@ export default function PodcastReviewScreen() {
                 Save Schedule
               </Text>
             </TouchableOpacity>
-          </View>
+          </SurfaceCard>
         ) : (
-          <View className="rounded-3xl p-5" style={styles.card}>
+          <SurfaceCard variant="glass" className="rounded-3xl p-5">
             <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
               Sentence {currentIndex + 1}
             </Text>
@@ -581,7 +568,7 @@ export default function PodcastReviewScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </SurfaceCard>
         )}
 
         <TouchableOpacity
@@ -595,6 +582,6 @@ export default function PodcastReviewScreen() {
           </Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ViewStyle } from "react-native";
 import { surfaceStyles } from "../../styles/surfaces";
 
-type CardVariant = "default" | "elevated" | "subtle";
+type CardVariant = "default" | "elevated" | "subtle" | "glass" | "softGlass";
 
 interface SurfaceCardProps {
   children: ReactNode;
@@ -16,6 +16,8 @@ const variantStyleMap: Record<CardVariant, ViewStyle> = {
   default: surfaceStyles.card,
   elevated: surfaceStyles.elevatedCard,
   subtle: surfaceStyles.subtleCard,
+  glass: surfaceStyles.glassCard,
+  softGlass: surfaceStyles.softGlassCard,
 };
 
 export function SurfaceCard({

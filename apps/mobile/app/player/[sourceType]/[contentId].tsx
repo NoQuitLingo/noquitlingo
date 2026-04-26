@@ -20,6 +20,7 @@ import {
   trackScreenView,
 } from "../../../src/utils/analyticsTracker";
 import CollocationLevelSwitch from "../../../src/components/content/CollocationLevelSwitch";
+import { BottomSafeActionBar } from "../../../src/components/ui/BottomSafeActionBar";
 import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
   migrateLegacyStorageKey,
@@ -1802,7 +1803,7 @@ export default function UnifiedPlayerRoute() {
         </View>
       </ScrollView>
 
-      <View className="absolute left-0 right-0 bottom-0 px-4 py-3 border-t border-border-default bg-bg-surface">
+      <BottomSafeActionBar>
         <TouchableOpacity
           className="w-full rounded-xl bg-accent-primary/15 border border-accent-primary/30 py-3 items-center"
           onPress={() => openNativePlayer(selectedSegment?.startTime)}
@@ -1811,7 +1812,7 @@ export default function UnifiedPlayerRoute() {
             Open Native Intensive Player
           </Text>
         </TouchableOpacity>
-      </View>
+      </BottomSafeActionBar>
     </SafeAreaView>
   );
 }

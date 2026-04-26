@@ -12,13 +12,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
+import { SafeScreen } from "../../../components/ui/SafeScreen";
+import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
@@ -104,24 +104,6 @@ const formatDueLabel = (value?: string | null) => {
     minute: "2-digit",
   });
 };
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "rgba(249, 250, 251, 0.94)",
-    borderColor: "#e8ebf0",
-    borderWidth: 1,
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
-  },
-  softCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.82)",
-    borderColor: "#e8ebf0",
-    borderWidth: 1,
-  },
-});
 
 export default function ReviewHubScreen() {
   const router = useRouter();
@@ -221,8 +203,7 @@ export default function ReviewHubScreen() {
     return (
       <TouchableOpacity
         key={id}
-        className={`flex-1 rounded-3xl p-3 ${isActive ? "bg-accent-primary" : "bg-bg-surface"}`}
-        style={isActive ? undefined : styles.softCard}
+        className={`flex-1 rounded-3xl p-3 ${isActive ? "bg-accent-primary" : "border border-border-subtle bg-bg-surface"}`}
         onPress={() => router.setParams({ tab: id })}
       >
         <Icon size={18} color={isActive ? "#ffffff" : "#1b1f24"} />
@@ -248,7 +229,7 @@ export default function ReviewHubScreen() {
 
   const renderSentenceContent = () => (
     <View className="gap-4">
-      <View className="rounded-3xl p-5" style={styles.card}>
+      <SurfaceCard variant="glass" className="rounded-3xl p-5">
         <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
           Sentence SM-2
         </Text>
@@ -268,7 +249,7 @@ export default function ReviewHubScreen() {
             Open Sentence Review
           </Text>
         </TouchableOpacity>
-      </View>
+      </SurfaceCard>
 
       {data.sentence.items.map((item) => (
         <TouchableOpacity
@@ -309,17 +290,19 @@ export default function ReviewHubScreen() {
           const contentItem = item as ContentReviewHubItem;
           const isPodcast = activeTab === "podcast";
           return (
-            <TouchableOpacity
+            <SurfaceCard
               key={String(contentItem.id)}
               className="rounded-3xl p-4"
-              style={styles.card}
-              onPress={() =>
-                isPodcast
-                  ? openPodcastReview(contentItem)
-                  : openReadingReview(contentItem)
-              }
+              variant="glass"
             >
-              <View className="flex-row items-start justify-between gap-3">
+              <TouchableOpacity
+                className="flex-row items-start justify-between gap-3"
+                onPress={() =>
+                  isPodcast
+                    ? openPodcastReview(contentItem)
+                    : openReadingReview(contentItem)
+                }
+              >
                 <View className="flex-1">
                   <Text className="text-base font-bold text-text-primary" numberOfLines={2}>
                     {contentItem.title}
@@ -336,8 +319,8 @@ export default function ReviewHubScreen() {
                     Review
                   </Text>
                 </View>
-              </View>
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </SurfaceCard>
           );
         })}
       </View>
@@ -345,7 +328,7 @@ export default function ReviewHubScreen() {
   };
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
+    <SafeScreen>
       <View className="px-5 pt-2 pb-4 border-b border-border-default bg-bg-surface">
         <View className="flex-row items-center justify-between">
           <View>
@@ -397,6 +380,6 @@ export default function ReviewHubScreen() {
           renderContentReviewRows()
         )}
       </ScrollView>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
