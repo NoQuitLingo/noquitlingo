@@ -1,1 +1,1 @@
-export { default } from "../../src/features/review/screens/ReviewScreen";
+export { default } from "../../src/features/review/screens/ReviewHubScreen";
