@@ -160,12 +160,17 @@ async def test_position_sync_and_resolution(monkeypatch):
     assert conflict.position == 8.0
 
     async def fake_updated(*args, **kwargs):
-        return SimpleNamespace(id=1)
+        return SimpleNamespace(
+            id=1,
+            current_position_seconds=8.0,
+            is_finished=True,
+        )
 
     monkeypatch.setattr(router.podcast_service, "update_episode_state", fake_updated)
     synced = await router.sync_position(1, req, user_id="u1", db=object())
     assert synced.conflict_resolved is False
-    assert synced.position == 10.0
+    assert synced.position == 8.0
+    assert synced.is_finished is True
 
     async def no_state(*args, **kwargs):
         return None

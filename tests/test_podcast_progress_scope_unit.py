@@ -132,6 +132,154 @@ async def test_continue_items_ignores_unsubscribed_podcast_cursor(db_session):
 
 
 @pytest.mark.asyncio
+async def test_continue_items_skips_podcast_finished_in_episode_state(db_session):
+    user_id = "scope_continue_finished_user"
+    subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
+
+    state_result = await db_session.execute(
+        select(UserEpisodeState).where(
+            UserEpisodeState.user_id == user_id,
+            UserEpisodeState.episode_id == subscribed_episode.id,
+        )
+    )
+    state = state_result.scalar_one()
+    state.current_position_seconds = float(subscribed_episode.duration_seconds or 0)
+    state.is_finished = True
+
+    cursor_result = await db_session.execute(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "podcast",
+            ContentProgressCursor.content_id == str(subscribed_episode.id),
+        )
+    )
+    cursor = cursor_result.scalar_one()
+    cursor.position_seconds = float(subscribed_episode.duration_seconds or 0)
+    cursor.is_finished = False
+    await db_session.commit()
+
+    payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
+
+    podcast_items = [
+        item for item in payload["items"] if item.get("source_type") == "podcast"
+    ]
+    assert podcast_items == []
+
+
+@pytest.mark.asyncio
+async def test_continue_items_skips_near_complete_podcast_cursor(
+    db_session,
+):
+    user_id = "scope_continue_near_complete_user"
+    subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
+
+    cursor_result = await db_session.execute(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "podcast",
+            ContentProgressCursor.content_id == str(subscribed_episode.id),
+        )
+    )
+    cursor = cursor_result.scalar_one()
+    cursor.position_seconds = float(subscribed_episode.duration_seconds or 0) - 1
+    cursor.duration_seconds = float(subscribed_episode.duration_seconds or 0)
+    cursor.is_finished = False
+    await db_session.commit()
+
+    payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
+
+    podcast_items = [
+        item for item in payload["items"] if item.get("source_type") == "podcast"
+    ]
+    assert podcast_items == []
+
+
+@pytest.mark.asyncio
+async def test_continue_items_scans_past_filtered_podcast_cursors(db_session):
+    user_id = "scope_continue_many_filtered_user"
+    feed = PodcastFeed(
+        rss_url="https://example.com/many-filtered.xml",
+        title="Many Filtered Feed",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=feed.id))
+
+    now = datetime.utcnow()
+    for index in range(20):
+        episode = PodcastEpisode(
+            feed_id=feed.id,
+            guid=f"many-filtered-finished-{index}",
+            title=f"Finished Episode {index}",
+            audio_url=f"https://cdn.example.com/finished-{index}.mp3",
+            duration_seconds=100,
+        )
+        db_session.add(episode)
+        await db_session.flush()
+        db_session.add(
+            UserEpisodeState(
+                user_id=user_id,
+                episode_id=episode.id,
+                current_position_seconds=100,
+                is_finished=True,
+                listened_at=now - timedelta(minutes=index),
+            )
+        )
+        db_session.add(
+            ContentProgressCursor(
+                user_id=user_id,
+                source_type="podcast",
+                content_id=str(episode.id),
+                position_seconds=100,
+                duration_seconds=100,
+                is_finished=False,
+                last_mode="podcast_normal",
+                updated_at=now - timedelta(minutes=index),
+            )
+        )
+
+    valid_episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="many-filtered-valid",
+        title="Valid Active Episode",
+        audio_url="https://cdn.example.com/valid-active.mp3",
+        duration_seconds=100,
+    )
+    db_session.add(valid_episode)
+    await db_session.flush()
+    db_session.add(
+        UserEpisodeState(
+            user_id=user_id,
+            episode_id=valid_episode.id,
+            current_position_seconds=40,
+            is_finished=False,
+            listened_at=now - timedelta(minutes=21),
+        )
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="podcast",
+            content_id=str(valid_episode.id),
+            position_seconds=40,
+            duration_seconds=100,
+            is_finished=False,
+            last_mode="podcast_normal",
+            updated_at=now - timedelta(minutes=21),
+        )
+    )
+    await db_session.commit()
+
+    payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
+
+    podcast_items = [
+        item for item in payload["items"] if item.get("source_type") == "podcast"
+    ]
+    assert len(podcast_items) == 1
+    assert podcast_items[0]["content_id"] == str(valid_episode.id)
+
+
+@pytest.mark.asyncio
 async def test_continue_items_does_not_load_epub_articles_for_dashboard(
     db_session, monkeypatch
 ):
@@ -213,3 +361,64 @@ async def test_cleanup_unsubscribed_progress_removes_polluted_rows(db_session):
     cursor_content_ids = {row.content_id for row in cursors_result.scalars().all()}
     assert cursor_content_ids == {str(subscribed_episode.id)}
     assert str(other_episode.id) not in cursor_content_ids
+
+
+@pytest.mark.asyncio
+async def test_podcast_cursor_preserves_finished_after_later_unfinished_sync(
+    db_session,
+):
+    user_id = "scope_cursor_finished_user"
+    feed = PodcastFeed(
+        rss_url="https://example.com/cursor-finished.xml",
+        title="Cursor Finished Feed",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="cursor-finished-episode",
+        title="Cursor Finished Episode",
+        audio_url="https://cdn.example.com/cursor-finished.mp3",
+        duration_seconds=120,
+    )
+    db_session.add(episode)
+    await db_session.flush()
+
+    await podcast_service.update_episode_state(
+        db_session,
+        user_id=user_id,
+        episode_id=episode.id,
+        position=120,
+        is_finished=True,
+        duration=120,
+    )
+    await podcast_service.update_episode_state(
+        db_session,
+        user_id=user_id,
+        episode_id=episode.id,
+        position=60,
+        is_finished=False,
+        duration=120,
+    )
+
+    state_result = await db_session.execute(
+        select(UserEpisodeState).where(
+            UserEpisodeState.user_id == user_id,
+            UserEpisodeState.episode_id == episode.id,
+        )
+    )
+    cursor_result = await db_session.execute(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "podcast",
+            ContentProgressCursor.content_id == str(episode.id),
+        )
+    )
+
+    state = state_result.scalar_one()
+    cursor = cursor_result.scalar_one()
+    assert state.is_finished is True
+    assert state.current_position_seconds == 120
+    assert cursor.is_finished is True
+    assert cursor.position_seconds == 120

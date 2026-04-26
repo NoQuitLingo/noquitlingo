@@ -29,6 +29,9 @@ class _ExecResult:
     def all(self):
         return list(self._all_rows)
 
+    def one(self):
+        return self._all_rows[0]
+
 
 class _FakeDB:
     def __init__(self, results):
@@ -78,7 +81,7 @@ async def test_update_episode_state_normalizes_mixed_timezone_timestamps():
     db = _FakeDB(
         [
             _ExecResult(scalar_one_or_none=current),
-            _ExecResult(),
+            _ExecResult(all_rows=[(False, 20.0)]),
             _ExecResult(scalar_one_or_none=None),
             _ExecResult(scalar_one=SimpleNamespace(current_position_seconds=20.0)),
         ]

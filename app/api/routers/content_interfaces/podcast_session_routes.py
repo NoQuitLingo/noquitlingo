@@ -246,7 +246,8 @@ async def sync_position(
 
     return PositionSyncResponse(
         success=True,
-        position=request.position,
+        position=result.current_position_seconds,
+        is_finished=result.is_finished,
         server_timestamp=time.time() * 1000,
         conflict_resolved=False,
     )

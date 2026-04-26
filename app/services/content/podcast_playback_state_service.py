@@ -68,7 +68,20 @@ class PodcastPlaybackStateService:
         stmt = stmt.on_conflict_do_update(
             constraint="uq_user_episode_state",
             set_={
-                "current_position_seconds": position,
+                "current_position_seconds": case(
+                    (
+                        UserEpisodeState.is_finished.is_(True),
+                        case(
+                            (
+                                UserEpisodeState.current_position_seconds
+                                >= stmt.excluded.current_position_seconds,
+                                UserEpisodeState.current_position_seconds,
+                            ),
+                            else_=stmt.excluded.current_position_seconds,
+                        ),
+                    ),
+                    else_=stmt.excluded.current_position_seconds,
+                ),
                 "is_finished": case(
                     (UserEpisodeState.is_finished.is_(True), True),
                     else_=stmt.excluded.is_finished,
@@ -85,7 +98,13 @@ class PodcastPlaybackStateService:
                 "playback_rate": playback_rate,
             },
         )
-        await db.execute(stmt)
+        result = await db.execute(
+            stmt.returning(
+                UserEpisodeState.is_finished,
+                UserEpisodeState.current_position_seconds,
+            )
+        )
+        resolved_is_finished, resolved_position = result.one()
 
         if duration:
             ep_update_stmt = (
@@ -101,11 +120,11 @@ class PodcastPlaybackStateService:
             source_type="podcast",
             content_id=str(episode_id),
             track_index=0,
-            position_seconds=float(max(position, 0.0)),
+            position_seconds=float(max(resolved_position or 0.0, 0.0)),
             duration_seconds=float(duration) if duration else None,
-            is_finished=is_finished,
+            is_finished=resolved_is_finished,
             last_mode=None,
-            keep_max_position=not is_finished,
+            keep_max_position=not resolved_is_finished,
         )
 
         if commit:

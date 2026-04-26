@@ -2,13 +2,14 @@ from datetime import datetime
 from typing import Any, Optional, cast
 from urllib.parse import quote
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
     PodcastFeedSubscription,
+    UserEpisodeState,
 )
 from app.models.orm import ContentProgressCursor
 from app.services.content_providers.audiobook_provider import AudiobookProvider
@@ -144,7 +145,7 @@ async def _build_podcast_continue_item(
     db: AsyncSession,
     user_id: str,
 ) -> Optional[dict[str, Any]]:
-    podcast_result = await db.execute(
+    podcast_query = (
         select(ContentProgressCursor)
         .where(
             ContentProgressCursor.user_id == user_id,
@@ -152,60 +153,100 @@ async def _build_podcast_continue_item(
             ContentProgressCursor.is_finished.is_(False),
         )
         .order_by(ContentProgressCursor.updated_at.desc())
-        .limit(20)
     )
 
     podcast_cursor: ContentProgressCursor | None = None
-    podcast_row: tuple[PodcastEpisode, PodcastFeed] | None = None
+    podcast_row: tuple[
+        PodcastEpisode,
+        PodcastFeed,
+        UserEpisodeState | None,
+    ] | None = None
+    podcast_progress_percent: int | None = None
 
-    for candidate_cursor in podcast_result.scalars().all():
-        if not candidate_cursor.content_id:
-            continue
-
-        try:
-            episode_id = int(candidate_cursor.content_id)
-        except (TypeError, ValueError):
-            continue
-
-        row_result = await db.execute(
-            select(PodcastEpisode, PodcastFeed)
-            .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-            .join(
-                PodcastFeedSubscription,
-                PodcastFeedSubscription.feed_id == PodcastFeed.id,
-            )
-            .where(
-                PodcastEpisode.id == episode_id,
-                PodcastFeedSubscription.user_id == user_id,
-            )
+    batch_size = 20
+    offset = 0
+    while podcast_cursor is None:
+        podcast_result = await db.execute(
+            podcast_query.offset(offset).limit(batch_size)
         )
-        row = row_result.first()
-        if row is None:
-            continue
+        candidate_cursors = podcast_result.scalars().all()
+        if not candidate_cursors:
+            break
 
-        podcast_cursor = candidate_cursor
-        podcast_row = row
-        break
+        for candidate_cursor in candidate_cursors:
+            if not candidate_cursor.content_id:
+                continue
+
+            try:
+                episode_id = int(candidate_cursor.content_id)
+            except (TypeError, ValueError):
+                continue
+
+            row_result = await db.execute(
+                select(PodcastEpisode, PodcastFeed, UserEpisodeState)
+                .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
+                .join(
+                    PodcastFeedSubscription,
+                    PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                )
+                .outerjoin(
+                    UserEpisodeState,
+                    and_(
+                        UserEpisodeState.user_id == user_id,
+                        UserEpisodeState.episode_id == PodcastEpisode.id,
+                    ),
+                )
+                .where(
+                    PodcastEpisode.id == episode_id,
+                    PodcastFeedSubscription.user_id == user_id,
+                )
+            )
+            row = row_result.first()
+            if row is None:
+                continue
+
+            episode, feed, user_state = row
+            if user_state is not None and user_state.is_finished:
+                continue
+
+            duration_base = (
+                candidate_cursor.duration_seconds
+                if candidate_cursor.duration_seconds > 0
+                else float(episode.duration_seconds or 0)
+            )
+            candidate_progress_percent: int | None = None
+            if duration_base > 0:
+                ratio = candidate_cursor.position_seconds / max(duration_base, 1.0)
+                candidate_progress_percent = int(
+                    max(0, min(100, round(ratio * 100)))
+                )
+                # Match podcast feed semantics: >=99% is effectively finished.
+                if (
+                    candidate_cursor.position_seconds > 0
+                    and candidate_progress_percent >= 99
+                ):
+                    continue
+
+            podcast_cursor = candidate_cursor
+            podcast_row = (episode, feed, user_state)
+            podcast_progress_percent = candidate_progress_percent
+            break
+
+        if podcast_cursor is not None or len(candidate_cursors) < batch_size:
+            break
+        offset += batch_size
 
     if not podcast_cursor or not podcast_row:
         return None
 
-    episode, feed = podcast_row
+    episode, feed, _user_state = podcast_row
     mode = (
         "podcast_intensive"
         if podcast_cursor.last_mode == "podcast_intensive"
         else "podcast_normal"
     )
 
-    progress_percent: int | None = None
-    duration_base = (
-        podcast_cursor.duration_seconds
-        if podcast_cursor.duration_seconds > 0
-        else float(episode.duration_seconds or 0)
-    )
-    if duration_base > 0:
-        ratio = podcast_cursor.position_seconds / max(duration_base, 1.0)
-        progress_percent = int(max(0, min(100, round(ratio * 100))))
+    progress_percent = podcast_progress_percent
 
     return {
         "id": f"podcast:{episode.id}",
