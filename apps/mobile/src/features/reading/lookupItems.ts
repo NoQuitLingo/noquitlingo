@@ -102,6 +102,27 @@ export const filterOutMasteredLookupItems = (
   items: ReadingLookupItem[],
 ): ReadingLookupItem[] => items.filter((item) => !item.isMastered);
 
+export const getMasteredLookupTexts = (
+  logs: ReadingLookupLogItem[],
+): Set<string> => {
+  const mastered = new Set<string>();
+  logs.forEach((log) => {
+    if (!log.is_mastered) {
+      return;
+    }
+    const normalized = normalizeLookupText(log.word || "");
+    if (normalized) {
+      mastered.add(normalized);
+    }
+  });
+  return mastered;
+};
+
+export const shouldFetchNextLookupLogPage = (
+  receivedCount: number,
+  limit: number,
+) => limit > 0 && receivedCount === limit;
+
 export const removeKnownLookupItems = (
   items: ReadingLookupItem[],
   word: string,

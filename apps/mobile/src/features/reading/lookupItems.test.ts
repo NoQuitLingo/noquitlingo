@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   attachLookupId,
   filterOutMasteredLookupItems,
+  getMasteredLookupTexts,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
+  shouldFetchNextLookupLogPage,
   type ReadingLookupLogItem,
   upsertLookupItem,
 } from "./lookupItems";
@@ -102,6 +104,26 @@ describe("filterOutMasteredLookupItems", () => {
     );
 
     expect(items.map((item) => item.text)).toEqual(["alpha"]);
+  });
+});
+
+describe("getMasteredLookupTexts", () => {
+  it("extracts normalized mastered lookup words for native known-word rendering", () => {
+    const mastered = getMasteredLookupTexts([
+      makeLog({ word: " Clarity ", is_mastered: true }),
+      makeLog({ word: "big   deal", is_mastered: true }),
+      makeLog({ word: "focus", is_mastered: false }),
+    ]);
+
+    expect(Array.from(mastered).sort()).toEqual(["big deal", "clarity"]);
+  });
+});
+
+describe("shouldFetchNextLookupLogPage", () => {
+  it("continues pagination only when the page is full", () => {
+    expect(shouldFetchNextLookupLogPage(200, 200)).toBe(true);
+    expect(shouldFetchNextLookupLogPage(199, 200)).toBe(false);
+    expect(shouldFetchNextLookupLogPage(0, 200)).toBe(false);
   });
 });
 

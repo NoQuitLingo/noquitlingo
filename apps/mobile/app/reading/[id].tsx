@@ -43,8 +43,10 @@ import { Audio } from "expo-av";
 import {
   attachLookupId,
   filterOutMasteredLookupItems,
+  getMasteredLookupTexts,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
+  shouldFetchNextLookupLogPage,
   type ReadingLookupItem,
   type ReadingLookupLogItem,
   upsertLookupItem,
@@ -141,6 +143,9 @@ function ReadingScreen() {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
+  const [masteredLookupTexts, setMasteredLookupTexts] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
   const [isLookupBootstrapReady, setIsLookupBootstrapReady] = useState(false);
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
@@ -346,27 +351,42 @@ function ReadingScreen() {
       const normalizedSourceId = sourceId.trim();
       if (!normalizedSourceId) {
         setLookupItems([]);
+        setMasteredLookupTexts(new Set());
         setLookupLoadFailed(false);
         return;
       }
 
       try {
-        const params = new URLSearchParams({
-          source_id: normalizedSourceId,
-          limit: "200",
-          offset: "0",
-        });
-        const logs = (await apiGet(
-          `/api/vocabulary/logs?${params.toString()}`,
-        )) as ReadingLookupLogItem[];
+        const limit = 200;
+        let offset = 0;
+        const logs: ReadingLookupLogItem[] = [];
+
+        while (true) {
+          const params = new URLSearchParams({
+            source_id: normalizedSourceId,
+            limit: String(limit),
+            offset: String(offset),
+          });
+          const page = (await apiGet(
+            `/api/vocabulary/logs?${params.toString()}`,
+          )) as ReadingLookupLogItem[];
+          logs.push(...page);
+          if (!shouldFetchNextLookupLogPage(page.length, limit)) {
+            break;
+          }
+          offset += limit;
+        }
+
         const mapped = filterOutMasteredLookupItems(
           mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
         );
         setLookupItems(mapped);
+        setMasteredLookupTexts(getMasteredLookupTexts(logs));
         setLookupLoadFailed(false);
       } catch (error) {
         console.error("Failed to load reading lookup logs", error);
         setLookupItems([]);
+        setMasteredLookupTexts(new Set());
         setLookupLoadFailed(true);
       }
     },
@@ -446,6 +466,7 @@ function ReadingScreen() {
     setLookupVisible(false);
     setMarkerModeEnabled(false);
     setLookupItems([]);
+    setMasteredLookupTexts(new Set());
     setLookupLoadFailed(false);
     setIsLookupBootstrapReady(false);
     setSuppressedLookupTexts([]);
@@ -760,6 +781,7 @@ function ReadingScreen() {
   const handleMarkAsKnown = useCallback(async (word: string) => {
     const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
     setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+    setMasteredLookupTexts((prev) => new Set([...prev, lowerWord]));
     setSuppressedLookupTexts((prev) =>
       addSuppressedReadingHighlight(prev, lowerWord),
     );
@@ -1116,6 +1138,7 @@ function ReadingScreen() {
           highlightSet={visibleHighlightSet}
           studyWordSet={renderArticle?.studyWordSet}
           studyPhraseSet={renderArticle?.studyPhraseSet}
+          knownWords={masteredLookupTexts}
           unclearSentenceMap={renderArticle?.unclearSentenceMap}
           getCollocations={getSentenceCollocations}
           onWordPress={handleWordClick}
