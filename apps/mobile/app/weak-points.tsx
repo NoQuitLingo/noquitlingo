@@ -20,6 +20,7 @@ import {
   Clock3,
   Brain,
 } from "lucide-react-native";
+import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 
 type ItemType = "all" | "word" | "phrase";
 type SortType = "recent" | "count" | "difficulty";
@@ -132,7 +133,10 @@ export default function WeakPointsRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
@@ -141,8 +145,14 @@ export default function WeakPointsRoute() {
         </Text>
       </View>
 
-      <View className="px-4 pt-4 pb-3 border-b border-border-default">
-        <View className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-3 mb-3">
+      <View
+        className="px-4 pt-4 pb-3 border-b border-border-default"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl flex-row items-center px-3 mb-3"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Search size={16} color="#6b7280" />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
@@ -163,6 +173,11 @@ export default function WeakPointsRoute() {
                   ? "bg-accent-primary/10 border-accent-primary"
                   : "bg-bg-surface border-border-default"
               }`}
+              style={
+                itemType === type
+                  ? nativeWindFallbacks.primarySelected
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text
                 className={`text-xs font-bold uppercase ${
@@ -193,6 +208,11 @@ export default function WeakPointsRoute() {
                   ? "bg-accent-info/10 border-accent-info"
                   : "bg-bg-surface border-border-default"
               }`}
+              style={
+                sort === opt.key
+                  ? nativeWindFallbacks.infoSelected
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text
                 className={`text-[10px] font-bold uppercase ${
@@ -218,6 +238,7 @@ export default function WeakPointsRoute() {
           <TouchableOpacity
             onPress={() => refetch()}
             className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+            style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-sm">Retry</Text>
           </TouchableOpacity>
@@ -241,6 +262,7 @@ export default function WeakPointsRoute() {
                 onPress={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
                 className="bg-bg-surface border border-border-default rounded-xl p-4 items-center mt-2"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-sm font-semibold">
                   {isFetchingNextPage
@@ -262,6 +284,7 @@ export default function WeakPointsRoute() {
                 activeOpacity={0.9}
                 onPress={() => toggleItemExpanded(itemKey)}
                 className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <View className="flex-row items-center justify-between mb-2">
                   <View className="flex-row items-center gap-2">
@@ -332,12 +355,16 @@ export default function WeakPointsRoute() {
                 </View>
 
                 {isExpanded ? (
-                  <View className="mt-3 border-t border-border-default pt-3">
+                  <View
+                    className="mt-3 border-t border-border-default pt-3"
+                    style={nativeWindFallbacks.borderTopDefault}
+                  >
                     <View className="flex-row flex-wrap gap-2 mb-3">
                       {item.source_types.map((source) => (
                         <View
                           key={`${itemKey}:${source}`}
                           className="rounded-full border border-border-default bg-bg-base px-2 py-1"
+                          style={nativeWindFallbacks.borderDefault}
                         >
                           <Text className="text-text-secondary text-[10px] font-bold uppercase">
                             {source}
@@ -376,6 +403,7 @@ export default function WeakPointsRoute() {
                             <View
                               key={contextKey}
                               className="rounded-lg border border-border-default bg-bg-base p-3 mb-2"
+                              style={nativeWindFallbacks.borderDefault}
                             >
                               <View className="flex-row items-center justify-between mb-2">
                                 <Text className="text-text-muted text-[10px] font-bold uppercase">

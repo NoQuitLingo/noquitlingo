@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
 import { trackEvent } from "../../../utils/analyticsTracker";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 
 interface TranscriptItem {
   id: string;
@@ -181,7 +182,10 @@ export default function VoiceLabScreen() {
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
       {/* Header */}
-      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <View className="flex-row items-center">
           <Zap
             size={20}
@@ -196,6 +200,7 @@ export default function VoiceLabScreen() {
           <TouchableOpacity
             onPress={() => router.push("/voice-lab")}
             className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default mr-3"
+            style={nativeWindFallbacks.borderDefault}
           >
             <Beaker size={16} color="#1b1f24" />
           </TouchableOpacity>
@@ -237,6 +242,11 @@ export default function VoiceLabScreen() {
                 ? "self-end bg-accent-primary/20 rounded-tr-none"
                 : "self-start bg-bg-elevated rounded-tl-none border border-border-default"
             }`}
+            style={
+              t.isUser
+                ? nativeWindFallbacks.borderTransparent
+                : nativeWindFallbacks.borderDefault
+            }
           >
             <Text
               className={`font-serif ${t.isUser ? "text-accent-primary" : "text-text-secondary"}`}
@@ -248,7 +258,10 @@ export default function VoiceLabScreen() {
       </ScrollView>
 
       {/* Controls */}
-      <View className="p-6 pb-8 bg-bg-surface border-t border-border-default items-center">
+      <View
+        className="p-6 pb-8 bg-bg-surface border-t border-border-default items-center"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
         {status === "disconnected" && (
           <View className="w-full mb-5">
             <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
@@ -262,6 +275,11 @@ export default function VoiceLabScreen() {
                     ? "bg-accent-primary/10 border-accent-primary"
                     : "bg-bg-elevated border-border-default"
                 }`}
+                style={
+                  practiceMode === "scenario"
+                    ? nativeWindFallbacks.primarySelected
+                    : nativeWindFallbacks.borderDefault
+                }
               >
                 <Text
                   className={`text-[10px] font-bold uppercase ${
@@ -280,6 +298,11 @@ export default function VoiceLabScreen() {
                     ? "bg-accent-info/10 border-accent-info"
                     : "bg-bg-elevated border-border-default"
                 }`}
+                style={
+                  practiceMode === "reading"
+                    ? nativeWindFallbacks.infoSelected
+                    : nativeWindFallbacks.borderDefault
+                }
               >
                 <Text
                   className={`text-[10px] font-bold uppercase ${
@@ -294,7 +317,10 @@ export default function VoiceLabScreen() {
             </View>
 
             {practiceMode === "reading" ? (
-              <View className="mb-4 rounded-2xl border border-border-default bg-bg-elevated p-3">
+              <View
+                className="mb-4 rounded-2xl border border-border-default bg-bg-elevated p-3"
+                style={nativeWindFallbacks.borderDefault}
+              >
                 <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
                   Reading Source
                 </Text>
@@ -311,6 +337,7 @@ export default function VoiceLabScreen() {
                     </Text>
                     <TouchableOpacity
                       className="self-start mt-3 rounded-lg border border-border-default bg-bg-base px-3 py-2"
+                      style={nativeWindFallbacks.borderDefault}
                       onPress={() => router.push("/reading")}
                     >
                       <View className="flex-row items-center">
@@ -336,6 +363,11 @@ export default function VoiceLabScreen() {
                             ? "bg-accent-info/10 border-accent-info"
                             : "bg-bg-base border-border-default"
                         }`}
+                        style={
+                          active
+                            ? nativeWindFallbacks.infoSelected
+                            : nativeWindFallbacks.borderDefault
+                        }
                       >
                         <Text
                           className="text-text-primary font-semibold"
@@ -377,6 +409,11 @@ export default function VoiceLabScreen() {
                           ? "bg-accent-primary/10 border-accent-primary"
                           : "bg-bg-elevated border-border-default"
                       }`}
+                      style={
+                        topic === opt.key
+                          ? nativeWindFallbacks.primarySelected
+                          : nativeWindFallbacks.borderDefault
+                      }
                     >
                       <Text
                         className={`text-[10px] font-bold uppercase ${
@@ -408,6 +445,11 @@ export default function VoiceLabScreen() {
                           ? "bg-accent-info/10 border-accent-info"
                           : "bg-bg-elevated border-border-default"
                       }`}
+                      style={
+                        tense === opt.key
+                          ? nativeWindFallbacks.infoSelected
+                          : nativeWindFallbacks.borderDefault
+                      }
                     >
                       <Text
                         className={`text-[10px] font-bold uppercase ${
@@ -441,6 +483,7 @@ export default function VoiceLabScreen() {
           <View className="flex-row items-center gap-6 w-full justify-center">
             <TouchableOpacity
               className="w-12 h-12 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 mobileVoiceClient.disconnect();
                 setStatus("disconnected");
@@ -457,6 +500,13 @@ export default function VoiceLabScreen() {
                     ? "bg-accent-info/20 border-accent-info"
                     : "bg-accent-primary/20 border-accent-primary"
               }`}
+              style={
+                status === "listening"
+                  ? nativeWindFallbacks.dangerSelected
+                  : status === "speaking"
+                    ? nativeWindFallbacks.infoSelected
+                    : nativeWindFallbacks.primarySelected
+              }
               onPressIn={handlePressIn}
               onPressOut={handlePressOut}
               activeOpacity={0.8}

@@ -62,7 +62,10 @@ export default function AnalyticsDebugScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
@@ -93,6 +96,7 @@ export default function AnalyticsDebugScreen() {
               void loadServerEvents();
             }}
             className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface flex-row items-center"
+            style={nativeWindFallbacks.borderDefault}
           >
             <RefreshCw size={14} color="#A8A8A8" />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
@@ -105,6 +109,7 @@ export default function AnalyticsDebugScreen() {
               clearAnalyticsTrackerDebugState();
             }}
             className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface flex-row items-center"
+            style={nativeWindFallbacks.borderDefault}
           >
             <Trash2 size={14} color="#A8A8A8" />
             <Text className="text-text-secondary text-[11px] font-bold uppercase ml-1">
@@ -113,7 +118,10 @@ export default function AnalyticsDebugScreen() {
           </TouchableOpacity>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-primary font-semibold mb-3">
             Tracker State
           </Text>
@@ -128,7 +136,10 @@ export default function AnalyticsDebugScreen() {
           </Text>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-primary font-semibold mb-3">
             Recent Queue Events
           </Text>
@@ -141,6 +152,7 @@ export default function AnalyticsDebugScreen() {
               <View
                 key={event.client_event_id}
                 className="mb-2 p-2 rounded-lg bg-bg-elevated border border-border-default"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-xs font-semibold">
                   {event.event_name}
@@ -153,7 +165,10 @@ export default function AnalyticsDebugScreen() {
           )}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-primary font-semibold mb-3">
             Flush History
           </Text>
@@ -166,6 +181,7 @@ export default function AnalyticsDebugScreen() {
               <View
                 key={`${entry.startedAt}-${index}`}
                 className="mb-2 p-2 rounded-lg bg-bg-elevated border border-border-default"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-xs font-semibold">
                   {entry.success ? "Success" : "Failed"} ({entry.eventCount})
@@ -178,7 +194,10 @@ export default function AnalyticsDebugScreen() {
           )}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-primary font-semibold mb-3">
             Server Events
           </Text>
@@ -186,6 +205,7 @@ export default function AnalyticsDebugScreen() {
           <View className="flex-row gap-2 mb-2">
             <TextInput
               className="flex-1 h-10 px-3 rounded-lg border border-border-default bg-bg-base text-text-primary"
+              style={nativeWindFallbacks.borderDefault}
               value={moduleFilter}
               onChangeText={setModuleFilter}
               placeholder="Module"
@@ -193,6 +213,7 @@ export default function AnalyticsDebugScreen() {
             />
             <TextInput
               className="flex-1 h-10 px-3 rounded-lg border border-border-default bg-bg-base text-text-primary"
+              style={nativeWindFallbacks.borderDefault}
               value={eventNameFilter}
               onChangeText={setEventNameFilter}
               placeholder="Event name"
@@ -209,6 +230,7 @@ export default function AnalyticsDebugScreen() {
                   void loadServerEvents(0);
                 }}
                 className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-secondary text-[10px] uppercase font-bold">
                   Apply
@@ -218,7 +240,7 @@ export default function AnalyticsDebugScreen() {
                 disabled={page === 0}
                 onPress={() => setPage((prev) => Math.max(0, prev - 1))}
                 className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
-                style={{ opacity: page === 0 ? 0.4 : 1 }}
+                style={[nativeWindFallbacks.borderDefault, { opacity: page === 0 ? 0.4 : 1 }]}
               >
                 <Text className="text-text-secondary text-[10px] uppercase font-bold">
                   Prev
@@ -228,7 +250,10 @@ export default function AnalyticsDebugScreen() {
                 disabled={(page + 1) * PAGE_SIZE >= total}
                 onPress={() => setPage((prev) => prev + 1)}
                 className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
-                style={{ opacity: (page + 1) * PAGE_SIZE >= total ? 0.4 : 1 }}
+                style={[
+                  nativeWindFallbacks.borderDefault,
+                  { opacity: (page + 1) * PAGE_SIZE >= total ? 0.4 : 1 },
+                ]}
               >
                 <Text className="text-text-secondary text-[10px] uppercase font-bold">
                   Next
@@ -250,6 +275,7 @@ export default function AnalyticsDebugScreen() {
               <View
                 key={event.id}
                 className="mb-2 p-2 rounded-lg bg-bg-elevated border border-border-default"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-xs font-semibold">
                   {event.event_name}

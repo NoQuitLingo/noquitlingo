@@ -1,4 +1,5 @@
 import { Text, TouchableOpacity, View } from "react-native";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 
 export type CollocationDisplayLevel = "basic" | "core" | "full";
 
@@ -18,7 +19,10 @@ export default function CollocationLevelSwitch({
   onChange,
 }: CollocationLevelSwitchProps) {
   return (
-    <View className="self-start flex-row rounded-lg border border-border-default bg-bg-surface overflow-hidden">
+    <View
+      className="self-start flex-row rounded-lg border border-border-default bg-bg-surface overflow-hidden"
+      style={nativeWindFallbacks.borderDefault}
+    >
       {OPTIONS.map((option) => {
         const active = value === option.key;
         return (

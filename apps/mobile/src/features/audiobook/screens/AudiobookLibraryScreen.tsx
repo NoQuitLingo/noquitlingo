@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import { Headphones, BookOpen } from "lucide-react-native";
 import { audiobookApi, type AudiobookLibraryItem } from "@lumoralingo/api";
 import { mobileRoutes } from "../../../navigation/routes";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 
 export default function AudiobookTabScreen() {
   const router = useRouter();
@@ -60,6 +61,7 @@ export default function AudiobookTabScreen() {
           renderItem={({ item }: { item: AudiobookLibraryItem }) => (
             <TouchableOpacity
               className="bg-bg-surface p-4 rounded-xl border border-border-default mb-3"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => router.push(mobileRoutes.audiobookPlayer(item.id) as never)}
             >
               <View className="flex-row items-start">

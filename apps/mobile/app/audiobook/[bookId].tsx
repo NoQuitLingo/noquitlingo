@@ -441,7 +441,10 @@ export default function AudiobookPlayerScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft size={24} color="#4b5563" />
         </TouchableOpacity>
@@ -453,7 +456,10 @@ export default function AudiobookPlayerScreen() {
         </Text>
       </View>
 
-      <View className="px-4 py-2 border-b border-border-default">
+      <View
+        className="px-4 py-2 border-b border-border-default"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <CollocationLevelSwitch
           value={collocationDisplayLevel}
           onChange={setCollocationDisplayLevel}
@@ -465,6 +471,7 @@ export default function AudiobookPlayerScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           className="px-4 py-3 border-b border-border-default"
+          style={nativeWindFallbacks.borderBottomDefault}
           contentContainerStyle={{ paddingRight: 16 }}
         >
           {tracks.map((item) => (
@@ -476,6 +483,11 @@ export default function AudiobookPlayerScreen() {
                   ? "bg-accent-primary/20 border-accent-primary"
                   : "bg-bg-surface border-border-default"
               }`}
+              style={
+                item.index === track
+                  ? nativeWindFallbacks.primarySelected
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text
                 className={`text-xs font-bold ${
@@ -491,10 +503,14 @@ export default function AudiobookPlayerScreen() {
         </ScrollView>
       )}
 
-      <View className="px-4 py-4 border-b border-border-default">
+      <View
+        className="px-4 py-4 border-b border-border-default"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <View className="flex-row justify-end mb-3">
           <TouchableOpacity
             className="px-3 py-2 rounded-lg border border-border-default bg-bg-surface"
+            style={nativeWindFallbacks.borderDefault}
             onPress={handleTranscribe}
             disabled={isTranscribing}
           >

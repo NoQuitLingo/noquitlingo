@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react-native";
 import { sentenceStudyApi } from "@lumoralingo/api";
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 type ArticleStatus = "completed" | "in_progress" | "read" | "new";
 
@@ -196,6 +197,7 @@ export default function UnifiedArticleListMobile({
             <TouchableOpacity
               key={sourceId}
               className="bg-bg-surface p-4 rounded-xl border border-border mb-3 active:bg-bg-elevated"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => onArticlePress(sourceId)}
             >
               <View className="flex-row justify-between items-start">
@@ -211,7 +213,10 @@ export default function UnifiedArticleListMobile({
                     {item.title}
                   </Text>
                   <View className="flex-row items-center space-x-3">
-                    <View className="bg-bg-base px-2 py-0.5 rounded border border-border">
+                    <View
+                      className="bg-bg-base px-2 py-0.5 rounded border border-border"
+                      style={nativeWindFallbacks.borderDefault}
+                    >
                       <Text className="text-text-muted text-[10px] font-mono">
                         {metricLabel(item)}
                       </Text>
@@ -293,6 +298,7 @@ export default function UnifiedArticleListMobile({
           {showSettings && onSettingsPress && (
             <TouchableOpacity
               className="bg-bg-surface p-2 rounded-full border border-border"
+              style={nativeWindFallbacks.borderDefault}
               onPress={onSettingsPress}
             >
               <Settings size={20} color="#4b5563" />

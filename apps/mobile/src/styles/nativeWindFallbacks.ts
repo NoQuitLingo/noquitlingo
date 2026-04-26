@@ -9,17 +9,65 @@ export const nativeWindFallbacks = StyleSheet.create({
   borderSubtle: {
     borderColor: colorTokens.border.subtle,
   },
+  borderTransparent: {
+    borderColor: "transparent",
+  },
+  borderTopDefault: {
+    borderTopColor: colorTokens.border.default,
+  },
+  borderTopSubtle: {
+    borderTopColor: colorTokens.border.subtle,
+  },
   borderBottomDefault: {
     borderBottomColor: colorTokens.border.default,
   },
   borderBottomSubtle: {
     borderBottomColor: colorTokens.border.subtle,
   },
+  borderBottomTransparent: {
+    borderBottomColor: "transparent",
+  },
+  borderLeftDefault: {
+    borderLeftColor: colorTokens.border.default,
+  },
   borderLeftSubtle: {
     borderLeftColor: colorTokens.border.subtle,
   },
+  primaryBorder: {
+    borderColor: colorTokens.accent.primaryHex,
+  },
+  primaryBottomBorder: {
+    borderBottomColor: colorTokens.accent.primaryHex,
+  },
   infoLeftBorder: {
     borderLeftColor: colorTokens.semantic.info,
+  },
+  infoBorder: {
+    borderColor: colorTokens.accent.infoHex,
+  },
+  infoSelected: {
+    backgroundColor: rgbaToken(colorTokens.accent.infoRgb, 0.1),
+    borderColor: colorTokens.accent.infoHex,
+  },
+  infoBottomBorder: {
+    borderBottomColor: colorTokens.accent.infoHex,
+  },
+  warningBorder: {
+    borderColor: colorTokens.semantic.warning,
+  },
+  warningSelected: {
+    backgroundColor: rgbaToken(colorTokens.semantic.warningRgb, 0.1),
+    borderColor: colorTokens.semantic.warning,
+  },
+  warningBottomBorder: {
+    borderBottomColor: colorTokens.semantic.warning,
+  },
+  dangerBorder: {
+    borderColor: colorTokens.semantic.danger,
+  },
+  dangerSelected: {
+    backgroundColor: rgbaToken(colorTokens.semantic.dangerRgb, 0.2),
+    borderColor: colorTokens.semantic.danger,
   },
   primarySoft: {
     backgroundColor: rgbaToken(colorTokens.accent.primaryRgb, 0.1),

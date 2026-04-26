@@ -92,6 +92,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
       <View className="flex-row gap-4 w-full">
         <TouchableOpacity
           className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-danger/10 active:border-accent-danger"
+          style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("confused")}
         >
           <X size={24} color="#FF4444" className="mb-2" />
@@ -102,6 +103,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
 
         <TouchableOpacity
           className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-warning/10 active:border-accent-warning"
+          style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("partial")}
         >
           <HelpCircle size={24} color="#FFB800" className="mb-2" />
@@ -112,6 +114,7 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
 
         <TouchableOpacity
           className="flex-1 py-6 bg-bg-surface border border-border-default rounded-xl items-center justify-center active:bg-accent-primary/10 active:border-accent-primary"
+          style={nativeWindFallbacks.borderDefault}
           onPress={() => onResult("clear")}
         >
           <Check size={24} color="#1b1f24" className="mb-2" />
@@ -201,7 +204,10 @@ const CompleteView = ({
         </Text>
       </View>
 
-      <View className="bg-bg-elevated border border-border-default p-6 rounded-xl mb-8 space-y-6">
+      <View
+        className="bg-bg-elevated border border-border-default p-6 rounded-xl mb-8 space-y-6"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <View>
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-sm font-bold uppercase tracking-wider text-text-primary">
@@ -272,6 +278,7 @@ const CompleteView = ({
 
       <TouchableOpacity
         className="border border-border-default w-full py-4 rounded-full items-center justify-center mb-12"
+        style={nativeWindFallbacks.borderDefault}
         onPress={onHome}
       >
         <Text className="text-text-primary font-bold">RETURN TO SOURCES</Text>

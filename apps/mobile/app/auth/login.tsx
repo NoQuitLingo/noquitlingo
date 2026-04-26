@@ -22,6 +22,7 @@ import {
 } from "../../src/lib/platform-init";
 import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 type LoginScreenProps = {
   forcedMode?: "add-account";
@@ -136,7 +137,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       </View>
 
       <View className="space-y-4">
-        <View className="rounded-xl border border-border-default bg-bg-surface p-4">
+        <View
+          className="rounded-xl border border-border-default bg-bg-surface p-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-4">
               <Text className="text-text-primary font-medium">
@@ -165,6 +169,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               </Text>
               <TextInput
                 className="bg-bg-base border border-border-default rounded-lg p-4 text-text-primary font-mono"
+                style={nativeWindFallbacks.borderDefault}
                 placeholder="https://your-domain.com"
                 placeholderTextColor="#6b7280"
                 autoCapitalize="none"
@@ -195,6 +200,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="user@example.com"
             placeholderTextColor="#6b7280"
             autoCapitalize="none"
@@ -210,6 +216,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="••••••••"
             placeholderTextColor="#6b7280"
             secureTextEntry

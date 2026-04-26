@@ -1182,6 +1182,7 @@ export default function UnifiedPlayerRoute() {
         <TouchableOpacity
           onPress={() => router.replace("/nav")}
           className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-primary">Back to Nav</Text>
         </TouchableOpacity>
@@ -1213,7 +1214,10 @@ export default function UnifiedPlayerRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft size={24} color="#4b5563" />
         </TouchableOpacity>
@@ -1234,7 +1238,10 @@ export default function UnifiedPlayerRoute() {
         contentContainerStyle={{ padding: 16, paddingBottom: 130 }}
         ListHeaderComponent={
           <>
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Subtitle Offset
@@ -1248,6 +1255,7 @@ export default function UnifiedPlayerRoute() {
           <View className="flex-row gap-2">
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() =>
                 setSubtitleOffsetSeconds(
                   clamp(subtitleOffsetSeconds - 0.1, -5, 5),
@@ -1260,6 +1268,7 @@ export default function UnifiedPlayerRoute() {
             </TouchableOpacity>
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => setSubtitleOffsetSeconds(0)}
             >
               <Text className="text-text-secondary text-xs font-bold uppercase">
@@ -1268,6 +1277,7 @@ export default function UnifiedPlayerRoute() {
             </TouchableOpacity>
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() =>
                 setSubtitleOffsetSeconds(
                   clamp(subtitleOffsetSeconds + 0.1, -5, 5),
@@ -1281,7 +1291,10 @@ export default function UnifiedPlayerRoute() {
           </View>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">Transport</Text>
             {activeReplayInfo ? (
@@ -1313,6 +1326,7 @@ export default function UnifiedPlayerRoute() {
               <View className="flex-row items-center justify-center gap-3">
                 <TouchableOpacity
                   className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={() => void seekAudio(currentAudioSeconds - 10)}
                 >
                   <SkipBack size={16} color="#4b5563" />
@@ -1332,6 +1346,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={() => void seekAudio(currentAudioSeconds + 10)}
                 >
                   <SkipForward size={16} color="#4b5563" />
@@ -1346,7 +1361,10 @@ export default function UnifiedPlayerRoute() {
           )}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Focus + Unclear
@@ -1396,6 +1414,7 @@ export default function UnifiedPlayerRoute() {
             </TouchableOpacity>
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={replayNextUnclear}
             >
               <Text className="text-text-secondary text-xs font-bold uppercase">
@@ -1425,6 +1444,7 @@ export default function UnifiedPlayerRoute() {
           <View className="flex-row items-center gap-2">
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() =>
                 setUnclearMarkAutoReplayCount(
                   clamp(unclearMarkAutoReplayCount - 1, 0, 5),
@@ -1437,6 +1457,7 @@ export default function UnifiedPlayerRoute() {
             </TouchableOpacity>
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() =>
                 setUnclearMarkAutoReplayCount(
                   clamp(unclearMarkAutoReplayCount + 1, 0, 5),
@@ -1450,13 +1471,17 @@ export default function UnifiedPlayerRoute() {
           </View>
 
           {unclearMarks.length > 0 ? (
-            <View className="mt-3 border-t border-border-default pt-3">
+            <View
+              className="mt-3 border-t border-border-default pt-3"
+              style={nativeWindFallbacks.borderTopDefault}
+            >
               <View className="flex-row items-center justify-between mb-2">
                 <Text className="text-text-muted text-[10px] uppercase font-bold">
                   Queue persists for this content
                 </Text>
                 <TouchableOpacity
                   className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={clearUnclearMarks}
                 >
                   <Text className="text-text-secondary text-[10px] uppercase font-bold">
@@ -1468,6 +1493,7 @@ export default function UnifiedPlayerRoute() {
                 <View
                   key={mark.id}
                   className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+                  style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-muted text-[10px] mb-0.5">
                     {Math.floor(mark.markTime)}s
@@ -1502,6 +1528,7 @@ export default function UnifiedPlayerRoute() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                      style={nativeWindFallbacks.borderDefault}
                       onPress={() => removeUnclearMark(mark.id)}
                     >
                       <Text className="text-text-secondary text-[10px] font-bold uppercase">
@@ -1515,7 +1542,10 @@ export default function UnifiedPlayerRoute() {
           ) : null}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Collocations
@@ -1533,7 +1563,10 @@ export default function UnifiedPlayerRoute() {
           </Text>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Study Basket
@@ -1599,6 +1632,7 @@ export default function UnifiedPlayerRoute() {
             {studyBasket.length > 0 ? (
               <TouchableOpacity
                 className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
+                style={nativeWindFallbacks.borderDefault}
                 onPress={() => setStudyBasket([])}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">
@@ -1611,6 +1645,7 @@ export default function UnifiedPlayerRoute() {
             <View
               key={item.id}
               className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+              style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted text-[10px] mb-1">
                 {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
@@ -1651,6 +1686,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     setStudyBasket((prev) =>
                       prev.filter((entry) => entry.id !== item.id),
@@ -1669,7 +1705,10 @@ export default function UnifiedPlayerRoute() {
           ))}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Saved Sentences
@@ -1690,6 +1729,7 @@ export default function UnifiedPlayerRoute() {
             <View
               key={item.id}
               className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
+              style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted text-[10px] mb-1">
                 {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
@@ -1730,6 +1770,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     setBookmarkedSentences((prev) =>
                       prev.filter((entry) => entry.id !== item.id),
@@ -1748,7 +1789,10 @@ export default function UnifiedPlayerRoute() {
           ))}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
               Transcript Segments

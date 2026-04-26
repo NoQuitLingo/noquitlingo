@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 
 const scanRoots = ["app", "src"];
 const excludedDirs = new Set(["node_modules", ".expo", ".turbo", "dist", "build"]);
-const tagPattern = /<(View|TouchableOpacity|TextInput|Image)\b/;
-const borderAlphaPattern = /\bborder-[a-z0-9-]+\/\d+\b/;
+const tagPattern = /<(View|TouchableOpacity|TextInput|Image|Pressable|ScrollView)\b/;
+const borderUtilityPattern = /(^|\s)border(?:$|\s|-)/;
 
 const normalizePath = (value: string) => value.split(sep).join("/");
 
@@ -50,8 +50,8 @@ const getOpeningElements = (source: string) => {
   return elements;
 };
 
-describe("NativeWind border alpha fallbacks", () => {
-  it("does not use alpha border utilities without explicit RN styles", () => {
+describe("NativeWind border fallbacks", () => {
+  it("does not use border utilities without explicit RN styles", () => {
     const files: string[] = [];
     for (const root of scanRoots) {
       collectFiles(join(process.cwd(), root), files);
@@ -65,7 +65,7 @@ describe("NativeWind border alpha fallbacks", () => {
       for (const { tag, attrs, lineNumber } of getOpeningElements(source)) {
         const className = attrs.match(/className=(?:"([^"]*)"|{`([^`]*)`})/);
         const classValue = className?.[1] || className?.[2] || "";
-        if (!borderAlphaPattern.test(classValue)) continue;
+        if (!borderUtilityPattern.test(classValue)) continue;
         if (/\bstyle=/.test(attrs)) continue;
 
         missingFallbacks.push(`${relPath}:${lineNumber}: ${tag} ${classValue.trim()}`);

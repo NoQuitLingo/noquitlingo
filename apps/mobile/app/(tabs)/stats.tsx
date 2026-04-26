@@ -32,6 +32,7 @@ import { useRouter } from "expo-router";
 import { Circle, Path, Svg } from "react-native-svg";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 interface CurvePoint {
   day: number;
@@ -344,7 +345,10 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
       </View>
 
       {activeDay ? (
-        <View className="mt-3 border-t border-border-subtle pt-3">
+        <View
+          className="mt-3 border-t border-border-subtle pt-3"
+          style={nativeWindFallbacks.borderTopSubtle}
+        >
           <View className="mb-2 flex-row items-center justify-between">
             <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
               {activeDay.date}
@@ -634,7 +638,10 @@ const LearningActivityHeatmap = ({
       </ScrollView>
 
       {selectedCell ? (
-        <View className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2">
+        <View
+          className="mt-3 flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-primary text-xs font-mono font-bold tracking-wide">
             {selectedCell.date}
           </Text>
@@ -687,7 +694,10 @@ const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
 
   return (
     <View>
-      <View className="flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 mb-3">
+      <View
+        className="flex-row items-center justify-between rounded-xl border border-border-default bg-bg-elevated px-3 py-2.5 mb-3"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <Text className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
           Top Channels
         </Text>
@@ -712,6 +722,7 @@ const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
           <View
             key={`${channel.feed_id}-${index}`}
             className="rounded-2xl border border-border-default bg-bg-surface px-3.5 py-3 mb-3"
+            style={nativeWindFallbacks.borderDefault}
           >
             <View className="flex-row items-center justify-between mb-2.5">
               <View className="flex-row items-center flex-1 mr-2">
@@ -724,7 +735,10 @@ const PodcastRanking = ({ channels }: { channels: PodcastChannelEntry[] }) => {
                   </Text>
                 </View>
 
-                <View className="w-10 h-10 rounded-lg border border-border-default bg-bg-elevated overflow-hidden items-center justify-center mr-2.5">
+                <View
+                  className="w-10 h-10 rounded-lg border border-border-default bg-bg-elevated overflow-hidden items-center justify-center mr-2.5"
+                  style={nativeWindFallbacks.borderDefault}
+                >
                   {channel.image_url ? (
                     <Image
                       source={{ uri: channel.image_url }}
@@ -1056,6 +1070,7 @@ export default function StatsScreen() {
 
             <TouchableOpacity
               className="w-9 h-9 rounded-lg bg-bg-surface border border-border-default items-center justify-center"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 void Promise.all([refetch(), fetchStudyDetails(days)]);
               }}
@@ -1234,7 +1249,10 @@ export default function StatsScreen() {
               ))}
             </View>
 
-            <View className="mt-3 pt-3 border-t border-border-default flex-row justify-between">
+            <View
+              className="mt-3 pt-3 border-t border-border-default flex-row justify-between"
+              style={nativeWindFallbacks.borderTopDefault}
+            >
               <Text className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
                 Total: {profile.total_sentences_studied} sentences
               </Text>

@@ -61,6 +61,7 @@ import {
 } from "../../src/features/reading/native/NativeReadingRenderer";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 type PersistApi = {
   hasHydrated?: () => boolean;
@@ -835,7 +836,10 @@ function ReadingScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Custom Header */}
-      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border bg-bg-surface z-10">
+      <View
+        className="h-14 flex-row items-center justify-between px-4 border-b border-border bg-bg-surface z-10"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
@@ -907,7 +911,10 @@ function ReadingScreen() {
       </View>
 
       {isContentReviewMode ? (
-        <View className="border-b border-border-default bg-bg-surface px-4 py-3">
+        <View
+          className="border-b border-border-default bg-bg-surface px-4 py-3"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
           <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
             Reading Review
           </Text>
@@ -934,6 +941,7 @@ function ReadingScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               className="flex-1 rounded-xl border border-border-default bg-bg-elevated px-3 py-3 items-center"
+              style={nativeWindFallbacks.borderDefault}
               disabled={
                 reviewSessionId === null ||
                 isReviewSessionLoading ||
@@ -981,7 +989,10 @@ function ReadingScreen() {
         onRequestClose={() => setSettingsVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/50">
-          <View className="bg-bg-surface rounded-t-3xl p-6 border-t border-border-default">
+          <View
+            className="bg-bg-surface rounded-t-3xl p-6 border-t border-border-default"
+            style={nativeWindFallbacks.borderTopDefault}
+          >
             <View className="flex-row justify-between items-center mb-6">
               <Text className="text-xl font-bold font-serif text-text-primary">
                 Reading Settings
@@ -999,6 +1010,11 @@ function ReadingScreen() {
               <TouchableOpacity
                 onPress={() => setShowHighlights(!showHighlights)}
                 className={`w-12 h-7 rounded-full p-1 ${showHighlights ? "bg-accent-primary" : "bg-bg-elevated border border-border-default"}`}
+                style={
+                  showHighlights
+                    ? nativeWindFallbacks.borderTransparent
+                    : nativeWindFallbacks.borderDefault
+                }
               >
                 <View
                   className={`w-5 h-5 rounded-full bg-white shadow-sm ${showHighlights ? "self-end" : "self-start"}`}
@@ -1030,6 +1046,11 @@ function ReadingScreen() {
                       ? "bg-accent-primary/10 border-accent-primary"
                       : "bg-bg-elevated border-border-default"
                   }`}
+                  style={
+                    highlightOptionIndex === i
+                      ? nativeWindFallbacks.primarySelected
+                      : nativeWindFallbacks.borderDefault
+                  }
                 >
                   <Text
                     className={`text-xs font-bold ${
@@ -1048,6 +1069,7 @@ function ReadingScreen() {
             <TouchableOpacity
               onPress={handleSweep}
               className="bg-bg-elevated border border-border-default p-4 rounded-xl flex-row items-center justify-center mb-4"
+              style={nativeWindFallbacks.borderDefault}
             >
               <CheckCheck size={20} color="#1b1f24" />
               <Text className="text-text-primary font-bold ml-2">

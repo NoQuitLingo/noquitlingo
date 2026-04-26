@@ -111,9 +111,15 @@ export function DictionaryModal({
       onRequestClose={onClose}
     >
       <View className="flex-1 justify-end bg-black/70">
-        <View className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl">
+        <View
+          className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
+          style={nativeWindFallbacks.borderTopDefault}
+        >
           {/* Modal Header */}
-          <View className="flex-row justify-between items-center p-4 pb-4 border-b border-border">
+          <View
+            className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
+            style={nativeWindFallbacks.borderBottomDefault}
+          >
             <View className="flex-row items-center flex-1">
               <Text className="text-2xl font-bold text-text-primary font-serif mr-3">
                 {selectedWord || "Looking up..."}
@@ -122,6 +128,7 @@ export function DictionaryModal({
                 <TouchableOpacity
                   onPress={() => onPlayAudio(selectedWord)}
                   className="p-2 bg-bg-surface rounded-full border border-border"
+                  style={nativeWindFallbacks.borderDefault}
                 >
                   <Volume2 size={18} color={isPlaying ? "#1b1f24" : "#6b7280"} />
                 </TouchableOpacity>
@@ -130,6 +137,7 @@ export function DictionaryModal({
             <TouchableOpacity
               onPress={onClose}
               className="p-2 bg-bg-surface rounded-full border border-border"
+              style={nativeWindFallbacks.borderDefault}
             >
               <X size={20} color="#6b7280" />
             </TouchableOpacity>
@@ -201,7 +209,10 @@ export function DictionaryModal({
                         </Text>
                       </View>
                     ) : generatedImage ? (
-                      <View className="relative rounded overflow-hidden border border-border">
+                      <View
+                        className="relative rounded overflow-hidden border border-border"
+                        style={nativeWindFallbacks.borderDefault}
+                      >
                         <Text className="text-xs text-accent-warning p-2 font-mono">
                           [Image: {generatedImage.substring(0, 50)}...]
                         </Text>
@@ -273,7 +284,10 @@ export function DictionaryModal({
             {/* Dictionary Tabs */}
             {inspectorData &&
               (inspectorData.ldoce?.found || inspectorData.collins?.found) && (
-                <View className="flex-row border-b border-border mx-4">
+                <View
+                  className="flex-row border-b border-border mx-4"
+                  style={nativeWindFallbacks.borderBottomDefault}
+                >
                   {inspectorData.ldoce?.found && (
                     <TouchableOpacity
                       onPress={() => setActiveTab("LDOCE")}
@@ -282,6 +296,11 @@ export function DictionaryModal({
                           ? "border-b-2 border-accent-primary bg-accent-primary/5"
                           : ""
                       }`}
+                      style={
+                        effectiveTab === "LDOCE"
+                          ? nativeWindFallbacks.primaryBottomBorder
+                          : nativeWindFallbacks.borderBottomTransparent
+                      }
                     >
                       <Text
                         className={`text-center text-xs font-bold uppercase tracking-wider ${
@@ -302,6 +321,11 @@ export function DictionaryModal({
                           ? "border-b-2 border-accent-warning bg-accent-warning/5"
                           : ""
                       }`}
+                      style={
+                        effectiveTab === "Collins"
+                          ? nativeWindFallbacks.warningBottomBorder
+                          : nativeWindFallbacks.borderBottomTransparent
+                      }
                     >
                       <Text
                         className={`text-center text-xs font-bold uppercase tracking-wider ${
@@ -358,10 +382,14 @@ export function DictionaryModal({
           </ScrollView>
 
           {/* Footer Actions */}
-          <View className="flex-row gap-2 p-4 border-t border-border bg-bg-elevated">
+          <View
+            className="flex-row gap-2 p-4 border-t border-border bg-bg-elevated"
+            style={nativeWindFallbacks.borderTopDefault}
+          >
             <TouchableOpacity
               onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
               className="flex-1 bg-bg-surface border border-border py-3 rounded-xl"
+              style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
                 Mark Known

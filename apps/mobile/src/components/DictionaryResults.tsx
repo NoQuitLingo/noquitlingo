@@ -30,7 +30,10 @@ const RevealableTranslation = ({ text }: { text?: string }) => {
 };
 
 const EntryHeader = ({ entry, source }: { entry: any; source: string }) => (
-  <View className="px-4 py-3 bg-bg-elevated border-b border-border flex-row items-center gap-3 flex-wrap">
+  <View
+    className="px-4 py-3 bg-bg-elevated border-b border-border flex-row items-center gap-3 flex-wrap"
+    style={nativeWindFallbacks.borderBottomDefault}
+  >
     <Text className="font-bold text-text-primary">{entry.headword}</Text>
     {entry.homnum && (
       <Text className="text-xs text-text-muted">#{entry.homnum}</Text>
@@ -81,7 +84,11 @@ const SenseItem = ({ sense, index }: { sense: any; index: number }) => (
     {sense.examples && sense.examples.length > 0 && (
       <View className="ml-8 space-y-2">
         {sense.examples.map((ex: any, exIdx: number) => (
-          <View key={exIdx} className="pl-3 border-l-2 border-border">
+          <View
+            key={exIdx}
+            className="pl-3 border-l-2 border-border"
+            style={nativeWindFallbacks.borderLeftDefault}
+          >
             <Text className="text-text-primary italic text-sm">{ex.text}</Text>
             <RevealableTranslation text={ex.translation} />
           </View>
@@ -92,7 +99,10 @@ const SenseItem = ({ sense, index }: { sense: any; index: number }) => (
 );
 
 const PhrasalVerbs = ({ phrasalVerbs }: { phrasalVerbs: any[] }) => (
-  <View className="mt-4 pt-4 border-t border-border">
+  <View
+    className="mt-4 pt-4 border-t border-border"
+    style={nativeWindFallbacks.borderTopDefault}
+  >
     <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
       Phrasal Verbs
     </Text>
@@ -112,7 +122,10 @@ const Collocations = ({ collocations }: { collocations: any[] }) => {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
   return (
-    <View className="mt-4 pt-4 border-t border-border">
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
       <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
         Collocations ({collocations.length})
       </Text>
@@ -148,7 +161,11 @@ const Collocations = ({ collocations }: { collocations: any[] }) => {
               col.examples.length > 0 && (
                 <View className="ml-4 mt-2 space-y-2">
                   {col.examples.map((ex: any, exIdx: number) => (
-                    <View key={exIdx} className="pl-3 border-l-2 border-border">
+                    <View
+                      key={exIdx}
+                      className="pl-3 border-l-2 border-border"
+                      style={nativeWindFallbacks.borderLeftDefault}
+                    >
                       <Text className="text-text-primary text-sm italic">
                         {ex.text}
                       </Text>
@@ -170,7 +187,10 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
   if (!verbTable) return null;
 
   return (
-    <View className="mt-4 pt-4 border-t border-border">
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
       <TouchableOpacity
         className="flex-row items-center gap-2"
         onPress={() => setExpanded(!expanded)}
@@ -220,7 +240,10 @@ const ThesaurusSection = ({ thesaurus }: { thesaurus: any }) => {
   if (!thesaurus) return null;
 
   return (
-    <View className="mt-4 pt-4 border-t border-border">
+    <View
+      className="mt-4 pt-4 border-t border-border"
+      style={nativeWindFallbacks.borderTopDefault}
+    >
       <TouchableOpacity
         className="flex-row items-center gap-2"
         onPress={() => setExpanded(!expanded)}
@@ -240,7 +263,11 @@ const ThesaurusSection = ({ thesaurus }: { thesaurus: any }) => {
           {thesaurus.entries && thesaurus.entries.length > 0 && (
             <View className="space-y-2">
               {thesaurus.entries.slice(0, 8).map((te: any, teIdx: number) => (
-                <View key={teIdx} className="border-l-2 border-border pl-3">
+                <View
+                  key={teIdx}
+                  className="border-l-2 border-border pl-3"
+                  style={nativeWindFallbacks.borderLeftDefault}
+                >
                   <Text className="text-accent-info font-medium">
                     {te.word}
                   </Text>
@@ -284,7 +311,10 @@ const DictionaryResults = ({
 }) => {
   if (!entries || entries.length === 0) {
     return (
-      <View className="p-4 bg-bg-elevated border border-border rounded">
+      <View
+        className="p-4 bg-bg-elevated border border-border rounded"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <Text className="text-text-muted">
           Loading dictionary data for{" "}
           <Text className="text-text-primary font-bold">{word}</Text>...
@@ -299,6 +329,7 @@ const DictionaryResults = ({
         <View
           key={idx}
           className="bg-bg-surface border border-border rounded-lg overflow-hidden"
+          style={nativeWindFallbacks.borderDefault}
         >
           <EntryHeader entry={entry} source={source} />
 

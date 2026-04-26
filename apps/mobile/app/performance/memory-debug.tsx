@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 export default function MemoryCurveDebugScreen() {
   const router = useRouter();
@@ -20,7 +21,10 @@ export default function MemoryCurveDebugScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>
@@ -41,6 +45,7 @@ export default function MemoryCurveDebugScreen() {
           <TouchableOpacity
             onPress={() => refetch()}
             className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+            style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary">Retry</Text>
           </TouchableOpacity>
@@ -50,7 +55,10 @@ export default function MemoryCurveDebugScreen() {
           <Text className="text-text-muted text-xs uppercase mb-2">
             Raw Output
           </Text>
-          <View className="bg-bg-surface border border-border-default rounded-xl p-3">
+          <View
+            className="bg-bg-surface border border-border-default rounded-xl p-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <Text className="text-text-secondary text-xs font-mono leading-5">
               {JSON.stringify(data, null, 2)}
             </Text>

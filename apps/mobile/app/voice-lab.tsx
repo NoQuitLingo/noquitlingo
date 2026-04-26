@@ -474,7 +474,10 @@ export default function VoiceLabRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>
@@ -488,6 +491,7 @@ export default function VoiceLabRoute() {
           onPress={() => void refetch()}
           disabled={isFetching}
           className="w-9 h-9 rounded-full items-center justify-center bg-bg-base border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
         >
           {isFetching ? (
             <ActivityIndicator size="small" color="#1b1f24" />
@@ -514,6 +518,11 @@ export default function VoiceLabRoute() {
                   ? "bg-accent-primary/10 border-accent-primary"
                   : "bg-bg-surface border-border-default"
               }`}
+              style={
+                provider === p
+                  ? nativeWindFallbacks.primarySelected
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text
                 className={`text-xs font-bold uppercase ${
@@ -526,7 +535,10 @@ export default function VoiceLabRoute() {
           ))}
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Zap size={16} color={accentColor} />
@@ -566,7 +578,10 @@ export default function VoiceLabRoute() {
           </View>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center mb-3">
             <Volume2 size={16} color="#1b1f24" />
             <Text className="text-text-primary font-bold ml-2">TTS Check</Text>
@@ -575,6 +590,7 @@ export default function VoiceLabRoute() {
             value={ttsText}
             onChangeText={setTtsText}
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="Enter text"
             placeholderTextColor="#6b7280"
             multiline
@@ -591,6 +607,11 @@ export default function VoiceLabRoute() {
                       ? "bg-accent-primary/10 border-accent-primary"
                       : "bg-bg-base border-border-default"
                   }`}
+                  style={
+                    ttsVoiceId === voiceId
+                      ? nativeWindFallbacks.primarySelected
+                      : nativeWindFallbacks.borderDefault
+                  }
                 >
                   <Text
                     className={`text-xs font-bold ${
@@ -620,6 +641,11 @@ export default function VoiceLabRoute() {
                         ? "bg-accent-info/10 border-accent-info"
                         : "bg-bg-base border-border-default"
                     }`}
+                    style={
+                      ttsModel === model
+                        ? nativeWindFallbacks.infoSelected
+                        : nativeWindFallbacks.borderDefault
+                    }
                   >
                     <Text
                       className={`text-xs font-bold ${
@@ -651,7 +677,10 @@ export default function VoiceLabRoute() {
           </TouchableOpacity>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center mb-3">
             <Mic size={16} color="#1b1f24" />
             <Text className="text-text-primary font-bold ml-2">STT Check</Text>
@@ -716,14 +745,20 @@ export default function VoiceLabRoute() {
           <Text className="text-text-muted text-xs mb-3">
             State: {recordingState}
           </Text>
-          <View className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[96px]">
+          <View
+            className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[96px]"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <Text className="text-text-secondary text-sm leading-6">
               {transcript || "No transcription yet."}
             </Text>
           </View>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center justify-between mb-3">
             <View className="flex-row items-center">
               <Radio size={16} color="#1b1f24" />
@@ -774,6 +809,7 @@ export default function VoiceLabRoute() {
                   ? "bg-bg-base border-border-default"
                   : "bg-bg-base border-border-default opacity-50"
               }`}
+              style={nativeWindFallbacks.borderDefault}
             >
               <View className="flex-row items-center">
                 <Send size={14} color="#1b1f24" />
@@ -783,7 +819,10 @@ export default function VoiceLabRoute() {
               </View>
             </TouchableOpacity>
           </View>
-          <View className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[120px]">
+          <View
+            className="p-3 rounded-lg bg-bg-base border border-border-default min-h-[120px]"
+            style={nativeWindFallbacks.borderDefault}
+          >
             {liveLogs.length === 0 ? (
               <Text className="text-text-muted text-xs leading-5">
                 No live logs yet. Connect to verify websocket auth, routing, and
@@ -802,7 +841,10 @@ export default function VoiceLabRoute() {
           </View>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <View className="flex-row items-center mb-3">
             <Bot size={16} color="#2563eb" />
             <Text className="text-text-primary font-bold ml-2">
@@ -813,6 +855,7 @@ export default function VoiceLabRoute() {
             value={llmInput}
             onChangeText={setLlmInput}
             className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="Ask something"
             placeholderTextColor="#6b7280"
             multiline
@@ -832,7 +875,10 @@ export default function VoiceLabRoute() {
             )}
           </TouchableOpacity>
           {!!llmOutput && (
-            <View className="mt-3 p-3 rounded-lg bg-bg-base border border-border-default">
+            <View
+              className="mt-3 p-3 rounded-lg bg-bg-base border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
+            >
               <Text className="text-text-secondary text-sm leading-6">
                 {llmOutput}
               </Text>
@@ -843,6 +889,7 @@ export default function VoiceLabRoute() {
         <TouchableOpacity
           onPress={() => router.push("/voice")}
           className="bg-bg-surface border border-border-default rounded-xl p-4 flex-row items-center justify-center"
+          style={nativeWindFallbacks.borderDefault}
         >
           <Mic size={16} color="#1b1f24" />
           <Text className="text-text-primary font-bold ml-2">

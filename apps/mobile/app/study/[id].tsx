@@ -51,7 +51,10 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
       <Text className="text-2xl font-serif font-bold text-text-primary mb-4">
         Overview
       </Text>
-      <ScrollView className="flex-1 mb-6 bg-bg-surface p-4 rounded-xl border border-border-default">
+      <ScrollView
+        className="flex-1 mb-6 bg-bg-surface p-4 rounded-xl border border-border-default"
+        style={nativeWindFallbacks.borderDefault}
+      >
         {isLoading && !hasOverview ? (
           <View className="items-center py-8">
             <ActivityIndicator color="#1b1f24" size="large" />
@@ -384,7 +387,10 @@ const StudyingView = ({
         showsVerticalScrollIndicator={true}
       >
         <View className="px-6 py-6">
-          <View className="bg-bg-surface p-6 rounded-2xl border border-border-default">
+          <View
+            className="bg-bg-surface p-6 rounded-2xl border border-border-default"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <RenderedSentence
               text={sentence?.text}
               collocations={collocations}
@@ -403,10 +409,14 @@ const StudyingView = ({
 
       {/* Bottom Actions - Hidden when explaining */}
       {!isSimplifying && !simplifiedText && (
-        <View className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-12 bg-bg-base border-t border-border-default">
+        <View
+          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-12 bg-bg-base border-t border-border-default"
+          style={nativeWindFallbacks.borderTopDefault}
+        >
           <View className="flex-row gap-3">
             <TouchableOpacity
               className="flex-1 bg-bg-elevated py-4 rounded-xl items-center border border-border-default flex-row justify-center"
+              style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
             >
               <HelpCircle size={20} color="#1b1f24" className="mr-2" />
@@ -438,13 +448,19 @@ const CompletedView = ({ stats, onFinish }: any) => (
     </Text>
 
     <View className="flex-row gap-4 mt-8 w-full">
-      <View className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default">
+      <View
+        className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <Text className="text-3xl font-mono font-bold text-accent-primary">
           {stats?.clear_count || 0}
         </Text>
         <Text className="text-text-muted text-xs uppercase mt-1">Clear</Text>
       </View>
-      <View className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default">
+      <View
+        className="flex-1 bg-bg-surface p-4 rounded-xl items-center border border-border-default"
+        style={nativeWindFallbacks.borderDefault}
+      >
         <Text className="text-3xl font-mono font-bold text-accent-warning">
           {stats?.unclear_count || 0}
         </Text>
@@ -454,6 +470,7 @@ const CompletedView = ({ stats, onFinish }: any) => (
 
     <TouchableOpacity
       className="bg-bg-elevated w-full py-4 rounded-full mt-12 items-center border border-border-default"
+      style={nativeWindFallbacks.borderDefault}
       onPress={onFinish}
     >
       <Text className="text-text-primary font-bold">Return to Sources</Text>
@@ -897,7 +914,10 @@ export default function StudyScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#4b5563" size={24} />
         </TouchableOpacity>

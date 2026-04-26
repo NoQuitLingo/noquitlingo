@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useSentenceExplainer } from "@lumoralingo/shared";
 import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 interface SentenceInspectorModalProps {
   visible: boolean;
@@ -56,9 +57,15 @@ export const SentenceInspectorModal = ({
       onRequestClose={onClose}
     >
       <View className="flex-1 justify-end bg-black/50">
-        <View className="bg-bg-surface h-[85%] rounded-t-2xl overflow-hidden border-t border-border-default">
+        <View
+          className="bg-bg-surface h-[85%] rounded-t-2xl overflow-hidden border-t border-border-default"
+          style={nativeWindFallbacks.borderTopDefault}
+        >
           {/* Header */}
-          <View className="p-4 border-b border-border-default bg-bg-elevated flex-row justify-between items-start">
+          <View
+            className="p-4 border-b border-border-default bg-bg-elevated flex-row justify-between items-start"
+            style={nativeWindFallbacks.borderBottomDefault}
+          >
             <View className="flex-1 pr-4">
               <View className="flex-row items-center mb-2">
                 <HelpCircle size={14} color="#F59E0B" />
@@ -79,7 +86,10 @@ export const SentenceInspectorModal = ({
           </View>
 
           {/* Tabs */}
-          <View className="flex-row border-b border-border-default bg-bg-surface">
+          <View
+            className="flex-row border-b border-border-default bg-bg-surface"
+            style={nativeWindFallbacks.borderBottomDefault}
+          >
             {[1, 2, 3, 4].map((stage) => (
               <TouchableOpacity
                 key={stage}
@@ -89,6 +99,11 @@ export const SentenceInspectorModal = ({
                     ? "border-accent-primary bg-accent-primary/5"
                     : "border-transparent"
                 }`}
+                style={
+                  currentStage === stage
+                    ? nativeWindFallbacks.primaryBottomBorder
+                    : nativeWindFallbacks.borderBottomTransparent
+                }
               >
                 <Text
                   className={`text-xs font-bold uppercase ${
@@ -142,11 +157,15 @@ export const SentenceInspectorModal = ({
           </View>
 
           {/* Footer Actions */}
-          <View className="p-4 border-t border-border-default bg-bg-elevated safe-bottom">
+          <View
+            className="p-4 border-t border-border-default bg-bg-elevated safe-bottom"
+            style={nativeWindFallbacks.borderTopDefault}
+          >
             {currentStage < 4 ? (
               <TouchableOpacity
                 onPress={() => setCurrentStage((prev) => Math.min(prev + 1, 4))}
                 className="flex-row items-center justify-center py-3 border border-border-default rounded-lg bg-bg-surface"
+                style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-secondary font-bold text-xs uppercase mr-2">
                   Still Unclear? Go Deeper

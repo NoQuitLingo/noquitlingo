@@ -1239,14 +1239,20 @@ export default function NavScreen() {
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         {loading ? (
-          <View className="bg-bg-surface border border-border-default rounded-2xl p-6 mt-2 flex-row items-center justify-center">
+          <View
+            className="bg-bg-surface border border-border-default rounded-2xl p-6 mt-2 flex-row items-center justify-center"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
             <Text className="text-text-muted text-xs ml-3">
               Loading dashboard...
             </Text>
           </View>
         ) : error ? (
-          <View className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-2">
+          <View
+            className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <Text className="text-text-primary font-semibold">
               Dashboard unavailable
             </Text>
@@ -1255,6 +1261,7 @@ export default function NavScreen() {
             </Text>
             <TouchableOpacity
               className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+              style={nativeWindFallbacks.borderDefault}
               onPress={() => {
                 void dashboardQuery.refetch();
                 if (shouldShowDiscoverRail) {
@@ -1276,6 +1283,7 @@ export default function NavScreen() {
                 {isNoHistoryDiscoverRailActive ? (
                   <TouchableOpacity
                     className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 flex-row items-center"
+                    style={nativeWindFallbacks.borderDefault}
                     onPress={handleNoHistoryCloseDiscover}
                   >
                     <ArrowLeft size={13} color={COLOR_ICON_MUTED} />
@@ -1286,7 +1294,10 @@ export default function NavScreen() {
                 ) : null}
 
                 <View className="mb-4 mt-4">
-                  <View className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1">
+                  <View
+                    className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
                     <Text className="text-text-muted text-[10px] uppercase font-bold">
                       Start Here
                     </Text>
@@ -1311,7 +1322,10 @@ export default function NavScreen() {
                 ) : null}
 
                 {discoverQuery.isLoading && discoverRows.length === 0 ? (
-                  <View className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center">
+                  <View
+                    className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
                     <ActivityIndicator
                       size="small"
                       color={COLOR_ICON_PRIMARY}
@@ -1353,7 +1367,10 @@ export default function NavScreen() {
                             <View
                               key={cardKey}
                               className="mr-3 rounded-2xl border border-border-subtle bg-bg-surface overflow-hidden"
-                              style={{ width: discoverCardWidth }}
+                              style={[
+                                nativeWindFallbacks.borderSubtle,
+                                { width: discoverCardWidth },
+                              ]}
                             >
                               <View
                                 className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
@@ -1361,7 +1378,10 @@ export default function NavScreen() {
                               />
 
                               <View className="px-3 pt-3 pb-3">
-                                <View className="absolute right-3 top-3 rounded-full border border-border-default bg-bg-elevated px-2 py-1">
+                                <View
+                                  className="absolute right-3 top-3 rounded-full border border-border-default bg-bg-elevated px-2 py-1"
+                                  style={nativeWindFallbacks.borderDefault}
+                                >
                                   <Text className="text-text-secondary text-[9px] font-bold uppercase">
                                     {isPodcast ? "Channel" : "Source"}
                                   </Text>
@@ -1427,6 +1447,7 @@ export default function NavScreen() {
 
                                 <TouchableOpacity
                                   className="self-start mt-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1"
+                                  style={nativeWindFallbacks.borderDefault}
                                   onPress={() => {
                                     setActiveDiscoverCardKey((prev) =>
                                       prev === cardKey ? null : cardKey,
@@ -1439,7 +1460,10 @@ export default function NavScreen() {
                                 </TouchableOpacity>
 
                                 {isExpanded ? (
-                                  <View className="mt-2 rounded-xl border border-border-default bg-bg-elevated px-2.5 py-2">
+                                  <View
+                                    className="mt-2 rounded-xl border border-border-default bg-bg-elevated px-2.5 py-2"
+                                    style={nativeWindFallbacks.borderDefault}
+                                  >
                                     <Text
                                       className="text-text-muted text-[11px] leading-4"
                                       numberOfLines={3}
@@ -1468,6 +1492,7 @@ export default function NavScreen() {
 
                                     <TouchableOpacity
                                       className="self-start mt-2 rounded-full border border-border-default bg-bg-surface px-2.5 py-1"
+                                      style={nativeWindFallbacks.borderDefault}
                                       onPress={() => {
                                         if (item.sourceType === "podcast") {
                                           openPath(
@@ -1493,6 +1518,7 @@ export default function NavScreen() {
 
                                 <TouchableOpacity
                                   className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5"
+                                  style={nativeWindFallbacks.borderDefault}
                                   disabled={
                                     !canSubscribe ||
                                     item.isSubscribed ||
@@ -1530,7 +1556,10 @@ export default function NavScreen() {
                     ))}
                   </View>
                 ) : (
-                  <View className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center">
+                  <View
+                    className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
                     <Text className="text-text-muted text-xs text-center">
                       No sources available right now. Please refresh and try
                       again.
@@ -1541,7 +1570,10 @@ export default function NavScreen() {
             ) : (
               <>
                 <View className="mb-5 mt-3">
-                  <View className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1">
+                  <View
+                    className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
                     <Text className="text-text-muted text-[10px] uppercase font-bold">
                       Continue Learning
                     </Text>
@@ -1634,6 +1666,7 @@ export default function NavScreen() {
                             {item.sourceCollectionId && item.sourceId ? (
                               <TouchableOpacity
                                 className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1 flex-row items-center"
+                                style={nativeWindFallbacks.borderDefault}
                                 onPress={() => openSourceFromContinue(item)}
                               >
                                 <Text className="text-text-secondary text-[10px] font-bold uppercase">
@@ -1719,6 +1752,7 @@ export default function NavScreen() {
           <>
             <TouchableOpacity
               className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+              style={nativeWindFallbacks.borderDefault}
               onPress={goBack}
             >
               <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
@@ -1740,7 +1774,10 @@ export default function NavScreen() {
             </View>
 
             {collectionSources[activeCollectionId].length === 0 ? (
-              <View className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4">
+              <View
+                className="bg-bg-surface border border-border-default rounded-2xl p-4 mt-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
                 <Text className="text-text-primary font-semibold">
                   No sources yet
                 </Text>
@@ -1749,6 +1786,7 @@ export default function NavScreen() {
                 </Text>
                 <TouchableOpacity
                   className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                  style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
                     openPath("/sources?tab=library", "collection_empty")
                   }
@@ -1810,6 +1848,7 @@ export default function NavScreen() {
           <>
             <TouchableOpacity
               className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-bg-surface flex-row items-center"
+              style={nativeWindFallbacks.borderDefault}
               onPress={goBack}
             >
               <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
@@ -1818,7 +1857,10 @@ export default function NavScreen() {
               </Text>
             </TouchableOpacity>
 
-            <View className="bg-bg-surface border border-border-default rounded-2xl p-4 mb-6">
+            <View
+              className="bg-bg-surface border border-border-default rounded-2xl p-4 mb-6"
+              style={nativeWindFallbacks.borderDefault}
+            >
               <View className="w-[108px] self-center">
                 <CoverCard
                   title={activeSource.title}
@@ -1836,7 +1878,10 @@ export default function NavScreen() {
               </View>
 
               <View className="mt-4">
-                <View className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1">
+                <View
+                  className="self-start rounded-full border border-border-default bg-bg-elevated px-2.5 py-1"
+                  style={nativeWindFallbacks.borderDefault}
+                >
                   <Text className="text-text-muted text-[10px] uppercase font-bold">
                     {COLLECTION_META[activeCollectionId].title}
                   </Text>
@@ -1876,6 +1921,7 @@ export default function NavScreen() {
                   >
                     <TouchableOpacity
                       className="bg-bg-surface border border-border-default rounded-2xl px-4 py-4"
+                      style={nativeWindFallbacks.borderDefault}
                       onPress={() => {
                         trackEvent({
                           event_name: "nav_open_source_mode",

@@ -2,6 +2,7 @@ import { Image, Text, TouchableOpacity, View } from "react-native";
 import { ArrowRight, Compass } from "lucide-react-native";
 import { buildImageSource, withTone } from "../../utils/navHelpers";
 import { surfaceStyles } from "../../styles/surfaces";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 
 export function SectionHeader({
   title,
@@ -19,7 +20,10 @@ export function SectionHeader({
         <Text className="text-text-muted text-xs mt-1">{subtitle}</Text>
       </View>
       {rightLabel ? (
-        <View className="px-2.5 py-1 rounded-full border border-border-default bg-bg-elevated">
+        <View
+          className="px-2.5 py-1 rounded-full border border-border-default bg-bg-elevated"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-text-muted text-[10px] uppercase font-bold">
             {rightLabel}
           </Text>
@@ -59,15 +63,16 @@ export function CoverCard({
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
 
   return (
-    <View
-      className={`relative w-full overflow-hidden rounded-xl ${
-        showBorder ? "border border-border-subtle" : ""
-      }`}
-      style={{
-        aspectRatio: square ? 1 : 2 / 3,
-        backgroundColor: tone.base,
-      }}
-    >
+      <View
+        className={`relative w-full overflow-hidden rounded-xl ${
+          showBorder ? "border border-border-subtle" : ""
+        }`}
+        style={{
+          aspectRatio: square ? 1 : 2 / 3,
+          backgroundColor: tone.base,
+          borderColor: showBorder ? "#e8ebf0" : "transparent",
+        }}
+      >
       <View
         className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
         style={{ backgroundColor: tone.orb }}
@@ -96,6 +101,7 @@ export function CoverCard({
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
         <View
           className={`rounded-full bg-bg-surface/90 px-2 py-1 ${pillBorderClass}`}
+          style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
         >
           <Text className="text-text-primary text-[9px] font-bold uppercase">
             {typeLabel}
@@ -107,6 +113,7 @@ export function CoverCard({
             {modeBadge ? (
               <View
                 className={`mb-1 rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
+                style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
               >
                 <Text className="text-text-muted text-[9px] font-bold uppercase">
                   {modeBadge}
@@ -116,6 +123,7 @@ export function CoverCard({
             {chapterBadge ? (
               <View
                 className={`rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
+                style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
               >
                 <Text className="text-text-muted text-[9px] font-bold uppercase">
                   {chapterBadge}
@@ -240,6 +248,7 @@ export function NoHistoryTaskHero({
         <View className="flex-row gap-2">
           <TouchableOpacity
             className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            style={nativeWindFallbacks.borderDefault}
             onPress={onStartPodcast}
           >
             <Text className="text-text-secondary text-xs font-semibold">
@@ -248,6 +257,7 @@ export function NoHistoryTaskHero({
           </TouchableOpacity>
           <TouchableOpacity
             className="flex-1 rounded-2xl border border-border-default bg-bg-elevated px-3 py-2.5 items-center"
+            style={nativeWindFallbacks.borderDefault}
             onPress={onStartAudiobook}
           >
             <Text className="text-text-secondary text-xs font-semibold">
@@ -257,12 +267,16 @@ export function NoHistoryTaskHero({
         </View>
       </View>
 
-      <View className="mt-4 border-t border-border-default pt-3">
+      <View
+        className="mt-4 border-t border-border-default pt-3"
+        style={nativeWindFallbacks.borderTopDefault}
+      >
         <Text className="text-text-muted text-[10px] uppercase font-bold">
           Discover sources first
         </Text>
         <TouchableOpacity
           className="mt-2 rounded-2xl border border-border-default bg-bg-elevated px-3 py-3"
+          style={nativeWindFallbacks.borderDefault}
           onPress={onOpenDiscover}
         >
           <View className="flex-row items-center">

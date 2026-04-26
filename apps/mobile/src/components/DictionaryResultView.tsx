@@ -62,6 +62,7 @@ export function DictionaryResultView({
                   <View
                     key={i}
                     className="mb-6 pl-3 border-l border-border-subtle"
+                    style={nativeWindFallbacks.borderLeftSubtle}
                   >
                     <Text className="text-text-primary text-lg font-serif leading-7 mb-2">
                       {sense.definition?.en}
@@ -94,6 +95,7 @@ export function DictionaryResultView({
                   <View
                     key={i}
                     className="mb-4 pl-3 border-l border-border-subtle"
+                    style={nativeWindFallbacks.borderLeftSubtle}
                   >
                     <Text className="text-text-primary text-base font-serif leading-6">
                       {sense.definition?.en}

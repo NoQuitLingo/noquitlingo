@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import { useAuthStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState("");
@@ -75,6 +76,7 @@ export default function RegisterScreen() {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="user@example.com"
             placeholderTextColor="#6b7280"
             autoCapitalize="none"
@@ -90,6 +92,7 @@ export default function RegisterScreen() {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="Display Name"
             placeholderTextColor="#6b7280"
             autoCapitalize="none"
@@ -104,6 +107,7 @@ export default function RegisterScreen() {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="Minimum 8 characters"
             placeholderTextColor="#6b7280"
             secureTextEntry
@@ -118,6 +122,7 @@ export default function RegisterScreen() {
           </Text>
           <TextInput
             className="bg-bg-surface border border-border-default rounded-lg p-4 text-text-primary font-mono"
+            style={nativeWindFallbacks.borderDefault}
             placeholder="Re-enter password"
             placeholderTextColor="#6b7280"
             secureTextEntry
