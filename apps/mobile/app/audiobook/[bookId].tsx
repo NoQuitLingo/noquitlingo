@@ -28,6 +28,7 @@ import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 type SubtitleSegment = {
   text: string;
@@ -569,6 +570,11 @@ export default function AudiobookPlayerScreen() {
                 ? "bg-accent-primary/10 border-accent-primary/30"
                 : "bg-bg-surface border-border-default"
             }`}
+            style={
+              index === activeSegmentIndex
+                ? nativeWindFallbacks.primarySoft
+                : nativeWindFallbacks.borderDefault
+            }
             onPress={() => seekTo(segment.startTime)}
           >
             <Text

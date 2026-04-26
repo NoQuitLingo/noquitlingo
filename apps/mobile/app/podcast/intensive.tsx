@@ -33,6 +33,11 @@ import {
 import { audioService } from "../../src/services/AudioService";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
+import {
+  STYLE_BORDER_BOTTOM_DEFAULT,
+  STYLE_BORDER_DEFAULT,
+  STYLE_TINT_PRIMARY,
+} from "../../src/components/podcast/podcastStyles";
 
 type PlayerSegment = {
   text: string;
@@ -420,6 +425,7 @@ export default function PodcastIntensiveScreen() {
             onPress={runTranscription}
             disabled={isTranscribing}
             className="bg-bg-surface border border-border-default px-4 py-3 rounded-xl"
+            style={STYLE_BORDER_DEFAULT}
           >
             <Text className="text-text-primary font-bold text-xs">
               {isTranscribing ? "STARTING..." : "START TRANSCRIPTION"}
@@ -434,7 +440,10 @@ export default function PodcastIntensiveScreen() {
     <SafeAreaView className="flex-1 bg-bg-base">
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft size={24} color="#4b5563" />
         </TouchableOpacity>
@@ -450,6 +459,7 @@ export default function PodcastIntensiveScreen() {
           onPress={runTranscription}
           disabled={isTranscribing}
           className="px-3 py-2 rounded-lg border border-border-default"
+          style={STYLE_BORDER_DEFAULT}
         >
           {isTranscribing ? (
             <Loader2 size={14} color="#6b7280" />
@@ -461,14 +471,20 @@ export default function PodcastIntensiveScreen() {
         </TouchableOpacity>
       </View>
 
-      <View className="px-4 py-2 border-b border-border-default">
+      <View
+        className="px-4 py-2 border-b border-border-default"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <CollocationLevelSwitch
           value={collocationDisplayLevel}
           onChange={setCollocationDisplayLevel}
         />
       </View>
 
-      <View className="px-4 py-4 border-b border-border-default">
+      <View
+        className="px-4 py-4 border-b border-border-default"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <View className="h-1 bg-bg-elevated rounded-full overflow-hidden mb-2">
           <View
             className="h-full bg-accent-primary"
@@ -522,6 +538,7 @@ export default function PodcastIntensiveScreen() {
               onPress={runTranscription}
               disabled={isTranscribing}
               className="mt-3 px-4 py-2 rounded-lg border border-border-default bg-bg-surface"
+              style={STYLE_BORDER_DEFAULT}
             >
               <Text className="text-text-secondary text-xs font-bold">
                 {isTranscribing ? "STARTING..." : "GENERATE TRANSCRIPT"}
@@ -533,10 +550,13 @@ export default function PodcastIntensiveScreen() {
             <TouchableOpacity
               key={`${segment.start_time}-${index}`}
               className={`p-3 rounded-lg mb-2 border ${
-                index === activeSegmentIndex
-                  ? "bg-accent-primary/10 border-accent-primary/30"
-                  : "bg-bg-surface border-border-default"
+                index === activeSegmentIndex ? "" : "bg-bg-surface"
               }`}
+              style={
+                index === activeSegmentIndex
+                  ? STYLE_TINT_PRIMARY
+                  : STYLE_BORDER_DEFAULT
+              }
               onPress={() => seekTo(segment.start_time)}
             >
               <Text className="text-text-muted text-[10px] mb-1">

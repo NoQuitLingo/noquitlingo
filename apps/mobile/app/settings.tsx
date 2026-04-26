@@ -42,6 +42,7 @@ import {
   removeMobileAccountById,
 } from "../src/lib/platform-init";
 import { mobileRoutes } from "../src/navigation/routes";
+import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -559,7 +560,10 @@ export default function SettingsScreen() {
                     </View>
                     <View className="flex-row items-center gap-2">
                       {isActive ? (
-                        <View className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1">
+                        <View
+                          className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1"
+                          style={nativeWindFallbacks.primarySoft}
+                        >
                           <Text className="text-accent-primary text-[10px] font-bold uppercase">
                             Active
                           </Text>
@@ -574,6 +578,7 @@ export default function SettingsScreen() {
                             Boolean(removingAccountId)
                           }
                           className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                          style={nativeWindFallbacks.borderDefault}
                         >
                           <View className="flex-row items-center">
                             <ArrowLeftRight size={12} color="#1b1f24" />
@@ -590,6 +595,7 @@ export default function SettingsScreen() {
                           Boolean(removingAccountId)
                         }
                         className="rounded-full border border-border-default bg-bg-base px-2.5 py-1"
+                        style={nativeWindFallbacks.borderDefault}
                       >
                         <View className="flex-row items-center">
                           <Trash2 size={12} color="#FF0055" />
@@ -696,6 +702,7 @@ export default function SettingsScreen() {
                 onPress={handleImportWordbook}
                 disabled={wordbookBusy}
                 className="flex-1 rounded-xl border border-accent-primary/30 bg-accent-primary/10 px-3 py-3"
+                style={nativeWindFallbacks.primarySoft}
               >
                 <View className="flex-row items-center justify-center">
                   {wordbookBusy ? (
@@ -714,6 +721,7 @@ export default function SettingsScreen() {
                 }}
                 disabled={wordbookBusy}
                 className="rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                style={nativeWindFallbacks.borderSubtle}
               >
                 <RefreshCw size={14} color="#6b7280" />
               </TouchableOpacity>
@@ -726,7 +734,10 @@ export default function SettingsScreen() {
             </Text>
 
             {activeWordbooks.length > 0 ? (
-              <View className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2">
+              <View
+                className="rounded-xl border border-border-subtle bg-bg-base px-3 py-2"
+                style={nativeWindFallbacks.borderSubtle}
+              >
                 <Text className="text-text-secondary text-xs leading-5">
                   {activeWordbooks.length} active wordbook
                   {activeWordbooks.length > 1 ? "s" : ""}: {"\n"}
@@ -735,7 +746,10 @@ export default function SettingsScreen() {
               </View>
             ) : null}
 
-            <View className="rounded-xl border border-border-subtle bg-bg-base overflow-hidden">
+            <View
+              className="rounded-xl border border-border-subtle bg-bg-base overflow-hidden"
+              style={nativeWindFallbacks.borderSubtle}
+            >
               {wordbooks.length === 0 ? (
                 <View className="px-3 py-3">
                   <Text className="text-text-muted text-sm">
@@ -747,6 +761,11 @@ export default function SettingsScreen() {
                   <View
                     key={book.id}
                     className={`px-3 py-3 ${index < wordbooks.length - 1 ? "border-b border-border-subtle" : ""}`}
+                    style={
+                      index < wordbooks.length - 1
+                        ? nativeWindFallbacks.borderBottomSubtle
+                        : undefined
+                    }
                   >
                     <View className="flex-row items-start justify-between gap-3">
                       <View className="flex-1">
@@ -775,6 +794,11 @@ export default function SettingsScreen() {
                               ? "border-accent-primary/30 bg-accent-primary/10"
                               : "border-border-subtle bg-bg-surface"
                           }`}
+                          style={
+                            book.is_active
+                              ? nativeWindFallbacks.primarySoft
+                              : nativeWindFallbacks.borderSubtle
+                          }
                         >
                           <Text
                             className={`text-[10px] font-bold uppercase ${
@@ -792,6 +816,7 @@ export default function SettingsScreen() {
                           }}
                           disabled={wordbookBusy}
                           className="rounded-lg border border-border-subtle bg-bg-surface px-2.5 py-1.5"
+                          style={nativeWindFallbacks.borderSubtle}
                         >
                           <Trash2 size={12} color="#6b7280" />
                         </TouchableOpacity>

@@ -19,6 +19,11 @@ export const STYLE_TINT_DANGER: ViewStyle = {
   backgroundColor: "rgba(220, 38, 38, 0.10)",
 };
 
+export const STYLE_TINT_INFO: ViewStyle = {
+  borderColor: "rgba(37, 99, 235, 0.25)",
+  backgroundColor: "rgba(37, 99, 235, 0.10)",
+};
+
 export const STYLE_TINT_DANGER_SOFT: ViewStyle = {
   borderColor: "rgba(220, 38, 38, 0.20)",
   backgroundColor: "rgba(220, 38, 38, 0.05)",
@@ -36,6 +41,10 @@ export const STYLE_CURRENT_EPISODE_CARD: ViewStyle = {
 
 export const STYLE_BORDER_DEFAULT: ViewStyle = {
   borderColor: "rgb(232, 235, 240)",
+};
+
+export const STYLE_BORDER_BOTTOM_DEFAULT: ViewStyle = {
+  borderBottomColor: "rgb(232, 235, 240)",
 };
 
 export const STYLE_BORDER_SUBTLE: ViewStyle = {

@@ -67,6 +67,7 @@ import {
   SectionHeader,
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
 import {
   ArrowLeft,
@@ -1299,7 +1300,10 @@ export default function NavScreen() {
                 </View>
 
                 {subscribeError || discoverRail?.errorMessage ? (
-                  <View className="mb-3 rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2">
+                  <View
+                    className="mb-3 rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2"
+                    style={nativeWindFallbacks.warningSubtle}
+                  >
                     <Text className="text-semantic-warning text-xs">
                       {subscribeError || discoverRail?.errorMessage}
                     </Text>
@@ -1452,6 +1456,7 @@ export default function NavScreen() {
                                             <View
                                               key={`${item.key}-${mode}`}
                                               className="mr-1 rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5"
+                                              style={nativeWindFallbacks.primarySubtle}
                                             >
                                               <Text className="text-accent-primary text-[9px] font-bold uppercase">
                                                 {mode}

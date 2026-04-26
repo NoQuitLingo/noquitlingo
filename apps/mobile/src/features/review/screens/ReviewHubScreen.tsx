@@ -20,6 +20,7 @@ import {
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
 type ReviewTab = "sentence" | "reading" | "podcast";
@@ -204,6 +205,7 @@ export default function ReviewHubScreen() {
       <TouchableOpacity
         key={id}
         className={`flex-1 rounded-3xl p-3 ${isActive ? "bg-accent-primary" : "border border-border-subtle bg-bg-surface"}`}
+        style={isActive ? undefined : nativeWindFallbacks.borderSubtle}
         onPress={() => router.setParams({ tab: id })}
       >
         <Icon size={18} color={isActive ? "#ffffff" : "#1b1f24"} />
@@ -255,6 +257,7 @@ export default function ReviewHubScreen() {
         <TouchableOpacity
           key={String(item.id)}
           className="rounded-2xl bg-bg-surface p-4 border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
           onPress={openSentenceReview}
         >
           <Text className="text-sm text-text-secondary leading-5" numberOfLines={3}>
@@ -278,7 +281,10 @@ export default function ReviewHubScreen() {
 
     if (bucket.dueCount === 0 || activeItems.length === 0) {
       return (
-        <View className="rounded-3xl border border-dashed border-border-default bg-bg-surface p-5">
+        <View
+          className="rounded-3xl border border-dashed border-border-default bg-bg-surface p-5"
+          style={nativeWindFallbacks.borderDefault}
+        >
           <Text className="text-sm text-text-secondary leading-5">{emptyText}</Text>
         </View>
       );
@@ -314,7 +320,10 @@ export default function ReviewHubScreen() {
                     {formatDueLabel(contentItem.next_due_at)}
                   </Text>
                 </View>
-                <View className="rounded-full border border-border-default bg-bg-elevated px-3 py-2">
+                <View
+                  className="rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+                  style={nativeWindFallbacks.borderDefault}
+                >
                   <Text className="text-[10px] uppercase tracking-widest text-text-primary font-bold">
                     Review
                   </Text>
@@ -329,7 +338,10 @@ export default function ReviewHubScreen() {
 
   return (
     <SafeScreen>
-      <View className="px-5 pt-2 pb-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="px-5 pt-2 pb-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <View className="flex-row items-center justify-between">
           <View>
             <Text className="text-[10px] uppercase tracking-[3px] text-text-muted font-bold">
@@ -341,6 +353,7 @@ export default function ReviewHubScreen() {
           </View>
           <TouchableOpacity
             className="h-11 w-11 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
+            style={nativeWindFallbacks.borderDefault}
             onPress={() => void loadData()}
             disabled={loading}
           >
@@ -361,7 +374,10 @@ export default function ReviewHubScreen() {
         <View className="flex-row gap-3 mb-5">{TAB_META.map(renderSummaryCard)}</View>
 
         {error ? (
-          <View className="rounded-3xl border border-border-default bg-bg-surface p-4 mb-4 flex-row gap-3">
+          <View
+            className="rounded-3xl border border-border-default bg-bg-surface p-4 mb-4 flex-row gap-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <AlertTriangle size={18} color="#b26a00" />
             <Text className="flex-1 text-sm text-text-secondary">{error}</Text>
           </View>

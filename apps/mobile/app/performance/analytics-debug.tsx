@@ -18,6 +18,7 @@ import {
   subscribeAnalyticsTrackerDebug,
   trackSampleAnalyticsEvent,
 } from "../../src/utils/analyticsTracker";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 const PAGE_SIZE = 40;
 
@@ -78,6 +79,7 @@ export default function AnalyticsDebugScreen() {
           <TouchableOpacity
             onPress={() => trackSampleAnalyticsEvent()}
             className="px-3 py-2 rounded-lg border border-accent-primary/30 bg-accent-primary/10 flex-row items-center"
+            style={nativeWindFallbacks.primarySoft}
           >
             <Send size={14} color="#1b1f24" />
             <Text className="text-accent-primary text-[11px] font-bold uppercase ml-1">

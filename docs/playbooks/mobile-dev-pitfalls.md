@@ -678,6 +678,69 @@ import { BlurView } from "expo-blur";
 
 ---
 
+## 18. NativeWind 边框色退化为黑色
+
+### Symptom
+
+在真机或模拟器上，Podcast/Review/Settings 等页面的卡片、分隔线、按钮边框显示为黑色；Web 或截图 diff 看起来像是已经改过颜色，但 RN 运行时仍然渲染出黑边。
+
+```tsx
+// 风险写法：RN 侧可能没有可靠解析出边框颜色
+<View className="rounded-2xl border border-white/10 bg-zinc-950/80" />
+<View className="border-b border-border-subtle/60" />
+```
+
+### Root Cause
+
+NativeWind 在 React Native 运行时对 `border-*` token、`border-*/xx` alpha slash、以及部分组合 class 的解析不够可靠。结果是布局类生效，但 `borderColor` 没有落到 RN style 上，React Native 使用平台默认边框色，视觉上通常表现为黑色边框。
+
+### Fix
+
+对所有关键边框显式补 RN style fallback。保留 className 做布局和语义可以，但真实边框颜色必须由 `style` 承担：
+
+```tsx
+// BEFORE (容易退黑)
+<View className="rounded-2xl border border-white/10 bg-zinc-950/80" />
+
+// AFTER (稳定)
+<View
+  className="rounded-2xl border bg-zinc-950/80"
+  style={{ borderColor: "rgba(255, 255, 255, 0.1)" }}
+/>
+
+// 分方向边框也要指定对应方向的颜色
+<View
+  className="border-b"
+  style={{ borderBottomColor: "rgba(255, 255, 255, 0.08)" }}
+/>
+```
+
+项目内优先复用 `apps/mobile/src/styles/nativeWindFallbacks.ts`，避免每个页面手写一套颜色：
+
+```tsx
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+
+<View className="rounded-2xl border" style={nativeWindFallbacks.whiteBorder10} />
+<View className="border-b" style={nativeWindFallbacks.borderBottomSubtle} />
+```
+
+### Regression Tests
+
+新增或修改高风险页面时，给裸边框加静态回归测试，确保 `border` / `border-b` / `border-l` 不会只停留在 className 中：
+
+```tsx
+expect(source).not.toMatch(/className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*style=)/);
+```
+
+现有参考测试：
+
+- `apps/mobile/src/styles/nativeWindBorderFallback.test.ts`
+- `apps/mobile/src/features/podcast/podcastTabBorders.test.ts`
+- `apps/mobile/src/features/review/reviewBorders.test.ts`
+- `apps/mobile/src/features/settings/settingsBorders.test.ts`
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |
@@ -688,6 +751,7 @@ import { BlurView } from "expo-blur";
 | `bg-current`    | ✅           | ❌ 用具体颜色                                          |
 | 条件 className  | ✅           | ⚠️ 警告，用显式样式                                    |
 | 模板动态类名    | ✅           | ❌ 用内联样式                                          |
+| `border-white/10` | ✅         | ⚠️ 需显式 `style={{ borderColor: "rgba(...)" }}`      |
 | flex-direction  | row (默认)   | column (默认)                                          |
 | 低透明度背景    | ✅ (有 blur) | ❌ (无 blur，需用实色或 Expo Blur)                     |
 
@@ -702,3 +766,4 @@ import { BlurView } from "expo-blur";
 5. **显式 flex 方向**：始终添加 `flex-row` 或 `flex-col`
 6. **移动端背景色**：避免使用极低透明度背景，除非配合 `BlurView`
 7. **测试时用真机**：模拟器可能有样式渲染差异
+8. **边框色要兜底**：`border-*` token/alpha class 不能单独承担关键视觉，补 `borderColor` / `borderBottomColor` / `borderLeftColor`

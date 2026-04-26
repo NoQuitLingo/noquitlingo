@@ -38,6 +38,7 @@ import {
   Zap,
 } from "lucide-react-native";
 import { getApiBaseUrl } from "../src/lib/platform-init";
+import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -638,6 +639,7 @@ export default function VoiceLabRoute() {
             onPress={handleTtsTest}
             disabled={loadingTts}
             className="bg-accent-primary/10 border border-accent-primary/30 rounded-lg py-3 items-center"
+            style={nativeWindFallbacks.primarySoft}
           >
             {loadingTts ? (
               <ActivityIndicator size="small" color="#1b1f24" />
@@ -670,6 +672,11 @@ export default function VoiceLabRoute() {
                   ? "bg-semantic-danger/10 border border-semantic-danger/30"
                   : "bg-bg-base border border-border-default"
               }`}
+              style={
+                recordingState === "recording"
+                  ? nativeWindFallbacks.dangerSoft
+                  : nativeWindFallbacks.borderDefault
+              }
             >
               <Text
                 className={`text-xs font-bold uppercase ${
@@ -691,6 +698,11 @@ export default function VoiceLabRoute() {
                   ? "bg-bg-base border-border-default opacity-50"
                   : "bg-accent-info/10 border-accent-info/30"
               }`}
+              style={
+                loadingStt || recordingState !== "captured"
+                  ? nativeWindFallbacks.borderDefault
+                  : nativeWindFallbacks.infoSoft
+              }
             >
               {loadingStt ? (
                 <ActivityIndicator size="small" color="#2563eb" />
@@ -738,6 +750,11 @@ export default function VoiceLabRoute() {
                   ? "bg-semantic-danger/10 border-semantic-danger/30"
                   : "bg-accent-primary/10 border-accent-primary/30"
               }`}
+              style={
+                liveSocketRef.current
+                  ? nativeWindFallbacks.dangerSoft
+                  : nativeWindFallbacks.primarySoft
+              }
             >
               <Text
                 className={`text-xs font-bold uppercase ${
@@ -804,6 +821,7 @@ export default function VoiceLabRoute() {
             onPress={handleLlmTest}
             disabled={loadingLlm}
             className="mt-3 bg-accent-info/10 border border-accent-info/30 rounded-lg py-2 items-center"
+            style={nativeWindFallbacks.infoSoft}
           >
             {loadingLlm ? (
               <ActivityIndicator size="small" color="#2563eb" />

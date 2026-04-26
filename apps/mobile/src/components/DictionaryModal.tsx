@@ -11,6 +11,7 @@ import { Volume2, X, Bookmark, Loader2, Sparkles } from "lucide-react-native";
 import DictionaryResults from "./DictionaryResults";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -143,7 +144,10 @@ export function DictionaryModal({
           >
             {/* AI Context Section */}
             {(contextExplanation || isExplaining) && (
-              <View className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30">
+              <View
+                className="m-4 p-4 bg-bg-surface rounded-xl border border-accent-primary/30"
+                style={nativeWindFallbacks.primarySoft}
+              >
                 <View className="flex-row items-center gap-2 mb-3">
                   <Sparkles size={14} color="#1b1f24" />
                   <Text className="text-accent-primary font-bold text-xs uppercase tracking-wider font-mono">
@@ -175,7 +179,10 @@ export function DictionaryModal({
 
                 {/* Image Generation Section */}
                 {(isGeneratingImage || generatedImage || imagePrompt) && (
-                  <View className="mt-4 pt-3 border-t border-accent-primary/20">
+                  <View
+                    className="mt-4 pt-3 border-t border-accent-primary/20"
+                    style={nativeWindFallbacks.primaryTopBorder20}
+                  >
                     <View className="flex-row items-center gap-2 mb-2">
                       <Sparkles size={12} color="#F59E0B" />
                       <Text className="text-accent-warning font-bold text-xs uppercase tracking-wider font-mono">
@@ -203,6 +210,7 @@ export function DictionaryModal({
                       <TouchableOpacity
                         onPress={onGenerateImage}
                         className="py-2 bg-accent-warning/10 border border-accent-warning/30 rounded flex-row items-center justify-center gap-2"
+                        style={nativeWindFallbacks.warningSoft}
                       >
                         <Sparkles size={12} color="#F59E0B" />
                         <Text className="text-accent-warning text-xs font-bold uppercase tracking-wider font-mono">
@@ -215,7 +223,10 @@ export function DictionaryModal({
 
                 {/* Style Switching */}
                 {!isExplaining && contextExplanation && (
-                  <View className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2">
+                  <View
+                    className="mt-3 flex-row gap-2 border-t border-accent-primary/20 pt-2"
+                    style={nativeWindFallbacks.primaryTopBorder20}
+                  >
                     {explainStyle !== "simple" && (
                       <TouchableOpacity
                         onPress={() => {
@@ -223,6 +234,7 @@ export function DictionaryModal({
                           scrollToTop();
                         }}
                         className="flex-1 py-1.5 border border-accent-primary/30 rounded items-center"
+                        style={nativeWindFallbacks.primarySoft}
                       >
                         <Text className="text-accent-primary text-xs font-mono uppercase">
                           Simpler
@@ -236,6 +248,7 @@ export function DictionaryModal({
                           scrollToTop();
                         }}
                         className="flex-1 py-1.5 border border-accent-warning/30 rounded items-center"
+                        style={nativeWindFallbacks.warningSoft}
                       >
                         <Text className="text-accent-warning text-xs font-mono uppercase">
                           Chinese Deep

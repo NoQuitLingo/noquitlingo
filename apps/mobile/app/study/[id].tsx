@@ -37,6 +37,7 @@ import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -154,9 +155,15 @@ const MobileExplanationCard = ({
   if (!simplifiedText && !isSimplifying) return null;
 
   return (
-    <View className="mt-6 rounded-xl overflow-hidden border border-white/10 bg-bg-surface/80">
+    <View
+      className="mt-6 rounded-xl overflow-hidden border border-white/10 bg-bg-surface/80"
+      style={nativeWindFallbacks.whiteBorder10}
+    >
       {/* Header */}
-      <View className="p-4 border-b border-white/5 flex-row justify-between items-center bg-bg-elevated/30">
+      <View
+        className="p-4 border-b border-white/5 flex-row justify-between items-center bg-bg-elevated/30"
+        style={nativeWindFallbacks.whiteBottomBorder05}
+      >
         <View className="flex-row items-center gap-3">
           <View
             className={`p-2 rounded-lg bg-bg-base/40 border border-white/5 ${config.bgColor}`}
@@ -202,7 +209,10 @@ const MobileExplanationCard = ({
 
       {/* Actions (Integrated) */}
       {!isSimplifying && simplifiedText && (
-        <View className="p-4 border-t border-white/5 flex-row gap-3 justify-center">
+        <View
+          className="p-4 border-t border-white/5 flex-row gap-3 justify-center"
+          style={nativeWindFallbacks.whiteTopBorder05}
+        >
           <TouchableOpacity
             onPress={() => onSimplifiedResponse(false)}
             disabled={simplifyStage >= 4}
@@ -211,6 +221,11 @@ const MobileExplanationCard = ({
                 ? "border-white/10 bg-bg-base/20"
                 : "border-white/5 bg-transparent opacity-50"
             }`}
+            style={
+              simplifyStage < 4
+                ? nativeWindFallbacks.whiteBorder10
+                : nativeWindFallbacks.whiteBorder05
+            }
           >
             <HelpCircle
               size={16}
@@ -332,7 +347,10 @@ const StudyingView = ({
   return (
     <View className="flex-1">
       {/* Progress Info Header */}
-      <View className="px-6 py-3 flex-row justify-between items-center border-b border-white/5">
+      <View
+        className="px-6 py-3 flex-row justify-between items-center border-b border-white/5"
+        style={nativeWindFallbacks.whiteBottomBorder05}
+      >
         <Text className="text-xs font-bold text-text-muted uppercase tracking-wider">
           Sentence {index + 1} / {total}
         </Text>
@@ -344,7 +362,10 @@ const StudyingView = ({
         </View>
       </View>
 
-      <View className="px-6 py-2 border-b border-white/5">
+      <View
+        className="px-6 py-2 border-b border-white/5"
+        style={nativeWindFallbacks.whiteBottomBorder05}
+      >
         <CollocationLevelSwitch
           value={collocationDisplayLevel}
           onChange={onChangeCollocationDisplayLevel}
@@ -687,6 +708,7 @@ export default function StudyScreen() {
           </Text>
           <TouchableOpacity
             className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
+            style={nativeWindFallbacks.primarySoft}
             onPress={() =>
               router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
             }

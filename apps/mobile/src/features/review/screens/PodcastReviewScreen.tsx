@@ -21,6 +21,7 @@ import {
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { mobileRoutes } from "../../../navigation/routes";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 
 type PodcastReviewItem = {
@@ -443,10 +444,14 @@ export default function PodcastReviewScreen() {
 
   return (
     <SafeScreen>
-      <View className="px-5 py-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="px-5 py-4 border-b border-border-default bg-bg-surface"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
             className="h-10 w-10 rounded-2xl bg-bg-elevated border border-border-default items-center justify-center"
+            style={nativeWindFallbacks.borderDefault}
             onPress={backToPodcastReview}
           >
             <ArrowLeft size={16} color="#4b5563" />
@@ -473,7 +478,10 @@ export default function PodcastReviewScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View className="flex-row gap-3 mb-4">
-          <View className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3">
+          <View
+            className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <Text className="text-[10px] uppercase tracking-widest text-text-muted">
               Progress
             </Text>
@@ -481,7 +489,10 @@ export default function PodcastReviewScreen() {
               {Math.min(completedSignalKeys.length + (reviewComplete ? 0 : 1), signals.length)} / {signals.length}
             </Text>
           </View>
-          <View className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3">
+          <View
+            className="flex-1 rounded-2xl bg-bg-surface border border-border-default p-3"
+            style={nativeWindFallbacks.borderDefault}
+          >
             <Text className="text-[10px] uppercase tracking-widest text-text-muted">
               Hard Again
             </Text>
@@ -526,7 +537,10 @@ export default function PodcastReviewScreen() {
             ) : null}
 
             {activeContextVisible ? (
-              <View className="mt-5 rounded-2xl bg-bg-elevated border border-border-default p-4">
+              <View
+                className="mt-5 rounded-2xl bg-bg-elevated border border-border-default p-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">
                   Context
                 </Text>
@@ -542,6 +556,7 @@ export default function PodcastReviewScreen() {
             <View className="flex-row flex-wrap gap-2 mt-6">
               <TouchableOpacity
                 className="px-4 py-3 rounded-2xl bg-bg-elevated border border-border-default flex-row items-center"
+                style={nativeWindFallbacks.borderDefault}
                 onPress={revealCurrent}
               >
                 <Eye size={14} color="#4b5563" />
@@ -551,6 +566,7 @@ export default function PodcastReviewScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 className="px-4 py-3 rounded-2xl bg-accent-warning/10 border border-accent-warning/30 flex-row items-center"
+                style={nativeWindFallbacks.warningSoft}
                 onPress={markStillUnclear}
               >
                 <HelpCircle size={14} color="#b26a00" />
@@ -573,6 +589,7 @@ export default function PodcastReviewScreen() {
 
         <TouchableOpacity
           className="mt-4 rounded-2xl bg-bg-surface border border-border-default px-4 py-4 flex-row items-center justify-center"
+          style={nativeWindFallbacks.borderDefault}
           onPress={abandonReview}
           disabled={submitting || sessionId == null}
         >

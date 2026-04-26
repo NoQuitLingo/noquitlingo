@@ -57,6 +57,7 @@ import { readMobileAccountRegistry } from "../../../lib/platform-init";
 import { mobileRoutes } from "../../../navigation/routes";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 
 type SourceTab = "discover" | "library";
 type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
@@ -1536,7 +1537,10 @@ export function SourcesScreen({
                                             backgroundColor: tone.spine,
                                           }}
                                         />
-                                        <View className="absolute left-3 right-2 top-3 rounded-md border border-white/35 bg-white/15 px-2 py-2">
+                                        <View
+                                          className="absolute left-3 right-2 top-3 rounded-md border border-white/35 bg-white/15 px-2 py-2"
+                                          style={nativeWindFallbacks.whiteOverlay}
+                                        >
                                           <Text
                                             className="text-[9px] font-bold leading-3"
                                             style={{ color: tone.text }}

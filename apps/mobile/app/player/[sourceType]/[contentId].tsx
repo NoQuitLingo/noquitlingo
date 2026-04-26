@@ -43,6 +43,7 @@ import {
   Trash2,
   Bookmark,
 } from "lucide-react-native";
+import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
 
 type UnifiedSourceType = "podcast" | "audiobook";
 
@@ -1363,6 +1364,7 @@ export default function UnifiedPlayerRoute() {
             {focusListeningQuickMarkEnabled ? (
               <TouchableOpacity
                 className="px-3 py-2 rounded-lg bg-accent-warning/10 border border-accent-warning/30"
+                style={nativeWindFallbacks.warningSoft}
                 onPress={markUnclear}
               >
                 <Text className="text-accent-warning text-xs font-bold uppercase">
@@ -1372,6 +1374,7 @@ export default function UnifiedPlayerRoute() {
             ) : null}
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
+              style={nativeWindFallbacks.infoSoft}
               onPress={async () => {
                 if (!selectedSegment) {
                   Alert.alert("No selection", "Select a sentence first.");
@@ -1402,6 +1405,7 @@ export default function UnifiedPlayerRoute() {
             {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
               <TouchableOpacity
                 className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+                style={nativeWindFallbacks.primarySoft}
                 disabled={enqueuePodcastReviewMutation.isPending}
                 onPress={() => enqueuePodcastReviewMutation.mutate()}
               >
@@ -1477,6 +1481,7 @@ export default function UnifiedPlayerRoute() {
                   <View className="flex-row flex-wrap gap-2 mt-2">
                     <TouchableOpacity
                       className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                      style={nativeWindFallbacks.infoSoft}
                       onPress={async () => {
                         const target = findSegmentForMark(mark);
                         if (!target) {
@@ -1540,6 +1545,7 @@ export default function UnifiedPlayerRoute() {
           <View className="flex-row flex-wrap gap-2 mb-3">
             <TouchableOpacity
               className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+              style={nativeWindFallbacks.primarySoft}
               onPress={addSelectionToBasket}
             >
               <View className="flex-row items-center">
@@ -1555,6 +1561,11 @@ export default function UnifiedPlayerRoute() {
                   ? "bg-accent-info/10 border-accent-info/30"
                   : "bg-bg-elevated border-border-default"
               }`}
+              style={
+                selectedSegmentBookmarked
+                  ? nativeWindFallbacks.infoSoft
+                  : nativeWindFallbacks.borderDefault
+              }
               onPress={toggleSelectedBookmark}
             >
               <View className="flex-row items-center">
@@ -1576,6 +1587,7 @@ export default function UnifiedPlayerRoute() {
             {studyBasket.length > 0 || bookmarkedSentences.length > 0 ? (
               <TouchableOpacity
                 className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
+                style={nativeWindFallbacks.infoSoft}
                 disabled={addCollectedToReviewMutation.isPending}
                 onPress={() => addCollectedToReviewMutation.mutate()}
               >
@@ -1615,6 +1627,7 @@ export default function UnifiedPlayerRoute() {
               <View className="flex-row flex-wrap gap-2">
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                  style={nativeWindFallbacks.infoSoft}
                   disabled={addToReviewMutation.isPending}
                   onPress={() =>
                     addToReviewMutation.mutate({
@@ -1629,6 +1642,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+                  style={nativeWindFallbacks.primarySoft}
                   onPress={() => openNativePlayer(item.startTime)}
                 >
                   <Text className="text-accent-primary text-[10px] font-bold uppercase">
@@ -1692,6 +1706,7 @@ export default function UnifiedPlayerRoute() {
               <View className="flex-row flex-wrap gap-2">
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
+                  style={nativeWindFallbacks.infoSoft}
                   disabled={addToReviewMutation.isPending}
                   onPress={() =>
                     addToReviewMutation.mutate({
@@ -1706,6 +1721,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+                  style={nativeWindFallbacks.primarySoft}
                   onPress={() => openNativePlayer(item.startTime)}
                 >
                   <Text className="text-accent-primary text-[10px] font-bold uppercase">
@@ -1774,6 +1790,11 @@ export default function UnifiedPlayerRoute() {
                   ? "bg-accent-primary/10 border-accent-primary/40"
                   : "bg-bg-elevated border-border-default"
               }`}
+              style={
+                selected
+                  ? nativeWindFallbacks.primarySelected
+                  : nativeWindFallbacks.borderDefault
+              }
               onPress={() => setSelectedSegmentId(segment.id)}
             >
               <Text className="text-text-muted text-[10px] mb-1">
@@ -1808,6 +1829,7 @@ export default function UnifiedPlayerRoute() {
       <BottomSafeActionBar>
         <TouchableOpacity
           className="w-full rounded-xl bg-accent-primary/15 border border-accent-primary/30 py-3 items-center"
+          style={nativeWindFallbacks.primaryStrong}
           onPress={() => openNativePlayer(selectedSegment?.startTime)}
         >
           <Text className="text-accent-primary font-bold uppercase text-xs">

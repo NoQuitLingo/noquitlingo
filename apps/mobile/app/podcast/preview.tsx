@@ -10,6 +10,7 @@ import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
+import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import {
   addEpisodeToPlaylist,
   getPlaylists,
@@ -79,7 +80,10 @@ export default function PodcastPreviewScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft color="#1b1f24" size={24} />
         </TouchableOpacity>

@@ -20,12 +20,16 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 
 // --- Sub-Views ---
 
 const IntroView = ({ onStart }: { onStart: () => void }) => (
   <View className="flex-1 items-center justify-center p-6 bg-bg-base">
-    <View className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20">
+    <View
+      className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20"
+      style={nativeWindFallbacks.primarySubtle}
+    >
       <Brain size={48} color="#1b1f24" />
     </View>
     <Text className="text-3xl font-serif font-bold text-text-primary mb-4 text-center">
@@ -123,7 +127,10 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
 const LevelingView = ({ level }: { level: number }) => (
   <View className="flex-1 items-center justify-center bg-bg-base">
     <View className="relative mb-8 items-center justify-center">
-      <View className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping" />
+      <View
+        className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping"
+        style={nativeWindFallbacks.primarySoft}
+      />
       <Zap size={48} color="#1b1f24" />
     </View>
     <Text className="text-2xl font-serif font-bold text-text-primary mb-2">
@@ -182,7 +189,10 @@ const CompleteView = ({
         </Text>
       </View>
 
-      <View className="bg-accent-primary/5 border border-accent-primary/30 p-6 rounded-xl mb-8 items-center">
+      <View
+        className="bg-accent-primary/5 border border-accent-primary/30 p-6 rounded-xl mb-8 items-center"
+        style={nativeWindFallbacks.primarySubtle}
+      >
         <Text className="text-text-secondary text-sm mb-2">
           Suggested focus for Reading Mode:
         </Text>
@@ -226,6 +236,7 @@ const CompleteView = ({
                     <View
                       key={i}
                       className="px-2 py-1 bg-accent-danger/10 border border-accent-danger/30 rounded"
+                      style={nativeWindFallbacks.dangerSoft}
                     >
                       <Text className="text-accent-danger text-xs font-mono uppercase">
                         {w}

@@ -18,6 +18,7 @@ const HARD_COLOR_RE =
   /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\([^)]*\)/g;
 
 const STRICT_NO_BORDER_ALPHA = [
+  /app\/podcast\/.*\.tsx$/,
   /app\/podcast\/\[id\]\.tsx$/,
   /app\/\(tabs\)\/podcast\.tsx$/,
   /src\/components\/podcast\/PodcastDetailView\.tsx$/,

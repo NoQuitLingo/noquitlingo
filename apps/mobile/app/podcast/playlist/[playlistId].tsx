@@ -26,6 +26,11 @@ import {
   renamePlaylist,
   type PodcastPlaylist,
 } from "../../../src/utils/podcastPlaylists";
+import {
+  STYLE_BORDER_BOTTOM_DEFAULT,
+  STYLE_BORDER_DEFAULT,
+  STYLE_TINT_PRIMARY,
+} from "../../../src/components/podcast/podcastStyles";
 
 interface EpisodeBatchItem {
   episode: {
@@ -123,6 +128,7 @@ export default function PodcastPlaylistDetailScreen() {
         <TouchableOpacity
           onPress={() => router.replace("/podcast/playlists")}
           className="px-4 py-2 rounded-lg bg-bg-surface border border-border-default"
+          style={STYLE_BORDER_DEFAULT}
         >
           <Text className="text-text-primary">Back to Playlists</Text>
         </TouchableOpacity>
@@ -132,7 +138,10 @@ export default function PodcastPlaylistDetailScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
@@ -168,7 +177,10 @@ export default function PodcastPlaylistDetailScreen() {
             </View>
           }
           renderItem={({ item, index }) => (
-            <View className="bg-bg-surface border border-border-default rounded-xl p-3 mb-3 flex-row items-center">
+            <View
+              className="bg-bg-surface border border-border-default rounded-xl p-3 mb-3 flex-row items-center"
+              style={STYLE_BORDER_DEFAULT}
+            >
               <Text className="text-text-muted text-xs font-mono w-6">
                 {index + 1}
               </Text>
@@ -217,7 +229,10 @@ export default function PodcastPlaylistDetailScreen() {
 
       <Modal visible={renameOpen} transparent animationType="fade">
         <View className="flex-1 bg-black/60 items-center justify-center px-6">
-          <View className="w-full bg-bg-surface border border-border-default rounded-2xl p-4">
+          <View
+            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            style={STYLE_BORDER_DEFAULT}
+          >
             <Text className="text-text-primary font-bold mb-3">
               Rename Playlist
             </Text>
@@ -225,6 +240,7 @@ export default function PodcastPlaylistDetailScreen() {
               value={renameValue}
               onChangeText={setRenameValue}
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+              style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
               placeholderTextColor="#6b7280"
             />
@@ -232,6 +248,7 @@ export default function PodcastPlaylistDetailScreen() {
               <TouchableOpacity
                 onPress={() => setRenameOpen(false)}
                 className="flex-1 py-2 rounded-lg bg-bg-base border border-border-default items-center"
+                style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">
                   Cancel
@@ -239,7 +256,8 @@ export default function PodcastPlaylistDetailScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleRename}
-                className="flex-1 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30 items-center"
+                className="flex-1 py-2 rounded-lg border items-center"
+                style={STYLE_TINT_PRIMARY}
               >
                 <View className="flex-row items-center">
                   <Check size={14} color="#1b1f24" />

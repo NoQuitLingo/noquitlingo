@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 const RevealableTranslation = ({ text }: { text?: string }) => {
   const [isVisible, setIsVisible] = useState(false);
@@ -120,6 +121,7 @@ const Collocations = ({ collocations }: { collocations: any[] }) => {
           <View
             key={colIdx}
             className="border-l-2 border-accent-primary/30 pl-3"
+            style={nativeWindFallbacks.primaryLeftBorder30}
           >
             <TouchableOpacity
               className="flex-row items-center gap-2 w-full"

@@ -1,4 +1,5 @@
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
+import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 
 interface Props {
   inspectorData: any;
@@ -106,7 +107,10 @@ export function DictionaryResultView({
 
       {/* AI Context */}
       {contextExplanation && (
-        <View className="bg-bg-surface p-5 rounded-xl border border-accent-success/30 mb-8">
+        <View
+          className="bg-bg-surface p-5 rounded-xl border border-accent-success/30 mb-8"
+          style={nativeWindFallbacks.successSoft}
+        >
           <Text className="text-accent-success font-bold mb-3 text-xs uppercase tracking-wider font-mono">
             AI Context Analysis
           </Text>

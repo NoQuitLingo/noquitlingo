@@ -36,6 +36,7 @@ import {
   withFeedImageFallback,
 } from "../../src/features/podcast/episodeMetadata";
 import {
+  STYLE_BORDER_DEFAULT,
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_ACTIVE,
@@ -216,7 +217,10 @@ export default function PodcastPlayerScreen() {
 
       <View className="flex-1 justify-center items-center px-8">
         {/* Artwork */}
-        <View className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden">
+        <View
+          className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden"
+          style={STYLE_BORDER_DEFAULT}
+        >
           {displayEpisode.image_url ? (
             <Image
               source={{ uri: displayEpisode.image_url }}

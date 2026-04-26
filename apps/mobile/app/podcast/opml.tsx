@@ -17,6 +17,12 @@ import {
   EncodingType,
 } from "expo-file-system/legacy";
 import { ChevronLeft, Upload, Download } from "lucide-react-native";
+import {
+  STYLE_BORDER_BOTTOM_DEFAULT,
+  STYLE_BORDER_DEFAULT,
+  STYLE_TINT_INFO,
+  STYLE_TINT_PRIMARY,
+} from "../../src/components/podcast/podcastStyles";
 
 export default function PodcastOpmlScreen() {
   const router = useRouter();
@@ -64,7 +70,10 @@ export default function PodcastOpmlScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft size={24} color="#1b1f24" />
         </TouchableOpacity>
@@ -77,7 +86,10 @@ export default function PodcastOpmlScreen() {
         className="flex-1 px-4 pt-4"
         contentContainerStyle={{ paddingBottom: 120 }}
       >
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
+          style={STYLE_BORDER_DEFAULT}
+        >
           <View className="flex-row items-center mb-2">
             <Upload size={16} color="#1b1f24" />
             <Text className="text-text-primary font-bold ml-2">
@@ -92,13 +104,15 @@ export default function PodcastOpmlScreen() {
             onChangeText={setImportText}
             multiline
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
+            style={STYLE_BORDER_DEFAULT}
             placeholder={'<?xml version="1.0" ...>'}
             placeholderTextColor="#6b7280"
           />
           <TouchableOpacity
             onPress={handleImport}
             disabled={importing}
-            className="mt-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30 items-center"
+            className="mt-3 py-2 rounded-lg border items-center"
+            style={STYLE_TINT_PRIMARY}
           >
             {importing ? (
               <ActivityIndicator size="small" color="#1b1f24" />
@@ -110,7 +124,10 @@ export default function PodcastOpmlScreen() {
           </TouchableOpacity>
         </View>
 
-        <View className="bg-bg-surface border border-border-default rounded-xl p-4">
+        <View
+          className="bg-bg-surface border border-border-default rounded-xl p-4"
+          style={STYLE_BORDER_DEFAULT}
+        >
           <View className="flex-row items-center mb-2">
             <Download size={16} color="#2563eb" />
             <Text className="text-text-primary font-bold ml-2">
@@ -120,7 +137,8 @@ export default function PodcastOpmlScreen() {
           <TouchableOpacity
             onPress={handleExport}
             disabled={exporting}
-            className="py-2 rounded-lg bg-accent-info/10 border border-accent-info/30 items-center mb-3"
+            className="py-2 rounded-lg border items-center mb-3"
+            style={STYLE_TINT_INFO}
           >
             {exporting ? (
               <ActivityIndicator size="small" color="#2563eb" />
@@ -136,6 +154,7 @@ export default function PodcastOpmlScreen() {
             editable={false}
             multiline
             className="bg-bg-base border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
+            style={STYLE_BORDER_DEFAULT}
             placeholder="Exported XML will appear here"
             placeholderTextColor="#6b7280"
           />

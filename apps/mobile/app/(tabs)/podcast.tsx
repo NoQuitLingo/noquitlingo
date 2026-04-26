@@ -135,6 +135,38 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
+  neutralBorder: {
+    backgroundColor: colorTokens.bg.surface,
+    borderColor: colorTokens.border.default,
+  },
+  elevatedBorder: {
+    backgroundColor: colorTokens.bg.elevated,
+    borderColor: colorTokens.border.default,
+  },
+  baseBorder: {
+    backgroundColor: colorTokens.bg.base,
+    borderColor: colorTokens.border.default,
+  },
+  bottomBorderDefault: {
+    borderBottomColor: colorTokens.border.default,
+  },
+  topBorderDefault: {
+    borderTopColor: colorTokens.border.default,
+  },
+  tabActiveBorder: {
+    borderBottomColor: colorTokens.accent.primaryHex,
+  },
+  tabInactiveBorder: {
+    borderBottomColor: "transparent",
+  },
+  sortChipActive: {
+    backgroundColor: colorTokens.bg.surface,
+    borderColor: colorTokens.accent.primaryHex,
+  },
+  sortChipInactive: {
+    backgroundColor: colorTokens.bg.surface,
+    borderColor: colorTokens.border.default,
+  },
 });
 
 const topTabMeta: Array<{
@@ -198,6 +230,7 @@ const PodcastDiscoveryCard = ({
         <Image
           source={{ uri: imageUrl || CARD_IMAGE_PLACEHOLDER }}
           className="h-20 w-20 rounded-md border border-border-default bg-bg-elevated"
+          style={styles.elevatedBorder}
           resizeMode="cover"
         />
       </View>
@@ -698,6 +731,7 @@ export default function PodcastScreen() {
               <TouchableOpacity
                 key={key}
                 className={`mr-2 border-b-2 px-2.5 py-2 ${active ? "border-accent-primary" : "border-transparent"}`}
+                style={active ? styles.tabActiveBorder : styles.tabInactiveBorder}
                 onPress={() => switchTab(key)}
               >
                 <View className="flex-row items-center">
@@ -960,6 +994,7 @@ export default function PodcastScreen() {
                 <View
                   key={item.episodeId}
                   className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
+                  style={styles.neutralBorder}
                 >
                   <View className="mr-3 h-11 w-11 items-center justify-center rounded bg-bg-elevated">
                     {item.status === "downloading" ? (
@@ -1022,6 +1057,7 @@ export default function PodcastScreen() {
                   className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
                   activeOpacity={0.92}
                   onPress={() => handlePlay(item.episode.id)}
+                  style={styles.neutralBorder}
                 >
                   <TouchableOpacity
                     onPress={() => handlePlay(item.episode.id)}
@@ -1098,6 +1134,7 @@ export default function PodcastScreen() {
             <TouchableOpacity
               className={`rounded-lg border px-3 py-2 ${sortMode === "favorite-time" ? "border-accent-primary bg-bg-surface" : "border-border-default bg-bg-surface"}`}
               onPress={() => setSortMode("favorite-time")}
+              style={sortMode === "favorite-time" ? styles.sortChipActive : styles.sortChipInactive}
             >
               <Text className={`text-xs ${sortMode === "favorite-time" ? "text-accent-primary" : "text-text-muted"}`}>
                 By favorite time
@@ -1106,6 +1143,7 @@ export default function PodcastScreen() {
             <TouchableOpacity
               className={`rounded-lg border px-3 py-2 ${sortMode === "channel-grouped" ? "border-accent-primary bg-bg-surface" : "border-border-default bg-bg-surface"}`}
               onPress={() => setSortMode("channel-grouped")}
+              style={sortMode === "channel-grouped" ? styles.sortChipActive : styles.sortChipInactive}
             >
               <Text className={`text-xs ${sortMode === "channel-grouped" ? "text-accent-primary" : "text-text-muted"}`}>
                 Group by channel
@@ -1135,6 +1173,7 @@ export default function PodcastScreen() {
                     className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
                     activeOpacity={0.92}
                     onPress={() => handlePlay(item.episode.id)}
+                    style={styles.neutralBorder}
                   >
                     <TouchableOpacity
                       onPress={() => handlePlay(item.episode.id)}
@@ -1232,6 +1271,7 @@ export default function PodcastScreen() {
                   className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
                   activeOpacity={0.92}
                   onPress={() => handlePlay(item.episode.id)}
+                  style={styles.neutralBorder}
                 >
                   <TouchableOpacity
                     onPress={() => handlePlay(item.episode.id)}
@@ -1341,7 +1381,10 @@ export default function PodcastScreen() {
               </View>
             }
             renderItem={({ item }) => (
-              <View className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3">
+              <View
+                className="mb-2 flex-row items-center rounded-xl border border-border-default bg-bg-surface p-3"
+                style={styles.neutralBorder}
+              >
                 <TouchableOpacity
                   className="flex-1"
                   onPress={() => router.push(`/podcast/playlist/${item.id}`)}
@@ -1363,7 +1406,10 @@ export default function PodcastScreen() {
       <Modal visible={importing} transparent animationType="fade">
         <TouchableWithoutFeedback>
           <View className="flex-1 items-center justify-center bg-black/40 px-6">
-            <View className="w-full rounded-2xl border border-border-default bg-bg-surface p-5">
+            <View
+              className="w-full rounded-2xl border border-border-default bg-bg-surface p-5"
+              style={styles.neutralBorder}
+            >
               <View className="flex-row items-center">
                 <ActivityIndicator size="small" color={colorTokens.text.primary} />
                 <Text className="ml-3 text-text-primary font-semibold">
@@ -1377,8 +1423,14 @@ export default function PodcastScreen() {
 
       <Modal visible={!!importReport} transparent animationType="fade">
         <View className="flex-1 items-center justify-center bg-black/50 px-5 py-10">
-          <View className="w-full max-h-full rounded-2xl border border-border-default bg-bg-surface">
-            <View className="flex-row items-center justify-between border-b border-border-default px-4 py-3">
+          <View
+            className="w-full max-h-full rounded-2xl border border-border-default bg-bg-surface"
+            style={styles.neutralBorder}
+          >
+            <View
+              className="flex-row items-center justify-between border-b border-border-default px-4 py-3"
+              style={styles.bottomBorderDefault}
+            >
               <Text className="text-text-primary text-base font-bold">Import Report</Text>
               <TouchableOpacity onPress={() => setImportReport(null)}>
                 <X size={16} color={colorTokens.text.muted} />
@@ -1413,10 +1465,14 @@ export default function PodcastScreen() {
               )}
             </ScrollView>
 
-            <View className="border-t border-border-default px-4 py-3">
+            <View
+              className="border-t border-border-default px-4 py-3"
+              style={styles.topBorderDefault}
+            >
               <TouchableOpacity
                 onPress={() => setImportReport(null)}
                 className="items-center rounded-lg border border-border-default bg-bg-elevated py-2"
+                style={styles.elevatedBorder}
               >
                 <Text className="text-text-primary text-xs font-semibold uppercase">Close</Text>
               </TouchableOpacity>
@@ -1427,7 +1483,10 @@ export default function PodcastScreen() {
 
       <Modal visible={createOpen} transparent animationType="fade">
         <View className="flex-1 items-center justify-center bg-black/60 px-6">
-          <View className="w-full rounded-2xl border border-border-default bg-bg-surface p-4">
+          <View
+            className="w-full rounded-2xl border border-border-default bg-bg-surface p-4"
+            style={styles.neutralBorder}
+          >
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="text-text-primary font-bold">Create Playlist</Text>
               <TouchableOpacity onPress={() => setCreateOpen(false)}>
@@ -1438,6 +1497,7 @@ export default function PodcastScreen() {
               value={playlistName}
               onChangeText={setPlaylistName}
               className="rounded-lg border border-border-default bg-bg-base px-3 py-2 text-text-primary"
+              style={styles.baseBorder}
               placeholder="Playlist name"
               placeholderTextColor={colorTokens.text.muted}
             />
@@ -1454,7 +1514,10 @@ export default function PodcastScreen() {
 
       <Modal visible={!!deleteTarget} transparent animationType="fade">
         <View className="flex-1 items-center justify-center bg-black/60 px-6">
-          <View className="w-full rounded-2xl border border-border-default bg-bg-surface p-4">
+          <View
+            className="w-full rounded-2xl border border-border-default bg-bg-surface p-4"
+            style={styles.neutralBorder}
+          >
             <Text className="mb-2 text-text-primary font-bold">Delete Playlist</Text>
             <Text className="text-text-secondary text-sm">
               Delete "{deleteTarget?.name}"?
@@ -1463,6 +1526,7 @@ export default function PodcastScreen() {
               <TouchableOpacity
                 onPress={() => setDeleteTarget(null)}
                 className="flex-1 items-center rounded-lg border border-border-default bg-bg-base py-2"
+                style={styles.baseBorder}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">Cancel</Text>
               </TouchableOpacity>

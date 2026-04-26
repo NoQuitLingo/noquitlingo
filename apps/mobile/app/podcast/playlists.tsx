@@ -16,6 +16,12 @@ import {
   getPlaylists,
   type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
+import {
+  STYLE_BORDER_BOTTOM_DEFAULT,
+  STYLE_BORDER_DEFAULT,
+  STYLE_TINT_DANGER,
+  STYLE_TINT_PRIMARY,
+} from "../../src/components/podcast/podcastStyles";
 
 export default function PodcastPlaylistsScreen() {
   const router = useRouter();
@@ -54,7 +60,10 @@ export default function PodcastPlaylistsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
-      <View className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface">
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
         <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
           <ChevronLeft size={24} color="#1b1f24" />
         </TouchableOpacity>
@@ -63,7 +72,8 @@ export default function PodcastPlaylistsScreen() {
         </Text>
         <TouchableOpacity
           onPress={() => setCreateOpen(true)}
-          className="px-3 py-1.5 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
+          className="px-3 py-1.5 rounded-lg border"
+          style={STYLE_TINT_PRIMARY}
         >
           <View className="flex-row items-center">
             <Plus size={14} color="#1b1f24" />
@@ -85,7 +95,10 @@ export default function PodcastPlaylistsScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3 flex-row items-center">
+          <View
+            className="bg-bg-surface border border-border-default rounded-xl p-4 mb-3 flex-row items-center"
+            style={STYLE_BORDER_DEFAULT}
+          >
             <TouchableOpacity
               className="flex-1"
               onPress={() => router.push(`/podcast/playlist/${item.id}`)}
@@ -110,7 +123,10 @@ export default function PodcastPlaylistsScreen() {
 
       <Modal visible={createOpen} transparent animationType="fade">
         <View className="flex-1 bg-black/60 items-center justify-center px-6">
-          <View className="w-full bg-bg-surface border border-border-default rounded-2xl p-4">
+          <View
+            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            style={STYLE_BORDER_DEFAULT}
+          >
             <View className="flex-row items-center justify-between mb-3">
               <Text className="text-text-primary font-bold">
                 Create Playlist
@@ -123,12 +139,14 @@ export default function PodcastPlaylistsScreen() {
               value={name}
               onChangeText={setName}
               className="bg-bg-base border border-border-default rounded-lg px-3 py-2 text-text-primary"
+              style={STYLE_BORDER_DEFAULT}
               placeholder="Playlist name"
               placeholderTextColor="#6b7280"
             />
             <TouchableOpacity
               onPress={handleCreate}
-              className="mt-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30 items-center"
+              className="mt-3 py-2 rounded-lg border items-center"
+              style={STYLE_TINT_PRIMARY}
             >
               <Text className="text-accent-primary text-xs font-bold uppercase">
                 Create
@@ -140,7 +158,10 @@ export default function PodcastPlaylistsScreen() {
 
       <Modal visible={!!deleteTarget} transparent animationType="fade">
         <View className="flex-1 bg-black/60 items-center justify-center px-6">
-          <View className="w-full bg-bg-surface border border-border-default rounded-2xl p-4">
+          <View
+            className="w-full bg-bg-surface border border-border-default rounded-2xl p-4"
+            style={STYLE_BORDER_DEFAULT}
+          >
             <Text className="text-text-primary font-bold mb-2">
               Delete Playlist
             </Text>
@@ -151,6 +172,7 @@ export default function PodcastPlaylistsScreen() {
               <TouchableOpacity
                 onPress={() => setDeleteTarget(null)}
                 className="flex-1 py-2 rounded-lg bg-bg-base border border-border-default items-center"
+                style={STYLE_BORDER_DEFAULT}
               >
                 <Text className="text-text-secondary text-xs font-bold uppercase">
                   Cancel
@@ -158,7 +180,8 @@ export default function PodcastPlaylistsScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleDelete}
-                className="flex-1 py-2 rounded-lg bg-accent-danger/10 border border-accent-danger/30 items-center"
+                className="flex-1 py-2 rounded-lg border items-center"
+                style={STYLE_TINT_DANGER}
               >
                 <Text className="text-accent-danger text-xs font-bold uppercase">
                   Delete

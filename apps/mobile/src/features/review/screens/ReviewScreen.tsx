@@ -9,6 +9,7 @@ import {
   playAuthenticatedTts,
   stopTtsPlayback,
 } from "../../../utils/ttsAudio";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 
 const styles = StyleSheet.create({
   surfaceStrong: {
@@ -127,7 +128,11 @@ const InspectorModal = ({
                  )}
                  {/* Examples */}
                  {sense.examples?.slice(0, 2).map((ex: any, exIdx: number) => (
-                   <View key={exIdx} className="pl-3 border-l-2 border-border-subtle mt-2">
+                   <View
+                     key={exIdx}
+                     className="pl-3 border-l-2 border-border-subtle mt-2"
+                     style={nativeWindFallbacks.borderLeftSubtle}
+                   >
                      <Text className="text-text-muted text-sm italic">{ex.text || ex}</Text>
                    </View>
                  ))}
@@ -206,7 +211,10 @@ export default function ReviewScreen() {
         edges={["top", "left", "right"]}
         className="flex-1 bg-bg-base items-center justify-center p-6"
       >
-        <View className="w-24 h-24 rounded-full bg-accent-primary/5 border border-accent-primary/20 items-center justify-center mb-6">
+        <View
+          className="w-24 h-24 rounded-full bg-accent-primary/5 border border-accent-primary/20 items-center justify-center mb-6"
+          style={nativeWindFallbacks.primarySubtle}
+        >
           <CheckCircle size={48} color="#1b1f24" />
         </View>
         <Text className="text-text-primary text-3xl font-serif mt-2">All Caught Up</Text>
@@ -223,6 +231,7 @@ export default function ReviewScreen() {
           </TouchableOpacity>
           <TouchableOpacity 
             className="flex-row items-center justify-center bg-bg-surface px-6 py-4 rounded-xl border border-border-default"
+            style={nativeWindFallbacks.borderDefault}
             onPress={refreshQueue}
           >
             <RefreshCw size={16} color="#6b7280" />
@@ -262,9 +271,15 @@ export default function ReviewScreen() {
         >
           
           {/* Card Header */}
-          <View className="flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle">
+          <View
+            className="flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle"
+            style={nativeWindFallbacks.borderBottomSubtle}
+          >
             <View className="flex-1 mr-2 items-start">
-              <View className="px-2 py-1 bg-bg-surface rounded-full border border-border-subtle flex-row items-center gap-1.5">
+              <View
+                className="px-2 py-1 bg-bg-surface rounded-full border border-border-subtle flex-row items-center gap-1.5"
+                style={nativeWindFallbacks.borderSubtle}
+              >
                 <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
                   Card <Text className="text-text-primary">{currentIndex + 1}</Text> / {queue.length}
                 </Text>
@@ -277,6 +292,7 @@ export default function ReviewScreen() {
             <View className="shrink-0 flex-row items-center gap-1.5">
               <TouchableOpacity
                 className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+                style={nativeWindFallbacks.borderSubtle}
                 onPress={() => playAudio(currentItem.sentence_text)}
               >
                 <Volume2 size={15} color="#6b7280" />
@@ -287,6 +303,11 @@ export default function ReviewScreen() {
                     ? "bg-accent-primary/10 border-accent-primary/30"
                     : "bg-bg-surface border-border-subtle"
                 }`}
+                style={
+                  showContext
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderSubtle
+                }
                 onPress={toggleContext}
                 disabled={loadingContext}
               >
@@ -304,6 +325,11 @@ export default function ReviewScreen() {
                       ? "bg-accent-primary/10 border-accent-primary/30"
                       : "bg-bg-surface border-border-subtle"
                 }`}
+                style={
+                  !isRandomMode && undoState?.mode === "redo"
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderSubtle
+                }
                 disabled={isRandomMode || !undoState || isSubmitting}
                 onPress={handleUndoRedo}
               >
@@ -315,6 +341,7 @@ export default function ReviewScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 className="w-8 h-8 rounded-lg bg-bg-surface border border-border-subtle items-center justify-center"
+                style={nativeWindFallbacks.borderSubtle}
                 onPress={refreshQueue}
               >
                 <RefreshCw size={15} color="#6b7280" />
@@ -324,9 +351,15 @@ export default function ReviewScreen() {
 
           {/* Context View */}
           {showContext && contextData && (
-             <View className="mb-6 p-4 bg-bg-elevated rounded-2xl border-b border-border-subtle">
+             <View
+               className="mb-6 p-4 bg-bg-elevated rounded-2xl border-b border-border-subtle"
+               style={nativeWindFallbacks.borderBottomSubtle}
+             >
                  {contextData.previous_sentence && <Text className="text-text-muted text-sm mb-2 opacity-60">{contextData.previous_sentence}</Text>}
-                 <View className="border-l-2 border-accent-info pl-3 my-2">
+                 <View
+                   className="border-l-2 border-accent-info pl-3 my-2"
+                   style={nativeWindFallbacks.infoLeftBorder}
+                 >
                    <Text className="text-text-primary font-medium leading-6">{contextData.target_sentence}</Text>
                  </View>
                  {contextData.next_sentence && <Text className="text-text-muted text-sm mt-2 opacity-60">{contextData.next_sentence}</Text>}
@@ -337,7 +370,10 @@ export default function ReviewScreen() {
           <View className="flex-1 justify-center py-8 min-h-[260px]">
             {currentItem.highlighted_items.length > 0 && (
               <View className="items-center mb-5">
-                <View className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 flex-row items-center gap-1.5">
+                <View
+                  className="px-3 py-1 rounded-full bg-accent-primary/10 border border-accent-primary/20 flex-row items-center gap-1.5"
+                  style={nativeWindFallbacks.primarySubtle}
+                >
                   <Sparkles size={12} color="#1b1f24" />
                   <Text className="text-accent-primary text-[10px] font-mono uppercase tracking-widest">
                     Tap highlights for definition
@@ -397,10 +433,11 @@ export default function ReviewScreen() {
                     <Text className="text-text-primary font-bold">Still Unclear</Text>
                     <Text className="text-text-muted text-[10px] uppercase">Next Stage</Text>
                  </TouchableOpacity>
-                 <TouchableOpacity 
-                   className="flex-1 bg-accent-primary/10 border border-accent-primary/30 py-4 rounded-xl items-center"
-                   onPress={() => handleHelpResponse(true)} // Remembered
-                 >
+                  <TouchableOpacity 
+                    className="flex-1 bg-accent-primary/10 border border-accent-primary/30 py-4 rounded-xl items-center"
+                    style={nativeWindFallbacks.primarySoft}
+                    onPress={() => handleHelpResponse(true)} // Remembered
+                  >
                     <Text className="text-accent-primary font-bold">Remembered</Text>
                     <Text className="text-accent-primary/70 text-[10px] uppercase">Mark as Hard</Text>
                  </TouchableOpacity>
@@ -415,26 +452,29 @@ export default function ReviewScreen() {
              className="flex-row justify-between space-x-4 rounded-2xl bg-bg-surface p-2"
              style={styles.surfaceSoft}
            >
-              <TouchableOpacity 
-                 className="flex-1 bg-accent-danger/10 py-4 rounded-2xl items-center justify-center border border-accent-danger/30"
-                 onPress={handleForgot}
-              >
+               <TouchableOpacity 
+                  className="flex-1 bg-accent-danger/10 py-4 rounded-2xl items-center justify-center border border-accent-danger/30"
+                  style={nativeWindFallbacks.dangerSoft}
+                  onPress={handleForgot}
+               >
                  <RotateCcw color="#FF0055" size={24} />
                  <Text className="text-accent-danger text-xs mt-2 font-bold uppercase">Forgot</Text>
               </TouchableOpacity>
 
-               <TouchableOpacity 
-                  className="flex-1 bg-accent-primary/10 py-4 rounded-2xl items-center justify-center border border-accent-primary/30"
-                  onPress={() => handleRating(3)}
-               >
+                <TouchableOpacity 
+                   className="flex-1 bg-accent-primary/10 py-4 rounded-2xl items-center justify-center border border-accent-primary/30"
+                   style={nativeWindFallbacks.primarySoft}
+                   onPress={() => handleRating(3)}
+                >
                   <CheckCircle color="#1b1f24" size={24} />
                   <Text className="text-accent-primary text-xs mt-2 font-bold uppercase">Remembered</Text>
                </TouchableOpacity>
 
-              <TouchableOpacity 
-                 className="flex-1 bg-accent-warning/10 py-4 rounded-2xl items-center justify-center border border-accent-warning/30"
-                 onPress={() => handleRating(5)}
-              >
+               <TouchableOpacity 
+                  className="flex-1 bg-accent-warning/10 py-4 rounded-2xl items-center justify-center border border-accent-warning/30"
+                  style={nativeWindFallbacks.warningSoft}
+                  onPress={() => handleRating(5)}
+               >
                  <Zap color="#F59E0B" size={24} />
                  <Text className="text-accent-warning text-xs mt-2 font-bold uppercase">Easy</Text>
               </TouchableOpacity>
