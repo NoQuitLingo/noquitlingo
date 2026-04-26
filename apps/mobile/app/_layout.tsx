@@ -1,5 +1,10 @@
 import "react-native-gesture-handler";
-import { Stack, useRouter, useSegments } from "expo-router";
+import {
+  Stack,
+  useLocalSearchParams,
+  useRouter,
+  useSegments,
+} from "expo-router";
 import "../global.css";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -30,7 +35,7 @@ import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
-import { mobileRoutes } from "../src/navigation/routes";
+import { getMobileAuthGuardRedirect } from "../src/navigation/authGuard";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -54,6 +59,8 @@ function RootContent() {
   );
   const reminderTime = useSettingsStore((state) => state.reminderTime);
   const segments = useSegments();
+  const params = useLocalSearchParams<{ mode?: string | string[] }>();
+  const authMode = params.mode;
   const router = useRouter();
 
   // Load Fonts
@@ -99,16 +106,16 @@ function RootContent() {
   useEffect(() => {
     if (!isInitialized || !fontsLoaded) return;
 
-    const inAuthGroup = segments[0] === "auth";
+    const redirectTarget = getMobileAuthGuardRedirect({
+      hasUser: Boolean(user),
+      segments,
+      mode: authMode,
+    });
 
-    if (!user && !inAuthGroup) {
-      // Redirect to the login screen
-      router.replace(mobileRoutes.authLogin() as never);
-    } else if (user && inAuthGroup) {
-      // Redirect to the home screen
-      router.replace(mobileRoutes.tabHome() as never);
+    if (redirectTarget) {
+      router.replace(redirectTarget as never);
     }
-  }, [user, segments, isInitialized, fontsLoaded]);
+  }, [user, segments, authMode, isInitialized, fontsLoaded]);
 
   useEffect(() => {
     if (fontsLoaded && isInitialized) {

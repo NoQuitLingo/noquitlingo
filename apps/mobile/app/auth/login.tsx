@@ -20,9 +20,14 @@ import {
   initializeAuthRuntimeFromStorage,
   rollbackMobileLoginAccountAttempt,
 } from "../../src/lib/platform-init";
+import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
 import { mobileRoutes } from "../../src/navigation/routes";
 
-export default function LoginScreen() {
+type LoginScreenProps = {
+  forcedMode?: "add-account";
+};
+
+export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,7 +35,8 @@ export default function LoginScreen() {
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   const params = useLocalSearchParams<{ mode?: string }>();
-  const isAddAccountMode = params.mode === "add-account";
+  const routeMode = forcedMode ?? params.mode;
+  const isAddAccountMode = routeMode === "add-account";
 
   const login = useAuthStore((state) => state.login);
   const backendOverrideEnabled = useSettingsStore(
@@ -90,7 +96,13 @@ export default function LoginScreen() {
       setBackendBaseUrl(backendBaseUrl.trim());
 
       await login(email, password);
-      // Navigation is handled by RootLayout listening to auth state
+      const successRedirect = getMobileLoginSuccessRedirect({
+        mode: routeMode,
+      });
+      if (successRedirect) {
+        router.replace(successRedirect as never);
+      }
+      // Normal login navigation is handled by RootLayout listening to auth state.
     } catch (err: any) {
       if (loginAttempt) {
         await rollbackMobileLoginAccountAttempt(loginAttempt);
@@ -252,3 +264,5 @@ export default function LoginScreen() {
     </SafeAreaView>
   );
 }
+
+export default LoginScreen;

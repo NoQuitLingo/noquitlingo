@@ -34,7 +34,9 @@ import {
   type SourceDiscoverItem,
   type SourceShelfItem,
 } from "@lumoralingo/api";
+import { useCurrentUser } from "@lumoralingo/store";
 import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
+import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
@@ -258,15 +260,20 @@ const ensureNavCoverCacheDir = async () => {
   return true;
 };
 
-const cacheProtectedCover = async (url: string, token: string) => {
+const cacheProtectedCover = async (
+  url: string,
+  token: string,
+  cacheScopeKey: string,
+) => {
   if (!NAV_COVER_CACHE_DIR) return null;
 
-  const existing = coverDownloadInflight.get(url);
+  const scopedCacheKey = `${cacheScopeKey}:${url}`;
+  const existing = coverDownloadInflight.get(scopedCacheKey);
   if (existing) return existing;
 
   const task = (async () => {
     const downloadWithToken = async (accessToken: string) => {
-      const filePath = `${NAV_COVER_CACHE_DIR}${hashCoverUrl(url)}.img`;
+      const filePath = `${NAV_COVER_CACHE_DIR}${hashCoverUrl(scopedCacheKey)}.img`;
       const cachedInfo = await getInfoAsync(filePath);
       if (cachedInfo.exists) {
         return cachedInfo.uri || filePath;
@@ -295,18 +302,20 @@ const cacheProtectedCover = async (url: string, token: string) => {
     } catch {
       return null;
     } finally {
-      coverDownloadInflight.delete(url);
+      coverDownloadInflight.delete(scopedCacheKey);
     }
   })();
 
-  coverDownloadInflight.set(url, task);
+  coverDownloadInflight.set(scopedCacheKey, task);
   return task;
 };
 
 export default function NavScreen() {
   const router = useRouter();
   const segments = useSegments();
+  const currentUser = useCurrentUser();
   const { width: viewportWidth } = useWindowDimensions();
+  const segmentKey = segments.join("/");
 
   const contentWidth = Math.max(280, viewportWidth - 32);
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
@@ -342,6 +351,9 @@ export default function NavScreen() {
   );
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
+  const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
+    string | null
+  >(null);
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
   >({});
@@ -357,6 +369,42 @@ export default function NavScreen() {
   }, [activeCollectionId, activeSourceId, view]);
 
   useEffect(() => {
+    let cancelled = false;
+    setAccountCacheScopeKey(null);
+
+    void (async () => {
+      const scope = await getActiveMobilePersistenceScope();
+      if (!cancelled) {
+        setAccountCacheScopeKey(scope.scopeId);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, segmentKey]);
+
+  useEffect(() => {
+    setView("home");
+    setActiveCollectionId(null);
+    setActiveSourceId(null);
+    setEpubDetails({});
+    setShowNoHistoryDiscoverRail(false);
+    setActiveDiscoverCardKey(null);
+    setSubscribePending({});
+    setSubscribedNow({});
+    setSubscribeError(null);
+    setProtectedCoverUriMap({});
+    failedProtectedCoverUrlsRef.current.clear();
+    protectedCoverQueuedRef.current.clear();
+  }, [accountCacheScopeKey]);
+
+  useEffect(() => {
+    if (!accountCacheScopeKey) {
+      setImageAuthToken(null);
+      return;
+    }
+
     let mounted = true;
     void (async () => {
       let token = await authService.getAccessToken();
@@ -375,14 +423,14 @@ export default function NavScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [accountCacheScopeKey]);
 
   useEffect(() => {
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
   }, [imageAuthToken]);
 
-  const dashboardQuery = useMobileNavDashboardQuery();
+  const dashboardQuery = useMobileNavDashboardQuery(accountCacheScopeKey);
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     setEpubDetails((prev) => {
@@ -723,6 +771,7 @@ export default function NavScreen() {
   }, [shouldShowDiscoverRail]);
 
   const discoverQuery = useMobileNavDiscoverRailQuery(
+    accountCacheScopeKey,
     !dashboardQuery.isLoading &&
       !dashboardQuery.error &&
       view === "home" &&
@@ -864,7 +913,9 @@ export default function NavScreen() {
   }, [collectionSources, continueItems, discoverMarqueeItems]);
 
   useEffect(() => {
-    if (!imageAuthToken || protectedCoverUrls.length === 0) return;
+    if (!accountCacheScopeKey || !imageAuthToken || protectedCoverUrls.length === 0) {
+      return;
+    }
 
     const pending = protectedCoverUrls.filter(
       (url) =>
@@ -887,7 +938,11 @@ export default function NavScreen() {
         const batch: Record<string, string> = {};
         for (const url of pending) {
           if (cancelled) break;
-          const localUri = await cacheProtectedCover(url, imageAuthToken);
+          const localUri = await cacheProtectedCover(
+            url,
+            imageAuthToken,
+            accountCacheScopeKey,
+          );
           if (!localUri) {
             failedProtectedCoverUrlsRef.current.add(url);
             continue;
@@ -920,7 +975,7 @@ export default function NavScreen() {
         completed,
       );
     };
-  }, [imageAuthToken, protectedCoverUrls]);
+  }, [accountCacheScopeKey, imageAuthToken, protectedCoverUrls]);
 
   const resolveRenderCoverUri = useCallback(
     (uri?: string) => {
@@ -1167,7 +1222,7 @@ export default function NavScreen() {
     ];
   }, [activeSource, epubDetails]);
 
-  const loading = dashboardQuery.isLoading;
+  const loading = !accountCacheScopeKey || dashboardQuery.isLoading;
   const error = dashboardQuery.error;
 
   return (

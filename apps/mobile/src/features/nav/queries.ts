@@ -65,14 +65,25 @@ export type MobileNavDiscoverRailData = {
 };
 
 export const mobileNavQueryKeys = {
-  dashboard: () => ["mobile-nav", "dashboard"] as const,
-  discoverRail: (enabled: boolean) =>
-    ["mobile-nav", "discover-rail", enabled] as const,
+  base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
+  dashboard: (cacheScopeKey: string) =>
+    [...mobileNavQueryKeys.base(cacheScopeKey), "dashboard"] as const,
+  discoverRail: (cacheScopeKey: string, enabled: boolean) =>
+    [
+      ...mobileNavQueryKeys.base(cacheScopeKey),
+      "discover-rail",
+      enabled,
+    ] as const,
 };
 
-export function useMobileNavDashboardQuery() {
+const PENDING_NAV_SCOPE_KEY = "pending-scope";
+
+export function useMobileNavDashboardQuery(cacheScopeKey: string | null) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
   return useQuery({
-    queryKey: mobileNavQueryKeys.dashboard(),
+    queryKey: mobileNavQueryKeys.dashboard(effectiveScopeKey),
+    enabled: Boolean(cacheScopeKey),
     queryFn: async (): Promise<MobileNavDashboardData> => {
       const [
         subscriptionsResp,
@@ -157,10 +168,15 @@ export function useMobileNavDashboardQuery() {
   });
 }
 
-export function useMobileNavDiscoverRailQuery(enabled: boolean) {
+export function useMobileNavDiscoverRailQuery(
+  cacheScopeKey: string | null,
+  enabled: boolean,
+) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
   return useQuery({
-    queryKey: mobileNavQueryKeys.discoverRail(enabled),
-    enabled,
+    queryKey: mobileNavQueryKeys.discoverRail(effectiveScopeKey, enabled),
+    enabled: Boolean(cacheScopeKey) && enabled,
     queryFn: async (): Promise<MobileNavDiscoverRailData> => {
       const [discoverResult, podcastResult] = await Promise.allSettled([
         sourcesApi.discoverSources(undefined, 40),

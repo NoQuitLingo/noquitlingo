@@ -4,6 +4,10 @@ import {
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
 } from "./routes";
+import {
+  getMobileAuthGuardRedirect,
+  getMobileLoginSuccessRedirect,
+} from "./authGuard";
 
 describe("mobile podcast routes", () => {
   it("opens nav podcast sources inside the tab navigator", () => {
@@ -28,5 +32,46 @@ describe("mobile podcast routes", () => {
       "/podcast",
     );
     expect(getPodcastPlayerCollapseFallback("/podcast/7")).toBe("/podcast/7");
+  });
+});
+
+describe("mobile auth guard", () => {
+  it("builds a stable add-account route without query timing", () => {
+    expect(mobileRoutes.authAddAccount()).toBe("/auth/add-account");
+  });
+
+  it("redirects signed-in users away from normal auth routes", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+      }),
+    ).toBe(mobileRoutes.tabHome());
+  });
+
+  it("keeps signed-in users on the add-account login route", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "login"],
+        mode: "add-account",
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps signed-in users on the dedicated add-account route", () => {
+    expect(
+      getMobileAuthGuardRedirect({
+        hasUser: true,
+        segments: ["auth", "add-account"],
+      }),
+    ).toBeNull();
+  });
+
+  it("sends successful add-account logins back to Settings", () => {
+    expect(getMobileLoginSuccessRedirect({ mode: "add-account" })).toBe(
+      mobileRoutes.tabSettings(),
+    );
+    expect(getMobileLoginSuccessRedirect({ mode: undefined })).toBeNull();
   });
 });

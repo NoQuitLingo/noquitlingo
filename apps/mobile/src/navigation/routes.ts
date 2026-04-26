@@ -36,6 +36,7 @@ export const mobileRoutes = Object.freeze({
   home: () => "/",
   authLogin: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/auth/login", query),
+  authAddAccount: () => "/auth/add-account",
   authRegister: () => "/auth/register",
   labCalibration: () => "/lab/calibration",
   nav: () => "/nav",

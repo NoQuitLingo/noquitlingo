@@ -41,6 +41,7 @@ import {
   readMobileAccountRegistry,
   removeMobileAccountById,
 } from "../src/lib/platform-init";
+import { mobileRoutes } from "../src/navigation/routes";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -236,7 +237,7 @@ export default function SettingsScreen() {
   };
 
   const handleAddAccount = () => {
-    router.push("/auth/login?mode=add-account");
+    router.push(mobileRoutes.authAddAccount() as never);
   };
 
   const handleChangePassword = async () => {
