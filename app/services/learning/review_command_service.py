@@ -95,7 +95,7 @@ async def create_review_item_command(
         mastered_stmt = select(WordProficiency.word).where(
             WordProficiency.user_id == user_id,
             WordProficiency.status == "mastered",
-            func.lower(WordProficiency.word).in_(set(filtered_highlighted_items)),
+            WordProficiency.word.in_(set(filtered_highlighted_items)),
         )
         mastered_result = await db.execute(mastered_stmt)
         mastered_set = {

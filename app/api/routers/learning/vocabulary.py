@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func, desc
+from sqlalchemy import select, or_, desc
 from typing import Any, Dict, List, Literal, Optional, Set
 from datetime import timedelta
 import hashlib
@@ -64,7 +64,7 @@ async def log_vocabulary_lookup(
 
     existing_stmt = select(VocabLearningLog).where(
         VocabLearningLog.user_id == current_user.user_id_str,
-        func.lower(VocabLearningLog.word) == normalized_word,
+        VocabLearningLog.word == normalized_word,
         VocabLearningLog.context_sentence
         == normalized_sentence,  # Check exact sentence, not source_id
         VocabLearningLog.created_at >= cutoff_time,
@@ -183,7 +183,7 @@ async def get_lookup_logs(
         mastered_stmt = select(WordProficiency.word).where(
             WordProficiency.user_id == current_user.user_id_str,
             WordProficiency.status == "mastered",
-            func.lower(WordProficiency.word).in_(lookup_words),
+            WordProficiency.word.in_(lookup_words),
         )
         mastered_result = await db.execute(mastered_stmt)
         mastered_words = {

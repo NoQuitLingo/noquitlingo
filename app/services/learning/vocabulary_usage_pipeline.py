@@ -152,7 +152,7 @@ async def collect_usage_rows(
         )
         .where(
             VocabLearningLog.user_id == user_id,
-            func.lower(VocabLearningLog.word) == word_lower,
+            VocabLearningLog.word == word_lower,
             VocabLearningLog.context_sentence.isnot(None),
         )
         .order_by(desc(VocabLearningLog.created_at))

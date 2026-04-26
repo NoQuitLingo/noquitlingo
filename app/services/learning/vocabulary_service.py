@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -119,7 +119,7 @@ async def fetch_word_contexts(
         select(VocabLearningLog)
         .where(
             VocabLearningLog.user_id == user_id,
-            func.lower(VocabLearningLog.word) == word_lower,
+            VocabLearningLog.word == word_lower,
         )
         .order_by(desc(VocabLearningLog.created_at))
         .limit(fetch_limit)
