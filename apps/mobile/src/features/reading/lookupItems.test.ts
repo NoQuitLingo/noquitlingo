@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   filterOutMasteredLookupItems,
   mapReadingLookupLogsToItems,
+  removeKnownLookupItems,
   type ReadingLookupLogItem,
   upsertLookupItem,
 } from "./lookupItems";
@@ -100,6 +101,38 @@ describe("filterOutMasteredLookupItems", () => {
     );
 
     expect(items.map((item) => item.text)).toEqual(["alpha"]);
+  });
+});
+
+describe("removeKnownLookupItems", () => {
+  it("removes lookup entries for a known word or collocation immediately", () => {
+    const items = removeKnownLookupItems(
+      [
+        {
+          key: "id:1",
+          id: 1,
+          text: "Clarity",
+          sentence: "Clarity matters.",
+          sentenceIndex: 0,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-21T10:00:00.000Z",
+          count: 1,
+        },
+        {
+          key: "id:2",
+          id: 2,
+          text: "big deal",
+          sentence: "A big deal.",
+          sentenceIndex: 1,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-21T10:00:00.000Z",
+          count: 1,
+        },
+      ],
+      " clarity ",
+    );
+
+    expect(items.map((item) => item.text)).toEqual(["big deal"]);
   });
 });
 

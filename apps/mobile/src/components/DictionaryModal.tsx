@@ -20,6 +20,7 @@ import {
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 import DictionaryResults from "./DictionaryResults";
+import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
@@ -448,9 +449,10 @@ export function DictionaryModal({
                         className="relative rounded overflow-hidden border border-border"
                         style={nativeWindFallbacks.borderDefault}
                       >
-                        <Text className="text-xs text-accent-warning p-2 font-mono">
-                          [Image: {generatedImage.substring(0, 50)}...]
-                        </Text>
+                        <DictionaryGeneratedImage
+                          imageUrl={generatedImage}
+                          altText={`AI visualization for ${selectedWord || "lookup"}`}
+                        />
                       </View>
                     ) : imagePrompt ? (
                       <TouchableOpacity

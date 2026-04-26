@@ -43,6 +43,7 @@ import { Audio } from "expo-av";
 import {
   filterOutMasteredLookupItems,
   mapReadingLookupLogsToItems,
+  removeKnownLookupItems,
   type ReadingLookupItem,
   type ReadingLookupLogItem,
   upsertLookupItem,
@@ -52,6 +53,10 @@ import {
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
 import { buildReadingRenderArticle } from "../../src/features/reading/renderArticle";
+import {
+  addSuppressedReadingHighlight,
+  buildVisibleReadingHighlightSet,
+} from "../../src/features/reading/readingHighlights";
 import {
   getReaderLoadRestorePlan,
   getResumeSentenceIndex,
@@ -559,21 +564,15 @@ function ReadingScreen() {
   }, [activeWordbookSet, article?.content]);
 
   const visibleHighlightSet = useMemo(() => {
-    const next = new Set<string>(activeWordbookHighlights);
     const highlightFilter = HIGHLIGHT_OPTIONS[highlightOptionIndex];
-
-    Object.entries(article?.highlightSet || {}).forEach(([word, rank]) => {
-      if (
-        typeof rank === "number" &&
-        rank >= highlightFilter.min &&
-        rank < highlightFilter.max
-      ) {
-        next.add(word);
-      }
+    return buildVisibleReadingHighlightSet({
+      activeWordbookHighlights,
+      highlightSet: article?.highlightSet,
+      minRank: highlightFilter.min,
+      maxRank: highlightFilter.max,
+      suppressedLookupTexts: suppressedLookupTextSet,
     });
-
-    return next;
-  }, [activeWordbookHighlights, article?.highlightSet, highlightOptionIndex]);
+  }, [activeWordbookHighlights, article?.highlightSet, highlightOptionIndex, suppressedLookupTextSet]);
 
   const normalizedArticleNodes = useMemo(
     () => normalizeArticleNodes(renderArticle),
@@ -674,7 +673,11 @@ function ReadingScreen() {
   }, []);
 
   const handleMarkAsKnown = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
+    const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
+    setLookupItems((prev) => removeKnownLookupItems(prev, lowerWord));
+    setSuppressedLookupTexts((prev) =>
+      addSuppressedReadingHighlight(prev, lowerWord),
+    );
     try {
       await proficiencyApi.updateWordStatus(lowerWord, "mastered");
       handleCloseModal();

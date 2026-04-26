@@ -33,6 +33,9 @@ export interface UpsertLookupInput {
 const normalizeSentenceKey = (sentence: string): string =>
   sentence.toLowerCase().replace(/\s+/g, " ").trim();
 
+const normalizeLookupText = (value: string): string =>
+  value.toLowerCase().trim().replace(/\s+/g, " ");
+
 export const mapReadingLookupLogsToItems = (
   logs: ReadingLookupLogItem[],
   resolveSentenceIndex: (sentence: string) => number,
@@ -41,7 +44,7 @@ export const mapReadingLookupLogsToItems = (
   const dedup = new Map<string, ReadingLookupItem>();
 
   logs.forEach((log) => {
-    const normalizedText = (log.word || "").toLowerCase().trim();
+    const normalizedText = normalizeLookupText(log.word || "");
     if (!normalizedText) {
       return;
     }
@@ -99,12 +102,23 @@ export const filterOutMasteredLookupItems = (
   items: ReadingLookupItem[],
 ): ReadingLookupItem[] => items.filter((item) => !item.isMastered);
 
+export const removeKnownLookupItems = (
+  items: ReadingLookupItem[],
+  word: string,
+): ReadingLookupItem[] => {
+  const normalizedWord = normalizeLookupText(word);
+  if (!normalizedWord) {
+    return items;
+  }
+  return items.filter((item) => normalizeLookupText(item.text) !== normalizedWord);
+};
+
 export const upsertLookupItem = (
   prev: ReadingLookupItem[],
   input: UpsertLookupInput,
 ): ReadingLookupItem[] => {
   const now = input.createdAt || new Date().toISOString();
-  const normalizedText = input.text.toLowerCase().trim();
+  const normalizedText = normalizeLookupText(input.text);
   const normalizedSourceId = input.sourceId.trim();
   const idx = prev.findIndex(
     (item) =>
