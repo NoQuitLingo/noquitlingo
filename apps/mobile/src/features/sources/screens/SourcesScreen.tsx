@@ -165,9 +165,6 @@ const getCapabilityRank = (capability: string) => {
   return 0;
 };
 
-const GRID_HORIZONTAL_LINES = [56, 144, 232, 320, 408, 496, 584, 672];
-const GRID_VERTICAL_LINES = [28, 96, 164, 232, 300, 368];
-
 const getPreferredDownloadMode = (
   item: SourceDownloadItem | SourceShelfItem,
   sourceType?: string,
@@ -256,42 +253,6 @@ const styles = StyleSheet.create({
     top: "25%",
     bottom: 0,
     backgroundColor: "rgba(245, 247, 250, 0.92)",
-  },
-  backgroundOrbPrimary: {
-    position: "absolute",
-    top: -140,
-    left: -70,
-    width: 340,
-    height: 340,
-    borderRadius: 999,
-    backgroundColor: "rgba(28, 28, 30, 0.08)",
-  },
-  backgroundOrbSecondary: {
-    position: "absolute",
-    bottom: -210,
-    right: -100,
-    width: 420,
-    height: 420,
-    borderRadius: 999,
-    backgroundColor: "rgba(79, 70, 229, 0.08)",
-  },
-  gridOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.35,
-  },
-  gridLineHorizontal: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: "rgba(181, 188, 199, 0.22)",
-  },
-  gridLineVertical: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: "rgba(181, 188, 199, 0.22)",
   },
   foregroundLayer: {
     flex: 1,
@@ -1171,22 +1132,6 @@ export function SourcesScreen({
       <View style={styles.pageShell}>
         <View style={styles.backgroundGradientTop} />
         <View style={styles.backgroundGradientMiddle} />
-        <View style={styles.backgroundOrbPrimary} />
-        <View style={styles.backgroundOrbSecondary} />
-        <View pointerEvents="none" style={styles.gridOverlay}>
-          {GRID_HORIZONTAL_LINES.map((top) => (
-            <View
-              key={`sources-grid-h-${top}`}
-              style={[styles.gridLineHorizontal, { top }]}
-            />
-          ))}
-          {GRID_VERTICAL_LINES.map((left) => (
-            <View
-              key={`sources-grid-v-${left}`}
-              style={[styles.gridLineVertical, { left }]}
-            />
-          ))}
-        </View>
 
         {loading ? (
           <View

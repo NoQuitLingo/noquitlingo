@@ -64,6 +64,8 @@ import {
   NoHistoryTaskHero,
   SectionHeader,
 } from "../../../components/nav/NavCards";
+import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { surfaceStyles } from "../../../styles/surfaces";
 import {
   ArrowLeft,
   ArrowRight,
@@ -1173,8 +1175,10 @@ export default function NavScreen() {
       edges={["top", "left", "right"]}
       className="flex-1 bg-bg-base"
     >
+      <MobileNavBackdrop />
+
       <ScrollView
-        className="flex-1 px-4 pt-2"
+        className="relative flex-1 px-5 pt-7"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
@@ -1231,7 +1235,7 @@ export default function NavScreen() {
                       Start Here
                     </Text>
                   </View>
-                  <Text className="text-text-primary text-3xl font-bold mt-3">
+                  <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
                     Subscribe and begin.
                   </Text>
                   <Text className="text-text-muted text-xs mt-2">
@@ -1482,7 +1486,7 @@ export default function NavScreen() {
                       Continue Learning
                     </Text>
                   </View>
-                  <Text className="text-text-primary text-3xl font-bold mt-3">
+                  <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
                     Pick up where you left off.
                   </Text>
                 </View>
@@ -1597,28 +1601,23 @@ export default function NavScreen() {
 
                 <View className="gap-2.5">
                   {collections.map((collection) => {
-                    const Icon = collection.icon;
                     const sourceList = collectionSources[collection.id];
 
                     return (
                       <TouchableOpacity
                         key={collection.id}
-                        className="bg-bg-surface/95 rounded-[26px] px-4 py-4 border border-border-subtle"
+                        className="rounded-2xl border px-4 py-4"
+                        style={surfaceStyles.glassCard}
                         onPress={() => openCollection(collection.id)}
                       >
                         <View className="flex-row items-center justify-between">
                           <View className="flex-1 pr-3">
-                            <View className="flex-row items-center mb-1.5">
-                              <View className="w-9 h-9 rounded-xl bg-accent-primary/15 items-center justify-center mr-2.5">
-                                <Icon size={16} color={COLOR_ICON_PRIMARY} />
-                              </View>
-                              <Text
-                                className="text-text-primary text-base font-semibold"
-                                numberOfLines={1}
-                              >
-                                {collection.title}
-                              </Text>
-                            </View>
+                            <Text
+                              className="text-text-primary text-base font-bold"
+                              numberOfLines={1}
+                            >
+                              {collection.title}
+                            </Text>
                             <Text
                               className="text-text-muted text-xs leading-5"
                               numberOfLines={2}

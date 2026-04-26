@@ -1,6 +1,7 @@
 import { Image, Text, TouchableOpacity, View } from "react-native";
 import { ArrowRight, Compass } from "lucide-react-native";
 import { buildImageSource, withTone } from "../../utils/navHelpers";
+import { surfaceStyles } from "../../styles/surfaces";
 
 export function SectionHeader({
   title,
@@ -211,11 +212,14 @@ export function NoHistoryTaskHero({
   onOpenDiscover: () => void;
 }) {
   return (
-    <View className="rounded-3xl border border-border-default bg-bg-surface px-4 py-4">
-      <Text className="text-text-primary text-2xl font-bold">
+    <View
+      className="rounded-[32px] border px-5 py-5"
+      style={surfaceStyles.glassCard}
+    >
+      <Text className="text-text-primary text-2xl font-bold tracking-tight">
         Start your first 5-minute session
       </Text>
-      <Text className="text-text-secondary text-xs mt-2 leading-5">
+      <Text className="text-text-secondary text-sm mt-2 leading-5">
         One tap opens the real learning workspace.
       </Text>
 
