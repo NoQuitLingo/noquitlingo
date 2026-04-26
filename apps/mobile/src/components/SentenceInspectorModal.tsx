@@ -10,6 +10,11 @@ import {
 import { useSentenceExplainer } from "@lumoralingo/shared";
 import { X, HelpCircle, ChevronRight, Sparkles } from "lucide-react-native";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import {
+  getSentenceInspectorType,
+  SENTENCE_INSPECTOR_STAGE_LABELS,
+  SENTENCE_INSPECTOR_STAGES,
+} from "./sentenceInspectorConfig";
 
 interface SentenceInspectorModalProps {
   visible: boolean;
@@ -17,13 +22,6 @@ interface SentenceInspectorModalProps {
   sentence: string | null;
   unclearType?: string;
 }
-
-const STAGE_LABELS: Record<number, string> = {
-  1: "词汇速查",
-  2: "结构分析",
-  3: "英文拆解",
-  4: "中文深度解释",
-};
 
 export const SentenceInspectorModal = ({
   visible,
@@ -38,7 +36,7 @@ export const SentenceInspectorModal = ({
     isLoading,
     error,
     fetchExplanation,
-  } = useSentenceExplainer(sentence, unclearType);
+  } = useSentenceExplainer(sentence, getSentenceInspectorType(unclearType));
 
   // Fetch when visible
   useEffect(() => {
@@ -90,7 +88,7 @@ export const SentenceInspectorModal = ({
             className="flex-row border-b border-border-default bg-bg-surface"
             style={nativeWindFallbacks.borderBottomDefault}
           >
-            {[1, 2, 3, 4].map((stage) => (
+            {SENTENCE_INSPECTOR_STAGES.map((stage) => (
               <TouchableOpacity
                 key={stage}
                 onPress={() => setCurrentStage(stage)}
@@ -123,7 +121,7 @@ export const SentenceInspectorModal = ({
             <View className="flex-row items-center mb-4">
               <Sparkles size={14} color="#1b1f24" />
               <Text className="text-accent-primary text-xs font-bold uppercase ml-2">
-                {STAGE_LABELS[currentStage]}
+                {SENTENCE_INSPECTOR_STAGE_LABELS[currentStage]}
               </Text>
               {isLoading && (
                 <ActivityIndicator
@@ -161,9 +159,9 @@ export const SentenceInspectorModal = ({
             className="p-4 border-t border-border-default bg-bg-elevated safe-bottom"
             style={nativeWindFallbacks.borderTopDefault}
           >
-            {currentStage < 4 ? (
+            {currentStage < 3 ? (
               <TouchableOpacity
-                onPress={() => setCurrentStage((prev) => Math.min(prev + 1, 4))}
+                onPress={() => setCurrentStage((prev) => Math.min(prev + 1, 3))}
                 className="flex-row items-center justify-center py-3 border border-border-default rounded-lg bg-bg-surface"
                 style={nativeWindFallbacks.borderDefault}
               >

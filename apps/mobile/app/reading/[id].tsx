@@ -270,6 +270,7 @@ function ReadingScreen() {
   // Sentence Inspector State
   const [inspectorVisible, setInspectorVisible] = useState(false);
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
+  const [selectedUnclearInfo, setSelectedUnclearInfo] = useState<any | null>(null);
 
   // Image Lightbox State
   const [lightboxVisible, setLightboxVisible] = useState(false);
@@ -708,7 +709,7 @@ function ReadingScreen() {
     }
   };
 
-  const handleSentenceClick = (text: string) => {
+  const handleSentenceClick = (text: string, unclearInfo?: any) => {
     trackEvent({
       event_name: "reading_sentence_tap",
       module: "reading",
@@ -717,6 +718,7 @@ function ReadingScreen() {
       content_id: id,
     });
     setSelectedSentence(text);
+    setSelectedUnclearInfo(unclearInfo || null);
     setInspectorVisible(true);
   };
 
@@ -1085,7 +1087,9 @@ function ReadingScreen() {
           unclearSentenceMap={renderArticle?.unclearSentenceMap}
           getCollocations={getSentenceCollocations}
           onWordPress={handleWordClick}
-          onSentencePress={(text) => handleSentenceClick(text)}
+          onSentencePress={(text, _sentenceIndex, unclearInfo) =>
+            handleSentenceClick(text, unclearInfo)
+          }
           onImagePress={handleImagePress}
           onVisibleSentenceChange={handleVisibleSentenceChange}
         />
@@ -1237,8 +1241,12 @@ function ReadingScreen() {
       {/* Sentence Inspector Modal */}
       <SentenceInspectorModal
         visible={inspectorVisible}
-        onClose={() => setInspectorVisible(false)}
+        onClose={() => {
+          setInspectorVisible(false);
+          setSelectedUnclearInfo(null);
+        }}
         sentence={selectedSentence}
+        unclearType={selectedUnclearInfo?.unclear_choice}
       />
 
       {/* Image Lightbox */}

@@ -39,7 +39,11 @@ interface NativeReadingRendererProps {
     sentence: string,
     sentenceIndex: number,
   ) => void;
-  onSentencePress?: (sentence: string, sentenceIndex: number) => void;
+  onSentencePress?: (
+    sentence: string,
+    sentenceIndex: number,
+    unclearInfo?: unknown,
+  ) => void;
   onImagePress?: (imageUrl: string) => void;
   onVisibleSentenceChange?: (sentenceIndex: number) => void;
 }

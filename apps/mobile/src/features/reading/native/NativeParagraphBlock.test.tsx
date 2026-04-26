@@ -149,6 +149,37 @@ describe("NativeParagraphBlock", () => {
 
     expect(sentence.props.onPress).toBeUndefined();
   });
+
+  it("passes unclear sentence info through sentence-level taps", () => {
+    const onSentencePress = vi.fn();
+    const unclearInfo = { unclear_choice: "grammar", sentence_index: 4 };
+
+    const tree = renderTree(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={vi.fn()}
+        onWordPress={vi.fn()}
+        onSentencePress={onSentencePress}
+        unclearSentenceMap={{ 4: unclearInfo }}
+      />,
+    );
+
+    const sentence = tree.root.find(
+      (instance) => instance.type === "Pressable" && instance.props.testID === "sentence-4",
+    );
+
+    act(() => {
+      sentence.props.onPress();
+    });
+
+    expect(onSentencePress).toHaveBeenCalledWith(
+      "Focus on clarity.",
+      4,
+      unclearInfo,
+    );
+  });
 });
 
 describe("NativeImageBlock", () => {

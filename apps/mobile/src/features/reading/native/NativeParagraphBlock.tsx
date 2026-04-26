@@ -19,7 +19,11 @@ interface NativeParagraphBlockProps {
     sentence: string,
     sentenceIndex: number,
   ) => void;
-  onSentencePress?: (sentence: string, sentenceIndex: number) => void;
+  onSentencePress?: (
+    sentence: string,
+    sentenceIndex: number,
+    unclearInfo?: unknown,
+  ) => void;
 }
 
 export function NativeParagraphBlock({
@@ -40,6 +44,8 @@ export function NativeParagraphBlock({
       {node.sentences.map((sentence, offset) => {
         const sentenceIndex = node.sentenceStartIndex + offset;
 
+        const unclearInfo = unclearSentenceMap?.[sentenceIndex];
+
         return (
           <NativeSentence
             key={`${node.nodeId}:${sentenceIndex}`}
@@ -54,7 +60,9 @@ export function NativeParagraphBlock({
             onSentenceLayout={onSentenceLayout}
             onWordPress={onWordPress}
             onSentencePress={
-              unclearSentenceMap?.[sentenceIndex] ? onSentencePress : undefined
+              unclearInfo
+                ? (text, index) => onSentencePress?.(text, index, unclearInfo)
+                : undefined
             }
           />
         );
