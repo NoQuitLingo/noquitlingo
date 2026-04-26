@@ -32,6 +32,10 @@ import {
 import { audioService } from "../../src/services/AudioService";
 import { downloadService } from "../../src/services/DownloadService";
 import {
+  shouldRefreshEpisodeMetadata,
+  withFeedImageFallback,
+} from "../../src/features/podcast/episodeMetadata";
+import {
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_ACTIVE,
@@ -102,9 +106,9 @@ export default function PodcastPlayerScreen() {
     const downloadedEpisode = download?.episode;
     if (currentEpisode?.id === id) {
       const imageUrl =
-        currentEpisode.image_url ||
+        episode?.image_url ||
         downloadedEpisode?.image_url ||
-        episode?.image_url;
+        currentEpisode.image_url;
       return imageUrl === currentEpisode.image_url
         ? currentEpisode
         : { ...currentEpisode, image_url: imageUrl };
@@ -123,8 +127,10 @@ export default function PodcastPlayerScreen() {
       return;
     }
 
-    if (!currentEpisode.image_url && displayEpisode.image_url) {
-      usePodcastStore.getState().setEpisode(displayEpisode);
+    if (shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)) {
+      const episodeWithArtwork = withFeedImageFallback(displayEpisode);
+      usePodcastStore.getState().setEpisode(episodeWithArtwork);
+      audioService.updateEpisodeMetadata(episodeWithArtwork);
     }
   }, [displayEpisode, currentEpisode]);
 

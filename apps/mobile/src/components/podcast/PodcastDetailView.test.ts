@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { getEpisodeCardPresentation } from "./episodeCardPresentation";
 import {
+  shouldRefreshEpisodeMetadata,
+  withFeedImageFallback,
+} from "../../features/podcast/episodeMetadata";
+import {
   STYLE_CURRENT_EPISODE_CARD,
   STYLE_TINT_ACCENT_CARD,
 } from "./podcastStyles";
@@ -19,5 +23,72 @@ describe("PodcastDetailView episode card presentation", () => {
 
     expect(backgroundColor).toMatch(/^rgb\(/);
     expect(backgroundColor).not.toContain("28, 28, 30");
+  });
+
+  it("passes feed cover as episode image fallback for playback metadata", () => {
+    const episode = {
+      id: 1,
+      title: "Episode without own cover",
+      audio_url: "https://example.com/audio.mp3",
+    } as any;
+
+    const playableEpisode = withFeedImageFallback(
+      episode,
+      "https://example.com/feed.jpg",
+    );
+
+    expect(playableEpisode).toMatchObject({
+      id: 1,
+      image_url: "https://example.com/feed.jpg",
+    });
+  });
+
+  it("uses feed cover when episode artwork is blank", () => {
+    const episode = {
+      id: 1,
+      title: "Episode with blank cover",
+      audio_url: "https://example.com/audio.mp3",
+      image_url: "   ",
+    } as any;
+
+    const playableEpisode = withFeedImageFallback(
+      episode,
+      "https://example.com/feed.jpg",
+    );
+
+    expect(playableEpisode.image_url).toBe("https://example.com/feed.jpg");
+  });
+
+  it("trims episode artwork and keeps it ahead of feed fallback", () => {
+    const episode = {
+      id: 1,
+      title: "Episode with own cover",
+      audio_url: "https://example.com/audio.mp3",
+      image_url: "  https://example.com/episode.jpg  ",
+    } as any;
+
+    const playableEpisode = withFeedImageFallback(
+      episode,
+      "https://example.com/feed.jpg",
+    );
+
+    expect(playableEpisode.image_url).toBe("https://example.com/episode.jpg");
+  });
+
+  it("refreshes metadata when episode artwork replaces a feed fallback", () => {
+    const currentEpisode = {
+      id: 1,
+      title: "Episode with feed fallback",
+      audio_url: "https://example.com/audio.mp3",
+      image_url: "https://example.com/feed.jpg",
+    } as any;
+    const displayEpisode = {
+      ...currentEpisode,
+      image_url: "https://example.com/episode.jpg",
+    } as any;
+
+    expect(shouldRefreshEpisodeMetadata(currentEpisode, displayEpisode)).toBe(
+      true,
+    );
   });
 });

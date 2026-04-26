@@ -73,6 +73,13 @@ class AudioService {
 
     // If playing same episode, just toggle or ensure playing
     if (store.currentEpisode?.id === episode.id && this.player) {
+      if (
+        episode.image_url &&
+        episode.image_url !== store.currentEpisode.image_url
+      ) {
+        store.setEpisode(episode);
+        this.updateEpisodeMetadata(episode);
+      }
       if (!store.isPlaying) {
         void this.resume();
       }
@@ -156,6 +163,22 @@ class AudioService {
       this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
+    }
+  }
+
+  updateEpisodeMetadata(episode: PodcastEpisode) {
+    const currentEpisode = usePodcastStore.getState().currentEpisode;
+    if (!this.player || currentEpisode?.id !== episode.id) {
+      return;
+    }
+
+    try {
+      this.player.updateLockScreenMetadata(this.buildLockScreenMetadata(episode));
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to update lock screen metadata:",
+        this.describeSyncError(error),
+      );
     }
   }
 
@@ -480,7 +503,8 @@ class AudioService {
   private buildLockScreenMetadata(episode: PodcastEpisode): AudioMetadata {
     const richEpisode = episode as PodcastEpisodeMetadata;
     const artworkUrl = this.normalizeLockScreenArtworkUrl(
-      richEpisode.image_url || richEpisode.feed?.image_url,
+      this.cleanMetadataText(richEpisode.image_url) ||
+        this.cleanMetadataText(richEpisode.feed?.image_url),
     );
     const metadata: AudioMetadata = {
       albumTitle: "Podcast",

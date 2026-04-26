@@ -35,6 +35,7 @@ import {
 } from "lucide-react-native";
 import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../services/DownloadService";
+import { withFeedImageFallback } from "../../features/podcast/episodeMetadata";
 import * as Linking from "expo-linking";
 import { resolveTranscriptStatus } from "./transcriptStatus";
 import {
@@ -264,6 +265,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   onToggleFavorite,
   onAddToPlaylist,
 }: PodcastEpisodeRowProps) {
+  const playableEpisode = withFeedImageFallback(item, feedImageUrl);
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
@@ -384,7 +386,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     <TouchableOpacity
       className="mx-4 mb-1.5"
       activeOpacity={0.9}
-      onPress={() => onPlayEpisode(item)}
+      onPress={() => onPlayEpisode(playableEpisode)}
     >
       <View className={cardPresentation.className} style={cardPresentation.style}>
         <View className="flex-row items-center gap-3">
@@ -394,7 +396,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             isPlaying={isCurrentEpisodePlaying}
             isFinished={isFinished}
             isDownloading={isDownloading}
-            onPress={() => onPlayEpisode(item)}
+            onPress={() => onPlayEpisode(playableEpisode)}
           />
 
           <View className="flex-1 min-w-0">

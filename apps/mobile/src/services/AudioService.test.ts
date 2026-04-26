@@ -73,6 +73,7 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
     seekTo: vi.fn().mockResolvedValue(undefined),
     setActiveForLockScreen: vi.fn(),
     setPlaybackRate: vi.fn(),
+    updateLockScreenMetadata: vi.fn(),
     ...playerOverrides,
     currentStatus,
   };
@@ -356,6 +357,53 @@ describe("AudioService playback state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("refreshes lock screen metadata when an active episode gains cover art", () => {
+    usePodcastStore.getState().setEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+    } as any);
+
+    audioService.updateEpisodeMetadata({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+      image_url: "https://example.com/status.jpg",
+    } as any);
+
+    expect(player.updateLockScreenMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artworkUrl: "https://example.com/status.jpg",
+        title: "Status bar episode",
+      }),
+    );
+  });
+
+  it("replaces feed fallback artwork when same episode later has specific artwork", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+      image_url: "https://example.com/feed.jpg",
+    } as any);
+
+    await audioService.playEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+      image_url: "https://example.com/episode.jpg",
+    } as any);
+
+    expect(usePodcastStore.getState().currentEpisode?.image_url).toBe(
+      "https://example.com/episode.jpg",
+    );
+    expect(player.updateLockScreenMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artworkUrl: "https://example.com/episode.jpg",
+      }),
+    );
   });
 
   it("does not expose background buffering as a blocking loading state while audio is playing", async () => {
