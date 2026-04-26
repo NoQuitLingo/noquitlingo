@@ -1,21 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastStore } from "@lumoralingo/store";
-import { Audio } from "expo-av";
+import { createAudioPlayer } from "expo-audio";
 import { podcastApi } from "@lumoralingo/api";
 
-vi.mock("expo-av", () => ({
-  Audio: {
-    setAudioModeAsync: vi.fn(),
-    Sound: {
-      createAsync: vi.fn(),
-    },
-  },
-  InterruptionModeIOS: {
-    DoNotMix: "DoNotMix",
-  },
-  InterruptionModeAndroid: {
-    DoNotMix: "DoNotMix",
-  },
+vi.mock("expo-audio", () => ({
+  createAudioPlayer: vi.fn(),
+  setAudioModeAsync: vi.fn(),
 }));
 
 vi.mock("expo-file-system/legacy", () => ({
@@ -54,24 +44,56 @@ vi.mock("@lumoralingo/api", () => ({
 
 import { audioService } from "./AudioService";
 
-describe("AudioService playback state", () => {
-  const sound = {
-    pauseAsync: vi.fn().mockResolvedValue(undefined),
-    playAsync: vi.fn().mockResolvedValue(undefined),
-    setRateAsync: vi.fn().mockResolvedValue(undefined),
-    unloadAsync: vi.fn().mockResolvedValue(undefined),
-    getStatusAsync: vi.fn().mockResolvedValue({
-      isLoaded: true,
-      positionMillis: 1200,
-      durationMillis: 60000,
-    }),
+function createMockPlayer(overrides: Record<string, any> = {}) {
+  const { currentStatus: currentStatusOverride, ...playerOverrides } = overrides;
+  const currentStatus = {
+    currentTime: 1.2,
+    didJustFinish: false,
+    duration: 60,
+    isBuffering: false,
+    isLoaded: true,
+    playing: false,
+    ...(currentStatusOverride || {}),
   };
+  const player: Record<string, any> = {
+    addListener: vi.fn(() => ({ remove: vi.fn() })),
+    clearLockScreenControls: vi.fn(),
+    currentTime: currentStatus.currentTime,
+    duration: currentStatus.duration,
+    pause: vi.fn(() => {
+      player.playing = false;
+      player.currentStatus.playing = false;
+    }),
+    play: vi.fn(() => {
+      player.playing = true;
+      player.currentStatus.playing = true;
+    }),
+    playing: currentStatus.playing,
+    remove: vi.fn(),
+    seekTo: vi.fn().mockResolvedValue(undefined),
+    setActiveForLockScreen: vi.fn(),
+    setPlaybackRate: vi.fn(),
+    ...playerOverrides,
+    currentStatus,
+  };
+  return player;
+}
+
+describe("AudioService playback state", () => {
+  let player: Record<string, any>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(podcastApi.syncPosition).mockResolvedValue(undefined as any);
+    vi.mocked(podcastApi.session.end).mockResolvedValue(undefined as any);
+    vi.mocked(podcastApi.session.start).mockResolvedValue(undefined as any);
+    vi.mocked(podcastApi.session.update).mockResolvedValue(undefined as any);
+    player = createMockPlayer();
+    vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     usePodcastStore.getState().reset();
-    (audioService as any).sound = sound;
+    (audioService as any).player = player;
     (audioService as any).isLoaded = true;
+    (audioService as any).playbackSubscription = null;
     (audioService as any).sessionId = null;
     (audioService as any).lastUpdateTimestamp = 0;
     (audioService as any).playbackIntent = null;
@@ -86,24 +108,7 @@ describe("AudioService playback state", () => {
     expect(usePodcastStore.getState().isPlaying).toBe(false);
   });
 
-  it("keeps the UI paused while pauseAsync is still settling", async () => {
-    let resolvePause: (() => void) | undefined;
-    const delayedSound = {
-      ...sound,
-      pauseAsync: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            resolvePause = resolve;
-          }),
-      ),
-      getStatusAsync: vi.fn().mockResolvedValue({
-        isLoaded: true,
-        isPlaying: false,
-        positionMillis: 1200,
-        durationMillis: 60000,
-      }),
-    };
-    (audioService as any).sound = delayedSound;
+  it("keeps the UI paused while the native pause command is pending", async () => {
     usePodcastStore.getState().setIsPlaying(true);
 
     const pausePromise = audioService.pause();
@@ -111,15 +116,15 @@ describe("AudioService playback state", () => {
     expect(usePodcastStore.getState().isPlaying).toBe(false);
 
     await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 1.2,
+      didJustFinish: false,
+      duration: 60,
       isLoaded: true,
-      isPlaying: true,
       isBuffering: false,
-      positionMillis: 1200,
-      durationMillis: 60000,
+      playing: true,
     });
     expect(usePodcastStore.getState().isPlaying).toBe(false);
 
-    resolvePause?.();
     await pausePromise;
     expect(usePodcastStore.getState().isPlaying).toBe(false);
   });
@@ -127,17 +132,6 @@ describe("AudioService playback state", () => {
   it("returns from pause before the native pause call settles", async () => {
     vi.useFakeTimers();
     try {
-      let resolvePause: (() => void) | undefined;
-      const delayedSound = {
-        ...sound,
-        pauseAsync: vi.fn(
-          () =>
-            new Promise<void>((resolve) => {
-              resolvePause = resolve;
-            }),
-        ),
-      };
-      (audioService as any).sound = delayedSound;
       usePodcastStore.getState().setIsPlaying(true);
 
       let pauseReturned = false;
@@ -148,12 +142,11 @@ describe("AudioService playback state", () => {
 
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect(pauseReturned).toBe(true);
-      expect(delayedSound.pauseAsync).not.toHaveBeenCalled();
+      expect(player.pause).not.toHaveBeenCalled();
 
       await vi.runOnlyPendingTimersAsync();
-      expect(delayedSound.pauseAsync).toHaveBeenCalledOnce();
+      expect(player.pause).toHaveBeenCalledOnce();
 
-      resolvePause?.();
       await pausePromise;
     } finally {
       vi.useRealTimers();
@@ -218,14 +211,7 @@ describe("AudioService playback state", () => {
   it("sets the episode immediately but defers native loading when playback starts", async () => {
     vi.useFakeTimers();
     try {
-      let resolveCreate: (() => void) | undefined;
-      const createAsync = vi.mocked(Audio.Sound.createAsync);
-      createAsync.mockReturnValue(
-        new Promise<any>((resolve) => {
-          resolveCreate = () => resolve({ sound });
-        }),
-      );
-      (audioService as any).sound = null;
+      (audioService as any).player = null;
       (audioService as any).isLoaded = false;
 
       const playPromise = audioService.playEpisode({
@@ -237,14 +223,49 @@ describe("AudioService playback state", () => {
 
       expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
       expect(usePodcastStore.getState().isBuffering).toBe(true);
-      expect(createAsync).not.toHaveBeenCalled();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
 
       await vi.runOnlyPendingTimersAsync();
-      expect(createAsync).toHaveBeenCalledOnce();
+      expect(createAudioPlayer).toHaveBeenCalledOnce();
+      expect(player.play).toHaveBeenCalledOnce();
 
-      resolveCreate?.();
       await playPromise;
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cleans up the native player if playback setup fails", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const failedPlayer = createMockPlayer({
+        seekTo: vi.fn().mockRejectedValue(new Error("seek failed")),
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(failedPlayer as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        {
+          id: 45,
+          title: "Failed episode",
+          audio_url: "https://example.com/fail.mp3",
+          duration_seconds: 60,
+        } as any,
+        12,
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(failedPlayer.clearLockScreenControls).toHaveBeenCalledOnce();
+      expect(failedPlayer.remove).toHaveBeenCalledOnce();
+      expect((audioService as any).player).toBeNull();
+      expect((audioService as any).isLoaded).toBe(false);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+    } finally {
+      error.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -261,15 +282,13 @@ describe("AudioService playback state", () => {
     await (audioService as any).setRate(1.5);
 
     expect(usePodcastStore.getState().playbackRate).toBe(1.5);
-    expect(sound.setRateAsync).toHaveBeenCalledWith(1.5, true);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5, "high");
   });
 
   it("starts new episodes with the selected playback rate", async () => {
     vi.useFakeTimers();
     try {
-      const createAsync = vi.mocked(Audio.Sound.createAsync);
-      createAsync.mockResolvedValue({ sound } as any);
-      (audioService as any).sound = null;
+      (audioService as any).player = null;
       (audioService as any).isLoaded = false;
       usePodcastStore.getState().setRate(1.25);
 
@@ -283,14 +302,57 @@ describe("AudioService playback state", () => {
       await vi.runOnlyPendingTimersAsync();
       await playPromise;
 
-      expect(createAsync).toHaveBeenCalledWith(
+      expect(createAudioPlayer).toHaveBeenCalledWith(
         { uri: "https://example.com/fast.mp3" },
-        expect.objectContaining({
-          rate: 1.25,
-          shouldCorrectPitch: true,
-        }),
-        expect.any(Function),
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
       );
+      expect(player.setPlaybackRate).toHaveBeenCalledWith(1.25, "high");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("registers the active podcast episode for system lock screen controls", async () => {
+    vi.useFakeTimers();
+    try {
+      const player = createMockPlayer({
+        currentStatus: {
+          currentTime: 0,
+          playing: true,
+        },
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(player as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 44,
+        title: "Status bar episode",
+        audio_url: "https://example.com/status.mp3",
+        image_url: "https://example.com/status.jpg",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://example.com/status.mp3" },
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
+      );
+      expect(player.setActiveForLockScreen).toHaveBeenCalledWith(
+        true,
+        expect.objectContaining({
+          title: "Status bar episode",
+          artist: "LumoraLingo Podcast",
+          artworkUrl: "https://example.com/status.jpg",
+        }),
+        expect.objectContaining({
+          showSeekBackward: true,
+          showSeekForward: true,
+        }),
+      );
+      expect(player.play).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }
@@ -301,14 +363,51 @@ describe("AudioService playback state", () => {
     usePodcastStore.getState().setBuffering(false);
 
     await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 2,
+      didJustFinish: false,
+      duration: 60,
       isLoaded: true,
-      isPlaying: true,
       isBuffering: true,
-      positionMillis: 2000,
-      durationMillis: 60000,
+      playing: true,
     });
 
     expect(usePodcastStore.getState().isPlaying).toBe(true);
     expect(usePodcastStore.getState().isBuffering).toBe(false);
+  });
+
+  it("syncs position when system media controls pause playback", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).sessionId = 123;
+      (audioService as any).deviceId = "device-a";
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://example.com/audio.mp3",
+      } as any);
+      usePodcastStore.getState().setIsPlaying(true);
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 8.5,
+        didJustFinish: false,
+        duration: 60,
+        isBuffering: false,
+        isLoaded: true,
+        playing: false,
+      });
+
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(podcastApi.syncPosition).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(podcastApi.syncPosition).toHaveBeenCalledWith(
+        42,
+        8.5,
+        "device-a",
+        "ios",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

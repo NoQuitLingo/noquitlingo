@@ -27,17 +27,13 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.lumoralingo.practice",
-      "permissions": [
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "INTERNET"
-      ]
+      "permissions": ["INTERNET"]
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
-    "plugins": ["expo-router"],
+    "plugins": ["expo-router", "./plugins/with-expo-audio-playback"],
     "extra": {
       "router": {},
       "eas": {

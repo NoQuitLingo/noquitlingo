@@ -1,4 +1,10 @@
-import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from "expo-av";
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioMetadata,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import {
   usePodcastStore,
   useDownloadStore,
@@ -13,8 +19,25 @@ import {
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
 
+const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
+const LOCK_SCREEN_OPTIONS = {
+  showSeekBackward: true,
+  showSeekForward: true,
+};
+
+type PodcastEpisodeMetadata = PodcastEpisode & {
+  author?: string | null;
+  feed?: {
+    image_url?: string | null;
+    title?: string | null;
+  } | null;
+  feed_title?: string | null;
+  podcast_title?: string | null;
+};
+
 class AudioService {
-  private sound: Audio.Sound | null = null;
+  private player: AudioPlayer | null = null;
+  private playbackSubscription: { remove: () => void } | null = null;
   private isLoaded = false;
   private _statusUpdateInterval: NodeJS.Timeout | null = null;
 
@@ -31,14 +54,13 @@ class AudioService {
 
   async init() {
     try {
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        staysActiveInBackground: true,
-        playsInSilentModeIOS: true,
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        shouldDuckAndroid: true,
-        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-        playThroughEarpieceAndroid: false,
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: "doNotMix",
+        interruptionModeAndroid: "doNotMix",
+        shouldRouteThroughEarpiece: false,
       });
     } catch (e) {
       console.error("AudioService init failed:", e);
@@ -50,7 +72,7 @@ class AudioService {
     const playbackRate = this.getPreferredPlaybackRate();
 
     // If playing same episode, just toggle or ensure playing
-    if (store.currentEpisode?.id === episode.id && this.sound) {
+    if (store.currentEpisode?.id === episode.id && this.player) {
       if (!store.isPlaying) {
         void this.resume();
       }
@@ -69,7 +91,7 @@ class AudioService {
     await this.deferNativeAudioWork();
 
     // Unload existing after yielding so route transitions and taps stay responsive.
-    if (this.sound) {
+    if (this.player) {
       await this.unload();
     }
 
@@ -102,19 +124,20 @@ class AudioService {
     this.lastApiSyncTimestamp = Date.now();
 
     try {
-      const { sound } = await Audio.Sound.createAsync(
-        { uri },
-        {
-          shouldPlay: true,
-          positionMillis: startPosition * 1000,
-          rate: playbackRate,
-          shouldCorrectPitch: true,
-        },
+      const player = createAudioPlayer({ uri }, { updateInterval: 500 });
+
+      this.player = player;
+      this.isLoaded = true;
+      this.playbackSubscription = player.addListener(
+        "playbackStatusUpdate",
         this.onPlaybackStatusUpdate,
       );
-
-      this.sound = sound;
-      this.isLoaded = true;
+      player.setPlaybackRate(playbackRate, "high");
+      this.setActiveLockScreenControls(player, episode);
+      if (startPosition > 0) {
+        await player.seekTo(startPosition);
+      }
+      player.play();
       store.setIsPlaying(true);
       store.setBuffering(false);
 
@@ -129,6 +152,7 @@ class AudioService {
       }
     } catch (error) {
       console.error("Failed to load sound", error);
+      this.cleanupNativePlayer();
       this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
@@ -136,50 +160,47 @@ class AudioService {
   }
 
   async pause() {
-    if (this.sound && this.isLoaded) {
+    if (this.player && this.isLoaded) {
       const commandId = ++this.audioCommandId;
-      const sound = this.sound;
+      const player = this.player;
       const store = usePodcastStore.getState();
       this.playbackIntent = false;
       store.setIsPlaying(false);
       store.setBuffering(false);
 
       this.runDeferredAudioCommand(async () => {
-        if (commandId !== this.audioCommandId || sound !== this.sound) {
+        if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
-        await sound.pauseAsync();
-        if (commandId !== this.audioCommandId || sound !== this.sound) {
+        player.pause();
+        if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
         store.setIsPlaying(false);
         // Sync immediately on pause without keeping the UI press blocked.
-        const status = await sound.getStatusAsync();
-        if (status.isLoaded) {
-          if ((status as any).isPlaying === false) {
-            this.playbackIntent = null;
-          }
-          this.scheduleSessionSync(status.positionMillis / 1000);
+        if (!player.playing) {
+          this.playbackIntent = null;
         }
+        this.scheduleSessionSync(this.getPlayerPositionSeconds(player));
       });
     }
   }
 
   async resume() {
-    if (this.sound && this.isLoaded) {
+    if (this.player && this.isLoaded) {
       const commandId = ++this.audioCommandId;
-      const sound = this.sound;
+      const player = this.player;
       const store = usePodcastStore.getState();
       this.playbackIntent = true;
       store.setIsPlaying(true);
       this.lastUpdateTimestamp = Date.now(); // Reset timestamp to avoid huge delta
 
       this.runDeferredAudioCommand(async () => {
-        if (commandId !== this.audioCommandId || sound !== this.sound) {
+        if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
-        await sound.playAsync();
-        if (commandId !== this.audioCommandId || sound !== this.sound) {
+        player.play();
+        if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
         store.setIsPlaying(true);
@@ -188,13 +209,11 @@ class AudioService {
   }
 
   async seek(millis: number) {
-    if (this.sound && this.isLoaded) {
-      const status = await this.sound.getStatusAsync();
-      if (status.isLoaded) {
-        const durationMillis = status.durationMillis || millis;
-        const safeMillis = Math.max(0, Math.min(millis, durationMillis));
-        await this.sound.setPositionAsync(safeMillis);
-      }
+    if (this.player && this.isLoaded) {
+      const durationMillis =
+        this.getPlayerDurationSeconds(this.player) * 1000 || millis;
+      const safeMillis = Math.max(0, Math.min(millis, durationMillis));
+      await this.player.seekTo(safeMillis / 1000);
       // Sync after seek? Maybe not strictly necessary, update interval will catch it
     }
   }
@@ -204,20 +223,21 @@ class AudioService {
     usePodcastStore.getState().setRate(safeRate);
     useSettingsStore.getState().setPodcastSpeed(safeRate);
 
-    if (this.sound && this.isLoaded) {
-      await this.sound.setRateAsync(safeRate, true);
+    if (this.player && this.isLoaded) {
+      this.player.setPlaybackRate(safeRate, "high");
     }
   }
 
   async unload() {
-    if (this.sound) {
+    if (this.player) {
       this.clearPendingSessionSync();
+      this.playbackSubscription?.remove();
+      this.playbackSubscription = null;
       // End session if active
       if (this.sessionId) {
         try {
           // Get final status if possible
-          const status = await this.sound.getStatusAsync();
-          const pos = status.isLoaded ? status.positionMillis / 1000 : 0;
+          const pos = this.getPlayerPositionSeconds(this.player);
           await this.endSession(pos, false); // Unload = stop = not finished (unless already finished)
         } catch (e) {
           console.warn("Error getting status on unload:", e);
@@ -226,20 +246,15 @@ class AudioService {
         }
       }
 
-      await this.sound.unloadAsync();
-      this.sound = null;
-      this.isLoaded = false;
+      this.cleanupNativePlayer(this.player);
       this.playbackIntent = null;
     }
   }
 
   async checkpoint() {
-    if (this.sound && this.isLoaded && this.sessionId) {
+    if (this.player && this.isLoaded && this.sessionId) {
       try {
-        const status = await this.sound.getStatusAsync();
-        if (status.isLoaded) {
-          await this.syncSession(status.positionMillis / 1000);
-        }
+        await this.syncSession(this.getPlayerPositionSeconds(this.player));
       } catch (e) {
         console.warn("[AudioService] Checkpoint failed:", e);
       }
@@ -269,17 +284,20 @@ class AudioService {
     return scopedKey;
   }
 
-  private onPlaybackStatusUpdate = async (status: any) => {
+  private onPlaybackStatusUpdate = async (status: AudioStatus) => {
     const store = usePodcastStore.getState();
 
     if (status.isLoaded) {
-      const effectiveIsPlaying = this.getEffectiveIsPlaying(status.isPlaying);
-      store.setProgress(status.positionMillis, status.durationMillis || 1);
+      const wasPlaying = store.isPlaying;
+      const effectiveIsPlaying = this.getEffectiveIsPlaying(status.playing);
+      const positionMillis = status.currentTime * 1000;
+      const durationMillis = Math.max(1, status.duration * 1000 || 1);
+      store.setProgress(positionMillis, durationMillis);
       store.setIsPlaying(effectiveIsPlaying);
       store.setBuffering(Boolean(status.isBuffering && !effectiveIsPlaying));
 
       // Track listened time
-      if (status.isPlaying) {
+      if (status.playing) {
         const now = Date.now();
         if (this.lastUpdateTimestamp > 0) {
           const delta = (now - this.lastUpdateTimestamp) / 1000;
@@ -296,7 +314,7 @@ class AudioService {
           now - this.lastApiSyncTimestamp > 10000 &&
           this.listenedSeconds > 0
         ) {
-          this.syncSession(status.positionMillis / 1000);
+          this.syncSession(status.currentTime);
           this.lastApiSyncTimestamp = now;
         }
 
@@ -304,38 +322,33 @@ class AudioService {
         if (now - this.lastLocalSaveTimestamp > 1000) {
           const currentEpisode = store.currentEpisode;
           if (currentEpisode) {
-            // Fire and forget
-            this.getPodcastPositionStorageKey(currentEpisode.id)
-              .then((storageKey) =>
-                AsyncStorage.setItem(
-                  storageKey,
-                  (status.positionMillis / 1000).toString(),
-                ),
-              )
-              .catch(() => {});
+            this.saveLocalPodcastPosition(currentEpisode, status.currentTime);
             this.lastLocalSaveTimestamp = now;
           }
         }
       } else {
+        if (wasPlaying && !effectiveIsPlaying) {
+          this.saveLocalPodcastPosition(store.currentEpisode, status.currentTime);
+          this.scheduleSessionSync(status.currentTime);
+        }
         this.lastUpdateTimestamp = 0;
       }
 
       // Mark as finished if very close to end (3-second buffer for playback rate edge cases)
       // This prevents 95% stuck issue when using 1.5x or 2x speed
-      const positionSec = status.positionMillis / 1000;
-      const durationSec = (status.durationMillis || 1) / 1000;
+      const positionSec = status.currentTime;
+      const durationSec = status.duration || 1;
       const isNearEnd = positionSec >= durationSec - 3;
 
       if (status.didJustFinish || isNearEnd) {
         store.setIsPlaying(false);
+        this.clearLockScreenControls();
         // End session if not already handled
         if (this.sessionId) {
           await this.endSession(durationSec, true); // Use full duration when finished
         }
         // Here we could auto-play next logic
       }
-    } else if (status.error) {
-      console.error(`Player Error: ${status.error}`);
     }
   };
 
@@ -397,6 +410,107 @@ class AudioService {
     }
 
     return this.playbackIntent;
+  }
+
+  private cleanupNativePlayer(player = this.player) {
+    this.playbackSubscription?.remove();
+    this.playbackSubscription = null;
+    if (player) {
+      this.clearLockScreenControls(player);
+      player.remove();
+    }
+    if (player === this.player) {
+      this.player = null;
+    }
+    this.isLoaded = false;
+  }
+
+  private saveLocalPodcastPosition(
+    episode: PodcastEpisode | null | undefined,
+    positionSeconds: number,
+  ) {
+    if (!episode) return;
+    this.getPodcastPositionStorageKey(episode.id)
+      .then((storageKey) =>
+        AsyncStorage.setItem(storageKey, positionSeconds.toString()),
+      )
+      .catch(() => {});
+  }
+
+  private setActiveLockScreenControls(
+    player: AudioPlayer,
+    episode: PodcastEpisode,
+  ) {
+    try {
+      player.setActiveForLockScreen(
+        true,
+        this.buildLockScreenMetadata(episode),
+        LOCK_SCREEN_OPTIONS,
+      );
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to activate lock screen controls:",
+        this.describeSyncError(error),
+      );
+    }
+  }
+
+  private clearLockScreenControls(player = this.player) {
+    if (!player) return;
+    try {
+      player.clearLockScreenControls();
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to clear lock screen controls:",
+        this.describeSyncError(error),
+      );
+    }
+  }
+
+  private getPlayerPositionSeconds(player: AudioPlayer) {
+    const position = player.currentStatus?.currentTime ?? player.currentTime;
+    return Number.isFinite(position) ? Math.max(0, position) : 0;
+  }
+
+  private getPlayerDurationSeconds(player: AudioPlayer) {
+    const duration = player.currentStatus?.duration ?? player.duration;
+    return Number.isFinite(duration) ? Math.max(0, duration) : 0;
+  }
+
+  private buildLockScreenMetadata(episode: PodcastEpisode): AudioMetadata {
+    const richEpisode = episode as PodcastEpisodeMetadata;
+    const artworkUrl = this.normalizeLockScreenArtworkUrl(
+      richEpisode.image_url || richEpisode.feed?.image_url,
+    );
+    const metadata: AudioMetadata = {
+      albumTitle: "Podcast",
+      artist:
+        this.cleanMetadataText(richEpisode.feed_title) ||
+        this.cleanMetadataText(richEpisode.podcast_title) ||
+        this.cleanMetadataText(richEpisode.feed?.title) ||
+        this.cleanMetadataText(richEpisode.author) ||
+        DEFAULT_PODCAST_ARTIST,
+      title: this.cleanMetadataText(richEpisode.title) || "Podcast Episode",
+    };
+
+    if (artworkUrl) {
+      metadata.artworkUrl = artworkUrl;
+    }
+
+    return metadata;
+  }
+
+  private cleanMetadataText(value?: string | null) {
+    const trimmed = value?.trim();
+    return trimmed || undefined;
+  }
+
+  private normalizeLockScreenArtworkUrl(value?: string | null) {
+    const trimmed = value?.trim();
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+      return undefined;
+    }
+    return trimmed;
   }
 
   private async syncSession(position: number) {
