@@ -58,6 +58,7 @@ describe("AudioService playback state", () => {
   const sound = {
     pauseAsync: vi.fn().mockResolvedValue(undefined),
     playAsync: vi.fn().mockResolvedValue(undefined),
+    setRateAsync: vi.fn().mockResolvedValue(undefined),
     unloadAsync: vi.fn().mockResolvedValue(undefined),
     getStatusAsync: vi.fn().mockResolvedValue({
       isLoaded: true,
@@ -254,6 +255,45 @@ describe("AudioService playback state", () => {
     await audioService.resume();
 
     expect(usePodcastStore.getState().isPlaying).toBe(true);
+  });
+
+  it("applies playback rate to the loaded native sound", async () => {
+    await (audioService as any).setRate(1.5);
+
+    expect(usePodcastStore.getState().playbackRate).toBe(1.5);
+    expect(sound.setRateAsync).toHaveBeenCalledWith(1.5, true);
+  });
+
+  it("starts new episodes with the selected playback rate", async () => {
+    vi.useFakeTimers();
+    try {
+      const createAsync = vi.mocked(Audio.Sound.createAsync);
+      createAsync.mockResolvedValue({ sound } as any);
+      (audioService as any).sound = null;
+      (audioService as any).isLoaded = false;
+      usePodcastStore.getState().setRate(1.25);
+
+      const playPromise = audioService.playEpisode({
+        id: 43,
+        title: "Fast episode",
+        audio_url: "https://example.com/fast.mp3",
+        duration_seconds: 60,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(createAsync).toHaveBeenCalledWith(
+        { uri: "https://example.com/fast.mp3" },
+        expect.objectContaining({
+          rate: 1.25,
+          shouldCorrectPitch: true,
+        }),
+        expect.any(Function),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not expose background buffering as a blocking loading state while audio is playing", async () => {

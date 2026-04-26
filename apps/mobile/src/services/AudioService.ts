@@ -1,5 +1,9 @@
 import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from "expo-av";
-import { usePodcastStore, useDownloadStore } from "@lumoralingo/store";
+import {
+  usePodcastStore,
+  useDownloadStore,
+  useSettingsStore,
+} from "@lumoralingo/store";
 import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -43,6 +47,7 @@ class AudioService {
 
   async playEpisode(episode: PodcastEpisode, startPosition = 0) {
     const store = usePodcastStore.getState();
+    const playbackRate = this.getPreferredPlaybackRate();
 
     // If playing same episode, just toggle or ensure playing
     if (store.currentEpisode?.id === episode.id && this.sound) {
@@ -54,6 +59,7 @@ class AudioService {
 
     ++this.audioCommandId;
     this.clearPendingSessionSync();
+    store.setRate(playbackRate);
 
     // Update Store
     store.setEpisode(episode);
@@ -101,6 +107,8 @@ class AudioService {
         {
           shouldPlay: true,
           positionMillis: startPosition * 1000,
+          rate: playbackRate,
+          shouldCorrectPitch: true,
         },
         this.onPlaybackStatusUpdate,
       );
@@ -188,6 +196,16 @@ class AudioService {
         await this.sound.setPositionAsync(safeMillis);
       }
       // Sync after seek? Maybe not strictly necessary, update interval will catch it
+    }
+  }
+
+  async setRate(rate: number) {
+    const safeRate = this.normalizePlaybackRate(rate);
+    usePodcastStore.getState().setRate(safeRate);
+    useSettingsStore.getState().setPodcastSpeed(safeRate);
+
+    if (this.sound && this.isLoaded) {
+      await this.sound.setRateAsync(safeRate, true);
     }
   }
 
@@ -335,6 +353,22 @@ class AudioService {
         console.warn("[AudioService] Deferred audio command failed:", error);
       });
     }, 0);
+  }
+
+  private getPreferredPlaybackRate() {
+    const storeRate = this.normalizePlaybackRate(
+      usePodcastStore.getState().playbackRate,
+    );
+    if (storeRate !== 1) {
+      return storeRate;
+    }
+
+    return this.normalizePlaybackRate(useSettingsStore.getState().podcastSpeed);
+  }
+
+  private normalizePlaybackRate(rate: number) {
+    if (!Number.isFinite(rate)) return 1;
+    return Math.min(2, Math.max(0.5, rate));
   }
 
   private scheduleSessionSync(position: number) {

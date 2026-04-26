@@ -68,3 +68,13 @@ export const STYLE_PLAYER_PRIMARY_BUTTON: ViewStyle = {
 export const STYLE_PLAYER_COVER_FALLBACK: ViewStyle = {
   backgroundColor: "rgb(238, 241, 245)",
 };
+
+export const STYLE_PLAYER_SPEED_OPTION: ViewStyle = {
+  backgroundColor: "rgba(244, 245, 247, 0.82)",
+  borderColor: "rgb(221, 225, 231)",
+};
+
+export const STYLE_PLAYER_SPEED_ACTIVE: ViewStyle = {
+  backgroundColor: ACCENT_PRIMARY_HEX,
+  borderColor: ACCENT_PRIMARY_HEX,
+};

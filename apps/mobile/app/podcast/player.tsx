@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { podcastApi } from "@lumoralingo/api";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   Play,
@@ -19,6 +19,7 @@ import {
   SkipForward,
   Download,
   CheckCircle,
+  Gauge,
 } from "lucide-react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import {
@@ -33,11 +34,17 @@ import { downloadService } from "../../src/services/DownloadService";
 import {
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_PRIMARY_BUTTON,
+  STYLE_PLAYER_SPEED_ACTIVE,
+  STYLE_PLAYER_SPEED_OPTION,
 } from "../../src/components/podcast/podcastStyles";
 import {
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
 } from "../../src/navigation/routes";
+import {
+  getPodcastPlayerPrimaryActions,
+  PODCAST_PLAYBACK_SPEED_OPTIONS,
+} from "../../src/features/podcast/playerControls";
 
 const PLAYER_ICON_COLOR = "#ffffff";
 
@@ -49,6 +56,7 @@ export default function PodcastPlayerScreen() {
   const router = useRouter();
   const id = parseInt(episodeId, 10);
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
+  const [openPanel, setOpenPanel] = useState<"speed" | null>(null);
 
   // Guard against invalid ID
   if (!episodeId || isNaN(id)) {
@@ -83,6 +91,7 @@ export default function PodcastPlayerScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const { position, duration } = usePodcastStore(selectProgress);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
+  const playbackRate = usePodcastStore((state) => state.playbackRate);
 
   // Download State
   const download = useDownloadStore((state) => state.downloads[id]);
@@ -131,6 +140,11 @@ export default function PodcastPlayerScreen() {
     await audioService.seek(millis);
   };
 
+  const setPlaybackRate = (rate: number) => {
+    void audioService.setRate(rate);
+    setOpenPanel(null);
+  };
+
   const handleDownload = () => {
     if (download) {
       downloadService.deleteDownload(id);
@@ -158,6 +172,8 @@ export default function PodcastPlayerScreen() {
   if (!displayEpisode) return null;
 
   const progressPercent = duration > 0 ? (position / duration) * 100 : 0;
+  const activeSpeed = playbackRate;
+  const primaryActions = getPodcastPlayerPrimaryActions({ playbackRate });
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base">
@@ -182,7 +198,7 @@ export default function PodcastPlayerScreen() {
 
       <View className="flex-1 justify-center items-center px-8">
         {/* Artwork */}
-        <View className="w-72 h-72 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-10 overflow-hidden">
+        <View className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden">
           {displayEpisode.image_url ? (
             <Image
               source={{ uri: displayEpisode.image_url }}
@@ -216,7 +232,7 @@ export default function PodcastPlayerScreen() {
         </View>
 
         {/* Progress */}
-        <View className="w-full mb-10">
+        <View className="w-full mb-6">
           <View className="h-1 bg-bg-elevated rounded-full mb-2 overflow-hidden">
             <View
               className="h-full bg-accent-primary"
@@ -231,6 +247,92 @@ export default function PodcastPlayerScreen() {
               {formatDuration((duration - position) / 60000)}
             </Text>
           </View>
+        </View>
+
+        {/* Actions */}
+        <View className="w-full mb-8">
+          <View className="flex-row justify-center gap-2">
+            {primaryActions.map((action) => (
+              <TouchableOpacity
+                key={action.key}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: openPanel === action.key }}
+                onPress={() =>
+                  setOpenPanel((current) =>
+                    current === action.key ? null : action.key,
+                  )
+                }
+                className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
+                style={
+                  openPanel === action.key
+                    ? STYLE_PLAYER_SPEED_ACTIVE
+                    : STYLE_PLAYER_SPEED_OPTION
+                }
+              >
+                <Gauge
+                  size={15}
+                  color={openPanel === action.key ? "#ffffff" : "#6b7280"}
+                />
+                <Text
+                  className={`text-xs font-bold ${
+                    openPanel === action.key ? "text-white" : "text-text-muted"
+                  }`}
+                >
+                  {action.label}
+                </Text>
+                <Text
+                  className={`font-mono text-xs font-bold ${
+                    openPanel === action.key ? "text-white" : "text-text-primary"
+                  }`}
+                >
+                  {action.value}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {openPanel === "speed" ? (
+            <View
+              className="mt-3 rounded-2xl border p-3"
+              style={STYLE_PLAYER_SPEED_OPTION}
+            >
+              <View className="mb-3 flex-row items-center justify-between">
+                <Text className="text-text-primary text-sm font-bold">
+                  Playback speed
+                </Text>
+                <Text className="text-text-muted text-xs">
+                  Applies to this and future episodes
+                </Text>
+              </View>
+              <View className="flex-row flex-wrap justify-center gap-2">
+                {PODCAST_PLAYBACK_SPEED_OPTIONS.map((speed) => {
+                  const selected = Math.abs(activeSpeed - speed) < 0.001;
+                  return (
+                    <TouchableOpacity
+                      key={speed}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => setPlaybackRate(speed)}
+                      className="h-9 min-w-[48px] rounded-full border px-3 items-center justify-center"
+                      style={
+                        selected
+                          ? STYLE_PLAYER_SPEED_ACTIVE
+                          : STYLE_PLAYER_SPEED_OPTION
+                      }
+                    >
+                      <Text
+                        className={`font-mono text-xs font-bold ${
+                          selected ? "text-white" : "text-text-secondary"
+                        }`}
+                      >
+                        {speed}x
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {/* Controls */}
