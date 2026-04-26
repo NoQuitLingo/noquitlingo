@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "dev": "cross-env EXPO_OFFLINE=1 expo start",
-    "start": "cross-env EXPO_OFFLINE=1 expo start",
+    "dev": "expo start --go --lan",
+    "start": "expo start --go --lan",
+    "dev:offline": "cross-env EXPO_OFFLINE=1 expo start --localhost",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
