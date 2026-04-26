@@ -1,0 +1,24 @@
+export const formatReadingMetaLine = ({
+  filename,
+  sentenceCount,
+  wordCount,
+}: {
+  filename?: string | null;
+  sentenceCount?: number | null;
+  wordCount?: number | null;
+}) => {
+  const parts: string[] = [];
+  if (filename?.trim()) {
+    parts.push(filename.trim());
+  }
+  if (typeof sentenceCount === "number" && sentenceCount > 0) {
+    parts.push(`${sentenceCount} sentence${sentenceCount === 1 ? "" : "s"}`);
+  }
+  if (typeof wordCount === "number" && wordCount > 0) {
+    parts.push(`${wordCount} word${wordCount === 1 ? "" : "s"}`);
+  }
+  return parts.join(" · ");
+};
+
+export const formatLookupButtonLabel = (count: number) =>
+  count > 0 ? `LOOKUPS ${count}` : "LOOKUPS";

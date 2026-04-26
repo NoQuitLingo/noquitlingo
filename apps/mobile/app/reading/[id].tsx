@@ -64,6 +64,10 @@ import {
 } from "../../src/features/reading/markerMode";
 import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
 import {
+  formatLookupButtonLabel,
+  formatReadingMetaLine,
+} from "../../src/features/reading/readingHeader";
+import {
   getReaderLoadRestorePlan,
   getResumeSentenceIndex,
   isReaderBootstrapReady,
@@ -587,6 +591,16 @@ function ReadingScreen() {
     return extractCustomWordbookHighlights(article.content, activeWordbookSet);
   }, [activeWordbookSet, article?.content]);
 
+  const readingMetaLine = useMemo(
+    () =>
+      formatReadingMetaLine({
+        filename: article?.metadata?.filename,
+        sentenceCount: article?.sentence_count,
+        wordCount: article?.word_count,
+      }),
+    [article?.metadata?.filename, article?.sentence_count, article?.word_count],
+  );
+
   const visibleHighlightSet = useMemo(() => {
     const highlightFilter = HIGHLIGHT_OPTIONS[highlightOptionIndex];
     return buildVisibleReadingHighlightSet({
@@ -989,7 +1003,7 @@ function ReadingScreen() {
             onPress={() => setLookupVisible(true)}
           >
             <Text className="text-text-secondary font-bold text-[11px]">
-              LOOKUPS
+              {formatLookupButtonLabel(lookupItems.length)}
             </Text>
           </TouchableOpacity>
 
@@ -1020,6 +1034,20 @@ function ReadingScreen() {
             <Settings color="#4b5563" size={24} />
           </TouchableOpacity>
         </View>
+      </View>
+
+      <View
+        className="border-b border-border-default bg-bg-base px-4 py-3"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
+        <Text className="text-text-primary font-serif text-lg" numberOfLines={2}>
+          {article.title}
+        </Text>
+        {readingMetaLine ? (
+          <Text className="text-text-muted text-xs font-mono mt-1" numberOfLines={1}>
+            {readingMetaLine}
+          </Text>
+        ) : null}
       </View>
 
       {isContentReviewMode ? (
@@ -1094,6 +1122,16 @@ function ReadingScreen() {
           onVisibleSentenceChange={handleVisibleSentenceChange}
         />
       </View>
+
+      <TouchableOpacity
+        className="absolute bottom-6 right-4 rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={() => rendererRef.current?.jumpToSentence(0)}
+      >
+        <Text className="text-text-secondary text-[10px] font-bold uppercase">
+          Top
+        </Text>
+      </TouchableOpacity>
 
       {/* Settings Modal */}
       <Modal
