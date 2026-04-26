@@ -51,7 +51,11 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   }
 
   if (pathname === "/review-queue") {
-    return withQuery(tabNavigatorRoutes.review, params);
+    return withQuery("/review-queue", params);
+  }
+
+  if (pathname === "/review/sentences") {
+    return withQuery("/review-queue", params);
   }
 
   if (pathname === "/performance") {

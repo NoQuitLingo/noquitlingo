@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  ScrollView,
   Text,
   TouchableOpacity,
   View,
@@ -1227,10 +1226,13 @@ export default function UnifiedPlayerRoute() {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={adjustedSegments}
+        keyExtractor={(segment) => segment.id}
         className="flex-1"
         contentContainerStyle={{ padding: 16, paddingBottom: 130 }}
-      >
+        ListHeaderComponent={
+          <>
         <View className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4">
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-text-primary font-semibold">
@@ -1752,63 +1754,56 @@ export default function UnifiedPlayerRoute() {
               the full transcript at once.
             </Text>
           ) : null}
-          <FlatList
-            data={adjustedSegments}
-            keyExtractor={(segment) => segment.id}
-            nestedScrollEnabled
-            style={{ maxHeight: 520 }}
-            contentContainerStyle={{ paddingBottom: 4 }}
-            ListEmptyComponent={
-              <Text className="text-text-muted text-sm">
-                No segments available.
-              </Text>
-            }
-            renderItem={({ item: segment }) => {
-              const selected = segment.id === selectedSegmentId;
-              const wordbookHighlights =
-                activeWordbookHighlightsBySegmentId[segment.id] ||
-                new Set<string>();
-              return (
-                <TouchableOpacity
-                  key={segment.id}
-                  className={`mb-2 p-3 rounded-lg border ${
-                    selected
-                      ? "bg-accent-primary/10 border-accent-primary/40"
-                      : "bg-bg-elevated border-border-default"
-                  }`}
-                  onPress={() => setSelectedSegmentId(segment.id)}
-                >
-                  <Text className="text-text-muted text-[10px] mb-1">
-                    {Math.floor(segment.startTime)}s -{" "}
-                    {Math.floor(segment.endTime)}s
-                  </Text>
-                  {(collocationCountBySegmentId[segment.id] || 0) > 0 ? (
-                    <Text className="text-accent-info text-[10px] mb-1 uppercase font-bold">
-                      {collocationCountBySegmentId[segment.id]} collocation
-                      {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
-                    </Text>
-                  ) : null}
-                  {wordbookHighlights.size > 0 ? (
-                    <Text className="text-accent-primary text-[10px] mb-1 uppercase font-bold">
-                      {wordbookHighlights.size} wordbook match
-                      {wordbookHighlights.size > 1 ? "es" : ""}
-                    </Text>
-                  ) : null}
-                  {focusListeningTranscriptRevealOnDemand && !selected ? (
-                    <Text className="text-text-muted text-sm italic">
-                      Hidden until selected
-                    </Text>
-                  ) : (
-                    <Text className="text-text-secondary text-sm">
-                      {renderHighlightedText(segment.text, wordbookHighlights)}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              );
-            }}
-          />
         </View>
-      </ScrollView>
+          </>
+        }
+        ListEmptyComponent={
+          <Text className="text-text-muted text-sm px-3 pb-3">
+            No segments available.
+          </Text>
+        }
+        renderItem={({ item: segment }) => {
+          const selected = segment.id === selectedSegmentId;
+          const wordbookHighlights =
+            activeWordbookHighlightsBySegmentId[segment.id] ||
+            new Set<string>();
+          return (
+            <TouchableOpacity
+              className={`mb-2 p-3 rounded-lg border ${
+                selected
+                  ? "bg-accent-primary/10 border-accent-primary/40"
+                  : "bg-bg-elevated border-border-default"
+              }`}
+              onPress={() => setSelectedSegmentId(segment.id)}
+            >
+              <Text className="text-text-muted text-[10px] mb-1">
+                {Math.floor(segment.startTime)}s - {Math.floor(segment.endTime)}s
+              </Text>
+              {(collocationCountBySegmentId[segment.id] || 0) > 0 ? (
+                <Text className="text-accent-info text-[10px] mb-1 uppercase font-bold">
+                  {collocationCountBySegmentId[segment.id]} collocation
+                  {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
+                </Text>
+              ) : null}
+              {wordbookHighlights.size > 0 ? (
+                <Text className="text-accent-primary text-[10px] mb-1 uppercase font-bold">
+                  {wordbookHighlights.size} wordbook match
+                  {wordbookHighlights.size > 1 ? "es" : ""}
+                </Text>
+              ) : null}
+              {focusListeningTranscriptRevealOnDemand && !selected ? (
+                <Text className="text-text-muted text-sm italic">
+                  Hidden until selected
+                </Text>
+              ) : (
+                <Text className="text-text-secondary text-sm">
+                  {renderHighlightedText(segment.text, wordbookHighlights)}
+                </Text>
+              )}
+            </TouchableOpacity>
+          );
+        }}
+      />
 
       <BottomSafeActionBar>
         <TouchableOpacity

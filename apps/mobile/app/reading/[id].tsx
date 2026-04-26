@@ -16,7 +16,7 @@ import {
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
-import { proficiencyApi, apiDelete, apiGet, authService } from "@lumoralingo/api";
+import { proficiencyApi, apiDelete, apiGet, apiPost, authService } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import {
   extractCustomWordbookHighlights,
@@ -60,6 +60,7 @@ import {
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
+import { mobileRoutes } from "../../src/navigation/routes";
 
 type PersistApi = {
   hasHydrated?: () => boolean;
@@ -89,8 +90,15 @@ function hashSentenceForCache(sentence: string): string {
 }
 
 function ReadingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, review_item_id, review_mode } = useLocalSearchParams<{
+    id: string;
+    review_item_id?: string;
+    review_mode?: string;
+  }>();
   const router = useRouter();
+  const isContentReviewMode =
+    review_mode === "content_review" && Boolean(review_item_id);
+  const reviewItemId = review_item_id ? Number(review_item_id) : null;
 
   useEffect(() => {
     if (!id) return;
@@ -114,6 +122,9 @@ function ReadingScreen() {
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
   const [isLookupBootstrapReady, setIsLookupBootstrapReady] = useState(false);
+  const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
+  const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
@@ -126,6 +137,111 @@ function ReadingScreen() {
   const [isSettingsHydrated, setIsSettingsHydrated] = useState(
     getIsSettingsHydrated,
   );
+
+  const returnToReadingReview = useCallback(() => {
+    router.replace(mobileRoutes.tabReview({ tab: "reading" }) as never);
+  }, [router]);
+
+  useEffect(() => {
+    if (
+      !isContentReviewMode ||
+      reviewItemId === null ||
+      !Number.isFinite(reviewItemId) ||
+      reviewSessionId !== null ||
+      !article
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsReviewSessionLoading(true);
+    void apiPost(`/api/content-review/items/${reviewItemId}/sessions`, {})
+      .then((response) => {
+        if (cancelled) return;
+        const nextSessionId = Number(
+          (response as { review_session_id?: number }).review_session_id,
+        );
+        if (!Number.isFinite(nextSessionId)) {
+          throw new Error("Missing review_session_id");
+        }
+        setReviewSessionId(nextSessionId);
+      })
+      .catch((error) => {
+        console.error("Failed to start mobile reading review session", error);
+        if (!cancelled) {
+          Alert.alert("Review unavailable", "Could not start reading review.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsReviewSessionLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [article, isContentReviewMode, reviewItemId, reviewSessionId]);
+
+  const completeContentReview = useCallback(async () => {
+    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+      return;
+    }
+    setIsReviewSubmitting(true);
+    try {
+      await apiPost(`/api/content-review/items/${reviewItemId}/complete`, {
+        review_session_id: reviewSessionId,
+        signal_count: 0,
+        signals: [],
+        result_summary: {
+          source_id: article?.source_id || id || "",
+          title: article?.title || "",
+          signal_count: 0,
+        },
+      });
+      returnToReadingReview();
+    } catch (error) {
+      console.error("Failed to complete mobile reading review", error);
+      Alert.alert("Failed", "Could not complete reading review.");
+    } finally {
+      setIsReviewSubmitting(false);
+    }
+  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId]);
+
+  const abandonContentReview = useCallback(() => {
+    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+      return;
+    }
+    Alert.alert(
+      "Abandon reading review?",
+      "This resets the reading review item back to stage 0.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Abandon",
+          style: "destructive",
+          onPress: async () => {
+            setIsReviewSubmitting(true);
+            try {
+              await apiPost(`/api/content-review/items/${reviewItemId}/abandon`, {
+                review_session_id: reviewSessionId,
+                result_summary: {
+                  source_id: article?.source_id || id || "",
+                  title: article?.title || "",
+                  signal_count: 0,
+                  reason: "manual_abandon",
+                },
+              });
+              returnToReadingReview();
+            } catch (error) {
+              console.error("Failed to abandon mobile reading review", error);
+              Alert.alert("Failed", "Could not abandon reading review.");
+            } finally {
+              setIsReviewSubmitting(false);
+            }
+          },
+        },
+      ],
+    );
+  }, [article?.source_id, article?.title, id, isContentReviewMode, returnToReadingReview, reviewItemId, reviewSessionId]);
 
   // Sentence Inspector State
   const [inspectorVisible, setInspectorVisible] = useState(false);
@@ -789,6 +905,49 @@ function ReadingScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {isContentReviewMode ? (
+        <View className="border-b border-border-default bg-bg-surface px-4 py-3">
+          <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
+            Reading Review
+          </Text>
+          <Text className="text-text-secondary text-xs mt-1 leading-5">
+            {isReviewSessionLoading
+              ? "Starting review session..."
+              : reviewSessionId
+                ? `Review session #${reviewSessionId} is active.`
+                : "Review session unavailable."}
+          </Text>
+          <View className="flex-row gap-2 mt-3">
+            <TouchableOpacity
+              className="flex-1 rounded-xl bg-accent-primary px-3 py-3 items-center"
+              disabled={
+                reviewSessionId === null ||
+                isReviewSessionLoading ||
+                isReviewSubmitting
+              }
+              onPress={() => void completeContentReview()}
+            >
+              <Text className="text-text-inverse text-xs font-bold uppercase">
+                Complete
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              className="flex-1 rounded-xl border border-border-default bg-bg-elevated px-3 py-3 items-center"
+              disabled={
+                reviewSessionId === null ||
+                isReviewSessionLoading ||
+                isReviewSubmitting
+              }
+              onPress={abandonContentReview}
+            >
+              <Text className="text-text-secondary text-xs font-bold uppercase">
+                Abandon
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
 
       {/* Native Reading Renderer */}
       <View className="flex-1 bg-bg-base">
