@@ -44,6 +44,8 @@ import {
   selectScopedPodcastActiveDownloads,
   selectScopedPodcastDownloads,
 } from "../../src/features/podcast/downloadScope";
+import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
+import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../../src/features/podcast/downloadsCoverOverlay";
 import {
   ChevronLeft,
   CloudOff,
@@ -504,6 +506,15 @@ export default function PodcastScreen() {
 
   const handleDeleteDownload = async (episodeId: number) => {
     await downloadService.deleteDownload(episodeId);
+  };
+
+  const handleConfirmDeleteDownload = (episodeId: number, episodeTitle: string) => {
+    confirmPodcastDownloadDeletion({
+      episodeTitle,
+      onConfirm: () => {
+        void downloadService.deleteDownload(episodeId);
+      },
+    });
   };
 
   const handleCancelDownload = async (episodeId: number) => {
@@ -1022,7 +1033,7 @@ export default function PodcastScreen() {
                     />
                     <View
                       className="absolute inset-0 items-center justify-center"
-                      style={{ backgroundColor: "rgba(28, 28, 30, 0.34)" }}
+                      style={{ backgroundColor: DOWNLOAD_COVER_OVERLAY_COLOR }}
                     >
                       <PlayCircle size={16} color={colorTokens.text.inverse} />
                     </View>
@@ -1066,9 +1077,14 @@ export default function PodcastScreen() {
                       style={statusToViewStyle("primary")}
                     />
                     <IconButton
-                      onPress={() => handleDeleteDownload(item.episode.id)}
-                      icon={<CloudOff size={16} color={colorTokens.semantic.success} />}
-                      style={statusToViewStyle("success")}
+                      onPress={() =>
+                        handleConfirmDeleteDownload(
+                          item.episode.id,
+                          item.episode.title,
+                        )
+                      }
+                      icon={<Trash2 size={16} color={colorTokens.semantic.danger} />}
+                      style={statusToViewStyle("danger")}
                     />
                   </View>
                 </TouchableOpacity>
