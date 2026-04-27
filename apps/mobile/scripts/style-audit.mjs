@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.cwd();
 const SCAN_DIRS = ["app", "src"];
 const EXTENSIONS = new Set([".ts", ".tsx"]);
 const EXCLUDE_DIRS = new Set([
@@ -14,6 +14,7 @@ const EXCLUDE_DIRS = new Set([
 
 const BORDER_ALPHA_CLASS_RE = /\bborder-[a-z0-9-]+\/\d+\b/g;
 const BG_ALPHA_CLASS_RE = /\bbg-[a-z0-9-]+\/\d+\b/g;
+const ALPHA_CLASS_RE = /\b(?:bg|border)-[a-z0-9-]+\/\d+\b/g;
 const HARD_COLOR_RE =
   /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\([^)]*\)/g;
 
@@ -22,6 +23,18 @@ const STRICT_NO_BORDER_ALPHA = [
   /app\/podcast\/\[id\]\.tsx$/,
   /app\/\(tabs\)\/podcast\.tsx$/,
   /src\/components\/podcast\/PodcastDetailView\.tsx$/,
+];
+
+const STRICT_NO_ALPHA = [
+  /src\/features\/reading\/native\/.*\.tsx$/,
+  /src\/components\/podcast\/PodcastDetailView\.tsx$/,
+];
+
+const HIGH_RISK_ALPHA_WARNING = [
+  /app\/audiobook\/.*\.tsx$/,
+  /app\/player\/.*\.tsx$/,
+  /app\/reading\/.*\.tsx$/,
+  /src\/features\/player\/.*\.tsx$/,
 ];
 
 function walk(dirPath, acc) {
@@ -61,84 +74,136 @@ function isStrictNoBorderAlpha(relPath) {
   return STRICT_NO_BORDER_ALPHA.some((re) => re.test(relPath));
 }
 
+function isStrictNoAlpha(relPath) {
+  return STRICT_NO_ALPHA.some((re) => re.test(relPath));
+}
+
+function isHighRiskAlphaWarning(relPath) {
+  return HIGH_RISK_ALPHA_WARNING.some((re) => re.test(relPath));
+}
+
 function top(items, n = 10) {
   return [...items].sort((a, b) => b.count - a.count).slice(0, n);
 }
 
-const files = [];
-for (const rel of SCAN_DIRS) {
-  const abs = path.join(ROOT, rel);
-  if (fs.existsSync(abs)) {
-    walk(abs, files);
+export function auditStyles({ root = process.cwd(), scanDirs = SCAN_DIRS } = {}) {
+  const files = [];
+  for (const rel of scanDirs) {
+    const abs = path.join(root, rel);
+    if (fs.existsSync(abs)) {
+      walk(abs, files);
+    }
   }
+
+  const borderAlphaReport = [];
+  const bgAlphaReport = [];
+  const hardColorReport = [];
+  const warnings = [];
+  const errors = [];
+
+  for (const absPath of files) {
+    const text = fs.readFileSync(absPath, "utf8");
+    const relPath = normalize(path.relative(root, absPath));
+
+    const borderAlphaCount = countMatches(text, BORDER_ALPHA_CLASS_RE);
+    const bgAlphaCount = countMatches(text, BG_ALPHA_CLASS_RE);
+    const alphaCount = countMatches(text, ALPHA_CLASS_RE);
+    const hardColorCount = countMatches(text, HARD_COLOR_RE);
+
+    if (borderAlphaCount > 0) {
+      borderAlphaReport.push({ file: relPath, count: borderAlphaCount });
+    }
+    if (bgAlphaCount > 0) {
+      bgAlphaReport.push({ file: relPath, count: bgAlphaCount });
+    }
+    if (hardColorCount > 0) {
+      hardColorReport.push({ file: relPath, count: hardColorCount });
+    }
+
+    if (borderAlphaCount > 0 && isStrictNoBorderAlpha(relPath)) {
+      errors.push(
+        `${relPath}: found ${borderAlphaCount} border-*/xx utility classes in strict file`,
+      );
+    }
+
+    if (alphaCount > 0 && isStrictNoAlpha(relPath)) {
+      errors.push(
+        `${relPath}: found ${alphaCount} bg/border alpha utility classes in strict file`,
+      );
+    }
+
+    if (alphaCount > 0 && isHighRiskAlphaWarning(relPath)) {
+      warnings.push(
+        `${relPath}: found ${alphaCount} bg/border alpha utility classes in high-risk surface; prefer StyleSheet or nativeWindFallbacks`,
+      );
+    }
+  }
+
+  return {
+    checkedFiles: files.length,
+    borderAlphaReport,
+    bgAlphaReport,
+    hardColorReport,
+    warnings,
+    errors,
+  };
 }
 
-const borderAlphaReport = [];
-const bgAlphaReport = [];
-const hardColorReport = [];
-const errors = [];
+function runCli() {
+  const result = auditStyles();
 
-for (const absPath of files) {
-  const text = fs.readFileSync(absPath, "utf8");
-  const relPath = normalize(path.relative(ROOT, absPath));
+  console.log("[style-audit] Mobile style consistency report");
+  console.log(
+    `[style-audit] scanned ${result.checkedFiles} files under ${SCAN_DIRS.join(", ")}`,
+  );
+  console.log(
+    `[style-audit] files with border alpha classes: ${result.borderAlphaReport.length}`,
+  );
+  console.log(
+    `[style-audit] files with bg alpha classes: ${result.bgAlphaReport.length}`,
+  );
+  console.log(
+    `[style-audit] files with hardcoded color literals: ${result.hardColorReport.length}`,
+  );
 
-  const borderAlphaCount = countMatches(text, BORDER_ALPHA_CLASS_RE);
-  const bgAlphaCount = countMatches(text, BG_ALPHA_CLASS_RE);
-  const hardColorCount = countMatches(text, HARD_COLOR_RE);
-
-  if (borderAlphaCount > 0) {
-    borderAlphaReport.push({ file: relPath, count: borderAlphaCount });
-  }
-  if (bgAlphaCount > 0) {
-    bgAlphaReport.push({ file: relPath, count: bgAlphaCount });
-  }
-  if (hardColorCount > 0) {
-    hardColorReport.push({ file: relPath, count: hardColorCount });
+  const topBorder = top(result.borderAlphaReport, 8);
+  if (topBorder.length > 0) {
+    console.log("[style-audit] top border alpha hotspots:");
+    for (const item of topBorder) {
+      console.log(`  - ${item.file} (${item.count})`);
+    }
   }
 
-  if (borderAlphaCount > 0 && isStrictNoBorderAlpha(relPath)) {
-    errors.push(
-      `${relPath}: found ${borderAlphaCount} border-*/xx utility classes in strict file`,
-    );
+  const topHardColors = top(result.hardColorReport, 8);
+  if (topHardColors.length > 0) {
+    console.log("[style-audit] top hardcoded color hotspots:");
+    for (const item of topHardColors) {
+      console.log(`  - ${item.file} (${item.count})`);
+    }
   }
+
+  if (result.warnings.length > 0) {
+    console.warn("[style-audit] warnings:");
+    for (const warning of result.warnings) {
+      console.warn(`  - ${warning}`);
+    }
+  }
+
+  if (result.errors.length > 0) {
+    console.error("[style-audit] strict failures:");
+    for (const err of result.errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+
+  console.log("[style-audit] strict checks passed");
 }
 
-console.log("[style-audit] Mobile style consistency report");
-console.log(
-  `[style-audit] scanned ${files.length} files under ${SCAN_DIRS.join(", ")}`,
-);
-console.log(
-  `[style-audit] files with border alpha classes: ${borderAlphaReport.length}`,
-);
-console.log(
-  `[style-audit] files with bg alpha classes: ${bgAlphaReport.length}`,
-);
-console.log(
-  `[style-audit] files with hardcoded color literals: ${hardColorReport.length}`,
-);
+const isCli = process.argv[1]
+  ? fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+  : false;
 
-const topBorder = top(borderAlphaReport, 8);
-if (topBorder.length > 0) {
-  console.log("[style-audit] top border alpha hotspots:");
-  for (const item of topBorder) {
-    console.log(`  - ${item.file} (${item.count})`);
-  }
+if (isCli) {
+  runCli();
 }
-
-const topHardColors = top(hardColorReport, 8);
-if (topHardColors.length > 0) {
-  console.log("[style-audit] top hardcoded color hotspots:");
-  for (const item of topHardColors) {
-    console.log(`  - ${item.file} (${item.count})`);
-  }
-}
-
-if (errors.length > 0) {
-  console.error("[style-audit] strict failures:");
-  for (const err of errors) {
-    console.error(`  - ${err}`);
-  }
-  process.exit(1);
-}
-
-console.log("[style-audit] strict checks passed");
