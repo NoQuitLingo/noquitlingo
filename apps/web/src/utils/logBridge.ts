@@ -4,6 +4,7 @@
  */
 
 import { resolveApiUrl } from "./backendEndpoint";
+import { getRuntimeOrigin } from "./runtimeOrigin";
 
 type ConsoleLevel = "log" | "warn" | "error" | "info" | "debug";
 type LogCategory =
@@ -139,8 +140,9 @@ function canUseUnauthenticatedLogIngress(bridgeEndpoint: string): boolean {
   }
 
   try {
-    const targetUrl = new URL(bridgeEndpoint, window.location.origin);
-    const currentUrl = new URL(window.location.origin);
+    const currentOrigin = getRuntimeOrigin();
+    const targetUrl = new URL(bridgeEndpoint, currentOrigin);
+    const currentUrl = new URL(currentOrigin);
 
     if (targetUrl.origin === currentUrl.origin) {
       return true;
