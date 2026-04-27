@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "@lumoralingo/api";
+import { contentReviewApi } from "@lumoralingo/api";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   AlertTriangle,
@@ -223,10 +223,8 @@ export default function PodcastReviewScreen() {
     setLoading(true);
     setError(null);
     void Promise.all([
-      apiGet(`/api/content-review/items/${itemId}`) as Promise<PodcastReviewItem>,
-      apiGet(`/api/content-review/items/${itemId}/signals`) as Promise<
-        PodcastReviewSignal[]
-      >,
+      contentReviewApi.getItem<PodcastReviewItem>(itemId),
+      contentReviewApi.getSignals<PodcastReviewSignal>(itemId),
     ])
       .then(([nextItem, nextSignals]) => {
         if (cancelled) return;
@@ -253,20 +251,17 @@ export default function PodcastReviewScreen() {
 
     let cancelled = false;
     setProgressReady(false);
-    void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
+    void contentReviewApi
+      .startSession<PodcastReviewProgressState>(itemId)
       .then((response) => {
         if (cancelled) return;
-        const sessionResponse = response as {
-          review_session_id?: number;
-          progress_state?: PodcastReviewProgressState | null;
-        };
-        const nextSessionId = Number(sessionResponse.review_session_id);
+        const nextSessionId = Number(response.review_session_id);
         if (!Number.isFinite(nextSessionId)) {
           throw new Error("Missing review_session_id");
         }
         const resumeState = resolveResumeState({
           signals,
-          progressState: sessionResponse.progress_state,
+          progressState: response.progress_state,
         });
         setSessionId(nextSessionId);
         setCurrentIndex(resumeState.currentIndex);
@@ -293,11 +288,13 @@ export default function PodcastReviewScreen() {
     }
 
     const timer = setTimeout(() => {
-      void apiPut(`/api/content-review/items/${itemId}/sessions/${sessionId}/progress`, {
-        progress_state: progressState,
-      }).catch((saveError) => {
-        console.warn("Failed to save mobile podcast review progress", saveError);
-      });
+      void contentReviewApi
+        .saveSessionProgress<PodcastReviewProgressState>(itemId, sessionId, {
+          progress_state: progressState,
+        })
+        .catch((saveError) => {
+          console.warn("Failed to save mobile podcast review progress", saveError);
+        });
     }, 350);
 
     return () => clearTimeout(timer);
@@ -342,7 +339,7 @@ export default function PodcastReviewScreen() {
     if (!itemId || sessionId == null) return;
     setSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${itemId}/complete`, {
+      await contentReviewApi.completeItem(itemId, {
         review_session_id: sessionId,
         signal_count: highDifficultyCount,
         signals: signals
@@ -390,7 +387,7 @@ export default function PodcastReviewScreen() {
           onPress: async () => {
             setSubmitting(true);
             try {
-              await apiPost(`/api/content-review/items/${itemId}/abandon`, {
+              await contentReviewApi.abandonItem(itemId, {
                 review_session_id: sessionId,
                 result_summary: {
                   high_difficulty_count: highDifficultyCount,

@@ -1,4 +1,4 @@
-import { apiGet } from "@lumoralingo/api";
+import { contentReviewApi, reviewApi } from "@lumoralingo/api";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   AlertTriangle,
@@ -123,20 +123,12 @@ export default function ReviewHubScreen() {
     setError(null);
     try {
       const [sentence, reading, podcast] = await Promise.all([
-        apiGet("/api/review/queue?limit=4") as Promise<{
+        reviewApi.getQueue(4) as Promise<{
           count?: number;
           items?: SentencePreviewItem[];
         }>,
-        apiGet("/api/content-review/reading/queue?limit=20") as Promise<{
-          due_count?: number;
-          total_count?: number;
-          items?: ContentReviewHubItem[];
-        }>,
-        apiGet("/api/content-review/podcast/queue?limit=20") as Promise<{
-          due_count?: number;
-          total_count?: number;
-          items?: ContentReviewHubItem[];
-        }>,
+        contentReviewApi.getQueue<ContentReviewHubItem>("reading", 20),
+        contentReviewApi.getQueue<ContentReviewHubItem>("podcast", 20),
       ]);
 
       setData({

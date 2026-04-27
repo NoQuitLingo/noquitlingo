@@ -16,7 +16,15 @@ import {
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
-import { proficiencyApi, apiDelete, apiGet, apiPost, authService } from "@lumoralingo/api";
+import {
+  proficiencyApi,
+  apiDelete,
+  apiGet,
+  apiPost,
+  authService,
+  contentReviewApi,
+  reviewApi,
+} from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import {
   extractCustomWordbookHighlights,
@@ -189,12 +197,11 @@ function ReadingScreen() {
 
     let cancelled = false;
     setIsReviewSessionLoading(true);
-    void apiPost(`/api/content-review/items/${reviewItemId}/sessions`, {})
+    void contentReviewApi
+      .startSession(reviewItemId)
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(
-          (response as { review_session_id?: number }).review_session_id,
-        );
+        const nextSessionId = Number(response.review_session_id);
         if (!Number.isFinite(nextSessionId)) {
           throw new Error("Missing review_session_id");
         }
@@ -221,7 +228,7 @@ function ReadingScreen() {
     }
     setIsReviewSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${reviewItemId}/complete`, {
+      await contentReviewApi.completeItem(reviewItemId, {
         review_session_id: reviewSessionId,
         signal_count: reviewSignalsList.length,
         signals: reviewSignalsList,
@@ -255,7 +262,7 @@ function ReadingScreen() {
           onPress: async () => {
             setIsReviewSubmitting(true);
             try {
-              await apiPost(`/api/content-review/items/${reviewItemId}/abandon`, {
+              await contentReviewApi.abandonItem(reviewItemId, {
                 review_session_id: reviewSessionId,
                 result_summary: {
                   source_id: article?.source_id || id || "",
@@ -409,7 +416,7 @@ function ReadingScreen() {
           text: payload.selectedText || payload.lookupWord,
         });
         if (reviewPayload) {
-          void apiPost("/api/review/create", reviewPayload).catch((error) => {
+          void reviewApi.create(reviewPayload).catch((error) => {
             console.error("Failed to auto-add lookup to review", error);
           });
         }

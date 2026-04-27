@@ -10,7 +10,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { apiPost, audiobookApi, podcastApi } from "@lumoralingo/api";
+import {
+  audiobookApi,
+  contentReviewApi,
+  podcastApi,
+  reviewApi,
+} from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { Audio } from "expo-av";
 import { useCollocationLoader } from "@lumoralingo/shared";
@@ -616,7 +621,7 @@ export default function UnifiedPlayerRoute() {
       if (!normalized) {
         throw new Error("Empty text");
       }
-      return apiPost("/api/review/create", buildReviewPayload(item));
+      return reviewApi.create(buildReviewPayload(item));
     },
     onSuccess: () => {
       Alert.alert("Added", "Added selection to review queue.");
@@ -647,7 +652,7 @@ export default function UnifiedPlayerRoute() {
       }
 
       for (const item of bucket.values()) {
-        await apiPost("/api/review/create", buildReviewPayload(item));
+        await reviewApi.create(buildReviewPayload(item));
       }
 
       return bucket.size;
@@ -713,10 +718,9 @@ export default function UnifiedPlayerRoute() {
         },
       );
 
-      return apiPost(
-        `/api/content-review/podcast/${encodeURIComponent(String(contentId))}/enqueue`,
-        { unclear_marks: unclearPayload },
-      );
+      return contentReviewApi.enqueuePodcastReview(contentId, {
+        unclear_marks: unclearPayload,
+      });
     },
     onSuccess: () => {
       trackEvent({

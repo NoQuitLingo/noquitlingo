@@ -34,6 +34,10 @@ export interface AddToQueueParams {
 }
 
 export const reviewApi = {
+  async create(payload: CreateReviewRequest): Promise<any> {
+    return apiPost("/api/review/create", payload);
+  },
+
   /**
    * Get review items that are due for review
    */
@@ -68,7 +72,7 @@ export const reviewApi = {
       difficulty_type: "vocabulary",
     };
 
-    return apiPost("/api/review/create", body);
+    return reviewApi.create(body);
   },
 
   /**
@@ -98,5 +102,13 @@ export const reviewApi = {
    */
   async getStats() {
     return apiGet("/api/review/stats");
+  },
+
+  async getDebugSchedule() {
+    return apiGet("/api/review/debug/schedule");
+  },
+
+  async getDebugMemoryCurve() {
+    return apiGet("/api/review/debug/memory-curve");
   },
 };

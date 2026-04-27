@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@lumoralingo/api";
+import { reviewApi } from "@lumoralingo/api";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   View,
@@ -17,7 +17,7 @@ export default function PerformanceDebugScreen() {
   const router = useRouter();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["performance", "debug", "schedule"],
-    queryFn: () => apiGet("/api/review/debug/schedule"),
+    queryFn: () => reviewApi.getDebugSchedule(),
   });
 
   return (
