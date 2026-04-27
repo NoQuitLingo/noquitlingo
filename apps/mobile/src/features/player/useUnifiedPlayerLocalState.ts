@@ -61,11 +61,11 @@ export function useUnifiedPlayerLocalState({
 
     setStorageKeys(null);
     setStorageLoaded(false);
+    setUnclearMarks([]);
+    setStudyBasket([]);
+    setBookmarkedSentences([]);
 
     if (!storageScopeKey) {
-      setUnclearMarks([]);
-      setStudyBasket([]);
-      setBookmarkedSentences([]);
       return () => {
         cancelled = true;
       };

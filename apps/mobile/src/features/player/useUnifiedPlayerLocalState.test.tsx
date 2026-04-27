@@ -125,4 +125,68 @@ describe("useUnifiedPlayerLocalState", () => {
       "[]",
     );
   });
+
+  it("clears previous collections while a new scope is loading", async () => {
+    let localState!: UnifiedPlayerLocalState;
+
+    asyncStorage.getItem.mockImplementation(async (key: string) => {
+      if (key.includes("podcast:42") && key.includes(":unclear:")) {
+        return JSON.stringify([
+          { id: "unclear-1", text: "Old sentence", markTime: 9 },
+        ]);
+      }
+      if (key.includes("podcast:42") && key.includes(":basket:")) {
+        return JSON.stringify([
+          {
+            id: "segment-1",
+            text: "Old basket",
+            startTime: 1,
+            endTime: 2,
+            segmentIndex: 1,
+          },
+        ]);
+      }
+      if (key.includes("podcast:42") && key.includes(":bookmarks:")) {
+        return JSON.stringify([
+          {
+            id: "segment-2",
+            text: "Old bookmark",
+            startTime: 3,
+            endTime: 4,
+            segmentIndex: 2,
+          },
+        ]);
+      }
+      return new Promise<string | null>(() => undefined);
+    });
+
+    function Harness({ contentId }: { contentId: string }) {
+      localState = useUnifiedPlayerLocalState({
+        sourceType: "podcast",
+        contentId,
+      });
+      return null;
+    }
+
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<Harness contentId="42" />);
+      await flushPromises();
+    });
+    expect(localState.unclearMarks).toHaveLength(1);
+    expect(localState.studyBasket).toHaveLength(1);
+    expect(localState.bookmarkedSentences).toHaveLength(1);
+
+    asyncStorage.setItem.mockClear();
+
+    await act(async () => {
+      tree.update(<Harness contentId="43" />);
+      await Promise.resolve();
+    });
+
+    expect(localState.unclearMarks).toEqual([]);
+    expect(localState.studyBasket).toEqual([]);
+    expect(localState.bookmarkedSentences).toEqual([]);
+    expect(asyncStorage.setItem).not.toHaveBeenCalled();
+  });
 });
