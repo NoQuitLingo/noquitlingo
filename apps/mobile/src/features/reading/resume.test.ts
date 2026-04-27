@@ -65,7 +65,7 @@ describe("getReaderLoadRestorePlan", () => {
     });
   });
 
-  it("falls back to the initial resume sentence before that resume is applied", () => {
+  it("restores the initial resume sentence without waiting for navigation interactions", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: null,
@@ -76,11 +76,11 @@ describe("getReaderLoadRestorePlan", () => {
     ).toEqual({
       sentenceIndex: 8,
       behavior: "auto",
-      waitForInteractions: true,
+      waitForInteractions: false,
     });
   });
 
-  it("still prefers the initial resume sentence before resume is applied even if the top sentence is visible", () => {
+  it("keeps initial resume immediate even if the top sentence was briefly reported visible", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: 0,
@@ -91,7 +91,7 @@ describe("getReaderLoadRestorePlan", () => {
     ).toEqual({
       sentenceIndex: 8,
       behavior: "auto",
-      waitForInteractions: true,
+      waitForInteractions: false,
     });
   });
 
