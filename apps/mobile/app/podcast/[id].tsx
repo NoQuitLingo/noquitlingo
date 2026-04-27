@@ -35,6 +35,7 @@ import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -142,6 +143,13 @@ export default function PodcastDetailScreen() {
     setTranscriptStatus({});
     hasAutoRefreshedRef.current = false;
   }, [feedId]);
+
+  useEffect(() => {
+    if (!Number.isFinite(feedId) || feedId <= 0 || !podcastScopeKey) {
+      return;
+    }
+    void recordPodcastFeedAccess(feedId);
+  }, [feedId, podcastScopeKey]);
 
   useEffect(() => {
     if (debounceTimerRef.current) {

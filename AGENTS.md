@@ -399,6 +399,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Podcast web playback/session URL sinks must go through `resolveBackendResourceUrl` in `apps/web/src/utils/mediaUrl.ts` (including `sendBeacon` ingest URL and remote `audio_url` playback fallback) so backend override applies consistently.
   - Web playlists remain client-local; downloads badge uses `PodcastContext.offlineEpisodes` as single source of truth.
   - Podcast offline scope must derive from active account context (account-bound backend origin + active-account token), not legacy `user_settings`/global `access_token`; otherwise cross-backend ID contamination causes downloads badge/list mismatch and wrong episode metadata.
+  - Mobile podcast library subscription ordering must mirror web feed-access prioritization: entering a subscribed feed bumps a scoped local access counter, and library channel cards sort descending by that counter so recently/frequently opened channels surface first.
   - Podcast layout keeps `AppTopNav` consistency, and playback UI state remains driven by native audio events + mediaSession interruption guards.
   - Intensive transcription contract (providers/APIs/study basket/keymap/subtitle offset/format support) is preserved in the playbook runbook.
 

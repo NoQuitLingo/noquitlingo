@@ -16,7 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
 import { podcastApi } from "@lumoralingo/api";
 import { useDownloadStore } from "@lumoralingo/store";
@@ -67,6 +67,11 @@ import {
   Plus,
 } from "lucide-react-native";
 import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
+import {
+  getPodcastFeedAccessCounts,
+  sortPodcastFeedsByAccessCount,
+  type PodcastFeedAccessCounts,
+} from "../../../utils/podcastFeedAccess";
 import {
   CARD_IMAGE_PLACEHOLDER,
   LibraryFeedCard,
@@ -262,6 +267,8 @@ export function PodcastHomeScreen() {
     total: number;
     errors?: Array<{ title?: string; rss_url: string; error: string }>;
   } | null>(null);
+  const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
+    useState<PodcastFeedAccessCounts>({});
 
   const downloads = useMemo(
     () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
@@ -337,9 +344,34 @@ export function PodcastHomeScreen() {
     setPlaylists(data);
   }, []);
 
+  const loadSubscriptionAccessCounts = useCallback(async () => {
+    setSubscriptionAccessCounts(await getPodcastFeedAccessCounts());
+  }, []);
+
+  const sortedSubscriptions = useMemo(
+    () => sortPodcastFeedsByAccessCount(subscriptions, subscriptionAccessCounts),
+    [subscriptionAccessCounts, subscriptions],
+  );
+
   useEffect(() => {
     void loadPlaylists();
   }, [loadPlaylists]);
+
+  useEffect(() => {
+    if (activeTab !== "library" || !downloadScopeKey) {
+      return;
+    }
+    void loadSubscriptionAccessCounts();
+  }, [activeTab, downloadScopeKey, loadSubscriptionAccessCounts]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab !== "library" || !downloadScopeKey) {
+        return;
+      }
+      void loadSubscriptionAccessCounts();
+    }, [activeTab, downloadScopeKey, loadSubscriptionAccessCounts]),
+  );
 
   const loadRecentlyPlayed = useCallback(async () => {
     try {
@@ -757,7 +789,7 @@ export function PodcastHomeScreen() {
             <View className="items-center py-10">
               <ActivityIndicator color={colorTokens.text.primary} />
             </View>
-          ) : subscriptions.length === 0 ? (
+          ) : sortedSubscriptions.length === 0 ? (
             <SurfaceCard className="items-center px-5 py-10">
               <View className="rounded-2xl p-4" style={{ backgroundColor: "rgba(28, 28, 30, 0.10)" }}>
                 <Rss size={34} color={colorTokens.text.primary} />
@@ -778,7 +810,7 @@ export function PodcastHomeScreen() {
             </SurfaceCard>
           ) : (
             <View className="flex-row flex-wrap justify-between">
-              {subscriptions.map((feed) => (
+              {sortedSubscriptions.map((feed) => (
                 <View key={feed.id}>
                   <LibraryFeedCard
                     item={feed}
