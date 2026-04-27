@@ -1,5 +1,7 @@
 # Podcast Progress Authority Implementation Plan
 
+> Superseded by `docs/plans/2026-04-27-podcast-single-current-progress.md`, which replaces the split resume/furthest model with single `position_seconds` plus sticky `is_finished`.
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Make podcast progress consistent by introducing one authoritative podcast progress model with separate resume and furthest-completed positions.

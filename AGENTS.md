@@ -36,6 +36,12 @@ pnpm dev:desktop                       # Desktop (Backend + Web + Electron)
 pnpm dist:desktop:win                  # Desktop installer (Windows)
 ```
 
+## Develop constraints
+- Do not load an already loaded skill.
+- Do not use SubAgent to implement features or change any code unless the user explicitly asks for it.
+- Do not use git worktree.
+
+
 ## Architecture (Monorepo)
 
 The project follows a **Monorepo** structure using `pnpm workspaces` and `Turborepo`.
@@ -385,7 +391,7 @@ Offline playback with PWA support, audio caching via Cache API, and episode stat
   - Favorites remain server-backed (`podcast_favorite_episodes` + `/api/podcast/favorites*`).
   - Backend router split under `/api/podcast` (feed/session/download/transcription routes) is stable and should stay modular.
   - Feed detail uses server-side `q` filtering and optional `resume_episode`; podcast session tracking uses v2 ordered snapshot ingest (`/session/start-v2`, `/session/ingest-v2`, `/session/end-v2`) with token + `seq` monotonic contract.
-  - Podcast progress authority is `podcast_episode_progress`: `resume_position_seconds` controls continue playback and may move backward; `furthest_position_seconds` controls completion percent and should not move backward during normal sync. Do not reintroduce podcast progress authority through `content_progress_cursors` or `user_episode_states.current_position_seconds`.
+  - Podcast progress authority is `podcast_episode_progress`: `position_seconds` is the only saved playback position, controls resume and visible progress bars, and may move backward during rewind/replay; `is_finished` remains sticky and independent from the progress bar. Do not reintroduce podcast progress authority through `content_progress_cursors`, `user_episode_states`, or high-water/furthest progress fields.
   - Performance aggregation is version-aware: v2 sessions aggregate from `podcast_listening_deltas.delta_seconds` by `occurred_at` day, while v1 stays on `podcast_listening_sessions.total_active_seconds` fallback (no double count).
   - Intensive podcast v2 tracking may mark bounded paused transcript work as study-active through snapshot `is_interacting`; stats still read only committed delta rows, but those rows can now include active jump/lookup windows in intensive mode.
   - Podcast v2 delta timestamp contract is UTC-aware (`podcast_listening_deltas.occurred_at`): keep epoch/client timestamp conversion in UTC and avoid naive datetime writes.

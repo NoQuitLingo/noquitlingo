@@ -6,7 +6,7 @@
 
 - **PodcastFeed**: Global model for podcast feeds
 - **PodcastFeedSubscription**: Many-to-Many relationship for user subscriptions
-- **UserEpisodeState**: Tracks resume position and finished status per user/episode
+- **PodcastEpisodeProgress**: Tracks the current playback position and sticky finished status per user/episode
 
 ### Fields
 
@@ -14,7 +14,7 @@
 | ------------------------- | ------------------------------------------------------- |
 | `PodcastFeed`             | Global feed data                                        |
 | `PodcastFeedSubscription` | user_id, feed_id                                        |
-| `UserEpisodeState`        | current_position_seconds, finished, user_id, episode_id |
+| `PodcastEpisodeProgress`  | position_seconds, is_finished, user_id, episode_id      |
 
 ## Offline Strategy
 
@@ -39,7 +39,7 @@ Backend download endpoint (`/api/podcast/episode/{id}/download`):
 
 ## Key Features
 
-1. **Resume Playback**: Stores current_position_seconds per episode
+1. **Resume Playback**: Stores `position_seconds` per episode; the value may move backward during replay
 2. **Offline Access**: Downloaded audio stored in Cache API
 3. **Progress Sync**: Backend tracks playback position
 4. **Remote Transcription**: Offload GPU-heavy transcription to a dedicated server

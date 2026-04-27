@@ -36,10 +36,11 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Progress Authority
 
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
-- `resume_position_seconds` controls continue playback and may move backward when the learner intentionally rewinds and stops there.
-- `furthest_position_seconds` controls `% COMPLETE` and should not move backward during normal sync.
-- Podcast read paths should derive resume, finished state, and completion UI from `PodcastEpisodeProgress`; do not restore podcast progress authority through `content_progress_cursors` or `user_episode_states.current_position_seconds`.
-- `content_progress_cursors` remains the shared cursor for EPUB/audiobook and legacy cleanup only; `UserEpisodeState` remains for legacy device metadata/write compatibility.
+- `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
+- `is_finished` is independent and sticky after completion; a completed episode can later show a low `position_seconds` replay progress bar while still displaying completed status.
+- Continue/recently-played surfaces should include completed episodes replayed to a mid-track position and exclude only rows with no useful resume point (`position_seconds <= 1` or `position_seconds >= duration_seconds - 3`).
+- Podcast read paths should derive resume, finished state, and completion UI from `PodcastEpisodeProgress`; do not restore podcast progress authority through `content_progress_cursors`, `user_episode_states`, or high-water/furthest progress fields.
+- `content_progress_cursors` remains the shared cursor for EPUB/audiobook only; `user_episode_states` is no longer a podcast runtime table.
 
 ## Performance Aggregation Contracts
 

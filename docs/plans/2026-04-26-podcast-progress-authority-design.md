@@ -1,5 +1,7 @@
 # Podcast Progress Authority Design
 
+> Superseded by `docs/plans/2026-04-27-podcast-single-current-progress.md`, which replaces the split resume/furthest model with single `position_seconds` plus sticky `is_finished`.
+
 ## Problem
 
 Podcast progress is currently split across two tables with different update semantics.
