@@ -19,7 +19,10 @@ import {
   Loader2,
 } from "lucide-react-native";
 import { podcastApi } from "@lumoralingo/api";
-import { useCollocationLoader } from "@lumoralingo/shared";
+import {
+  filterCollocationsByLevel,
+  useCollocationLoader,
+} from "@lumoralingo/shared";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { proficiencyApi } from "@lumoralingo/api";
@@ -199,27 +202,14 @@ export default function PodcastIntensiveScreen() {
     }
   }, [segments, activeSegmentIndex, loadCollocations, prefetchCollocations]);
 
-  const filterByDifficulty = useCallback(
-    (items: any[]) => {
-      const minDifficulty =
-        collocationDisplayLevel === "basic"
-          ? 3
-          : collocationDisplayLevel === "core"
-            ? 2
-            : 1;
-      return (items || []).filter((item) => {
-        const d = Number(item?.difficulty || 2);
-        return d >= minDifficulty;
-      });
-    },
-    [collocationDisplayLevel],
-  );
-
   const renderSegmentText = useCallback(
     (segmentText: string, active: boolean) => {
       const words = segmentText.split(/\s+/).filter((w) => w.length > 0);
       const raw = getCollocations(segmentText) || [];
-      const collocations = filterByDifficulty(raw);
+      const collocations = filterCollocationsByLevel(
+        raw,
+        collocationDisplayLevel,
+      );
 
       const wordCollocationMap: any[] = new Array(words.length).fill(null);
       const usedIndices = new Set<number>();
@@ -303,7 +293,7 @@ export default function PodcastIntensiveScreen() {
 
       return nodes;
     },
-    [getCollocations, filterByDifficulty, handleWordClick],
+    [getCollocations, collocationDisplayLevel, handleWordClick],
   );
 
   const togglePlay = async () => {
