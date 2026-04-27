@@ -139,7 +139,22 @@ function ReadingScreen() {
   // Hooks
   const { article, isLoading, tracker, refetch } = useArticleReader(id);
 
-  const settings = useSettingsStore();
+  const autoAddLookupToReview = useSettingsStore(
+    (state) => state.autoAddLookupToReview,
+  );
+  const autoPronounce = useSettingsStore((state) => state.autoPronounce);
+  const markerModePrefetchExplanation = useSettingsStore(
+    (state) => state.markerModePrefetchExplanation,
+  );
+  const collocationDisplayLevel = useSettingsStore(
+    (state) => state.collocationDisplayLevel || "core",
+  );
+  const setCollocationDisplayLevel = useSettingsStore(
+    (state) => state.setCollocationDisplayLevel,
+  );
+  const activeWordbookWords = useSettingsStore(
+    (state) => state.activeWordbookWords,
+  );
   const { collocationsMap, loadCollocations } = useCollocationLoader({
     enabled: !!article,
   });
@@ -407,7 +422,7 @@ function ReadingScreen() {
       if (!sourceId || sourceId !== articleSourceId.trim()) {
         return;
       }
-      if (settings.autoAddLookupToReview) {
+      if (autoAddLookupToReview) {
         const sentence = payload.contextSentence || "";
         const reviewPayload = buildLookupReviewPayload({
           sourceId,
@@ -423,7 +438,7 @@ function ReadingScreen() {
       }
       void loadLookupItems(sourceId);
     },
-    [articleSourceId, loadLookupItems, resolveSentenceIndex, settings.autoAddLookupToReview],
+    [articleSourceId, autoAddLookupToReview, loadLookupItems, resolveSentenceIndex],
   );
 
   const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
@@ -596,9 +611,6 @@ function ReadingScreen() {
     shouldWaitForStableInitialLoad,
   ]);
 
-  const collocationDisplayLevel = settings.collocationDisplayLevel || "core";
-  const setCollocationDisplayLevel = settings.setCollocationDisplayLevel;
-
   const collocationsBySentence = useMemo(() => {
     const result: Record<string, any[]> = {};
     Object.entries(rawCollocationsBySentence).forEach(([sentence, loaded]) => {
@@ -611,8 +623,8 @@ function ReadingScreen() {
   }, [rawCollocationsBySentence, collocationDisplayLevel]);
 
   const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(settings.activeWordbookWords),
-    [settings.activeWordbookWords],
+    () => toCustomWordbookSet(activeWordbookWords),
+    [activeWordbookWords],
   );
 
   const activeWordbookHighlights = useMemo(() => {
@@ -677,7 +689,7 @@ function ReadingScreen() {
     tracker.onWordClick();
     lastKnownSentenceIndexRef.current = sentenceIndex;
 
-    if (settings.autoPronounce) {
+    if (autoPronounce) {
       playTtsAudio(word);
     }
 
@@ -725,7 +737,7 @@ function ReadingScreen() {
           console.error("Failed to log marker-mode lookup", error);
         });
 
-      if (settings.markerModePrefetchExplanation) {
+      if (markerModePrefetchExplanation) {
         explainer.prefetchContextExplanation(
           optimisticLookupInput.text,
           sentence,
