@@ -330,26 +330,27 @@ class AudioService {
     if (this.player) {
       const player = this.player;
       this.clearPendingSessionSync();
-      this.playbackSubscription?.remove();
-      this.playbackSubscription = null;
-      // End session if active
-      if (this.sessionId) {
+      const isCurrentPlayer = player === this.player;
+      const shouldEndSession = Boolean(this.sessionId);
+      let finalPosition = 0;
+
+      if (shouldEndSession) {
         try {
-          // Get final status if possible
-          const pos = this.getPlayerPositionSeconds(player);
-          await this.endSession(pos, false); // Unload = stop = not finished (unless already finished)
+          finalPosition = this.getPlayerPositionSeconds(player);
         } catch (e) {
           console.warn("Error getting status on unload:", e);
-          // Try ending with 0 or last known?
-          await this.endSession(0, false);
         }
       }
 
-      const isCurrentPlayer = player === this.player;
       this.cleanupNativePlayer(player);
       if (isCurrentPlayer) {
         this.pendingInitialPlayback = false;
         this.playbackIntent = null;
+      }
+
+      // End session if active
+      if (shouldEndSession) {
+        await this.endSession(finalPosition, false); // Unload = stop = not finished (unless already finished)
       }
     }
   }
@@ -540,6 +541,14 @@ class AudioService {
       this.playbackSubscription = null;
     }
     if (player) {
+      try {
+        player.pause();
+      } catch (error) {
+        console.warn(
+          "[AudioService] Failed to pause player during cleanup:",
+          this.describeSyncError(error),
+        );
+      }
       this.clearLockScreenControls(player);
       player.remove();
     }
@@ -735,12 +744,16 @@ class AudioService {
   }
 
   private async endSession(position: number, isFinished: boolean) {
-    if (!this.sessionId || !this.sessionToken) return;
+    const sessionId = this.sessionId;
+    const sessionToken = this.sessionToken;
+    if (!sessionId || !sessionToken) return;
     try {
       await this.commitListeningSnapshot("end", position, false, isFinished);
-      this.sessionId = null; // Clear session so we don't update again
-      this.sessionToken = null;
-      this.sessionSeq = 0;
+      if (this.sessionId === sessionId && this.sessionToken === sessionToken) {
+        this.sessionId = null; // Clear session so we don't update again
+        this.sessionToken = null;
+        this.sessionSeq = 0;
+      }
     } catch (e) {
       console.error("[AudioService] End session failed:", e);
     }

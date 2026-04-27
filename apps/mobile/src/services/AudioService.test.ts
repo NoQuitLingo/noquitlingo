@@ -591,6 +591,29 @@ describe("AudioService playback state", () => {
     expect(newerSubscription.remove).not.toHaveBeenCalled();
   });
 
+  it("stops native playback before waiting for session end", async () => {
+    let resolveEnd: (value: any) => void = () => {};
+    vi.mocked((podcastApi.session as any).endV2).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveEnd = resolve;
+        }),
+    );
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    const unloadPromise = audioService.unload();
+    await Promise.resolve();
+
+    expect(player.pause).toHaveBeenCalledOnce();
+    expect(player.remove).toHaveBeenCalledOnce();
+    expect((audioService as any).player).toBeNull();
+    expect((audioService as any).isLoaded).toBe(false);
+
+    resolveEnd({ accepted: true, last_seq: 1 });
+    await unloadPromise;
+  });
+
   it("initializes progress from episode metadata before native status arrives", async () => {
     vi.useFakeTimers();
     try {
