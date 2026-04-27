@@ -36,6 +36,7 @@ import {
   useMobileNavDashboardQuery,
   useMobileNavDiscoverRailQuery,
 } from "../queries";
+import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import {
   buildRowItems,
   getNoHistoryPrimaryPath,
@@ -208,6 +209,10 @@ export default function NavScreen() {
   }, [imageAuthToken]);
 
   const dashboardQuery = useMobileNavDashboardQuery(accountCacheScopeKey);
+  useRefreshDashboardOnFocus({
+    enabled: Boolean(accountCacheScopeKey),
+    refetch: dashboardQuery.refetch,
+  });
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
     setEpubDetails((prev) => {

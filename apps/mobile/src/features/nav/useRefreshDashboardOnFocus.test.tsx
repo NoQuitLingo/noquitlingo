@@ -1,0 +1,74 @@
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const focusEffects = vi.hoisted(() => ({
+  callbacks: [] as Array<() => void>,
+}));
+
+vi.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) => {
+    focusEffects.callbacks.push(callback);
+  },
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+import { useRefreshDashboardOnFocus } from "./useRefreshDashboardOnFocus";
+
+describe("useRefreshDashboardOnFocus", () => {
+  beforeEach(() => {
+    focusEffects.callbacks = [];
+  });
+
+  it("skips the initial focus and refreshes dashboard on later focus events", () => {
+    const refetch = vi.fn();
+
+    function Harness() {
+      useRefreshDashboardOnFocus({
+        enabled: true,
+        refetch,
+      });
+      return null;
+    }
+
+    act(() => {
+      create(<Harness />);
+    });
+
+    expect(focusEffects.callbacks).toHaveLength(1);
+
+    act(() => {
+      focusEffects.callbacks[0]?.();
+    });
+    expect(refetch).not.toHaveBeenCalled();
+
+    act(() => {
+      focusEffects.callbacks[0]?.();
+    });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh while disabled", () => {
+    const refetch = vi.fn();
+
+    function Harness() {
+      useRefreshDashboardOnFocus({
+        enabled: false,
+        refetch,
+      });
+      return null;
+    }
+
+    act(() => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      focusEffects.callbacks[0]?.();
+      focusEffects.callbacks[0]?.();
+    });
+
+    expect(refetch).not.toHaveBeenCalled();
+  });
+});
