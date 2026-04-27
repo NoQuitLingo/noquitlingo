@@ -12,24 +12,48 @@ import {
   apiPost,
 } from "@lumoralingo/api";
 
-export interface UsePodcastSearchOptions {
+export interface PodcastQueryScopeOptions {
+  scopeKey?: string | null;
+  enabled?: boolean;
+}
+
+export interface UsePodcastSearchOptions extends PodcastQueryScopeOptions {
   limit?: number;
 }
 
+const defaultPodcastScopeKey = "default";
+
+const normalizePodcastScopeKey = (scopeKey?: string | null) =>
+  scopeKey?.trim() || defaultPodcastScopeKey;
+
+const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
+  options?.enabled ?? true;
+
 export const podcastQueryKeys = {
-  all: () => ["podcast"] as const,
-  search: (query: string, limit?: number) =>
-    ["podcast", "search", query, limit ?? null] as const,
-  trending: (limit: number) => ["podcast", "trending", limit] as const,
-  subscriptions: () => ["podcast", "subscriptions"] as const,
-  feedBase: (feedId: number) => ["podcast", "feed", feedId] as const,
-  feed: (feedId: number, query: string, limit: number) =>
-    ["podcast", "feed", feedId, { query, limit }] as const,
-  favoriteIds: () => ["podcast", "favorites", "ids"] as const,
-  favoritesBase: () => ["podcast", "favorites"] as const,
-  favorites: (limit: number, offset: number) =>
-    ["podcast", "favorites", limit, offset] as const,
-  preview: (rssUrl: string) => ["podcast", "preview", rssUrl] as const,
+  all: (scopeKey?: string | null) =>
+    ["podcast", normalizePodcastScopeKey(scopeKey)] as const,
+  search: (query: string, limit?: number, scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "search", query, limit ?? null] as const,
+  trending: (limit: number, scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "trending", limit] as const,
+  subscriptions: (scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "subscriptions"] as const,
+  feedBase: (feedId: number, scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "feed", feedId] as const,
+  feed: (
+    feedId: number,
+    query: string,
+    limit: number,
+    scopeKey?: string | null,
+  ) => [...podcastQueryKeys.feedBase(feedId, scopeKey), { query, limit }] as const,
+  favoriteIds: (scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "favorites", "ids"] as const,
+  favoritesBase: (scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "favorites"] as const,
+  favorites: (limit: number, offset: number, scopeKey?: string | null) =>
+    [...podcastQueryKeys.favoritesBase(scopeKey), limit, offset] as const,
+  preview: (rssUrl: string, scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "preview", rssUrl] as const,
 };
 
 export function usePodcastSearch(
@@ -37,9 +61,9 @@ export function usePodcastSearch(
   options: UsePodcastSearchOptions = {},
 ) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.search(query, options.limit),
+    queryKey: podcastQueryKeys.search(query, options.limit, options.scopeKey),
     queryFn: () => podcastApi.search(query, options.limit),
-    enabled: !!query,
+    enabled: !!query && isQueryEnabled(options),
   });
 
   return {
@@ -49,10 +73,14 @@ export function usePodcastSearch(
   };
 }
 
-export function useTrendingPodcasts(limit = 10) {
+export function useTrendingPodcasts(
+  limit = 10,
+  options: PodcastQueryScopeOptions = {},
+) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.trending(limit),
+    queryKey: podcastQueryKeys.trending(limit, options.scopeKey),
     queryFn: () => podcastApi.getTrending(limit),
+    enabled: isQueryEnabled(options),
   });
 
   return {
@@ -62,10 +90,11 @@ export function useTrendingPodcasts(limit = 10) {
   };
 }
 
-export function useSubscriptions() {
+export function useSubscriptions(options: PodcastQueryScopeOptions = {}) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.subscriptions(),
+    queryKey: podcastQueryKeys.subscriptions(options.scopeKey),
     queryFn: () => podcastApi.getSubscriptions(),
+    enabled: isQueryEnabled(options),
   });
 
   return {
@@ -76,11 +105,15 @@ export function useSubscriptions() {
   };
 }
 
-export function usePodcastFeed(feedId: number, limit = 20) {
+export function usePodcastFeed(
+  feedId: number,
+  limit = 20,
+  options: PodcastQueryScopeOptions = {},
+) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.feed(feedId, "", limit),
+    queryKey: podcastQueryKeys.feed(feedId, "", limit, options.scopeKey),
     queryFn: () => podcastApi.getFeed(feedId, limit),
-    enabled: !!feedId,
+    enabled: !!feedId && isQueryEnabled(options),
   });
 
   return {
@@ -96,13 +129,19 @@ export function usePodcastFeedDetailQuery(
   feedId: number,
   query: string,
   limit = 20,
+  options: PodcastQueryScopeOptions = {},
 ) {
   const normalizedQuery = query.trim();
   const q = useInfiniteQuery({
-    queryKey: podcastQueryKeys.feed(feedId, normalizedQuery, limit),
+    queryKey: podcastQueryKeys.feed(
+      feedId,
+      normalizedQuery,
+      limit,
+      options.scopeKey,
+    ),
     queryFn: ({ pageParam = 0 }) =>
       podcastApi.getFeed(feedId, limit, pageParam, normalizedQuery),
-    enabled: !!feedId,
+    enabled: !!feedId && isQueryEnabled(options),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
       const loadedCount = allPages.reduce(
@@ -142,10 +181,11 @@ export function usePodcastFeedDetailQuery(
   };
 }
 
-export function useFavoriteEpisodeIds() {
+export function useFavoriteEpisodeIds(options: PodcastQueryScopeOptions = {}) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.favoriteIds(),
+    queryKey: podcastQueryKeys.favoriteIds(options.scopeKey),
     queryFn: () => podcastApi.getFavoriteEpisodeIds(),
+    enabled: isQueryEnabled(options),
   });
 
   return {
@@ -156,10 +196,15 @@ export function useFavoriteEpisodeIds() {
   };
 }
 
-export function usePodcastFavorites(limit = 100, offset = 0) {
+export function usePodcastFavorites(
+  limit = 100,
+  offset = 0,
+  options: PodcastQueryScopeOptions = {},
+) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.favorites(limit, offset),
+    queryKey: podcastQueryKeys.favorites(limit, offset, options.scopeKey),
     queryFn: () => podcastApi.getFavorites(limit, offset),
+    enabled: isQueryEnabled(options),
   });
 
   return {
@@ -170,11 +215,14 @@ export function usePodcastFavorites(limit = 100, offset = 0) {
   };
 }
 
-export function usePodcastPreview(rssUrl: string) {
+export function usePodcastPreview(
+  rssUrl: string,
+  options: PodcastQueryScopeOptions = {},
+) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.preview(rssUrl),
+    queryKey: podcastQueryKeys.preview(rssUrl, options.scopeKey),
     queryFn: () => apiPost("/api/podcast/preview", { rss_url: rssUrl }),
-    enabled: !!rssUrl,
+    enabled: !!rssUrl && isQueryEnabled(options),
   });
 
   return {
@@ -184,27 +232,34 @@ export function usePodcastPreview(rssUrl: string) {
   };
 }
 
-export function usePodcastMutations() {
+export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const queryClient = useQueryClient();
+  const scopeKey = options.scopeKey;
 
   const subscribeMutation = useMutation({
     mutationFn: (rssUrl: string) => podcastApi.subscribe(rssUrl),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: podcastQueryKeys.subscriptions() });
+      queryClient.invalidateQueries({
+        queryKey: podcastQueryKeys.subscriptions(scopeKey),
+      });
     },
   });
 
   const unsubscribeMutation = useMutation({
     mutationFn: (feedId: number) => podcastApi.unsubscribe(feedId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: podcastQueryKeys.subscriptions() });
+      queryClient.invalidateQueries({
+        queryKey: podcastQueryKeys.subscriptions(scopeKey),
+      });
     },
   });
 
   const addFavoriteMutation = useMutation({
     mutationFn: (episodeId: number) => podcastApi.addFavoriteEpisode(episodeId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: podcastQueryKeys.favoritesBase() });
+      queryClient.invalidateQueries({
+        queryKey: podcastQueryKeys.favoritesBase(scopeKey),
+      });
     },
   });
 
@@ -212,7 +267,9 @@ export function usePodcastMutations() {
     mutationFn: (episodeId: number) =>
       podcastApi.removeFavoriteEpisode(episodeId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: podcastQueryKeys.favoritesBase() });
+      queryClient.invalidateQueries({
+        queryKey: podcastQueryKeys.favoritesBase(scopeKey),
+      });
     },
   });
 

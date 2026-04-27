@@ -19,7 +19,7 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
 import {
   useAuthStore,
@@ -59,10 +59,15 @@ function RootContent() {
     (state) => state.notificationsEnabled,
   );
   const reminderTime = useSettingsStore((state) => state.reminderTime);
+  const backendOverrideEnabled = useSettingsStore(
+    (state) => state.backendOverrideEnabled,
+  );
+  const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const segments = useSegments();
   const params = useLocalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
   const router = useRouter();
+  const queryCacheScopeRef = useRef<string | null>(null);
 
   // Load Fonts
   const [fontsLoaded] = useFonts({
@@ -102,6 +107,27 @@ function RootContent() {
       notificationsEnabled,
     );
   }, [reminderTime, notificationsEnabled]);
+
+  useEffect(() => {
+    if (!isInitialized) return;
+
+    const backendScope = backendOverrideEnabled
+      ? backendBaseUrl.trim()
+      : "default-backend";
+    const nextScope = `${user?.id ?? "anonymous"}:${user?.email ?? ""}:${backendScope}`;
+    const previousScope = queryCacheScopeRef.current;
+    queryCacheScopeRef.current = nextScope;
+
+    if (previousScope !== null && previousScope !== nextScope) {
+      queryClient.clear();
+    }
+  }, [
+    backendBaseUrl,
+    backendOverrideEnabled,
+    isInitialized,
+    user?.email,
+    user?.id,
+  ]);
 
   // Auth Guard
   useEffect(() => {

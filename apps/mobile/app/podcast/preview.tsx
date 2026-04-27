@@ -8,6 +8,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
+import { useMemo } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
@@ -16,13 +17,22 @@ import {
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 
 export default function PodcastPreviewScreen() {
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
   const router = useRouter();
+  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
+  const podcastQueryOptions = useMemo(
+    () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
+    [podcastScopeKey],
+  );
 
-  const { data, isLoading, error } = usePodcastPreview(rss_url as string);
-  const { subscribe, isSubscribing } = usePodcastMutations();
+  const { data, isLoading, error } = usePodcastPreview(
+    rss_url as string,
+    podcastQueryOptions,
+  );
+  const { subscribe, isSubscribing } = usePodcastMutations(podcastQueryOptions);
 
   if (error) {
     return (

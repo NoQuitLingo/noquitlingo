@@ -208,6 +208,10 @@ export function PodcastHomeScreen() {
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
+  const podcastQueryOptions = useMemo(
+    () => ({ scopeKey: downloadScopeKey, enabled: Boolean(downloadScopeKey) }),
+    [downloadScopeKey],
+  );
 
   useEffect(() => {
     setActiveTab(normalizeTopTab(readStringParam(params.tab)));
@@ -220,18 +224,21 @@ export function PodcastHomeScreen() {
   }, [searchInput, searchQuery]);
 
   const { feeds: subscriptions, isLoading: subsLoading, refetch } =
-    useSubscriptions();
-  const { trending, isLoading: trendingLoading } = useTrendingPodcasts();
+    useSubscriptions(podcastQueryOptions);
+  const { trending, isLoading: trendingLoading } = useTrendingPodcasts(
+    10,
+    podcastQueryOptions,
+  );
   const {
     results: searchResults,
     isLoading: searchLoading,
     error: searchError,
-  } = usePodcastSearch(searchQuery);
+  } = usePodcastSearch(searchQuery, podcastQueryOptions);
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const { items: favoriteItems, isLoading: favoritesLoading } =
-    usePodcastFavorites(200, 0);
-  const { addFavorite, removeFavorite } = usePodcastMutations();
+    usePodcastFavorites(200, 0, podcastQueryOptions);
+  const { addFavorite, removeFavorite } = usePodcastMutations(podcastQueryOptions);
 
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",

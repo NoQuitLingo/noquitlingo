@@ -30,12 +30,18 @@ import { resolveTranscriptStatus } from "../../src/components/podcast/transcript
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
   const PAGE_SIZE = 50;
+  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
+  const podcastQueryOptions = useMemo(
+    () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
+    [podcastScopeKey],
+  );
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -50,11 +56,11 @@ export default function PodcastDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
-    usePodcastMutations();
+    usePodcastMutations(podcastQueryOptions);
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
   >({});
-  const { ids: favoriteIds } = useFavoriteEpisodeIds();
+  const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
   const favoriteIdSet = useMemo(
     () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
     [favoriteIds],
@@ -69,7 +75,12 @@ export default function PodcastDetailScreen() {
     error,
     refetch,
     fetchNextPage,
-  } = usePodcastFeedDetailQuery(feedId, debouncedQuery, PAGE_SIZE);
+  } = usePodcastFeedDetailQuery(
+    feedId,
+    debouncedQuery,
+    PAGE_SIZE,
+    podcastQueryOptions,
+  );
 
   const totalEpisodes = data?.total_episodes || 0;
 
