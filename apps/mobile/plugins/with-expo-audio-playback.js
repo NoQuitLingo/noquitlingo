@@ -28,6 +28,8 @@ function withExpoAudioPlayback(config) {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
       pluginConfig.modResults,
     );
+    application.$["android:usesCleartextTraffic"] = "true";
+
     const services = application.service || [];
     const existing = services.find(
       (service) => service.$?.["android:name"] === PLAYBACK_SERVICE_NAME,
