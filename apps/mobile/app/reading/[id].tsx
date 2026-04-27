@@ -3,7 +3,6 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Modal,
   Alert,
   InteractionManager,
 } from "react-native";
@@ -43,9 +42,6 @@ import {
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronLeft,
-  Settings,
-  CheckCheck,
-  X,
   Zap,
   GraduationCap,
   Highlighter,
@@ -113,13 +109,6 @@ const settingsPersist = (
 
 const getIsSettingsHydrated = () => settingsPersist?.hasHydrated?.() ?? true;
 
-const HIGHLIGHT_OPTIONS = [
-  { label: "All Unknown", min: 0, max: 99999 },
-  { label: "High Freq (1-3k)", min: 0, max: 3000 },
-  { label: "Mid Freq (3-8k)", min: 3000, max: 8000 },
-  { label: "Low Freq (8k+)", min: 8000, max: 99999 },
-];
-
 function hashSentenceForCache(sentence: string): string {
   return `${sentence.slice(0, 50).replace(/\s+/g, "_")}_${sentence.length}`;
 }
@@ -166,9 +155,7 @@ function ReadingScreen() {
   // State
   const [showHighlights, setShowHighlights] = useState(true);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
-  const [highlightOptionIndex, setHighlightOptionIndex] = useState(0);
   const [modalVisible, setModalVisible] = useState(false);
-  const [settingsVisible, setSettingsVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [masteredLookupTexts, setMasteredLookupTexts] = useState<Set<string>>(
@@ -670,18 +657,16 @@ function ReadingScreen() {
   }, [activeWordbookSet, article?.content]);
 
   const visibleHighlightSet = useMemo(() => {
-    const highlightFilter = HIGHLIGHT_OPTIONS[highlightOptionIndex];
     return buildVisibleReadingHighlightSet({
       activeWordbookHighlights,
       highlightSet: article?.highlightSet,
-      minRank: highlightFilter.min,
-      maxRank: highlightFilter.max,
+      minRank: 0,
+      maxRank: 99999,
       suppressedLookupTexts: suppressedLookupTextSet,
     });
   }, [
     activeWordbookHighlights,
     article?.highlightSet,
-    highlightOptionIndex,
     suppressedLookupTextSet,
   ]);
 
@@ -896,53 +881,6 @@ function ReadingScreen() {
     [lookupItems, refetch],
   );
 
-  const handleSweep = async () => {
-    if (!article?.highlightSet) return;
-
-    // Calculate words to sweep based on current filter
-    const filter = HIGHLIGHT_OPTIONS[highlightOptionIndex];
-    const wordsToSweep = Object.keys(article.highlightSet).filter((word) => {
-      const rank = article.highlightSet![word];
-      return rank >= filter.min && rank < filter.max;
-    });
-
-    if (wordsToSweep.length === 0) {
-      Alert.alert("No Words", "No words match current filter to sweep.");
-      return;
-    }
-
-    Alert.alert(
-      "Sweep Words",
-      `Mark ${wordsToSweep.length} visible highlights as Known?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Sweep",
-          style: "destructive",
-          onPress: async () => {
-            setSettingsVisible(false);
-            try {
-              await proficiencyApi.sweep(wordsToSweep, []);
-              trackEvent({
-                event_name: "reading_sweep_highlights",
-                module: "reading",
-                action: "sweep_highlights",
-                source_type: "reading",
-                content_id: id,
-                count: wordsToSweep.length,
-              });
-              // Refresh article to clear highlights
-              refetch();
-            } catch (e) {
-              console.error(e);
-              Alert.alert("Error", "Failed to sweep words.");
-            }
-          },
-        },
-      ],
-    );
-  };
-
   const readerBootstrapReady = isReaderBootstrapReady({
     isInitialContentReady,
     shouldWaitForStableInitialLoad,
@@ -1144,12 +1082,6 @@ function ReadingScreen() {
             value={collocationDisplayLevel}
             onChange={setCollocationDisplayLevel}
           />
-          <TouchableOpacity
-            className="rounded-lg p-1.5"
-            onPress={() => setSettingsVisible(true)}
-          >
-            <Settings color="#4b5563" size={20} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -1252,109 +1184,6 @@ function ReadingScreen() {
           Top
         </Text>
       </TouchableOpacity>
-
-      {/* Settings Modal */}
-      <Modal
-        animationType="slide"
-        transparent={true}
-        visible={settingsVisible}
-        onRequestClose={() => setSettingsVisible(false)}
-      >
-        <View className="flex-1 justify-end bg-black/50">
-          <View
-            className="bg-bg-surface rounded-t-3xl p-6 border-t border-border-default"
-            style={nativeWindFallbacks.borderTopDefault}
-          >
-            <View className="flex-row justify-between items-center mb-6">
-              <Text className="text-xl font-bold font-serif text-text-primary">
-                Reading Settings
-              </Text>
-              <TouchableOpacity onPress={() => setSettingsVisible(false)}>
-                <X size={24} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Toggle Highlights */}
-            <View className="flex-row justify-between items-center mb-6">
-              <Text className="text-text-secondary text-base">
-                Show Highlights
-              </Text>
-              <TouchableOpacity
-                onPress={() => setShowHighlights(!showHighlights)}
-                className={`w-12 h-7 rounded-full p-1 ${showHighlights ? "bg-accent-primary" : "bg-bg-elevated border border-border-default"}`}
-                style={
-                  showHighlights
-                    ? nativeWindFallbacks.borderTransparent
-                    : nativeWindFallbacks.borderDefault
-                }
-              >
-                <View
-                  className={`w-5 h-5 rounded-full bg-white shadow-sm ${showHighlights ? "self-end" : "self-start"}`}
-                />
-              </TouchableOpacity>
-            </View>
-
-            <Text className="text-text-muted text-xs font-bold uppercase mb-3">
-              Collocations
-            </Text>
-            <View className="mb-6">
-              <CollocationLevelSwitch
-                value={collocationDisplayLevel}
-                onChange={setCollocationDisplayLevel}
-              />
-            </View>
-
-            {/* Filter Options */}
-            <Text className="text-text-muted text-xs font-bold uppercase mb-3">
-              Highlight Filter
-            </Text>
-            <View className="flex-row flex-wrap gap-2 mb-8">
-              {HIGHLIGHT_OPTIONS.map((opt, i) => (
-                <TouchableOpacity
-                  key={i}
-                  onPress={() => setHighlightOptionIndex(i)}
-                  className={`px-3 py-2 rounded-lg border ${
-                    highlightOptionIndex === i
-                      ? "bg-accent-primary/10 border-accent-primary"
-                      : "bg-bg-elevated border-border-default"
-                  }`}
-                  style={
-                    highlightOptionIndex === i
-                      ? nativeWindFallbacks.primarySelected
-                      : nativeWindFallbacks.borderDefault
-                  }
-                >
-                  <Text
-                    className={`text-xs font-bold ${
-                      highlightOptionIndex === i
-                        ? "text-accent-primary"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Sweep Action */}
-            <TouchableOpacity
-              onPress={handleSweep}
-              className="bg-bg-elevated border border-border-default p-4 rounded-xl flex-row items-center justify-center mb-4"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <CheckCheck size={20} color="#1b1f24" />
-              <Text className="text-text-primary font-bold ml-2">
-                Sweep Visible Highlights
-              </Text>
-            </TouchableOpacity>
-
-            <Text className="text-text-muted text-xs text-center">
-              Marks all currently highlighted words as known.
-            </Text>
-          </View>
-        </View>
-      </Modal>
 
       <ReadingLookupSheet
         visible={lookupVisible}
