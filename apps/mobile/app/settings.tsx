@@ -21,7 +21,6 @@ import {
   ChevronRight,
   Bell,
   Volume2,
-  Moon,
   Clock,
   Key,
   X,
@@ -86,7 +85,6 @@ export default function SettingsScreen() {
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
-    theme,
     ttsRate,
     podcastSpeed,
     podcastKeymapMode,
@@ -100,7 +98,6 @@ export default function SettingsScreen() {
     activeWordbookWords,
     backendOverrideEnabled,
     backendBaseUrl,
-    setTheme,
     setTtsRate,
     setPodcastSpeed,
     setPodcastKeymapMode,
@@ -262,10 +259,6 @@ export default function SettingsScreen() {
     } catch (e: any) {
       Alert.alert("Error", e.message || "Failed to update password");
     }
-  };
-
-  const toggleTheme = () => {
-    setTheme(theme === "dark" ? "light" : "dark");
   };
 
   const toggleNotifications = async (value: boolean) => {
@@ -640,13 +633,6 @@ export default function SettingsScreen() {
             isSwitch
             switchValue={notificationsEnabled}
             onSwitch={toggleNotifications}
-          />
-          <Item
-            icon={Moon}
-            label="Appearance"
-            value={theme === "dark" ? "Dark" : "Light"}
-            onPress={toggleTheme}
-            isLast
           />
         </Section>
 
