@@ -12,10 +12,9 @@ from app.models.content.podcast_schemas import PositionSyncRequest
 async def test_position_sync_and_resolution(monkeypatch):
     async def fake_get_episode_position_state(db, user_id, episode_id):
         return SimpleNamespace(
-            resume_position_seconds=7.5,
-            furthest_position_seconds=75.0,
+            position_seconds=7.5,
             duration_seconds=100.0,
-            progress_percent=75,
+            progress_percent=7.5,
             is_finished=False,
             last_synced_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
@@ -26,14 +25,12 @@ async def test_position_sync_and_resolution(monkeypatch):
     position = await router.get_episode_position(9, user_id="u1", db=object())
     assert position == {
         "position_seconds": 7.5,
-        "resume_position_seconds": 7.5,
-        "furthest_position_seconds": 75.0,
-        "progress_percent": 75,
+        "progress_percent": 7.5,
         "is_finished": False,
     }
 
     req = PositionSyncRequest(
-        position=10.0,
+        position_seconds=10.0,
         is_finished=False,
         duration=60,
         timestamp=1700000000000,
@@ -48,9 +45,8 @@ async def test_position_sync_and_resolution(monkeypatch):
     async def fake_get_episode_state(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime(2025, 1, 1, tzinfo=UTC),
-            resume_position_seconds=8.0,
-            furthest_position_seconds=80.0,
-            progress_percent=80,
+            position_seconds=8.0,
+            progress_percent=8.0,
             is_finished=True,
         )
 
@@ -62,21 +58,20 @@ async def test_position_sync_and_resolution(monkeypatch):
     )
     conflict = await router.sync_position(1, req, user_id="u1", db=object())
     assert conflict.conflict_resolved is True
-    assert conflict.position == 8.0
+    assert conflict.position_seconds == 8.0
 
     async def fake_updated(*args, **kwargs):
         return SimpleNamespace(
             id=1,
-            resume_position_seconds=8.0,
-            furthest_position_seconds=80.0,
-            progress_percent=80,
+            position_seconds=8.0,
+            progress_percent=8.0,
             is_finished=True,
         )
 
     monkeypatch.setattr(router.podcast_service, "update_episode_state", fake_updated)
     synced = await router.sync_position(1, req, user_id="u1", db=object())
     assert synced.conflict_resolved is False
-    assert synced.position == 8.0
+    assert synced.position_seconds == 8.0
     assert synced.is_finished is True
 
     async def no_state(*args, **kwargs):
@@ -89,30 +84,28 @@ async def test_position_sync_and_resolution(monkeypatch):
     async def old_server(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime.fromtimestamp((req.timestamp - 1000) / 1000),
-            resume_position_seconds=3.0,
-            furthest_position_seconds=30.0,
-            progress_percent=30,
+            position_seconds=3.0,
+            progress_percent=3.0,
             is_finished=False,
         )
 
     monkeypatch.setattr(router.podcast_service, "get_episode_state", old_server)
     server_authoritative = await router.resolve_position(1, req, user_id="u1", db=object())
     assert server_authoritative.message == "Server is authoritative"
-    assert server_authoritative.position == 3.0
+    assert server_authoritative.position_seconds == 3.0
 
     async def server_newer(*args, **kwargs):
         return SimpleNamespace(
             last_synced_at=datetime.fromtimestamp((req.timestamp + 1000) / 1000),
-            resume_position_seconds=99.0,
-            furthest_position_seconds=99.0,
-            progress_percent=99,
+            position_seconds=99.0,
+            progress_percent=99.0,
             is_finished=True,
         )
 
     monkeypatch.setattr(router.podcast_service, "get_episode_state", server_newer)
     server_wins = await router.resolve_position(1, req, user_id="u1", db=object())
     assert server_wins.message == "Server is authoritative"
-    assert server_wins.position == 99.0
+    assert server_wins.position_seconds == 99.0
 
 
 @pytest.mark.asyncio

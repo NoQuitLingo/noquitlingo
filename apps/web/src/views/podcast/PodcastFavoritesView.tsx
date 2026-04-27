@@ -55,9 +55,7 @@ interface FavoriteItem {
     image_url?: string | null;
     published_at?: string | null;
     duration_seconds?: number;
-    current_position?: number;
-    resume_position_seconds?: number;
-    furthest_position_seconds?: number;
+    position_seconds?: number;
     progress_percent?: number | null;
     file_size?: number;
     is_finished?: boolean;

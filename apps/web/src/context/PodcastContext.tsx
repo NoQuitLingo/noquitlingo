@@ -45,6 +45,9 @@ interface PodcastEpisode {
   audio_url: string;
   image_url?: string | null;
   file_size?: number;
+  position_seconds?: number;
+  duration_seconds?: number;
+  is_finished?: boolean;
 }
 
 interface PodcastFeed {
@@ -779,9 +782,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (resumePosition === null) {
         try {
           // Use getLatestPosition which checks local and server (with conflict resolution)
-          const { position, isFinished } = await getLatestPosition(episode.id);
-          // If finished, start from beginning if they click play again
-          resumePosition = isFinished ? 0 : position || 0;
+          const { position } = await getLatestPosition(episode.id);
+          resumePosition = position || 0;
         } catch (e) {
           console.error("Failed to get position:", e);
           resumePosition = 0;

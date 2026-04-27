@@ -28,7 +28,7 @@ describe("podcastApi", () => {
           title: "A demo episode",
           audio_url: "https://cdn.example.com/audio.mp3",
           transcript_status: "none",
-          current_position: 0,
+          position_seconds: 0,
           is_finished: false,
         },
         feed: {
@@ -52,7 +52,7 @@ describe("podcastApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/podcast/episode/42/position/sync",
       {
-        position: 12.5,
+        position_seconds: 12.5,
         timestamp: 1710000000000,
         device_id: "device-a",
         device_type: "ios",

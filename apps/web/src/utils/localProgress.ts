@@ -17,6 +17,7 @@ type DeviceType = "mobile" | "tablet" | "desktop";
 interface LocalPositionRecord {
   episodeId: number;
   position: number;
+  current_position?: number;
   isFinished: boolean;
   timestamp: number;
   deviceId: string;
@@ -26,8 +27,6 @@ interface LocalPositionRecord {
 
 interface ServerPosition {
   position_seconds?: number;
-  resume_position_seconds?: number;
-  furthest_position_seconds?: number;
   progress_percent?: number | null;
   is_finished?: boolean;
 }
@@ -47,12 +46,15 @@ export function resolveLatestPositionFromSources({
 }): LatestPositionResult {
   if (server) {
     return {
-      position: server.resume_position_seconds ?? server.position_seconds ?? 0,
+      position: server.position_seconds ?? 0,
       isFinished: Boolean(server.is_finished),
     };
   }
   if (local) {
-    return { position: local.position, isFinished: local.isFinished };
+    return {
+      position: local.position ?? local.current_position ?? 0,
+      isFinished: local.isFinished,
+    };
   }
   return { position: 0, isFinished: false };
 }
@@ -122,20 +124,25 @@ export async function savePositionLocal(
     return await new Promise<LocalPositionRecord>((resolve, reject) => {
       const transaction = db.transaction(STORES.POSITIONS, "readwrite");
       const store = transaction.objectStore(STORES.POSITIONS);
+      const existingRequest = store.get(episodeId);
 
-      const data: LocalPositionRecord = {
-        episodeId,
-        position,
-        isFinished,
-        timestamp: Date.now(),
-        deviceId: getDeviceId(),
-        deviceType: getDeviceType(),
-        playbackRate,
+      existingRequest.onsuccess = () => {
+        const existing = existingRequest.result as LocalPositionRecord | undefined;
+        const data: LocalPositionRecord = {
+          episodeId,
+          position,
+          isFinished: Boolean(isFinished || existing?.isFinished),
+          timestamp: Date.now(),
+          deviceId: getDeviceId(),
+          deviceType: getDeviceType(),
+          playbackRate,
+        };
+
+        const request = store.put(data);
+        request.onsuccess = () => resolve(data);
+        request.onerror = () => reject(request.error);
       };
-
-      const request = store.put(data);
-      request.onsuccess = () => resolve(data);
-      request.onerror = () => reject(request.error);
+      existingRequest.onerror = () => reject(existingRequest.error);
     });
   } catch (error) {
     console.error("Failed to save local position:", error);

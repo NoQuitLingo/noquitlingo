@@ -290,7 +290,7 @@ export async function getEpisodePosition(episodeId: number) {
 
 export async function syncPosition(episodeId: number, data: PositionSyncData) {
   return apiPost(`${BASE_URL}/episode/${episodeId}/position/sync`, {
-    position: data.position,
+    position_seconds: data.position,
     is_finished: data.isFinished || false,
     duration: data.duration,
     timestamp: data.timestamp,

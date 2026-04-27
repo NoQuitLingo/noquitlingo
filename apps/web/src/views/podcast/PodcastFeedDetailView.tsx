@@ -85,9 +85,7 @@ interface PodcastEpisode {
   published_at?: string | null;
   duration_seconds?: number;
   file_size?: number;
-  current_position?: number;
-  resume_position_seconds?: number;
-  furthest_position_seconds?: number;
+  position_seconds?: number;
   progress_percent?: number | null;
   is_finished?: boolean;
   transcript_status?: string;
@@ -294,10 +292,10 @@ export default function PodcastFeedDetailView() {
         // This ensures the UI doesn't revert to the stale DB state until a refresh
         const finalTime = lastTimeRef.current;
         const finalDuration = lastDurationRef.current;
-        // If we are very close to the end (within 2s) or it was already finished, mark it
+        // If we are very close to the end (within 3s), mark it for immediate UI feedback.
         // Note: We don't have access to 'is_finished' from context directly here without more refs,
         // but time check is usually sufficient for UI feedback.
-        const isFinished = finalDuration > 0 && finalTime >= finalDuration - 2;
+        const isFinished = finalDuration > 0 && finalTime >= finalDuration - 3;
 
         setLocalProgress((prev) => ({
           ...prev,

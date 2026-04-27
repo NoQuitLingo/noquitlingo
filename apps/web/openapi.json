@@ -11297,25 +11297,15 @@
             ],
             "title": "Transcript Segments"
           },
-          "current_position": {
+          "position_seconds": {
             "type": "number",
-            "title": "Current Position",
-            "default": 0.0
-          },
-          "resume_position_seconds": {
-            "type": "number",
-            "title": "Resume Position Seconds",
-            "default": 0.0
-          },
-          "furthest_position_seconds": {
-            "type": "number",
-            "title": "Furthest Position Seconds",
+            "title": "Position Seconds",
             "default": 0.0
           },
           "progress_percent": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -11434,11 +11424,6 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Feed"
-          },
-          "last_position_seconds": {
-            "type": "number",
-            "title": "Last Position Seconds",
-            "default": 0.0
           },
           "favorited_at": {
             "anyOf": [
@@ -13564,9 +13549,9 @@
       },
       "PositionSyncRequest": {
         "properties": {
-          "position": {
+          "position_seconds": {
             "type": "number",
-            "title": "Position"
+            "title": "Position Seconds"
           },
           "is_finished": {
             "type": "boolean",
@@ -13612,7 +13597,7 @@
         },
         "type": "object",
         "required": [
-          "position",
+          "position_seconds",
           "timestamp",
           "device_id"
         ],

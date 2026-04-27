@@ -27,20 +27,15 @@ def build_episode_progress_fields(
     episode: PodcastEpisode,
     progress: Optional[PodcastEpisodeProgress],
 ) -> Dict[str, Any]:
-    resume_position = float(progress.resume_position_seconds or 0.0) if progress else 0.0
-    furthest_position = (
-        float(progress.furthest_position_seconds or 0.0) if progress else 0.0
-    )
+    position = float(progress.position_seconds or 0.0) if progress else 0.0
     duration_base = (
         float(progress.duration_seconds or 0.0)
         if progress and progress.duration_seconds > 0
         else float(episode.duration_seconds or 0.0)
     )
     return {
-        "current_position": resume_position,
-        "resume_position_seconds": resume_position,
-        "furthest_position_seconds": furthest_position,
-        "progress_percent": calculate_progress_percent(furthest_position, duration_base),
+        "position_seconds": position,
+        "progress_percent": calculate_progress_percent(position, duration_base),
         "is_finished": bool(progress.is_finished) if progress else False,
     }
 

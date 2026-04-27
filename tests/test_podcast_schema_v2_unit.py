@@ -1,7 +1,8 @@
+import app.models.content.podcast_orm as podcast_orm
 from app.models.content.podcast_orm import (
+    PodcastEpisodeProgress,
     PodcastListeningDelta,
     PodcastListeningSession,
-    UserEpisodeState,
 )
 
 
@@ -47,8 +48,14 @@ def test_podcast_session_timestamps_use_timezone_aware_columns():
     assert columns["last_server_ts"].type.timezone is True
 
 
-def test_user_episode_state_sync_timestamps_use_timezone_aware_columns():
-    columns = UserEpisodeState.__table__.c
+def test_podcast_episode_progress_uses_single_position_column():
+    columns = PodcastEpisodeProgress.__table__.c
 
+    assert "position_seconds" in columns
+    assert "resume_position_seconds" not in columns
+    assert "furthest_position_seconds" not in columns
     assert columns["last_synced_at"].type.timezone is True
-    assert columns["listened_at"].type.timezone is True
+
+
+def test_user_episode_state_orm_is_removed():
+    assert not hasattr(podcast_orm, "UserEpisodeState")

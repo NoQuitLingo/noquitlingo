@@ -1,12 +1,12 @@
 """
 Podcast ORM Models.
-Stores podcast feeds, episodes, subscriptions, user states, and listening sessions.
+Stores podcast feeds, episodes, subscriptions, progress, and listening sessions.
 
 Schema Design (2026-01-22):
 - PodcastFeed: Global feed metadata (no user_id)
 - PodcastFeedSubscription: User <-> Feed many-to-many
 - PodcastEpisode: Episodes belong to Feed
-- UserEpisodeState: User's playback position & finished status per episode
+- PodcastEpisodeProgress: User's current playback position & sticky finished status per episode
 - PodcastListeningSession: Analytics logs for listening history
 - PodcastListeningDelta: Ordered committed deltas for v2 tracking
 """
@@ -145,9 +145,6 @@ class PodcastEpisode(Base):
 
     # Relationships
     feed: Mapped["PodcastFeed"] = relationship("PodcastFeed", back_populates="episodes")
-    user_states: Mapped[List["UserEpisodeState"]] = relationship(
-        "UserEpisodeState", back_populates="episode", cascade="all, delete-orphan"
-    )
     listening_sessions: Mapped[List["PodcastListeningSession"]] = relationship(
         "PodcastListeningSession",
         back_populates="episode",
@@ -168,8 +165,8 @@ class PodcastEpisode(Base):
 class PodcastEpisodeProgress(Base):
     """Authoritative per-user podcast progress.
 
-    Resume position can move backward; furthest position is the completion
-    high-water mark used for percent-complete UI.
+    The saved position is the current playback position and may move backward
+    during replay. Completion is sticky and independent from the progress bar.
     """
 
     __tablename__ = "podcast_episode_progress"
@@ -182,8 +179,7 @@ class PodcastEpisodeProgress(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)
     episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
-    resume_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
-    furthest_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     duration_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     is_finished: Mapped[bool] = mapped_column(Boolean, default=False)
     last_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -203,16 +199,16 @@ class PodcastEpisodeProgress(Base):
     episode: Mapped["PodcastEpisode"] = relationship("PodcastEpisode")
 
     @property
-    def progress_percent(self) -> Optional[int]:
+    def progress_percent(self) -> Optional[float]:
         duration = float(self.duration_seconds or 0.0)
         if duration <= 0:
             return None
-        ratio = float(self.furthest_position_seconds or 0.0) / duration
-        return int(max(0, min(100, round(ratio * 100))))
+        ratio = float(self.position_seconds or 0.0) / duration
+        return round(max(0.0, min(100.0, ratio * 100.0)), 1)
 
     @property
     def current_position_seconds(self) -> float:
-        return float(self.resume_position_seconds or 0.0)
+        return float(self.position_seconds or 0.0)
 
 
 class PodcastFavoriteEpisode(Base):
@@ -236,60 +232,6 @@ class PodcastFavoriteEpisode(Base):
     episode: Mapped["PodcastEpisode"] = relationship(
         "PodcastEpisode", back_populates="favorites"
     )
-
-
-class UserEpisodeState(Base):
-    """
-    User's playback state for an episode.
-    Used for resume playback and "recently played" feature.
-    """
-
-    __tablename__ = "user_episode_states"
-    __table_args__ = (
-        UniqueConstraint("user_id", "episode_id", name="uq_user_episode_state"),
-        Index("idx_ues_user_listened", "user_id", "listened_at"),
-        Index("ix_user_episode_device", "user_id", "episode_id", "device_id"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(Text, index=True)
-    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
-
-    # Playback state
-    current_position_seconds: Mapped[float] = mapped_column(Float, default=0.0)
-    is_finished: Mapped[bool] = mapped_column(Boolean, default=False)
-
-    # Device awareness
-    device_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    device_type: Mapped[Optional[str]] = mapped_column(
-        String, nullable=True
-    )  # 'web', 'ios', 'android'
-
-    # Sync metadata
-    last_synced_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    local_version: Mapped[int] = mapped_column(Integer, default=0)
-
-    # Playback context
-    playback_rate: Mapped[float] = mapped_column(Float, default=1.0)
-
-    # Timestamps
-    listened_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )  # For "Recently Played" sorting
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
-
-    # Relationships
-    episode: Mapped["PodcastEpisode"] = relationship(
-        "PodcastEpisode", back_populates="user_states"
-    )
-
 
 class PodcastListeningSession(Base):
     """

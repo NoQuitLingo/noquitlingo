@@ -11,9 +11,12 @@ import { usePodcast } from "../../context/PodcastContext";
 interface RecentlyPlayedItem {
   episode: PodcastEpisode & {
     duration_seconds?: number;
+    position_seconds?: number;
+    progress_percent?: number | null;
+    is_finished?: boolean;
   };
   feed: PodcastFeed;
-  last_position_seconds?: number;
+  last_played_at?: string | null;
 }
 
 function formatTime(seconds: number) {
@@ -25,7 +28,7 @@ function formatTime(seconds: number) {
 
 function formatProgress(position: number, duration: number) {
   if (!duration) return 0;
-  return Math.min(100, Math.round((position / duration) * 100));
+  return Math.min(100, Math.round((position / duration) * 1000) / 10);
 }
 
 export default function RecentlyPlayed() {
@@ -45,11 +48,11 @@ export default function RecentlyPlayed() {
       )) as RecentlyPlayedItem[];
 
       const filtered = data.filter((item) => {
-        const position = item.last_position_seconds || 0;
+        const position = item.episode.position_seconds || 0;
         const itemDuration = item.episode.duration_seconds || 0;
         if (!itemDuration) return true;
         const remaining = Math.max(0, itemDuration - position);
-        return remaining > 10;
+        return remaining > 3;
       });
 
       setItems(filtered);
@@ -72,7 +75,7 @@ export default function RecentlyPlayed() {
       title: item.feed.title,
       image_url: item.feed.image_url,
     };
-    void playEpisode(episode, feed, item.last_position_seconds ?? 0);
+    void playEpisode(episode, feed, item.episode.position_seconds ?? 0);
   }
 
   if (loading) {
@@ -104,7 +107,7 @@ export default function RecentlyPlayed() {
 
           const position = isCurrentEp
             ? currentTime
-            : (item.last_position_seconds ?? 0);
+            : (item.episode.position_seconds ?? 0);
           const episodeDuration =
             isCurrentEp && duration > 0
               ? duration

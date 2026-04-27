@@ -13,7 +13,7 @@ const episode = (id: number): PodcastEpisode => ({
   title: `Episode ${id}`,
   audio_url: `https://example.com/${id}.mp3`,
   transcript_status: "not_started",
-  current_position: 0,
+  position_seconds: 0,
   is_finished: false,
 });
 

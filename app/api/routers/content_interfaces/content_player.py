@@ -186,30 +186,16 @@ def _build_podcast_player_bundle(episode, feed):
 
 def _merge_podcast_user_state(bundle, user_state):
     metadata = dict(bundle.metadata or {})
-    resume_position = float(
-        getattr(
-            user_state,
-            "resume_position_seconds",
-            getattr(user_state, "current_position_seconds", 0.0),
-        )
-        or 0.0
-    )
-    furthest_position = float(
-        getattr(user_state, "furthest_position_seconds", resume_position) or 0.0
-    )
+    position = float(getattr(user_state, "position_seconds", 0.0) or 0.0)
     duration = float(
         getattr(user_state, "duration_seconds", metadata.get("duration_seconds", 0.0))
         or 0.0
     )
     progress_percent = getattr(user_state, "progress_percent", None)
     if progress_percent is None and duration > 0:
-        progress_percent = int(
-            max(0, min(100, round((furthest_position / duration) * 100)))
-        )
+        progress_percent = round(max(0.0, min(100.0, (position / duration) * 100)), 1)
 
-    metadata["current_position"] = resume_position
-    metadata["resume_position_seconds"] = resume_position
-    metadata["furthest_position_seconds"] = furthest_position
+    metadata["position_seconds"] = position
     metadata["progress_percent"] = progress_percent
     metadata["is_finished"] = bool(getattr(user_state, "is_finished", False))
     bundle.metadata = metadata

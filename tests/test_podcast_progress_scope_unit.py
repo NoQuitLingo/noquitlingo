@@ -10,7 +10,6 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastFeed,
     PodcastFeedSubscription,
-    UserEpisodeState,
 )
 from app.models.orm import ContentProgressCursor
 from app.services.content.podcast_progress_service import podcast_progress_service
@@ -75,25 +74,6 @@ async def _seed_podcast_scope_data(db_session, user_id: str):
     now = datetime.utcnow()
     db_session.add_all(
         [
-            UserEpisodeState(
-                user_id=user_id,
-                episode_id=subscribed_episode.id,
-                current_position_seconds=180,
-                is_finished=False,
-                listened_at=now - timedelta(minutes=2),
-            ),
-            UserEpisodeState(
-                user_id=user_id,
-                episode_id=other_episode.id,
-                current_position_seconds=240,
-                is_finished=False,
-                listened_at=now,
-            ),
-        ]
-    )
-
-    db_session.add_all(
-        [
             ContentProgressCursor(
                 user_id=user_id,
                 source_type="podcast",
@@ -117,21 +97,21 @@ async def _seed_podcast_scope_data(db_session, user_id: str):
             PodcastEpisodeProgress(
                 user_id=user_id,
                 episode_id=subscribed_episode.id,
-                resume_position_seconds=180,
-                furthest_position_seconds=180,
+                position_seconds=180,
                 duration_seconds=1200,
                 is_finished=False,
                 last_mode="podcast_normal",
+                last_synced_at=now - timedelta(minutes=2),
                 updated_at=now - timedelta(minutes=2),
             ),
             PodcastEpisodeProgress(
                 user_id=user_id,
                 episode_id=other_episode.id,
-                resume_position_seconds=240,
-                furthest_position_seconds=240,
+                position_seconds=240,
                 duration_seconds=1200,
                 is_finished=False,
                 last_mode="podcast_normal",
+                last_synced_at=now,
                 updated_at=now,
             ),
         ]
@@ -156,18 +136,9 @@ async def test_recently_played_ignores_unsubscribed_feed(db_session):
 
 
 @pytest.mark.asyncio
-async def test_recently_played_uses_progress_resume_not_legacy_state(db_session):
+async def test_recently_played_uses_current_position_from_progress(db_session):
     user_id = "scope_recent_split_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
-
-    state_result = await db_session.execute(
-        select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == subscribed_episode.id,
-        )
-    )
-    state = state_result.scalar_one()
-    state.current_position_seconds = 850
 
     progress_result = await db_session.execute(
         select(PodcastEpisodeProgress).where(
@@ -176,8 +147,7 @@ async def test_recently_played_uses_progress_resume_not_legacy_state(db_session)
         )
     )
     progress = progress_result.scalar_one()
-    progress.resume_position_seconds = 80
-    progress.furthest_position_seconds = 850
+    progress.position_seconds = 80
     progress.duration_seconds = 1000
     progress.is_finished = False
     await db_session.commit()
@@ -185,22 +155,15 @@ async def test_recently_played_uses_progress_resume_not_legacy_state(db_session)
     rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
     row = next(item for item in rows if item["episode"]["id"] == subscribed_episode.id)
 
-    assert row["last_position_seconds"] == pytest.approx(80)
+    assert row["episode"]["position_seconds"] == pytest.approx(80)
+    assert row["episode"]["progress_percent"] == pytest.approx(8.0)
+    assert "last_position_seconds" not in row
 
 
 @pytest.mark.asyncio
-async def test_recently_played_filters_finished_authoritative_progress(db_session):
+async def test_recently_played_includes_finished_mid_track_replay(db_session):
     user_id = "scope_recent_finished_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
-
-    state_result = await db_session.execute(
-        select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == subscribed_episode.id,
-        )
-    )
-    state = state_result.scalar_one()
-    state.is_finished = False
 
     progress_result = await db_session.execute(
         select(PodcastEpisodeProgress).where(
@@ -209,17 +172,19 @@ async def test_recently_played_filters_finished_authoritative_progress(db_sessio
         )
     )
     progress = progress_result.scalar_one()
+    progress.position_seconds = 120
+    progress.duration_seconds = 1000
     progress.is_finished = True
     await db_session.commit()
 
     rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
     returned_ids = [item["episode"]["id"] for item in rows]
 
-    assert subscribed_episode.id not in returned_ids
+    assert subscribed_episode.id in returned_ids
 
 
 @pytest.mark.asyncio
-async def test_podcast_continue_uses_resume_but_progress_uses_furthest(db_session):
+async def test_podcast_continue_and_feed_use_single_current_position(db_session):
     user_id = "split_continue_user"
     feed = PodcastFeed(rss_url="https://example.com/split.xml", title="Feed")
     db_session.add(feed)
@@ -260,14 +225,54 @@ async def test_podcast_continue_uses_resume_but_progress_uses_furthest(db_sessio
     podcast_item = next(item for item in items if item["source_type"] == "podcast")
 
     assert podcast_item["position_seconds"] == pytest.approx(80)
-    assert podcast_item["progress_percent"] == 85
+    assert podcast_item["progress_percent"] == pytest.approx(8.0)
+    assert podcast_item["is_finished"] is False
 
     feed_data = await podcast_service.get_feed_with_episodes(db_session, user_id, feed.id)
     listed = feed_data["episodes"][0]
-    assert listed["current_position"] == pytest.approx(80)
-    assert listed["resume_position_seconds"] == pytest.approx(80)
-    assert listed["furthest_position_seconds"] == pytest.approx(850)
-    assert listed["progress_percent"] == 85
+    assert listed["position_seconds"] == pytest.approx(80)
+    assert listed["progress_percent"] == pytest.approx(8.0)
+    assert listed["is_finished"] is False
+    assert "current_position" not in listed
+    assert "resume_position_seconds" not in listed
+    assert "furthest_position_seconds" not in listed
+
+
+@pytest.mark.asyncio
+async def test_podcast_continue_includes_finished_mid_track_replay(db_session):
+    user_id = "finished_replay_continue_user"
+    feed = PodcastFeed(rss_url="https://example.com/replay.xml", title="Feed")
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="replay-guid",
+        title="Replay Episode",
+        audio_url="https://cdn.example.com/replay.mp3",
+        duration_seconds=1000,
+    )
+    db_session.add(episode)
+    await db_session.flush()
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=feed.id))
+    await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id=user_id,
+        episode_id=episode.id,
+        position_seconds=120,
+        duration_seconds=1000,
+        is_finished=True,
+        last_mode="podcast_normal",
+        commit=False,
+    )
+    await db_session.commit()
+
+    items = await continue_items_service.build_continue_items(db_session, user_id)
+    podcast_item = next(item for item in items if item["source_type"] == "podcast")
+
+    assert podcast_item["content_id"] == str(episode.id)
+    assert podcast_item["position_seconds"] == pytest.approx(120)
+    assert podcast_item["progress_percent"] == pytest.approx(12.0)
+    assert podcast_item["is_finished"] is True
 
 
 @pytest.mark.asyncio
@@ -309,8 +314,7 @@ async def test_podcast_continue_uses_last_synced_recency_not_migration_updated_a
             PodcastEpisodeProgress(
                 user_id=user_id,
                 episode_id=old_episode.id,
-                resume_position_seconds=120,
-                furthest_position_seconds=120,
+                position_seconds=120,
                 duration_seconds=1000,
                 is_finished=False,
                 last_mode="podcast_normal",
@@ -321,8 +325,7 @@ async def test_podcast_continue_uses_last_synced_recency_not_migration_updated_a
             PodcastEpisodeProgress(
                 user_id=user_id,
                 episode_id=recent_episode.id,
-                resume_position_seconds=240,
-                furthest_position_seconds=240,
+                position_seconds=240,
                 duration_seconds=1000,
                 is_finished=False,
                 last_mode="podcast_normal",
@@ -358,19 +361,9 @@ async def test_continue_items_ignores_unsubscribed_podcast_cursor(db_session):
 
 
 @pytest.mark.asyncio
-async def test_continue_items_skips_podcast_finished_in_episode_state(db_session):
+async def test_continue_items_skips_podcast_at_end_position(db_session):
     user_id = "scope_continue_finished_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
-
-    state_result = await db_session.execute(
-        select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == subscribed_episode.id,
-        )
-    )
-    state = state_result.scalar_one()
-    state.current_position_seconds = float(subscribed_episode.duration_seconds or 0)
-    state.is_finished = True
 
     progress_result = await db_session.execute(
         select(PodcastEpisodeProgress).where(
@@ -379,8 +372,8 @@ async def test_continue_items_skips_podcast_finished_in_episode_state(db_session
         )
     )
     progress = progress_result.scalar_one()
-    progress.resume_position_seconds = float(subscribed_episode.duration_seconds or 0)
-    progress.furthest_position_seconds = float(subscribed_episode.duration_seconds or 0)
+    progress.position_seconds = float(subscribed_episode.duration_seconds or 0)
+    progress.duration_seconds = float(subscribed_episode.duration_seconds or 0)
     progress.is_finished = True
     await db_session.commit()
 
@@ -406,8 +399,7 @@ async def test_continue_items_skips_near_complete_podcast_cursor(
         )
     )
     progress = progress_result.scalar_one()
-    progress.resume_position_seconds = float(subscribed_episode.duration_seconds or 0) - 1
-    progress.furthest_position_seconds = float(subscribed_episode.duration_seconds or 0) - 1
+    progress.position_seconds = float(subscribed_episode.duration_seconds or 0) - 1
     progress.duration_seconds = float(subscribed_episode.duration_seconds or 0)
     progress.is_finished = False
     await db_session.commit()
@@ -443,15 +435,6 @@ async def test_continue_items_scans_past_filtered_podcast_cursors(db_session):
         db_session.add(episode)
         await db_session.flush()
         db_session.add(
-            UserEpisodeState(
-                user_id=user_id,
-                episode_id=episode.id,
-                current_position_seconds=100,
-                is_finished=True,
-                listened_at=now - timedelta(minutes=index),
-            )
-        )
-        db_session.add(
             ContentProgressCursor(
                 user_id=user_id,
                 source_type="podcast",
@@ -467,11 +450,11 @@ async def test_continue_items_scans_past_filtered_podcast_cursors(db_session):
             PodcastEpisodeProgress(
                 user_id=user_id,
                 episode_id=episode.id,
-                resume_position_seconds=100,
-                furthest_position_seconds=100,
+                position_seconds=100,
                 duration_seconds=100,
                 is_finished=True,
                 last_mode="podcast_normal",
+                last_synced_at=now - timedelta(minutes=index),
                 updated_at=now - timedelta(minutes=index),
             )
         )
@@ -485,15 +468,6 @@ async def test_continue_items_scans_past_filtered_podcast_cursors(db_session):
     )
     db_session.add(valid_episode)
     await db_session.flush()
-    db_session.add(
-        UserEpisodeState(
-            user_id=user_id,
-            episode_id=valid_episode.id,
-            current_position_seconds=40,
-            is_finished=False,
-            listened_at=now - timedelta(minutes=21),
-        )
-    )
     db_session.add(
         ContentProgressCursor(
             user_id=user_id,
@@ -510,11 +484,11 @@ async def test_continue_items_scans_past_filtered_podcast_cursors(db_session):
         PodcastEpisodeProgress(
             user_id=user_id,
             episode_id=valid_episode.id,
-            resume_position_seconds=40,
-            furthest_position_seconds=40,
+            position_seconds=40,
             duration_seconds=100,
             is_finished=False,
             last_mode="podcast_normal",
+            last_synced_at=now - timedelta(minutes=21),
             updated_at=now - timedelta(minutes=21),
         )
     )
@@ -593,15 +567,8 @@ async def test_cleanup_unsubscribed_progress_removes_polluted_rows(db_session):
 
     cleanup = await podcast_service.cleanup_unsubscribed_progress(db_session, user_id)
 
-    assert cleanup["removed_user_episode_states"] == 1
     assert cleanup["removed_content_progress_cursors"] == 1
     assert cleanup["removed_podcast_episode_progress"] == 1
-
-    states_result = await db_session.execute(
-        select(UserEpisodeState).where(UserEpisodeState.user_id == user_id)
-    )
-    state_episode_ids = {row.episode_id for row in states_result.scalars().all()}
-    assert state_episode_ids == {subscribed_episode.id}
 
     cursors_result = await db_session.execute(
         select(ContentProgressCursor).where(
@@ -679,12 +646,6 @@ async def test_podcast_progress_preserves_finished_after_later_unfinished_sync(
         duration=120,
     )
 
-    state_result = await db_session.execute(
-        select(UserEpisodeState).where(
-            UserEpisodeState.user_id == user_id,
-            UserEpisodeState.episode_id == episode.id,
-        )
-    )
     progress_result = await db_session.execute(
         select(PodcastEpisodeProgress).where(
             PodcastEpisodeProgress.user_id == user_id,
@@ -692,10 +653,7 @@ async def test_podcast_progress_preserves_finished_after_later_unfinished_sync(
         )
     )
 
-    state = state_result.scalar_one()
     progress = progress_result.scalar_one()
-    assert state.is_finished is True
-    assert state.current_position_seconds == 120
     assert progress.is_finished is True
-    assert progress.resume_position_seconds == 60
-    assert progress.furthest_position_seconds == 120
+    assert progress.position_seconds == 60
+    assert progress.progress_percent == pytest.approx(50.0)

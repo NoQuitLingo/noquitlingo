@@ -4437,20 +4437,10 @@ export interface components {
                 [key: string]: unknown;
             }[] | null;
             /**
-             * Current Position
+             * Position Seconds
              * @default 0
              */
-            current_position: number;
-            /**
-             * Resume Position Seconds
-             * @default 0
-             */
-            resume_position_seconds: number;
-            /**
-             * Furthest Position Seconds
-             * @default 0
-             */
-            furthest_position_seconds: number;
+            position_seconds: number;
             /** Progress Percent */
             progress_percent?: number | null;
             /**
@@ -4495,11 +4485,6 @@ export interface components {
             feed: {
                 [key: string]: unknown;
             };
-            /**
-             * Last Position Seconds
-             * @default 0
-             */
-            last_position_seconds: number;
             /** Favorited At */
             favorited_at?: string | null;
         };
@@ -5534,8 +5519,8 @@ export interface components {
         };
         /** PositionSyncRequest */
         PositionSyncRequest: {
-            /** Position */
-            position: number;
+            /** Position Seconds */
+            position_seconds: number;
             /**
              * Is Finished
              * @default false

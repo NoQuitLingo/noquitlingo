@@ -283,17 +283,20 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   const effectivePosition =
     isCurrentEpisode && (currentPositionSeconds || 0) >= 0
       ? currentPositionSeconds || 0
-      : item.current_position || 0;
-  const progressPercent = Math.min(
-    100,
-    Math.round((effectivePosition / Math.max(1, effectiveDuration)) * 100),
-  );
+      : item.position_seconds || (item as any).current_position || 0;
+  const progressPercent =
+    !isCurrentEpisode && typeof item.progress_percent === "number"
+      ? Math.min(100, Math.max(0, item.progress_percent))
+      : Math.min(
+          100,
+          Math.round((effectivePosition / Math.max(1, effectiveDuration)) * 1000) /
+            10,
+        );
   const isFinished =
     !!item.is_finished ||
-    progressPercent >= 99 ||
     (isCurrentEpisode &&
       (currentDurationSeconds || 0) > 0 &&
-      (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 2);
+      (currentPositionSeconds || 0) >= (currentDurationSeconds || 0) - 3);
 
   const isDownloading = activeDownload?.status === "downloading";
   const isDownloadError = activeDownload?.status === "error";

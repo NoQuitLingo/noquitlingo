@@ -108,13 +108,16 @@ interface RecentlyPlayedItem {
     title: string;
     duration_seconds?: number;
     image_url?: string;
+    position_seconds?: number;
+    progress_percent?: number | null;
+    is_finished?: boolean;
   };
   feed: {
     id: number;
     title: string;
     image_url?: string;
   };
-  last_position_seconds?: number;
+  last_played_at?: string | null;
 }
 
 const getItemImageUrl = (item: PodcastCardItem) => {
@@ -198,7 +201,7 @@ const formatClockTime = (seconds: number) => {
 
 const getProgressPercent = (position: number, duration: number) => {
   if (!duration || duration <= 0) return 0;
-  return Math.min(100, Math.round((position / duration) * 100));
+  return Math.min(100, Math.round((position / duration) * 1000) / 10);
 };
 
 const PodcastDiscoveryCard = ({
@@ -465,13 +468,16 @@ export default function PodcastScreen() {
               title: candidate.episode.title || `Episode ${candidate.episode.id}`,
               duration_seconds: candidate.episode.duration_seconds,
               image_url: candidate.episode.image_url,
+              position_seconds: candidate.episode.position_seconds || 0,
+              progress_percent: candidate.episode.progress_percent,
+              is_finished: candidate.episode.is_finished,
             },
             feed: {
               id: candidate.feed.id,
               title: candidate.feed.title || "Unknown Feed",
               image_url: candidate.feed.image_url,
             },
-            last_position_seconds: candidate.last_position_seconds || 0,
+            last_played_at: candidate.last_played_at,
           } satisfies RecentlyPlayedItem;
         })
         .filter((item) => Boolean(item)) as RecentlyPlayedItem[];
@@ -479,8 +485,8 @@ export default function PodcastScreen() {
       const filtered = normalized.filter((item) => {
           const duration = item.episode.duration_seconds || 0;
           if (!duration) return true;
-          const remaining = Math.max(0, duration - (item.last_position_seconds || 0));
-          return remaining > 10;
+          const remaining = Math.max(0, duration - (item.episode.position_seconds || 0));
+          return remaining > 3;
         });
       setRecentlyPlayed(filtered);
     } catch {
@@ -794,9 +800,12 @@ export default function PodcastScreen() {
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 4 }}>
                 {recentlyPlayed.map((item) => {
-                  const position = item.last_position_seconds || 0;
+                  const position = item.episode.position_seconds || 0;
                   const duration = item.episode.duration_seconds || 0;
-                  const progress = getProgressPercent(position, duration);
+                  const progress =
+                    typeof item.episode.progress_percent === "number"
+                      ? Math.min(100, Math.max(0, item.episode.progress_percent))
+                      : getProgressPercent(position, duration);
                   const remaining = Math.max(0, duration - position);
 
                   return (

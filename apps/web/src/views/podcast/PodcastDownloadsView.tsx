@@ -74,9 +74,7 @@ interface PodcastEpisode {
   audio_url: string;
   image_url?: string | null;
   duration_seconds?: number;
-  current_position?: number;
-  resume_position_seconds?: number;
-  furthest_position_seconds?: number;
+  position_seconds?: number;
   progress_percent?: number | null;
   is_finished?: boolean;
   transcript_status?: string;
@@ -85,7 +83,6 @@ interface PodcastEpisode {
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
   feed: PodcastFeed;
-  last_position_seconds?: number;
   is_finished?: boolean;
   transcript_status?: string;
 }
@@ -1076,8 +1073,6 @@ export default function PodcastDownloadsView() {
                 resolveEpisodeProgressSnapshot({
                   episode: {
                     ...ep,
-                    current_position:
-                      ep.current_position ?? item.last_position_seconds,
                     is_finished: ep.is_finished || item.is_finished,
                   },
                   isCurrentEpisode: isCurrentEpisode,

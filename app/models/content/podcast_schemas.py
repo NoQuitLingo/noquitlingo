@@ -9,7 +9,7 @@ from datetime import datetime
 
 
 class PositionSyncRequest(BaseModel):
-    position: float
+    position_seconds: float
     is_finished: bool = False
     duration: Optional[int] = None
     timestamp: float  # Unix timestamp in milliseconds
@@ -20,14 +20,12 @@ class PositionSyncRequest(BaseModel):
 
 class PositionSyncResponse(BaseModel):
     success: bool
-    position: float
+    position_seconds: float
     is_finished: bool = False
     server_timestamp: float
     conflict_resolved: bool
     message: Optional[str] = None
-    resume_position_seconds: Optional[float] = None
-    furthest_position_seconds: Optional[float] = None
-    progress_percent: Optional[int] = None
+    progress_percent: Optional[float] = None
 
 
 class DeviceInfo(BaseModel):
@@ -92,10 +90,8 @@ class EpisodeResponse(BaseModel):
     transcript_status: str
     transcript_segments: Optional[List[dict]] = None  # Time-aligned segments
     # User state for resume playback
-    current_position: float = 0.0
-    resume_position_seconds: float = 0.0
-    furthest_position_seconds: float = 0.0
-    progress_percent: Optional[int] = None
+    position_seconds: float = 0.0
+    progress_percent: Optional[float] = None
     is_finished: bool = False
 
     class Config:
@@ -165,7 +161,6 @@ class FavoriteToggleResponse(BaseModel):
 class FavoriteEpisodeItem(BaseModel):
     episode: Dict[str, Any]
     feed: Dict[str, Any]
-    last_position_seconds: float = 0.0
     favorited_at: Optional[str] = None
 
 

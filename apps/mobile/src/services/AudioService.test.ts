@@ -264,6 +264,53 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("resumes a podcast from its saved position_seconds when no explicit start position is provided", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Resume episode",
+        audio_url: "https://example.com/resume.mp3",
+        duration_seconds: 120,
+        position_seconds: 37.5,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(player.seekTo).toHaveBeenCalledWith(37.5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resumes a finished replay from its saved mid-track position", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Completed replay",
+        audio_url: "https://example.com/replay.mp3",
+        duration_seconds: 1000,
+        position_seconds: 120,
+        is_finished: true,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(player.seekTo).toHaveBeenCalledWith(120);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("commits v2 playback snapshots while a mobile podcast is playing", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));

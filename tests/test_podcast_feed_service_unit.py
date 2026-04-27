@@ -204,8 +204,7 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
         transcript_status="none",
     )
     state = SimpleNamespace(
-        resume_position_seconds=10.5,
-        furthest_position_seconds=20.0,
+        position_seconds=10.5,
         duration_seconds=45.0,
         is_finished=False,
     )
@@ -233,8 +232,9 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
     assert data["total_episodes"] == 1
     assert len(data["episodes"]) == 1
     assert data["episodes"][0]["id"] == 9
-    assert data["episodes"][0]["current_position"] == 10.5
-    assert data["episodes"][0]["progress_percent"] == 44
+    assert data["episodes"][0]["position_seconds"] == 10.5
+    assert data["episodes"][0]["progress_percent"] == pytest.approx(23.3)
+    assert "current_position" not in data["episodes"][0]
 
 
 @pytest.mark.asyncio
@@ -256,8 +256,7 @@ async def test_get_feed_with_episodes_filters_finished_rows_in_count_and_page_qu
         transcript_status="completed",
     )
     state = SimpleNamespace(
-        resume_position_seconds=45.0,
-        furthest_position_seconds=45.0,
+        position_seconds=45.0,
         duration_seconds=45.0,
         is_finished=True,
     )

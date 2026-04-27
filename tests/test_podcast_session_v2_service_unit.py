@@ -278,8 +278,10 @@ async def test_v2_end_does_not_force_episode_finished(db_session):
 
 
 @pytest.mark.asyncio
-async def test_v2_ingest_lower_position_preserves_furthest_progress(db_session):
+async def test_v2_ingest_lower_position_updates_single_current_position(db_session):
     episode = await _create_episode(db_session, "split-progress")
+    episode.duration_seconds = 1000
+    await db_session.commit()
     session, token = await podcast_service.start_listening_session_v2(
         db_session,
         user_id="u1",
@@ -314,8 +316,8 @@ async def test_v2_ingest_lower_position_preserves_furthest_progress(db_session):
 
     progress = await podcast_service.get_episode_state(db_session, "u1", episode.id)
     assert progress is not None
-    assert progress.resume_position_seconds == pytest.approx(80)
-    assert progress.furthest_position_seconds == pytest.approx(850)
+    assert progress.position_seconds == pytest.approx(80)
+    assert progress.progress_percent == pytest.approx(8.0)
     assert progress.last_mode == "podcast_normal"
 
 

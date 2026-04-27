@@ -33,7 +33,8 @@ export interface PodcastEpisode {
   image_url?: string;
   published_at?: string;
   transcript_status: string;
-  current_position: number;
+  position_seconds: number;
+  progress_percent?: number | null;
   is_finished: boolean;
 }
 
@@ -59,7 +60,7 @@ export interface PodcastPlayerBundle {
   blocks: PodcastPlayerSegment[];
   metadata?: {
     feed_title?: string;
-    current_position?: number;
+    position_seconds?: number;
     [key: string]: unknown;
   };
 }
@@ -72,6 +73,26 @@ export interface PodcastFavoriteItem {
     image_url?: string | null;
   };
   favorited_at?: string;
+}
+
+export interface PodcastRecentlyPlayedItem {
+  episode: Pick<
+    PodcastEpisode,
+    | "id"
+    | "title"
+    | "audio_url"
+    | "duration_seconds"
+    | "image_url"
+    | "position_seconds"
+    | "progress_percent"
+    | "is_finished"
+  >;
+  feed: {
+    id: number;
+    title: string;
+    image_url?: string | null;
+  };
+  last_played_at?: string | null;
 }
 
 export type ListeningMode = "normal" | "intensive";
@@ -245,7 +266,9 @@ export const podcastApi = {
   },
 
   async getRecentlyPlayed() {
-    return apiGet("/api/podcast/recently-played") as Promise<PodcastEpisode[]>;
+    return apiGet("/api/podcast/recently-played") as Promise<
+      PodcastRecentlyPlayedItem[]
+    >;
   },
 
   async getFavoriteEpisodeIds() {
@@ -290,7 +313,7 @@ export const podcastApi = {
     deviceType: string = "mobile",
   ) {
     return apiPost(`/api/podcast/episode/${episodeId}/position/sync`, {
-      position,
+      position_seconds: position,
       timestamp: Date.now(),
       device_id: deviceId,
       device_type: deviceType,

@@ -14,7 +14,10 @@ from app.models.content.podcast_orm import (
 from app.models.content.content_schemas import SourceType
 from app.models.orm import ContentProgressCursor
 from app.services.content.content_service import content_service
-from app.services.content.podcast_progress_service import calculate_progress_percent
+from app.services.content.podcast_progress_service import (
+    PODCAST_END_EPSILON_SECONDS,
+    calculate_progress_percent,
+)
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.content_providers.epub_provider import EpubProvider
 from app.core.datetime_utils import parse_datetime_string
@@ -159,10 +162,7 @@ async def _build_podcast_continue_item(
     )
     podcast_query = (
         select(PodcastEpisodeProgress)
-        .where(
-            PodcastEpisodeProgress.user_id == user_id,
-            PodcastEpisodeProgress.is_finished.is_(False),
-        )
+        .where(PodcastEpisodeProgress.user_id == user_id)
         .order_by(
             podcast_activity_at.desc(),
             PodcastEpisodeProgress.updated_at.desc(),
@@ -174,7 +174,7 @@ async def _build_podcast_continue_item(
         PodcastEpisode,
         PodcastFeed,
     ] | None = None
-    podcast_progress_percent: int | None = None
+    podcast_progress_percent: float | None = None
 
     batch_size = 20
     offset = 0
@@ -210,15 +210,15 @@ async def _build_podcast_continue_item(
                 if candidate_progress.duration_seconds > 0
                 else float(episode.duration_seconds or 0)
             )
+            position = float(candidate_progress.position_seconds or 0.0)
             candidate_progress_percent = calculate_progress_percent(
-                candidate_progress.furthest_position_seconds,
+                position,
                 duration_base,
             )
-            # Match podcast feed semantics: >=99% is effectively finished.
-            if (
-                candidate_progress.furthest_position_seconds > 0
-                and candidate_progress_percent is not None
-                and candidate_progress_percent >= 99
+            if position <= 1:
+                continue
+            if duration_base > 0 and position >= (
+                duration_base - PODCAST_END_EPSILON_SECONDS
             ):
                 continue
 
@@ -257,7 +257,8 @@ async def _build_podcast_continue_item(
         ),
         "cover_image_url": episode.image_url or feed.image_url,
         "progress_percent": progress_percent,
-        "position_seconds": podcast_progress.resume_position_seconds,
+        "position_seconds": podcast_progress.position_seconds,
+        "is_finished": bool(podcast_progress.is_finished),
         "updated_at": _iso(_podcast_activity_at(podcast_progress)),
         "path": (
             f"/player/podcast/{episode.id}"

@@ -156,7 +156,7 @@ export function usePodcastSessionLifecycle({
     // Intensive mode should resume from the latest mid-track position even if
     // the episode was fully completed on a previous pass.
     const initialSeekPosition = resolvePodcastInitialSeekPosition({
-      currentPosition: bundle.metadata?.current_position,
+      currentPosition: bundle.metadata?.position_seconds,
       duration: audioState.duration,
       isFinished: bundle.metadata?.is_finished,
     });

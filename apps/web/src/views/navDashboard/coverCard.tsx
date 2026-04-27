@@ -100,6 +100,12 @@ export const CoverCard = ({
   const itemSubtitle = safeTitle(item.subtitle, "Learning source");
   const aspectClass =
     forceAspectClass || (isPodcast ? "aspect-square" : "aspect-[2/3]");
+  const progressLabel =
+    typeof item.progress === "number"
+      ? Number.isInteger(item.progress)
+        ? String(item.progress)
+        : item.progress.toFixed(1)
+      : null;
 
   return (
     <div
@@ -164,7 +170,7 @@ export const CoverCard = ({
         </span>
         {typeof item.progress === "number" ? (
           <span className="rounded-full bg-accent-primary/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
-            {item.progress}%
+            {progressLabel}%
           </span>
         ) : null}
       </div>

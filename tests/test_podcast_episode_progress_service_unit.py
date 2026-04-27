@@ -21,7 +21,9 @@ async def _create_episode(db_session, guid="progress-episode", duration=1000):
 
 
 @pytest.mark.asyncio
-async def test_progress_resume_can_decrease_but_furthest_does_not(db_session):
+async def test_progress_position_can_decrease_and_progress_follows_current_position(
+    db_session,
+):
     episode = await _create_episode(db_session)
 
     first = await podcast_progress_service.upsert_progress(
@@ -33,8 +35,8 @@ async def test_progress_resume_can_decrease_but_furthest_does_not(db_session):
         is_finished=False,
         last_mode="podcast_normal",
     )
-    assert first.resume_position_seconds == pytest.approx(850)
-    assert first.furthest_position_seconds == pytest.approx(850)
+    assert first.position_seconds == pytest.approx(850)
+    assert first.progress_percent == pytest.approx(85.0)
 
     second = await podcast_progress_service.upsert_progress(
         db_session,
@@ -46,27 +48,93 @@ async def test_progress_resume_can_decrease_but_furthest_does_not(db_session):
         last_mode="podcast_normal",
     )
 
-    assert second.resume_position_seconds == pytest.approx(80)
-    assert second.furthest_position_seconds == pytest.approx(850)
-    assert second.progress_percent == 85
+    assert second.position_seconds == pytest.approx(80)
+    assert second.progress_percent == pytest.approx(8.0)
     assert second.is_finished is False
 
 
 @pytest.mark.asyncio
-async def test_progress_marks_effective_completion_at_99_percent(db_session):
+async def test_progress_preserves_finished_after_later_replay_position(db_session):
     episode = await _create_episode(db_session, guid="finish-episode", duration=1000)
 
-    progress = await podcast_progress_service.upsert_progress(
+    finished = await podcast_progress_service.upsert_progress(
         db_session,
         user_id="u1",
         episode_id=episode.id,
-        position_seconds=995,
+        position_seconds=1000,
+        duration_seconds=1000,
+        is_finished=True,
+        last_mode="podcast_normal",
+    )
+
+    assert finished.position_seconds == pytest.approx(1000)
+    assert finished.progress_percent == pytest.approx(100.0)
+    assert finished.is_finished is True
+
+    rewound = await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        position_seconds=120,
         duration_seconds=1000,
         is_finished=False,
         last_mode="podcast_normal",
     )
 
-    assert progress.resume_position_seconds == pytest.approx(995)
-    assert progress.furthest_position_seconds == pytest.approx(995)
-    assert progress.progress_percent == 100
-    assert progress.is_finished is True
+    assert rewound.position_seconds == pytest.approx(120)
+    assert rewound.progress_percent == pytest.approx(12.0)
+    assert rewound.is_finished is True
+
+
+@pytest.mark.asyncio
+async def test_progress_marks_effective_completion_with_three_second_threshold(
+    db_session,
+):
+    episode = await _create_episode(db_session, guid="threshold-episode", duration=1000)
+
+    almost_finished = await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        position_seconds=996,
+        duration_seconds=1000,
+        is_finished=False,
+        last_mode="podcast_normal",
+    )
+
+    assert almost_finished.position_seconds == pytest.approx(996)
+    assert almost_finished.progress_percent == pytest.approx(99.6)
+    assert almost_finished.is_finished is False
+
+    finished = await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        position_seconds=997,
+        duration_seconds=1000,
+        is_finished=False,
+        last_mode="podcast_normal",
+    )
+
+    assert finished.position_seconds == pytest.approx(997)
+    assert finished.progress_percent == pytest.approx(99.7)
+    assert finished.is_finished is True
+
+
+@pytest.mark.asyncio
+async def test_progress_does_not_finish_short_episode_at_zero(db_session):
+    episode = await _create_episode(db_session, guid="short-episode", duration=2)
+
+    progress = await podcast_progress_service.upsert_progress(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        position_seconds=0,
+        duration_seconds=2,
+        is_finished=False,
+        last_mode="podcast_normal",
+    )
+
+    assert progress.position_seconds == pytest.approx(0)
+    assert progress.progress_percent == pytest.approx(0.0)
+    assert progress.is_finished is False

@@ -1,10 +1,13 @@
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import patch
 from datetime import datetime, timedelta
 import time
-from app.models.content.podcast_orm import UserEpisodeState, PodcastEpisode, PodcastFeed
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastEpisodeProgress,
+    PodcastFeed,
+)
 from app.services.content.podcast_service import podcast_service
-from app.api.routers.content_interfaces.podcast import PositionSyncRequest
 
 
 @pytest.mark.asyncio
@@ -27,10 +30,10 @@ async def test_update_episode_state_conflict(db_session):
 
     # Setup: Create initial state with a recent timestamp
     now = datetime.utcnow()
-    initial_state = UserEpisodeState(
+    initial_state = PodcastEpisodeProgress(
         user_id=user_id,
         episode_id=episode_id,
-        current_position_seconds=100.0,
+        position_seconds=100.0,
         last_synced_at=now,
         device_id="device_A",
     )
@@ -55,63 +58,34 @@ async def test_update_episode_state_conflict(db_session):
 
 @pytest.mark.asyncio
 async def test_update_episode_state_success_mock_db(db_session):
-    """
-    Test successful update flow.
-    We mock db.execute for the INSERT part because pg_insert fails on SQLite.
-    """
+    """Test successful update flow."""
     user_id = "test_user_success"
-    episode_id = 2
+    feed = PodcastFeed(rss_url="http://test.com/success-rss", title="Test Feed")
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="test_success_guid",
+        title="Test Success Ep",
+        audio_url="http://audio.com/success",
+        duration_seconds=1000,
+    )
+    db_session.add(episode)
+    await db_session.flush()
 
-    # Mocking the execute to avoid pg_insert error on SQLite
-    # We need to preserve 'execute' behavior for SELECTs, but mock it for INSERT
+    state = await podcast_service.update_episode_state(
+        db_session,
+        user_id=user_id,
+        episode_id=episode.id,
+        position=200.0,
+        duration=1000,
+        device_id="device_A",
+        timestamp=datetime.utcnow(),
+    )
 
-    original_execute = db_session.execute
-
-    async def side_effect(stmt, *args, **kwargs):
-        stmt_str = str(stmt)
-        if "INSERT" in stmt_str and "user_episode_states" in stmt_str:
-            # Mock the result of INSERT/UPSERT
-            # logic proceeds to select result, so we just return None here as it's not used directly
-            # except for commit.
-            return MagicMock()
-
-        # For SELECTs (conflict check and final return), use real DB
-        # But for final return, we need the data to be there.
-        # Since we skipped INSERT, the data won't be there.
-        # So we must simulate the INSERT by adding object to session if it's the final select.
-
-        return await original_execute(stmt, *args, **kwargs)
-
-    # This mocking is getting complicated because of the logic flow (Select -> Insert -> Select).
-    # Simpler approach: Verify only that it reaches the insert point with correct values.
-
-    with patch.object(db_session, "execute", side_effect=side_effect) as mock_execute:
-        # We also need to patch commit so it doesn't complain about empty transaction if we do nothing
-        with patch.object(db_session, "commit", new_callable=AsyncMock):
-            # And patch the final select to return a dummy state
-            with patch.object(podcast_service, "get_episode_state") as mock_get:
-                mock_state = UserEpisodeState(
-                    current_position_seconds=200.0, last_synced_at=datetime.utcnow()
-                )
-                mock_get.return_value = mock_state
-
-                # We mainly want to test that it DOESN'T return None (conflict)
-                # and attempts to execute the insert.
-
-                # But wait, update_episode_state does:
-                # 1. Select (conflict check)
-                # 2. Insert
-                # 3. Select (return result)
-
-                # If I mock db.execute, I intercept all.
-
-                pass
-
-    # Alternative: Just trust the conflict test above and the endpoint tests below.
-    # The success path relies on standard DB behavior which we assume works if correct SQL is generated.
-    # Since we can't run Postgres SQL on SQLite, skipping this specific integration test is acceptable
-    # given constraints, as long as logic is verified.
-    pass
+    assert state is not None
+    assert state.position_seconds == pytest.approx(200.0)
+    assert state.progress_percent == pytest.approx(20.0)
 
 
 @pytest.mark.asyncio
@@ -125,8 +99,12 @@ async def test_sync_endpoint_conflict(client):
     ):
         # Mock get_episode_state to return the "server" state
         server_ts = datetime.utcnow()
-        mock_state = UserEpisodeState(
-            current_position_seconds=500.0, last_synced_at=server_ts, is_finished=False
+        mock_state = PodcastEpisodeProgress(
+            user_id="u1",
+            episode_id=1,
+            position_seconds=500.0,
+            last_synced_at=server_ts,
+            is_finished=False,
         )
 
         with patch(
@@ -136,7 +114,7 @@ async def test_sync_endpoint_conflict(client):
             response = await client.post(
                 "/api/podcast/episode/1/position/sync",
                 json={
-                    "position": 100.0,
+                    "position_seconds": 100.0,
                     "timestamp": (server_ts.timestamp() * 1000) - 5000,  # Older
                     "device_id": "device_B",
                     "device_type": "web",
@@ -148,7 +126,7 @@ async def test_sync_endpoint_conflict(client):
             data = response.json()
             assert data["success"] is True
             assert data["conflict_resolved"] is True
-            assert data["position"] == 500.0  # Server position
+            assert data["position_seconds"] == 500.0  # Server position
             assert data["message"] == "Position not updated (server has newer data)"
 
 
@@ -157,7 +135,9 @@ async def test_sync_endpoint_success(client):
     """Test the sync endpoint handles success correctly."""
 
     # Mock the service to return a State (Success)
-    mock_state = UserEpisodeState(current_position_seconds=100.0, is_finished=False)
+    mock_state = PodcastEpisodeProgress(
+        user_id="u1", episode_id=1, position_seconds=100.0, is_finished=False
+    )
 
     with patch(
         "app.services.content.podcast_service.podcast_service.update_episode_state",
@@ -166,7 +146,7 @@ async def test_sync_endpoint_success(client):
         response = await client.post(
             "/api/podcast/episode/1/position/sync",
             json={
-                "position": 100.0,
+                "position_seconds": 100.0,
                 "timestamp": time.time() * 1000,
                 "device_id": "device_A",
                 "device_type": "web",
@@ -178,7 +158,7 @@ async def test_sync_endpoint_success(client):
         data = response.json()
         assert data["success"] is True
         assert data["conflict_resolved"] is False
-        assert data["position"] == 100.0
+        assert data["position_seconds"] == 100.0
 
 
 @pytest.mark.asyncio
@@ -187,8 +167,12 @@ async def test_resolve_position_endpoint(client):
 
     # Case 1: Server is authoritative when it has state
     server_ts = datetime.utcnow()
-    mock_state = UserEpisodeState(
-        current_position_seconds=500.0, last_synced_at=server_ts, is_finished=False
+    mock_state = PodcastEpisodeProgress(
+        user_id="u1",
+        episode_id=1,
+        position_seconds=500.0,
+        last_synced_at=server_ts,
+        is_finished=False,
     )
 
     with patch(
@@ -198,7 +182,7 @@ async def test_resolve_position_endpoint(client):
         response = await client.post(
             "/api/podcast/episode/1/position/resolve",
             json={
-                "position": 100.0,
+                "position_seconds": 100.0,
                 "timestamp": (server_ts.timestamp() * 1000) - 5000,  # Older
                 "device_id": "device_B",
                 "device_type": "web",
@@ -208,7 +192,7 @@ async def test_resolve_position_endpoint(client):
         assert response.status_code == 200
         data = response.json()
         assert data["conflict_resolved"] is True
-        assert data["position"] == 500.0
+        assert data["position_seconds"] == 500.0
         assert data["message"] == "Server is authoritative"
 
     # Case 2: Local timestamps do not override server state before playback
@@ -219,7 +203,7 @@ async def test_resolve_position_endpoint(client):
         response = await client.post(
             "/api/podcast/episode/1/position/resolve",
             json={
-                "position": 100.0,
+                "position_seconds": 100.0,
                 "timestamp": (server_ts.timestamp() * 1000) + 5000,  # Newer
                 "device_id": "device_B",
                 "device_type": "web",
@@ -229,5 +213,5 @@ async def test_resolve_position_endpoint(client):
         assert response.status_code == 200
         data = response.json()
         assert data["conflict_resolved"] is True
-        assert data["position"] == 500.0
+        assert data["position_seconds"] == 500.0
         assert data["message"] == "Server is authoritative"

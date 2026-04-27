@@ -730,7 +730,7 @@ export default function NavScreen() {
           ? {
               progress: Math.max(
                 0,
-                Math.min(100, Math.round(record.progress_percent)),
+                Math.min(100, record.progress_percent),
               ),
             }
           : {}),

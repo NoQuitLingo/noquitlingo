@@ -113,7 +113,6 @@ class PodcastFavoriteService:
                         "title": feed.title,
                         "image_url": feed.image_url,
                     },
-                    "last_position_seconds": progress_fields["resume_position_seconds"],
                     "favorited_at": favorite.created_at.isoformat()
                     if favorite.created_at
                     else None,

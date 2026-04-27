@@ -61,6 +61,12 @@ export function CoverCard({
   const tone = withTone(toneIndex);
   const imageSource = coverImage ? buildImageSource(coverImage) : null;
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
+  const progressLabel =
+    typeof progress === "number"
+      ? Number.isInteger(progress)
+        ? String(progress)
+        : progress.toFixed(1)
+      : null;
 
   return (
       <View
@@ -141,7 +147,7 @@ export function CoverCard({
         {typeof progress === "number" ? (
           <View className="rounded-full bg-bg-surface/85 px-2 py-1">
             <Text className="text-text-secondary text-[10px] font-bold">
-              {progress}%
+              {progressLabel}%
             </Text>
           </View>
         ) : null}

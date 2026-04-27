@@ -29,7 +29,7 @@ interface EpisodeBatchItem {
     audio_url: string;
     image_url?: string | null;
     published_at?: string | null;
-    current_position?: number;
+    position_seconds?: number;
   };
   feed: {
     id: number;

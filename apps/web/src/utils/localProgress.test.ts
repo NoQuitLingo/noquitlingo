@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { resolveLatestPositionFromSources } from "./localProgress";
 
 describe("localProgress", () => {
-  it("uses server resume over a newer local timestamp when online", () => {
+  it("uses server current position over a newer local timestamp when online", () => {
     const latest = resolveLatestPositionFromSources({
       local: {
         episodeId: 1,
@@ -16,14 +16,31 @@ describe("localProgress", () => {
       },
       server: {
         position_seconds: 871,
-        resume_position_seconds: 871,
-        furthest_position_seconds: 6178,
-        progress_percent: 84,
+        progress_percent: 11.9,
         is_finished: false,
       },
     });
 
     expect(latest.position).toBe(871);
+    expect(latest.isFinished).toBe(false);
+  });
+
+  it("normalizes legacy local current_position when server progress is unavailable", () => {
+    const latest = resolveLatestPositionFromSources({
+      local: {
+        episodeId: 1,
+        current_position: 98,
+        position: undefined,
+        isFinished: false,
+        timestamp: Date.now(),
+        deviceId: "desktop-device",
+        deviceType: "desktop",
+        playbackRate: 1,
+      } as any,
+      server: null,
+    });
+
+    expect(latest.position).toBe(98);
     expect(latest.isFinished).toBe(false);
   });
 

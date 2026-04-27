@@ -429,14 +429,9 @@ export default function UnifiedPlayerView() {
         if (Number.isFinite(episodeId) && episodeId > 0) {
           try {
             const latest = await getLatestPosition(episodeId);
-            const serverPosition = Number(data.metadata?.current_position || 0);
-            const mergedPosition = Math.max(
-              serverPosition,
-              latest.position || 0,
-            );
             data.metadata = {
               ...(data.metadata || {}),
-              current_position: mergedPosition,
+              position_seconds: Number(latest.position || 0),
               is_finished: Boolean(
                 data.metadata?.is_finished || latest.isFinished,
               ),
@@ -504,8 +499,8 @@ export default function UnifiedPlayerView() {
         }
 
         const preservedPosition = mergePodcastResumePosition(
-          prev?.metadata?.current_position,
-          data.metadata?.current_position,
+          prev?.metadata?.position_seconds,
+          data.metadata?.position_seconds,
         );
         const preservedFinished = Boolean(
           prev?.metadata?.is_finished || data.metadata?.is_finished,
@@ -515,7 +510,7 @@ export default function UnifiedPlayerView() {
           ...data,
           metadata: {
             ...(data.metadata || {}),
-            current_position: preservedPosition,
+            position_seconds: preservedPosition,
             is_finished: preservedFinished,
           },
         };

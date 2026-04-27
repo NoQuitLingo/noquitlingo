@@ -83,8 +83,7 @@ async def test_get_favorite_episodes_returns_progress_and_feed_metadata():
     )
     feed = SimpleNamespace(id=3, title="Feed 3", image_url="https://feed.jpg")
     state = SimpleNamespace(
-        resume_position_seconds=12.5,
-        furthest_position_seconds=33.0,
+        position_seconds=12.5,
         duration_seconds=55.0,
         is_finished=False,
     )
@@ -101,5 +100,6 @@ async def test_get_favorite_episodes_returns_progress_and_feed_metadata():
     assert len(items) == 1
     assert items[0]["episode"]["id"] == 9
     assert items[0]["feed"]["id"] == 3
-    assert items[0]["last_position_seconds"] == 12.5
-    assert items[0]["episode"]["progress_percent"] == 60
+    assert "last_position_seconds" not in items[0]
+    assert items[0]["episode"]["position_seconds"] == 12.5
+    assert items[0]["episode"]["progress_percent"] == pytest.approx(22.7)

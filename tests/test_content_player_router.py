@@ -120,11 +120,9 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
     )
     feed = SimpleNamespace(id=11, title="Feed title", image_url="img.png")
     user_state = SimpleNamespace(
-        current_position_seconds=850.0,
-        resume_position_seconds=5.5,
-        furthest_position_seconds=850.0,
+        position_seconds=5.5,
         duration_seconds=1000.0,
-        progress_percent=85,
+        progress_percent=0.6,
         is_finished=True,
     )
     db = _FakeDB([_ExecResult(first_value=(episode, feed, user_state))])
@@ -152,12 +150,13 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
     assert bundle.source_type == SourceType.PODCAST
     assert bundle.blocks[0].text == "earlier"
     assert bundle.blocks[1].end_time > bundle.blocks[1].start_time
-    assert bundle.metadata["current_position"] == 5.5
-    assert bundle.metadata["resume_position_seconds"] == 5.5
-    assert bundle.metadata["furthest_position_seconds"] == 850.0
-    assert bundle.metadata["progress_percent"] == 85
+    assert bundle.metadata["position_seconds"] == 5.5
+    assert bundle.metadata["progress_percent"] == 0.6
     assert bundle.metadata["is_finished"] is True
     assert bundle.metadata["capabilities"]["has_audio"] is True
+    assert "current_position" not in bundle.metadata
+    assert "resume_position_seconds" not in bundle.metadata
+    assert "furthest_position_seconds" not in bundle.metadata
 
 
 @pytest.mark.asyncio
@@ -177,8 +176,8 @@ async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatc
         image_url=None,
     )
     feed = SimpleNamespace(id=7, title="Feed title", image_url="img.png")
-    first_state = SimpleNamespace(current_position_seconds=1.25, is_finished=False)
-    second_state = SimpleNamespace(current_position_seconds=8.5, is_finished=True)
+    first_state = SimpleNamespace(position_seconds=1.25, is_finished=False)
+    second_state = SimpleNamespace(position_seconds=8.5, is_finished=True)
     db = _FakeDB(
         [
             _ExecResult(first_value=(episode, feed, first_state)),
@@ -210,7 +209,7 @@ async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatc
 
     assert isinstance(first_bundle, ContentBundle)
     assert isinstance(second_bundle, ContentBundle)
-    assert second_bundle.metadata["current_position"] == 8.5
+    assert second_bundle.metadata["position_seconds"] == 8.5
     assert second_bundle.metadata["is_finished"] is True
 
 

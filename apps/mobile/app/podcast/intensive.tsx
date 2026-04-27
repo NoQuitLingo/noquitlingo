@@ -123,7 +123,7 @@ export default function PodcastIntensiveScreen() {
     if (!episodeData) return;
 
     const bootstrapPlayback = async () => {
-      const startPosition = Number(data?.metadata?.current_position || 0);
+      const startPosition = Number(data?.metadata?.position_seconds || 0);
 
       if (!currentEpisode || currentEpisode.id !== episodeData.id) {
         await audioService.playEpisode(episodeData, startPosition, "intensive");
@@ -133,7 +133,7 @@ export default function PodcastIntensiveScreen() {
     bootstrapPlayback().catch((e) => {
       console.error("[Intensive] Failed to bootstrap playback", e);
     });
-  }, [episodeData, data?.metadata?.current_position, currentEpisode?.id]);
+  }, [episodeData, data?.metadata?.position_seconds, currentEpisode?.id]);
 
   useEffect(() => {
     if (!Number.isFinite(initialSeekSeconds) || initialSeekSeconds < 0) {

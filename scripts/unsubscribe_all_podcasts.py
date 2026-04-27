@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from app.core.db import AsyncSessionLocal
 from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
-    UserEpisodeState,
+    PodcastEpisodeProgress,
     PodcastListeningSession,
     PodcastFeed,
     PodcastEpisode,
@@ -50,9 +50,9 @@ async def unsubscribe_all(
         session_count = 0
 
         if clean_history:
-            # Check history (UserEpisodeState)
-            stmt_hist = select(UserEpisodeState).where(
-                UserEpisodeState.user_id == user_id
+            # Check progress/history.
+            stmt_hist = select(PodcastEpisodeProgress).where(
+                PodcastEpisodeProgress.user_id == user_id
             )
             result_hist = await session.execute(stmt_hist)
             history_count = len(result_hist.scalars().all())
@@ -76,7 +76,7 @@ async def unsubscribe_all(
         print(f"User '{user_id}' has:")
         print(f"  - {subs_count} subscriptions")
         if clean_history:
-            print(f"  - {history_count} episode states (history)")
+            print(f"  - {history_count} episode progress rows")
             print(f"  - {session_count} listening sessions")
 
         # Confirm deletion
@@ -102,11 +102,11 @@ async def unsubscribe_all(
         # Delete History if requested
         if clean_history:
             if history_count > 0:
-                delete_hist = delete(UserEpisodeState).where(
-                    UserEpisodeState.user_id == user_id
+                delete_hist = delete(PodcastEpisodeProgress).where(
+                    PodcastEpisodeProgress.user_id == user_id
                 )
                 await session.execute(delete_hist)
-                print(f"Deleted {history_count} episode states.")
+                print(f"Deleted {history_count} episode progress rows.")
 
             if session_count > 0:
                 delete_sess = delete(PodcastListeningSession).where(
@@ -141,9 +141,9 @@ async def unsubscribe_all(
                 episode_ids = result_episodes.scalars().all()
 
                 if episode_ids:
-                    # 2. Delete UserEpisodeState for these episodes (all users)
-                    delete_states = delete(UserEpisodeState).where(
-                        UserEpisodeState.episode_id.in_(episode_ids)
+                    # 2. Delete progress for these episodes (all users)
+                    delete_states = delete(PodcastEpisodeProgress).where(
+                        PodcastEpisodeProgress.episode_id.in_(episode_ids)
                     )
                     await session.execute(delete_states)
 

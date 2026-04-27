@@ -22,31 +22,18 @@ from app.services.content.podcast_service import podcast_service
 router = APIRouter()
 
 
-def _resume_position(state) -> float:
-    return float(
-        getattr(
-            state,
-            "resume_position_seconds",
-            getattr(state, "current_position_seconds", 0.0),
-        )
-        or 0.0
-    )
+def _position_seconds(state) -> float:
+    return float(getattr(state, "position_seconds", 0.0) or 0.0)
 
 
-def _furthest_position(state) -> float:
-    return float(
-        getattr(state, "furthest_position_seconds", _resume_position(state)) or 0.0
-    )
-
-
-def _progress_percent(state) -> int | None:
+def _progress_percent(state) -> float | None:
     explicit = getattr(state, "progress_percent", None)
     if explicit is not None:
-        return int(explicit)
+        return float(explicit)
     duration = float(getattr(state, "duration_seconds", 0.0) or 0.0)
     if duration <= 0:
         return None
-    return int(max(0, min(100, round((_furthest_position(state) / duration) * 100))))
+    return round(max(0.0, min(100.0, (_position_seconds(state) / duration) * 100)), 1)
 
 
 def _server_timestamp_ms(state) -> float:
@@ -60,16 +47,14 @@ def _position_response(
     conflict_resolved: bool,
     message: str | None = None,
 ) -> PositionSyncResponse:
-    resume_position = _resume_position(state)
+    position = _position_seconds(state)
     return PositionSyncResponse(
         success=True,
-        position=resume_position,
+        position_seconds=position,
         is_finished=bool(getattr(state, "is_finished", False)),
         server_timestamp=_server_timestamp_ms(state),
         conflict_resolved=conflict_resolved,
         message=message,
-        resume_position_seconds=resume_position,
-        furthest_position_seconds=_furthest_position(state),
         progress_percent=_progress_percent(state),
     )
 
@@ -164,16 +149,11 @@ async def get_episode_position(
     if state is None:
         return {
             "position_seconds": 0.0,
-            "resume_position_seconds": 0.0,
-            "furthest_position_seconds": 0.0,
             "progress_percent": None,
             "is_finished": False,
         }
-    resume_position = _resume_position(state)
     return {
-        "position_seconds": resume_position,
-        "resume_position_seconds": resume_position,
-        "furthest_position_seconds": _furthest_position(state),
+        "position_seconds": _position_seconds(state),
         "progress_percent": _progress_percent(state),
         "is_finished": bool(getattr(state, "is_finished", False)),
     }
@@ -191,7 +171,7 @@ async def sync_position(
         db,
         user_id,
         episode_id,
-        request.position,
+        request.position_seconds,
         is_finished=request.is_finished,
         duration=request.duration,
         device_id=request.device_id,
@@ -205,13 +185,11 @@ async def sync_position(
         if current_state is None:
             return PositionSyncResponse(
                 success=True,
-                position=0.0,
+                position_seconds=0.0,
                 is_finished=False,
                 server_timestamp=time.time() * 1000,
                 conflict_resolved=True,
                 message="Position not updated (server has newer data)",
-                resume_position_seconds=0.0,
-                furthest_position_seconds=0.0,
             )
         return _position_response(
             state=current_state,
@@ -243,7 +221,7 @@ async def resolve_position(
     if not current_state:
         return PositionSyncResponse(
             success=True,
-            position=request.position,
+            position_seconds=request.position_seconds,
             server_timestamp=time.time() * 1000,
             conflict_resolved=False,
             message="No server state found",

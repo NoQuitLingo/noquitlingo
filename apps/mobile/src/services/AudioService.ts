@@ -77,11 +77,18 @@ class AudioService {
 
   async playEpisode(
     episode: PodcastEpisode,
-    startPosition = 0,
+    startPosition?: number,
     listeningMode: ListeningMode = "normal",
   ) {
     const store = usePodcastStore.getState();
     const playbackRate = this.getPreferredPlaybackRate();
+    const savedPosition = Number(
+      episode.position_seconds ?? (episode as any).current_position ?? 0,
+    );
+    const resolvedStartPosition =
+      typeof startPosition === "number" && Number.isFinite(startPosition)
+        ? Math.max(0, startPosition)
+        : Math.max(0, Number.isFinite(savedPosition) ? savedPosition : 0);
 
     // If playing same episode, just toggle or ensure playing
     if (store.currentEpisode?.id === episode.id && this.player) {
@@ -158,8 +165,8 @@ class AudioService {
       );
       player.setPlaybackRate(playbackRate, "high");
       this.setActiveLockScreenControls(player, episode);
-      if (startPosition > 0) {
-        await player.seekTo(startPosition);
+      if (resolvedStartPosition > 0) {
+        await player.seekTo(resolvedStartPosition);
       }
       player.play();
       store.setIsPlaying(true);

@@ -5,8 +5,7 @@ Handles iTunes search, RSS feed parsing, subscriptions, and OPML import/export.
 Uses the Shared Feed Model:
 - PodcastFeed: Global feed metadata (no user_id)
 - PodcastFeedSubscription: User <-> Feed many-to-many
-- PodcastEpisodeProgress: authoritative resume and furthest progress per episode
-- UserEpisodeState: legacy device/write compatibility metadata
+- PodcastEpisodeProgress: authoritative current position and sticky completion per episode
 """
 
 import logging
@@ -366,7 +365,6 @@ class PodcastService:
                     "title": feed.title,
                     "image_url": feed.image_url,
                 },
-                "last_position_seconds": progress_fields["resume_position_seconds"],
             }
             episodes.append(ep_dict)
 

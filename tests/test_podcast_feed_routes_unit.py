@@ -194,8 +194,8 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
 
     async def fake_cleanup(db, user_id):
         return {
-            "removed_user_episode_states": 1,
             "removed_content_progress_cursors": 2,
+            "removed_podcast_episode_progress": 1,
         }
 
     monkeypatch.setattr(router.podcast_service, "get_subscriptions", fake_subscriptions)
@@ -237,8 +237,8 @@ async def test_feed_list_detail_refresh_batches_sizes_and_recent(monkeypatch):
     assert recent[0]["id"] == 1
 
     cleanup = await router.cleanup_unsubscribed_progress(user_id="u1", db=object())
-    assert cleanup["removed_user_episode_states"] == 1
     assert cleanup["removed_content_progress_cursors"] == 2
+    assert cleanup["removed_podcast_episode_progress"] == 1
 
 
 @pytest.mark.asyncio
@@ -298,7 +298,7 @@ async def test_opml_import_export_and_favorites(monkeypatch):
     assert exported.media_type == "application/xml"
 
     async def fake_favorites(db, user_id, limit=50, offset=0):
-        return [{"episode": {}, "feed": {}, "last_position_seconds": 1.2}]
+        return [{"episode": {"position_seconds": 1.2}, "feed": {}}]
 
     async def fake_favorite_ids(db, user_id):
         return [1, 2]
@@ -323,7 +323,7 @@ async def test_opml_import_export_and_favorites(monkeypatch):
     )
 
     favorites = await router.get_favorites(user_id="u1", db=object())
-    assert favorites[0].last_position_seconds == 1.2
+    assert favorites[0].episode["position_seconds"] == 1.2
     ids = await router.get_favorite_ids(user_id="u1", db=object())
     assert ids.episode_ids == [1, 2]
 
