@@ -12,7 +12,11 @@ import {
   usePodcastMutations,
   useFavoriteEpisodeIds,
 } from "@lumoralingo/shared";
-import { PodcastEpisode, podcastApi } from "@lumoralingo/api";
+import {
+  PodcastEpisode,
+  podcastApi,
+  type PodcastEpisodeProgressFilter,
+} from "@lumoralingo/api";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft, RefreshCw } from "lucide-react-native";
@@ -41,6 +45,12 @@ export default function PodcastDetailScreen() {
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
     [podcastScopeKey],
+  );
+  const [progressFilter, setProgressFilter] =
+    useState<PodcastEpisodeProgressFilter>("all");
+  const podcastDetailQueryOptions = useMemo(
+    () => ({ ...podcastQueryOptions, progressFilter }),
+    [podcastQueryOptions, progressFilter],
   );
 
   const [query, setQuery] = useState("");
@@ -79,7 +89,7 @@ export default function PodcastDetailScreen() {
     feedId,
     debouncedQuery,
     PAGE_SIZE,
-    podcastQueryOptions,
+    podcastDetailQueryOptions,
   );
 
   const totalEpisodes = data?.total_episodes || 0;
@@ -386,6 +396,8 @@ export default function PodcastDetailScreen() {
         isSubscribing={isSubscribing}
         query={query}
         onQueryChange={setQuery}
+        progressFilter={progressFilter}
+        onProgressFilterChange={setProgressFilter}
         totalEpisodes={totalEpisodes}
         hasMore={Boolean(hasNextPage)}
         loadingMore={isFetchingNextPage}

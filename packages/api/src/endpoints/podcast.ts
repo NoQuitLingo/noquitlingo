@@ -141,6 +141,11 @@ interface EpisodeBatchItem {
   };
 }
 
+export type PodcastEpisodeProgressFilter =
+  | "all"
+  | "unfinished"
+  | "finished";
+
 export const podcastApi = {
   async search(query: string, limit = 20) {
     return apiGet(
@@ -163,7 +168,7 @@ export const podcastApi = {
     limit = 50,
     offset = 0,
     query = "",
-    progressFilter: "all" | "unfinished" | "finished" = "all",
+    progressFilter: PodcastEpisodeProgressFilter = "all",
   ) {
     const params = new URLSearchParams({
       limit: String(limit),

@@ -10,11 +10,16 @@ import {
   PodcastFeed,
   FeedDetailResponse,
   apiPost,
+  type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
 
 export interface PodcastQueryScopeOptions {
   scopeKey?: string | null;
   enabled?: boolean;
+}
+
+export interface PodcastFeedDetailQueryOptions extends PodcastQueryScopeOptions {
+  progressFilter?: PodcastEpisodeProgressFilter;
 }
 
 export interface UsePodcastSearchOptions extends PodcastQueryScopeOptions {
@@ -44,8 +49,13 @@ export const podcastQueryKeys = {
     feedId: number,
     query: string,
     limit: number,
+    progressFilter: PodcastEpisodeProgressFilter = "all",
     scopeKey?: string | null,
-  ) => [...podcastQueryKeys.feedBase(feedId, scopeKey), { query, limit }] as const,
+  ) =>
+    [
+      ...podcastQueryKeys.feedBase(feedId, scopeKey),
+      { query, limit, progressFilter },
+    ] as const,
   favoriteIds: (scopeKey?: string | null) =>
     [...podcastQueryKeys.all(scopeKey), "favorites", "ids"] as const,
   favoritesBase: (scopeKey?: string | null) =>
@@ -111,7 +121,7 @@ export function usePodcastFeed(
   options: PodcastQueryScopeOptions = {},
 ) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.feed(feedId, "", limit, options.scopeKey),
+    queryKey: podcastQueryKeys.feed(feedId, "", limit, "all", options.scopeKey),
     queryFn: () => podcastApi.getFeed(feedId, limit),
     enabled: !!feedId && isQueryEnabled(options),
   });
@@ -129,18 +139,26 @@ export function usePodcastFeedDetailQuery(
   feedId: number,
   query: string,
   limit = 20,
-  options: PodcastQueryScopeOptions = {},
+  options: PodcastFeedDetailQueryOptions = {},
 ) {
   const normalizedQuery = query.trim();
+  const progressFilter = options.progressFilter ?? "all";
   const q = useInfiniteQuery({
     queryKey: podcastQueryKeys.feed(
       feedId,
       normalizedQuery,
       limit,
+      progressFilter,
       options.scopeKey,
     ),
     queryFn: ({ pageParam = 0 }) =>
-      podcastApi.getFeed(feedId, limit, pageParam, normalizedQuery),
+      podcastApi.getFeed(
+        feedId,
+        limit,
+        pageParam,
+        normalizedQuery,
+        progressFilter,
+      ),
     enabled: !!feedId && isQueryEnabled(options),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {

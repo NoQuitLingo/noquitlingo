@@ -11,7 +11,11 @@ import {
 import { memo, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
-import { FeedDetailResponse, PodcastEpisode } from "@lumoralingo/api";
+import type {
+  FeedDetailResponse,
+  PodcastEpisode,
+  PodcastEpisodeProgressFilter,
+} from "@lumoralingo/api";
 import {
   Play,
   Pause,
@@ -72,6 +76,8 @@ interface Props {
   onAddToPlaylist?: (episodeId: number) => void;
   query?: string;
   onQueryChange?: (query: string) => void;
+  progressFilter: PodcastEpisodeProgressFilter;
+  onProgressFilterChange: (filter: PodcastEpisodeProgressFilter) => void;
   totalEpisodes?: number;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -195,6 +201,15 @@ const styles = StyleSheet.create({
 });
 
 const LIST_CONTENT_CONTAINER_STYLE = { paddingBottom: 24 };
+
+const PROGRESS_FILTER_OPTIONS: Array<{
+  value: PodcastEpisodeProgressFilter;
+  label: string;
+}> = [
+  { value: "all", label: "All" },
+  { value: "unfinished", label: "Unfinished" },
+  { value: "finished", label: "Finished" },
+];
 
 function EpisodeCoverPlayButton({
   imageUrl,
@@ -545,6 +560,8 @@ export const PodcastDetailView = ({
   onAddToPlaylist,
   query,
   onQueryChange,
+  progressFilter,
+  onProgressFilterChange,
   totalEpisodes,
   hasMore,
   loadingMore,
@@ -585,6 +602,13 @@ export const PodcastDetailView = ({
   }, [episodes, normalizedQuery, onQueryChange]);
 
   const totalCount = totalEpisodes || episodes.length;
+  const emptyMessage = normalizedQuery
+    ? "No episodes match this keyword."
+    : progressFilter === "unfinished"
+      ? "No unfinished episodes in this feed."
+      : progressFilter === "finished"
+        ? "No finished episodes in this feed."
+        : "No episodes available in this feed.";
 
   const renderHeader = () => (
     <View className="p-4 pb-2">
@@ -767,6 +791,32 @@ export const PodcastDetailView = ({
         />
       </View>
 
+      <View className="mb-2 flex-row flex-wrap items-center gap-2">
+        {PROGRESS_FILTER_OPTIONS.map(({ value, label }) => {
+          const isActive = progressFilter === value;
+          return (
+            <TouchableOpacity
+              key={value}
+              onPress={() => onProgressFilterChange(value)}
+              className="rounded-full border px-3 py-1.5"
+              style={
+                isActive
+                  ? [STYLE_BORDER_PRIMARY, STYLE_TINT_PRIMARY]
+                  : STYLE_BORDER_DEFAULT
+              }
+            >
+              <Text
+                className={`text-[10px] font-mono uppercase tracking-wider ${
+                  isActive ? "text-accent-primary" : "text-text-muted"
+                }`}
+              >
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {normalizedQuery ? (
         <Text className="mb-2 text-text-muted text-[10px] font-mono uppercase">
           Search: "{normalizedQuery}"
@@ -844,9 +894,7 @@ export const PodcastDetailView = ({
       ListEmptyComponent={
         <View className="px-6 py-8">
           <Text className="text-center text-text-muted text-sm">
-            {normalizedQuery
-              ? "No episodes match this keyword."
-              : "No episodes available in this feed."}
+            {emptyMessage}
           </Text>
         </View>
       }
