@@ -1,0 +1,162 @@
+export type PodcastListeningMode = "normal" | "intensive";
+
+export type PodcastListeningSnapshotReason =
+  | "heartbeat"
+  | "pause"
+  | "hidden"
+  | "pagehide"
+  | "end"
+  | "manual";
+
+export interface PodcastListeningSessionStartV2Response {
+  session_id: number;
+  session_token: string;
+  tracking_version: number;
+  started_at: string;
+}
+
+export interface PodcastListeningSnapshotIngestV2Request {
+  session_id: number;
+  session_token?: string;
+  seq: number;
+  client_ts_ms: number;
+  position_seconds: number;
+  playback_rate: number;
+  is_playing: boolean;
+  is_interacting?: boolean;
+  reason: PodcastListeningSnapshotReason;
+  is_finished?: boolean;
+}
+
+export interface PodcastListeningSnapshotIngestV2Response {
+  accepted: boolean;
+  applied_delta_seconds: number;
+  server_total_active_seconds: number;
+  last_seq: number;
+}
+
+export interface PodcastSessionSnapshot {
+  positionSeconds: number;
+  playbackRate: number;
+  isPlaying: boolean;
+  isInteracting?: boolean;
+  clientTsMs?: number;
+}
+
+export interface PodcastSessionTrackerOptions {
+  episodeId: number;
+  listeningMode: PodcastListeningMode;
+  getSnapshot: () => PodcastSessionSnapshot;
+  onCommitted?: (response: PodcastListeningSnapshotIngestV2Response) => void;
+}
+
+export interface PodcastSessionTrackerApi {
+  startListeningSessionV2: (
+    episodeId: number,
+    listeningMode: PodcastListeningMode,
+  ) => Promise<PodcastListeningSessionStartV2Response>;
+  ingestListeningSessionV2: (
+    payload: PodcastListeningSnapshotIngestV2Request,
+  ) => Promise<PodcastListeningSnapshotIngestV2Response>;
+  endListeningSessionV2: (
+    payload: PodcastListeningSnapshotIngestV2Request,
+  ) => Promise<PodcastListeningSnapshotIngestV2Response>;
+}
+
+export class PodcastSessionTrackerCore {
+  private readonly episodeId: number;
+  private readonly listeningMode: PodcastListeningMode;
+  protected readonly getSnapshot: () => PodcastSessionSnapshot;
+  private readonly onCommitted?: (
+    response: PodcastListeningSnapshotIngestV2Response,
+  ) => void;
+  private readonly api: PodcastSessionTrackerApi;
+
+  private sessionIdValue: number | null = null;
+  private sessionTokenValue: string | null = null;
+  private seq = 0;
+
+  constructor(
+    options: PodcastSessionTrackerOptions,
+    api: PodcastSessionTrackerApi,
+  ) {
+    this.episodeId = options.episodeId;
+    this.listeningMode = options.listeningMode;
+    this.getSnapshot = options.getSnapshot;
+    this.onCommitted = options.onCommitted;
+    this.api = api;
+  }
+
+  get sessionId(): number | null {
+    return this.sessionIdValue;
+  }
+
+  get sessionToken(): string | null {
+    return this.sessionTokenValue;
+  }
+
+  get currentSeq(): number {
+    return this.seq;
+  }
+
+  async start(): Promise<PodcastListeningSessionStartV2Response> {
+    const response = await this.api.startListeningSessionV2(
+      this.episodeId,
+      this.listeningMode,
+    );
+    this.sessionIdValue = response.session_id;
+    this.sessionTokenValue = response.session_token;
+    this.seq = 0;
+    return response;
+  }
+
+  async ingest(
+    reason: PodcastListeningSnapshotReason,
+    isFinished = false,
+  ): Promise<PodcastListeningSnapshotIngestV2Response | null> {
+    const payload = this.buildPayload(reason, isFinished);
+    if (!payload) return null;
+
+    const response = await this.api.ingestListeningSessionV2(payload);
+    this.onCommitted?.(response);
+    return response;
+  }
+
+  async end(
+    isFinished = false,
+  ): Promise<PodcastListeningSnapshotIngestV2Response | null> {
+    const payload = this.buildPayload("end", isFinished);
+    if (!payload) return null;
+
+    const response = await this.api.endListeningSessionV2(payload);
+    this.onCommitted?.(response);
+    this.sessionIdValue = null;
+    this.sessionTokenValue = null;
+    return response;
+  }
+
+  protected buildPayload(
+    reason: PodcastListeningSnapshotReason,
+    isFinished: boolean,
+  ): PodcastListeningSnapshotIngestV2Request | null {
+    if (!this.sessionIdValue || !this.sessionTokenValue) {
+      return null;
+    }
+
+    const snapshot = this.getSnapshot();
+    this.seq += 1;
+
+    return {
+      session_id: this.sessionIdValue,
+      session_token: this.sessionTokenValue,
+      seq: this.seq,
+      client_ts_ms: snapshot.clientTsMs ?? Date.now(),
+      position_seconds: snapshot.positionSeconds,
+      playback_rate: snapshot.playbackRate,
+      is_playing: snapshot.isPlaying,
+      is_interacting: snapshot.isInteracting ?? false,
+      reason,
+      is_finished: isFinished,
+    };
+  }
+}

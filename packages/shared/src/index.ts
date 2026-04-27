@@ -4,6 +4,7 @@ export * from "./utils/collocationHighlight";
 export * from "./utils/backendEndpointResolver";
 export * from "./utils/accountRegistry";
 export * from "./utils/protectedCoverQueue";
+export * from "./utils/podcastSessionTracker";
 
 // Platform adapter
 export * from "./platform";
