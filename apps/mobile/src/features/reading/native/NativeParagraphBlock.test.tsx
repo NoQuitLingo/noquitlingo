@@ -131,6 +131,33 @@ describe("NativeParagraphBlock", () => {
     expect(onWordPress).toHaveBeenCalledWith("focus", "Focus on clarity.", 4);
   });
 
+  it("keeps token borders visually close to highlighted text", () => {
+    const tree = renderTree(
+      <NativeParagraphBlock
+        node={paragraphNode}
+        showHighlights={true}
+        getCollocations={() => []}
+        onSentenceLayout={vi.fn()}
+        onWordPress={vi.fn()}
+        studyWordSet={new Set(["focus"])}
+      />,
+    );
+
+    const token = tree.root.find(
+      (instance) => instance.props.testID === "token-4-focus",
+    );
+    const tokenText = token.findByType("Text");
+
+    expect(token.props.style).toMatchObject({
+      borderBottomColor: "#e6a817",
+      borderBottomWidth: 1.5,
+    });
+    expect(tokenText.props.style).toMatchObject({
+      fontSize: 18,
+      lineHeight: 26,
+    });
+  });
+
   it("does not wire sentence-level taps unless the sentence is marked unclear", () => {
     const tree = renderTree(
       <NativeParagraphBlock

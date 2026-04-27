@@ -21,42 +21,58 @@ vi.mock("react-native", async () => {
 import { getNativeSentenceTokenStyle } from "./NativeSentence";
 
 describe("getNativeSentenceTokenStyle", () => {
-  it("keeps study highlights visually aligned with the legacy reading renderer", () => {
+  it("keeps queried study-word highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-word")).toMatchObject({
       backgroundColor: "rgba(255, 192, 0, 0.1)",
-      textDecorationColor: "#e6a817",
-      textDecorationLine: "underline",
-      borderRadius: 2,
+      borderBottomColor: "#e6a817",
+      borderBottomWidth: 1.5,
+      borderRadius: 4,
+      borderStyle: "solid",
       paddingHorizontal: 2,
     });
+    expect(getNativeSentenceTokenStyle("study-word")).not.toHaveProperty(
+      "textDecorationLine",
+    );
   });
 
   it("keeps vocab and collocation emphasis distinct", () => {
     expect(getNativeSentenceTokenStyle("vocab")).toMatchObject({
       backgroundColor: "rgba(28, 28, 30, 0.05)",
-      textDecorationColor: "rgba(28, 28, 30, 0.7)",
-      textDecorationLine: "underline",
-      textDecorationStyle: "dotted",
+      borderBottomColor: "rgba(28, 28, 30, 0.7)",
+      borderBottomWidth: 1.5,
       borderRadius: 2,
+      borderStyle: "dotted",
     });
+    expect(getNativeSentenceTokenStyle("vocab")).not.toHaveProperty(
+      "textDecorationLine",
+    );
 
     expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
-      textDecorationColor: "rgba(0, 0, 0, 0.7)",
-      textDecorationLine: "underline",
+      borderBottomColor: "rgba(0, 0, 0, 0.7)",
+      borderBottomWidth: 1.5,
+      borderStyle: "solid",
       paddingHorizontal: 2,
     });
+    expect(getNativeSentenceTokenStyle("collocation")).not.toHaveProperty(
+      "textDecorationLine",
+    );
     expect(getNativeSentenceTokenStyle("collocation")).not.toHaveProperty(
       "backgroundColor",
     );
   });
 
-  it("gives studied phrases a slightly roomier pill than single-word study highlights", () => {
+  it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
       paddingHorizontal: 4,
-      paddingVertical: 1,
+      paddingVertical: 2,
       backgroundColor: "rgba(255, 192, 0, 0.1)",
-      textDecorationColor: "#e6a817",
-      textDecorationLine: "underline",
+      borderBottomColor: "#e6a817",
+      borderBottomWidth: 1.5,
+      borderRadius: 4,
+      borderStyle: "solid",
     });
+    expect(getNativeSentenceTokenStyle("study-phrase")).not.toHaveProperty(
+      "textDecorationLine",
+    );
   });
 });

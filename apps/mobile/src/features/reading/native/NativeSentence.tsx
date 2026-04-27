@@ -23,9 +23,34 @@ interface NativeSentenceProps {
 }
 
 const baseInteractiveTokenStyle = {
-  color: "#1b1f24",
   paddingHorizontal: 2,
   borderRadius: 2,
+};
+
+const studyHighlightStyle = {
+  backgroundColor: "rgba(255, 192, 0, 0.1)",
+  borderBottomColor: "#e6a817",
+  borderBottomWidth: 1.5,
+  borderRadius: 4,
+  borderStyle: "solid",
+};
+
+const sentenceTextStyle = {
+  color: "#1b1f24",
+  fontSize: 18,
+  lineHeight: 34,
+  fontFamily: "Merriweather",
+};
+
+const tokenTextStyle = {
+  ...sentenceTextStyle,
+  lineHeight: 26,
+};
+
+const sentenceTokenRowStyle = {
+  alignItems: "baseline" as const,
+  flexDirection: "row" as const,
+  flexWrap: "wrap" as const,
 };
 
 export const getNativeSentenceTokenStyle = (
@@ -35,34 +60,29 @@ export const getNativeSentenceTokenStyle = (
     case "study-word":
       return {
         ...baseInteractiveTokenStyle,
-        backgroundColor: "rgba(255, 192, 0, 0.1)",
-        textDecorationLine: "underline",
-        textDecorationColor: "#e6a817",
-        borderRadius: 2,
+        ...studyHighlightStyle,
       };
     case "study-phrase":
       return {
         ...baseInteractiveTokenStyle,
+        ...studyHighlightStyle,
         paddingHorizontal: 4,
-        paddingVertical: 1,
-        backgroundColor: "rgba(255, 192, 0, 0.1)",
-        textDecorationLine: "underline",
-        textDecorationColor: "#e6a817",
-        borderRadius: 2,
+        paddingVertical: 2,
       };
     case "vocab":
       return {
         ...baseInteractiveTokenStyle,
         backgroundColor: "rgba(28, 28, 30, 0.05)",
-        textDecorationLine: "underline",
-        textDecorationStyle: "dotted",
-        textDecorationColor: "rgba(28, 28, 30, 0.7)",
+        borderBottomColor: "rgba(28, 28, 30, 0.7)",
+        borderBottomWidth: 1.5,
+        borderStyle: "dotted",
       };
     case "collocation":
       return {
         ...baseInteractiveTokenStyle,
-        textDecorationLine: "underline",
-        textDecorationColor: "rgba(0, 0, 0, 0.7)",
+        borderBottomColor: "rgba(0, 0, 0, 0.7)",
+        borderBottomWidth: 1.5,
+        borderStyle: "solid",
       };
     case "word":
       return baseInteractiveTokenStyle;
@@ -106,22 +126,18 @@ export function NativeSentence({
       }
       style={{ marginBottom: 18 }}
     >
-      <View>
-        <Text
-          style={{
-            color: "#1b1f24",
-            fontSize: 18,
-            lineHeight: 34,
-            fontFamily: "Merriweather",
-          }}
-        >
+      <View style={sentenceTokenRowStyle}>
           {spans.map((span) => {
             if (!span.lookupText) {
-              return <Text key={span.key}>{span.text}</Text>;
+              return (
+                <Text key={span.key} style={sentenceTextStyle}>
+                  {span.text}
+                </Text>
+              );
             }
 
             return (
-              <Text
+              <Pressable
                 key={span.key}
                 testID={`token-${sentenceIndex}-${span.lookupText}`}
                 onPress={(event) => {
@@ -130,11 +146,10 @@ export function NativeSentence({
                 }}
                 style={getNativeSentenceTokenStyle(span.variant)}
               >
-                {span.text}
-              </Text>
+                <Text style={tokenTextStyle}>{span.text}</Text>
+              </Pressable>
             );
           })}
-        </Text>
       </View>
     </Pressable>
   );
