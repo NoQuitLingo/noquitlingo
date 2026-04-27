@@ -34,11 +34,7 @@ interface NativeReadingRendererProps {
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   getCollocations?: (sentence: string) => Collocation[];
-  onWordPress?: (
-    word: string,
-    sentence: string,
-    sentenceIndex: number,
-  ) => void;
+  onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
   onSentencePress?: (
     sentence: string,
     sentenceIndex: number,
@@ -49,7 +45,10 @@ interface NativeReadingRendererProps {
 }
 
 export interface NativeReadingRendererHandle {
-  jumpToSentence: (sentenceIndex: number, options?: { animated?: boolean }) => void;
+  jumpToSentence: (
+    sentenceIndex: number,
+    options?: { animated?: boolean },
+  ) => void;
 }
 
 type PendingJump = {
@@ -111,9 +110,11 @@ export const NativeReadingRenderer = forwardRef<
 
   useEffect(() => {
     const registry = createSentenceAnchorRegistry();
-    Object.entries(sentenceToNodeIndex).forEach(([sentenceIndex, itemIndex]) => {
-      registerSentenceOwner(registry, Number(sentenceIndex), itemIndex);
-    });
+    Object.entries(sentenceToNodeIndex).forEach(
+      ([sentenceIndex, itemIndex]) => {
+        registerSentenceOwner(registry, Number(sentenceIndex), itemIndex);
+      },
+    );
     registryRef.current = registry;
     pendingJumpRef.current = null;
   }, [sentenceToNodeIndex]);
@@ -199,6 +200,81 @@ export const NativeReadingRenderer = forwardRef<
 
   const renderItem = useCallback(
     ({ item, index }: { item: NativeReadingNode; index: number }) => {
+      if (item.kind === "article-header") {
+        return (
+          <View
+            key={item.nodeId}
+            style={{ paddingHorizontal: 24, paddingTop: 40, paddingBottom: 34 }}
+          >
+            <View
+              style={{
+                alignItems: "center",
+                flexDirection: "row",
+                gap: 12,
+                marginBottom: 20,
+              }}
+            >
+              <Text
+                style={{
+                  backgroundColor: "rgba(181, 118, 20, 0.12)",
+                  borderColor: "rgba(181, 118, 20, 0.28)",
+                  borderRadius: 4,
+                  borderWidth: 1,
+                  color: "#b57614",
+                  fontSize: 10,
+                  fontWeight: "700",
+                  letterSpacing: 1.2,
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                  textTransform: "uppercase",
+                }}
+              >
+                Reading Mode
+              </Text>
+              <View
+                style={{
+                  backgroundColor: "rgba(181, 118, 20, 0.25)",
+                  flex: 1,
+                  height: 1,
+                }}
+              />
+            </View>
+
+            <Text
+              style={{
+                color: "#1b1f24",
+                fontFamily: "Merriweather",
+                fontSize: 32,
+                fontWeight: "700",
+                letterSpacing: -0.6,
+                lineHeight: 38,
+                marginBottom: item.metaLine ? 18 : 0,
+              }}
+            >
+              {item.title}
+            </Text>
+
+            {item.metaLine ? (
+              <Text
+                style={{
+                  borderTopColor: "rgba(28, 28, 30, 0.12)",
+                  borderTopWidth: 1,
+                  color: "#6b7280",
+                  fontFamily: "monospace",
+                  fontSize: 11,
+                  letterSpacing: 0.8,
+                  lineHeight: 18,
+                  paddingTop: 14,
+                  textTransform: "uppercase",
+                }}
+              >
+                {item.metaLine}
+              </Text>
+            ) : null}
+          </View>
+        );
+      }
+
       if (item.kind === "paragraph") {
         return (
           <View key={item.nodeId}>
@@ -239,7 +315,10 @@ export const NativeReadingRenderer = forwardRef<
       }
 
       return (
-        <View key={item.nodeId} style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 }}>
+        <View
+          key={item.nodeId}
+          style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 }}
+        >
           <Text
             style={{
               color: item.kind === "subtitle" ? "#4b5563" : "#1b1f24",
@@ -321,7 +400,9 @@ export const NativeReadingRenderer = forwardRef<
         )?.item;
 
         if (firstParagraph?.kind === "paragraph") {
-          if (lastVisibleSentenceRef.current !== firstParagraph.sentenceStartIndex) {
+          if (
+            lastVisibleSentenceRef.current !== firstParagraph.sentenceStartIndex
+          ) {
             lastVisibleSentenceRef.current = firstParagraph.sentenceStartIndex;
             onVisibleSentenceChange?.(firstParagraph.sentenceStartIndex);
           }

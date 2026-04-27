@@ -13,6 +13,12 @@ export interface NativeHeadingNode extends NativeReadingNodeBase {
   level?: number;
 }
 
+export interface NativeArticleHeaderNode extends NativeReadingNodeBase {
+  kind: "article-header";
+  title: string;
+  metaLine?: string;
+}
+
 export interface NativeParagraphNode extends NativeReadingNodeBase {
   kind: "paragraph";
   sentences: string[];
@@ -28,6 +34,7 @@ export interface NativeImageNode extends NativeReadingNodeBase {
 }
 
 export type NativeReadingNode =
+  | NativeArticleHeaderNode
   | NativeHeadingNode
   | NativeParagraphNode
   | NativeImageNode;

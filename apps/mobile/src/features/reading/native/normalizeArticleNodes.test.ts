@@ -41,38 +41,67 @@ const makeArticle = (overrides: Record<string, unknown> = {}) =>
   }) as any;
 
 describe("normalizeArticleNodes", () => {
+  it("puts the article title in scrollable content and suppresses duplicate title headings", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        title: "Reading Title",
+        blocks: [
+          { type: "heading", text: "Reading Title", level: 1 },
+          { type: "paragraph", sentences: ["First sentence."] },
+        ],
+        sentence_count: 1,
+        word_count: 2,
+      }),
+    );
+
+    expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "article-header",
+      "paragraph",
+    ]);
+    expect(normalized.nodes[0]).toMatchObject({
+      kind: "article-header",
+      title: "Reading Title",
+      metaLine: "demo.epub · 1 sentence · 2 words",
+    });
+    expect(normalized.sentenceToNodeIndex).toEqual({ 0: 1 });
+  });
+
   it("preserves block order and assigns stable node ids", () => {
     const normalized = normalizeArticleNodes(makeArticle());
 
     expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "article-header",
       "heading",
       "paragraph",
       "image",
       "paragraph",
     ]);
     expect(normalized.nodes.map((node) => node.nodeId)).toEqual([
+      "article-header",
       "heading:0",
       "paragraph:1",
       "image:2",
       "paragraph:3",
     ]);
-    expect(normalized.nodes.map((node) => node.blockIndex)).toEqual([0, 1, 2, 3]);
+    expect(normalized.nodes.map((node) => node.blockIndex)).toEqual([
+      -1, 0, 1, 2, 3,
+    ]);
   });
 
   it("computes sentence ranges for paragraph nodes and exposes a sentence map", () => {
     const normalized = normalizeArticleNodes(makeArticle());
 
     expect(normalized.totalSentenceCount).toBe(3);
-    expect(normalized.sentenceToNodeIndex).toEqual({ 0: 1, 1: 1, 2: 3 });
+    expect(normalized.sentenceToNodeIndex).toEqual({ 0: 2, 1: 2, 2: 4 });
 
-    expect(normalized.nodes[1]).toMatchObject({
+    expect(normalized.nodes[2]).toMatchObject({
       kind: "paragraph",
       sentenceStartIndex: 0,
       sentenceEndIndex: 1,
       sentences: ["First sentence.", "Second sentence."],
     });
 
-    expect(normalized.nodes[3]).toMatchObject({
+    expect(normalized.nodes[4]).toMatchObject({
       kind: "paragraph",
       sentenceStartIndex: 2,
       sentenceEndIndex: 2,
@@ -83,13 +112,13 @@ describe("normalizeArticleNodes", () => {
   it("keeps non-paragraph metadata available for native blocks", () => {
     const normalized = normalizeArticleNodes(makeArticle());
 
-    expect(normalized.nodes[0]).toMatchObject({
+    expect(normalized.nodes[1]).toMatchObject({
       kind: "heading",
       text: "Heading text",
       level: 2,
     });
 
-    expect(normalized.nodes[2]).toMatchObject({
+    expect(normalized.nodes[3]).toMatchObject({
       kind: "image",
       imagePath: "images/cover.jpg",
       alt: "Cover",

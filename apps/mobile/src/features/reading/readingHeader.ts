@@ -1,3 +1,5 @@
+import type { ViewStyle } from "react-native";
+
 export const formatReadingMetaLine = ({
   filename,
   sentenceCount,
@@ -22,3 +24,15 @@ export const formatReadingMetaLine = ({
 
 export const formatLookupButtonLabel = (count: number) =>
   count > 0 ? `LOOKUPS ${count}` : "LOOKUPS";
+
+export const getReadingLookupTriggerStyle = (): ViewStyle => ({
+  position: "absolute",
+  right: 0,
+  top: "50%",
+  transform: [{ translateY: -32 }],
+  borderRightWidth: 0,
+  borderTopLeftRadius: 16,
+  borderBottomLeftRadius: 16,
+  elevation: 8,
+  zIndex: 30,
+});

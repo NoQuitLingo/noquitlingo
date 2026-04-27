@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { formatLookupButtonLabel, formatReadingMetaLine } from "./readingHeader";
+import {
+  formatLookupButtonLabel,
+  formatReadingMetaLine,
+  getReadingLookupTriggerStyle,
+} from "./readingHeader";
 
 describe("formatReadingMetaLine", () => {
   it("summarizes reading source, sentence count, and word count", () => {
@@ -22,5 +26,20 @@ describe("formatLookupButtonLabel", () => {
   it("includes the lookup count when available", () => {
     expect(formatLookupButtonLabel(0)).toBe("LOOKUPS");
     expect(formatLookupButtonLabel(3)).toBe("LOOKUPS 3");
+  });
+});
+
+describe("getReadingLookupTriggerStyle", () => {
+  it("positions the lookup trigger at the right middle of the reading page", () => {
+    expect(getReadingLookupTriggerStyle()).toMatchObject({
+      position: "absolute",
+      right: 0,
+      top: "50%",
+      transform: [{ translateY: -32 }],
+      borderRightWidth: 0,
+      borderTopLeftRadius: 16,
+      borderBottomLeftRadius: 16,
+      zIndex: 30,
+    });
   });
 });

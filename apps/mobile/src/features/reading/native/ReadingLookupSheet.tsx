@@ -1,5 +1,12 @@
-import React, { useMemo } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
+  Animated,
   Dimensions,
   Modal,
   PanResponder,
@@ -33,23 +40,62 @@ export function ReadingLookupSheet({
     () => Math.round(Dimensions.get("window").height * 0.72),
     [],
   );
+  const dragY = useRef(new Animated.Value(0)).current;
+  const [backdropVisible, setBackdropVisible] = useState(visible);
+
+  useEffect(() => {
+    if (visible) {
+      dragY.setValue(0);
+      setBackdropVisible(true);
+    }
+  }, [dragY, visible]);
+
+  const closeImmediately = useCallback(() => {
+    setBackdropVisible(false);
+    onClose();
+  }, [onClose]);
+
+  const closeWithSheetAnimation = useCallback(() => {
+    setBackdropVisible(false);
+    Animated.timing(dragY, {
+      toValue: sheetMaxHeight,
+      duration: 140,
+      useNativeDriver: true,
+    }).start(() => onClose());
+  }, [dragY, onClose, sheetMaxHeight]);
 
   const dragHandlePanResponder = useMemo(
     () =>
       PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (_event, gestureState) =>
           gestureState.dy > 6 &&
           Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+        onPanResponderMove: (_event, gestureState) => {
+          dragY.setValue(Math.max(gestureState.dy, 0));
+        },
         onPanResponderRelease: (_event, gestureState) => {
           const shouldClose =
             gestureState.dy > DRAG_CLOSE_THRESHOLD || gestureState.vy > 1.1;
 
           if (shouldClose) {
-            onClose();
+            closeWithSheetAnimation();
+            return;
           }
+
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
         },
       }),
-    [onClose],
+    [closeWithSheetAnimation, dragY],
   );
 
   if (!visible) {
@@ -61,24 +107,27 @@ export function ReadingLookupSheet({
       testID="lookup-modal"
       visible={true}
       transparent={true}
-      animationType="slide"
-      onRequestClose={onClose}
+      animationType="none"
+      onRequestClose={closeImmediately}
     >
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
         <Pressable
           testID="lookup-backdrop"
-          onPress={onClose}
+          pointerEvents={backdropVisible ? "auto" : "none"}
+          onPress={closeImmediately}
           style={{
             position: "absolute",
             top: 0,
             right: 0,
             bottom: 0,
             left: 0,
-            backgroundColor: "rgba(15, 23, 42, 0.28)",
+            backgroundColor: backdropVisible
+              ? "rgba(15, 23, 42, 0.28)"
+              : "transparent",
           }}
         />
 
-        <View
+        <Animated.View
           style={{
             maxHeight: sheetMaxHeight,
             overflow: "hidden",
@@ -90,18 +139,20 @@ export function ReadingLookupSheet({
             shadowRadius: 18,
             shadowOffset: { width: 0, height: -4 },
             elevation: 24,
+            transform: [{ translateY: dragY }],
           }}
         >
           <View
+            testID="lookup-drag-area"
+            {...dragHandlePanResponder.panHandlers}
             style={{
               alignItems: "center",
               paddingTop: 10,
-              paddingBottom: 12,
+              paddingBottom: 14,
             }}
           >
             <View
               testID="lookup-drag-handle"
-              {...dragHandlePanResponder.panHandlers}
               style={{
                 width: 42,
                 height: 4,
@@ -204,7 +255,9 @@ export function ReadingLookupSheet({
                     onPress={() => onDeleteItem(item)}
                     style={{ paddingHorizontal: 2, paddingVertical: 2 }}
                   >
-                    <Text style={{ color: "#6b7280", fontSize: 16, lineHeight: 18 }}>
+                    <Text
+                      style={{ color: "#6b7280", fontSize: 16, lineHeight: 18 }}
+                    >
                       x
                     </Text>
                   </Pressable>
@@ -239,7 +292,7 @@ export function ReadingLookupSheet({
               ) : null}
             </ScrollView>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

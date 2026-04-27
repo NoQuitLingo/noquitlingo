@@ -117,6 +117,44 @@ const nodes: NativeReadingNode[] = [
 ];
 
 describe("NativeReadingRenderer", () => {
+  it("renders article headers as part of the scrollable list", () => {
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={[
+          {
+            kind: "article-header",
+            nodeId: "article-header",
+            blockIndex: -1,
+            title: "Reading Title",
+            metaLine: "demo.epub · 3 sentences",
+          } as any,
+          ...nodes,
+        ]}
+        sentenceToNodeIndex={{ 0: 2, 1: 2 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    expect(latestFlashListProps.data[0]).toMatchObject({
+      kind: "article-header",
+      title: "Reading Title",
+    });
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.props.children === "Reading Title",
+      ),
+    ).toHaveLength(1);
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.props.children === "demo.epub · 3 sentences",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("renders normalized nodes through FlashList and exposes visible sentence changes", () => {
     const onVisibleSentenceChange = vi.fn();
 

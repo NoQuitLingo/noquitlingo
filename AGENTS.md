@@ -632,6 +632,8 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
 - Memory contract (keep in mind):
   - Reading/Sentence Study list entry stays shared in `UnifiedArticleListMobile.tsx`, with catalog/units legacy compatibility (`items/books`, `units/articles`).
   - Mobile Reading article rendering is native-first under `apps/mobile/src/features/reading/native/` (`NativeReadingRenderer` + sentence anchor registry + bottom-sheet lookup sheet); do not reintroduce the old mobile `WebView`/`htmlGenerator.ts` reading path.
+  - Mobile Reading chrome must stay web-aligned: fixed toolbar has actions only (no persistent article title), article title lives in scrollable content with duplicate leading heading suppressed, and Lookups remains a right-middle floating trigger rather than a toolbar item.
+  - Mobile Reading lookup bottom sheet should own sheet motion separately from modal/backdrop lifecycle: bind drag gestures to a wide handle area, translate the sheet while dragging, use `Modal animationType="none"`, and hide/disable the backdrop immediately when drag-close is committed before unmounting after sheet animation.
   - Mobile reading collocation/filter semantics must stay aligned with web `SentenceBlock.tsx`, with single-source filtering logic in `packages/shared/src/utils/collocationHighlight.ts`.
   - `CollocationLevelSwitch.tsx` remains the shared UI for `collocationDisplayLevel` across reading/sentence-study/podcast/audiobook mobile flows.
   - Settings parity with web is strict (`podcastSpeed`, `transcriptionRemote*` key semantics and provider-specific parameter mapping).

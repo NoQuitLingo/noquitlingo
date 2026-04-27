@@ -43,15 +43,28 @@ vi.mock("react-native", async () => {
           return this;
         }
       },
-      spring: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }),
-      timing: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }),
+      spring: () => ({
+        start: (callback?: (result: { finished: boolean }) => void) =>
+          callback?.({ finished: true }),
+      }),
+      timing: () => ({
+        start: (callback?: (result: { finished: boolean }) => void) =>
+          callback?.({ finished: true }),
+      }),
     },
     Easing: {
       out: (value: unknown) => value,
       cubic: "cubic",
     },
     PanResponder: {
-      create: () => ({ panHandlers: {} }),
+      create: (config: any) => ({
+        panHandlers: {
+          onStartShouldSetResponder: config.onStartShouldSetPanResponder,
+          onMoveShouldSetResponder: config.onMoveShouldSetPanResponder,
+          onResponderMove: config.onPanResponderMove,
+          onResponderRelease: config.onPanResponderRelease,
+        },
+      }),
     },
   };
 });
@@ -148,8 +161,51 @@ describe("ReadingLookupSheet", () => {
     );
 
     expect(
-      tree.root.find((instance) => instance.props.testID === "lookup-empty-state"),
+      tree.root.find(
+        (instance) => instance.props.testID === "lookup-empty-state",
+      ),
     ).toBeTruthy();
+  });
+
+  it("closes from a downward drag on the visible handle area", () => {
+    const onClose = vi.fn();
+    const tree = renderTree(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={onClose}
+        onJumpToSentence={vi.fn()}
+        onDeleteItem={vi.fn()}
+      />,
+    );
+
+    const dragArea = tree.root.find(
+      (instance) => instance.props.testID === "lookup-drag-area",
+    );
+
+    expect(dragArea.props.onStartShouldSetResponder()).toBe(true);
+    expect(dragArea.props.onMoveShouldSetResponder({}, { dy: 24, dx: 2 })).toBe(
+      true,
+    );
+    expect(typeof dragArea.props.onResponderMove).toBe("function");
+
+    act(() => {
+      dragArea.props.onResponderMove({}, { dy: 48, dx: 0 });
+    });
+
+    act(() => {
+      dragArea.props.onResponderRelease({}, { dy: 120, dx: 0, vy: 0.2 });
+    });
+
+    const backdrop = tree.root.find(
+      (instance) => instance.props.testID === "lookup-backdrop",
+    );
+    expect(backdrop.props.pointerEvents).toBe("none");
+    expect(backdrop.props.style).toMatchObject({
+      backgroundColor: "transparent",
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("only mounts the sheet when visible is true", () => {
@@ -165,7 +221,9 @@ describe("ReadingLookupSheet", () => {
     );
 
     expect(
-      hiddenTree.root.findAll((instance) => instance.props.testID === "lookup-modal"),
+      hiddenTree.root.findAll(
+        (instance) => instance.props.testID === "lookup-modal",
+      ),
     ).toHaveLength(0);
 
     const visibleTree = renderTree(
@@ -180,7 +238,28 @@ describe("ReadingLookupSheet", () => {
     );
 
     expect(
-      visibleTree.root.find((instance) => instance.props.testID === "lookup-modal"),
+      visibleTree.root.find(
+        (instance) => instance.props.testID === "lookup-modal",
+      ),
     ).toBeTruthy();
+  });
+
+  it("uses no modal animation so the backdrop disappears immediately", () => {
+    const tree = renderTree(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={[]}
+        onClose={vi.fn()}
+        onJumpToSentence={vi.fn()}
+        onDeleteItem={vi.fn()}
+      />,
+    );
+
+    const modal = tree.root.find(
+      (instance) => instance.props.testID === "lookup-modal",
+    );
+
+    expect(modal.props.animationType).toBe("none");
   });
 });

@@ -31,6 +31,15 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Single source of truth for collocation filtering/normalization: `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`).
 - Shared level switch component: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` (reuse across Reading, Sentence Study, Podcast Intensive, Audiobook).
 
+## Native Reading Chrome and Lookup Sheet
+
+- Mobile Reading chrome should mirror web `ReaderView`: the fixed toolbar is for navigation/actions only and must not contain a persistent article title. The article title belongs inside the scrollable article header, and duplicate leading title headings should be suppressed before rendering.
+- The Reading Lookups entry is a side affordance, not a toolbar item. Keep it as a right-middle floating trigger that opens the lookup bottom sheet, aligned with the web `right-0 top-1/2` lookup trigger pattern.
+- Bottom-sheet drag affordances need a touch target larger than the visible gray grip. Bind the gesture responder to the whole handle area, not only the small visual bar.
+- Drag-to-dismiss should provide direct manipulation feedback by translating the sheet while the finger moves. Do not rely on `Modal animationType="slide"` for sheet motion because it animates the entire modal layer, including the backdrop.
+- Backdrop lifecycle should be independent from sheet motion: when a drag close is committed, hide/disable the backdrop immediately, let the sheet finish its own downward animation, then unmount the modal. Use `Modal animationType="none"` when custom sheet/backdrop timing is required.
+- Tests for mobile Reading chrome should assert behavior contracts that are easy to regress visually: lookup trigger position, modal animation type, drag responder coverage, and immediate backdrop hiding during drag close.
+
 ## Settings Contract Parity
 
 - Keep `packages/store/src/modules/settings` aligned with web `GlobalSettings` for `podcastSpeed` and `transcriptionRemote*` keys.
