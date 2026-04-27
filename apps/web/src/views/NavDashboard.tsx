@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
+import { pickRandomPreviewSources } from "@lumoralingo/shared";
 import {
   BookOpen,
   ChevronLeft,
@@ -326,6 +327,7 @@ export default function NavDashboard() {
     Record<string, string>
   >({});
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
+  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [discoverSources, setDiscoverSources] = useState<SourceDiscoverItem[]>(
     [],
   );
@@ -345,6 +347,10 @@ export default function NavDashboard() {
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
   );
+
+  const refreshSourcePreviews = useCallback(() => {
+    setSourcePreviewRefreshKey((value) => value + 1);
+  }, []);
 
   const loadShelfForSubscriptions = useCallback(
     async (
@@ -615,6 +621,7 @@ export default function NavDashboard() {
       setActiveCollectionId(null);
       setActiveSourceId(null);
       setActiveTab("home");
+      refreshSourcePreviews();
       return;
     }
 
@@ -626,7 +633,7 @@ export default function NavDashboard() {
       setView("collection");
       setActiveSourceId(null);
     }
-  }, [searchParams]);
+  }, [refreshSourcePreviews, searchParams]);
 
   useEffect(() => {
     if (
@@ -840,6 +847,15 @@ export default function NavDashboard() {
         count: collectionSources[id].length,
       })),
     [collectionSources],
+  );
+
+  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
+    () => ({
+      reading: pickRandomPreviewSources(collectionSources.reading, 3),
+      podcast: pickRandomPreviewSources(collectionSources.podcast, 3),
+      audiobook: pickRandomPreviewSources(collectionSources.audiobook, 3),
+    }),
+    [collectionSources, sourcePreviewRefreshKey],
   );
 
   const activeCollection =
@@ -1157,6 +1173,7 @@ export default function NavDashboard() {
   };
 
   const goHome = () => {
+    refreshSourcePreviews();
     setSearchParams({});
     scrollToTop();
   };
@@ -1538,11 +1555,10 @@ export default function NavDashboard() {
                         </div>
 
                         <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
-                          {collectionSources[collection.id]
-                            .slice(0, 3)
-                            .map((source, index) =>
+                          {homePreviewSources[collection.id].map(
+                            (source, index) =>
                               renderMiniCover(source, index),
-                            )}
+                          )}
                         </div>
                       </button>
                     ))}

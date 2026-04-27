@@ -27,7 +27,10 @@ import {
   type SourceDiscoverItem,
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
-import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
+import {
+  pickRandomPreviewSources,
+  releaseQueuedProtectedCovers,
+} from "@lumoralingo/shared";
 import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
@@ -132,6 +135,7 @@ export default function NavScreen() {
   const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
     string | null
   >(null);
+  const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
   >({});
@@ -145,6 +149,10 @@ export default function NavScreen() {
       source_id: activeSourceId || undefined,
     });
   }, [activeCollectionId, activeSourceId, view]);
+
+  const refreshSourcePreviews = useCallback(() => {
+    setSourcePreviewRefreshKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +220,7 @@ export default function NavScreen() {
   useRefreshDashboardOnFocus({
     enabled: Boolean(accountCacheScopeKey),
     refetch: dashboardQuery.refetch,
+    onFocus: refreshSourcePreviews,
   });
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
@@ -432,6 +441,15 @@ export default function NavScreen() {
         count: collectionSources[id].length,
       })),
     [collectionSources],
+  );
+
+  const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(
+    () => ({
+      reading: pickRandomPreviewSources(collectionSources.reading, 3),
+      podcast: pickRandomPreviewSources(collectionSources.podcast, 3),
+      audiobook: pickRandomPreviewSources(collectionSources.audiobook, 3),
+    }),
+    [collectionSources, sourcePreviewRefreshKey],
   );
 
   const activeCollection =
@@ -789,6 +807,7 @@ export default function NavScreen() {
   );
 
   const goHome = () => {
+    refreshSourcePreviews();
     setView("home");
     setActiveCollectionId(null);
     setActiveSourceId(null);
@@ -1205,7 +1224,7 @@ export default function NavScreen() {
 
                 <View className="gap-2.5">
                   {collections.map((collection) => {
-                    const sourceList = collectionSources[collection.id];
+                    const sourceList = homePreviewSources[collection.id];
 
                     return (
                       <TouchableOpacity

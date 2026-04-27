@@ -71,4 +71,30 @@ describe("useRefreshDashboardOnFocus", () => {
 
     expect(refetch).not.toHaveBeenCalled();
   });
+
+  it("runs the optional focus callback on every enabled focus", () => {
+    const refetch = vi.fn();
+    const onFocus = vi.fn();
+
+    function Harness() {
+      useRefreshDashboardOnFocus({
+        enabled: true,
+        refetch,
+        onFocus,
+      });
+      return null;
+    }
+
+    act(() => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      focusEffects.callbacks[0]?.();
+      focusEffects.callbacks[0]?.();
+    });
+
+    expect(onFocus).toHaveBeenCalledTimes(2);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
 });

@@ -8,7 +8,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
-import { useMemo } from "react";
+import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
+import { useMemo, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
 import { STYLE_BORDER_BOTTOM_DEFAULT } from "../../src/components/podcast/podcastStyles";
@@ -22,6 +23,8 @@ import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobil
 export default function PodcastPreviewScreen() {
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
   const router = useRouter();
+  const [progressFilter, setProgressFilter] =
+    useState<PodcastEpisodeProgressFilter>("all");
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey: podcastScopeKey, enabled: Boolean(podcastScopeKey) }),
@@ -116,6 +119,8 @@ export default function PodcastPreviewScreen() {
         data={data}
         onSubscribe={handleSubscribe}
         isSubscribing={isSubscribing}
+        progressFilter={progressFilter}
+        onProgressFilterChange={setProgressFilter}
         onPlayEpisode={(episode) => {
           router.push({
             pathname: "/podcast/player",

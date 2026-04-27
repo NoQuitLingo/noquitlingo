@@ -5,6 +5,7 @@ export * from "./utils/backendEndpointResolver";
 export * from "./utils/accountRegistry";
 export * from "./utils/protectedCoverQueue";
 export * from "./utils/podcastSessionTracker";
+export * from "./utils/navSourcePreview";
 
 // Platform adapter
 export * from "./platform";
