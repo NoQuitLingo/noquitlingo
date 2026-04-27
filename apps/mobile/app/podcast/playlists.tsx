@@ -22,6 +22,7 @@ import {
   STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function PodcastPlaylistsScreen() {
   const router = useRouter();
@@ -59,7 +60,7 @@ export default function PodcastPlaylistsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
         style={STYLE_BORDER_BOTTOM_DEFAULT}

@@ -434,7 +434,10 @@ export function DictionaryModal({
                       </Text>
                     </View>
                     {isGeneratingImage ? (
-                      <View className="flex-row items-center justify-center py-4 bg-bg-base/20 rounded">
+                      <View
+                        className="flex-row items-center justify-center py-4 rounded"
+                        style={nativeWindFallbacks.bgBase20}
+                      >
                         <Loader2
                           size={20}
                           color="#F59E0B"

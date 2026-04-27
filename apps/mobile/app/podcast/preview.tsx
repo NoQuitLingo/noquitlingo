@@ -15,6 +15,7 @@ import {
   addEpisodeToPlaylist,
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function PodcastPreviewScreen() {
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
@@ -25,7 +26,10 @@ export default function PodcastPreviewScreen() {
 
   if (error) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <Text className="text-accent-danger">{error}</Text>
       </View>
     );
@@ -33,7 +37,10 @@ export default function PodcastPreviewScreen() {
 
   if (isLoading || !data) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
@@ -76,7 +83,7 @@ export default function PodcastPreviewScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}

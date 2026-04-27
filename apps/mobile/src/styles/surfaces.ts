@@ -2,7 +2,15 @@ import type { ViewStyle } from "react-native";
 import { colorTokens, rgbaToken } from "./tokens";
 
 export const surfaceStyles = {
+  appRoot: {
+    flex: 1,
+    backgroundColor: colorTokens.bg.base,
+  } satisfies ViewStyle,
   page: {
+    flex: 1,
+    backgroundColor: colorTokens.bg.base,
+  } satisfies ViewStyle,
+  pageBackground: {
     backgroundColor: colorTokens.bg.base,
   } satisfies ViewStyle,
   card: {

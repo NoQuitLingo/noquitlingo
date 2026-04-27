@@ -1230,11 +1230,13 @@ export default function NavScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
     >
       <MobileNavBackdrop />
 
       <ScrollView
         className="relative flex-1 px-5 pt-7"
+        style={surfaceStyles.pageBackground}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
       >

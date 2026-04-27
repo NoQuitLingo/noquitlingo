@@ -29,12 +29,11 @@ describe("MobileNavBackdrop", () => {
     expect(mobileNavBackdropStyles.container).toMatchObject({
       backgroundColor: colorTokens.bg.base,
     });
-    expect(mobileNavBackdropStyles.topSurfaceWash).toMatchObject({
-      backgroundColor: colorTokens.bg.elevated,
-    });
-    expect(mobileNavBackdropStyles.middleSurfaceWash).toMatchObject({
-      backgroundColor: colorTokens.bg.surface,
-    });
+  });
+
+  it("does not create fixed vertical wash bands behind scrolling content", () => {
+    expect(mobileNavBackdropStyles).not.toHaveProperty("topSurfaceWash");
+    expect(mobileNavBackdropStyles).not.toHaveProperty("middleSurfaceWash");
   });
 
   it("does not add circular decorative glow layers", () => {

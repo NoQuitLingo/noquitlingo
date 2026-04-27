@@ -58,6 +58,7 @@ import { mobileRoutes } from "../../../navigation/routes";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../styles/surfaces";
 
 type SourceTab = "discover" | "library";
 type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
@@ -1129,6 +1130,7 @@ export function SourcesScreen({
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
       className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
     >
       <View style={styles.pageShell}>
         <View style={styles.backgroundGradientTop} />

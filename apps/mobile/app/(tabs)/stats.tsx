@@ -33,6 +33,7 @@ import { Circle, Path, Svg } from "react-native-svg";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 interface CurvePoint {
   day: number;
@@ -1011,6 +1012,7 @@ export default function StatsScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-bg-base"
+        style={surfaceStyles.page}
       >
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#1b1f24" />
@@ -1031,6 +1033,7 @@ export default function StatsScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
     >
       <ScrollView
         className="flex-1 px-4 pt-4"

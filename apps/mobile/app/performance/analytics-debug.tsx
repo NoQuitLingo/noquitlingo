@@ -19,6 +19,7 @@ import {
   trackSampleAnalyticsEvent,
 } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 const PAGE_SIZE = 40;
 
@@ -61,7 +62,7 @@ export default function AnalyticsDebugScreen() {
   }, [page]);
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
         style={nativeWindFallbacks.borderBottomDefault}

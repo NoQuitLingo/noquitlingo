@@ -29,6 +29,7 @@ import { DictionaryModal } from "../../src/components/DictionaryModal";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 type SubtitleSegment = {
   text: string;
@@ -413,7 +414,10 @@ export default function AudiobookPlayerScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
@@ -421,7 +425,7 @@ export default function AudiobookPlayerScreen() {
 
   if (error || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-accent-danger font-bold mb-2">
             Failed to load audiobook
@@ -438,7 +442,7 @@ export default function AudiobookPlayerScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View

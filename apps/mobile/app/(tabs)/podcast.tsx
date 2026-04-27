@@ -708,7 +708,11 @@ export default function PodcastScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base" edges={["top", "left", "right"]}>
+    <SafeAreaView
+      className="flex-1 bg-bg-base"
+      edges={["top", "left", "right"]}
+      style={surfaceStyles.page}
+    >
       <View className="border-b bg-bg-base px-4 pb-2" style={surfaceStyles.headerBorder}>
         {isFromNavPodcastSource ? (
           <TouchableOpacity

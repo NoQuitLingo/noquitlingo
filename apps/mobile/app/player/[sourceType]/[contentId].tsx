@@ -44,6 +44,7 @@ import {
   Bookmark,
 } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../src/styles/surfaces";
 import { PodcastSessionTracker } from "../../../src/services/PodcastSessionTracker";
 
 type UnifiedSourceType = "podcast" | "audiobook";
@@ -1332,7 +1333,10 @@ export default function UnifiedPlayerRoute() {
 
   if (!normalizedSourceType || !contentId) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center px-6">
+      <SafeAreaView
+        className="flex-1 bg-bg-base items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
         <Text className="text-accent-danger font-bold mb-3">
           Unsupported source
         </Text>
@@ -1349,7 +1353,10 @@ export default function UnifiedPlayerRoute() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-bg-base">
+      <View
+        className="flex-1 items-center justify-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
@@ -1357,7 +1364,10 @@ export default function UnifiedPlayerRoute() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center px-6">
+      <SafeAreaView
+        className="flex-1 bg-bg-base items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
         <CircleAlert size={28} color="#ff4d4f" />
         <Text className="text-accent-danger font-bold mt-3 mb-2">
           Failed to load player
@@ -1370,7 +1380,7 @@ export default function UnifiedPlayerRoute() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
         style={nativeWindFallbacks.borderBottomDefault}

@@ -43,6 +43,7 @@ import {
 } from "../src/lib/platform-init";
 import { mobileRoutes } from "../src/navigation/routes";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../src/styles/surfaces";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -494,6 +495,7 @@ export default function SettingsScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
     >
       <ScrollView className="flex-1 px-4 pt-4">
         <Text className="text-text-primary text-3xl font-serif font-bold mb-8">

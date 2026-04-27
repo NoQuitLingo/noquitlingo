@@ -38,6 +38,7 @@ import {
   STYLE_BORDER_DEFAULT,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 type PlayerSegment = {
   text: string;
@@ -405,7 +406,10 @@ export default function PodcastIntensiveScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
@@ -413,7 +417,7 @@ export default function PodcastIntensiveScreen() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-accent-danger font-bold mb-2">
             Transcription not ready
@@ -437,7 +441,7 @@ export default function PodcastIntensiveScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View

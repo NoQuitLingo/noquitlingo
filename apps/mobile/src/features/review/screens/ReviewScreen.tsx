@@ -10,6 +10,7 @@ import {
   stopTtsPlayback,
 } from "../../../utils/ttsAudio";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../styles/surfaces";
 
 const styles = StyleSheet.create({
   surfaceStrong: {
@@ -196,7 +197,10 @@ export default function ReviewScreen() {
 
   if (loading) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
         <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
           Loading Queue...
@@ -210,6 +214,7 @@ export default function ReviewScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-bg-base items-center justify-center p-6"
+        style={surfaceStyles.page}
       >
         <View
           className="w-24 h-24 rounded-full bg-accent-primary/5 border border-accent-primary/20 items-center justify-center mb-6"
@@ -245,7 +250,11 @@ export default function ReviewScreen() {
   if (!currentItem) return null;
 
   return (
-    <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-bg-base">
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
+    >
       {/* Header */}
       <View
         className="flex-row justify-between items-center px-5 py-3 bg-bg-surface"

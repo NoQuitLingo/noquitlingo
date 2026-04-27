@@ -127,4 +127,19 @@ export const nativeWindFallbacks = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.semantic.successRgb, 0.1),
     borderColor: rgbaToken(colorTokens.semantic.successRgb, 0.3),
   },
+  bgBase20: {
+    backgroundColor: rgbaToken("244, 245, 247", 0.2),
+  },
+  bgBase40: {
+    backgroundColor: rgbaToken("244, 245, 247", 0.4),
+  },
+  bgBase50: {
+    backgroundColor: rgbaToken("244, 245, 247", 0.5),
+  },
+  bgSurface80: {
+    backgroundColor: rgbaToken("249, 250, 251", 0.8),
+  },
+  bgElevated30: {
+    backgroundColor: rgbaToken("255, 255, 255", 0.3),
+  },
 });

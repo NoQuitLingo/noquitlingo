@@ -17,6 +17,7 @@ import {
 } from "lucide-react-native";
 import { sentenceStudyApi } from "@lumoralingo/api";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../styles/surfaces";
 
 type ArticleStatus = "completed" | "in_progress" | "read" | "new";
 
@@ -267,14 +268,17 @@ export default function UnifiedArticleListMobile({
 
   if (isLoadingBooks || isLoadingArticles) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-6">
           <View className="flex-1">

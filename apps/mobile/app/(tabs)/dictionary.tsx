@@ -5,6 +5,7 @@ import { useWordExplainer } from "@lumoralingo/shared";
 import { DictionaryResultView } from "../../src/components/DictionaryResultView";
 import { Search, X } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function DictionaryScreen() {
   const [query, setQuery] = useState("");
@@ -24,7 +25,7 @@ export default function DictionaryScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       {/* Search Header */}
       <View
         className="p-4 border-b border-border-default"

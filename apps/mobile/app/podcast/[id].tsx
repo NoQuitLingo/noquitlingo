@@ -29,6 +29,7 @@ import {
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function PodcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -177,7 +178,7 @@ export default function PodcastDetailScreen() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -204,7 +205,7 @@ export default function PodcastDetailScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-bg-surface"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
@@ -331,7 +332,7 @@ export default function PodcastDetailScreen() {
   const currentEpisodeId = currentEpisode?.id ?? null;
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}

@@ -83,6 +83,7 @@ import {
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 type PersistApi = {
   hasHydrated?: () => boolean;
@@ -957,14 +958,17 @@ function ReadingScreen() {
 
   if (isLoading || !article || !readerBootstrapReady) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Custom Header */}
@@ -1124,7 +1128,7 @@ function ReadingScreen() {
       ) : null}
 
       {/* Native Reading Renderer */}
-      <View className="flex-1 bg-bg-base">
+      <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <NativeReadingRenderer
           key={articleSourceId}
           ref={rendererRef}

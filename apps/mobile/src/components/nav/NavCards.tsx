@@ -1,8 +1,30 @@
-import { Image, Text, TouchableOpacity, View } from "react-native";
+import {
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { ArrowRight, Compass } from "lucide-react-native";
 import { buildImageSource, withTone } from "../../utils/navHelpers";
 import { surfaceStyles } from "../../styles/surfaces";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+
+const navCardStyles = StyleSheet.create({
+  fallbackTitleOverlay: {
+    backgroundColor: rgbaToken("249, 250, 251", 0.8),
+  },
+  pillSurfaceStrong: {
+    backgroundColor: rgbaToken("249, 250, 251", 0.9),
+  },
+  pillSurface: {
+    backgroundColor: rgbaToken("249, 250, 251", 0.85),
+  },
+  progressTrack: {
+    backgroundColor: rgbaToken("255, 255, 255", 0.7),
+  },
+});
 
 export function SectionHeader({
   title,
@@ -69,16 +91,16 @@ export function CoverCard({
       : null;
 
   return (
-      <View
-        className={`relative w-full overflow-hidden rounded-xl ${
-          showBorder ? "border border-border-subtle" : ""
-        }`}
-        style={{
-          aspectRatio: square ? 1 : 2 / 3,
-          backgroundColor: tone.base,
-          borderColor: showBorder ? "#e8ebf0" : "transparent",
-        }}
-      >
+    <View
+      className={`relative w-full overflow-hidden rounded-xl ${
+        showBorder ? "border border-border-subtle" : ""
+      }`}
+      style={{
+        aspectRatio: square ? 1 : 2 / 3,
+        backgroundColor: tone.base,
+        borderColor: showBorder ? colorTokens.border.subtle : "transparent",
+      }}
+    >
       <View
         className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
         style={{ backgroundColor: tone.orb }}
@@ -91,7 +113,10 @@ export function CoverCard({
           className="absolute inset-0"
         />
       ) : (
-        <View className="absolute inset-x-2 top-8 rounded-lg bg-bg-surface/80 px-2 py-2">
+        <View
+          className="absolute inset-x-2 top-8 rounded-lg px-2 py-2"
+          style={navCardStyles.fallbackTitleOverlay}
+        >
           <Text
             className="text-text-primary text-[11px] font-bold"
             numberOfLines={2}
@@ -106,8 +131,11 @@ export function CoverCard({
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
         <View
-          className={`rounded-full bg-bg-surface/90 px-2 py-1 ${pillBorderClass}`}
-          style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
+          className={`rounded-full px-2 py-1 ${pillBorderClass}`}
+          style={[
+            navCardStyles.pillSurfaceStrong,
+            showBorder ? nativeWindFallbacks.borderSubtle : undefined,
+          ]}
         >
           <Text className="text-text-primary text-[9px] font-bold uppercase">
             {typeLabel}
@@ -118,8 +146,11 @@ export function CoverCard({
           <View className="items-end">
             {modeBadge ? (
               <View
-                className={`mb-1 rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
-                style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
+                className={`mb-1 rounded-full px-2 py-1 ${pillBorderClass}`}
+                style={[
+                  navCardStyles.pillSurface,
+                  showBorder ? nativeWindFallbacks.borderSubtle : undefined,
+                ]}
               >
                 <Text className="text-text-muted text-[9px] font-bold uppercase">
                   {modeBadge}
@@ -128,8 +159,11 @@ export function CoverCard({
             ) : null}
             {chapterBadge ? (
               <View
-                className={`rounded-full bg-bg-surface/85 px-2 py-1 ${pillBorderClass}`}
-                style={showBorder ? nativeWindFallbacks.borderSubtle : undefined}
+                className={`rounded-full px-2 py-1 ${pillBorderClass}`}
+                style={[
+                  navCardStyles.pillSurface,
+                  showBorder ? nativeWindFallbacks.borderSubtle : undefined,
+                ]}
               >
                 <Text className="text-text-muted text-[9px] font-bold uppercase">
                   {chapterBadge}
@@ -145,7 +179,10 @@ export function CoverCard({
           {coverGlyph}
         </Text>
         {typeof progress === "number" ? (
-          <View className="rounded-full bg-bg-surface/85 px-2 py-1">
+          <View
+            className="rounded-full px-2 py-1"
+            style={navCardStyles.pillSurface}
+          >
             <Text className="text-text-secondary text-[10px] font-bold">
               {progressLabel}%
             </Text>
@@ -154,7 +191,10 @@ export function CoverCard({
       </View>
 
       {typeof progress === "number" ? (
-        <View className="absolute left-0 right-0 bottom-0 h-1.5 bg-bg-elevated/70">
+        <View
+          className="absolute left-0 right-0 bottom-0 h-1.5"
+          style={navCardStyles.progressTrack}
+        >
           <View
             className="h-full bg-accent-primary"
             style={{ width: `${Math.max(progress, 4)}%` }}

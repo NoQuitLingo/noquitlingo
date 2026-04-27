@@ -11,6 +11,7 @@ import {
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function MemoryCurveDebugScreen() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function MemoryCurveDebugScreen() {
   });
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
         style={nativeWindFallbacks.borderBottomDefault}

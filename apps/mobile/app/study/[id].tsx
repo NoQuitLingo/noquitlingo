@@ -38,6 +38,7 @@ import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -159,17 +160,20 @@ const MobileExplanationCard = ({
 
   return (
     <View
-      className="mt-6 rounded-xl overflow-hidden border border-white/10 bg-bg-surface/80"
-      style={nativeWindFallbacks.whiteBorder10}
+      className="mt-6 rounded-xl overflow-hidden border border-white/10"
+      style={[nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgSurface80]}
     >
       {/* Header */}
       <View
-        className="p-4 border-b border-white/5 flex-row justify-between items-center bg-bg-elevated/30"
-        style={nativeWindFallbacks.whiteBottomBorder05}
+        className="p-4 border-b border-white/5 flex-row justify-between items-center"
+        style={[
+          nativeWindFallbacks.whiteBottomBorder05,
+          nativeWindFallbacks.bgElevated30,
+        ]}
       >
         <View className="flex-row items-center gap-3">
           <View
-            className={`p-2 rounded-lg bg-bg-base/40 border border-white/5 ${config.bgColor}`}
+            className={`p-2 rounded-lg border border-white/5 ${config.bgColor}`}
             style={{ backgroundColor: "rgba(255,255,255,0.05)" }}
           >
             <Icon size={16} color={getColorHex(config.color)} />
@@ -221,12 +225,12 @@ const MobileExplanationCard = ({
             disabled={simplifyStage >= 4}
             className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
               simplifyStage < 4
-                ? "border-white/10 bg-bg-base/20"
+                ? "border-white/10"
                 : "border-white/5 bg-transparent opacity-50"
             }`}
             style={
               simplifyStage < 4
-                ? nativeWindFallbacks.whiteBorder10
+                ? [nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgBase20]
                 : nativeWindFallbacks.whiteBorder05
             }
           >
@@ -715,7 +719,7 @@ export default function StudyScreen() {
 
   if (!sourceId) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center p-6">
           <Text className="text-accent-warning text-center mb-4">
             Missing article ID
@@ -911,7 +915,7 @@ export default function StudyScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View

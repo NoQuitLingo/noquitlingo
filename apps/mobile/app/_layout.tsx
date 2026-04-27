@@ -36,6 +36,7 @@ import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
 import { getMobileAuthGuardRedirect } from "../src/navigation/authGuard";
+import { surfaceStyles } from "../src/styles/surfaces";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -125,15 +126,20 @@ function RootContent() {
 
   if (!fontsLoaded || !isInitialized) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator size="large" color="#1b1f24" />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false }}>
+    <View style={surfaceStyles.appRoot}>
+      <Stack
+        screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }}
+      >
         <Stack.Screen name="nav" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" />
@@ -159,7 +165,7 @@ function RootContent() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={surfaceStyles.appRoot}>
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
           <RootContent />

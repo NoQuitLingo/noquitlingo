@@ -39,6 +39,7 @@ import {
 } from "lucide-react-native";
 import { getApiBaseUrl } from "../src/lib/platform-init";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../src/styles/surfaces";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -473,7 +474,7 @@ export default function VoiceLabRoute() {
   const previewModels = availableModels.slice(0, 3);
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"
         style={nativeWindFallbacks.borderBottomDefault}

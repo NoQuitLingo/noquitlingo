@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useAuthStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState("");
@@ -59,7 +60,10 @@ export default function RegisterScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base justify-center px-6">
+    <SafeAreaView
+      className="flex-1 bg-bg-base justify-center px-6"
+      style={surfaceStyles.page}
+    >
       <View className="mb-10">
         <Text className="text-3xl font-serif text-text-primary mb-2">
           Create Account

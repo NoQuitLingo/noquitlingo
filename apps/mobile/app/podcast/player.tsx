@@ -56,6 +56,7 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 const PLAYER_ICON_COLOR = "#ffffff";
 
@@ -73,7 +74,10 @@ export default function PodcastPlayerScreen() {
   // Guard against invalid ID
   if (!episodeId || isNaN(id)) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center px-4">
+      <SafeAreaView
+        className="flex-1 bg-bg-base items-center justify-center px-4"
+        style={surfaceStyles.page}
+      >
         <Text className="text-accent-danger text-center mb-4">
           Invalid episode ID
         </Text>
@@ -183,7 +187,10 @@ export default function PodcastPlayerScreen() {
 
   if (isLoading && !displayEpisode) {
     return (
-      <View className="flex-1 bg-bg-base justify-center items-center">
+      <View
+        className="flex-1 bg-bg-base justify-center items-center"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
@@ -204,7 +211,7 @@ export default function PodcastPlayerScreen() {
   const primaryActions = getPodcastPlayerPrimaryActions({ playbackRate });
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
         <TouchableOpacity onPress={handleCollapse} hitSlop={12}>

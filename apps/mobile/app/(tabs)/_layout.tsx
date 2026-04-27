@@ -11,6 +11,7 @@ import {
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
 } from "../../src/navigation/tabBarStyle";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -20,6 +21,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle: surfaceStyles.page,
         ...tabBarOptions,
         tabBarHideOnKeyboard: true,
       }}

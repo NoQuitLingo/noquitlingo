@@ -21,11 +21,15 @@ import {
 import { useState } from "react";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../src/styles/surfaces";
 
 // --- Sub-Views ---
 
 const IntroView = ({ onStart }: { onStart: () => void }) => (
-  <View className="flex-1 items-center justify-center p-6 bg-bg-base">
+  <View
+    className="flex-1 items-center justify-center p-6 bg-bg-base"
+    style={surfaceStyles.page}
+  >
     <View
       className="w-24 h-24 bg-accent-primary/10 rounded-full items-center justify-center mb-8 border border-accent-primary/20"
       style={nativeWindFallbacks.primarySubtle}
@@ -53,7 +57,7 @@ const IntroView = ({ onStart }: { onStart: () => void }) => (
 );
 
 const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
-  <View className="flex-1 bg-bg-base">
+  <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
     {/* Progress */}
     <View className="h-1 bg-bg-elevated w-full">
       <View
@@ -128,7 +132,10 @@ const ReadingView = ({ sentence, index, total, onResult, onInspect }: any) => (
 );
 
 const LevelingView = ({ level }: { level: number }) => (
-  <View className="flex-1 items-center justify-center bg-bg-base">
+  <View
+    className="flex-1 items-center justify-center bg-bg-base"
+    style={surfaceStyles.page}
+  >
     <View className="relative mb-8 items-center justify-center">
       <View
         className="w-24 h-24 border-4 border-accent-primary/30 rounded-full absolute animate-ping"
@@ -146,7 +153,10 @@ const LevelingView = ({ level }: { level: number }) => (
 );
 
 const ProcessingView = () => (
-  <View className="flex-1 items-center justify-center bg-bg-base">
+  <View
+    className="flex-1 items-center justify-center bg-bg-base"
+    style={surfaceStyles.page}
+  >
     <ActivityIndicator size="large" color="#1b1f24" className="mb-6" />
     <Text className="font-mono text-xs uppercase tracking-widest text-text-muted">
       Analyzing Neural Patterns...
@@ -182,7 +192,7 @@ const CompleteView = ({
   const suggestedBand = bandRanges[Math.min(level, bandRanges.length - 1)][0];
 
   return (
-    <ScrollView className="flex-1 bg-bg-base p-6">
+    <ScrollView className="flex-1 bg-bg-base p-6" style={surfaceStyles.page}>
       <View className="items-center py-12">
         <Text className="text-3xl font-serif font-bold text-accent-primary mb-2">
           Calibration Complete
@@ -298,7 +308,7 @@ export default function CalibrationScreen() {
     router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header (Back button only visible in some steps) */}
@@ -306,7 +316,8 @@ export default function CalibrationScreen() {
         <View className="absolute top-4 left-4 z-10">
           <TouchableOpacity
             onPress={() => router.back()}
-            className="p-2 rounded-full bg-bg-base/50"
+            className="p-2 rounded-full"
+            style={nativeWindFallbacks.bgBase50}
           >
             <ChevronLeft size={24} color="#1b1f24" />
           </TouchableOpacity>

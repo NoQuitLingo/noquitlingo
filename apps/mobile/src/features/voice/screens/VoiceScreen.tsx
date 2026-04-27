@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
 import { trackEvent } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../styles/surfaces";
 
 interface TranscriptItem {
   id: string;
@@ -180,7 +181,7 @@ export default function VoiceLabScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       {/* Header */}
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-bg-surface"

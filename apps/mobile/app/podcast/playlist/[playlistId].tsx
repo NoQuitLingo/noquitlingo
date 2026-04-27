@@ -31,6 +31,7 @@ import {
   STYLE_BORDER_DEFAULT,
   STYLE_TINT_PRIMARY,
 } from "../../../src/components/podcast/podcastStyles";
+import { surfaceStyles } from "../../../src/styles/surfaces";
 
 interface EpisodeBatchItem {
   episode: {
@@ -123,7 +124,10 @@ export default function PodcastPlaylistDetailScreen() {
 
   if (!playlist) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base items-center justify-center px-6">
+      <SafeAreaView
+        className="flex-1 bg-bg-base items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
         <Text className="text-text-secondary mb-4">Playlist not found</Text>
         <TouchableOpacity
           onPress={() => router.replace("/podcast/playlists")}
@@ -137,7 +141,7 @@ export default function PodcastPlaylistDetailScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-bg-surface"
         style={STYLE_BORDER_BOTTOM_DEFAULT}

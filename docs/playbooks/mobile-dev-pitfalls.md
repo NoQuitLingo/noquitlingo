@@ -741,6 +741,43 @@ expect(source).not.toMatch(/className="[^"]*border(?:-[blrtxy])?[^"}]*"(?![^>]*s
 
 ---
 
+## 19. 首页背景看似透明或上下分层
+
+### Symptom
+
+Mobile Home 页面上下滑动时，背景看起来像从中间分隔：上半部分偏白，下半部分偏灰；用户会误以为页面背景仍然透明，或底色只铺了一部分。
+
+### Root Cause
+
+这类问题通常不是单一 `SafeAreaView` 透明，而是多个背景层叠加造成的：
+
+1. 页面根节点或 `ScrollView` 只靠 `className="bg-bg-base"`，没有 RN `style` 兜底。
+2. 内容滚动层本身透明，透出背后的绝对定位背景层。
+3. 背景组件使用固定高度的 decorative wash band，例如上方 `bg.elevated`、中段 `bg.surface`，滚动时会看到固定色块边界。
+
+### Fix
+
+Home 和其他全屏页面必须有统一的 opaque foundation：
+
+```tsx
+<SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
+  <ScrollView className="flex-1" style={surfaceStyles.pageBackground}>
+    {/* content */}
+  </ScrollView>
+</SafeAreaView>
+```
+
+背景组件不要在滚动内容背后放固定高度的垂直色块。需要视觉层次时，优先让卡片/section 自己承担 `backgroundColor`、边框和阴影，而不是用页面级绝对定位 band 模拟渐变。
+
+### Regression Tests
+
+现有参考测试：
+
+- `apps/mobile/src/styles/mobilePageBackground.test.ts`：全屏 `flex-1 bg-bg-base` 容器必须有显式 RN `style`，并禁止 `bg-bg-base/xx`、`bg-bg-surface/xx`、`bg-bg-elevated/xx` foundation alpha 类。
+- `apps/mobile/src/components/nav/MobileNavBackdrop.test.tsx`：Home 背景不得重新引入固定垂直 wash band。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |

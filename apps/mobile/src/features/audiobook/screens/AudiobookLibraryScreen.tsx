@@ -12,6 +12,7 @@ import { Headphones, BookOpen } from "lucide-react-native";
 import { audiobookApi, type AudiobookLibraryItem } from "@lumoralingo/api";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../../styles/surfaces";
 
 export default function AudiobookTabScreen() {
   const router = useRouter();
@@ -23,7 +24,10 @@ export default function AudiobookTabScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-bg-base">
+      <View
+        className="flex-1 justify-center items-center bg-bg-base"
+        style={surfaceStyles.page}
+      >
         <ActivityIndicator color="#1b1f24" size="large" />
       </View>
     );
@@ -31,7 +35,7 @@ export default function AudiobookTabScreen() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-bg-base">
+      <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-accent-danger text-center font-bold mb-2">
             Failed to load audiobooks
@@ -47,7 +51,7 @@ export default function AudiobookTabScreen() {
   const books = data || [];
 
   return (
-    <SafeAreaView className="flex-1 bg-bg-base">
+    <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <View className="flex-1 px-4 pt-4">
         <Text className="text-text-primary text-2xl font-bold font-serif mb-6">
           Audiobooks
