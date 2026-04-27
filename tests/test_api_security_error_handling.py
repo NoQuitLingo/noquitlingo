@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from unittest.mock import patch
+from app.api.deps.auth import get_current_user_id
 from app.main import app
 
 client = TestClient(app)
@@ -17,17 +18,24 @@ def test_voice_lab_error_leak_prevention():
     # Easiest is to mock where it is used.
     # app.api.routers.voice_interfaces.voice_lab calls get_voice_lab_service().get_all_configs()
 
-    with patch("app.services.voice.voice_lab.VoiceLabService.get_all_configs") as mock_get:
-        secret_message = "DB_PASSWORD_IS_12345"
-        mock_get.side_effect = Exception(secret_message)
+    async def override_get_current_user_id():
+        return "test-user"
 
-        response = client.get("/api/voice-lab/config")
+    app.dependency_overrides[get_current_user_id] = override_get_current_user_id
+    try:
+        with patch("app.services.voice.voice_lab.VoiceLabService.get_all_configs") as mock_get:
+            secret_message = "DB_PASSWORD_IS_12345"
+            mock_get.side_effect = Exception(secret_message)
 
-        assert response.status_code == 500
+            response = client.get("/api/voice-lab/config")
 
-        # Verify the vulnerability is FIXED:
-        # The secret message should NOT be in the response body
-        assert secret_message not in response.text
+            assert response.status_code == 500
 
-        # Verify the generic error message is present
-        assert "Internal processing error" in response.text
+            # Verify the vulnerability is FIXED:
+            # The secret message should NOT be in the response body
+            assert secret_message not in response.text
+
+            # Verify the generic error message is present
+            assert "Internal processing error" in response.text
+    finally:
+        app.dependency_overrides.pop(get_current_user_id, None)

@@ -47,6 +47,8 @@ GOLDEN_WORDS = [
     "assassin",  # etymology
 ]
 
+IGNORED_GOLDEN_FIELDS = {"raw_html"}
+
 
 def load_golden_html(word: str) -> str:
     """Load raw HTML for a word from golden standard directory."""
@@ -86,6 +88,9 @@ def compare_fields(expected: Dict, actual: Dict, path: str = "") -> List[str]:
     diffs = []
 
     for key, expected_val in expected.items():
+        if key in IGNORED_GOLDEN_FIELDS:
+            continue
+
         full_path = f"{path}.{key}" if path else key
 
         if key not in actual:

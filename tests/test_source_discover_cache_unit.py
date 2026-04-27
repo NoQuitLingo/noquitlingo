@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app.services.content import source_subscription_service as service
+from app.services.content import source_subscription_discover as service
 
 
 class _FakeResponse:
@@ -56,7 +56,7 @@ async def test_fetch_json_stale_cache_returns_fast_then_refreshes(monkeypatch):
     )
 
     start = time.perf_counter()
-    payload = await service._fetch_json(url)
+    payload = await service.fetch_discover_json(url)
     elapsed = time.perf_counter() - start
 
     assert payload == stale_payload
@@ -86,9 +86,9 @@ async def test_fetch_json_stale_cache_dedupes_background_refresh(monkeypatch):
     )
 
     first, second, third = await asyncio.gather(
-        service._fetch_json(url),
-        service._fetch_json(url),
-        service._fetch_json(url),
+        service.fetch_discover_json(url),
+        service.fetch_discover_json(url),
+        service.fetch_discover_json(url),
     )
 
     assert first == stale_payload
@@ -117,9 +117,9 @@ async def test_fetch_json_cold_cache_dedupes_inflight_request(monkeypatch):
     )
 
     first, second, third = await asyncio.gather(
-        service._fetch_json(url),
-        service._fetch_json(url),
-        service._fetch_json(url),
+        service.fetch_discover_json(url),
+        service.fetch_discover_json(url),
+        service.fetch_discover_json(url),
     )
 
     assert first == fresh_payload

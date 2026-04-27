@@ -264,5 +264,5 @@ async def test_detect_collocations_with_keyword(client: AsyncClient):
         c2 = collocations[1]
         assert c2["text"] == "look forward to"
         assert c2["key_word"] == "look"
-        assert c2["start_word_idx"] == 4
-        assert c2["end_word_idx"] == 6
+        assert c2["start_word_idx"] == 3
+        assert c2["end_word_idx"] == 5

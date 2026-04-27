@@ -46,7 +46,22 @@ async def test_list_epub_books_scopes_to_user_access(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_list_epub_books_empty(client):
+async def test_list_epub_books_empty(client, monkeypatch):
+    async def _list_access(_db, user_id):
+        _ = user_id
+        return set()
+
+    monkeypatch.setattr(
+        content_catalog_router.source_subscription_service,
+        "list_accessible_epub_filenames",
+        _list_access,
+    )
+    monkeypatch.setattr(
+        content_catalog_router,
+        "list_epub_books",
+        lambda allowed_filenames=None: {"books": []},
+    )
+
     response = await client.get("/api/content/catalog/epub")
     assert response.status_code == 200
     data = response.json()
