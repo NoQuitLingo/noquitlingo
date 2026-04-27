@@ -12,7 +12,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiPost, audiobookApi, podcastApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Audio } from "expo-av";
 import { useCollocationLoader } from "@lumoralingo/shared";
 import {
@@ -21,10 +20,6 @@ import {
 } from "../../../src/utils/analyticsTracker";
 import { BottomSafeActionBar } from "../../../src/components/ui/BottomSafeActionBar";
 import { getApiBaseUrl } from "../../../src/lib/platform-init";
-import {
-  migrateLegacyStorageKey,
-  resolveScopedPersistenceKey,
-} from "../../../src/lib/persistenceScope";
 import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
@@ -49,17 +44,14 @@ import {
   type UnifiedSourceType,
   type UnclearMark,
 } from "../../../src/features/player/unifiedPlayerTypes";
+import { useUnifiedPlayerLocalState } from "../../../src/features/player/useUnifiedPlayerLocalState";
 import {
   clamp,
   DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
   DEFAULT_UNCLEAR_REWIND_SECONDS,
   formatSeconds,
   normalizeAudioUrl,
-  parseStoredBookmarks,
-  parseStoredStudyBasket,
-  parseStoredUnclearMarks,
   PODCAST_SESSION_HEARTBEAT_MS,
-  STORAGE_PREFIX,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   CollocationPanel,
@@ -80,11 +72,6 @@ export default function UnifiedPlayerRoute() {
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(
     null,
   );
-  const [unclearMarks, setUnclearMarks] = useState<UnclearMark[]>([]);
-  const [studyBasket, setStudyBasket] = useState<StudyBasketItem[]>([]);
-  const [bookmarkedSentences, setBookmarkedSentences] = useState<
-    BookmarkedSentence[]
-  >([]);
   const [isAudioReady, setIsAudioReady] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
@@ -111,22 +98,17 @@ export default function UnifiedPlayerRoute() {
       ? (sourceType as UnifiedSourceType)
       : null;
 
-  const storageScopeKey =
-    normalizedSourceType && contentId
-      ? `${normalizedSourceType}:${contentId}`
-      : null;
-  const [storageKeys, setStorageKeys] = useState<{
-    unclear: string | null;
-    basket: string | null;
-    bookmarks: string | null;
-  }>({
-    unclear: null,
-    basket: null,
-    bookmarks: null,
+  const {
+    unclearMarks,
+    setUnclearMarks,
+    studyBasket,
+    setStudyBasket,
+    bookmarkedSentences,
+    setBookmarkedSentences,
+  } = useUnifiedPlayerLocalState({
+    sourceType: normalizedSourceType,
+    contentId,
   });
-  const unclearStorageKey = storageKeys.unclear;
-  const basketStorageKey = storageKeys.basket;
-  const bookmarkStorageKey = storageKeys.bookmarks;
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -185,102 +167,6 @@ export default function UnifiedPlayerRoute() {
       content_id: contentId,
     });
   }, [contentId, normalizedSourceType]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!storageScopeKey) {
-      setStorageKeys({ unclear: null, basket: null, bookmarks: null });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    setStorageKeys({ unclear: null, basket: null, bookmarks: null });
-
-    void (async () => {
-      const legacyUnclearKey = `${STORAGE_PREFIX}:unclear:${storageScopeKey}`;
-      const legacyBasketKey = `${STORAGE_PREFIX}:basket:${storageScopeKey}`;
-      const legacyBookmarkKey = `${STORAGE_PREFIX}:bookmarks:${storageScopeKey}`;
-
-      const [unclearKey, basketKey, bookmarkKey] = await Promise.all([
-        resolveScopedPersistenceKey(
-          `${STORAGE_PREFIX}:unclear`,
-          storageScopeKey,
-        ),
-        resolveScopedPersistenceKey(`${STORAGE_PREFIX}:basket`, storageScopeKey),
-        resolveScopedPersistenceKey(
-          `${STORAGE_PREFIX}:bookmarks`,
-          storageScopeKey,
-        ),
-      ]);
-
-      await Promise.all([
-        migrateLegacyStorageKey(unclearKey, legacyUnclearKey),
-        migrateLegacyStorageKey(basketKey, legacyBasketKey),
-        migrateLegacyStorageKey(bookmarkKey, legacyBookmarkKey),
-      ]);
-
-      if (cancelled) {
-        return;
-      }
-
-      setStorageKeys({
-        unclear: unclearKey,
-        basket: basketKey,
-        bookmarks: bookmarkKey,
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [storageScopeKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!unclearStorageKey || !basketStorageKey || !bookmarkStorageKey) {
-      setUnclearMarks([]);
-      setStudyBasket([]);
-      setBookmarkedSentences([]);
-      return;
-    }
-
-    void (async () => {
-      const [storedUnclear, storedBasket, storedBookmarks] = await Promise.all([
-        AsyncStorage.getItem(unclearStorageKey),
-        AsyncStorage.getItem(basketStorageKey),
-        AsyncStorage.getItem(bookmarkStorageKey),
-      ]);
-      if (cancelled) return;
-      setUnclearMarks(parseStoredUnclearMarks(storedUnclear));
-      setStudyBasket(parseStoredStudyBasket(storedBasket));
-      setBookmarkedSentences(parseStoredBookmarks(storedBookmarks));
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [basketStorageKey, bookmarkStorageKey, unclearStorageKey]);
-
-  useEffect(() => {
-    if (!unclearStorageKey) return;
-    void AsyncStorage.setItem(unclearStorageKey, JSON.stringify(unclearMarks));
-  }, [unclearMarks, unclearStorageKey]);
-
-  useEffect(() => {
-    if (!basketStorageKey) return;
-    void AsyncStorage.setItem(basketStorageKey, JSON.stringify(studyBasket));
-  }, [basketStorageKey, studyBasket]);
-
-  useEffect(() => {
-    if (!bookmarkStorageKey) return;
-    void AsyncStorage.setItem(
-      bookmarkStorageKey,
-      JSON.stringify(bookmarkedSentences),
-    );
-  }, [bookmarkStorageKey, bookmarkedSentences]);
 
   const podcastQuery = useQuery({
     queryKey: ["mobile-unified-player", "podcast", contentId],
