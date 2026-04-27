@@ -48,6 +48,7 @@ import {
 } from "../../src/navigation/routes";
 import {
   getPodcastPlayerPrimaryActions,
+  getPodcastPlayerStatusLabel,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "../../src/features/podcast/playerControls";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -190,6 +191,14 @@ export default function PodcastPlayerScreen() {
 
   if (!displayEpisode) return null;
 
+  const isCurrentEpisode = currentEpisode?.id === id;
+  const hasPlaybackTiming = isCurrentEpisode && duration > 1;
+  const playerStatusLabel = getPodcastPlayerStatusLabel({
+    isEpisodeLoading: isLoading && !displayEpisode,
+    isBuffering: isCurrentEpisode && isBuffering,
+    hasPlaybackTiming,
+    isPlaying: isCurrentEpisode && isPlaying,
+  });
   const progressPercent = duration > 0 ? (position / duration) * 100 : 0;
   const activeSpeed = playbackRate;
   const primaryActions = getPodcastPlayerPrimaryActions({ playbackRate });
@@ -202,7 +211,7 @@ export default function PodcastPlayerScreen() {
           <ChevronDown color="#1b1f24" size={30} />
         </TouchableOpacity>
         <Text className="text-text-muted text-xs font-bold tracking-widest">
-          NOW PLAYING
+          {playerStatusLabel}
         </Text>
         <TouchableOpacity onPress={handleDownload}>
           {download ? (

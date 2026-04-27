@@ -9,6 +9,26 @@ export type PodcastPlayerPrimaryAction = {
   enabled: boolean;
 };
 
+export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
+
+export function getPodcastPlayerStatusLabel({
+  isEpisodeLoading,
+  isBuffering,
+  hasPlaybackTiming,
+  isPlaying,
+}: {
+  isEpisodeLoading: boolean;
+  isBuffering: boolean;
+  hasPlaybackTiming: boolean;
+  isPlaying: boolean;
+}): PodcastPlayerStatusLabel {
+  if (isEpisodeLoading || isBuffering || (!hasPlaybackTiming && !isPlaying)) {
+    return "LOADING";
+  }
+
+  return isPlaying ? "NOW PLAYING" : "PAUSED";
+}
+
 export function getPodcastPlayerPrimaryActions({
   playbackRate,
 }: {

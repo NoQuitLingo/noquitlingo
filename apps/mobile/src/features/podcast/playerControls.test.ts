@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "./playerControls";
@@ -23,5 +24,56 @@ describe("podcast player controls", () => {
     expect(PODCAST_PLAYBACK_SPEED_OPTIONS).toEqual([
       0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
     ]);
+  });
+
+  it("shows loading before episode data and playback timing are ready", () => {
+    expect(
+      getPodcastPlayerStatusLabel({
+        isEpisodeLoading: true,
+        isBuffering: false,
+        hasPlaybackTiming: false,
+        isPlaying: false,
+      }),
+    ).toBe("LOADING");
+
+    expect(
+      getPodcastPlayerStatusLabel({
+        isEpisodeLoading: false,
+        isBuffering: true,
+        hasPlaybackTiming: true,
+        isPlaying: false,
+      }),
+    ).toBe("LOADING");
+  });
+
+  it("shows playing only after timing is ready and playback is active", () => {
+    expect(
+      getPodcastPlayerStatusLabel({
+        isEpisodeLoading: false,
+        isBuffering: false,
+        hasPlaybackTiming: true,
+        isPlaying: true,
+      }),
+    ).toBe("NOW PLAYING");
+
+    expect(
+      getPodcastPlayerStatusLabel({
+        isEpisodeLoading: false,
+        isBuffering: false,
+        hasPlaybackTiming: true,
+        isPlaying: false,
+      }),
+    ).toBe("PAUSED");
+  });
+
+  it("shows playing for confirmed playback even when duration is unavailable", () => {
+    expect(
+      getPodcastPlayerStatusLabel({
+        isEpisodeLoading: false,
+        isBuffering: false,
+        hasPlaybackTiming: false,
+        isPlaying: true,
+      }),
+    ).toBe("NOW PLAYING");
   });
 });
