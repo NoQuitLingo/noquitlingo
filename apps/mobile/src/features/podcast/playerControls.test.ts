@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getPodcastSeekMillisFromTrackLocation,
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
@@ -75,5 +76,31 @@ describe("podcast player controls", () => {
         isPlaying: true,
       }),
     ).toBe("NOW PLAYING");
+  });
+
+  it("maps a dragged track location to a clamped seek position", () => {
+    expect(
+      getPodcastSeekMillisFromTrackLocation({
+        locationX: 50,
+        trackWidth: 200,
+        durationMillis: 120_000,
+      }),
+    ).toBe(30_000);
+
+    expect(
+      getPodcastSeekMillisFromTrackLocation({
+        locationX: 260,
+        trackWidth: 200,
+        durationMillis: 120_000,
+      }),
+    ).toBe(120_000);
+
+    expect(
+      getPodcastSeekMillisFromTrackLocation({
+        locationX: -20,
+        trackWidth: 200,
+        durationMillis: 120_000,
+      }),
+    ).toBe(0);
   });
 });

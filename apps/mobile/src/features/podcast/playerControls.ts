@@ -11,6 +11,30 @@ export type PodcastPlayerPrimaryAction = {
 
 export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
 
+export function getPodcastSeekMillisFromTrackLocation({
+  locationX,
+  trackWidth,
+  durationMillis,
+}: {
+  locationX: number;
+  trackWidth: number;
+  durationMillis: number;
+}): number {
+  const safeTrackWidth = Number.isFinite(trackWidth) ? trackWidth : 0;
+  const safeDurationMillis = Number.isFinite(durationMillis)
+    ? durationMillis
+    : 0;
+
+  if (safeTrackWidth <= 0 || safeDurationMillis <= 0) {
+    return 0;
+  }
+
+  const safeLocationX = Number.isFinite(locationX) ? locationX : 0;
+  const clampedLocationX = Math.max(0, Math.min(safeLocationX, safeTrackWidth));
+
+  return Math.round((clampedLocationX / safeTrackWidth) * safeDurationMillis);
+}
+
 export function getPodcastPlayerStatusLabel({
   isEpisodeLoading,
   isBuffering,

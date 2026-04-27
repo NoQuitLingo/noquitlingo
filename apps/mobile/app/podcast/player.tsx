@@ -51,6 +51,7 @@ import {
   getPodcastPlayerStatusLabel,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "../../src/features/podcast/playerControls";
+import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import {
   getScopedPodcastActiveDownload,
@@ -206,7 +207,6 @@ export default function PodcastPlayerScreen() {
     hasPlaybackTiming,
     isPlaying: isCurrentEpisode && isPlaying,
   });
-  const progressPercent = duration > 0 ? (position / duration) * 100 : 0;
   const activeSpeed = playbackRate;
   const primaryActions = getPodcastPlayerPrimaryActions({ playbackRate });
 
@@ -271,12 +271,11 @@ export default function PodcastPlayerScreen() {
 
         {/* Progress */}
         <View className="w-full mb-6">
-          <View className="h-1 bg-bg-elevated rounded-full mb-2 overflow-hidden">
-            <View
-              className="h-full bg-accent-primary"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </View>
+          <PodcastSeekBar
+            positionMillis={position}
+            durationMillis={duration}
+            onSeek={seek}
+          />
           <View className="flex-row justify-between">
             <Text className="text-text-muted text-xs font-mono">
               {formatDuration(position / 60000)}
