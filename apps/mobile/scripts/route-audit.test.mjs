@@ -61,5 +61,22 @@ describe("route-audit", () => {
     const result = auditRoutes({ root });
 
     expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("reports large route files without failing the audit", () => {
+    const root = createFixture({
+      "app/reading/[id].tsx": Array.from(
+        { length: 501 },
+        (_, index) => `const line${index} = ${index};`,
+      ).join("\n"),
+    });
+
+    const result = auditRoutes({ root });
+
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toContain(
+      "app/reading/[id].tsx: route file has 501 lines; keep app/ thin and move screen logic under src/features/",
+    );
   });
 });
