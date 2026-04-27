@@ -16,7 +16,10 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "UIBackgroundModes": ["audio", "fetch"]
+        "UIBackgroundModes": [
+          "audio",
+          "fetch"
+        ]
       },
       "bundleIdentifier": "com.lumoralingo.practice"
     },
@@ -27,18 +30,27 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.lumoralingo.practice",
-      "permissions": ["INTERNET"]
+      "permissions": [
+        "INTERNET",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
-    "plugins": ["expo-router", "./plugins/with-expo-audio-playback"],
+    "plugins": [
+      "expo-router",
+      "./plugins/with-expo-audio-playback"
+    ],
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "7791e371-8c03-44ed-aff3-3701b7b4f156"
+        "projectId": "8a805081-2af4-496a-ba11-90917353f401"
       }
-    }
+    },
+    "owner": "gratitude8160"
   }
 }
