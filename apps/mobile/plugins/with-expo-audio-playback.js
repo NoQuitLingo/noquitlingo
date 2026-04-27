@@ -6,6 +6,10 @@ const {
 
 const PLAYBACK_SERVICE_NAME = "expo.modules.audio.service.AudioControlsService";
 
+function shouldAllowCleartextTraffic() {
+  return process.env.EAS_BUILD_PROFILE !== "production";
+}
+
 function withExpoAudioPlayback(config) {
   config = withInfoPlist(config, (pluginConfig) => {
     const modes = pluginConfig.modResults.UIBackgroundModes;
@@ -28,7 +32,11 @@ function withExpoAudioPlayback(config) {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
       pluginConfig.modResults,
     );
-    application.$["android:usesCleartextTraffic"] = "true";
+    if (shouldAllowCleartextTraffic()) {
+      application.$["android:usesCleartextTraffic"] = "true";
+    } else {
+      delete application.$["android:usesCleartextTraffic"];
+    }
 
     const services = application.service || [];
     const existing = services.find(
