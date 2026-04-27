@@ -28,15 +28,96 @@ export interface LookupLoggedPayload {
   sourceId?: string | null;
 }
 
-interface UseWordExplainerOptions {
+export interface UseWordExplainerOptions {
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
+  streamExplanation?: WordExplanationStreamer;
+  prefetchExplanation?: WordExplanationPrefetcher;
 }
+
+export interface ExplainWordPayload {
+  text: string;
+  sentence: string;
+  prev_sentence?: string | null;
+  next_sentence?: string | null;
+  style: string;
+}
+
+export interface WordExplanationStreamHandlers {
+  onChunk: (text: string) => void;
+  onImagePrompt: (prompt: string) => void;
+  onDone: () => void;
+  onError: (error: unknown) => void;
+  isCurrent: () => boolean;
+}
+
+export type WordExplanationCleanup = () => void;
+
+export type WordExplanationStreamer = (
+  payload: ExplainWordPayload,
+  handlers: WordExplanationStreamHandlers,
+) => Promise<WordExplanationCleanup | void> | WordExplanationCleanup | void;
+
+export type WordExplanationPrefetcher = (
+  payload: ExplainWordPayload,
+) => Promise<void> | void;
+
+const defaultStreamExplanation: WordExplanationStreamer = async (
+  payload,
+  handlers,
+) => {
+  const res = await authFetch("/api/sentence-study/explain-word", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!handlers.isCurrent()) return;
+  if (!res.ok) throw new Error("Failed to fetch");
+
+  await parseJSONSSEStream(res, {
+    onChunk: (text) => {
+      if (handlers.isCurrent()) {
+        handlers.onChunk(text);
+      }
+    },
+    onEvent: (type: string, data: any) => {
+      console.log("[useWordExplainer] SSE Event:", type, data);
+      if (type === "image_check" && handlers.isCurrent()) {
+        if (data.suitable && data.image_prompt) {
+          console.log("[useWordExplainer] Image suitable, prompt received");
+          handlers.onImagePrompt(data.image_prompt);
+        }
+      }
+    },
+    onError: handlers.onError,
+  });
+
+  handlers.onDone();
+};
+
+const defaultPrefetchExplanation: WordExplanationPrefetcher = async (payload) => {
+  const res = await authFetch("/api/sentence-study/explain-word", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    return;
+  }
+
+  await parseJSONSSEStream(res);
+};
 
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
-  const { onLookupLogged } = options;
+  const {
+    onLookupLogged,
+    streamExplanation = defaultStreamExplanation,
+    prefetchExplanation = defaultPrefetchExplanation,
+  } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -308,63 +389,71 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     if (!selectedWord || !currentSentenceContext) return;
 
     const currentRequestId = ++explainRequestIdRef.current;
+    let cancelled = false;
+    let cleanupStream: WordExplanationCleanup | undefined;
 
     setIsExplaining(true);
     setContextExplanation("");
     setImagePrompt(null);
 
-    const streamExplanation = async () => {
+    const payload: ExplainWordPayload = {
+      text: selectedWord,
+      sentence: currentSentenceContext,
+      prev_sentence: extraContext.prevSentence,
+      next_sentence: extraContext.nextSentence,
+      style: explainStyle,
+    };
+
+    const isCurrent = () =>
+      !cancelled && explainRequestIdRef.current === currentRequestId;
+
+    const startStream = async () => {
       try {
-        const res = await authFetch("/api/sentence-study/explain-word", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: selectedWord,
-            sentence: currentSentenceContext,
-            prev_sentence: extraContext.prevSentence,
-            next_sentence: extraContext.nextSentence,
-            style: explainStyle,
-          }),
-        });
-
-        if (explainRequestIdRef.current !== currentRequestId) return;
-        if (!res.ok) throw new Error("Failed to fetch");
-
-        await parseJSONSSEStream(res, {
+        const maybeCleanup = await streamExplanation(payload, {
+          isCurrent,
           onChunk: (text) => {
-            if (explainRequestIdRef.current === currentRequestId) {
-              setContextExplanation((prev) => prev + text);
-            }
+            if (isCurrent()) setContextExplanation((prev) => prev + text);
           },
-          onEvent: (type: string, data: any) => {
-            console.log("[useWordExplainer] SSE Event:", type, data);
-            if (
-              type === "image_check" &&
-              explainRequestIdRef.current === currentRequestId
-            ) {
-              if (data.suitable && data.image_prompt) {
-                console.log(
-                  "[useWordExplainer] Image suitable, prompt received",
-                );
-                if (explainRequestIdRef.current === currentRequestId) {
-                  setImagePrompt(data.image_prompt);
-                }
-              }
-            }
+          onImagePrompt: (prompt) => {
+            if (isCurrent()) setImagePrompt(prompt);
           },
-          onError: (err) => console.error("Stream error:", err),
+          onDone: () => {
+            if (isCurrent()) setIsExplaining(false);
+          },
+          onError: (err) => {
+            console.error("Stream error:", err);
+            if (isCurrent()) setIsExplaining(false);
+          },
         });
+
+        if (typeof maybeCleanup === "function") {
+          if (cancelled) {
+            maybeCleanup();
+          } else {
+            cleanupStream = maybeCleanup;
+          }
+        }
       } catch (e) {
         console.error("Stream error:", e);
-      } finally {
-        if (explainRequestIdRef.current === currentRequestId) {
+        if (isCurrent()) {
           setIsExplaining(false);
         }
       }
     };
 
-    streamExplanation();
-  }, [selectedWord, currentSentenceContext, explainStyle, extraContext]);
+    startStream();
+
+    return () => {
+      cancelled = true;
+      cleanupStream?.();
+    };
+  }, [
+    selectedWord,
+    currentSentenceContext,
+    explainStyle,
+    extraContext,
+    streamExplanation,
+  ]);
 
   // Handle word/phrase click
   const handleWordClick = useCallback(
@@ -456,21 +545,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
       const prefetchPromise = (async () => {
         try {
-          const res = await authFetch("/api/sentence-study/explain-word", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              text: cleanWord,
-              sentence: cleanSentence,
-              style: cleanStyle,
-            }),
+          await prefetchExplanation({
+            text: cleanWord,
+            sentence: cleanSentence,
+            style: cleanStyle,
           });
-
-          if (!res.ok) {
-            return;
-          }
-
-          await parseJSONSSEStream(res);
         } catch (e) {
           console.error("[useWordExplainer] Prefetch explanation failed:", e);
         }
@@ -481,7 +560,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         prefetchInFlightRef.current.delete(key);
       });
     },
-    [],
+    [prefetchExplanation],
   );
 
   return {
