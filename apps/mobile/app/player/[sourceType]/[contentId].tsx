@@ -19,7 +19,6 @@ import {
   trackEvent,
   trackScreenView,
 } from "../../../src/utils/analyticsTracker";
-import CollocationLevelSwitch from "../../../src/components/content/CollocationLevelSwitch";
 import { BottomSafeActionBar } from "../../../src/components/ui/BottomSafeActionBar";
 import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
@@ -33,193 +32,43 @@ import {
 import {
   ChevronLeft,
   CircleAlert,
-  Pause,
-  Play,
-  Plus,
-  Repeat,
   SkipBack,
   SkipForward,
   Settings2,
-  Trash2,
-  Bookmark,
+  Pause,
+  Play,
 } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../src/styles/surfaces";
 import { PodcastSessionTracker } from "../../../src/services/PodcastSessionTracker";
-
-type UnifiedSourceType = "podcast" | "audiobook";
-
-type SegmentItem = {
-  id: string;
-  text: string;
-  startTime: number;
-  endTime: number;
-  segmentIndex: number;
-};
-
-type UnclearMark = {
-  id: string;
-  text: string;
-  markTime: number;
-};
-
-type PodcastReviewUnclearMark = {
-  sentence: string;
-  sentence_index: number;
-  source_id: string;
-  marked_at_time: number;
-  start_time: number;
-  end_time: number;
-  mark_count: number;
-  jump_count: number;
-  last_marked_at: string;
-  auto_replay_count_used: number;
-};
-
-type StudyBasketItem = {
-  id: string;
-  text: string;
-  startTime: number;
-  endTime: number;
-  segmentIndex: number;
-};
-
-type BookmarkedSentence = {
-  id: string;
-  text: string;
-  startTime: number;
-  endTime: number;
-  segmentIndex: number;
-};
-
-const STORAGE_PREFIX = "mobile:unified-player";
-const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
-const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
-const PODCAST_SESSION_HEARTBEAT_MS = 5000;
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value));
-
-const formatSeconds = (seconds: number) => {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
-  const totalSeconds = Math.floor(seconds);
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${mins}:${String(secs).padStart(2, "0")}`;
-};
-
-const normalizeWordToken = (token: string) =>
-  token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
-
-const renderHighlightedText = (text: string, highlights: Set<string>) => {
-  if (!text.trim() || highlights.size === 0) {
-    return text;
-  }
-
-  return text.split(/(\s+)/).map((part, index) => {
-    const normalized = normalizeWordToken(part);
-    if (!normalized || !highlights.has(normalized)) {
-      return part;
-    }
-
-    return (
-      <Text
-        key={`${normalized}-${index}`}
-        className="bg-accent-primary/10 text-text-primary"
-      >
-        {part}
-      </Text>
-    );
-  });
-};
-
-const parseSegmentIndexFromId = (id: string) => {
-  const parts = id.split("-");
-  const index = Number(parts[parts.length - 1]);
-  return Number.isFinite(index) ? Math.max(0, Math.floor(index)) : -1;
-};
-
-const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
-  if (!audioUrl) return null;
-  if (audioUrl.startsWith("http://") || audioUrl.startsWith("https://")) {
-    return audioUrl;
-  }
-  return `${getApiBaseUrl()}${audioUrl}`;
-};
-
-const parseStoredUnclearMarks = (raw: string | null): UnclearMark[] => {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => ({
-        id: String(item?.id || ""),
-        text: String(item?.text || "").trim(),
-        markTime: Number(item?.markTime || 0),
-      }))
-      .filter((item) => item.id && item.text && Number.isFinite(item.markTime));
-  } catch {
-    return [];
-  }
-};
-
-const parseStoredStudyBasket = (raw: string | null): StudyBasketItem[] => {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    if (parsed.every((item) => typeof item === "string")) {
-      return (parsed as string[])
-        .map((text, index) => ({
-          id: `legacy-${index}-${text.slice(0, 10)}`,
-          text: text.trim(),
-          startTime: 0,
-          endTime: 0,
-          segmentIndex: -1,
-        }))
-        .filter((item) => item.text.length > 0);
-    }
-
-    return parsed
-      .map((item) => ({
-        id: String(item?.id || ""),
-        text: String(item?.text || "").trim(),
-        startTime: Number(item?.startTime || 0),
-        endTime: Number(item?.endTime || 0),
-        segmentIndex:
-          typeof item?.segmentIndex === "number"
-            ? item.segmentIndex
-            : parseSegmentIndexFromId(String(item?.id || "")),
-      }))
-      .filter((item) => item.id && item.text);
-  } catch {
-    return [];
-  }
-};
-
-const parseStoredBookmarks = (raw: string | null): BookmarkedSentence[] => {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => ({
-        id: String(item?.id || ""),
-        text: String(item?.text || "").trim(),
-        startTime: Number(item?.startTime || 0),
-        endTime: Number(item?.endTime || 0),
-        segmentIndex:
-          typeof item?.segmentIndex === "number"
-            ? item.segmentIndex
-            : parseSegmentIndexFromId(String(item?.id || "")),
-      }))
-      .filter((item) => item.id && item.text);
-  } catch {
-    return [];
-  }
-};
+import {
+  type BookmarkedSentence,
+  type PodcastReviewUnclearMark,
+  type SegmentItem,
+  type StudyBasketItem,
+  type UnifiedSourceType,
+  type UnclearMark,
+} from "../../../src/features/player/unifiedPlayerTypes";
+import {
+  clamp,
+  DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
+  DEFAULT_UNCLEAR_REWIND_SECONDS,
+  formatSeconds,
+  normalizeAudioUrl,
+  parseStoredBookmarks,
+  parseStoredStudyBasket,
+  parseStoredUnclearMarks,
+  PODCAST_SESSION_HEARTBEAT_MS,
+  STORAGE_PREFIX,
+} from "../../../src/features/player/unifiedPlayerUtils";
+import {
+  CollocationPanel,
+  FocusUnclearPanel,
+  SavedSentencesPanel,
+  StudyBasketPanel,
+  TranscriptIntroPanel,
+  UnifiedPlayerSegmentRow,
+} from "../../../src/features/player/UnifiedPlayerPanels";
 
 export default function UnifiedPlayerRoute() {
   const router = useRouter();
@@ -1528,460 +1377,82 @@ export default function UnifiedPlayerRoute() {
           )}
         </View>
 
-        <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-primary font-semibold">
-              Focus + Unclear
-            </Text>
-            <View className="items-end">
-              <Text className="text-text-muted text-xs">
-                Replay x{Math.max(0, unclearMarkAutoReplayCount)}
-              </Text>
-              <Text className="text-text-muted text-[10px] uppercase">
-                Quick mark {focusListeningQuickMarkEnabled ? "on" : "off"}
-              </Text>
-            </View>
-          </View>
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            {focusListeningQuickMarkEnabled ? (
-              <TouchableOpacity
-                className="px-3 py-2 rounded-lg bg-accent-warning/10 border border-accent-warning/30"
-                style={nativeWindFallbacks.warningSoft}
-                onPress={markUnclear}
-              >
-                <Text className="text-accent-warning text-xs font-bold uppercase">
-                  Mark Unclear
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
-              style={nativeWindFallbacks.infoSoft}
-              onPress={async () => {
-                if (!selectedSegment) {
-                  Alert.alert("No selection", "Select a sentence first.");
-                  return;
-                }
-                await startSegmentReplay(
-                  selectedSegment,
-                  selectedSegment.id,
-                  false,
-                );
-              }}
-            >
-              <View className="flex-row items-center">
-                <Repeat size={12} color="#3B82F6" />
-                <Text className="text-accent-info text-xs font-bold uppercase ml-1">
-                  Focus Replay
-                </Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={replayNextUnclear}
-            >
-              <Text className="text-text-secondary text-xs font-bold uppercase">
-                Replay Next
-              </Text>
-            </TouchableOpacity>
-            {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
-              <TouchableOpacity
-                className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
-                style={nativeWindFallbacks.primarySoft}
-                disabled={enqueuePodcastReviewMutation.isPending}
-                onPress={() => enqueuePodcastReviewMutation.mutate()}
-              >
-                <Text className="text-accent-primary text-xs font-bold uppercase">
-                  Add To Podcast Review
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          {!focusListeningQuickMarkEnabled ? (
-            <Text className="text-text-muted text-xs mb-3">
-              Quick mark is disabled in Settings. Replay controls remain
-              available.
-            </Text>
-          ) : null}
+        <FocusUnclearPanel
+          unclearMarkAutoReplayCount={unclearMarkAutoReplayCount}
+          focusListeningQuickMarkEnabled={focusListeningQuickMarkEnabled}
+          normalizedSourceType={normalizedSourceType}
+          unclearMarks={unclearMarks}
+          enqueuePodcastReviewPending={enqueuePodcastReviewMutation.isPending}
+          onEnqueuePodcastReview={() => enqueuePodcastReviewMutation.mutate()}
+          onMarkUnclear={markUnclear}
+          onFocusReplay={async () => {
+            if (!selectedSegment) {
+              Alert.alert("No selection", "Select a sentence first.");
+              return;
+            }
+            await startSegmentReplay(selectedSegment, selectedSegment.id, false);
+          }}
+          onReplayNextUnclear={replayNextUnclear}
+          onSetUnclearMarkAutoReplayCount={setUnclearMarkAutoReplayCount}
+          onClearUnclearMarks={clearUnclearMarks}
+          findSegmentForMark={findSegmentForMark}
+          openNativePlayer={openNativePlayer}
+          startSegmentReplay={startSegmentReplay}
+          removeUnclearMark={removeUnclearMark}
+        />
 
-          <View className="flex-row items-center gap-2">
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() =>
-                setUnclearMarkAutoReplayCount(
-                  clamp(unclearMarkAutoReplayCount - 1, 0, 5),
-                )
-              }
-            >
-              <Text className="text-text-secondary text-xs font-bold uppercase">
-                Replay -1
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() =>
-                setUnclearMarkAutoReplayCount(
-                  clamp(unclearMarkAutoReplayCount + 1, 0, 5),
-                )
-              }
-            >
-              <Text className="text-text-secondary text-xs font-bold uppercase">
-                Replay +1
-              </Text>
-            </TouchableOpacity>
-          </View>
+        <CollocationPanel
+          collocationDisplayLevel={collocationDisplayLevel}
+          onChange={setCollocationDisplayLevel}
+        />
 
-          {unclearMarks.length > 0 ? (
-            <View
-              className="mt-3 border-t border-border-default pt-3"
-              style={nativeWindFallbacks.borderTopDefault}
-            >
-              <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-text-muted text-[10px] uppercase font-bold">
-                  Queue persists for this content
-                </Text>
-                <TouchableOpacity
-                  className="px-2 py-1 rounded border border-border-default bg-bg-elevated"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={clearUnclearMarks}
-                >
-                  <Text className="text-text-secondary text-[10px] uppercase font-bold">
-                    Clear
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              {unclearMarks.map((mark) => (
-                <View
-                  key={mark.id}
-                  className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-muted text-[10px] mb-0.5">
-                    {Math.floor(mark.markTime)}s
-                  </Text>
-                  <Text
-                    className="text-text-secondary text-xs"
-                    numberOfLines={2}
-                  >
-                    {mark.text}
-                  </Text>
-                  <View className="flex-row flex-wrap gap-2 mt-2">
-                    <TouchableOpacity
-                      className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
-                      style={nativeWindFallbacks.infoSoft}
-                      onPress={async () => {
-                        const target = findSegmentForMark(mark);
-                        if (!target) {
-                          openNativePlayer(
-                            Math.max(
-                              0,
-                              mark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS,
-                            ),
-                          );
-                          return;
-                        }
-                        await startSegmentReplay(target, target.id);
-                      }}
-                    >
-                      <Text className="text-accent-info text-[10px] font-bold uppercase">
-                        Replay
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() => removeUnclearMark(mark.id)}
-                    >
-                      <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                        Remove
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </View>
+        <StudyBasketPanel
+          studyBasket={studyBasket}
+          bookmarkedSentencesCount={bookmarkedSentences.length}
+          selectedSegmentBookmarked={selectedSegmentBookmarked}
+          activeWordbookSet={activeWordbookSet}
+          addToReviewPending={addToReviewMutation.isPending}
+          addCollectedToReviewPending={addCollectedToReviewMutation.isPending}
+          onAddSelectionToBasket={addSelectionToBasket}
+          onToggleSelectedBookmark={toggleSelectedBookmark}
+          onAddCollectedToReview={() => addCollectedToReviewMutation.mutate()}
+          onAddItemToReview={(item) =>
+            addToReviewMutation.mutate({
+              text: item.text,
+              segmentIndex: item.segmentIndex,
+            })
+          }
+          openNativePlayer={openNativePlayer}
+          onClearStudyBasket={() => setStudyBasket([])}
+          onRemoveStudyBasketItem={(id) =>
+            setStudyBasket((prev) => prev.filter((entry) => entry.id !== id))
+          }
+        />
 
-        <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-primary font-semibold">
-              Collocations
-            </Text>
-            <Text className="text-text-muted text-xs uppercase">
-              {collocationDisplayLevel}
-            </Text>
-          </View>
-          <CollocationLevelSwitch
-            value={collocationDisplayLevel}
-            onChange={setCollocationDisplayLevel}
-          />
-          <Text className="text-text-muted text-xs mt-3">
-            Applies level filtering to transcript collocation signals.
-          </Text>
-        </View>
+        <SavedSentencesPanel
+          bookmarkedSentences={bookmarkedSentences}
+          activeWordbookSet={activeWordbookSet}
+          addToReviewPending={addToReviewMutation.isPending}
+          onAddItemToReview={(item) =>
+            addToReviewMutation.mutate({
+              text: item.text,
+              segmentIndex: item.segmentIndex,
+            })
+          }
+          openNativePlayer={openNativePlayer}
+          onRemoveBookmark={(id) =>
+            setBookmarkedSentences((prev) =>
+              prev.filter((entry) => entry.id !== id),
+            )
+          }
+        />
 
-        <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-primary font-semibold">
-              Study Basket
-            </Text>
-            <Text className="text-text-muted text-xs">
-              {studyBasket.length} items
-            </Text>
-          </View>
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            <TouchableOpacity
-              className="px-3 py-2 rounded-lg bg-accent-primary/10 border border-accent-primary/30"
-              style={nativeWindFallbacks.primarySoft}
-              onPress={addSelectionToBasket}
-            >
-              <View className="flex-row items-center">
-                <Plus size={12} color="#1b1f24" />
-                <Text className="text-accent-primary text-xs font-bold uppercase ml-1">
-                  Add Selection
-                </Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className={`px-3 py-2 rounded-lg border ${
-                selectedSegmentBookmarked
-                  ? "bg-accent-info/10 border-accent-info/30"
-                  : "bg-bg-elevated border-border-default"
-              }`}
-              style={
-                selectedSegmentBookmarked
-                  ? nativeWindFallbacks.infoSoft
-                  : nativeWindFallbacks.borderDefault
-              }
-              onPress={toggleSelectedBookmark}
-            >
-              <View className="flex-row items-center">
-                <Bookmark
-                  size={12}
-                  color={selectedSegmentBookmarked ? "#3B82F6" : "#4b5563"}
-                />
-                <Text
-                  className={`text-xs font-bold uppercase ml-1 ${
-                    selectedSegmentBookmarked
-                      ? "text-accent-info"
-                      : "text-text-secondary"
-                  }`}
-                >
-                  {selectedSegmentBookmarked ? "Saved" : "Save Sentence"}
-                </Text>
-              </View>
-            </TouchableOpacity>
-            {studyBasket.length > 0 || bookmarkedSentences.length > 0 ? (
-              <TouchableOpacity
-                className="px-3 py-2 rounded-lg bg-accent-info/10 border border-accent-info/30"
-                style={nativeWindFallbacks.infoSoft}
-                disabled={addCollectedToReviewMutation.isPending}
-                onPress={() => addCollectedToReviewMutation.mutate()}
-              >
-                <Text className="text-accent-info text-xs font-bold uppercase">
-                  Add All To Review
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-            {studyBasket.length > 0 ? (
-              <TouchableOpacity
-                className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-                style={nativeWindFallbacks.borderDefault}
-                onPress={() => setStudyBasket([])}
-              >
-                <Text className="text-text-secondary text-xs font-bold uppercase">
-                  Clear Basket
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          {studyBasket.map((item) => (
-            <View
-              key={item.id}
-              className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] mb-1">
-                {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
-              </Text>
-              <Text
-                className="text-text-secondary text-xs mb-2"
-                numberOfLines={2}
-              >
-                {renderHighlightedText(
-                  item.text,
-                  extractCustomWordbookHighlights(item.text, activeWordbookSet),
-                )}
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
-                  style={nativeWindFallbacks.infoSoft}
-                  disabled={addToReviewMutation.isPending}
-                  onPress={() =>
-                    addToReviewMutation.mutate({
-                      text: item.text,
-                      segmentIndex: item.segmentIndex,
-                    })
-                  }
-                >
-                  <Text className="text-accent-info text-[10px] font-bold uppercase">
-                    Add to Review
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
-                  style={nativeWindFallbacks.primarySoft}
-                  onPress={() => openNativePlayer(item.startTime)}
-                >
-                  <Text className="text-accent-primary text-[10px] font-bold uppercase">
-                    Focus
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setStudyBasket((prev) =>
-                      prev.filter((entry) => entry.id !== item.id),
-                    )
-                  }
-                >
-                  <View className="flex-row items-center">
-                    <Trash2 size={11} color="#B8B8B8" />
-                    <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
-                      Remove
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-primary font-semibold">
-              Saved Sentences
-            </Text>
-            <Text className="text-text-muted text-xs">
-              {bookmarkedSentences.length} items
-            </Text>
-          </View>
-          <Text className="text-text-muted text-xs mb-3">
-            Keep important transcript lines for later review.
-          </Text>
-          {bookmarkedSentences.length === 0 ? (
-            <Text className="text-text-muted text-sm">
-              Save a selected sentence to keep it across re-entry.
-            </Text>
-          ) : null}
-          {bookmarkedSentences.map((item) => (
-            <View
-              key={item.id}
-              className="mb-2 bg-bg-elevated border border-border-default rounded-lg p-2.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] mb-1">
-                {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
-              </Text>
-              <Text
-                className="text-text-secondary text-xs mb-2"
-                numberOfLines={2}
-              >
-                {renderHighlightedText(
-                  item.text,
-                  extractCustomWordbookHighlights(item.text, activeWordbookSet),
-                )}
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-accent-info/10 border border-accent-info/30"
-                  style={nativeWindFallbacks.infoSoft}
-                  disabled={addToReviewMutation.isPending}
-                  onPress={() =>
-                    addToReviewMutation.mutate({
-                      text: item.text,
-                      segmentIndex: item.segmentIndex,
-                    })
-                  }
-                >
-                  <Text className="text-accent-info text-[10px] font-bold uppercase">
-                    Add to Review
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
-                  style={nativeWindFallbacks.primarySoft}
-                  onPress={() => openNativePlayer(item.startTime)}
-                >
-                  <Text className="text-accent-primary text-[10px] font-bold uppercase">
-                    Focus
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() =>
-                    setBookmarkedSentences((prev) =>
-                      prev.filter((entry) => entry.id !== item.id),
-                    )
-                  }
-                >
-                  <View className="flex-row items-center">
-                    <Trash2 size={11} color="#B8B8B8" />
-                    <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
-                      Remove
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        <View
-          className="bg-bg-surface border border-border-default rounded-xl p-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-primary font-semibold">
-              Transcript Segments
-            </Text>
-            <Text className="text-text-muted text-[10px] uppercase">
-              Reveal{" "}
-              {focusListeningTranscriptRevealOnDemand ? "on tap" : "always"}
-            </Text>
-          </View>
-          {activeWordbookWords.length > 0 ? (
-            <Text className="text-text-muted text-xs mb-3">
-              Shared wordbook highlights active for {activeWordbookWords.length}{" "}
-              words.
-            </Text>
-          ) : null}
-          {focusListeningTranscriptRevealOnDemand ? (
-            <Text className="text-text-muted text-xs mb-3">
-              Tap a sentence to reveal it and use quick actions without exposing
-              the full transcript at once.
-            </Text>
-          ) : null}
-        </View>
+        <TranscriptIntroPanel
+          activeWordbookWordsCount={activeWordbookWords.length}
+          focusListeningTranscriptRevealOnDemand={
+            focusListeningTranscriptRevealOnDemand
+          }
+        />
           </>
         }
         ListEmptyComponent={
@@ -1989,52 +1460,21 @@ export default function UnifiedPlayerRoute() {
             No segments available.
           </Text>
         }
-        renderItem={({ item: segment }) => {
-          const selected = segment.id === selectedSegmentId;
-          const wordbookHighlights =
-            activeWordbookHighlightsBySegmentId[segment.id] ||
-            new Set<string>();
-          return (
-            <TouchableOpacity
-              className={`mb-2 p-3 rounded-lg border ${
-                selected
-                  ? "bg-accent-primary/10 border-accent-primary/40"
-                  : "bg-bg-elevated border-border-default"
-              }`}
-              style={
-                selected
-                  ? nativeWindFallbacks.primarySelected
-                  : nativeWindFallbacks.borderDefault
-              }
-              onPress={() => setSelectedSegmentId(segment.id)}
-            >
-              <Text className="text-text-muted text-[10px] mb-1">
-                {Math.floor(segment.startTime)}s - {Math.floor(segment.endTime)}s
-              </Text>
-              {(collocationCountBySegmentId[segment.id] || 0) > 0 ? (
-                <Text className="text-accent-info text-[10px] mb-1 uppercase font-bold">
-                  {collocationCountBySegmentId[segment.id]} collocation
-                  {collocationCountBySegmentId[segment.id] > 1 ? "s" : ""}
-                </Text>
-              ) : null}
-              {wordbookHighlights.size > 0 ? (
-                <Text className="text-accent-primary text-[10px] mb-1 uppercase font-bold">
-                  {wordbookHighlights.size} wordbook match
-                  {wordbookHighlights.size > 1 ? "es" : ""}
-                </Text>
-              ) : null}
-              {focusListeningTranscriptRevealOnDemand && !selected ? (
-                <Text className="text-text-muted text-sm italic">
-                  Hidden until selected
-                </Text>
-              ) : (
-                <Text className="text-text-secondary text-sm">
-                  {renderHighlightedText(segment.text, wordbookHighlights)}
-                </Text>
-              )}
-            </TouchableOpacity>
-          );
-        }}
+        renderItem={({ item: segment }) => (
+          <UnifiedPlayerSegmentRow
+            segment={segment}
+            selected={segment.id === selectedSegmentId}
+            wordbookHighlights={
+              activeWordbookHighlightsBySegmentId[segment.id] ||
+              new Set<string>()
+            }
+            collocationCount={collocationCountBySegmentId[segment.id] || 0}
+            focusListeningTranscriptRevealOnDemand={
+              focusListeningTranscriptRevealOnDemand
+            }
+            onPress={() => setSelectedSegmentId(segment.id)}
+          />
+        )}
       />
 
       <BottomSafeActionBar>

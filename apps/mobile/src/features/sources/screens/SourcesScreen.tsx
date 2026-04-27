@@ -1,39 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   authService,
   type SourceDiscoverItem,
   type SourceDownloadItem,
-  type SourceShelfItem,
   type SourceSubscriptionItem,
   sourcesApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ChevronLeft,
   ChevronDown,
   Check,
   Download,
   Trash2,
   RefreshCw,
-  Search,
   ShieldCheck,
-  X,
   BookOpen,
   Headphones,
-  Radio,
   MoreHorizontal,
 } from "lucide-react-native";
 import PodcastSourceLibraryPanel from "../PodcastSourceLibraryPanel";
@@ -59,532 +45,37 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
-
-type SourceTab = "discover" | "library";
-type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
-
-type PodcastSourceDetail = {
-  rss_url?: string;
-  website_url?: string;
-  author?: string;
-  category?: string;
-};
-
-const DISCOVER_FILTERS: Array<{
-  id: DiscoverSourceFilter;
-  label: string;
-}> = [
-  { id: "all", label: "All" },
-  { id: "reading", label: "Reading" },
-  { id: "podcast", label: "Podcast" },
-  { id: "audiobook", label: "Audiobook" },
-];
-
-const EMPTY_SUBSCRIPTIONS: SourceSubscriptionItem[] = [];
-const EMPTY_DISCOVER_ITEMS: SourceDiscoverItem[] = [];
-const EMPTY_SHELF_ITEMS: SourceShelfItem[] = [];
-const EMPTY_DOWNLOAD_ITEMS: SourceDownloadItem[] = [];
-
-const parseSourceFilter = (value?: string): DiscoverSourceFilter => {
-  if (value === "reading" || value === "podcast" || value === "audiobook") {
-    return value;
-  }
-  return "all";
-};
-
-const parseSourceTab = (value?: string): SourceTab =>
-  value === "discover" ? "discover" : "library";
-
-const statusRank = (status: string) => {
-  switch (status) {
-    case "downloading":
-      return 6;
-    case "queued":
-      return 5;
-    case "completed":
-      return 4;
-    case "missing":
-      return 3;
-    case "failed":
-      return 2;
-    case "deleted":
-      return 1;
-    default:
-      return 0;
-  }
-};
-
-const getDownloadTone = (status: string) => {
-  if (status === "completed") return "text-accent-primary";
-  if (status === "downloading" || status === "queued")
-    return "text-accent-info";
-  if (status === "failed" || status === "missing") return "text-accent-danger";
-  return "text-text-muted";
-};
-
-const getSubscriptionLabel = (sub: SourceSubscriptionItem) => {
-  if (isBuiltinLocalSource(sub.source_id)) {
-    return `${sub.title} (local)`;
-  }
-  return sub.title;
-};
-
-const formatSourceTypeLabel = (sourceType?: string) => {
-  if (sourceType === "reading") return "Reading";
-  if (sourceType === "podcast") return "Podcast";
-  if (sourceType === "audiobook") return "Audiobook";
-  return "Source";
-};
-
-const formatModeLabel = (mode: string) => {
-  switch (mode) {
-    case "reading":
-      return "Reading";
-    case "sentence_study":
-      return "Sentence Study";
-    case "podcast_normal":
-      return "Normal";
-    case "podcast_intensive":
-      return "Intensive";
-    case "audiobook_casual":
-      return "Casual";
-    case "audiobook_timeline":
-      return "Timeline";
-    default:
-      return mode.replace(/_/g, " ");
-  }
-};
-
-const getModeIcon = (mode: string) => {
-  if (mode.startsWith("podcast")) return Radio;
-  if (mode.startsWith("audiobook")) return Headphones;
-  return BookOpen;
-};
-
-const getCapabilityRank = (capability: string) => {
-  if (capability === "native") return 2;
-  if (capability === "derivable") return 1;
-  return 0;
-};
-
-const getPreferredDownloadMode = (
-  item: SourceDownloadItem | SourceShelfItem,
-  sourceType?: string,
-) => {
-  const capabilities =
-    "mode_capabilities" in item ? item.mode_capabilities : {};
-  const capabilityEntries = Object.entries(capabilities ?? {});
-  const supportedModes = capabilityEntries
-    .filter(([, capability]) => capability !== "unsupported")
-    .map(([mode]) => mode);
-
-  if (sourceType === "podcast") {
-    return supportedModes.includes("podcast_normal")
-      ? "podcast_normal"
-      : supportedModes.includes("podcast_intensive")
-        ? "podcast_intensive"
-        : undefined;
-  }
-
-  if (sourceType === "audiobook") {
-    return supportedModes.includes("audiobook_casual")
-      ? "audiobook_casual"
-      : supportedModes.includes("audiobook_timeline")
-        ? "audiobook_timeline"
-        : undefined;
-  }
-
-  return undefined;
-};
-
-const getBookTone = (seed: string) => {
-  const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const tones = [
-    { cover: "#8B5E34", spine: "#5A3D22", text: "#F7F3EB" },
-    { cover: "#3A678D", spine: "#274660", text: "#F2F7FC" },
-    { cover: "#2E7468", spine: "#1E4D44", text: "#EEF8F6" },
-    { cover: "#7B4C8A", spine: "#54335E", text: "#F6F0FA" },
-    { cover: "#6D4E3D", spine: "#473227", text: "#F9F2EB" },
-  ];
-  return tones[n % tones.length];
-};
-
-const getBookMonogram = (title: string) => {
-  const words = title.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "BK";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
-};
-
-const formatShelfItemTime = (
-  item: SourceShelfItem,
-  download: SourceDownloadItem | null,
-) => {
-  const value =
-    download?.updated_at ||
-    download?.created_at ||
-    item.published_at ||
-    item.updated_at;
-  if (!value) {
-    return "No local timestamp";
-  }
-  const ts = new Date(value);
-  if (Number.isNaN(ts.getTime())) {
-    return "No local timestamp";
-  }
-  return ts.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
-
-const styles = StyleSheet.create({
-  pageShell: {
-    flex: 1,
-    backgroundColor: "#f6f7f9",
-  },
-  backgroundGradientTop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#f8fafc",
-  },
-  backgroundGradientMiddle: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: "25%",
-    bottom: 0,
-    backgroundColor: "rgba(245, 247, 250, 0.92)",
-  },
-  foregroundLayer: {
-    flex: 1,
-  },
-  glassCard: {
-    backgroundColor: "rgba(249, 250, 251, 0.96)",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#e8ebf0",
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
-  },
-  elevatedGlassCard: {
-    backgroundColor: "rgba(252, 252, 253, 0.98)",
-    borderRadius: 28,
-    borderWidth: 1,
-    borderColor: "#e8ebf0",
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.5,
-  },
-  tabRail: {
-    backgroundColor: "rgba(248, 250, 252, 0.9)",
-    borderColor: "#dfe4ec",
-    borderRadius: 999,
-    borderWidth: 1,
-    padding: 4,
-  },
-  tabPillActive: {
-    borderRadius: 999,
-    backgroundColor: "#1b1f24",
-  },
-  tabPillInactive: {
-    borderRadius: 999,
-    backgroundColor: "transparent",
-  },
-  searchInputShell: {
-    backgroundColor: "rgba(245, 247, 250, 0.96)",
-    borderRadius: 16,
-    borderColor: "#dde1e7",
-    borderWidth: 1,
-  },
-  neutralBorderSurface: {
-    borderColor: "#dde1e7",
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-  },
-  statsPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#e0e5ec",
-    backgroundColor: "rgba(246, 247, 249, 0.92)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  queryPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(28, 28, 30, 0.16)",
-    backgroundColor: "rgba(28, 28, 30, 0.08)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  discoverFilterActive: {
-    borderColor: "#1c1c1e",
-    backgroundColor: "#1c1c1e",
-  },
-  discoverFilterInactive: {
-    borderColor: "#dde1e7",
-    backgroundColor: "#f9fafb",
-  },
-  discoverDeckCard: {
-    borderColor: "rgba(221, 225, 231, 0.9)",
-    backgroundColor: "rgba(252, 252, 253, 0.98)",
-    borderRadius: 24,
-    borderWidth: 1,
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
-    overflow: "hidden",
-  },
-  discoverCardGlow: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 112,
-  },
-  discoverSourceBadge: {
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(249, 250, 251, 0.9)",
-  },
-  subtleBadge: {
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  coverStackFrame: {
-    height: 108,
-    width: 260,
-    alignSelf: "center",
-    position: "relative",
-  },
-  coverStackCard: {
-    position: "absolute",
-    overflow: "hidden",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(248, 250, 252, 0.75)",
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  coverStackOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(27, 31, 36, 0.12)",
-  },
-  coverMediaFill: {
-    width: "100%",
-    height: "100%",
-  },
-  selectorButton: {
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(245, 247, 250, 0.96)",
-    borderWidth: 1,
-    borderRadius: 16,
-  },
-  selectorMenu: {
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(252, 252, 253, 0.98)",
-    borderWidth: 1,
-    borderRadius: 18,
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
-  },
-  selectorMenuItemActive: {
-    borderColor: "rgba(28, 28, 30, 0.18)",
-    backgroundColor: "rgba(28, 28, 30, 0.08)",
-  },
-  selectorMenuItemInactive: {
-    borderColor: "transparent",
-    backgroundColor: "transparent",
-  },
-  refreshButton: {
-    borderColor: "rgba(28, 28, 30, 0.35)",
-    backgroundColor: "#1b1f24",
-  },
-  libraryRefreshButton: {
-    minHeight: 40,
-    justifyContent: "center",
-  },
-  libraryBackgroundBadge: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(249, 250, 251, 0.9)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  libraryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  libraryGridCell: {
-    width: "48.2%",
-    marginBottom: 16,
-  },
-  libraryGridCellRaised: {
-    zIndex: 40,
-    elevation: 10,
-  },
-  libraryItemShell: {
-    backgroundColor: "rgba(249, 250, 251, 0.97)",
-    borderColor: "#e8ebf0",
-    borderRadius: 24,
-    borderWidth: 1,
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
-    overflow: "visible",
-  },
-  libraryItemCover: {
-    borderColor: "rgba(221, 225, 231, 0.86)",
-    width: "100%",
-    aspectRatio: 2 / 3,
-    position: "relative",
-  },
-  libraryCoverFallbackPanel: {
-    borderColor: "rgba(255, 255, 255, 0.28)",
-    backgroundColor: "rgba(249, 250, 251, 0.78)",
-  },
-  libraryStatusBadge: {
-    borderColor: "rgba(248, 250, 252, 0.8)",
-    backgroundColor: "rgba(249, 250, 251, 0.92)",
-  },
-  libraryCoverButtonRow: {
-    position: "absolute",
-    right: 8,
-    top: 8,
-    zIndex: 30,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  libraryMenuButton: {
-    height: 34,
-    width: 34,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(27, 31, 36, 0.66)",
-    borderColor: "rgba(248, 250, 252, 0.32)",
-    marginLeft: 6,
-  },
-  libraryDownloadMenu: {
-    position: "absolute",
-    right: 0,
-    top: 42,
-    zIndex: 50,
-    width: 176,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#e8ebf0",
-    backgroundColor: "rgba(252, 252, 253, 0.98)",
-    shadowColor: "#1b1f24",
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
-  },
-  libraryDownloadMenuItem: {
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  modeChipNative: {
-    borderColor: "rgba(28, 28, 30, 0.18)",
-    backgroundColor: "rgba(28, 28, 30, 0.08)",
-  },
-  modeChipFallback: {
-    borderColor: "#dde1e7",
-    backgroundColor: "rgba(249, 250, 251, 0.9)",
-  },
-  subtlePrimaryChip: {
-    borderColor: "rgba(28, 28, 30, 0.2)",
-    backgroundColor: "rgba(28, 28, 30, 0.1)",
-  },
-  subtleWarningChip: {
-    borderColor: "rgba(178, 106, 0, 0.5)",
-    backgroundColor: "rgba(178, 106, 0, 0.12)",
-  },
-  subtleWarningText: {
-    color: "#b26a00",
-  },
-  subtleMutedText: {
-    color: "#6b7280",
-  },
-  primaryGhostButton: {
-    borderColor: "rgba(28, 28, 30, 0.5)",
-    backgroundColor: "rgba(28, 28, 30, 0.1)",
-  },
-  coverActionButton: {
-    height: 34,
-    width: 34,
-    borderRadius: 999,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(27, 31, 36, 0.66)",
-    borderColor: "rgba(248, 250, 252, 0.32)",
-  },
-  coverActionButtonCompleted: {
-    backgroundColor: "rgba(249, 250, 251, 0.9)",
-    borderColor: "rgba(34, 197, 94, 0.4)",
-  },
-  coverActionButtonBusy: {
-    backgroundColor: "rgba(79, 70, 229, 0.18)",
-    borderColor: "rgba(79, 70, 229, 0.38)",
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 999,
-    overflow: "hidden",
-    backgroundColor: "rgba(27, 31, 36, 0.12)",
-  },
-  progressFill: {
-    height: 6,
-    borderRadius: 999,
-    backgroundColor: "#1b1f24",
-  },
-  emptyCard: {
-    borderRadius: 24,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#d7dee7",
-    backgroundColor: "rgba(249, 250, 251, 0.84)",
-  },
-  emptyPrimaryButton: {
-    borderColor: "rgba(28, 28, 30, 0.28)",
-    backgroundColor: "rgba(28, 28, 30, 0.08)",
-  },
-  infoBanner: {
-    borderColor: "#e1e5eb",
-    backgroundColor: "rgba(249, 250, 251, 0.95)",
-    borderWidth: 1,
-    borderRadius: 18,
-  },
-});
+import { styles } from "./SourcesScreen.styles";
+import {
+  EMPTY_DISCOVER_ITEMS,
+  EMPTY_DOWNLOAD_ITEMS,
+  EMPTY_SHELF_ITEMS,
+  EMPTY_SUBSCRIPTIONS,
+  type DiscoverSourceFilter,
+  type SourceTab,
+  formatModeLabel,
+  formatShelfItemTime,
+  formatSourceTypeLabel,
+  getBookMonogram,
+  getBookTone,
+  getCapabilityRank,
+  getDownloadTone,
+  getModeIcon,
+  getPreferredDownloadMode,
+  getSubscriptionLabel,
+  parseSourceFilter,
+  parseSourceTab,
+  statusRank,
+} from "./SourcesScreen.helpers";
+import {
+  DiscoverControls,
+  EmptySourcesPrompt,
+  LoadingSourcesCard,
+  SourcesBackButton,
+  SourcesMessageBanner,
+  SourcesPageTitle,
+  SourcesTabRail,
+} from "./SourcesScreenParts";
 
 export function SourcesScreen({
   forcedTab,
@@ -1137,23 +628,7 @@ export function SourcesScreen({
         <View style={styles.backgroundGradientMiddle} />
 
         {loading ? (
-          <View
-            style={styles.foregroundLayer}
-            className="items-center justify-center px-4"
-          >
-            <View
-              style={styles.glassCard}
-              className="w-full px-6 py-8 items-center"
-            >
-              <ActivityIndicator size="large" color="#1b1f24" />
-              <Text className="mt-4 text-text-primary text-base font-semibold">
-                Loading sources...
-              </Text>
-              <Text className="mt-1 text-center text-sm text-text-muted">
-                Syncing subscriptions, downloads, and discover results.
-              </Text>
-            </View>
-          </View>
+          <LoadingSourcesCard />
         ) : (
           <View style={styles.foregroundLayer}>
             <ScrollView
@@ -1165,160 +640,32 @@ export function SourcesScreen({
               }}
               keyboardShouldPersistTaps="handled"
             >
-              {hideBack ? null : (
-                <TouchableOpacity
-                  onPress={() => router.back()}
-                  className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
-                  style={styles.neutralBorderSurface}
-                >
-                  <ChevronLeft color="#4b5563" size={16} />
-                  <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
-                    Back
-                  </Text>
-                </TouchableOpacity>
-              )}
+              {hideBack ? null : <SourcesBackButton onPress={() => router.back()} />}
 
-              <View className="mb-5">
-                <Text className="text-4xl font-serif font-bold tracking-tight text-text-primary">
-                  {headerTitle}
-                </Text>
-                <Text className="mt-2 text-sm leading-6 text-text-muted">
-                  {headerDescription}
-                </Text>
-              </View>
+              <SourcesPageTitle
+                title={headerTitle}
+                description={headerDescription}
+              />
 
               {forcedTab ? null : (
-                <View style={styles.tabRail} className="mb-4 flex-row">
-                  {(
-                    [
-                      ["library", "Library"],
-                      ["discover", "Discover"],
-                    ] as const
-                  ).map(([tabId, label]) => {
-                    const active = activeTab === tabId;
-                    return (
-                      <TouchableOpacity
-                        key={`sources-mobile-tab-${tabId}`}
-                        className="flex-1 px-3 py-2.5 items-center"
-                        style={
-                          active ? styles.tabPillActive : styles.tabPillInactive
-                        }
-                        onPress={() => setActiveTab(tabId)}
-                      >
-                        <Text
-                          className={`text-xs font-semibold ${
-                            active ? "text-text-inverse" : "text-text-muted"
-                          }`}
-                        >
-                          {label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                <SourcesTabRail activeTab={activeTab} onChange={setActiveTab} />
               )}
 
-              {message ? (
-                <View style={styles.infoBanner} className="mb-4 px-4 py-3">
-                  <Text className="text-sm leading-6 text-text-muted">
-                    {message}
-                  </Text>
-                </View>
-              ) : null}
+              <SourcesMessageBanner message={message} />
 
               {activeTab === "discover" ? (
                 <>
-                  <View style={styles.glassCard} className="mb-4 p-4">
-                    <View className="flex-row gap-2">
-                      <View
-                        className="flex-1 px-3 h-11 flex-row items-center"
-                        style={styles.searchInputShell}
-                      >
-                        <Search size={16} color="#6b7280" />
-                        <TextInput
-                          className="flex-1 ml-2 text-text-primary h-10"
-                          placeholder="Search source providers..."
-                          placeholderTextColor="#6b7280"
-                          value={discoverInput}
-                          onChangeText={setDiscoverInput}
-                          onSubmitEditing={() =>
-                            setDiscoverQuery(discoverInput.trim())
-                          }
-                          returnKeyType="search"
-                        />
-                        {discoverInput || discoverQuery ? (
-                          <TouchableOpacity
-                            className="rounded-full p-1"
-                            onPress={() => {
-                              setDiscoverInput("");
-                              setDiscoverQuery("");
-                            }}
-                          >
-                            <X size={14} color="#6b7280" />
-                          </TouchableOpacity>
-                        ) : null}
-                      </View>
-                      <TouchableOpacity
-                        className="rounded-xl px-4 items-center justify-center"
-                        style={styles.tabPillActive}
-                        onPress={() => setDiscoverQuery(discoverInput.trim())}
-                      >
-                        <Text className="text-text-inverse text-xs font-semibold">
-                          Search
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <View className="mt-3 flex-row flex-wrap items-center gap-2">
-                      <View style={styles.statsPill}>
-                        <Text className="text-[11px] font-semibold text-text-secondary">
-                          {filteredDiscoverItems.length} visible
-                        </Text>
-                      </View>
-                      <View style={styles.statsPill}>
-                        <Text className="text-[11px] font-semibold text-text-secondary">
-                          {visibleSubscribedDiscoverCount} subscribed
-                        </Text>
-                      </View>
-                      {discoverQuery ? (
-                        <View style={styles.queryPill}>
-                          <Text className="text-[11px] font-semibold text-text-secondary">
-                            Query: {discoverQuery}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <View className="mt-3 flex-row flex-wrap gap-2">
-                      {DISCOVER_FILTERS.map((filter) => {
-                        const active = discoverSourceTypeFilter === filter.id;
-                        return (
-                          <TouchableOpacity
-                            key={filter.id}
-                            className="px-3 py-1.5 rounded-full border"
-                            style={
-                              active
-                                ? styles.discoverFilterActive
-                                : styles.discoverFilterInactive
-                            }
-                            onPress={() =>
-                              setDiscoverSourceTypeFilter(filter.id)
-                            }
-                          >
-                            <Text
-                              className={`text-[11px] font-semibold ${
-                                active
-                                  ? "text-text-inverse"
-                                  : "text-text-secondary"
-                              }`}
-                            >
-                              {filter.label} ({discoverCountByType[filter.id]})
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
+                  <DiscoverControls
+                    discoverInput={discoverInput}
+                    discoverQuery={discoverQuery}
+                    discoverSourceTypeFilter={discoverSourceTypeFilter}
+                    discoverCountByType={discoverCountByType}
+                    visibleCount={filteredDiscoverItems.length}
+                    subscribedCount={visibleSubscribedDiscoverCount}
+                    setDiscoverInput={setDiscoverInput}
+                    setDiscoverQuery={setDiscoverQuery}
+                    setDiscoverSourceTypeFilter={setDiscoverSourceTypeFilter}
+                  />
 
                   <View className="gap-4">
                     {filteredDiscoverItems.length > 0 ? (
@@ -2126,31 +1473,17 @@ export function SourcesScreen({
                   )}
                 </>
               ) : (
-                <View style={styles.emptyCard} className="px-5 py-6">
-                  <Text className="text-lg font-semibold text-text-primary">
-                    No subscribed sources
-                  </Text>
-                  <Text className="mt-2 text-sm leading-6 text-text-muted">
-                    Library only shows subscribed sources and their item list.
-                  </Text>
-                  <TouchableOpacity
-                    className="self-start mt-4 rounded-full border px-4 py-2"
-                      style={styles.emptyPrimaryButton}
-                      onPress={() => {
-                        if (forcedTab) {
-                          router.push(
-                            mobileRoutes.tabSources({ tab: "discover" }) as never,
-                          );
-                          return;
-                        }
-                        setActiveTab("discover");
-                    }}
-                  >
-                    <Text className="text-xs font-semibold uppercase text-text-secondary">
-                      Go to Discover
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                <EmptySourcesPrompt
+                  onOpenDiscover={() => {
+                    if (forcedTab) {
+                      router.push(
+                        mobileRoutes.tabSources({ tab: "discover" }) as never,
+                      );
+                      return;
+                    }
+                    setActiveTab("discover");
+                  }}
+                />
               )}
             </ScrollView>
           </View>

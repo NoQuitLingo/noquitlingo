@@ -9,7 +9,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
-  Image,
   InteractionManager,
   ScrollView,
   Text,
@@ -17,12 +16,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import {
-  cacheDirectory,
-  createDownloadResumable,
-  getInfoAsync,
-  makeDirectoryAsync,
-} from "expo-file-system/legacy";
 import { useRouter, useSegments } from "expo-router";
 import {
   apiGet,
@@ -32,7 +25,6 @@ import {
   type ItunesSearchResult,
   type PodcastFeed,
   type SourceDiscoverItem,
-  type SourceShelfItem,
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import { releaseQueuedProtectedCovers } from "@lumoralingo/shared";
@@ -45,7 +37,6 @@ import {
   useMobileNavDiscoverRailQuery,
 } from "../queries";
 import {
-  buildImageSource,
   buildRowItems,
   getNoHistoryPrimaryPath,
   interleave,
@@ -58,7 +49,6 @@ import {
   safeTitle,
   titleGlyph,
   withAuthNonce,
-  withTone,
 } from "../../../utils/navHelpers";
 import {
   CoverCard,
@@ -67,8 +57,21 @@ import {
   SectionHeader,
 } from "../../../components/nav/NavCards";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { DiscoverRailSection } from "../components/DiscoverRailSection";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
+import { cacheProtectedCover } from "../navCoverCache";
+import {
+  COLLECTION_META,
+  type CollectionId,
+  type ContinueItem,
+  type DashboardView,
+  type DiscoverMarqueeItem,
+  type EpubDetail,
+  type EpubUnitsWithStatusResponse,
+  type LearningMode,
+  type SourceCard,
+} from "../navTypes";
 import {
   ArrowLeft,
   ArrowRight,
@@ -80,236 +83,9 @@ import {
   Target,
 } from "lucide-react-native";
 
-type DashboardView = "home" | "collection" | "source";
-type CollectionId = "reading" | "podcast" | "audiobook";
-type SourceType = "epub" | "podcast" | "audiobook";
-
-type ContinueApiItem = {
-  id: string;
-  source_type: "epub" | "podcast" | "audiobook";
-  content_id: string;
-  source_id?: string;
-  mode:
-    | "reading"
-    | "sentence_study"
-    | "podcast_normal"
-    | "podcast_intensive"
-    | "audiobook_casual"
-    | "audiobook_timeline";
-  title: string;
-  subtitle?: string;
-  cover_image_url?: string | null;
-  progress_percent?: number | null;
-  updated_at?: string | null;
-  path: string;
-  source_collection_id?: CollectionId;
-  source_card_id?: string;
-};
-
-type ContinueResponse = {
-  items?: ContinueApiItem[];
-};
-
-type EpubCatalogItem = {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-};
-
-type EpubCatalogResponse = {
-  items?: EpubCatalogItem[];
-};
-
-type UnitItem = {
-  source_id: string;
-  status?: "new" | "read" | "in_progress" | "completed";
-  last_read?: string;
-  last_studied_at?: string;
-};
-
-type EpubUnitsWithStatusResponse = {
-  units?: UnitItem[];
-};
-
-type EpubDetail = {
-  loading: boolean;
-  resumeSourceId: string | null;
-  chapterCount: number;
-  studiedCount: number;
-};
-
-type SourceCard = {
-  id: string;
-  sourceType: SourceType;
-  itemId: string;
-  collectionId: CollectionId;
-  title: string;
-  subtitle: string;
-  summary: string;
-  stat: string;
-  coverGlyph: string;
-  coverImage?: string;
-  toneIndex: number;
-};
-
-type ContinueItem = {
-  id: string;
-  title: string;
-  type: string;
-  subtitle: string;
-  modeBadge?: string;
-  chapterBadge?: string;
-  progress?: number;
-  coverGlyph: string;
-  coverImage?: string;
-  path: string;
-  icon: ComponentType<{ size?: number; color?: string }>;
-  sourceCollectionId?: CollectionId;
-  sourceId?: string;
-};
-
-type LearningMode = {
-  id: string;
-  title: string;
-  description: string;
-  path: string;
-  icon: ComponentType<{ size?: number; color?: string }>;
-};
-
-type DiscoverRailData = {
-  readingSources: SourceDiscoverItem[];
-  audiobookSources: SourceDiscoverItem[];
-  podcastSources: ItunesSearchResult[];
-  errorMessage: string | null;
-};
-
-type DiscoverMarqueeItem = {
-  key: string;
-  sourceType: "reading" | "audiobook" | "podcast";
-  title: string;
-  subtitle: string;
-  summary: string;
-  coverImage?: string;
-  meta: string;
-  supports?: string[];
-  isSubscribed: boolean;
-  payload:
-    | {
-        kind: "discover";
-        item: SourceDiscoverItem;
-      }
-    | {
-        kind: "podcast";
-        item: ItunesSearchResult;
-      };
-};
-
 const COLOR_ICON_PRIMARY = "#1b1f24";
 const COLOR_ICON_MUTED = "#4b5563";
 const COLOR_ICON_SUBTLE = "#6b7280";
-
-const COLLECTION_META: Record<
-  CollectionId,
-  {
-    title: string;
-    subtitle: string;
-    description: string;
-    icon: ComponentType<{ size?: number; color?: string }>;
-  }
-> = {
-  reading: {
-    title: "Reading Sources",
-    subtitle: "EPUB books and articles",
-    description: "Choose a source, then open reading or sentence workflows.",
-    icon: BookOpen,
-  },
-  podcast: {
-    title: "Podcast Sources",
-    subtitle: "Subscribed channels",
-    description: "Open channel feeds and enter intensive transcript sessions.",
-    icon: Radio,
-  },
-  audiobook: {
-    title: "Audiobook Sources",
-    subtitle: "Narrated books",
-    description: "Use one source for casual listening and timeline study.",
-    icon: Headphones,
-  },
-};
-
-const NAV_COVER_CACHE_DIR = cacheDirectory
-  ? `${cacheDirectory}nav-covers/`
-  : null;
-
-const coverDownloadInflight = new Map<string, Promise<string | null>>();
-
-const hashCoverUrl = (value: string) => {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash << 5) - hash + value.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash).toString(36);
-};
-
-const ensureNavCoverCacheDir = async () => {
-  if (!NAV_COVER_CACHE_DIR) return false;
-  const info = await getInfoAsync(NAV_COVER_CACHE_DIR);
-  if (!info.exists) {
-    await makeDirectoryAsync(NAV_COVER_CACHE_DIR, { intermediates: true });
-  }
-  return true;
-};
-
-const cacheProtectedCover = async (
-  url: string,
-  token: string,
-  cacheScopeKey: string,
-) => {
-  if (!NAV_COVER_CACHE_DIR) return null;
-
-  const scopedCacheKey = `${cacheScopeKey}:${url}`;
-  const existing = coverDownloadInflight.get(scopedCacheKey);
-  if (existing) return existing;
-
-  const task = (async () => {
-    const downloadWithToken = async (accessToken: string) => {
-      const filePath = `${NAV_COVER_CACHE_DIR}${hashCoverUrl(scopedCacheKey)}.img`;
-      const cachedInfo = await getInfoAsync(filePath);
-      if (cachedInfo.exists) {
-        return cachedInfo.uri || filePath;
-      }
-
-      const resumable = createDownloadResumable(url, filePath, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-      const result = await resumable.downloadAsync();
-      return result?.uri || filePath;
-    };
-
-    try {
-      const ready = await ensureNavCoverCacheDir();
-      if (!ready) return null;
-      try {
-        return await downloadWithToken(token);
-      } catch {
-        await authService.refreshAccessToken();
-        const refreshedToken = await authService.getAccessToken();
-        if (!refreshedToken) return null;
-        return await downloadWithToken(refreshedToken);
-      }
-    } catch {
-      return null;
-    } finally {
-      coverDownloadInflight.delete(scopedCacheKey);
-    }
-  })();
-
-  coverDownloadInflight.set(scopedCacheKey, task);
-  return task;
-};
 
 export default function NavScreen() {
   const router = useRouter();
@@ -1281,294 +1057,22 @@ export default function NavScreen() {
         {!loading && !error && view === "home" ? (
           <>
             {shouldShowDiscoverRail ? (
-              <>
-                {isNoHistoryDiscoverRailActive ? (
-                  <TouchableOpacity
-                    className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5 flex-row items-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={handleNoHistoryCloseDiscover}
-                  >
-                    <ArrowLeft size={13} color={COLOR_ICON_MUTED} />
-                    <Text className="text-text-secondary text-[11px] font-bold ml-1.5">
-                      Back to quick start
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-
-                <View className="mb-4 mt-4">
-                  <View
-                    className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-muted text-[10px] uppercase font-bold">
-                      Start Here
-                    </Text>
-                  </View>
-                  <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
-                    Subscribe and begin.
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-2">
-                    Swipe rows to preview sources and add them in one tap.
-                  </Text>
-                </View>
-
-                {subscribeError || discoverRail?.errorMessage ? (
-                  <View
-                    className="mb-3 rounded-2xl border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2"
-                    style={nativeWindFallbacks.warningSubtle}
-                  >
-                    <Text className="text-semantic-warning text-xs">
-                      {subscribeError || discoverRail?.errorMessage}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {discoverQuery.isLoading && discoverRows.length === 0 ? (
-                  <View
-                    className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <ActivityIndicator
-                      size="small"
-                      color={COLOR_ICON_PRIMARY}
-                    />
-                    <Text className="text-text-muted text-xs mt-2">
-                      Loading discovery highlights...
-                    </Text>
-                  </View>
-                ) : discoverRows.length > 0 ? (
-                  <View className="gap-2">
-                    {discoverRows.map((row, rowIndex) => (
-                      <ScrollView
-                        key={`discover-row-${rowIndex}`}
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={{ paddingRight: 8 }}
-                      >
-                        {row.map((item, index) => {
-                          const tone = withTone(rowIndex + index);
-                          const isPodcast = item.sourceType === "podcast";
-                          const isSubscribing =
-                            subscribePending[item.key] || false;
-                          const cardKey = `${item.key}-${rowIndex}-${index}`;
-                          const isExpanded = activeDiscoverCardKey === cardKey;
-                          const coverUri = resolveRenderCoverUri(
-                            item.coverImage,
-                          );
-                          const imageSource = coverUri
-                            ? buildImageSource(coverUri)
-                            : null;
-                          const canSubscribe =
-                            item.payload.kind === "discover"
-                              ? true
-                              : Boolean(
-                                  (item.payload.item.rss_url || "").trim(),
-                                );
-
-                          return (
-                            <View
-                              key={cardKey}
-                              className="mr-3 rounded-2xl border border-border-subtle bg-bg-surface overflow-hidden"
-                              style={[
-                                nativeWindFallbacks.borderSubtle,
-                                { width: discoverCardWidth },
-                              ]}
-                            >
-                              <View
-                                className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
-                                style={{ backgroundColor: tone.orb }}
-                              />
-
-                              <View className="px-3 pt-3 pb-3">
-                                <View
-                                  className="absolute right-3 top-3 rounded-full border border-border-default bg-bg-elevated px-2 py-1"
-                                  style={nativeWindFallbacks.borderDefault}
-                                >
-                                  <Text className="text-text-secondary text-[9px] font-bold uppercase">
-                                    {isPodcast ? "Channel" : "Source"}
-                                  </Text>
-                                </View>
-
-                                {imageSource ? (
-                                  <Image
-                                    source={imageSource}
-                                    resizeMode="cover"
-                                    className={
-                                      isPodcast
-                                        ? "h-14 w-14 rounded-xl"
-                                        : "h-20 w-14 rounded-lg"
-                                    }
-                                  />
-                                ) : (
-                                  <View
-                                    className={
-                                      isPodcast
-                                        ? "h-14 w-14 rounded-xl bg-bg-elevated items-center justify-center"
-                                        : "h-20 w-14 rounded-lg bg-bg-elevated items-center justify-center"
-                                    }
-                                  >
-                                    {item.sourceType === "podcast" ? (
-                                      <Radio
-                                        size={18}
-                                        color={COLOR_ICON_MUTED}
-                                      />
-                                    ) : item.sourceType === "audiobook" ? (
-                                      <Headphones
-                                        size={18}
-                                        color={COLOR_ICON_MUTED}
-                                      />
-                                    ) : (
-                                      <BookOpen
-                                        size={18}
-                                        color={COLOR_ICON_MUTED}
-                                      />
-                                    )}
-                                  </View>
-                                )}
-
-                                <View className="mt-3 min-h-[72px]">
-                                  <Text
-                                    className="text-text-muted text-[10px] uppercase font-bold"
-                                    numberOfLines={1}
-                                  >
-                                    {item.subtitle}
-                                  </Text>
-                                  <Text
-                                    className="text-text-primary text-sm font-bold mt-1"
-                                    numberOfLines={2}
-                                  >
-                                    {item.title}
-                                  </Text>
-                                  <Text
-                                    className="text-text-muted text-[11px] mt-1"
-                                    numberOfLines={2}
-                                  >
-                                    {item.meta}
-                                  </Text>
-                                </View>
-
-                                <TouchableOpacity
-                                  className="self-start mt-1 rounded-full border border-border-default bg-bg-elevated px-2.5 py-1"
-                                  style={nativeWindFallbacks.borderDefault}
-                                  onPress={() => {
-                                    setActiveDiscoverCardKey((prev) =>
-                                      prev === cardKey ? null : cardKey,
-                                    );
-                                  }}
-                                >
-                                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                    {isExpanded ? "Hide details" : "Details"}
-                                  </Text>
-                                </TouchableOpacity>
-
-                                {isExpanded ? (
-                                  <View
-                                    className="mt-2 rounded-xl border border-border-default bg-bg-elevated px-2.5 py-2"
-                                    style={nativeWindFallbacks.borderDefault}
-                                  >
-                                    <Text
-                                      className="text-text-muted text-[11px] leading-4"
-                                      numberOfLines={3}
-                                    >
-                                      {item.summary}
-                                    </Text>
-
-                                    {item.supports &&
-                                    item.supports.length > 0 ? (
-                                      <View className="flex-row mt-2">
-                                        {item.supports
-                                          .slice(0, 2)
-                                          .map((mode) => (
-                                            <View
-                                              key={`${item.key}-${mode}`}
-                                              className="mr-1 rounded-full border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5"
-                                              style={nativeWindFallbacks.primarySubtle}
-                                            >
-                                              <Text className="text-accent-primary text-[9px] font-bold uppercase">
-                                                {mode}
-                                              </Text>
-                                            </View>
-                                          ))}
-                                      </View>
-                                    ) : null}
-
-                                    <TouchableOpacity
-                                      className="self-start mt-2 rounded-full border border-border-default bg-bg-surface px-2.5 py-1"
-                                      style={nativeWindFallbacks.borderDefault}
-                                      onPress={() => {
-                                        if (item.sourceType === "podcast") {
-                                          openPath(
-                                            PODCAST_SOURCE_ENTRY_PATH,
-                                            "discover_details",
-                                          );
-                                          return;
-                                        }
-                                        openPath(
-                                          `/sources?tab=discover&source_type=${item.sourceType}`,
-                                          "discover_details",
-                                        );
-                                      }}
-                                    >
-                                      <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                        {item.sourceType === "podcast"
-                                          ? "Open Podcast"
-                                          : "Open Sources"}
-                                      </Text>
-                                    </TouchableOpacity>
-                                  </View>
-                                ) : null}
-
-                                <TouchableOpacity
-                                  className="mt-2 self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1.5"
-                                  style={nativeWindFallbacks.borderDefault}
-                                  disabled={
-                                    !canSubscribe ||
-                                    item.isSubscribed ||
-                                    isSubscribing
-                                  }
-                                  onPress={() => {
-                                    if (item.payload.kind === "discover") {
-                                      void subscribeDiscoverSource(
-                                        item.payload.item,
-                                      );
-                                    } else {
-                                      void subscribePodcastSource(
-                                        item.payload.item,
-                                      );
-                                    }
-                                  }}
-                                >
-                                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                                    {!canSubscribe
-                                      ? "Unavailable"
-                                      : item.isSubscribed
-                                        ? "Subscribed"
-                                        : isSubscribing
-                                          ? "Subscribing"
-                                          : item.payload.kind === "podcast"
-                                            ? "Follow"
-                                            : "Subscribe"}
-                                  </Text>
-                                </TouchableOpacity>
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </ScrollView>
-                    ))}
-                  </View>
-                ) : (
-                  <View
-                    className="rounded-2xl border border-dashed border-border-default bg-bg-elevated px-4 py-8 items-center"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-muted text-xs text-center">
-                      No sources available right now. Please refresh and try
-                      again.
-                    </Text>
-                  </View>
-                )}
-              </>
+              <DiscoverRailSection
+                isNoHistoryDiscoverRailActive={isNoHistoryDiscoverRailActive}
+                onCloseDiscoverRail={handleNoHistoryCloseDiscover}
+                subscribeError={subscribeError}
+                discoverErrorMessage={discoverRail?.errorMessage}
+                discoverLoading={discoverQuery.isLoading}
+                discoverRows={discoverRows}
+                discoverCardWidth={discoverCardWidth}
+                activeDiscoverCardKey={activeDiscoverCardKey}
+                setActiveDiscoverCardKey={setActiveDiscoverCardKey}
+                resolveRenderCoverUri={resolveRenderCoverUri}
+                subscribePending={subscribePending}
+                subscribeDiscoverSource={subscribeDiscoverSource}
+                subscribePodcastSource={subscribePodcastSource}
+                openPath={openPath}
+              />
             ) : (
               <>
                 <View className="mb-5 mt-3">

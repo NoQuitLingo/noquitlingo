@@ -1,0 +1,173 @@
+import { type ComponentType } from "react";
+import {
+  BookOpen,
+  Headphones,
+  Radio,
+  Subtitles,
+  Target,
+} from "lucide-react-native";
+import {
+  type ItunesSearchResult,
+  type SourceDiscoverItem,
+} from "@lumoralingo/api";
+
+export type DashboardView = "home" | "collection" | "source";
+export type CollectionId = "reading" | "podcast" | "audiobook";
+export type SourceType = "epub" | "podcast" | "audiobook";
+
+export type ContinueApiItem = {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook";
+  content_id: string;
+  source_id?: string;
+  mode:
+    | "reading"
+    | "sentence_study"
+    | "podcast_normal"
+    | "podcast_intensive"
+    | "audiobook_casual"
+    | "audiobook_timeline";
+  title: string;
+  subtitle?: string;
+  cover_image_url?: string | null;
+  progress_percent?: number | null;
+  updated_at?: string | null;
+  path: string;
+  source_collection_id?: CollectionId;
+  source_card_id?: string;
+};
+
+export type ContinueResponse = {
+  items?: ContinueApiItem[];
+};
+
+export type EpubCatalogItem = {
+  id?: string;
+  filename?: string;
+  thumbnail_url?: string | null;
+};
+
+export type EpubCatalogResponse = {
+  items?: EpubCatalogItem[];
+};
+
+export type UnitItem = {
+  source_id: string;
+  status?: "new" | "read" | "in_progress" | "completed";
+  last_read?: string;
+  last_studied_at?: string;
+};
+
+export type EpubUnitsWithStatusResponse = {
+  units?: UnitItem[];
+};
+
+export type EpubDetail = {
+  loading: boolean;
+  resumeSourceId: string | null;
+  chapterCount: number;
+  studiedCount: number;
+};
+
+export type SourceCard = {
+  id: string;
+  sourceType: SourceType;
+  itemId: string;
+  collectionId: CollectionId;
+  title: string;
+  subtitle: string;
+  summary: string;
+  stat: string;
+  coverGlyph: string;
+  coverImage?: string;
+  toneIndex: number;
+};
+
+export type ContinueItem = {
+  id: string;
+  title: string;
+  type: string;
+  subtitle: string;
+  modeBadge?: string;
+  chapterBadge?: string;
+  progress?: number;
+  coverGlyph: string;
+  coverImage?: string;
+  path: string;
+  icon: ComponentType<{ size?: number; color?: string }>;
+  sourceCollectionId?: CollectionId;
+  sourceId?: string;
+};
+
+export type LearningMode = {
+  id: string;
+  title: string;
+  description: string;
+  path: string;
+  icon: ComponentType<{ size?: number; color?: string }>;
+};
+
+export type DiscoverRailData = {
+  readingSources: SourceDiscoverItem[];
+  audiobookSources: SourceDiscoverItem[];
+  podcastSources: ItunesSearchResult[];
+  errorMessage: string | null;
+};
+
+export type DiscoverMarqueeItem = {
+  key: string;
+  sourceType: "reading" | "audiobook" | "podcast";
+  title: string;
+  subtitle: string;
+  summary: string;
+  coverImage?: string;
+  meta: string;
+  supports?: string[];
+  isSubscribed: boolean;
+  payload:
+    | {
+        kind: "discover";
+        item: SourceDiscoverItem;
+      }
+    | {
+        kind: "podcast";
+        item: ItunesSearchResult;
+      };
+};
+
+export const COLLECTION_META: Record<
+  CollectionId,
+  {
+    title: string;
+    subtitle: string;
+    description: string;
+    icon: ComponentType<{ size?: number; color?: string }>;
+  }
+> = {
+  reading: {
+    title: "Reading Sources",
+    subtitle: "EPUB books and articles",
+    description: "Choose a source, then open reading or sentence workflows.",
+    icon: BookOpen,
+  },
+  podcast: {
+    title: "Podcast Sources",
+    subtitle: "Subscribed channels",
+    description: "Open channel feeds and enter intensive transcript sessions.",
+    icon: Radio,
+  },
+  audiobook: {
+    title: "Audiobook Sources",
+    subtitle: "Narrated books",
+    description: "Use one source for casual listening and timeline study.",
+    icon: Headphones,
+  },
+};
+
+export const MODE_ICONS = {
+  BookOpen,
+  Headphones,
+  Radio,
+  Subtitles,
+  Target,
+};
