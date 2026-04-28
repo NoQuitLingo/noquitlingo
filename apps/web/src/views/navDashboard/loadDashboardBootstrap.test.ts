@@ -14,15 +14,15 @@ function deferred<T>() {
 }
 
 describe("loadDashboardBootstrap", () => {
-  it("resolves critical dashboard data without waiting for cover catalog or podcast feeds", async () => {
-    const slowCatalog = deferred<{ items: { id: string }[] }>();
-    const slowPodcast = deferred<{ items: { id: number }[] }>();
+  it("resolves continue items without waiting for source subscriptions or downloads", async () => {
+    const slowSubscriptions = deferred<{ items: { id: number }[] }>();
+    const slowDownloads = deferred<{ items: { id: number }[] }>();
     const bootstrap = loadDashboardBootstrap({
-      getSubscriptions: async () => ({ items: [{ id: 1 }] }),
-      getDownloads: async () => ({ items: [{ id: 2 }] }),
-      getEpubCatalog: () => slowCatalog.promise,
+      getSubscriptions: () => slowSubscriptions.promise,
+      getDownloads: () => slowDownloads.promise,
+      getEpubCatalog: async () => ({ items: [] }),
       getContinueItems: async () => ({ items: [{ id: "continue" }] }),
-      getPodcastFeeds: () => slowPodcast.promise,
+      getPodcastFeeds: async () => [],
     });
 
     await expect(
@@ -35,10 +35,42 @@ describe("loadDashboardBootstrap", () => {
     ).resolves.toEqual({
       status: "critical",
       value: {
-        subscriptions: [{ id: 1 }],
-        downloads: [{ id: 2 }],
         continueItems: [{ id: "continue" }],
       },
+    });
+
+    slowSubscriptions.resolve({ items: [{ id: 1 }] });
+    slowDownloads.resolve({ items: [{ id: 2 }] });
+  });
+
+  it("resolves source data without waiting for cover catalog or podcast feeds", async () => {
+    const slowCatalog = deferred<{ items: { id: string }[] }>();
+    const slowPodcast = deferred<{ items: { id: number }[] }>();
+    const bootstrap = loadDashboardBootstrap({
+      getSubscriptions: async () => ({ items: [{ id: 1 }] }),
+      getDownloads: async () => ({ items: [{ id: 2 }] }),
+      getEpubCatalog: () => slowCatalog.promise,
+      getContinueItems: async () => ({ items: [{ id: "continue" }] }),
+      getPodcastFeeds: () => slowPodcast.promise,
+    });
+
+    await expect(
+      Promise.race([
+        bootstrap.sources.then((value) => ({ status: "sources", value })),
+        new Promise((resolve) => {
+          setTimeout(() => resolve({ status: "blocked" }), 0);
+        }),
+      ]),
+    ).resolves.toEqual({
+      status: "sources",
+      value: {
+        subscriptions: [{ id: 1 }],
+        downloads: [{ id: 2 }],
+      },
+    });
+
+    await expect(bootstrap.critical).resolves.toEqual({
+      continueItems: [{ id: "continue" }],
     });
 
     slowCatalog.resolve({ items: [{ id: "book" }] });

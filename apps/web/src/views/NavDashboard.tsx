@@ -314,8 +314,11 @@ export default function NavDashboard() {
   const [podcastRouteOpening, setPodcastRouteOpening] = useState(false);
 
   const [loading, setLoading] = useState(true);
+  const [sourcesLoading, setSourcesLoading] = useState(true);
+  const [sourcesLoaded, setSourcesLoaded] = useState(false);
   const [shelfLoading, setShelfLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
 
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
   const [podcastFeeds, setPodcastFeeds] = useState<PodcastFeedItem[]>([]);
@@ -508,6 +511,8 @@ export default function NavDashboard() {
         setLoading(true);
       }
       setError(null);
+      setSourcesError(null);
+      setSourcesLoading(true);
       const requestVersion = ++dashboardRequestVersionRef.current;
       try {
         const bootstrap = loadDashboardBootstrap<
@@ -523,27 +528,53 @@ export default function NavDashboard() {
           getContinueItems,
           getPodcastFeeds,
         });
-        const {
-          subscriptions: subItems,
-          downloads,
-          continueItems,
-        } = await bootstrap.critical;
 
-        if (
-          !isCurrentDashboardRequest(
-            requestVersion,
-            dashboardRequestVersionRef.current,
-          )
-        ) {
-          return;
-        }
+        void bootstrap.sources
+          .then(({ subscriptions: subItems, downloads }) => {
+            if (
+              !isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              return;
+            }
 
-        setSubscriptions(subItems);
-        setDownloads(downloads);
-        setContinueRecords(continueItems);
-        setEpubCoverByItemId({});
+            setSubscriptions(subItems);
+            setDownloads(downloads);
+            setSourcesLoaded(true);
+            setSourcesError(null);
 
-        void preloadPodcastRoute().catch(() => undefined);
+            void preloadPodcastRoute().catch(() => undefined);
+
+            void loadShelfForSubscriptions(subItems, {
+              skipNetworkWhenFresh: !forceShelf,
+            });
+          })
+          .catch((e: unknown) => {
+            if (
+              !isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              return;
+            }
+
+            setSourcesError(
+              e instanceof Error ? e.message : "Failed to load sources",
+            );
+          })
+          .finally(() => {
+            if (
+              isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              setSourcesLoading(false);
+            }
+          });
 
         void bootstrap.epubCatalog.then((catalogItems) => {
           if (
@@ -569,9 +600,18 @@ export default function NavDashboard() {
           setPodcastFeeds(podcastItems);
         });
 
-        void loadShelfForSubscriptions(subItems, {
-          skipNetworkWhenFresh: !forceShelf,
-        });
+        const { continueItems } = await bootstrap.critical;
+
+        if (
+          !isCurrentDashboardRequest(
+            requestVersion,
+            dashboardRequestVersionRef.current,
+          )
+        ) {
+          return;
+        }
+
+        setContinueRecords(continueItems);
       } catch (e: unknown) {
         applyDashboardRequestError({
           requestVersion,
@@ -997,7 +1037,10 @@ export default function NavDashboard() {
     });
   }, [continueRecords]);
 
+  const hasSourceData = sourcesLoaded;
+  const sourcesInitialLoading = sourcesLoading && !hasSourceData;
   const isHomeFullyEmpty =
+    hasSourceData &&
     !shelfLoading &&
     isNavFullyEmpty({
       continueItemsCount: continueItems.length,
@@ -1007,7 +1050,8 @@ export default function NavDashboard() {
         audiobook: collectionSources.audiobook.length,
       },
     });
-  const isNoHistoryHomeState = !isHomeFullyEmpty && continueItems.length === 0;
+  const isNoHistoryHomeState =
+    hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
   const isNoHistoryDiscoverRailActive =
     isNoHistoryHomeState && showNoHistoryDiscoverRail;
   const shouldShowDiscoverRail =
@@ -1518,51 +1562,76 @@ export default function NavDashboard() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {collections.map((collection) => (
+                  {sourcesInitialLoading ? (
+                    <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-bg-surface/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                      <Loader2 className="h-4 w-4 animate-spin text-accent-primary" />
+                      <span>Loading sources in the background...</span>
+                    </div>
+                  ) : sourcesError && !hasSourceData ? (
+                    <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl">
+                      <p className="text-sm font-semibold text-text-primary">
+                        Sources unavailable
+                      </p>
+                      <p className="mt-1 text-sm text-text-muted">
+                        {sourcesError}
+                      </p>
                       <button
-                        key={collection.id}
                         type="button"
-                        onClick={() => openCollection(collection.id)}
-                        onFocus={
-                          collection.id === "podcast"
-                            ? warmPodcastRoute
-                            : undefined
+                        onClick={() =>
+                          void loadDashboard({ forceShelf: true, silent: true })
                         }
-                        onPointerEnter={
-                          collection.id === "podcast"
-                            ? warmPodcastRoute
-                            : undefined
-                        }
-                        onTouchStart={
-                          collection.id === "podcast"
-                            ? warmPodcastRoute
-                            : undefined
-                        }
-                        className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30 sm:gap-5 sm:rounded-[2rem] sm:p-6"
+                        className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
                       >
-                        <div className="min-w-0 flex-1">
-                          <h3 className="mb-1 text-base font-bold text-text-primary sm:text-lg">
-                            {collection.title}
-                          </h3>
-                          <p className="line-clamp-1 text-xs text-text-muted sm:line-clamp-2 sm:text-sm">
-                            {collection.description}
-                          </p>
-                          <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted sm:mt-3 sm:text-xs">
-                            <span>{collection.count} sources</span>
-                            <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-                          </div>
-                        </div>
-
-                        <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
-                          {homePreviewSources[collection.id].map(
-                            (source, index) =>
-                              renderMiniCover(source, index),
-                          )}
-                        </div>
+                        Retry Sources
                       </button>
-                    ))}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      {collections.map((collection) => (
+                        <button
+                          key={collection.id}
+                          type="button"
+                          onClick={() => openCollection(collection.id)}
+                          onFocus={
+                            collection.id === "podcast"
+                              ? warmPodcastRoute
+                              : undefined
+                          }
+                          onPointerEnter={
+                            collection.id === "podcast"
+                              ? warmPodcastRoute
+                              : undefined
+                          }
+                          onTouchStart={
+                            collection.id === "podcast"
+                              ? warmPodcastRoute
+                              : undefined
+                          }
+                          className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg-surface/95 p-4 text-left shadow-xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-primary/30 sm:gap-5 sm:rounded-[2rem] sm:p-6"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <h3 className="mb-1 text-base font-bold text-text-primary sm:text-lg">
+                              {collection.title}
+                            </h3>
+                            <p className="line-clamp-1 text-xs text-text-muted sm:line-clamp-2 sm:text-sm">
+                              {collection.description}
+                            </p>
+                            <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted sm:mt-3 sm:text-xs">
+                              <span>{collection.count} sources</span>
+                              <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                            </div>
+                          </div>
+
+                          <div className="flex w-[84px] shrink-0 -space-x-5 justify-end sm:w-[108px] sm:-space-x-7">
+                            {homePreviewSources[collection.id].map(
+                              (source, index) =>
+                                renderMiniCover(source, index),
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </section>
               </>
             )}
@@ -1627,6 +1696,27 @@ export default function NavDashboard() {
                         Open all podcast features
                       </p>
                     </div>
+                  </button>
+                </div>
+              ) : sourcesInitialLoading ? (
+                <div className="inline-flex items-center gap-3 rounded-2xl border border-border-default bg-bg-surface/95 p-4 text-sm text-text-muted shadow-xl backdrop-blur-xl">
+                  <Loader2 className="h-4 w-4 animate-spin text-accent-primary" />
+                  <span>Loading sources in the background...</span>
+                </div>
+              ) : sourcesError && !hasSourceData ? (
+                <div className="rounded-2xl border border-border-default bg-bg-surface/95 p-5 shadow-xl backdrop-blur-xl sm:max-w-md">
+                  <p className="text-sm font-semibold text-text-primary">
+                    Sources unavailable
+                  </p>
+                  <p className="mt-1 text-sm text-text-muted">{sourcesError}</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadDashboard({ forceShelf: true, silent: true })
+                    }
+                    className="mt-4 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-text-inverse"
+                  >
+                    Retry Sources
                   </button>
                 </div>
               ) : (
