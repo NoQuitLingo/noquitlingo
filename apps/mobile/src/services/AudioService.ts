@@ -32,6 +32,7 @@ const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
 };
+const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
   author?: string | null;
@@ -188,7 +189,7 @@ class AudioService {
           void this.onPlaybackStatusUpdate(status, player, playbackGeneration);
         },
       );
-      player.setPlaybackRate(playbackRate, "high");
+      this.applyPlaybackRate(player, playbackRate);
       this.setActiveLockScreenControls(player, episode);
       if (resolvedStartPosition > 0) {
         await player.seekTo(resolvedStartPosition);
@@ -322,7 +323,7 @@ class AudioService {
     useSettingsStore.getState().setPodcastSpeed(safeRate);
 
     if (this.player && this.isLoaded) {
-      this.player.setPlaybackRate(safeRate, "high");
+      this.applyPlaybackRate(this.player, safeRate);
     }
   }
 
@@ -501,6 +502,11 @@ class AudioService {
   private normalizePlaybackRate(rate: number) {
     if (!Number.isFinite(rate)) return 1;
     return Math.min(2, Math.max(0.5, rate));
+  }
+
+  private applyPlaybackRate(player: AudioPlayer, rate: number) {
+    player.shouldCorrectPitch = true;
+    player.setPlaybackRate(rate, PODCAST_PITCH_CORRECTION_QUALITY);
   }
 
   private scheduleSessionSync(

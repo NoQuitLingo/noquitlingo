@@ -64,6 +64,7 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
     clearLockScreenControls: vi.fn(),
     currentTime: currentStatus.currentTime,
     duration: currentStatus.duration,
+    shouldCorrectPitch: false,
     pause: vi.fn(() => {
       player.playing = false;
       player.currentStatus.playing = false;
@@ -820,7 +821,8 @@ describe("AudioService playback state", () => {
     await (audioService as any).setRate(1.5);
 
     expect(usePodcastStore.getState().playbackRate).toBe(1.5);
-    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5, "high");
+    expect(player.shouldCorrectPitch).toBe(true);
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.5, "medium");
   });
 
   it("starts new episodes with the selected playback rate", async () => {
@@ -844,7 +846,8 @@ describe("AudioService playback state", () => {
         { uri: "https://example.com/fast.mp3" },
         expect.objectContaining({ updateInterval: expect.any(Number) }),
       );
-      expect(player.setPlaybackRate).toHaveBeenCalledWith(1.25, "high");
+      expect(player.shouldCorrectPitch).toBe(true);
+      expect(player.setPlaybackRate).toHaveBeenCalledWith(1.25, "medium");
     } finally {
       vi.useRealTimers();
     }
