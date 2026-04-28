@@ -1391,12 +1391,12 @@ export default function NavScreen() {
                 </TouchableOpacity>
               </View>
             ) : (
-              <View className="flex-row flex-wrap -mx-1 mt-4">
+              <View className="mt-4 flex-row flex-wrap justify-between">
                 {collectionSources[activeCollectionId].map((source) => (
                   <View
                     key={source.id}
-                    className="px-1 mb-2"
-                    style={{ width: sourceCardWidth + 8 }}
+                    className="mb-2"
+                    style={{ width: sourceCardWidth }}
                   >
                     <TouchableOpacity onPress={() => openSource(source)}>
                       <CoverCard
