@@ -7,52 +7,11 @@ import {
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
 
-const parseDiscoverSourceCoverCandidates = (payload: unknown): string[] => {
-  if (!payload || typeof payload !== "object") {
-    return [];
-  }
-
-  const typedPayload = payload as Record<string, unknown>;
-  const entries = Array.isArray(typedPayload.items)
-    ? typedPayload.items
-    : Array.isArray(typedPayload.books)
-      ? typedPayload.books
-      : [];
-
-  const covers: string[] = [];
-  for (const entry of entries) {
-    if (!entry || typeof entry !== "object") {
-      continue;
-    }
-    const cover = (entry as Record<string, unknown>).cover_url;
-    if (typeof cover === "string" && cover.trim()) {
-      covers.push(cover.trim());
-    }
-  }
-
-  return covers;
-};
-
 const pickDistinct = (items: string[], count: number): string[] => {
   const unique = Array.from(
     new Set(items.filter((item) => item.trim().length > 0)),
   );
   return unique.slice(0, count);
-};
-
-const parseDiscoverSourceItemCount = (payload: unknown): number | null => {
-  if (!payload || typeof payload !== "object") {
-    return null;
-  }
-
-  const typedPayload = payload as Record<string, unknown>;
-  if (Array.isArray(typedPayload.items)) {
-    return typedPayload.items.length;
-  }
-  if (Array.isArray(typedPayload.books)) {
-    return typedPayload.books.length;
-  }
-  return null;
 };
 
 const parseDiscoverDetailItemCount = (detailJson: unknown): number | null => {
@@ -105,6 +64,7 @@ export async function loadDiscoverSourceMetrics({
         try {
           const shelf = await sourcesApi.getShelf(
             linkedSubscription.subscription_id,
+            { includeCover: false },
           );
           if (Array.isArray(shelf.items)) {
             count = shelf.items.length;
@@ -117,41 +77,15 @@ export async function loadDiscoverSourceMetrics({
         }
       }
 
-      if (
-        item.source_type !== "podcast" &&
-        (count === null || previewCovers.length === 0)
-      ) {
+      if (item.source_type !== "podcast" && count === null) {
         try {
           const detail = await sourcesApi.getDiscoverSourceDetail(
             item.source_id,
           );
           const detailJson = detail?.source?.detail_json;
-          count = parseDiscoverDetailItemCount(detailJson);
-          const itemsUrl =
-            detailJson && typeof detailJson === "object"
-              ? (detailJson as Record<string, unknown>).items_url
-              : undefined;
-          const normalizedItemsUrl =
-            typeof itemsUrl === "string" ? itemsUrl.trim() : "";
-          if (
-            normalizedItemsUrl &&
-            (count === null || previewCovers.length === 0)
-          ) {
-            const response = await fetch(normalizedItemsUrl, {
-              credentials: "omit",
-            });
-            if (response.ok) {
-              const payload = (await response.json()) as unknown;
-              count = parseDiscoverSourceItemCount(payload);
-              const resolvedPayloadCovers = parseDiscoverSourceCoverCandidates(
-                payload,
-              )
-                .map((cover) => resolveAssetUrl(cover))
-                .filter((cover): cover is string => Boolean(cover));
-              if (resolvedPayloadCovers.length > 0) {
-                previewCovers = [...previewCovers, ...resolvedPayloadCovers];
-              }
-            }
+          const detailCount = parseDiscoverDetailItemCount(detailJson);
+          if (detailCount !== null) {
+            count = detailCount;
           }
         } catch {
           count = null;

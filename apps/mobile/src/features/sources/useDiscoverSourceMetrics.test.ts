@@ -106,6 +106,43 @@ describe("loadDiscoverSourceMetrics", () => {
     );
   });
 
+  it("preserves subscribed shelf counts when lightweight shelf has no covers", async () => {
+    getShelf.mockResolvedValue({
+      items: [{ cover_url: null }, { cover_url: null }],
+    });
+    getDiscoverSourceDetail.mockResolvedValue({
+      source: {
+        detail_json: {
+          items_url: "https://example.com/items.json",
+        },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn());
+
+    const result = await loadDiscoverSourceMetrics({
+      effectiveDiscoverItems: [
+        discoverItem({ source_id: "reading:subscribed-lightweight" }),
+      ],
+      subscriptionBySourceId: new Map([
+        [
+          "reading:subscribed-lightweight",
+          subscription({
+            source_id: "reading:subscribed-lightweight",
+            subscription_id: 10,
+          }),
+        ],
+      ]),
+    });
+
+    expect(result.discoverItemCountBySourceId).toEqual({
+      "reading:subscribed-lightweight": 2,
+    });
+    expect(
+      result.discoverPreviewCoversBySourceId["reading:subscribed-lightweight"],
+    ).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("uses discover detail counts for non-podcast sources when shelf data is unavailable", async () => {
     getDiscoverSourceDetail.mockResolvedValue({
       source: {
@@ -128,7 +165,7 @@ describe("loadDiscoverSourceMetrics", () => {
     );
   });
 
-  it("parses remote items_url payloads for counts and up to three distinct covers", async () => {
+  it("does not fetch remote items_url payloads for lightweight metrics", async () => {
     getDiscoverSourceDetail.mockResolvedValue({
       source: {
         detail_json: {
@@ -158,17 +195,15 @@ describe("loadDiscoverSourceMetrics", () => {
     });
 
     expect(result.discoverItemCountBySourceId).toEqual({
-      "reading:remote": 5,
+      "reading:remote": null,
     });
-    expect(
-      result.discoverPreviewCoversBySourceId["reading:remote"],
-    ).toHaveLength(3);
-    expect(
-      new Set(result.discoverPreviewCoversBySourceId["reading:remote"]).size,
-    ).toBe(3);
+    expect(result.discoverPreviewCoversBySourceId["reading:remote"]).toEqual(
+      [],
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("supports legacy books arrays and skips preview covers for podcast items", async () => {
+  it("skips preview covers for podcast items", async () => {
     getDiscoverSourceDetail.mockResolvedValue({
       source: {
         detail_json: {
