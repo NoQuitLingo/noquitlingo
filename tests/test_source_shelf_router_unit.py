@@ -34,6 +34,50 @@ def test_build_shelf_item_can_skip_cover_payload():
 
 
 @pytest.mark.asyncio
+async def test_subscription_shelf_defaults_to_lightweight_cover_payload(
+    client, db_session
+):
+    source = subscription_service.ContentSource(
+        source_id="awesome-english-ebooks-default-lightweight",
+        source_type="reading",
+        title="Default Lightweight",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = subscription_service.UserSourceSubscription(
+        user_id="default_user",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    db_session.add(
+        SourceItem(
+            source_db_id=source.id,
+            item_id="default-lightweight-2026-01-02.epub",
+            title="Default Lightweight 2026-01-02",
+            cover_url="data:image/jpeg;base64,abc",
+            item_type="book",
+            status="active",
+            detail_json={"published_at": "2026-01-02"},
+            capabilities_json={"reading": "native"},
+            resources_json={},
+        )
+    )
+    await db_session.commit()
+
+    shelf_resp = await client.get(f"/api/subscriptions/{subscription.id}/shelf")
+
+    assert shelf_resp.status_code == 200
+    assert shelf_resp.json()["items"][0]["cover_url"] is None
+
+
+@pytest.mark.asyncio
 async def test_refresh_shelf_and_mode_flows(client, db_session, monkeypatch):
     async def fake_preview(db, rss_url):
         _ = db

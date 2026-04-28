@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.config import settings
 from app.core.datetime_utils import (
@@ -688,7 +689,7 @@ async def list_shelf_items(
     user_id: str,
     subscription_id: int,
     *,
-    include_cover: bool = True,
+    include_cover: bool = False,
 ) -> List[ShelfItem]:
     sub_stmt = select(UserSourceSubscription).where(
         UserSourceSubscription.id == subscription_id,
@@ -712,6 +713,8 @@ async def list_shelf_items(
             .where(SourceItem.source_db_id == sub.source_db_id)
             .where(SourceItem.status == "active")
         )
+        if not include_cover:
+            items_stmt = items_stmt.options(defer(SourceItem.cover_url))
         items_result = await db.execute(items_stmt)
         return list(items_result.scalars().all())
 

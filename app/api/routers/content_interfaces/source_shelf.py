@@ -21,7 +21,7 @@ router = APIRouter()
 @router.get("/api/subscriptions/{subscription_id}/shelf", response_model=ShelfResponse)
 async def get_subscription_shelf(
     subscription_id: int,
-    include_cover: bool = Query(default=True),
+    include_cover: bool = Query(default=False),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ShelfResponse:

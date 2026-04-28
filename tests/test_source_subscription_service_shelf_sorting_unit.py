@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pytest
+from sqlalchemy import inspect
 
 from app.models.orm import ContentSource, SourceItem, UserSourceSubscription
 from app.services.content import source_subscription_service
@@ -191,3 +192,65 @@ async def test_list_shelf_items_supports_rfc2822_published_at(db_session):
         "econ-2026-01-02.epub",
         "econ-2025-12-20.epub",
     ]
+
+
+@pytest.mark.asyncio
+async def test_list_shelf_items_omits_cover_column_for_lightweight_requests(
+    db_session, monkeypatch
+):
+    source = ContentSource(
+        source_id="awesome-english-ebooks-06-lightweight",
+        source_type="reading",
+        title="Lightweight Source",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    subscription = UserSourceSubscription(
+        user_id="user-lightweight-cover",
+        source_db_id=source.id,
+        status="active",
+        pinned=False,
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    db_session.add(
+        SourceItem(
+            source_db_id=source.id,
+            item_id="lightweight-2026-01-02.epub",
+            title="Lightweight 2026-01-02",
+            cover_url="data:image/jpeg;base64," + "a" * 4096,
+            item_type="book",
+            status="active",
+            detail_json={"published_at": "2026-01-02"},
+            capabilities_json={"reading": "native"},
+            resources_json={},
+        )
+    )
+    await db_session.commit()
+
+    unloaded_states: list[bool] = []
+    original_build = source_subscription_service.build_shelf_item
+
+    def capture_unloaded_cover(item, *, include_cover=True):
+        unloaded_states.append("cover_url" in inspect(item).unloaded)
+        return original_build(item, include_cover=include_cover)
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "build_shelf_item",
+        capture_unloaded_cover,
+    )
+
+    items = await source_subscription_service.list_shelf_items(
+        db_session,
+        user_id="user-lightweight-cover",
+        subscription_id=subscription.id,
+        include_cover=False,
+    )
+
+    assert items[0].cover_url is None
+    assert unloaded_states == [True]

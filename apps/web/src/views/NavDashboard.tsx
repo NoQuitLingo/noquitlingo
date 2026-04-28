@@ -49,6 +49,7 @@ import {
   isCurrentDashboardRequest,
 } from "./navDashboard/dashboardRequestState";
 import { loadDashboardBootstrap } from "./navDashboard/loadDashboardBootstrap";
+import { getNavShelfCoverHydrationTargets } from "./navDashboard/shelfCoverHydration";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
 import {
   backButtonClass,
@@ -428,11 +429,7 @@ export default function NavDashboard() {
           shelfBySubscription: shelfMap,
         };
 
-        const readingRemoteSubs = subItems.filter(
-          (sub) =>
-            sub.source_type === "reading" &&
-            !sub.source_id.startsWith("builtin:"),
-        );
+        const readingRemoteSubs = getNavShelfCoverHydrationTargets(subItems);
         if (readingRemoteSubs.length > 0) {
           void (async () => {
             if (requestVersion !== shelfRequestVersionRef.current) {

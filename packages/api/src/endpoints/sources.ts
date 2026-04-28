@@ -125,8 +125,12 @@ export const sourcesApi = {
   },
 
   async getShelf(subscriptionId: number, options?: { includeCover?: boolean }) {
-    const includeCover = options?.includeCover !== false;
-    const query = includeCover ? "" : "?include_cover=false";
+    const query =
+      options?.includeCover === true
+        ? "?include_cover=true"
+        : options?.includeCover === false
+          ? "?include_cover=false"
+          : "";
     return apiGet(
       `/api/subscriptions/${subscriptionId}/shelf${query}`,
     ) as Promise<{
