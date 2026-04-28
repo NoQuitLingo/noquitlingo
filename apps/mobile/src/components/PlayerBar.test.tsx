@@ -77,20 +77,46 @@ const renderTree = (element: React.ReactElement) => {
 
 describe("PlayerBar podcast loading state", () => {
   beforeEach(() => {
-    const store = usePodcastStore.getState();
-    store.reset();
-    store.setBuffering(false);
-    store.setEpisode({
-      id: 42,
-      title: "Loading episode",
-      audio_url: "https://example.com/audio.mp3",
-      duration_seconds: 600,
-    } as any);
-    store.setIsPlaying(false);
-    store.setBuffering(true);
+    act(() => {
+      const store = usePodcastStore.getState();
+      store.reset();
+      store.setBuffering(false);
+      store.setEpisode({
+        id: 42,
+        title: "Episode under test",
+        audio_url: "https://example.com/audio.mp3",
+        duration_seconds: 600,
+      } as any);
+      store.setIsPlaying(false);
+      store.setBuffering(true);
+    });
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
+    const tree = renderTree(<PlayerBar />);
+
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.children.some(
+            (child) => typeof child === "string" && child.includes("Loading"),
+          ),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(tree.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("keeps the collapsed bar loading until playback timing is ready", () => {
+    act(() => {
+      const store = usePodcastStore.getState();
+      store.setBuffering(false);
+      store.setIsPlaying(false);
+      store.setProgress(0, 1);
+    });
+
     const tree = renderTree(<PlayerBar />);
 
     expect(

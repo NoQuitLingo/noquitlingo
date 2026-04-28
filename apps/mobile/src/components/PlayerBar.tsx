@@ -19,6 +19,7 @@ import {
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "../navigation/routes";
+import { getPodcastPlayerStatusLabel } from "../features/podcast/playerControls";
 import {
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_FLOATING_SURFACE,
@@ -32,6 +33,7 @@ export default function PlayerBar() {
   const pathname = usePathname();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
+  const playbackDuration = usePodcastStore((state) => state.duration);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
 
   // Hide on player screen and auth screens
@@ -65,7 +67,14 @@ export default function PlayerBar() {
   const isTabScreen = isTabNavigatorPath(pathname);
 
   const bottomClass = isTabScreen ? "bottom-[85px]" : "bottom-6";
-  const playbackLabel = isBuffering
+  const playerStatusLabel = getPodcastPlayerStatusLabel({
+    isEpisodeLoading: false,
+    isBuffering,
+    hasPlaybackTiming: playbackDuration > 1,
+    isPlaying,
+  });
+  const isLoading = playerStatusLabel === "LOADING";
+  const playbackLabel = isLoading
     ? "Loading"
     : isPlaying
       ? "Playing"
@@ -116,11 +125,11 @@ export default function PlayerBar() {
 
         <TouchableOpacity
           onPress={togglePlay}
-          accessibilityState={{ busy: isBuffering }}
+          accessibilityState={{ busy: isLoading }}
           className="w-8 h-8 rounded-full items-center justify-center mr-2"
           style={STYLE_PLAYER_PRIMARY_BUTTON}
         >
-          {isBuffering ? (
+          {isLoading ? (
             <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
           ) : isPlaying ? (
             <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
