@@ -85,6 +85,7 @@ interface Props {
   transcriptStatus?: Record<number, string>;
   currentEpisodeId?: number | null;
   isCurrentEpisodePlaying?: boolean;
+  isCurrentEpisodeBuffering?: boolean;
   currentPositionSeconds?: number;
   currentDurationSeconds?: number;
 }
@@ -117,6 +118,7 @@ interface PodcastEpisodeRowProps {
   transcriptStatus?: string;
   isCurrentEpisode: boolean;
   isCurrentEpisodePlaying: boolean;
+  isCurrentEpisodeBuffering: boolean;
   currentPositionSeconds?: number;
   currentDurationSeconds?: number;
   isOffline: boolean;
@@ -215,6 +217,7 @@ function EpisodeCoverPlayButton({
   imageUrl,
   isCurrent,
   isPlaying,
+  isBuffering,
   isFinished,
   isDownloading,
   onPress,
@@ -222,6 +225,7 @@ function EpisodeCoverPlayButton({
   imageUrl?: string;
   isCurrent: boolean;
   isPlaying: boolean;
+  isBuffering: boolean;
   isFinished: boolean;
   isDownloading: boolean;
   onPress: () => void;
@@ -230,6 +234,7 @@ function EpisodeCoverPlayButton({
     <TouchableOpacity
       onPress={onPress}
       disabled={isDownloading}
+      accessibilityState={{ busy: isDownloading || isBuffering }}
       activeOpacity={0.9}
       className="relative h-10 w-10 overflow-hidden rounded-xl border"
       style={
@@ -256,6 +261,8 @@ function EpisodeCoverPlayButton({
       >
         {isDownloading ? (
           <ActivityIndicator size="small" color="#ffffff" />
+        ) : isBuffering ? (
+          <ActivityIndicator size="small" color="#ffffff" />
         ) : isPlaying ? (
           <Pause size={14} color="#ffffff" fill="#ffffff" />
         ) : isFinished ? (
@@ -274,6 +281,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   transcriptStatus,
   isCurrentEpisode,
   isCurrentEpisodePlaying,
+  isCurrentEpisodeBuffering,
   currentPositionSeconds,
   currentDurationSeconds,
   isOffline,
@@ -417,6 +425,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
             imageUrl={item.image_url || feedImageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisodePlaying}
+            isBuffering={isCurrentEpisodeBuffering}
             isFinished={isFinished}
             isDownloading={isDownloading}
             onPress={() => onPlayEpisode(playableEpisode)}
@@ -535,6 +544,7 @@ function areEpisodeRowsEqual(
     prev.transcriptStatus === next.transcriptStatus &&
     prev.isCurrentEpisode === next.isCurrentEpisode &&
     prev.isCurrentEpisodePlaying === next.isCurrentEpisodePlaying &&
+    prev.isCurrentEpisodeBuffering === next.isCurrentEpisodeBuffering &&
     prev.currentPositionSeconds === next.currentPositionSeconds &&
     prev.currentDurationSeconds === next.currentDurationSeconds &&
     prev.isOffline === next.isOffline &&
@@ -569,6 +579,7 @@ export const PodcastDetailView = ({
   transcriptStatus,
   currentEpisodeId,
   isCurrentEpisodePlaying,
+  isCurrentEpisodeBuffering,
   currentPositionSeconds,
   currentDurationSeconds,
 }: Props) => {
@@ -841,6 +852,9 @@ export const PodcastDetailView = ({
           isCurrentEpisode={isCurrentEpisode}
           isCurrentEpisodePlaying={
             isCurrentEpisode && Boolean(isCurrentEpisodePlaying)
+          }
+          isCurrentEpisodeBuffering={
+            isCurrentEpisode && Boolean(isCurrentEpisodeBuffering)
           }
           currentPositionSeconds={currentPositionSeconds}
           currentDurationSeconds={currentDurationSeconds}

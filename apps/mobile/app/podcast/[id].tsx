@@ -65,6 +65,7 @@ export default function PodcastDetailScreen() {
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
+  const isBuffering = usePodcastStore((state) => state.isBuffering);
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
@@ -416,6 +417,7 @@ export default function PodcastDetailScreen() {
         transcriptStatus={transcriptStatus}
         currentEpisodeId={currentEpisodeId}
         isCurrentEpisodePlaying={isPlaying}
+        isCurrentEpisodeBuffering={isBuffering}
         onPlayEpisode={(episode) => {
           void audioService.playEpisode(episode);
           router.push(

@@ -1,4 +1,11 @@
-import { View, Text, TouchableOpacity, Image, Pressable } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  Image,
+  Pressable,
+  ActivityIndicator,
+} from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import {
   usePodcastStore,
@@ -25,6 +32,7 @@ export default function PlayerBar() {
   const pathname = usePathname();
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
+  const isBuffering = usePodcastStore((state) => state.isBuffering);
 
   // Hide on player screen and auth screens
   const isHidden = shouldHideGlobalPlayerBar(pathname);
@@ -57,6 +65,11 @@ export default function PlayerBar() {
   const isTabScreen = isTabNavigatorPath(pathname);
 
   const bottomClass = isTabScreen ? "bottom-[85px]" : "bottom-6";
+  const playbackLabel = isBuffering
+    ? "Loading"
+    : isPlaying
+      ? "Playing"
+      : "Paused";
 
   return (
     <View className={`absolute ${bottomClass} left-0 right-0 px-3 z-50`}>
@@ -91,7 +104,7 @@ export default function PlayerBar() {
             className="text-accent-primary text-[10px] font-mono"
             numberOfLines={1}
           >
-            {isPlaying ? "Playing" : "Paused"} •{" "}
+            {playbackLabel} •{" "}
             {Math.floor(
               currentEpisode.duration_seconds
                 ? currentEpisode.duration_seconds / 60
@@ -103,10 +116,13 @@ export default function PlayerBar() {
 
         <TouchableOpacity
           onPress={togglePlay}
+          accessibilityState={{ busy: isBuffering }}
           className="w-8 h-8 rounded-full items-center justify-center mr-2"
           style={STYLE_PLAYER_PRIMARY_BUTTON}
         >
-          {isPlaying ? (
+          {isBuffering ? (
+            <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
+          ) : isPlaying ? (
             <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
           ) : (
             <Play

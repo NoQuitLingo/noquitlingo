@@ -1,0 +1,109 @@
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { usePodcastStore } from "@lumoralingo/store";
+
+vi.stubGlobal("React", React);
+
+vi.mock("react-native", async () => {
+  const React = await import("react");
+
+  const createHostComponent = (name: string) => {
+    const Component = React.forwardRef<any, any>((props, ref) =>
+      React.createElement(name, { ...props, ref }, props.children),
+    );
+    Component.displayName = name;
+    return Component;
+  };
+
+  return {
+    ActivityIndicator: createHostComponent("ActivityIndicator"),
+    Image: createHostComponent("Image"),
+    Pressable: createHostComponent("Pressable"),
+    Text: createHostComponent("Text"),
+    TouchableOpacity: createHostComponent("TouchableOpacity"),
+    View: createHostComponent("View"),
+  };
+});
+
+vi.mock("expo-router", () => ({
+  usePathname: () => "/podcast/1",
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock("lucide-react-native", () => ({
+  Music: (props: unknown) => React.createElement("Music", props),
+  Pause: (props: unknown) => React.createElement("Pause", props),
+  Play: (props: unknown) => React.createElement("Play", props),
+  X: (props: unknown) => React.createElement("X", props),
+}));
+
+vi.mock("../services/AudioService", () => ({
+  audioService: {
+    pause: vi.fn(),
+    resume: vi.fn(),
+    unload: vi.fn(),
+  },
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const originalConsoleError = console.error;
+const consoleErrorSpy = vi
+  .spyOn(console, "error")
+  .mockImplementation((...args: Parameters<typeof console.error>) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].includes("react-test-renderer is deprecated")
+    ) {
+      return;
+    }
+    originalConsoleError(...args);
+  });
+
+afterAll(() => {
+  consoleErrorSpy.mockRestore();
+});
+
+import PlayerBar from "./PlayerBar";
+
+const renderTree = (element: React.ReactElement) => {
+  let tree!: ReturnType<typeof create>;
+  act(() => {
+    tree = create(element);
+  });
+  return tree;
+};
+
+describe("PlayerBar podcast loading state", () => {
+  beforeEach(() => {
+    const store = usePodcastStore.getState();
+    store.reset();
+    store.setBuffering(false);
+    store.setEpisode({
+      id: 42,
+      title: "Loading episode",
+      audio_url: "https://example.com/audio.mp3",
+      duration_seconds: 600,
+    } as any);
+    store.setIsPlaying(false);
+    store.setBuffering(true);
+  });
+
+  it("shows loading instead of paused while the current episode is buffering", () => {
+    const tree = renderTree(<PlayerBar />);
+
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.children.some(
+            (child) => typeof child === "string" && child.includes("Loading"),
+          ),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(tree.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
+      0,
+    );
+  });
+});
