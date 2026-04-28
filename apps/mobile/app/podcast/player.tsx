@@ -4,12 +4,15 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { podcastApi } from "@lumoralingo/api";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Play,
@@ -20,8 +23,16 @@ import {
   Download,
   CheckCircle,
   Gauge,
+  Heart,
+  ListPlus,
+  Minus,
+  Plus,
 } from "lucide-react-native";
-import { formatDuration } from "@lumoralingo/shared";
+import {
+  formatDuration,
+  useFavoriteEpisodeIds,
+  usePodcastMutations,
+} from "@lumoralingo/shared";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -41,16 +52,11 @@ import {
   STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_ACTIVE,
   STYLE_PLAYER_SPEED_OPTION,
+  STYLE_TINT_DANGER,
+  STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
-import {
-  getPodcastPlayerCollapseFallback,
-  mobileRoutes,
-} from "../../src/navigation/routes";
-import {
-  getPodcastPlayerPrimaryActions,
-  getPodcastPlayerStatusLabel,
-  PODCAST_PLAYBACK_SPEED_OPTIONS,
-} from "../../src/features/podcast/playerControls";
+import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
+import { getPodcastPlayerStatusLabel } from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import {
@@ -58,8 +64,32 @@ import {
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
 import { surfaceStyles } from "../../src/styles/surfaces";
+import {
+  addEpisodeToPlaylist,
+  getPlaylists,
+} from "../../src/utils/podcastPlaylists";
 
 const PLAYER_ICON_COLOR = "#ffffff";
+const SPEED_MIN = 0.5;
+const SPEED_MAX = 2;
+const SPEED_STEP = 0.25;
+const SPEED_CENTER_WIDTH = 84;
+const SPEED_SIDE_BUTTON_WIDTH = 34;
+const SPEED_COLLAPSED_WIDTH = SPEED_CENTER_WIDTH;
+const SPEED_EXPANDED_WIDTH =
+  SPEED_CENTER_WIDTH + SPEED_SIDE_BUTTON_WIDTH * 2;
+
+const normalizePlaybackRate = (rate: number) =>
+  Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 100) / 100));
+
+const snapPlaybackRateToStep = (rate: number) =>
+  normalizePlaybackRate(Math.round(rate / SPEED_STEP) * SPEED_STEP);
+
+const formatPlaybackRateLabel = (rate: number) => {
+  const normalizedRate = normalizePlaybackRate(rate);
+  const fractionDigits = Number.isInteger(normalizedRate * 10) ? 1 : 2;
+  return `${normalizedRate.toFixed(fractionDigits)}x`;
+};
 
 export default function PodcastPlayerScreen() {
   const { episodeId, returnTo } = useLocalSearchParams<{
@@ -69,8 +99,17 @@ export default function PodcastPlayerScreen() {
   const router = useRouter();
   const id = parseInt(episodeId, 10);
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
-  const [openPanel, setOpenPanel] = useState<"speed" | null>(null);
-  const downloadScopeKey = useActiveMobilePersistenceScopeKey();
+  const [isSpeedExpanded, setIsSpeedExpanded] = useState(false);
+  const [favoriteLoading, setFavoriteLoading] = useState(false);
+  const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
+  const speedWidth = useRef(
+    new Animated.Value(SPEED_COLLAPSED_WIDTH),
+  ).current;
+  const scopeKey = useActiveMobilePersistenceScopeKey();
+  const podcastQueryOptions = useMemo(
+    () => ({ scopeKey, enabled: Boolean(scopeKey) }),
+    [scopeKey],
+  );
 
   // Guard against invalid ID
   if (!episodeId || isNaN(id)) {
@@ -96,7 +135,6 @@ export default function PodcastPlayerScreen() {
   const {
     data: episode,
     isLoading,
-    error,
   } = useQuery({
     queryKey: ["podcast", "episode", id],
     queryFn: () => podcastApi.getEpisode(id),
@@ -109,15 +147,23 @@ export default function PodcastPlayerScreen() {
   const { position, duration } = usePodcastStore(selectProgress);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
+  const { addFavorite, removeFavorite } = usePodcastMutations(
+    podcastQueryOptions,
+  );
+  const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
+  const favoriteIdSet = useMemo(
+    () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
+    [favoriteIds],
+  );
 
   // Download State
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
-  const download = getScopedPodcastDownload(downloadMap, id, downloadScopeKey);
+  const download = getScopedPodcastDownload(downloadMap, id, scopeKey);
   const activeDownload = getScopedPodcastActiveDownload(
     activeDownloadMap,
     id,
-    downloadScopeKey,
+    scopeKey,
   );
 
   // Display Episode: Prefer podcast store > downloaded episode > fetched from API
@@ -153,7 +199,25 @@ export default function PodcastPlayerScreen() {
     }
   }, [displayEpisode, currentEpisode]);
 
+  useEffect(() => {
+    setFavoriteOverride(null);
+  }, [favoriteIdSet, id]);
+
+  useEffect(() => {
+    Animated.timing(speedWidth, {
+      toValue: isSpeedExpanded ? SPEED_EXPANDED_WIDTH : SPEED_COLLAPSED_WIDTH,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [isSpeedExpanded, speedWidth]);
+
+  const collapseSpeedControl = () => {
+    setIsSpeedExpanded(false);
+  };
+
   const togglePlay = () => {
+    collapseSpeedControl();
     if (isPlaying) {
       void audioService.pause();
     } else {
@@ -162,15 +226,89 @@ export default function PodcastPlayerScreen() {
   };
 
   const seek = async (millis: number) => {
+    collapseSpeedControl();
     await audioService.seek(millis);
   };
 
   const setPlaybackRate = (rate: number) => {
     void audioService.setRate(rate);
-    setOpenPanel(null);
+  };
+
+  const currentPlaybackRate = normalizePlaybackRate(playbackRate);
+  const steppedPlaybackRate = snapPlaybackRateToStep(currentPlaybackRate);
+  const playbackRateLabel = formatPlaybackRateLabel(currentPlaybackRate);
+  const canDecreaseSpeed = steppedPlaybackRate > SPEED_MIN + 0.001;
+  const canIncreaseSpeed = steppedPlaybackRate < SPEED_MAX - 0.001;
+  const speedSideOpacity = speedWidth.interpolate({
+    inputRange: [SPEED_COLLAPSED_WIDTH, SPEED_EXPANDED_WIDTH],
+    outputRange: [0, 1],
+  });
+  const speedSideWidth = speedWidth.interpolate({
+    inputRange: [SPEED_COLLAPSED_WIDTH, SPEED_EXPANDED_WIDTH],
+    outputRange: [0, SPEED_SIDE_BUTTON_WIDTH],
+  });
+
+  const stepPlaybackRate = (direction: -1 | 1) => {
+    const nextRate = snapPlaybackRateToStep(
+      steppedPlaybackRate + direction * SPEED_STEP,
+    );
+    if (Math.abs(nextRate - steppedPlaybackRate) < 0.001) {
+      return;
+    }
+    setPlaybackRate(nextRate);
+  };
+
+  const handleAddToPlaylist = async () => {
+    collapseSpeedControl();
+    const playlists = await getPlaylists();
+    if (playlists.length === 0) {
+      Alert.alert(
+        "No playlists",
+        "Create a playlist first from Podcast > Playlists.",
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Add to playlist",
+      "Choose destination",
+      [
+        ...playlists.slice(0, 6).map((playlist) => ({
+          text: playlist.name,
+          onPress: async () => {
+            await addEpisodeToPlaylist(playlist.id, id);
+          },
+        })),
+        { text: "Cancel", style: "cancel" as const },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  const isFavorite = favoriteOverride ?? favoriteIdSet.has(id);
+
+  const handleToggleFavorite = async () => {
+    const nextFavorite = !isFavorite;
+
+    try {
+      collapseSpeedControl();
+      setFavoriteLoading(true);
+      setFavoriteOverride(nextFavorite);
+      if (nextFavorite) {
+        await addFavorite(id);
+      } else {
+        await removeFavorite(id);
+      }
+    } catch (error) {
+      setFavoriteOverride(!nextFavorite);
+      console.error(error);
+    } finally {
+      setFavoriteLoading(false);
+    }
   };
 
   const handleDownload = () => {
+    collapseSpeedControl();
     if (download) {
       downloadService.deleteDownload(id);
     } else if (displayEpisode) {
@@ -179,6 +317,7 @@ export default function PodcastPlayerScreen() {
   };
 
   const handleCollapse = () => {
+    collapseSpeedControl();
     if (router.canGoBack()) {
       router.back();
       return;
@@ -207,8 +346,6 @@ export default function PodcastPlayerScreen() {
     hasPlaybackTiming,
     isPlaying: isCurrentEpisode && isPlaying,
   });
-  const activeSpeed = playbackRate;
-  const primaryActions = getPodcastPlayerPrimaryActions({ playbackRate });
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
@@ -220,15 +357,7 @@ export default function PodcastPlayerScreen() {
         <Text className="text-text-muted text-xs font-bold tracking-widest">
           {playerStatusLabel}
         </Text>
-        <TouchableOpacity onPress={handleDownload}>
-          {download ? (
-            <CheckCircle color="#1b1f24" size={24} />
-          ) : activeDownload ? (
-            <ActivityIndicator size="small" color="#1b1f24" />
-          ) : (
-            <Download color="#1b1f24" size={24} />
-          )}
-        </TouchableOpacity>
+        <View className="h-6 w-6" />
       </View>
 
       <View className="flex-1 justify-center items-center px-8">
@@ -269,8 +398,145 @@ export default function PodcastPlayerScreen() {
           </Text>
         </View>
 
-        {/* Progress */}
+        {/* Actions */}
         <View className="w-full mb-6">
+          <View className="flex-row justify-end gap-2">
+            <View style={{ width: SPEED_EXPANDED_WIDTH, alignItems: "flex-end" }}>
+              <Animated.View
+                className="h-10 flex-row items-center overflow-hidden rounded-full border"
+                style={[
+                  { width: speedWidth },
+                  isSpeedExpanded
+                    ? STYLE_PLAYER_SPEED_ACTIVE
+                    : STYLE_PLAYER_SPEED_OPTION,
+                ]}
+              >
+                <Animated.View
+                  style={{ width: speedSideWidth, opacity: speedSideOpacity }}
+                >
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Decrease playback speed"
+                    accessibilityState={{ disabled: !canDecreaseSpeed }}
+                    disabled={!isSpeedExpanded || !canDecreaseSpeed}
+                    onPress={() => stepPlaybackRate(-1)}
+                    style={{
+                      width: SPEED_SIDE_BUTTON_WIDTH,
+                      height: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Minus
+                      size={15}
+                      color={
+                        canDecreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
+                      }
+                    />
+                  </TouchableOpacity>
+                </Animated.View>
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isSpeedExpanded }}
+                  onPress={() => setIsSpeedExpanded((current) => !current)}
+                  className="h-full flex-1 flex-row items-center justify-center gap-2"
+                >
+                  <Gauge
+                    size={15}
+                    color={isSpeedExpanded ? "#ffffff" : "#6b7280"}
+                  />
+                  <Text
+                    className={`font-mono text-xs font-bold ${
+                      isSpeedExpanded ? "text-white" : "text-text-primary"
+                    }`}
+                  >
+                    {playbackRateLabel}
+                  </Text>
+                </TouchableOpacity>
+
+                <Animated.View
+                  style={{ width: speedSideWidth, opacity: speedSideOpacity }}
+                >
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Increase playback speed"
+                    accessibilityState={{ disabled: !canIncreaseSpeed }}
+                    disabled={!isSpeedExpanded || !canIncreaseSpeed}
+                    onPress={() => stepPlaybackRate(1)}
+                    style={{
+                      width: SPEED_SIDE_BUTTON_WIDTH,
+                      height: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Plus
+                      size={15}
+                      color={
+                        canIncreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
+                      }
+                    />
+                  </TouchableOpacity>
+                </Animated.View>
+              </Animated.View>
+            </View>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ selected: isFavorite, busy: favoriteLoading }}
+              disabled={favoriteLoading}
+              onPress={() => {
+                void handleToggleFavorite();
+              }}
+              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
+              style={isFavorite ? STYLE_TINT_DANGER : STYLE_PLAYER_SPEED_OPTION}
+            >
+              {favoriteLoading ? (
+                <ActivityIndicator
+                  size="small"
+                  color={isFavorite ? "#dc2626" : "#6b7280"}
+                />
+              ) : (
+                <Heart
+                  size={15}
+                  color={isFavorite ? "#dc2626" : "#6b7280"}
+                  fill={isFavorite ? "#dc2626" : "none"}
+                />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => {
+                void handleAddToPlaylist();
+              }}
+              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
+              style={STYLE_TINT_PRIMARY}
+            >
+              <ListPlus size={16} color="#1b1f24" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ busy: !!activeDownload }}
+              onPress={handleDownload}
+              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
+              style={download ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION}
+            >
+              {download ? (
+                <CheckCircle color="#1b1f24" size={18} />
+              ) : activeDownload ? (
+                <ActivityIndicator size="small" color="#1b1f24" />
+              ) : (
+                <Download color="#6b7280" size={18} />
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Progress */}
+        <View className="w-full mb-8">
           <PodcastSeekBar
             positionMillis={position}
             durationMillis={duration}
@@ -284,92 +550,6 @@ export default function PodcastPlayerScreen() {
               {formatDuration((duration - position) / 60000)}
             </Text>
           </View>
-        </View>
-
-        {/* Actions */}
-        <View className="w-full mb-8">
-          <View className="flex-row justify-center gap-2">
-            {primaryActions.map((action) => (
-              <TouchableOpacity
-                key={action.key}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: openPanel === action.key }}
-                onPress={() =>
-                  setOpenPanel((current) =>
-                    current === action.key ? null : action.key,
-                  )
-                }
-                className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
-                style={
-                  openPanel === action.key
-                    ? STYLE_PLAYER_SPEED_ACTIVE
-                    : STYLE_PLAYER_SPEED_OPTION
-                }
-              >
-                <Gauge
-                  size={15}
-                  color={openPanel === action.key ? "#ffffff" : "#6b7280"}
-                />
-                <Text
-                  className={`text-xs font-bold ${
-                    openPanel === action.key ? "text-white" : "text-text-muted"
-                  }`}
-                >
-                  {action.label}
-                </Text>
-                <Text
-                  className={`font-mono text-xs font-bold ${
-                    openPanel === action.key ? "text-white" : "text-text-primary"
-                  }`}
-                >
-                  {action.value}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {openPanel === "speed" ? (
-            <View
-              className="mt-3 rounded-2xl border p-3"
-              style={STYLE_PLAYER_SPEED_OPTION}
-            >
-              <View className="mb-3 flex-row items-center justify-between">
-                <Text className="text-text-primary text-sm font-bold">
-                  Playback speed
-                </Text>
-                <Text className="text-text-muted text-xs">
-                  Applies to this and future episodes
-                </Text>
-              </View>
-              <View className="flex-row flex-wrap justify-center gap-2">
-                {PODCAST_PLAYBACK_SPEED_OPTIONS.map((speed) => {
-                  const selected = Math.abs(activeSpeed - speed) < 0.001;
-                  return (
-                    <TouchableOpacity
-                      key={speed}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => setPlaybackRate(speed)}
-                      className="h-9 min-w-[48px] rounded-full border px-3 items-center justify-center"
-                      style={
-                        selected
-                          ? STYLE_PLAYER_SPEED_ACTIVE
-                          : STYLE_PLAYER_SPEED_OPTION
-                      }
-                    >
-                      <Text
-                        className={`font-mono text-xs font-bold ${
-                          selected ? "text-white" : "text-text-secondary"
-                        }`}
-                      >
-                        {speed}x
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
         </View>
 
         {/* Controls */}
