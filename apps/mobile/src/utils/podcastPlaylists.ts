@@ -78,6 +78,29 @@ export async function createPlaylist(name: string): Promise<PodcastPlaylist> {
   return playlist;
 }
 
+export async function createPlaylistWithEpisode(
+  name: string,
+  episodeId: number,
+): Promise<PodcastPlaylist> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("Playlist name is required");
+  }
+
+  const now = new Date().toISOString();
+  const playlist: PodcastPlaylist = {
+    id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    name: trimmed,
+    createdAt: now,
+    updatedAt: now,
+    items: [{ episodeId, addedAt: now }],
+  };
+  const playlists = await loadRaw();
+  playlists.unshift(playlist);
+  await saveRaw(playlists);
+  return playlist;
+}
+
 export async function deletePlaylist(playlistId: string): Promise<void> {
   const playlists = (await loadRaw()).filter((p) => p.id !== playlistId);
   await saveRaw(playlists);

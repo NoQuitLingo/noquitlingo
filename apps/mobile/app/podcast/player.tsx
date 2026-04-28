@@ -4,7 +4,6 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
 } from "react-native";
@@ -58,6 +57,7 @@ import {
 import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
 import { getPodcastPlayerStatusLabel } from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
+import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import {
   getScopedPodcastActiveDownload,
@@ -66,7 +66,9 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
+  createPlaylistWithEpisode,
   getPlaylists,
+  type PodcastPlaylist,
 } from "../../src/utils/podcastPlaylists";
 
 const PLAYER_ICON_COLOR = "#ffffff";
@@ -102,9 +104,17 @@ export default function PodcastPlayerScreen() {
   const [isSpeedExpanded, setIsSpeedExpanded] = useState(false);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
   const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistSaving, setPlaylistSaving] = useState(false);
+  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
+    "success" | "error"
+  >("success");
+  const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const speedWidth = useRef(
     new Animated.Value(SPEED_COLLAPSED_WIDTH),
   ).current;
+  const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey, enabled: Boolean(scopeKey) }),
@@ -212,6 +222,14 @@ export default function PodcastPlayerScreen() {
     }).start();
   }, [isSpeedExpanded, speedWidth]);
 
+  useEffect(() => {
+    return () => {
+      if (playlistCloseTimer.current) {
+        clearTimeout(playlistCloseTimer.current);
+      }
+    };
+  }, []);
+
   const collapseSpeedControl = () => {
     setIsSpeedExpanded(false);
   };
@@ -260,29 +278,72 @@ export default function PodcastPlayerScreen() {
 
   const handleAddToPlaylist = async () => {
     collapseSpeedControl();
-    const playlists = await getPlaylists();
-    if (playlists.length === 0) {
-      Alert.alert(
-        "No playlists",
-        "Create a playlist first from Podcast > Playlists.",
-      );
-      return;
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+      playlistCloseTimer.current = null;
     }
+    setPlaylistFeedback(null);
+    setPlaylistFeedbackTone("success");
+    setPlaylists(await getPlaylists());
+    setPlaylistModalOpen(true);
+  };
 
-    Alert.alert(
-      "Add to playlist",
-      "Choose destination",
-      [
-        ...playlists.slice(0, 6).map((playlist) => ({
-          text: playlist.name,
-          onPress: async () => {
-            await addEpisodeToPlaylist(playlist.id, id);
-          },
-        })),
-        { text: "Cancel", style: "cancel" as const },
-      ],
-      { cancelable: true },
-    );
+  const handleClosePlaylistModal = () => {
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+      playlistCloseTimer.current = null;
+    }
+    setPlaylistFeedback(null);
+    setPlaylistModalOpen(false);
+  };
+
+  const schedulePlaylistModalClose = () => {
+    if (playlistCloseTimer.current) {
+      clearTimeout(playlistCloseTimer.current);
+    }
+    playlistCloseTimer.current = setTimeout(() => {
+      setPlaylistFeedback(null);
+      setPlaylistModalOpen(false);
+      playlistCloseTimer.current = null;
+    }, 650);
+  };
+
+  const handleSelectPlaylist = async (playlistId: string) => {
+    if (playlistSaving) return;
+
+    try {
+      setPlaylistSaving(true);
+      const playlist = await addEpisodeToPlaylist(playlistId, id);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedbackTone("success");
+      setPlaylistFeedback(`Added to ${playlist.name}`);
+      schedulePlaylistModalClose();
+    } catch (error) {
+      console.error(error);
+      setPlaylistFeedbackTone("error");
+      setPlaylistFeedback("Could not add this episode. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
+  };
+
+  const handleCreatePlaylistFromModal = async (name: string) => {
+    if (playlistSaving) return;
+
+    try {
+      setPlaylistSaving(true);
+      const playlist = await createPlaylistWithEpisode(name, id);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedbackTone("success");
+      setPlaylistFeedback(`Added to ${playlist.name}`);
+      schedulePlaylistModalClose();
+    } catch (error) {
+      console.error(error);
+      setPlaylistFeedbackTone("error");
+      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
   };
 
   const isFavorite = favoriteOverride ?? favoriteIdSet.has(id);
@@ -586,6 +647,17 @@ export default function PodcastPlayerScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone={playlistFeedbackTone}
+        onClose={handleClosePlaylistModal}
+        onCreatePlaylist={handleCreatePlaylistFromModal}
+        onSelectPlaylist={handleSelectPlaylist}
+      />
     </SafeAreaView>
   );
 }
