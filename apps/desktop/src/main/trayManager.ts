@@ -1,4 +1,4 @@
-import { Menu, Tray, nativeImage, type NativeImage } from "electron";
+import { Menu, Tray, nativeImage, screen, type NativeImage } from "electron";
 import type { DesktopTaskSummary } from "../shared/ipc";
 
 interface TrayManagerOptions {
@@ -22,6 +22,23 @@ export function createTrayManager({
 }: TrayManagerOptions) {
   let tray: Tray | null = null;
 
+  const getWindowsTrayScaleFactor = (): number => {
+    if (process.platform !== "win32") {
+      return 1;
+    }
+
+    try {
+      const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const scaleFactor = display.scaleFactor;
+      if (!Number.isFinite(scaleFactor) || scaleFactor <= 1) {
+        return 1;
+      }
+      return Math.min(scaleFactor, 4);
+    } catch {
+      return 1;
+    }
+  };
+
   const createFallbackTrayIcon = () => {
     const trayPngBase64 =
       "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR42mNgoAbgton9Tw4epAb8+PUHjNEVYxOnrQHoiskyAFkDWV7AxSYpDHC5iKRApNgAkrwwRJMyJQAAkcScbHCNwLAAAAAASUVORK5CYII=";
@@ -30,21 +47,31 @@ export function createTrayManager({
     );
   };
 
-  const normalizeTrayIcon = (icon: NativeImage): NativeImage => {
+  const normalizeTrayIcon = (icon: NativeImage, scaleFactor = 1): NativeImage => {
     if (icon.isEmpty()) {
       return createFallbackTrayIcon();
     }
 
     const targetSize = process.platform === "darwin" ? 18 : 16;
+    const rasterScaleFactor = process.platform === "win32" ? scaleFactor : 1;
+    const pixelSize = Math.max(
+      targetSize,
+      Math.round(targetSize * rasterScaleFactor),
+    );
     const resized = icon.resize({
-      width: targetSize,
-      height: targetSize,
+      width: pixelSize,
+      height: pixelSize,
       quality: "best",
     });
 
     const pngBuffer = resized.toPNG();
     if (pngBuffer.length > 0) {
-      const rasterIcon = nativeImage.createFromBuffer(pngBuffer);
+      const rasterIcon = nativeImage.createFromBuffer(
+        pngBuffer,
+        process.platform === "win32"
+          ? { scaleFactor: rasterScaleFactor }
+          : undefined,
+      );
       if (!rasterIcon.isEmpty()) {
         return rasterIcon;
       }
@@ -66,25 +93,40 @@ export function createTrayManager({
   };
 
   const resolveTrayIcon = () => {
-    const icon = resolveFirstAvailableIcon([
-      "tray-icon.png",
-      "tray-icon.ico",
-      "tray-icon.svg",
-      "app-icon.png",
-      "app-icon.ico",
-      "app-icon.svg",
-    ]);
+    const scaleFactor = getWindowsTrayScaleFactor();
+    const icon = resolveFirstAvailableIcon(
+      process.platform === "win32"
+        ? [
+            "tray-icon-win.png",
+            "tray-icon-win.ico",
+            "tray-icon-win.svg",
+            "tray-icon.png",
+            "tray-icon.ico",
+            "tray-icon.svg",
+            "app-icon.png",
+            "app-icon.ico",
+            "app-icon.svg",
+          ]
+        : [
+            "tray-icon.png",
+            "tray-icon.ico",
+            "tray-icon.svg",
+            "app-icon.png",
+            "app-icon.ico",
+            "app-icon.svg",
+          ],
+    );
 
     if (icon) {
-      return normalizeTrayIcon(icon);
+      return normalizeTrayIcon(icon, scaleFactor);
     }
 
     const processIcon = nativeImage.createFromPath(process.execPath);
     if (!processIcon.isEmpty()) {
-      return normalizeTrayIcon(processIcon);
+      return normalizeTrayIcon(processIcon, scaleFactor);
     }
 
-    return normalizeTrayIcon(createFallbackTrayIcon());
+    return normalizeTrayIcon(createFallbackTrayIcon(), scaleFactor);
   };
 
   const rebuildTrayMenu = (): void => {
