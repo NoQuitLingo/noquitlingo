@@ -104,9 +104,10 @@ describe("loadDiscoverSourceMetrics", () => {
         "https://cdn.example.com/two.jpg",
       ]),
     );
+    expect(getShelf).toHaveBeenCalledWith(9, { includeCover: true });
   });
 
-  it("preserves subscribed shelf counts when lightweight shelf has no covers", async () => {
+  it("preserves subscribed shelf counts when hydrated shelf has no covers", async () => {
     getShelf.mockResolvedValue({
       items: [{ cover_url: null }, { cover_url: null }],
     });
@@ -165,7 +166,7 @@ describe("loadDiscoverSourceMetrics", () => {
     );
   });
 
-  it("does not fetch remote items_url payloads for lightweight metrics", async () => {
+  it("fetches remote items_url payloads for lightweight preview covers", async () => {
     getDiscoverSourceDetail.mockResolvedValue({
       source: {
         detail_json: {
@@ -195,12 +196,47 @@ describe("loadDiscoverSourceMetrics", () => {
     });
 
     expect(result.discoverItemCountBySourceId).toEqual({
-      "reading:remote": null,
+      "reading:remote": 5,
     });
-    expect(result.discoverPreviewCoversBySourceId["reading:remote"]).toEqual(
-      [],
+    expect(
+      result.discoverPreviewCoversBySourceId["reading:remote"],
+    ).toEqual(
+      expect.arrayContaining([
+        "http://127.0.0.1:8000/covers/one.jpg",
+        "http://127.0.0.1:8000/covers/two.jpg",
+        "http://127.0.0.1:8000/covers/three.jpg",
+      ]),
     );
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(
+      "https://example.com/items.json",
+      expect.objectContaining({ credentials: "omit" }),
+    );
+  });
+
+  it("keeps discover detail counts when preview cover fetch fails", async () => {
+    getDiscoverSourceDetail.mockResolvedValue({
+      source: {
+        detail_json: {
+          item_count: 12,
+          items_url: "https://example.com/items.json",
+        },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+
+    const result = await loadDiscoverSourceMetrics({
+      effectiveDiscoverItems: [
+        discoverItem({ source_id: "reading:detail-with-preview" }),
+      ],
+      subscriptionBySourceId: new Map(),
+    });
+
+    expect(result.discoverItemCountBySourceId).toEqual({
+      "reading:detail-with-preview": 12,
+    });
+    expect(
+      result.discoverPreviewCoversBySourceId["reading:detail-with-preview"],
+    ).toEqual([]);
   });
 
   it("skips preview covers for podcast items", async () => {

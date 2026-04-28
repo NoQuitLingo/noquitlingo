@@ -34,6 +34,7 @@ import {
 import { buildSourceLibraryCacheScope } from "../sourceLibraryCacheScope";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceCoverUrl } from "../sourceCoverUrl";
+import { mergeShelfItemsWithCoverHydration } from "../sourceShelfCovers";
 import {
   shouldIncludeSubscriptionInLibrary,
   isBuiltinLocalSource,
@@ -230,7 +231,9 @@ export function SourcesScreen({
     discoverQuery,
     discoverQueryEnabled,
   );
-  const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId);
+  const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId, {
+    includeCover: false,
+  });
 
   const subscriptions = subscriptionsQuery.data?.items ?? EMPTY_SUBSCRIPTIONS;
   const discoverItems = discoverQueryState.data?.items ?? EMPTY_DISCOVER_ITEMS;
@@ -351,6 +354,19 @@ export function SourcesScreen({
     [activeSubId, effectiveSubscriptions],
   );
   const isPodcastSourceActive = activeSub?.source_type === "podcast";
+  const shelfCoverQuery = useSourceShelfQuery(cacheScopeKey, activeSubId, {
+    includeCover: true,
+    enabled:
+      activeTab === "library" && !isPodcastSourceActive && shelfItems.length > 0,
+  });
+  const displayShelfItems = useMemo(
+    () =>
+      mergeShelfItemsWithCoverHydration(
+        shelfItems,
+        shelfCoverQuery.data?.items ?? EMPTY_SHELF_ITEMS,
+      ),
+    [shelfCoverQuery.data?.items, shelfItems],
+  );
 
   const { discoverItemCountBySourceId, discoverPreviewCoversBySourceId } =
     useDiscoverSourceMetrics({
@@ -1078,7 +1094,7 @@ export function SourcesScreen({
                         }
                       }}
                     />
-                  ) : shelfLoading && shelfItems.length === 0 ? (
+                  ) : shelfLoading && displayShelfItems.length === 0 ? (
                     <View
                       style={styles.glassCard}
                       className="items-center px-4 py-6"
@@ -1088,7 +1104,7 @@ export function SourcesScreen({
                         Loading shelf items...
                       </Text>
                     </View>
-                  ) : shelfItems.length === 0 ? (
+                  ) : displayShelfItems.length === 0 ? (
                     <View style={styles.emptyCard} className="px-4 py-5">
                       <Text className="text-sm text-text-muted">
                         No items in this source shelf yet.
@@ -1109,7 +1125,7 @@ export function SourcesScreen({
                       ) : null}
 
                       <View style={styles.libraryGrid}>
-                        {shelfItems.map((item) => {
+                        {displayShelfItems.map((item) => {
                           const sortedEntries = Object.entries(
                             item.mode_capabilities ?? {},
                           ).sort((a, b) => {

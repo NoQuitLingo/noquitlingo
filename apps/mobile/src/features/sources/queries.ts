@@ -32,8 +32,24 @@ export const mobileSourcesQueryKeys = {
     [...mobileSourcesQueryKeys.base(cacheScopeKey), "discover", query.trim()] as const,
   podcastDetail: (cacheScopeKey: string, sourceId: string | null) =>
     [...mobileSourcesQueryKeys.base(cacheScopeKey), "podcast-detail", sourceId] as const,
-  shelf: (cacheScopeKey: string, subscriptionId: number | null) =>
-    [...mobileSourcesQueryKeys.base(cacheScopeKey), "shelf", subscriptionId] as const,
+  shelf: (
+    cacheScopeKey: string,
+    subscriptionId: number | null,
+    includeCover?: boolean,
+  ) => {
+    const baseKey = [
+      ...mobileSourcesQueryKeys.base(cacheScopeKey),
+      "shelf",
+      subscriptionId,
+    ] as const;
+    if (includeCover === undefined) {
+      return baseKey;
+    }
+    return [
+      ...baseKey,
+      includeCover ? "with-cover" : "lightweight",
+    ] as const;
+  },
 };
 
 export type PodcastSourceDetail = {
@@ -91,16 +107,22 @@ export function useSourceDiscoverQuery(
 export function useSourceShelfQuery(
   cacheScopeKey: string,
   subscriptionId: number | null,
+  options?: { includeCover?: boolean; enabled?: boolean },
 ) {
+  const includeCover = options?.includeCover === true;
   return useQuery({
-    queryKey: mobileSourcesQueryKeys.shelf(cacheScopeKey, subscriptionId),
+    queryKey: mobileSourcesQueryKeys.shelf(
+      cacheScopeKey,
+      subscriptionId,
+      includeCover,
+    ),
     queryFn: () =>
       withSourceQueryTimeout(
-        sourcesApi.getShelf(subscriptionId as number),
+        sourcesApi.getShelf(subscriptionId as number, { includeCover }),
         SOURCE_QUERY_TIMEOUT_MS,
         "Source shelf",
       ),
-    enabled: subscriptionId !== null,
+    enabled: subscriptionId !== null && (options?.enabled ?? true),
     retry: false,
   });
 }
