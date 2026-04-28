@@ -879,7 +879,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
 
         <Text className="text-text-muted text-xs text-center font-mono mb-8">
-          LumoraLingo v1.0.0 (Mobile)
+          Lumora Lingo v1.0.0 (Mobile)
         </Text>
       </ScrollView>
 

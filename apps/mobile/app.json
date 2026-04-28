@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "LumoraLingo",
+    "name": "Lumora Lingo",
     "slug": "lumoralingo-mobile",
     "scheme": "lumoralingo",
     "version": "1.0.0",
@@ -26,7 +26,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#1f3c88"
       },
       "edgeToEdgeEnabled": true,
       "package": "com.lumoralingo.practice",
