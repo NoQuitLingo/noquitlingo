@@ -13,6 +13,9 @@ import {
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
+import ReadingVirtualizedRenderer, {
+  type ReadingVirtualizedRendererHandle,
+} from "./ReadingVirtualizedRenderer";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
@@ -20,6 +23,7 @@ import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import type { SentenceRange } from "./readingNodes";
 
 interface SentenceItem {
   text: string;
@@ -56,6 +60,7 @@ interface ReaderViewProps {
   getCollocations?: (sentence: string) => Collocation[];
   loadCollocations?: (sentences: string[]) => void;
   prefetchCollocations?: (sentences: string[]) => void;
+  readerHandleRef?: RefObject<ReadingVirtualizedRendererHandle | null>;
 }
 
 /**
@@ -84,20 +89,15 @@ const ReaderView = ({
   getCollocations,
   loadCollocations,
   prefetchCollocations,
+  readerHandleRef,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
-
-  const handleScrollToTop = useCallback(() => {
-    const container = mainRef.current;
-    if (!container) {
-      return;
-    }
-    container.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-  }, []);
+  const [visibleSentenceRange, setVisibleSentenceRange] =
+    useState<SentenceRange | null>(null);
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
@@ -109,6 +109,32 @@ const ReaderView = ({
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
+  const useVirtualRenderer = blocksForDisplay.length > 0;
+  const allSentences = useMemo(() => {
+    const sentences: string[] = [];
+    blocksForDisplay.forEach((block) => {
+      if (
+        (block.type === "paragraph" || block.type === "audio_segment") &&
+        Array.isArray(block.sentences)
+      ) {
+        sentences.push(...block.sentences);
+      }
+    });
+    return sentences;
+  }, [blocksForDisplay]);
+
+  const handleScrollToTop = useCallback(() => {
+    if (useVirtualRenderer) {
+      readerHandleRef?.current?.scrollToTop();
+      return;
+    }
+
+    const container = mainRef.current;
+    if (!container) {
+      return;
+    }
+    container.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  }, [readerHandleRef, useVirtualRenderer]);
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =
@@ -119,6 +145,19 @@ const ReaderView = ({
           0,
         )
       : article?.sentences?.length || 0;
+
+  const handleVisibleSentenceRangeChange = useCallback(
+    (range: SentenceRange | null) => {
+      setVisibleSentenceRange(range);
+      setShowBackToTop(Boolean(range && range.start > 3));
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setVisibleSentenceRange(null);
+    setShowBackToTop(false);
+  }, [article.id]);
 
   // Progressive loading: Intersection Observer to load more sentences
   useEffect(() => {
@@ -177,7 +216,37 @@ const ReaderView = ({
 
   // Collocation loading: Load collocations for visible sentences
   useEffect(() => {
-    if (!article?.blocks || !loadCollocations) {
+    if (
+      !useVirtualRenderer ||
+      !visibleSentenceRange ||
+      !loadCollocations ||
+      allSentences.length === 0
+    ) {
+      return;
+    }
+
+    const loadStart = Math.max(0, visibleSentenceRange.start - 6);
+    const loadEnd = Math.min(
+      allSentences.length - 1,
+      visibleSentenceRange.end + 12,
+    );
+    const prefetchStart = loadEnd + 1;
+    const prefetchEnd = Math.min(allSentences.length, prefetchStart + 8);
+
+    loadCollocations(allSentences.slice(loadStart, loadEnd + 1));
+    if (prefetchCollocations && prefetchStart < prefetchEnd) {
+      prefetchCollocations(allSentences.slice(prefetchStart, prefetchEnd));
+    }
+  }, [
+    allSentences,
+    loadCollocations,
+    prefetchCollocations,
+    useVirtualRenderer,
+    visibleSentenceRange,
+  ]);
+
+  useEffect(() => {
+    if (useVirtualRenderer || !article?.blocks || !loadCollocations) {
       return;
     }
 
@@ -277,7 +346,7 @@ const ReaderView = ({
         window.clearTimeout(retryTimer);
       }
     };
-  }, [article, loadCollocations, prefetchCollocations]);
+  }, [article, loadCollocations, prefetchCollocations, useVirtualRenderer]);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -305,6 +374,10 @@ const ReaderView = ({
   }, []);
 
   useEffect(() => {
+    if (useVirtualRenderer) {
+      return;
+    }
+
     const container = mainRef.current;
     if (!container) {
       setShowBackToTop(false);
@@ -322,9 +395,13 @@ const ReaderView = ({
     return () => {
       container.removeEventListener("scroll", updateVisibility);
     };
-  }, [article.id]);
+  }, [article.id, useVirtualRenderer]);
 
   useEffect(() => {
+    if (useVirtualRenderer) {
+      return;
+    }
+
     const resumeRaw = Number(
       (article.metadata as Record<string, unknown> | undefined)
         ?.resume_sentence_index,
@@ -380,6 +457,7 @@ const ReaderView = ({
     setVisibleCount,
     totalContentCount,
     trackerRef,
+    useVirtualRenderer,
   ]);
 
   // Event delegation: handle clicks on article container
@@ -637,79 +715,112 @@ const ReaderView = ({
         {/* Article Text */}
         <main
           ref={mainRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
+          className={
+            useVirtualRenderer
+              ? "flex-1 min-h-0 overflow-hidden"
+              : "flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
+          }
         >
-          <article className="max-w-2xl mx-auto pb-32">
-            {/* Article Header - Cyber-Noir Style */}
-            <header className="mb-12 px-6">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[10px] font-bold uppercase tracking-widest">
-                  Reading Mode
-                </span>
-                <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1"></div>
-              </div>
-              <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
-                {article.title}
-              </h1>
-              <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-                <span>{article.sentence_count} SENTENCES</span>
-                <span className="text-text-muted/40">/</span>
-                <span>
-                  {(article.metadata?.filename || "")
-                    .split(".")
-                    .slice(0, 2)
-                    .join(" ")}
-                </span>
-              </div>
-            </header>
+          {useVirtualRenderer ? (
+            <ReadingVirtualizedRenderer
+              key={article.id}
+              ref={readerHandleRef}
+              articleId={article.id}
+              title={article.title}
+              filename={article.metadata?.filename}
+              sentenceCount={article.sentence_count}
+              blocks={blocksForDisplay}
+              highlightSet={effectiveHighlightSet}
+              studyWordSet={article.studyWordSet}
+              studyPhraseSet={article.studyPhraseSet}
+              knownWords={article.knownWords}
+              selectedWord={selectedWord}
+              showHighlights={true}
+              getCollocations={getCollocations}
+              unclearSentenceMap={article.unclearSentenceMap}
+              initialSentenceIndex={Number(
+                (article.metadata as Record<string, unknown> | undefined)
+                  ?.resume_sentence_index,
+              )}
+              trackerRef={trackerRef}
+              onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
+              onWordClick={onWordClick}
+              onSentenceClick={onSentenceClick}
+              onImageClick={onImageClick}
+            />
+          ) : (
+            <article className="max-w-2xl mx-auto pb-32">
+              {/* Article Header - Cyber-Noir Style */}
+              <header className="mb-12 px-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[10px] font-bold uppercase tracking-widest">
+                    Reading Mode
+                  </span>
+                  <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1"></div>
+                </div>
+                <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
+                  {article.title}
+                </h1>
+                <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
+                  <span>{article.sentence_count} SENTENCES</span>
+                  <span className="text-text-muted/40">/</span>
+                  <span>
+                    {(article.metadata?.filename || "")
+                      .split(".")
+                      .slice(0, 2)
+                      .join(" ")}
+                  </span>
+                </div>
+              </header>
 
-            {/* Content Rendering */}
-            {renderer ? (
-              <div className="px-4">
-                {renderer.render({
-                  bundle: {
-                    ...article,
-                    blocks: blocksForDisplay,
-                  },
-                  highlightSet: effectiveHighlightSet,
-                  studyWordSet: article.studyWordSet,
-                  studyPhraseSet: article.studyPhraseSet,
-                  knownWords: article.knownWords,
-                  showHighlights: true,
-                  getCollocations,
-                  unclearSentenceMap: article.unclearSentenceMap,
-                  onWordClick,
-                  onSentenceClick,
-                  onImageClick,
-                  trackerRef,
-                  visibleCount,
-                  metadata: article.metadata,
-                })}
-              </div>
-            ) : (
-              <div
-                className="prose prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
-                style={{ contain: "content" }}
-                data-selected-word={selectedWord || ""}
-                onClick={handleArticleClick}
-              >
-                {renderContent()}
+              {/* Content Rendering */}
+              {renderer ? (
+                <div className="px-4">
+                  {renderer.render({
+                    bundle: {
+                      ...article,
+                      blocks: blocksForDisplay,
+                    },
+                    highlightSet: effectiveHighlightSet,
+                    studyWordSet: article.studyWordSet,
+                    studyPhraseSet: article.studyPhraseSet,
+                    knownWords: article.knownWords,
+                    showHighlights: true,
+                    getCollocations,
+                    unclearSentenceMap: article.unclearSentenceMap,
+                    onWordClick,
+                    onSentenceClick,
+                    onImageClick,
+                    trackerRef,
+                    visibleCount,
+                    metadata: article.metadata,
+                  })}
+                </div>
+              ) : (
+                <div
+                  className="prose prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary px-4"
+                  style={{ contain: "content" }}
+                  data-selected-word={selectedWord || ""}
+                  onClick={handleArticleClick}
+                >
+                  {renderContent()}
 
-                {/* Sentinel element for Intersection Observer */}
-                {visibleCount < totalContentCount && (
-                  <div
-                    ref={sentinelRef}
-                    className="flex justify-center py-4 text-text-muted"
-                  >
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span className="ml-2 text-xs font-mono">
-                      Loading more...
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </article>
+                  {/* Sentinel element for Intersection Observer */}
+                  {visibleCount < totalContentCount && (
+                    <div
+                      ref={sentinelRef}
+                      className="flex justify-center py-4 text-text-muted"
+                    >
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span className="ml-2 text-xs font-mono">
+                        Loading more...
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          )}
         </main>
 
         {showBackToTop && (

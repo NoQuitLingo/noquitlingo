@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
+import type { ReadingVirtualizedRendererHandle } from "./ReadingVirtualizedRenderer";
 import WordInspector from "./WordInspector";
 import SentenceInspector from "./SentenceInspector";
 import Lightbox from "./Lightbox";
@@ -54,7 +55,7 @@ import {
   READING_REVIEW_PANEL_Z_CLASS,
 } from "./reviewState";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
-import { filterCollocationsByLevel } from "../content/shared/collocationDifficulty";
+import { createCollocationFilterCache } from "./collocationFilterCache";
 import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
@@ -367,6 +368,8 @@ const ReadingMode = () => {
 
   // Reading session tracking
   const trackerRef = useRef<ReadingTracker | null>(null);
+  const readerHandleRef = useRef<ReadingVirtualizedRendererHandle | null>(null);
+  const collocationFilterCacheRef = useRef(createCollocationFilterCache());
   const articleLoadEpochRef = useRef(0);
   const jumpRetryTimerRef = useRef<number | null>(null);
   const reviewSessionRequestEpochRef = useRef(0);
@@ -401,6 +404,19 @@ const ReadingMode = () => {
     null,
   );
   const { addToast } = useToast();
+
+  const getFilteredCollocations = useCallback(
+    (sentence: string) => {
+      const rawCollocations = getCollocations(sentence) || [];
+      return collocationFilterCacheRef.current.get(
+        sentence,
+        rawCollocations,
+        settings.collocationDisplayLevel || "core",
+      );
+    },
+    [getCollocations, settings.collocationDisplayLevel],
+  );
+
   // Fetch available books
   const fetchBooks = useCallback(async (preferredBookId?: string) => {
     try {
@@ -546,6 +562,7 @@ const ReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
         setSelectedArticle(data);
+        collocationFilterCacheRef.current.clear();
         setReviewSignals({});
         setReviewSessionId(null);
         setLookupSidebarMobileOpen(false);
@@ -828,6 +845,11 @@ const ReadingMode = () => {
   const jumpToSentence = useCallback(
     (sentenceIndex: number) => {
       const targetIndex = Math.max(0, Math.floor(sentenceIndex));
+      if (readerHandleRef.current) {
+        readerHandleRef.current.scrollToSentence(targetIndex, "center");
+        return;
+      }
+
       setVisibleCount((prev) => Math.max(prev, targetIndex + 1));
 
       const tryScroll = () => {
@@ -1402,22 +1424,10 @@ const ReadingMode = () => {
         }
         calibrationBanner={calibrationBanner}
         onDismissCalibrationBanner={() => setCalibrationBannerDismissed(true)}
-        getCollocations={(sentence) =>
-          filterCollocationsByLevel(
-            (getCollocations(sentence) || []).map((item) => ({
-              reasoning: item.reasoning,
-              text: item.text,
-              key_word: item.key_word || "",
-              start_word_idx: item.start_word_idx,
-              end_word_idx: item.end_word_idx,
-              difficulty: item.difficulty,
-              confidence: item.confidence,
-            })),
-            settings.collocationDisplayLevel || "core",
-          )
-        }
+        getCollocations={getFilteredCollocations}
         loadCollocations={loadCollocations}
         prefetchCollocations={prefetchCollocations}
+        readerHandleRef={readerHandleRef}
       />
 
       {!lookupSidebarOpen && (

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+
+import type { ContentBlock } from "../content/types";
+import { getSentenceRangeForNodes, normalizeReadingNodes } from "./readingNodes";
+
+describe("normalizeReadingNodes", () => {
+  const blocks: ContentBlock[] = [
+    { type: "heading", text: "Chapter 1", level: 2 },
+    { type: "paragraph", sentences: ["First.", "Second."] },
+    { type: "image", image_path: "images/one.png", alt: "One" },
+    { type: "paragraph", sentences: ["Third."] },
+    { type: "subtitle", text: "A note" },
+  ];
+
+  it("maps global sentence indexes to paragraph node indexes", () => {
+    const normalized = normalizeReadingNodes(blocks);
+
+    expect(normalized.totalSentenceCount).toBe(3);
+    expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "heading",
+      "paragraph",
+      "image",
+      "paragraph",
+      "subtitle",
+    ]);
+    expect(normalized.sentenceToNodeIndex[0]).toBe(1);
+    expect(normalized.sentenceToNodeIndex[1]).toBe(1);
+    expect(normalized.sentenceToNodeIndex[2]).toBe(3);
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      sentenceStartIndex: 0,
+      sentenceEndIndex: 1,
+    });
+  });
+
+  it("resolves a visible virtual-node range to the covered sentence range", () => {
+    const normalized = normalizeReadingNodes(blocks);
+
+    expect(getSentenceRangeForNodes(normalized.nodes, 1, 3)).toEqual({
+      start: 0,
+      end: 2,
+    });
+    expect(getSentenceRangeForNodes(normalized.nodes, 0, 0)).toBeNull();
+  });
+
+  it("splits large paragraphs into bounded sentence chunks", () => {
+    const normalized = normalizeReadingNodes([
+      {
+        type: "paragraph",
+        sentences: ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven."],
+      },
+    ]);
+
+    expect(normalized.nodes).toHaveLength(3);
+    expect(normalized.nodes[0]).toMatchObject({
+      kind: "paragraph",
+      sentenceStartIndex: 0,
+      sentenceEndIndex: 2,
+    });
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      sentenceStartIndex: 3,
+      sentenceEndIndex: 5,
+    });
+    expect(normalized.nodes[2]).toMatchObject({
+      kind: "paragraph",
+      sentenceStartIndex: 6,
+      sentenceEndIndex: 6,
+    });
+    expect(normalized.sentenceToNodeIndex[6]).toBe(2);
+  });
+});

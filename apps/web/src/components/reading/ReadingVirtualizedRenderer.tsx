@@ -1,0 +1,377 @@
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
+import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
+
+import type {
+  Collocation,
+  ContentBlock,
+  ReadingTrackerRef,
+  UnclearSentenceInfo,
+} from "../content/types";
+import { SentenceBlock } from "../content/shared";
+import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import MemoizedImage from "./MemoizedImage";
+import { resolveReadingClickAction } from "./clickDelegation";
+import {
+  getSentenceRangeForNodes,
+  normalizeReadingNodes,
+  type ReadingNode,
+  type SentenceRange,
+} from "./readingNodes";
+
+export interface ReadingVirtualizedRendererHandle {
+  scrollToSentence: (
+    sentenceIndex: number,
+    align?: "start" | "center" | "end",
+    behavior?: "auto" | "smooth",
+  ) => void;
+  scrollToTop: () => void;
+}
+
+interface ReadingVirtualizedRendererProps {
+  articleId: string;
+  title: string;
+  filename?: string;
+  sentenceCount?: number;
+  blocks: ContentBlock[];
+  highlightSet?: Set<string>;
+  studyWordSet?: Set<string>;
+  studyPhraseSet?: Set<string>;
+  knownWords?: Set<string>;
+  selectedWord?: string | null;
+  showHighlights?: boolean;
+  getCollocations?: (sentence: string) => Collocation[];
+  unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
+  initialSentenceIndex?: number;
+  trackerRef?: React.RefObject<ReadingTrackerRef | null>;
+  onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
+  onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
+  onImageClick: (src: string, alt?: string, caption?: string) => void;
+}
+
+const clampSentenceIndex = (value: number | undefined): number => {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.floor(value || 0));
+};
+
+const getHeadingClassName = (level?: number): string => {
+  if (level === 1) {
+    return "text-3xl font-serif text-text-primary mt-10 mb-6";
+  }
+  if (level === 2) {
+    return "text-2xl font-serif text-text-primary mt-8 mb-4";
+  }
+  return "text-xl font-serif text-text-secondary mt-6 mb-3";
+};
+
+const ArticleHeader = ({
+  title,
+  sentenceCount,
+  filename,
+}: {
+  title: string;
+  sentenceCount?: number;
+  filename?: string;
+}) => (
+  <header className="mx-auto mb-12 max-w-2xl px-10 pt-12">
+    <div className="flex items-center gap-3 mb-6">
+      <span className="px-2 py-0.5 rounded bg-accent-primary/20 text-accent-primary border border-accent-primary/30 text-[10px] font-bold uppercase tracking-widest">
+        Reading Mode
+      </span>
+      <div className="h-px bg-gradient-to-r from-accent-primary/30 to-transparent flex-1" />
+    </div>
+    <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
+      {title}
+    </h1>
+    <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
+      <span>{sentenceCount || 0} SENTENCES</span>
+      {filename && (
+        <>
+          <span className="text-text-muted/40">/</span>
+          <span>{filename.split(".").slice(0, 2).join(" ")}</span>
+        </>
+      )}
+    </div>
+  </header>
+);
+
+const Footer = () => <div className="h-32" />;
+
+const ReadingVirtualizedRenderer = forwardRef<
+  ReadingVirtualizedRendererHandle,
+  ReadingVirtualizedRendererProps
+>(function ReadingVirtualizedRenderer(
+  {
+    articleId,
+    title,
+    filename,
+    sentenceCount,
+    blocks,
+    highlightSet,
+    studyWordSet,
+    studyPhraseSet,
+    knownWords,
+    selectedWord,
+    showHighlights = true,
+    getCollocations,
+    unclearSentenceMap = {},
+    initialSentenceIndex,
+    trackerRef,
+    onVisibleSentenceRangeChange,
+    onWordClick,
+    onSentenceClick,
+    onImageClick,
+  },
+  ref,
+) {
+  const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  const scrollerElementRef = useRef<HTMLElement | null>(null);
+  const lastRangeKeyRef = useRef<string>("");
+  const normalized = useMemo(() => normalizeReadingNodes(blocks), [blocks]);
+  const initialNodeIndex =
+    normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] || 0;
+
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      const target = event.target as HTMLElement;
+      const action = resolveReadingClickAction(target, event.currentTarget);
+      if (!action) return;
+
+      if (action.type === "sentence") {
+        onSentenceClick?.(action.sentence, {
+          unclear_choice: action.unclearChoice,
+        });
+        return;
+      }
+
+      if (action.word.length < 2) return;
+
+      onWordClick(action.word, action.sentence, action.keyWord);
+      trackerRef?.current?.onWordClick();
+    },
+    [onSentenceClick, onWordClick, trackerRef],
+  );
+
+  const publishVisibleRange = useCallback(
+    (range: SentenceRange | null) => {
+      const key = range ? `${range.start}:${range.end}` : "null";
+      if (lastRangeKeyRef.current === key) {
+        return;
+      }
+      lastRangeKeyRef.current = key;
+      onVisibleSentenceRangeChange?.(range);
+      if (range) {
+        trackerRef?.current?.onSentenceView(range.start);
+      }
+    },
+    [onVisibleSentenceRangeChange, trackerRef],
+  );
+
+  const handleRangeChanged = useCallback(
+    (range: ListRange) => {
+      publishVisibleRange(
+        getSentenceRangeForNodes(
+          normalized.nodes,
+          range.startIndex,
+          range.endIndex,
+        ),
+      );
+    },
+    [normalized.nodes, publishVisibleRange],
+  );
+
+  const centerRenderedSentence = useCallback(
+    (
+      sentenceIndex: number,
+      align: "start" | "center" | "end",
+      behavior: "auto" | "smooth",
+    ) => {
+      const selector = `[data-sentence-idx="${sentenceIndex}"]`;
+      const scrollRenderedTarget = () => {
+        const target = scrollerElementRef.current?.querySelector<HTMLElement>(
+          selector,
+        );
+        target?.scrollIntoView({ block: align, behavior });
+      };
+
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(scrollRenderedTarget);
+      });
+    },
+    [],
+  );
+
+  const scrollToSentence = useCallback(
+    (
+      sentenceIndex: number,
+      align: "start" | "center" | "end" = "center",
+      behavior: "auto" | "smooth" = "smooth",
+    ) => {
+      const safeIndex = clampSentenceIndex(sentenceIndex);
+      const nodeIndex = normalized.sentenceToNodeIndex[safeIndex];
+      if (nodeIndex === undefined) {
+        return;
+      }
+      virtuosoRef.current?.scrollToIndex({
+        index: nodeIndex,
+        align,
+        behavior,
+      });
+      centerRenderedSentence(safeIndex, align, behavior);
+      trackerRef?.current?.onSentenceView(safeIndex);
+    },
+    [centerRenderedSentence, normalized.sentenceToNodeIndex, trackerRef],
+  );
+
+  useEffect(() => {
+    const resumeIndex = clampSentenceIndex(initialSentenceIndex);
+    if (resumeIndex <= 0) {
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      scrollToSentence(resumeIndex, "center", "auto");
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [articleId, initialSentenceIndex, scrollToSentence]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToSentence,
+      scrollToTop: () => {
+        virtuosoRef.current?.scrollToIndex({
+          index: 0,
+          align: "start",
+          behavior: "smooth",
+        });
+      },
+    }),
+    [scrollToSentence],
+  );
+
+  const renderNode = useCallback(
+    (node: ReadingNode) => {
+      if (node.kind === "heading") {
+        return <div className={getHeadingClassName(node.level)}>{node.text}</div>;
+      }
+
+      if (node.kind === "subtitle") {
+        return (
+          <div className="text-lg italic text-text-secondary mb-4 font-serif">
+            {node.text}
+          </div>
+        );
+      }
+
+      if (node.kind === "image") {
+        if (!node.imagePath) return null;
+        const imgUrl = buildContentAssetUrl(articleId, node.imagePath);
+        return (
+          <MemoizedImage
+            src={imgUrl}
+            alt={node.alt}
+            caption={node.caption}
+            onImageClick={onImageClick}
+          />
+        );
+      }
+
+      return (
+        <div className="mb-4" onClick={handleClick}>
+          {node.sentences.map((sentence, sentenceOffset) => {
+            const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
+            const collocations = getCollocations?.(sentence) || [];
+            return (
+              <span
+                key={`s-${sentenceIndex}`}
+                data-sentence-idx={sentenceIndex}
+                data-sentence-text={sentence}
+              >
+                <SentenceBlock
+                  text={sentence}
+                  highlightSet={highlightSet}
+                  studyWordSet={studyWordSet}
+                  studyPhraseSet={studyPhraseSet}
+                  knownWords={knownWords}
+                  showHighlights={showHighlights}
+                  collocations={collocations}
+                  unclearInfo={unclearSentenceMap[sentenceIndex]}
+                />{" "}
+              </span>
+            );
+          })}
+        </div>
+      );
+    },
+    [
+      articleId,
+      getCollocations,
+      handleClick,
+      highlightSet,
+      knownWords,
+      onImageClick,
+      showHighlights,
+      studyPhraseSet,
+      studyWordSet,
+      unclearSentenceMap,
+    ],
+  );
+
+  const components = useMemo(
+    () => ({
+      Header: () => (
+        <ArticleHeader
+          title={title}
+          sentenceCount={sentenceCount}
+          filename={filename}
+        />
+      ),
+      Footer,
+    }),
+    [filename, sentenceCount, title],
+  );
+
+  if (normalized.nodes.length === 0) {
+    return null;
+  }
+
+  return (
+    <Virtuoso
+      ref={virtuosoRef}
+      scrollerRef={(node) => {
+        scrollerElementRef.current = node instanceof HTMLElement ? node : null;
+      }}
+      className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 custom-scrollbar"
+      totalCount={normalized.nodes.length}
+      computeItemKey={(index) => normalized.nodes[index]?.nodeId || index}
+      defaultItemHeight={96}
+      overscan={{ main: 720, reverse: 480 }}
+      increaseViewportBy={{ top: 420, bottom: 640 }}
+      initialTopMostItemIndex={initialNodeIndex}
+      rangeChanged={handleRangeChanged}
+      components={components}
+      itemContent={(index) => (
+        <div
+          className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
+          style={{ contain: "content" }}
+          data-selected-word={selectedWord || ""}
+        >
+          {renderNode(normalized.nodes[index])}
+        </div>
+      )}
+    />
+  );
+});
+
+export default ReadingVirtualizedRenderer;

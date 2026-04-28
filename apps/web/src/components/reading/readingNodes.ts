@@ -1,0 +1,163 @@
+import type { ContentBlock } from "../content/types";
+
+export type ReadingNode =
+  | {
+      kind: "heading";
+      nodeId: string;
+      blockIndex: number;
+      text: string;
+      level?: number;
+    }
+  | {
+      kind: "subtitle";
+      nodeId: string;
+      blockIndex: number;
+      text: string;
+    }
+  | {
+      kind: "image";
+      nodeId: string;
+      blockIndex: number;
+      imagePath: string;
+      alt?: string;
+      caption?: string;
+    }
+  | {
+      kind: "paragraph";
+      nodeId: string;
+      blockIndex: number;
+      sentences: string[];
+      sentenceStartIndex: number;
+      sentenceEndIndex: number;
+    };
+
+export interface NormalizedReadingNodes {
+  nodes: ReadingNode[];
+  sentenceToNodeIndex: Record<number, number>;
+  totalSentenceCount: number;
+}
+
+const MAX_SENTENCES_PER_PARAGRAPH_NODE = 3;
+
+const normalizeSentences = (sentences?: string[]): string[] =>
+  (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
+
+export function normalizeReadingNodes(
+  blocks: ContentBlock[] = [],
+): NormalizedReadingNodes {
+  const nodes: ReadingNode[] = [];
+  const sentenceToNodeIndex: Record<number, number> = {};
+  let sentenceIndex = 0;
+
+  blocks.forEach((block, blockIndex) => {
+    if (block.type === "paragraph" || block.type === "audio_segment") {
+      const sentences = normalizeSentences(block.sentences);
+      if (!sentences.length) {
+        return;
+      }
+
+      for (
+        let localStart = 0;
+        localStart < sentences.length;
+        localStart += MAX_SENTENCES_PER_PARAGRAPH_NODE
+      ) {
+        const chunk = sentences.slice(
+          localStart,
+          localStart + MAX_SENTENCES_PER_PARAGRAPH_NODE,
+        );
+        const nodeIndex = nodes.length;
+        const sentenceStartIndex = sentenceIndex + localStart;
+        const sentenceEndIndex = sentenceStartIndex + chunk.length - 1;
+
+        nodes.push({
+          kind: "paragraph",
+          nodeId: `paragraph:${blockIndex}:${localStart}`,
+          blockIndex,
+          sentences: chunk,
+          sentenceStartIndex,
+          sentenceEndIndex,
+        });
+
+        for (
+          let index = sentenceStartIndex;
+          index <= sentenceEndIndex;
+          index++
+        ) {
+          sentenceToNodeIndex[index] = nodeIndex;
+        }
+      }
+
+      sentenceIndex += sentences.length;
+      return;
+    }
+
+    if (block.type === "heading") {
+      nodes.push({
+        kind: "heading",
+        nodeId: `heading:${blockIndex}`,
+        blockIndex,
+        text: block.text || "",
+        level: block.level,
+      });
+      return;
+    }
+
+    if (block.type === "subtitle") {
+      nodes.push({
+        kind: "subtitle",
+        nodeId: `subtitle:${blockIndex}`,
+        blockIndex,
+        text: block.text || "",
+      });
+      return;
+    }
+
+    if (block.type === "image") {
+      nodes.push({
+        kind: "image",
+        nodeId: `image:${blockIndex}`,
+        blockIndex,
+        imagePath: block.image_path || "",
+        alt: block.alt,
+        caption: block.caption,
+      });
+    }
+  });
+
+  return {
+    nodes,
+    sentenceToNodeIndex,
+    totalSentenceCount: sentenceIndex,
+  };
+}
+
+export interface SentenceRange {
+  start: number;
+  end: number;
+}
+
+export function getSentenceRangeForNodes(
+  nodes: ReadingNode[],
+  startNodeIndex: number,
+  endNodeIndex: number,
+): SentenceRange | null {
+  const safeStart = Math.max(0, Math.floor(startNodeIndex));
+  const safeEnd = Math.min(nodes.length - 1, Math.floor(endNodeIndex));
+  if (safeStart > safeEnd) {
+    return null;
+  }
+
+  let start: number | null = null;
+  let end: number | null = null;
+
+  for (let index = safeStart; index <= safeEnd; index++) {
+    const node = nodes[index];
+    if (!node || node.kind !== "paragraph") {
+      continue;
+    }
+    start = start === null ? node.sentenceStartIndex : Math.min(start, node.sentenceStartIndex);
+    end = end === null ? node.sentenceEndIndex : Math.max(end, node.sentenceEndIndex);
+  }
+
+  return start === null || end === null ? null : { start, end };
+}
