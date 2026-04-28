@@ -15,6 +15,24 @@ import { isBuiltinLocalSource } from "../sourceLibraryVisibility";
 export type SourceTab = "discover" | "library";
 export type DiscoverSourceFilter = "all" | "reading" | "podcast" | "audiobook";
 
+export function shouldShowInitialSourcesLoading({
+  activeTab,
+  subscriptionsLoading,
+  downloadsLoading,
+  discoverLoading,
+}: {
+  activeTab: SourceTab;
+  subscriptionsLoading: boolean;
+  downloadsLoading: boolean;
+  discoverLoading: boolean;
+}) {
+  const libraryLoading = subscriptionsLoading || downloadsLoading;
+  if (activeTab === "discover") {
+    return libraryLoading || discoverLoading;
+  }
+  return libraryLoading;
+}
+
 export const DISCOVER_FILTERS: Array<{
   id: DiscoverSourceFilter;
   label: string;

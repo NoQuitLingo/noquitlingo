@@ -1,6 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { sourcesApi } from "@lumoralingo/api";
 
+const SOURCE_QUERY_TIMEOUT_MS = 12_000;
+
+export function withSourceQueryTimeout<T>(
+  request: Promise<T>,
+  timeoutMs = SOURCE_QUERY_TIMEOUT_MS,
+  label = "Source request",
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
+  return Promise.race([request, timeout]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  });
+}
+
 export const mobileSourcesQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-sources", cacheScopeKey] as const,
   subscriptions: (cacheScopeKey: string) =>
@@ -25,22 +46,45 @@ export type PodcastSourceDetail = {
 export function useSourceSubscriptionsQuery(cacheScopeKey: string) {
   return useQuery({
     queryKey: mobileSourcesQueryKeys.subscriptions(cacheScopeKey),
-    queryFn: () => sourcesApi.listSubscriptions(),
+    queryFn: () =>
+      withSourceQueryTimeout(
+        sourcesApi.listSubscriptions(),
+        SOURCE_QUERY_TIMEOUT_MS,
+        "Source subscriptions",
+      ),
+    retry: false,
   });
 }
 
 export function useSourceDownloadsQuery(cacheScopeKey: string) {
   return useQuery({
     queryKey: mobileSourcesQueryKeys.downloads(cacheScopeKey),
-    queryFn: () => sourcesApi.listDownloads(),
+    queryFn: () =>
+      withSourceQueryTimeout(
+        sourcesApi.listDownloads(),
+        SOURCE_QUERY_TIMEOUT_MS,
+        "Source downloads",
+      ),
+    retry: false,
   });
 }
 
-export function useSourceDiscoverQuery(cacheScopeKey: string, query: string) {
+export function useSourceDiscoverQuery(
+  cacheScopeKey: string,
+  query: string,
+  enabled = true,
+) {
   const normalizedQuery = query.trim();
   return useQuery({
     queryKey: mobileSourcesQueryKeys.discover(cacheScopeKey, normalizedQuery),
-    queryFn: () => sourcesApi.discoverSources(normalizedQuery || undefined),
+    queryFn: () =>
+      withSourceQueryTimeout(
+        sourcesApi.discoverSources(normalizedQuery || undefined),
+        SOURCE_QUERY_TIMEOUT_MS,
+        "Discover sources",
+      ),
+    enabled,
+    retry: false,
   });
 }
 
@@ -50,8 +94,14 @@ export function useSourceShelfQuery(
 ) {
   return useQuery({
     queryKey: mobileSourcesQueryKeys.shelf(cacheScopeKey, subscriptionId),
-    queryFn: () => sourcesApi.getShelf(subscriptionId as number),
+    queryFn: () =>
+      withSourceQueryTimeout(
+        sourcesApi.getShelf(subscriptionId as number),
+        SOURCE_QUERY_TIMEOUT_MS,
+        "Source shelf",
+      ),
     enabled: subscriptionId !== null,
+    retry: false,
   });
 }
 
@@ -63,9 +113,14 @@ export function usePodcastSourceDetailQuery(
   return useQuery({
     queryKey: mobileSourcesQueryKeys.podcastDetail(cacheScopeKey, sourceId ?? null),
     queryFn: async (): Promise<PodcastSourceDetail | null> => {
-      const response = await sourcesApi.getDiscoverSourceDetail(sourceId as string);
+      const response = await withSourceQueryTimeout(
+        sourcesApi.getDiscoverSourceDetail(sourceId as string),
+        SOURCE_QUERY_TIMEOUT_MS,
+        "Podcast source detail",
+      );
       return (response?.source?.detail_json || null) as PodcastSourceDetail | null;
     },
     enabled: sourceType === "podcast" && !!sourceId,
+    retry: false,
   });
 }

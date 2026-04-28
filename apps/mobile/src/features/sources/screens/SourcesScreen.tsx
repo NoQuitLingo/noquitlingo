@@ -65,6 +65,7 @@ import {
   getSubscriptionLabel,
   parseSourceFilter,
   parseSourceTab,
+  shouldShowInitialSourcesLoading,
   statusRank,
 } from "./SourcesScreen.helpers";
 import {
@@ -223,7 +224,12 @@ export function SourcesScreen({
 
   const subscriptionsQuery = useSourceSubscriptionsQuery(cacheScopeKey);
   const downloadsQuery = useSourceDownloadsQuery(cacheScopeKey);
-  const discoverQueryState = useSourceDiscoverQuery(cacheScopeKey, discoverQuery);
+  const discoverQueryEnabled = activeTab === "discover";
+  const discoverQueryState = useSourceDiscoverQuery(
+    cacheScopeKey,
+    discoverQuery,
+    discoverQueryEnabled,
+  );
   const shelfQuery = useSourceShelfQuery(cacheScopeKey, activeSubId);
 
   const subscriptions = subscriptionsQuery.data?.items ?? EMPTY_SUBSCRIPTIONS;
@@ -578,11 +584,22 @@ export function SourcesScreen({
     }
   };
 
-  const loading =
-    subscriptionsQuery.isLoading ||
-    downloadsQuery.isLoading ||
-    discoverQueryState.isLoading;
+  const loading = shouldShowInitialSourcesLoading({
+    activeTab,
+    subscriptionsLoading: subscriptionsQuery.isLoading,
+    downloadsLoading: downloadsQuery.isLoading,
+    discoverLoading: discoverQueryEnabled && discoverQueryState.isLoading,
+  });
   const shelfLoading = shelfQuery.isLoading || refreshShelfMutation.isPending;
+  const queryError =
+    subscriptionsQuery.error ||
+    downloadsQuery.error ||
+    (activeTab === "discover" ? discoverQueryState.error : null);
+  const queryErrorMessage = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : "Sources are temporarily unavailable."
+    : null;
   const embeddedInTabs = hideBack;
   const visibleSubscribedDiscoverCount = useMemo(
     () =>
@@ -651,7 +668,7 @@ export function SourcesScreen({
                 <SourcesTabRail activeTab={activeTab} onChange={setActiveTab} />
               )}
 
-              <SourcesMessageBanner message={message} />
+              <SourcesMessageBanner message={message ?? queryErrorMessage} />
 
               {activeTab === "discover" ? (
                 <>
