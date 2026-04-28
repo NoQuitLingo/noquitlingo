@@ -108,7 +108,7 @@ export default function PodcastPlayerScreen() {
   const [playlistSaving, setPlaylistSaving] = useState(false);
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
-    "success" | "error"
+    "success" | "error" | "info"
   >("success");
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const speedWidth = useRef(
@@ -313,6 +313,20 @@ export default function PodcastPlayerScreen() {
 
     try {
       setPlaylistSaving(true);
+      const latestPlaylists = await getPlaylists();
+      const existingPlaylist = latestPlaylists.find(
+        (playlist) => playlist.id === playlistId,
+      );
+      const alreadyAdded = existingPlaylist?.items.some(
+        (item) => item.episodeId === id,
+      );
+      if (existingPlaylist && alreadyAdded) {
+        setPlaylists(latestPlaylists);
+        setPlaylistFeedbackTone("info");
+        setPlaylistFeedback(`Already in ${existingPlaylist.name}`);
+        return;
+      }
+
       const playlist = await addEpisodeToPlaylist(playlistId, id);
       setPlaylists(await getPlaylists());
       setPlaylistFeedbackTone("success");
@@ -650,6 +664,7 @@ export default function PodcastPlayerScreen() {
 
       <PodcastPlaylistModal
         visible={playlistModalOpen}
+        episodeId={id}
         playlists={playlists}
         isSaving={playlistSaving}
         feedbackMessage={playlistFeedback}

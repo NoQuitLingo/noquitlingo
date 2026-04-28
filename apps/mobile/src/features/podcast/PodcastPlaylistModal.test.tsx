@@ -92,4 +92,38 @@ describe("PodcastPlaylistModal", () => {
 
     expect(onCreatePlaylist).toHaveBeenCalledWith("Commute Practice");
   });
+
+  it("marks playlists that already contain the episode as added", () => {
+    const onSelectPlaylist = vi.fn();
+    const tree = renderTree(
+      <PodcastPlaylistModal
+        visible={true}
+        episodeId={42}
+        playlists={[
+          {
+            id: "test",
+            name: "test",
+            createdAt: "2026-04-28T00:00:00.000Z",
+            updatedAt: "2026-04-28T00:00:00.000Z",
+            items: [{ episodeId: 42, addedAt: "2026-04-28T00:00:00.000Z" }],
+          },
+        ]}
+        onClose={vi.fn()}
+        onCreatePlaylist={vi.fn()}
+        onSelectPlaylist={onSelectPlaylist}
+      />
+    );
+
+    expect(
+      tree.root.findAll((instance) => instance.children.includes("Added")),
+    ).toHaveLength(1);
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "playlist-option-test")
+        .props.onPress();
+    });
+
+    expect(onSelectPlaylist).not.toHaveBeenCalled();
+  });
 });

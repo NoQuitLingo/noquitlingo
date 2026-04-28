@@ -26,10 +26,11 @@ const STYLE_MODAL_BACKDROP: ViewStyle = {
 
 interface PodcastPlaylistModalProps {
   visible: boolean;
+  episodeId?: number;
   playlists: PodcastPlaylist[];
   isSaving?: boolean;
   feedbackMessage?: string | null;
-  feedbackTone?: "success" | "error";
+  feedbackTone?: "success" | "error" | "info";
   onClose: () => void;
   onCreatePlaylist: (name: string) => void;
   onSelectPlaylist: (playlistId: string) => void;
@@ -37,6 +38,7 @@ interface PodcastPlaylistModalProps {
 
 export function PodcastPlaylistModal({
   visible,
+  episodeId,
   playlists,
   isSaving = false,
   feedbackMessage,
@@ -103,11 +105,17 @@ export function PodcastPlaylistModal({
             <View
               className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
               style={
-                feedbackTone === "error" ? STYLE_TINT_DANGER : STYLE_TINT_SUCCESS
+                feedbackTone === "error"
+                  ? STYLE_TINT_DANGER
+                  : feedbackTone === "info"
+                    ? STYLE_TINT_PRIMARY
+                    : STYLE_TINT_SUCCESS
               }
             >
               {feedbackTone === "error" ? (
                 <X size={15} color="#dc2626" />
+              ) : feedbackTone === "info" ? (
+                <ListMusic size={15} color="#2563eb" />
               ) : (
                 <Check size={15} color="#16a34a" />
               )}
@@ -119,31 +127,51 @@ export function PodcastPlaylistModal({
 
           {hasPlaylists ? (
             <View className="mb-4 gap-2">
-              {playlists.slice(0, 6).map((playlist) => (
-                <TouchableOpacity
-                  key={playlist.id}
-                  testID={`playlist-option-${playlist.id}`}
-                  accessibilityRole="button"
-                  disabled={isSaving}
-                  onPress={() => onSelectPlaylist(playlist.id)}
-                  className="flex-row items-center rounded-2xl border bg-bg-base px-3 py-3"
-                  style={STYLE_BORDER_DEFAULT}
-                >
-                  <ListMusic size={17} color="#6b7280" />
-                  <View className="ml-3 flex-1">
-                    <Text
-                      className="text-text-primary text-sm font-semibold"
-                      numberOfLines={1}
-                    >
-                      {playlist.name}
-                    </Text>
-                    <Text className="text-text-muted mt-0.5 text-xs">
-                      {playlist.items.length} episodes
-                    </Text>
-                  </View>
-                  <Plus size={16} color="#1b1f24" />
-                </TouchableOpacity>
-              ))}
+              {playlists.slice(0, 6).map((playlist) => {
+                const alreadyAdded =
+                  episodeId != null &&
+                  playlist.items.some((item) => item.episodeId === episodeId);
+
+                return (
+                  <TouchableOpacity
+                    key={playlist.id}
+                    testID={`playlist-option-${playlist.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isSaving || alreadyAdded }}
+                    disabled={isSaving || alreadyAdded}
+                    onPress={() => {
+                      if (!isSaving && !alreadyAdded) {
+                        onSelectPlaylist(playlist.id);
+                      }
+                    }}
+                    className="flex-row items-center rounded-2xl border bg-bg-base px-3 py-3"
+                    style={STYLE_BORDER_DEFAULT}
+                  >
+                    <ListMusic size={17} color="#6b7280" />
+                    <View className="ml-3 flex-1">
+                      <Text
+                        className="text-text-primary text-sm font-semibold"
+                        numberOfLines={1}
+                      >
+                        {playlist.name}
+                      </Text>
+                      <Text className="text-text-muted mt-0.5 text-xs">
+                        {playlist.items.length} episodes
+                      </Text>
+                    </View>
+                    {alreadyAdded ? (
+                      <View className="flex-row items-center gap-1">
+                        <Check size={15} color="#16a34a" />
+                        <Text className="text-xs font-bold text-semantic-success">
+                          Added
+                        </Text>
+                      </View>
+                    ) : (
+                      <Plus size={16} color="#1b1f24" />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : (
             <View
