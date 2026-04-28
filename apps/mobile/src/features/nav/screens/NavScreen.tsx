@@ -41,6 +41,7 @@ import {
   useMobileNavSourcesQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
+import { useNavBackHandler } from "../useNavBackHandler";
 import {
   buildRowItems,
   getNoHistoryPrimaryPath,
@@ -820,12 +821,12 @@ export default function NavScreen() {
     [router],
   );
 
-  const goHome = () => {
+  const goHome = useCallback(() => {
     refreshSourcePreviews();
     setView("home");
     setActiveCollectionId(null);
     setActiveSourceId(null);
-  };
+  }, [refreshSourcePreviews]);
 
   const openCollection = (collectionId: CollectionId) => {
     if (collectionId === "podcast") {
@@ -897,7 +898,7 @@ export default function NavScreen() {
     }
   };
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (view === "source") {
       if (activeCollectionId) {
         setView("collection");
@@ -908,7 +909,12 @@ export default function NavScreen() {
       return;
     }
     goHome();
-  };
+  }, [activeCollectionId, goHome, view]);
+
+  useNavBackHandler({
+    enabled: view !== "home",
+    onBack: goBack,
+  });
 
   const handleNoHistoryPrimaryStart = (sourceType: CollectionId) => {
     openPath(getNoHistoryPrimaryPath(sourceType), "no_history_primary");
