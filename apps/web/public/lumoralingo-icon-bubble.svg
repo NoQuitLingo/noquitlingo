@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
-  <title id="title">LumoraLingo Bubble</title>
-  <desc id="desc">Speech bubble icon for LumoraLingo language learning.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1f3c88" />
-      <stop offset="100%" stop-color="#0f8b8d" />
-    </linearGradient>
-  </defs>
-  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#bg)" />
-  <path d="M30 34h68c8.8 0 16 7.2 16 16v20c0 8.8-7.2 16-16 16H70l-14 14V86H30c-8.8 0-16-7.2-16-16V50c0-8.8 7.2-16 16-16z" fill="#ffffff" opacity="0.18" />
-  <path d="M38 44h11v30h22v10H38V44z" fill="#ffffff" />
-  <path d="M76 50h10v24h14v10H76V50z" fill="#ffffff" opacity="0.95" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Lumora Lingo app icon</title>
+  <desc id="desc">Rounded-square app icon with light tile and dark symbol.</desc>
+  <rect width="1024" height="1024" rx="228" fill="#F7F7F5"/>
+  <g transform="translate(242 169) scale(4.7)">
+    <path d="M0 0H52V67.7C52 79.9 47.2 90.8 38.2 99.2C31.8 105.1 23.9 112.2 12.2 123C4.7 113.1 0 100.7 0 87V0Z" fill="#111318"/>
+    <path d="M20 127C26.7 117.1 34.6 107.5 44.7 99.4C51 94.3 58.5 91 66.8 91H115V146H57.5C43.5 146 30.2 140.2 20.4 131.1C18.5 129.3 18.5 128.6 20 127Z" fill="#111318"/>
+  </g>
 </svg>

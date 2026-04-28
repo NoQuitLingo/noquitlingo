@@ -22,6 +22,7 @@ extraResources:
       - "**/*"
 asar: true
 win:
+  icon: assets/icons/app-icon.ico
   signAndEditExecutable: false
   target:
     - nsis
@@ -32,6 +33,9 @@ linux:
   target:
     - AppImage
 nsis:
+  installerIcon: assets/icons/app-icon.ico
+  uninstallerIcon: assets/icons/app-icon.ico
+  installerHeaderIcon: assets/icons/app-icon.ico
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

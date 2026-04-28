@@ -26,7 +26,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1f3c88"
+        "backgroundColor": "#111318"
       },
       "edgeToEdgeEnabled": true,
       "package": "com.lumoralingo.practice",

@@ -130,6 +130,22 @@ function loadDesktopIcon(fileName: string) {
   return icon;
 }
 
+function resolveMainWindowIconPath(): string | undefined {
+  const preferredFileNames =
+    process.platform === "win32"
+      ? ["app-icon.ico", "app-icon.png", "app-icon.svg"]
+      : ["app-icon.png", "app-icon.svg"];
+
+  for (const fileName of preferredFileNames) {
+    const iconPath = resolveDesktopIconPath(fileName);
+    if (iconPath) {
+      return iconPath;
+    }
+  }
+
+  return undefined;
+}
+
 function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
   try {
     const settingsPath = getDesktopSettingsPath();
@@ -729,7 +745,7 @@ function applyWindowSecurity(win: BrowserWindow): void {
 }
 
 function createMainWindow() {
-  const windowIconPath = resolveDesktopIconPath("app-icon.svg") || undefined;
+  const windowIconPath = resolveMainWindowIconPath();
   const styleOptions = getDesktopWindowStyleOptions();
 
   const win = new BrowserWindow({
