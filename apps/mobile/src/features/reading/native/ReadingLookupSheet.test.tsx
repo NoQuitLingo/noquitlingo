@@ -69,6 +69,10 @@ vi.mock("react-native", async () => {
   };
 });
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalConsoleError = console.error;
@@ -165,6 +169,35 @@ describe("ReadingLookupSheet", () => {
         (instance) => instance.props.testID === "lookup-empty-state",
       ),
     ).toBeTruthy();
+  });
+
+  it("keeps the lookup list in a bounded scroll area with bottom padding", () => {
+    const tree = renderTree(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        items={Array.from({ length: 12 }, (_, index) => ({
+          key: `id:${index}`,
+          id: index,
+          text: `word ${index}`,
+          sentence: `Sentence ${index}.`,
+          sentenceIndex: index,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-22T10:00:00.000Z",
+          count: 1,
+        }))}
+        onClose={vi.fn()}
+        onJumpToSentence={vi.fn()}
+        onDeleteItem={vi.fn()}
+      />,
+    );
+
+    const scrollView = tree.root.findByType("ScrollView");
+
+    expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
+    expect(scrollView.props.contentContainerStyle).toMatchObject({
+      paddingBottom: expect.any(Number),
+    });
   });
 
   it("closes from a downward drag on the visible handle area", () => {

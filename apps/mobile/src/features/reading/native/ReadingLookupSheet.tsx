@@ -15,9 +15,11 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReadingLookupItem } from "../lookupItems";
 
 const DRAG_CLOSE_THRESHOLD = 96;
+const LIST_BOTTOM_PADDING = 28;
 
 interface ReadingLookupSheetProps {
   visible: boolean;
@@ -36,10 +38,12 @@ export function ReadingLookupSheet({
   onJumpToSentence,
   onDeleteItem,
 }: ReadingLookupSheetProps) {
+  const insets = useSafeAreaInsets();
   const sheetMaxHeight = useMemo(
     () => Math.round(Dimensions.get("window").height * 0.72),
     [],
   );
+  const listBottomPadding = Math.max(LIST_BOTTOM_PADDING, insets.bottom + 16);
   const dragY = useRef(new Animated.Value(0)).current;
   const [backdropVisible, setBackdropVisible] = useState(visible);
 
@@ -162,7 +166,7 @@ export function ReadingLookupSheet({
             />
           </View>
 
-          <View style={{ paddingHorizontal: 20, paddingBottom: 28 }}>
+          <View style={{ flexShrink: 1, paddingHorizontal: 20 }}>
             <View style={{ marginBottom: 16 }}>
               <Text
                 style={{
@@ -186,7 +190,10 @@ export function ReadingLookupSheet({
               </Text>
             </View>
 
-            <ScrollView>
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ paddingBottom: listBottomPadding }}
+            >
               {items.map((item) => (
                 <View
                   key={item.key}
