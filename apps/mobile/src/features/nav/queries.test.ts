@@ -1,13 +1,35 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const apiMocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  podcastApi: {
+    getSubscriptions: vi.fn(),
+    getTrending: vi.fn(),
+  },
+  sourcesApi: {
+    discoverSources: vi.fn(),
+    getShelf: vi.fn(),
+    listDownloads: vi.fn(),
+    listSubscriptions: vi.fn(),
+  },
+}));
+
+vi.mock("@lumoralingo/api", () => apiMocks);
 
 vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value || undefined,
   safeTitle: (value?: string, fallback = "Untitled") => value || fallback,
 }));
 
-import { mobileNavQueryKeys } from "./queries";
+import * as navQueries from "./queries";
+
+const { mobileNavQueryKeys } = navQueries;
 
 describe("mobile nav query keys", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("separates dashboard data by account scope", () => {
     expect(mobileNavQueryKeys.dashboard("account-a")).toEqual([
       "mobile-nav",
@@ -16,6 +38,22 @@ describe("mobile nav query keys", () => {
     ]);
     expect(mobileNavQueryKeys.dashboard("account-a")).not.toEqual(
       mobileNavQueryKeys.dashboard("account-b"),
+    );
+  });
+
+  it("uses separate cache keys for fast continue state and slower source cards", () => {
+    expect(mobileNavQueryKeys.continue("account-a")).toEqual([
+      "mobile-nav",
+      "account-a",
+      "continue",
+    ]);
+    expect(mobileNavQueryKeys.sources("account-a")).toEqual([
+      "mobile-nav",
+      "account-a",
+      "sources",
+    ]);
+    expect(mobileNavQueryKeys.continue("account-a")).not.toEqual(
+      mobileNavQueryKeys.sources("account-a"),
     );
   });
 
@@ -29,5 +67,45 @@ describe("mobile nav query keys", () => {
     expect(mobileNavQueryKeys.discoverRail("account-a", true)).not.toEqual(
       mobileNavQueryKeys.discoverRail("account-b", true),
     );
+  });
+
+  it("fetches continue records without waiting for source-card requests", async () => {
+    const fetchContinue = (
+      navQueries as {
+        fetchMobileNavContinueRecords?: () => Promise<unknown[]>;
+      }
+    ).fetchMobileNavContinueRecords;
+    expect(fetchContinue).toEqual(expect.any(Function));
+
+    const continueItem = {
+      id: "podcast:42",
+      source_type: "podcast",
+      content_id: "42",
+      mode: "podcast_normal",
+      title: "Current episode",
+      path: "/podcast/player?id=42",
+    };
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/continue") {
+        return Promise.resolve({ items: [continueItem] });
+      }
+      return new Promise(() => undefined);
+    });
+    apiMocks.sourcesApi.listSubscriptions.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    apiMocks.sourcesApi.listDownloads.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    apiMocks.podcastApi.getSubscriptions.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+
+    await expect(fetchContinue!()).resolves.toEqual([continueItem]);
+    expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
+    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/continue");
+    expect(apiMocks.sourcesApi.listSubscriptions).not.toHaveBeenCalled();
+    expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
+    expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 });

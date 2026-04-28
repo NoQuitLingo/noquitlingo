@@ -57,6 +57,11 @@ export type MobileNavDashboardData = {
   epubCoverByItemId: Record<string, string>;
 };
 
+export type MobileNavSourceData = Omit<
+  MobileNavDashboardData,
+  "continueRecords"
+>;
+
 export type MobileNavDiscoverRailData = {
   readingSources: SourceDiscoverItem[];
   audiobookSources: SourceDiscoverItem[];
@@ -66,6 +71,10 @@ export type MobileNavDiscoverRailData = {
 
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
+  continue: (cacheScopeKey: string) =>
+    [...mobileNavQueryKeys.base(cacheScopeKey), "continue"] as const,
+  sources: (cacheScopeKey: string) =>
+    [...mobileNavQueryKeys.base(cacheScopeKey), "sources"] as const,
   dashboard: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "dashboard"] as const,
   discoverRail: (cacheScopeKey: string, enabled: boolean) =>
@@ -78,92 +87,126 @@ export const mobileNavQueryKeys = {
 
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
+export async function fetchMobileNavContinueRecords(): Promise<
+  ContinueApiItem[]
+> {
+  const continueResp = (await apiGet(
+    "/api/content/continue",
+  )) as ContinueResponse;
+
+  return Array.isArray(continueResp?.items) ? continueResp.items : [];
+}
+
+export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
+  const [subscriptionsResp, downloadsResp, catalogResp, podcastFeedsResp] =
+    await Promise.all([
+      sourcesApi.listSubscriptions(),
+      sourcesApi.listDownloads(),
+      apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
+      podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
+    ]);
+
+  const subscriptions = Array.isArray(subscriptionsResp?.items)
+    ? subscriptionsResp.items
+    : [];
+  const downloads = Array.isArray(downloadsResp?.items)
+    ? downloadsResp.items
+    : [];
+  const catalogItems = Array.isArray(catalogResp?.items) ? catalogResp.items : [];
+  const podcastFeeds = Array.isArray(podcastFeedsResp) ? podcastFeedsResp : [];
+
+  const shelfEntries = await Promise.all(
+    subscriptions.map(async (sub) => {
+      try {
+        const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
+        return [
+          sub.subscription_id,
+          Array.isArray(shelfResp?.items) ? shelfResp.items : [],
+        ] as const;
+      } catch {
+        return [sub.subscription_id, []] as const;
+      }
+    }),
+  );
+
+  const epubCoverByItemId: Record<string, string> = {};
+  for (const item of catalogItems) {
+    if (!item || typeof item !== "object") continue;
+    const filename =
+      typeof item.filename === "string" && item.filename.trim()
+        ? item.filename.trim()
+        : "";
+    const id =
+      typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
+    const thumb =
+      typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
+        ? resolveAssetUrl(item.thumbnail_url) || ""
+        : "";
+    if (thumb) {
+      if (filename) {
+        epubCoverByItemId[filename] = thumb;
+      }
+      if (id) {
+        epubCoverByItemId[id] = thumb;
+      }
+    }
+  }
+
+  return {
+    subscriptions,
+    downloads,
+    shelfBySubscription: Object.fromEntries(shelfEntries) as Record<
+      number,
+      SourceShelfItem[]
+    >,
+    podcastFeeds,
+    epubCoverByItemId,
+  };
+}
+
+export async function fetchMobileNavDashboardData(): Promise<
+  MobileNavDashboardData
+> {
+  const [sourceData, continueRecords] = await Promise.all([
+    fetchMobileNavSourceData(),
+    fetchMobileNavContinueRecords(),
+  ]);
+
+  return {
+    ...sourceData,
+    continueRecords,
+  };
+}
+
+export function useMobileNavContinueQuery(cacheScopeKey: string | null) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
+  return useQuery({
+    queryKey: mobileNavQueryKeys.continue(effectiveScopeKey),
+    enabled: Boolean(cacheScopeKey),
+    queryFn: fetchMobileNavContinueRecords,
+    staleTime: 5_000,
+  });
+}
+
+export function useMobileNavSourcesQuery(cacheScopeKey: string | null) {
+  const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
+
+  return useQuery({
+    queryKey: mobileNavQueryKeys.sources(effectiveScopeKey),
+    enabled: Boolean(cacheScopeKey),
+    queryFn: fetchMobileNavSourceData,
+    staleTime: 60_000,
+  });
+}
+
 export function useMobileNavDashboardQuery(cacheScopeKey: string | null) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
 
   return useQuery({
     queryKey: mobileNavQueryKeys.dashboard(effectiveScopeKey),
     enabled: Boolean(cacheScopeKey),
-    queryFn: async (): Promise<MobileNavDashboardData> => {
-      const [
-        subscriptionsResp,
-        downloadsResp,
-        catalogResp,
-        continueResp,
-        podcastFeedsResp,
-      ] = await Promise.all([
-        sourcesApi.listSubscriptions(),
-        sourcesApi.listDownloads(),
-        apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
-        apiGet("/api/content/continue") as Promise<ContinueResponse>,
-        podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
-      ]);
-
-      const subscriptions = Array.isArray(subscriptionsResp?.items)
-        ? subscriptionsResp.items
-        : [];
-      const downloads = Array.isArray(downloadsResp?.items)
-        ? downloadsResp.items
-        : [];
-      const catalogItems = Array.isArray(catalogResp?.items)
-        ? catalogResp.items
-        : [];
-      const continueRecords = Array.isArray(continueResp?.items)
-        ? continueResp.items
-        : [];
-      const podcastFeeds = Array.isArray(podcastFeedsResp)
-        ? podcastFeedsResp
-        : [];
-
-      const shelfEntries = await Promise.all(
-        subscriptions.map(async (sub) => {
-          try {
-            const shelfResp = await sourcesApi.getShelf(sub.subscription_id);
-            return [
-              sub.subscription_id,
-              Array.isArray(shelfResp?.items) ? shelfResp.items : [],
-            ] as const;
-          } catch {
-            return [sub.subscription_id, []] as const;
-          }
-        }),
-      );
-
-      const epubCoverByItemId: Record<string, string> = {};
-      for (const item of catalogItems) {
-        if (!item || typeof item !== "object") continue;
-        const filename =
-          typeof item.filename === "string" && item.filename.trim()
-            ? item.filename.trim()
-            : "";
-        const id =
-          typeof item.id === "string" && item.id.trim() ? item.id.trim() : "";
-        const thumb =
-          typeof item.thumbnail_url === "string" && item.thumbnail_url.trim()
-            ? resolveAssetUrl(item.thumbnail_url) || ""
-            : "";
-        if (thumb) {
-          if (filename) {
-            epubCoverByItemId[filename] = thumb;
-          }
-          if (id) {
-            epubCoverByItemId[id] = thumb;
-          }
-        }
-      }
-
-      return {
-        subscriptions,
-        downloads,
-        shelfBySubscription: Object.fromEntries(shelfEntries) as Record<
-          number,
-          SourceShelfItem[]
-        >,
-        continueRecords,
-        podcastFeeds,
-        epubCoverByItemId,
-      };
-    },
+    queryFn: fetchMobileNavDashboardData,
     staleTime: 30_000,
   });
 }

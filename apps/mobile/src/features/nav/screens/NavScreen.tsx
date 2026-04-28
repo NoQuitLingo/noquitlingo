@@ -36,8 +36,9 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
 import {
-  useMobileNavDashboardQuery,
+  useMobileNavContinueQuery,
   useMobileNavDiscoverRailQuery,
+  useMobileNavSourcesQuery,
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import {
@@ -216,10 +217,18 @@ export default function NavScreen() {
     protectedCoverQueuedRef.current.clear();
   }, [imageAuthToken]);
 
-  const dashboardQuery = useMobileNavDashboardQuery(accountCacheScopeKey);
+  const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
+  const sourcesQuery = useMobileNavSourcesQuery(accountCacheScopeKey);
+  const { refetch: refetchContinue } = continueQuery;
+  const { refetch: refetchSources } = sourcesQuery;
+  const refetchDashboardData = useCallback(() => {
+    void refetchContinue();
+    void refetchSources();
+  }, [refetchContinue, refetchSources]);
+
   useRefreshDashboardOnFocus({
     enabled: Boolean(accountCacheScopeKey),
-    refetch: dashboardQuery.refetch,
+    refetch: refetchDashboardData,
     onFocus: refreshSourcePreviews,
   });
 
@@ -282,12 +291,13 @@ export default function NavScreen() {
     }
   }, []);
 
-  const subscriptions = dashboardQuery.data?.subscriptions ?? [];
-  const downloads = dashboardQuery.data?.downloads ?? [];
-  const shelfBySubscription = dashboardQuery.data?.shelfBySubscription ?? {};
-  const continueRecords = dashboardQuery.data?.continueRecords ?? [];
-  const podcastFeeds = dashboardQuery.data?.podcastFeeds ?? [];
-  const epubCoverByItemId = dashboardQuery.data?.epubCoverByItemId ?? {};
+  const subscriptions = sourcesQuery.data?.subscriptions ?? [];
+  const downloads = sourcesQuery.data?.downloads ?? [];
+  const shelfBySubscription = sourcesQuery.data?.shelfBySubscription ?? {};
+  const continueRecords = continueQuery.data ?? [];
+  const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
+  const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
+  const hasSourceData = Boolean(sourcesQuery.data);
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     const downloadStatusByItemId = new Map<number, string>();
@@ -543,16 +553,19 @@ export default function NavScreen() {
     });
   }, [continueRecords]);
 
-  const isHomeFullyEmpty = isNavFullyEmpty({
-    continueItemsCount: continueItems.length,
-    collectionCounts: {
-      reading: collectionSources.reading.length,
-      podcast: collectionSources.podcast.length,
-      audiobook: collectionSources.audiobook.length,
-    },
-  });
+  const isHomeFullyEmpty =
+    hasSourceData &&
+    isNavFullyEmpty({
+      continueItemsCount: continueItems.length,
+      collectionCounts: {
+        reading: collectionSources.reading.length,
+        podcast: collectionSources.podcast.length,
+        audiobook: collectionSources.audiobook.length,
+      },
+    });
 
-  const isNoHistoryHomeState = !isHomeFullyEmpty && continueItems.length === 0;
+  const isNoHistoryHomeState =
+    hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
   const isNoHistoryDiscoverRailActive =
     isNoHistoryHomeState && showNoHistoryDiscoverRail;
   const shouldShowDiscoverRail =
@@ -572,8 +585,9 @@ export default function NavScreen() {
 
   const discoverQuery = useMobileNavDiscoverRailQuery(
     accountCacheScopeKey,
-    !dashboardQuery.isLoading &&
-      !dashboardQuery.error &&
+    hasSourceData &&
+      !sourcesQuery.isLoading &&
+      !sourcesQuery.error &&
       view === "home" &&
       shouldShowDiscoverRail,
   );
@@ -918,7 +932,7 @@ export default function NavScreen() {
     try {
       await sourcesApi.createSubscription(item.source_id);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await dashboardQuery.refetch();
+      await sourcesQuery.refetch();
       await discoverQuery.refetch();
     } catch (error) {
       setSubscribeError(
@@ -941,7 +955,7 @@ export default function NavScreen() {
     try {
       await podcastApi.subscribe(rss);
       setSubscribedNow((prev) => ({ ...prev, [key]: true }));
-      await dashboardQuery.refetch();
+      await sourcesQuery.refetch();
       await discoverQuery.refetch();
     } catch (error) {
       setSubscribeError(
@@ -1023,8 +1037,12 @@ export default function NavScreen() {
     ];
   }, [activeSource, epubDetails]);
 
-  const loading = !accountCacheScopeKey || dashboardQuery.isLoading;
-  const error = dashboardQuery.error;
+  const loading =
+    !accountCacheScopeKey || (continueQuery.isLoading && !continueQuery.data);
+  const error = !continueQuery.data ? continueQuery.error : null;
+  const sourcesLoading =
+    Boolean(accountCacheScopeKey) && sourcesQuery.isLoading && !sourcesQuery.data;
+  const sourcesError = !sourcesQuery.data ? sourcesQuery.error : null;
 
   return (
     <SafeAreaView
@@ -1065,7 +1083,7 @@ export default function NavScreen() {
               className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
-                void dashboardQuery.refetch();
+                refetchDashboardData();
                 if (shouldShowDiscoverRail) {
                   void discoverQuery.refetch();
                 }
@@ -1222,53 +1240,93 @@ export default function NavScreen() {
                   rightLabel={`${collections.length} collections`}
                 />
 
-                <View className="gap-2.5">
-                  {collections.map((collection) => {
-                    const sourceList = homePreviewSources[collection.id];
+                {sourcesLoading ? (
+                  <View
+                    className="bg-bg-surface border border-border-default rounded-2xl p-4 flex-row items-center"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
+                    <ActivityIndicator size="small" color={COLOR_ICON_PRIMARY} />
+                    <Text className="text-text-muted text-xs ml-3">
+                      Loading sources in the background...
+                    </Text>
+                  </View>
+                ) : sourcesError ? (
+                  <View
+                    className="bg-bg-surface border border-border-default rounded-2xl p-4"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
+                    <Text className="text-text-primary font-semibold">
+                      Sources unavailable
+                    </Text>
+                    <Text className="text-text-muted text-xs mt-1 leading-5">
+                      {sourcesError instanceof Error
+                        ? sourcesError.message
+                        : "Please retry."}
+                    </Text>
+                    <TouchableOpacity
+                      className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
+                      style={nativeWindFallbacks.borderDefault}
+                      onPress={() => {
+                        void sourcesQuery.refetch();
+                      }}
+                    >
+                      <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                        Retry Sources
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View className="gap-2.5">
+                    {collections.map((collection) => {
+                      const sourceList = homePreviewSources[collection.id];
 
-                    return (
-                      <TouchableOpacity
-                        key={collection.id}
-                        className="rounded-2xl border px-4 py-4"
-                        style={surfaceStyles.glassCard}
-                        onPress={() => openCollection(collection.id)}
-                      >
-                        <View className="flex-row items-center justify-between">
-                          <View className="flex-1 pr-3">
-                            <Text
-                              className="text-text-primary text-base font-bold"
-                              numberOfLines={1}
-                            >
-                              {collection.title}
-                            </Text>
-                            <Text
-                              className="text-text-muted text-xs leading-5"
-                              numberOfLines={2}
-                            >
-                              {collection.description}
-                            </Text>
-                            <View className="mt-2 flex-row items-center">
-                              <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
-                                {collection.count} sources
+                      return (
+                        <TouchableOpacity
+                          key={collection.id}
+                          className="rounded-2xl border px-4 py-4"
+                          style={surfaceStyles.glassCard}
+                          onPress={() => openCollection(collection.id)}
+                        >
+                          <View className="flex-row items-center justify-between">
+                            <View className="flex-1 pr-3">
+                              <Text
+                                className="text-text-primary text-base font-bold"
+                                numberOfLines={1}
+                              >
+                                {collection.title}
                               </Text>
-                              <ArrowRight size={12} color={COLOR_ICON_SUBTLE} />
+                              <Text
+                                className="text-text-muted text-xs leading-5"
+                                numberOfLines={2}
+                              >
+                                {collection.description}
+                              </Text>
+                              <View className="mt-2 flex-row items-center">
+                                <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
+                                  {collection.count} sources
+                                </Text>
+                                <ArrowRight
+                                  size={12}
+                                  color={COLOR_ICON_SUBTLE}
+                                />
+                              </View>
                             </View>
-                          </View>
 
-                          <MiniCoverStack
-                            sources={sourceList.slice(0, 3).map((source) => ({
-                              ...source,
-                              coverImage: resolveRenderCoverUri(
-                                source.coverImage,
-                              ),
-                            }))}
-                            fallbackGlyph={titleGlyph(collection.title)}
-                          />
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                            <MiniCoverStack
+                              sources={sourceList.slice(0, 3).map((source) => ({
+                                ...source,
+                                coverImage: resolveRenderCoverUri(
+                                  source.coverImage,
+                                ),
+                              }))}
+                              fallbackGlyph={titleGlyph(collection.title)}
+                            />
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
               </>
             )}
           </>
