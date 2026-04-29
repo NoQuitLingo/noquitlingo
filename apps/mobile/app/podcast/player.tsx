@@ -63,6 +63,7 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
+import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
@@ -176,19 +177,15 @@ export default function PodcastPlayerScreen() {
     scopeKey,
   );
 
-  // Display Episode: Prefer podcast store > downloaded episode > fetched from API
+  // Display Episode: active player state, fresh API progress, then offline download fallback.
   const displayEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
-    if (currentEpisode?.id === id) {
-      const imageUrl =
-        episode?.image_url ||
-        downloadedEpisode?.image_url ||
-        currentEpisode.image_url;
-      return imageUrl === currentEpisode.image_url
-        ? currentEpisode
-        : { ...currentEpisode, image_url: imageUrl };
-    }
-    return downloadedEpisode || episode;
+    return resolvePodcastPlayerDisplayEpisode({
+      currentEpisode,
+      episode,
+      downloadedEpisode,
+      episodeId: id,
+    });
   }, [currentEpisode, download?.episode, episode, id]);
 
   // Initialize Audio if needed
