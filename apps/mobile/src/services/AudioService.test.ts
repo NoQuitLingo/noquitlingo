@@ -131,6 +131,12 @@ describe("AudioService playback state", () => {
     (audioService as any).pendingInitialPlayback = false;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
+    const resumeConfirmationTimer = (audioService as any)
+      .resumeConfirmationTimer;
+    if (resumeConfirmationTimer) {
+      clearTimeout(resumeConfirmationTimer);
+    }
+    (audioService as any).resumeConfirmationTimer = null;
   });
 
   it("marks playback as paused immediately after pausing", async () => {
@@ -809,12 +815,158 @@ describe("AudioService playback state", () => {
     }
   });
 
-  it("marks playback as playing immediately after resuming", async () => {
+  it("keeps resume loading until native status confirms playback", async () => {
     usePodcastStore.getState().setIsPlaying(false);
+    usePodcastStore.getState().setBuffering(false);
 
     await audioService.resume();
 
+    expect(usePodcastStore.getState().isBuffering).toBe(true);
+    expect(usePodcastStore.getState().isPlaying).toBe(false);
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 1.3,
+      didJustFinish: false,
+      duration: 60,
+      isBuffering: false,
+      isLoaded: true,
+      playing: true,
+    });
+
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
     expect(usePodcastStore.getState().isPlaying).toBe(true);
+  });
+
+  it("rebuilds a stale native player when resume never confirms playback", async () => {
+    vi.useFakeTimers();
+    try {
+      const stalePlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 37,
+          duration: 120,
+          isBuffering: false,
+          playing: false,
+        },
+        play: vi.fn(() => {
+          stalePlayer.playing = false;
+          stalePlayer.currentStatus.playing = false;
+        }),
+      });
+      const freshPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer).mockReturnValue(freshPlayer as any);
+      (audioService as any).player = stalePlayer;
+      (audioService as any).isLoaded = true;
+      usePodcastStore.getState().setEpisode({
+        id: 42,
+        title: "Paused episode",
+        audio_url: "https://example.com/paused.mp3",
+        duration_seconds: 120,
+      } as any);
+      usePodcastStore.getState().setProgress(37_000, 120_000);
+      usePodcastStore.getState().setIsPlaying(false);
+
+      await audioService.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2500);
+      await vi.runOnlyPendingTimersAsync();
+
+      expect(stalePlayer.play).toHaveBeenCalledOnce();
+      expect(stalePlayer.remove).toHaveBeenCalledOnce();
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://example.com/paused.mp3" },
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
+      );
+      expect(freshPlayer.seekTo).toHaveBeenCalledWith(37);
+      expect(freshPlayer.play).toHaveBeenCalledOnce();
+      expect(usePodcastStore.getState().currentEpisode?.id).toBe(42);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().isBuffering).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rebuilds an unloaded native player instead of reusing the stale reference", async () => {
+    vi.useFakeTimers();
+    try {
+      const stalePlayer = createMockPlayer();
+      const freshPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer).mockReturnValue(freshPlayer as any);
+      (audioService as any).player = stalePlayer;
+      (audioService as any).isLoaded = false;
+      usePodcastStore.getState().setEpisode({
+        id: 43,
+        title: "Unloaded episode",
+        audio_url: "https://example.com/unloaded.mp3",
+        duration_seconds: 90,
+      } as any);
+      usePodcastStore.getState().setProgress(12_000, 90_000);
+
+      await audioService.resume();
+      await vi.runOnlyPendingTimersAsync();
+
+      expect(stalePlayer.remove).toHaveBeenCalledOnce();
+      expect(createAudioPlayer).toHaveBeenCalledWith(
+        { uri: "https://example.com/unloaded.mp3" },
+        expect.objectContaining({ updateInterval: expect.any(Number) }),
+      );
+      expect(freshPlayer.seekTo).toHaveBeenCalledWith(12);
+      expect(freshPlayer.play).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not restart a stale resume after the player is cleared", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveEnd: (value: any) => void = () => {};
+      vi.mocked((podcastApi.session as any).endV2).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveEnd = resolve;
+          }),
+      );
+      const stalePlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 15,
+          duration: 120,
+          isBuffering: false,
+          playing: false,
+        },
+        play: vi.fn(() => {
+          stalePlayer.playing = false;
+          stalePlayer.currentStatus.playing = false;
+        }),
+      });
+      const freshPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer).mockReturnValue(freshPlayer as any);
+      (audioService as any).player = stalePlayer;
+      (audioService as any).isLoaded = true;
+      (audioService as any).sessionId = 123;
+      (audioService as any).sessionToken = "token-123";
+      usePodcastStore.getState().setEpisode({
+        id: 44,
+        title: "Cleared episode",
+        audio_url: "https://example.com/cleared.mp3",
+        duration_seconds: 120,
+      } as any);
+
+      await audioService.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(stalePlayer.remove).toHaveBeenCalledOnce();
+
+      usePodcastStore.getState().reset();
+      resolveEnd({ accepted: true, last_seq: 1 });
+      await Promise.resolve();
+      await vi.runOnlyPendingTimersAsync();
+
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+      expect(usePodcastStore.getState().currentEpisode).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("applies playback rate to the loaded native sound", async () => {

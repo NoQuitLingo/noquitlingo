@@ -28,6 +28,7 @@ import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
+const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
@@ -62,6 +63,7 @@ class AudioService {
   private playerGeneration = 0;
   private audioCommandId = 0;
   private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private resumeConfirmationTimer: ReturnType<typeof setTimeout> | null = null;
 
   async init() {
     try {
@@ -111,6 +113,7 @@ class AudioService {
     const playbackGeneration = ++this.playerGeneration;
     ++this.audioCommandId;
     this.clearPendingSessionSync();
+    this.clearResumeConfirmationTimer();
     store.setRate(playbackRate);
 
     // Update Store
@@ -259,6 +262,7 @@ class AudioService {
       const store = usePodcastStore.getState();
       this.pendingInitialPlayback = false;
       this.playbackIntent = false;
+      this.clearResumeConfirmationTimer();
       store.setIsPlaying(false);
       store.setBuffering(false);
 
@@ -281,28 +285,65 @@ class AudioService {
   }
 
   async resume() {
+    const store = usePodcastStore.getState();
+
+    if (!this.player || !this.isLoaded) {
+      const currentEpisode = store.currentEpisode;
+      if (currentEpisode) {
+        if (!this.player) {
+          void this.playEpisode(
+            currentEpisode,
+            this.getStoredPositionSeconds(store.position),
+          );
+        } else {
+          const commandId = ++this.audioCommandId;
+          const player = this.player;
+          this.clearResumeConfirmationTimer();
+          this.pendingInitialPlayback = true;
+          this.playbackIntent = true;
+          store.setBuffering(true);
+          store.setIsPlaying(false);
+          void this.rebuildCurrentEpisodeAfterStaleResume(
+            commandId,
+            player,
+            this.getStoredPositionSeconds(store.position),
+          );
+        }
+      }
+      return;
+    }
+
     if (this.player && this.isLoaded) {
       const commandId = ++this.audioCommandId;
       const player = this.player;
-      const store = usePodcastStore.getState();
+      this.clearResumeConfirmationTimer();
+      this.pendingInitialPlayback = true;
       this.playbackIntent = true;
-      store.setIsPlaying(true);
+      store.setBuffering(true);
+      store.setIsPlaying(false);
 
       this.runDeferredAudioCommand(async () => {
         if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
-        player.play();
+        try {
+          await this.init();
+          if (commandId !== this.audioCommandId || player !== this.player) {
+            return;
+          }
+          player.play();
+        } catch (error) {
+          console.warn(
+            "[AudioService] Resume failed, rebuilding player:",
+            this.describeSyncError(error),
+          );
+          void this.rebuildCurrentEpisodeAfterStaleResume(commandId, player);
+          return;
+        }
         if (commandId !== this.audioCommandId || player !== this.player) {
           return;
         }
-        store.setIsPlaying(true);
-        void this.syncSession(
-          this.getPlayerPositionSeconds(player),
-          "manual",
-          true,
-          { syncPosition: false },
-        );
+        this.scheduleResumeConfirmation(commandId, player);
       });
     }
   }
@@ -347,6 +388,7 @@ class AudioService {
       if (isCurrentPlayer) {
         this.pendingInitialPlayback = false;
         this.playbackIntent = null;
+        this.clearResumeConfirmationTimer();
       }
 
       // End session if active
@@ -416,6 +458,7 @@ class AudioService {
         isInitialPlaybackPending && !hasConfirmedInitialPlayback;
       if (hasConfirmedInitialPlayback) {
         this.pendingInitialPlayback = false;
+        this.clearResumeConfirmationTimer();
       }
       store.setProgress(positionMillis, durationMillis);
       store.setIsPlaying(effectiveIsPlaying);
@@ -462,6 +505,7 @@ class AudioService {
 
       if (status.didJustFinish || isNearEnd) {
         store.setIsPlaying(false);
+        this.clearResumeConfirmationTimer();
         this.clearLockScreenControls();
         // End session if not already handled
         if (this.sessionId) {
@@ -504,9 +548,77 @@ class AudioService {
     return Math.min(2, Math.max(0.5, rate));
   }
 
+  private getStoredPositionSeconds(positionMillis: number) {
+    return Number.isFinite(positionMillis) && positionMillis > 0
+      ? positionMillis / 1000
+      : undefined;
+  }
+
   private applyPlaybackRate(player: AudioPlayer, rate: number) {
     player.shouldCorrectPitch = true;
     player.setPlaybackRate(rate, PODCAST_PITCH_CORRECTION_QUALITY);
+  }
+
+  private scheduleResumeConfirmation(commandId: number, player: AudioPlayer) {
+    this.clearResumeConfirmationTimer();
+    this.resumeConfirmationTimer = setTimeout(() => {
+      this.resumeConfirmationTimer = null;
+      if (commandId !== this.audioCommandId || player !== this.player) {
+        return;
+      }
+      if (!this.pendingInitialPlayback || this.playbackIntent !== true) {
+        return;
+      }
+
+      const status = player.currentStatus;
+      if (status?.playing || status?.isBuffering) {
+        return;
+      }
+
+      void this.rebuildCurrentEpisodeAfterStaleResume(commandId, player);
+    }, RESUME_PLAYBACK_CONFIRMATION_MS);
+  }
+
+  private clearResumeConfirmationTimer() {
+    if (!this.resumeConfirmationTimer) return;
+    clearTimeout(this.resumeConfirmationTimer);
+    this.resumeConfirmationTimer = null;
+  }
+
+  private async rebuildCurrentEpisodeAfterStaleResume(
+    commandId: number,
+    player: AudioPlayer,
+    preferredStartPosition?: number,
+  ) {
+    if (commandId !== this.audioCommandId || player !== this.player) {
+      return;
+    }
+
+    const store = usePodcastStore.getState();
+    const currentEpisode = store.currentEpisode;
+    if (!currentEpisode) {
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
+      store.setBuffering(false);
+      store.setIsPlaying(false);
+      return;
+    }
+
+    const playerPositionSeconds = this.getPlayerPositionSeconds(player);
+    const storedPositionSeconds = this.getStoredPositionSeconds(store.position);
+    const startPosition =
+      preferredStartPosition ??
+      (playerPositionSeconds > 0 ? playerPositionSeconds : storedPositionSeconds);
+
+    await this.unload();
+    if (commandId !== this.audioCommandId) {
+      return;
+    }
+    if (usePodcastStore.getState().currentEpisode?.id !== currentEpisode.id) {
+      return;
+    }
+
+    await this.playEpisode(currentEpisode, startPosition);
   }
 
   private scheduleSessionSync(
