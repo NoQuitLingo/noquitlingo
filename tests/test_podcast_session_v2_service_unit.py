@@ -278,6 +278,47 @@ async def test_v2_end_does_not_force_episode_finished(db_session):
 
 
 @pytest.mark.asyncio
+async def test_v2_finished_end_bumps_content_cache_for_continue_items(
+    db_session, monkeypatch
+):
+    episode = await _create_episode(db_session, "finished-cache-bump")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="normal",
+    )
+
+    bumped = []
+
+    async def fake_bump_version(domain: str, user_id: str) -> int:
+        bumped.append((domain, user_id))
+        return len(bumped)
+
+    monkeypatch.setattr(
+        podcast_session_service_module.cache_service,
+        "bump_version",
+        fake_bump_version,
+    )
+
+    await podcast_service.end_listening_session_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=60,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="end",
+        is_finished=True,
+        user_id="u1",
+    )
+
+    assert ("content", "u1") in bumped
+
+
+@pytest.mark.asyncio
 async def test_v2_ingest_lower_position_updates_single_current_position(db_session):
     episode = await _create_episode(db_session, "split-progress")
     episode.duration_seconds = 1000

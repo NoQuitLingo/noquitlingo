@@ -12,6 +12,7 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.orm import ContentProgressCursor
+from app.services.core.cache_service import cache_service
 from app.services.content.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
@@ -84,6 +85,8 @@ class PodcastPlaybackStateService:
         if commit:
             await db.commit()
             await db.refresh(progress)
+            if bool(progress.is_finished):
+                await cache_service.bump_version("content", user_id)
         return progress
 
     async def get_episode_state(

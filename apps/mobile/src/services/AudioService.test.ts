@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastStore } from "@lumoralingo/store";
 import { createAudioPlayer } from "expo-audio";
 import { podcastApi } from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import { InteractionManager } from "react-native";
 
 vi.mock("expo-audio", () => ({
@@ -44,6 +45,10 @@ vi.mock("@lumoralingo/api", () => ({
     },
     syncPosition: vi.fn(),
   },
+}));
+
+vi.mock("@lumoralingo/shared", () => ({
+  notifyContentProgressChanged: vi.fn(),
 }));
 
 import { audioService } from "./AudioService";
@@ -749,6 +754,41 @@ describe("AudioService playback state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("notifies content progress listeners after a finished session commits", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Finished episode",
+      audio_url: "https://example.com/finished.mp3",
+      duration_seconds: 60,
+    } as any);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 60,
+      didJustFinish: true,
+      duration: 60,
+      isLoaded: true,
+      isBuffering: false,
+      playing: false,
+    });
+
+    expect((podcastApi.session as any).endV2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 123,
+        session_token: "token-123",
+        reason: "end",
+        is_finished: true,
+      }),
+    );
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
   });
 
   it("does not fall back to legacy podcast session endpoints when v2 start fails", async () => {

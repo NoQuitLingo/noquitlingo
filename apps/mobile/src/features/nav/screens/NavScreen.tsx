@@ -30,6 +30,7 @@ import { useCurrentUser } from "@lumoralingo/store";
 import {
   pickRandomPreviewSources,
   releaseQueuedProtectedCovers,
+  subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
@@ -226,6 +227,15 @@ export default function NavScreen() {
     void refetchContinue();
     void refetchSources();
   }, [refetchContinue, refetchSources]);
+
+  useEffect(() => {
+    if (!accountCacheScopeKey) return;
+
+    return subscribeContentProgressChanged((event) => {
+      if (event.sourceType !== "podcast") return;
+      void refetchContinue();
+    });
+  }, [accountCacheScopeKey, refetchContinue]);
 
   useRefreshDashboardOnFocus({
     enabled: Boolean(accountCacheScopeKey),

@@ -184,6 +184,9 @@ class PodcastSessionService:
         await db.commit()
         await db.refresh(session)
 
+        if reason == "end" or is_finished:
+            await cache_service.bump_version("content", session.user_id)
+
         if applied_delta_seconds > 0:
             await cache_service.bump_version_throttled(
                 "podcast",

@@ -162,7 +162,10 @@ async def _build_podcast_continue_item(
     )
     podcast_query = (
         select(PodcastEpisodeProgress)
-        .where(PodcastEpisodeProgress.user_id == user_id)
+        .where(
+            PodcastEpisodeProgress.user_id == user_id,
+            PodcastEpisodeProgress.is_finished.is_not(True),
+        )
         .order_by(
             podcast_activity_at.desc(),
             PodcastEpisodeProgress.updated_at.desc(),

@@ -8,7 +8,10 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
-import { pickRandomPreviewSources } from "@lumoralingo/shared";
+import {
+  pickRandomPreviewSources,
+  subscribeContentProgressChanged,
+} from "@lumoralingo/shared";
 import {
   BookOpen,
   ChevronLeft,
@@ -644,6 +647,13 @@ export default function NavDashboard() {
 
   useEffect(() => {
     void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    return subscribeContentProgressChanged((event) => {
+      if (event.sourceType !== "podcast") return;
+      void loadDashboard({ silent: true });
+    });
   }, [loadDashboard]);
 
   useEffect(() => {

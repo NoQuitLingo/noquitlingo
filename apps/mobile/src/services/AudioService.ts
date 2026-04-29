@@ -10,6 +10,7 @@ import {
   useDownloadStore,
   useSettingsStore,
 } from "@lumoralingo/store";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import {
   podcastApi,
   type ListeningMode,
@@ -864,6 +865,7 @@ class AudioService {
   private async endSession(position: number, isFinished: boolean) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
+    const episodeId = usePodcastStore.getState().currentEpisode?.id;
     if (!sessionId || !sessionToken) return;
     try {
       await this.commitListeningSnapshot("end", position, false, isFinished);
@@ -871,6 +873,14 @@ class AudioService {
         this.sessionId = null; // Clear session so we don't update again
         this.sessionToken = null;
         this.sessionSeq = 0;
+      }
+      if (isFinished && episodeId != null) {
+        notifyContentProgressChanged({
+          sourceType: "podcast",
+          contentId: String(episodeId),
+          status: "finished",
+          origin: "mobile",
+        });
       }
     } catch (e) {
       console.error("[AudioService] End session failed:", e);

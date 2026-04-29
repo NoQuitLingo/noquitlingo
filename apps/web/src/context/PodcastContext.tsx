@@ -31,6 +31,7 @@ import {
 } from "./podcast/usePodcastDownloadManager";
 import { trackEvent } from "../utils/analyticsTracker";
 import { buildPodcastPlayPauseEvent } from "../utils/podcastAnalytics";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import {
   shouldAttemptAutoResume,
   shouldMarkResumePendingOnPause,
@@ -271,6 +272,18 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       // Real-time UI update for lists
       setFinishedEpisodes((prev) => new Set([...prev, episode.id]));
 
+      let progressEventSent = false;
+      const notifyFinishedProgress = () => {
+        if (progressEventSent) return;
+        progressEventSent = true;
+        notifyContentProgressChanged({
+          sourceType: "podcast",
+          contentId: String(episode.id),
+          status: "finished",
+          origin: "web",
+        });
+      };
+
       // Persist local completion state
       await savePositionLocal(
         episode.id,
@@ -287,6 +300,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           .then(() => {
             sessionTrackerRef.current = null;
             setSessionId(null);
+            notifyFinishedProgress();
             console.log(`[Podcast] Episode marked completed (${reason})`);
           })
           .catch((error) => {
@@ -300,6 +314,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           .syncPosition(episode.id, {
             ...localPos,
             duration: Math.round(dur || finalPosition),
+          })
+          .then(() => {
+            notifyFinishedProgress();
           })
           .catch((error) =>
             console.warn("Failed to sync final position/duration:", error),
