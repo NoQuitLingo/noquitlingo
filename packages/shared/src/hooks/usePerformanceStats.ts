@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
+import type { PerformanceGranularity } from "../utils/performanceGranularity";
 
 export interface PerformanceData {
   study_time: {
@@ -36,12 +37,15 @@ export interface ProfileData {
   }>;
 }
 
-export function usePerformanceStats(days: number = 30) {
+export function usePerformanceStats(
+  days: number = 30,
+  granularity: PerformanceGranularity = "day",
+) {
   const query = useQuery({
-    queryKey: ["performance", days],
+    queryKey: ["performance", days, granularity],
     queryFn: async () => {
       const [stats, profile] = await Promise.all([
-        apiGet(`/api/performance?days=${days}`),
+        apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
         apiGet("/api/sentence-study/profile").catch(() => null),
       ]);
 

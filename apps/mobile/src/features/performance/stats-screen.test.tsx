@@ -1,10 +1,14 @@
 import React from "react";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   renderWithAct,
   suppressReactTestRendererDeprecationWarning,
 } from "../../test/render";
+
+const mockApiGet = vi.hoisted(() => vi.fn(() => new Promise(() => {})));
+const mockUsePerformanceStats = vi.hoisted(() => vi.fn());
+const mockRefetch = vi.hoisted(() => vi.fn());
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -78,18 +82,31 @@ vi.mock("expo-router", () => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
-  apiGet: vi.fn(() => new Promise(() => {})),
+  apiGet: mockApiGet,
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
   formatDuration: (minutes: number) => `${minutes}m`,
   formatWordCount: (count: number) => String(count),
-  usePerformanceStats: () => ({
-    stats: undefined,
-    profile: null,
-    isLoading: true,
-    refetch: vi.fn(),
-  }),
+  getPerformanceWindowDays: (granularity: "day" | "week" | "month") =>
+    granularity === "day" ? 30 : granularity === "week" ? 84 : 365,
+  getPerformanceWindowLabel: (granularity: "day" | "week" | "month") =>
+    granularity === "day"
+      ? "30 days"
+      : granularity === "week"
+        ? "12 weeks"
+        : "12 months",
+  PERFORMANCE_GRANULARITY_OPTIONS: [
+    { value: "day", label: "Day", windowDays: 30, windowLabel: "30 days" },
+    { value: "week", label: "Week", windowDays: 84, windowLabel: "12 weeks" },
+    {
+      value: "month",
+      label: "Month",
+      windowDays: 365,
+      windowLabel: "12 months",
+    },
+  ],
+  usePerformanceStats: mockUsePerformanceStats,
 }));
 
 vi.mock("../../../src/utils/analyticsTracker", () => ({
@@ -104,7 +121,34 @@ afterAll(() => {
   restoreConsoleError();
 });
 
+beforeEach(() => {
+  mockApiGet.mockClear();
+  mockRefetch.mockClear();
+  mockUsePerformanceStats.mockReturnValue({
+    stats: undefined,
+    profile: null,
+    isLoading: true,
+    refetch: mockRefetch,
+  });
+});
+
 (globalThis as any).React = React;
+
+const readText = (node: any): string => {
+  const children = node.props.children;
+  if (Array.isArray(children)) return children.map(readTextValue).join("");
+  return readTextValue(children);
+};
+
+const readTextValue = (value: any): string => {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  if (value && typeof value === "object" && "props" in value) {
+    return readText(value);
+  }
+  return "";
+};
 
 describe("StatsScreen", () => {
   it("keeps the loading state inside the tab safe-area shell", async () => {
@@ -117,5 +161,36 @@ describe("StatsScreen", () => {
       "left",
       "right",
     ]);
+  });
+
+  it("renders day week month granularity controls in the loaded state", async () => {
+    mockUsePerformanceStats.mockReturnValue({
+      stats: {
+        study_time: { total_minutes: 42 },
+        reading_stats: { total_words: 1200, articles_count: 3 },
+        memory_curve: { actual: [], ebbinghaus: [], total_words_analyzed: 0 },
+      },
+      profile: {
+        clear_rate: 0.8,
+        unclear_count: 0,
+        vocab_gap_count: 0,
+        grammar_gap_count: 0,
+        meaning_gap_count: 0,
+        collocation_gap_count: 0,
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    });
+
+    const { default: StatsScreen } = await import("../../../app/(tabs)/stats");
+    const tree = renderWithAct(<StatsScreen />);
+    const text = tree.root.findAllByType("Text").map(readText);
+
+    expect(text).toContain("Day");
+    expect(text).toContain("Week");
+    expect(text).toContain("Month");
+    expect(text).not.toContain("7D");
+    expect(text).not.toContain("30D");
+    expect(text).not.toContain("90D");
   });
 });

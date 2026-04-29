@@ -13,6 +13,10 @@ import {
   usePerformanceStats,
   formatDuration,
   formatWordCount,
+  getPerformanceWindowDays,
+  getPerformanceWindowLabel,
+  PERFORMANCE_GRANULARITY_OPTIONS,
+  type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
 import {
@@ -48,6 +52,9 @@ interface MemoryCurveData {
 
 interface DailyStudyEntry {
   date: string;
+  label?: string;
+  period_start?: string;
+  period_end?: string;
   total: number;
   reading: number;
   sentence_study: number;
@@ -297,7 +304,7 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
                     width: barWidth,
                     marginRight: idx === sortedData.length - 1 ? 0 : barGap,
                   }}
-                  accessibilityLabel={`View study details for ${d.date}`}
+                  accessibilityLabel={`View study details for ${d.label || d.date}`}
                 >
                   <View
                     className="w-full overflow-hidden rounded-t-sm"
@@ -352,7 +359,7 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
         >
           <View className="mb-2 flex-row items-center justify-between">
             <Text className="text-text-primary text-xs font-mono font-bold tracking-wider">
-              {activeDay.date}
+              {activeDay.label || activeDay.date}
             </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
               TOTAL {Math.round(activeDay.total / 60)}m
@@ -950,8 +957,14 @@ const MemoryCurveChart = ({ data }: { data: MemoryCurveData | undefined }) => {
 
 export default function StatsScreen() {
   const router = useRouter();
-  const [days, setDays] = useState(30);
-  const { stats, profile, isLoading, refetch } = usePerformanceStats(days);
+  const [granularity, setGranularity] =
+    useState<PerformanceGranularity>("day");
+  const days = getPerformanceWindowDays(granularity);
+  const windowLabel = getPerformanceWindowLabel(granularity);
+  const { stats, profile, isLoading, refetch } = usePerformanceStats(
+    days,
+    granularity,
+  );
   const [studyTimeDetail, setStudyTimeDetail] =
     useState<StudyTimeDetailData | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
@@ -962,14 +975,17 @@ export default function StatsScreen() {
     [],
   );
 
-  const fetchStudyDetails = async (windowDays: number) => {
+  const fetchStudyDetails = async (
+    windowDays: number,
+    selectedGranularity: PerformanceGranularity,
+  ) => {
     try {
       const [detail, yearly] = await Promise.all([
         apiGet(
-          `/api/performance/study-time?days=${windowDays}&tz=${encodeURIComponent(userTimezone)}`,
+          `/api/performance/study-time?days=${windowDays}&granularity=${selectedGranularity}&tz=${encodeURIComponent(userTimezone)}`,
         ),
         apiGet(
-          `/api/performance/study-time?days=365&tz=${encodeURIComponent(userTimezone)}`,
+          `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
         ),
       ]);
 
@@ -1000,12 +1016,12 @@ export default function StatsScreen() {
   };
 
   useEffect(() => {
-    trackScreenView("stats", { window_days: days });
-  }, [days]);
+    trackScreenView("stats", { window_days: days, granularity });
+  }, [days, granularity]);
 
   useEffect(() => {
-    void fetchStudyDetails(days);
-  }, [days, userTimezone]);
+    void fetchStudyDetails(days, granularity);
+  }, [days, granularity, userTimezone]);
 
   if (isLoading || !stats) {
     return (
@@ -1056,16 +1072,16 @@ export default function StatsScreen() {
               className="flex-row rounded-xl bg-bg-elevated p-1"
               style={styles.surfaceStrong}
             >
-              {[7, 30, 90].map((windowDays) => (
+              {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                 <TouchableOpacity
-                  key={windowDays}
-                  onPress={() => setDays(windowDays)}
-                  className={`px-4 py-2 rounded-lg ${days === windowDays ? "bg-accent-primary" : "bg-transparent"}`}
+                  key={option.value}
+                  onPress={() => setGranularity(option.value)}
+                  className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-accent-primary" : "bg-transparent"}`}
                 >
                   <Text
-                    className={`text-xs font-mono font-bold ${days === windowDays ? "text-text-inverse" : "text-text-muted"}`}
+                    className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
                   >
-                    {windowDays}D
+                    {option.label}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1075,7 +1091,10 @@ export default function StatsScreen() {
               className="w-9 h-9 rounded-lg bg-bg-surface border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={() => {
-                void Promise.all([refetch(), fetchStudyDetails(days)]);
+                void Promise.all([
+                  refetch(),
+                  fetchStudyDetails(days, granularity),
+                ]);
               }}
             >
               <RefreshCw size={15} color="#6b7280" />
@@ -1121,7 +1140,7 @@ export default function StatsScreen() {
               className="text-[10px] uppercase tracking-wider mt-1"
               style={{ color: "rgba(0, 114, 178, 0.8)" }}
             >
-              Last {days} days
+              Last {windowLabel}
             </Text>
           </View>
 
@@ -1178,7 +1197,7 @@ export default function StatsScreen() {
         </View>
 
         <SectionCard
-          title="Daily Trends"
+          title="Learning Trends"
           icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
         >
           <DailyTrendChart dailyData={dayData} />
