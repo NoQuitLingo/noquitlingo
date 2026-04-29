@@ -95,8 +95,9 @@ const formatPlaybackRateLabel = (rate: number) => {
 };
 
 export default function PodcastPlayerScreen() {
-  const { episodeId, returnTo } = useLocalSearchParams<{
+  const { episodeId, resume, returnTo } = useLocalSearchParams<{
     episodeId: string;
+    resume?: string;
     returnTo?: string;
   }>();
   const router = useRouter();
@@ -145,6 +146,8 @@ export default function PodcastPlayerScreen() {
   // Fetch Episode Details (ensure we have full data)
   const {
     data: episode,
+    isError: isEpisodeError,
+    isFetching: isEpisodeFetching,
     isLoading,
   } = useQuery({
     queryKey: ["podcast", "episode", id],
@@ -180,13 +183,25 @@ export default function PodcastPlayerScreen() {
   // Display Episode: active player state, fresh API progress, then offline download fallback.
   const displayEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
+    const isResumeRoute = resume === "1" || resume === "true";
     return resolvePodcastPlayerDisplayEpisode({
       currentEpisode,
       episode,
       downloadedEpisode,
       episodeId: id,
+      waitForFreshEpisode:
+        isResumeRoute && (isLoading || isEpisodeFetching) && !isEpisodeError,
     });
-  }, [currentEpisode, download?.episode, episode, id]);
+  }, [
+    currentEpisode,
+    download?.episode,
+    episode,
+    id,
+    isEpisodeError,
+    isEpisodeFetching,
+    isLoading,
+    resume,
+  ]);
 
   // Initialize Audio if needed
   useEffect(() => {

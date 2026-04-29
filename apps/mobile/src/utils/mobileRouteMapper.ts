@@ -90,7 +90,7 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
     const feedId = pathname.split("/").pop();
     const resumeEpisode = params.get("resume_episode");
     if (resumeEpisode) {
-      return `/podcast/player?episodeId=${encodeURIComponent(resumeEpisode)}`;
+      return `/podcast/player?episodeId=${encodeURIComponent(resumeEpisode)}&resume=1`;
     }
     if (feedId) {
       return `/podcast/${encodeURIComponent(feedId)}`;

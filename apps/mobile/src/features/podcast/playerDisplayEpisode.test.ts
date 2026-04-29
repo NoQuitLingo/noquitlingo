@@ -45,4 +45,32 @@ describe("resolvePodcastPlayerDisplayEpisode", () => {
 
     expect(displayEpisode?.title).toBe("Offline cached episode");
   });
+
+  it("does not let stale downloads start a resume route before fresh progress loads", () => {
+    const downloadedEpisode = episode({ position_seconds: 0 });
+
+    const displayEpisode = resolvePodcastPlayerDisplayEpisode({
+      currentEpisode: null,
+      episode: undefined,
+      downloadedEpisode,
+      episodeId: 42,
+      waitForFreshEpisode: true,
+    });
+
+    expect(displayEpisode).toBeUndefined();
+  });
+
+  it("does not let cached stale episode metadata start a resume route while refreshing", () => {
+    const cachedEpisode = episode({ position_seconds: 0 });
+
+    const displayEpisode = resolvePodcastPlayerDisplayEpisode({
+      currentEpisode: null,
+      episode: cachedEpisode,
+      downloadedEpisode: undefined,
+      episodeId: 42,
+      waitForFreshEpisode: true,
+    });
+
+    expect(displayEpisode).toBeUndefined();
+  });
 });
