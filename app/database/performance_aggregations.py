@@ -1,4 +1,5 @@
-from datetime import datetime
+from calendar import monthrange
+from datetime import date, datetime, timedelta
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
@@ -201,6 +202,63 @@ def _prune_future_daily_rows(daily_data: list[Dict[str, Any]], *, user_tz: str):
     return [row for row in daily_data if str(row.get("date") or "") <= local_today]
 
 
+_STUDY_TIME_FIELDS = (
+    "sentence_study",
+    "reading",
+    "voice",
+    "review",
+    "podcast",
+    "total",
+)
+
+
+def _aggregate_daily_rows(
+    daily_data: list[Dict[str, Any]], *, granularity: str
+) -> list[Dict[str, Any]]:
+    if granularity == "day":
+        return daily_data
+
+    buckets: dict[str, Dict[str, Any]] = {}
+
+    for row in daily_data:
+        try:
+            row_date = date.fromisoformat(str(row.get("date") or ""))
+        except ValueError:
+            continue
+
+        if granularity == "week":
+            period_start = row_date - timedelta(days=row_date.weekday())
+            period_end = period_start + timedelta(days=6)
+            label = period_start.isoformat()
+        elif granularity == "month":
+            period_start = date(row_date.year, row_date.month, 1)
+            period_end = date(
+                row_date.year,
+                row_date.month,
+                monthrange(row_date.year, row_date.month)[1],
+            )
+            label = f"{row_date.year}-{row_date.month:02d}"
+        else:
+            return daily_data
+
+        bucket_key = period_start.isoformat()
+        bucket = buckets.get(bucket_key)
+        if bucket is None:
+            bucket = {
+                "date": bucket_key,
+                "label": label,
+                "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat(),
+                **{field: 0 for field in _STUDY_TIME_FIELDS},
+            }
+            buckets[bucket_key] = bucket
+
+        for field in _STUDY_TIME_FIELDS:
+            bucket[field] += int(row.get(field) or 0)
+
+    return [buckets[key] for key in sorted(buckets.keys())]
+
+
 def _day_trunc_tz(user_tz: str, col):
     # Study-time event columns are TIMESTAMPTZ; timezone(tz, col) returns the
     # user's local wall-clock timestamp for correct local-day bucketing.
@@ -213,6 +271,7 @@ async def fetch_daily_study_data(
     cutoff: datetime,
     user_id: str,
     timezone: str,
+    granularity: str = "day",
 ) -> Dict[str, Any]:
     user_tz = timezone
 
@@ -439,12 +498,15 @@ async def fetch_daily_study_data(
             }
         )
 
+    pruned_daily_data = _prune_future_daily_rows(daily_data, user_tz=user_tz)
+
     return {
-        "daily": _prune_future_daily_rows(daily_data, user_tz=user_tz),
+        "daily": _aggregate_daily_rows(pruned_daily_data, granularity=granularity),
         "podcast_channels": podcast_channels,
         "meta": {
             "requested_timezone": user_tz,
             "resolved_timezone": user_tz,
+            "granularity": granularity,
             "db_error": False,
         },
     }

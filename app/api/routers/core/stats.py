@@ -5,6 +5,7 @@ Kept: /api/performance (simplified)
 """
 
 import asyncio
+from typing import Literal
 from fastapi import APIRouter, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -33,7 +34,9 @@ def _normalize_timezone(tz: str) -> tuple[str, str | None]:
 
 @router.get("/api/performance")
 async def api_get_performance(
-    days: int = Query(30, ge=7, le=365), user_id: str = Depends(get_current_user_id)
+    days: int = Query(30, ge=7, le=365),
+    granularity: Literal["day", "week", "month"] = Query("day"),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Get simplified performance dashboard data.
@@ -50,6 +53,8 @@ async def api_get_performance(
         user_id,
         "days",
         str(days),
+        "granularity",
+        granularity,
         "cv",
         str(content_ver),
         "rv",
@@ -81,6 +86,7 @@ async def api_get_performance(
 @router.get("/api/performance/study-time")
 async def api_get_study_time_detail(
     days: int = Query(30, ge=7, le=365),
+    granularity: Literal["day", "week", "month"] = Query("day"),
     tz: str = Query(
         "UTC",
         description="User's IANA timezone (e.g., Asia/Shanghai, America/New_York)",
@@ -106,6 +112,8 @@ async def api_get_study_time_detail(
         user_id,
         "days",
         str(days),
+        "granularity",
+        granularity,
         "tz",
         resolved_tz,
         "cv",
@@ -123,6 +131,7 @@ async def api_get_study_time_detail(
         days=days,
         user_id=user_id,
         timezone=resolved_tz,
+        granularity=granularity,
         db=db,
     )
 

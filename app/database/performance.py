@@ -108,6 +108,7 @@ async def get_daily_study_time(
     days: int = 30,
     user_id: str = "default_user",
     timezone: str = "UTC",
+    granularity: str = "day",
     db: AsyncSession | None = None,
 ) -> Dict[str, Any]:
     """
@@ -129,6 +130,7 @@ async def get_daily_study_time(
                 cutoff=cutoff,
                 user_id=user_id,
                 timezone=timezone,
+                granularity=granularity,
             )
             daily_data = payload["daily"]
             meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}

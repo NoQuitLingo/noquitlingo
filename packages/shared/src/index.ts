@@ -7,6 +7,7 @@ export * from "./utils/protectedCoverQueue";
 export * from "./utils/podcastSessionTracker";
 export * from "./utils/navSourcePreview";
 export * from "./utils/contentProgressEvents";
+export * from "./utils/performanceGranularity";
 
 // Platform adapter
 export * from "./platform";

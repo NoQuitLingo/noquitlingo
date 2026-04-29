@@ -12,6 +12,12 @@ import {
   Target,
   Download,
 } from "lucide-react";
+import {
+  getPerformanceWindowDays,
+  getPerformanceWindowLabel,
+  PERFORMANCE_GRANULARITY_OPTIONS,
+  type PerformanceGranularity,
+} from "@lumoralingo/shared";
 import Card from "./cards/Card";
 import MemoryCurveChart from "./widgets/MemoryCurveChart";
 import StudyTimeChart from "./widgets/StudyTimeChart";
@@ -29,6 +35,9 @@ interface StudyTimeSummary {
 
 interface DailyStudyEntry {
   date: string;
+  label?: string;
+  period_start?: string;
+  period_end?: string;
   total: number;
   reading: number;
   sentence_study: number;
@@ -98,16 +107,19 @@ const PerformanceReport = () => {
     [],
   );
   const [loading, setLoading] = useState(true);
-  const [days, setDays] = useState(30);
+  const [granularity, setGranularity] =
+    useState<PerformanceGranularity>("day");
+  const days = getPerformanceWindowDays(granularity);
+  const windowLabel = getPerformanceWindowLabel(granularity);
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   useEffect(() => {
     // Don't setLoading(true) here - it's either initial true or set by onClick
     Promise.all([
-      apiGet(`/api/performance?days=${days}`),
+      apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
       apiGet("/api/sentence-study/profile"),
       apiGet(
-        `/api/performance/study-time?days=${days}&tz=${encodeURIComponent(userTimezone)}`,
+        `/api/performance/study-time?days=${days}&granularity=${granularity}&tz=${encodeURIComponent(userTimezone)}`,
       ),
     ])
       .then(([performanceData, profileData, studyTimeData]) => {
@@ -120,13 +132,13 @@ const PerformanceReport = () => {
         console.error("Fetch error:", err);
         setLoading(false);
       });
-  }, [days, userTimezone]);
+  }, [days, granularity, userTimezone]);
 
   useEffect(() => {
     let cancelled = false;
 
     apiGet(
-      `/api/performance/study-time?days=365&tz=${encodeURIComponent(userTimezone)}`,
+      `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
     )
       .then((studyTimeData) => {
         if (cancelled) return;
@@ -170,20 +182,20 @@ const PerformanceReport = () => {
             {/* Date Range Selector */}
             <div className="flex flex-col items-end gap-4">
               <div className="flex rounded-xl border border-border-default bg-bg-elevated p-1 backdrop-blur-sm">
-                {[7, 30, 90].map((d) => (
+                {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                   <button
-                    key={d}
+                    key={option.value}
                     onClick={() => {
                       setLoading(true);
-                      setDays(d);
+                      setGranularity(option.value);
                     }}
                     className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
-                      days === d
+                      granularity === option.value
                         ? "bg-accent-primary text-text-inverse shadow-lg shadow-accent-primary/20"
                         : "text-text-muted hover:bg-bg-surface hover:text-text-primary"
                     }`}
                   >
-                    {d}D
+                    {option.label}
                   </button>
                 ))}
               </div>
@@ -242,7 +254,7 @@ const PerformanceReport = () => {
                     Total Time
                   </div>
                   <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-accent-primary/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
-                    Last {days} days
+                    Last {windowLabel}
                   </div>
 
                   {/* Background Glow */}
@@ -297,14 +309,14 @@ const PerformanceReport = () => {
 
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card
-                  title="Daily Trends"
+                  title="Learning Trends"
                   icon={BarChart2}
                   action={
                     <button
                       onClick={() => {
                         const data = studyTimeDetail?.daily || [];
                         const headers = [
-                          "Date",
+                          "Period",
                           "Total (min)",
                           "Reading (min)",
                           "Sentence (min)",
@@ -313,7 +325,7 @@ const PerformanceReport = () => {
                           "Podcast (min)",
                         ];
                         const rows = data.map((d) => [
-                          d.date,
+                          d.label || d.date,
                           Math.round(d.total / 60),
                           Math.round(d.reading / 60),
                           Math.round(d.sentence_study / 60),
@@ -329,7 +341,7 @@ const PerformanceReport = () => {
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
                         a.href = url;
-                        a.download = `daily-trends-${new Date().toISOString().split("T")[0]}.csv`;
+                        a.download = `learning-trends-${granularity}-${new Date().toISOString().split("T")[0]}.csv`;
                         a.click();
                         URL.revokeObjectURL(url);
                       }}

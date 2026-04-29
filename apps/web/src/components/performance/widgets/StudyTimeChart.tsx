@@ -11,6 +11,9 @@ import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
 
 interface DailyStudyItem {
   date: string;
+  label?: string;
+  period_start?: string;
+  period_end?: string;
   total: number;
   reading: number;
   sentence_study: number;
@@ -48,7 +51,7 @@ const StudyTimeTooltip = ({
   >
     <div className="bg-bg-surface backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[140px]">
       <div className="font-bold text-accent-primary mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
-        {day.date}
+        {day.label || day.date}
       </div>
       <div className="space-y-1.5 font-mono">
         <div className="flex justify-between items-center text-text-primary font-bold">
@@ -195,7 +198,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                   onMouseLeave={() => setHoverTooltip(null)}
                   onBlur={() => setHoverTooltip(null)}
                   onClick={() => setActiveBarIndex(i)}
-                  aria-label={`View study details for ${d.date}`}
+                  aria-label={`View study details for ${d.label || d.date}`}
                 >
                   {/* Stacked Bar */}
                   <div
@@ -249,7 +252,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
         <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
           <div className="mb-2 flex items-center justify-between font-mono">
             <span className="font-bold tracking-wider text-text-primary">
-              {activeDay.date}
+              {activeDay.label || activeDay.date}
             </span>
             <span className="font-bold text-text-primary">
               TOTAL {Math.round(activeDay.total / 60)}m
