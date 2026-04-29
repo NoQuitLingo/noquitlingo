@@ -6968,6 +6968,7 @@ export interface operations {
         parameters: {
             query?: {
                 days?: number;
+                granularity?: "day" | "week" | "month";
             };
             header?: never;
             path?: never;
@@ -6999,6 +7000,7 @@ export interface operations {
         parameters: {
             query?: {
                 days?: number;
+                granularity?: "day" | "week" | "month";
                 /** @description User's IANA timezone (e.g., Asia/Shanghai, America/New_York) */
                 tz?: string;
             };

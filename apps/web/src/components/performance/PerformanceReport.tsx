@@ -24,6 +24,7 @@ import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
 import { formatDuration, formatWordCount } from "./utils";
+import { selectLearningActivityDailyData } from "./learningActivityData";
 
 import { apiGet } from "../../api/auth";
 import { navigateBackOr } from "../../utils/navigation";
@@ -361,11 +362,10 @@ const PerformanceReport = () => {
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card title="Learning Activity" icon={BarChart2}>
                   <StudyContributionGraph
-                    dailyData={
-                      contributionDaily.length > 0
-                        ? contributionDaily
-                        : studyTimeDetail?.daily || []
-                    }
+                    dailyData={selectLearningActivityDailyData({
+                      contributionDaily,
+                      trendDaily: studyTimeDetail?.daily || [],
+                    })}
                   />
                 </Card>
               </div>

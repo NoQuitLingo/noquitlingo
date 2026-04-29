@@ -389,6 +389,21 @@
               "default": 30,
               "title": "Days"
             }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "day",
+              "title": "Granularity"
+            }
           }
         ],
         "responses": {
@@ -434,6 +449,21 @@
               "minimum": 7,
               "default": 30,
               "title": "Days"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "day",
+              "title": "Granularity"
             }
           },
           {
@@ -3507,7 +3537,7 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "default": true,
+              "default": false,
               "title": "Include Cover"
             }
           }
