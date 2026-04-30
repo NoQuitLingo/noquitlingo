@@ -16,7 +16,10 @@ import {
   X,
 } from "lucide-react-native";
 import { sentenceStudyApi } from "@lumoralingo/api";
-import { isSentenceStudyCapableArticle } from "@lumoralingo/shared";
+import {
+  getEpubUnitMetricLabel,
+  isSentenceStudyCapableArticle,
+} from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
 
@@ -54,6 +57,28 @@ export const filterArticlesForMetric = <T extends ArticleItem>(
   }
 
   return articles.filter(isSentenceStudyCapableArticle);
+};
+
+export const getMobileArticleMetricLabel = (
+  item: ArticleItem,
+  metricType: MetricType,
+) => {
+  if (
+    item.content_profile === "image_pages" ||
+    item.content_profile === "fixed_layout" ||
+    item.content_profile === "mixed"
+  ) {
+    return getEpubUnitMetricLabel(item);
+  }
+
+  if (metricType === "sentences") {
+    return `${item.sentence_count || 0} sentences`;
+  }
+
+  const sentenceCount = Number(item.sentence_count || 0);
+  const wordCount = Number(item.word_count || 0);
+  const resolvedWordCount = wordCount > 0 ? wordCount : sentenceCount * 15;
+  return `${sentenceCount} sentences · ${resolvedWordCount} words`;
 };
 
 interface UnifiedArticleListMobileProps {
@@ -178,16 +203,6 @@ export default function UnifiedArticleListMobile({
     return `epub:${selectedBookId}:${idx}`;
   };
 
-  const metricLabel = (item: ArticleItem) => {
-    if (metricType === "sentences") {
-      return `${item.sentence_count || 0} sentences`;
-    }
-    const sentenceCount = Number(item.sentence_count || 0);
-    const wordCount = Number(item.word_count || 0);
-    const resolvedWordCount = wordCount > 0 ? wordCount : sentenceCount * 15;
-    return `${sentenceCount} sentences · ${resolvedWordCount} words`;
-  };
-
   const renderSection = (sectionTitle: string, data: ArticleItem[]) => (
     <View className="mb-6">
       <View className="flex-row items-center justify-between mb-4">
@@ -239,7 +254,7 @@ export default function UnifiedArticleListMobile({
                       style={nativeWindFallbacks.borderDefault}
                     >
                       <Text className="text-text-muted text-[10px] font-mono">
-                        {metricLabel(item)}
+                        {getMobileArticleMetricLabel(item, metricType)}
                       </Text>
                     </View>
                     {item.status === "completed" && (

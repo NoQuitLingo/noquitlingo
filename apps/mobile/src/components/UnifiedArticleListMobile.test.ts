@@ -26,7 +26,10 @@ vi.mock("@lumoralingo/api", () => ({
   sentenceStudyApi: {},
 }));
 
-import { filterArticlesForMetric } from "./UnifiedArticleListMobile";
+import {
+  filterArticlesForMetric,
+  getMobileArticleMetricLabel,
+} from "./UnifiedArticleListMobile";
 
 describe("filterArticlesForMetric", () => {
   it("filters unsupported units in sentence mode", () => {
@@ -69,5 +72,34 @@ describe("filterArticlesForMetric", () => {
     ];
 
     expect(filterArticlesForMetric(articles, "words")).toEqual(articles);
+  });
+});
+
+describe("getMobileArticleMetricLabel", () => {
+  it("uses EPUB profile labels for page-like reading units", () => {
+    expect(
+      getMobileArticleMetricLabel(
+        { title: "Image-heavy chapter", content_profile: "image_pages" },
+        "words",
+      ),
+    ).toBe("Image pages");
+
+    expect(
+      getMobileArticleMetricLabel(
+        { title: "Fixed-layout chapter", content_profile: "fixed_layout" },
+        "words",
+      ),
+    ).toBe("Fixed layout");
+
+    expect(
+      getMobileArticleMetricLabel(
+        {
+          title: "Mixed chapter",
+          content_profile: "mixed",
+          sentence_count: 4,
+        },
+        "words",
+      ),
+    ).toBe("Mixed · 4 sentences");
   });
 });

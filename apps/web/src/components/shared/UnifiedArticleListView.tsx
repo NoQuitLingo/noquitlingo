@@ -19,6 +19,7 @@ import RecommendModal from "../reading/RecommendModal"; // Assuming we keep Reco
 import { calculateScore } from "../reading/recommendUtils";
 import { usePodcast } from "../../context/PodcastContext"; // Import Podcast Context
 import { navigateBackOr } from "../../utils/navigation";
+import { getUnifiedArticleProgressLabel } from "./articleMetricLabel";
 
 type ArticleStatus = "completed" | "in_progress" | "read" | "new";
 
@@ -43,6 +44,8 @@ interface ArticleItem {
   last_studied_at?: string;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;
+  content_profile?: string;
+  progress_unit?: string;
   _score?: number;
 }
 
@@ -282,21 +285,7 @@ const UnifiedArticleListView = ({
       new Date(article.last_studied_at || 0).getTime(),
     );
     const isRecent = lastActivity > now - 24 * 60 * 60 * 1000;
-    const studiedCount = article.study_progress?.studied_count || 0;
-    const readingCount = article.reading_progress?.current_index || 0;
-    const progressCount = Math.max(studiedCount, readingCount);
-    const progressTotal =
-      article.study_progress?.total || article.reading_progress?.total;
-    const progressLabel =
-      progressCount > 0 && progressTotal
-        ? `${progressCount}/${progressTotal} progress`
-        : article.sentence_count
-          ? `${article.sentence_count} sentences`
-          : progressTotal
-            ? `${progressTotal} sentences`
-            : article.word_count
-              ? `${article.word_count} words`
-              : "Read Article";
+    const progressLabel = getUnifiedArticleProgressLabel(article);
 
     return (
       <button
