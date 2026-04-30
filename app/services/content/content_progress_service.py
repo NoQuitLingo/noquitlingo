@@ -10,7 +10,9 @@ from app.models.content.content_schemas import ContentAnchor, SourceType
 from app.models.orm import ContentActivityDaily, ContentProgress
 from app.services.content import content_catalog_service, source_subscription_service
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.core.cache_service import cache_service
 from app.services.core.source_id import parse_epub_source_id
+from app.services.learning import content_review_service
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub"}
@@ -187,6 +189,16 @@ async def save_content_progress(
         progress.anchor_index = anchor.index
         progress.updated_at = now
     await db.flush()
+    await db.commit()
+    await cache_service.bump_version("content", user_id)
+    if anchor.index + 1 >= metadata.total:
+        await content_review_service.upsert_reading_chapter_item(
+            db=db,
+            user_id=user_id,
+            source_id=metadata.canonical_source_id,
+            title=metadata.canonical_source_id,
+            total_sentences=metadata.total,
+        )
     return progress
 
 
@@ -240,4 +252,5 @@ async def record_content_activity(
         activity.active_seconds += active_seconds_delta
         activity.updated_at = now
     await db.flush()
+    await db.commit()
     return activity
