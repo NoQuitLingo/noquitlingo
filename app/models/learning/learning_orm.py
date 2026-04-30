@@ -1,6 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 from sqlalchemy import (
+    CheckConstraint,
+    Date,
     Integer,
     Text,
     Float,
@@ -139,6 +141,84 @@ class ReadingSession(Base):
         Text, nullable=True
     )  # high/medium/low/skimmed
     validated_word_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ContentProgress(Base):
+    """Current anchor for a user within one canonical content unit."""
+
+    __tablename__ = "content_progress"
+    __table_args__ = (
+        Index("idx_content_progress_user", "user_id"),
+        Index("idx_content_progress_by_user_updated", "user_id", "updated_at"),
+        Index("idx_content_progress_source", "source_type", "source_id"),
+        CheckConstraint(
+            "anchor_kind IN ('sentence', 'page')",
+            name="ck_content_progress_anchor_kind",
+        ),
+        CheckConstraint(
+            "anchor_index >= 0",
+            name="ck_content_progress_anchor_index",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "source_type",
+            "source_id",
+            name="uq_content_progress_user_source",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    anchor_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    anchor_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ContentActivityDaily(Base):
+    """Best-effort active learning seconds by local day and mode."""
+
+    __tablename__ = "content_activity_daily"
+    __table_args__ = (
+        Index("idx_content_activity_daily_user_date", "user_id", "local_date"),
+        Index("idx_content_activity_daily_source", "source_type", "source_id"),
+        CheckConstraint(
+            "mode IN ('reading', 'sentence_study')",
+            name="ck_content_activity_daily_mode",
+        ),
+        CheckConstraint(
+            "active_seconds >= 0",
+            name="ck_content_activity_daily_active_seconds",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "source_type",
+            "source_id",
+            "mode",
+            "local_date",
+            name="uq_content_activity_daily_user_source_mode_date",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    local_date: Mapped[date] = mapped_column(Date, nullable=False)
+    active_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class UserCalibration(Base):
