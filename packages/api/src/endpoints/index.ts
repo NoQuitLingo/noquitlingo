@@ -10,3 +10,4 @@ export * from "./sources";
 export * from "./analytics";
 export * from "./user-settings";
 export * from "./content-review";
+export * from "./contentProgress";

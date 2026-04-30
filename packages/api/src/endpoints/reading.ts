@@ -75,6 +75,7 @@ export const readingApi = {
 
   /**
    * Start a new reading session
+   * @deprecated EPUB progress uses contentProgressApi instead.
    */
   async startSession(data: StartSessionRequest): Promise<StartSessionResponse> {
     return apiPost("/api/reading/start", data);
@@ -82,6 +83,7 @@ export const readingApi = {
 
   /**
    * Send heartbeat to update session progress
+   * @deprecated EPUB progress uses contentProgressApi instead.
    */
   async sendHeartbeat(data: HeartbeatRequest): Promise<{ success: boolean }> {
     return apiPut("/api/reading/heartbeat", data);
@@ -89,6 +91,7 @@ export const readingApi = {
 
   /**
    * End reading session
+   * @deprecated EPUB progress uses contentProgressApi instead.
    */
   async endSession(data: EndSessionRequest): Promise<EndSessionResponse> {
     return apiPost("/api/reading/end", data);
@@ -96,6 +99,7 @@ export const readingApi = {
 
   /**
    * Record word click (high-confidence reading signal)
+   * @deprecated EPUB progress/activity no longer uses reading sessions.
    */
   async recordWordClick(sessionId: number): Promise<{ success: boolean }> {
     return apiPost("/api/reading/word-click", { session_id: sessionId });
