@@ -1,4 +1,4 @@
-import type { ArticleDetail } from "@lumoralingo/shared";
+import { parseResumeLocator, type ArticleDetail } from "@lumoralingo/shared";
 
 interface ReaderLoadRestoreOptions {
   currentSentenceIndex: number | null;
@@ -35,7 +35,12 @@ const normalizeSentenceIndex = (value: number | null): number | null => {
 export const getResumeSentenceIndex = (
   article?: ArticleDetail | null,
 ): number | null => {
-  return normalizeSentenceIndex(article?.metadata?.resume_sentence_index ?? null);
+  const metadata = article?.metadata as
+    | { resume_locator?: unknown; resume_sentence_index?: unknown }
+    | null
+    | undefined;
+  const locator = parseResumeLocator(metadata ?? null);
+  return locator?.kind === "sentence" ? locator.sentenceIndex : null;
 };
 
 export const shouldWaitForStableInitialReaderLoad = (

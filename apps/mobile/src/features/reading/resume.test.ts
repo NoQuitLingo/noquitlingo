@@ -7,6 +7,17 @@ import {
 } from "./resume";
 
 describe("getResumeSentenceIndex", () => {
+  it("prefers resume_locator sentence indexes over legacy resume_sentence_index", () => {
+    expect(
+      getResumeSentenceIndex({
+        metadata: {
+          resume_locator: { kind: "sentence", sentence_index: 12 },
+          resume_sentence_index: 3,
+        },
+      } as any),
+    ).toBe(12);
+  });
+
   it("returns a zero-based resume sentence index from article metadata", () => {
     expect(
       getResumeSentenceIndex({ metadata: { resume_sentence_index: 14 } } as any),
@@ -20,6 +31,11 @@ describe("getResumeSentenceIndex", () => {
     ).toBeNull();
     expect(
       getResumeSentenceIndex({ metadata: { resume_sentence_index: "bad" } } as any),
+    ).toBeNull();
+    expect(
+      getResumeSentenceIndex({
+        metadata: { resume_locator: { kind: "page", page_index: 4 } },
+      } as any),
     ).toBeNull();
   });
 });

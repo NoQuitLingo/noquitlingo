@@ -20,6 +20,7 @@ import PageReadingRenderer from "./PageReadingRenderer";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
+import { getWebResumeSentenceIndex } from "./resumeLocator";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
@@ -124,6 +125,10 @@ const ReaderView = ({
     [article.metadata, article.sentence_count, blocksForDisplay],
   );
   const isPageReader = readerChromeState.readerMode === "page";
+  const resumeSentenceIndex = useMemo(
+    () => getWebResumeSentenceIndex(article.metadata),
+    [article.metadata],
+  );
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
@@ -444,15 +449,11 @@ const ReaderView = ({
       return;
     }
 
-    const resumeRaw = Number(
-      (article.metadata as Record<string, unknown> | undefined)
-        ?.resume_sentence_index,
-    );
-    if (!Number.isFinite(resumeRaw)) {
+    if (resumeSentenceIndex === null) {
       return;
     }
 
-    const resumeIndex = Math.max(0, Math.floor(resumeRaw));
+    const resumeIndex = resumeSentenceIndex;
     if (resumeIndex <= 0 || resumedArticleIdRef.current === article.id) {
       return;
     }
@@ -496,6 +497,7 @@ const ReaderView = ({
   }, [
     article.id,
     article.metadata,
+    resumeSentenceIndex,
     setVisibleCount,
     totalContentCount,
     trackerRef,
@@ -801,10 +803,7 @@ const ReaderView = ({
               showHighlights={true}
               getCollocations={getCollocations}
               unclearSentenceMap={article.unclearSentenceMap}
-              initialSentenceIndex={Number(
-                (article.metadata as Record<string, unknown> | undefined)
-                  ?.resume_sentence_index,
-              )}
+              initialSentenceIndex={resumeSentenceIndex ?? undefined}
               trackerRef={trackerRef}
               onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
               onWordClick={onWordClick}
