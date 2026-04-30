@@ -39,6 +39,11 @@ import {
   stopAndReleaseTts,
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
+import {
+  getLocalDateString,
+  resolveSentenceStudyInitialIndex,
+  type SentenceStudyContentProgress,
+} from "./progressSync";
 
 // View components
 import {
@@ -258,6 +263,15 @@ const SentenceStudy = () => {
   const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
+  const contentProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activityLastMarkRef = useRef<number | null>(null);
+  const activityPendingMsRef = useRef(0);
+  const currentIndexRef = useRef(0);
+  const currentArticleIdRef = useRef<string | null>(null);
+  const viewRef = useRef(view);
   const initialLoadDoneRef = useRef(false);
   const isUnmountedRef = useRef(false);
   const sessionEpochRef = useRef(0);
@@ -281,6 +295,81 @@ const SentenceStudy = () => {
     simplifyAbortRef.current?.abort();
     simplifyAbortRef.current = null;
   }, []);
+
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  useEffect(() => {
+    currentArticleIdRef.current = currentArticle?.id || null;
+  }, [currentArticle?.id]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  const flushContentProgress = useCallback(async () => {
+    if (contentProgressTimerRef.current) {
+      clearTimeout(contentProgressTimerRef.current);
+      contentProgressTimerRef.current = null;
+    }
+
+    const sourceId = currentArticleIdRef.current;
+    if (!sourceId) return;
+
+    try {
+      await sentenceStudyApi.putContentProgress(sourceId, currentIndexRef.current);
+    } catch (error) {
+      console.error("Failed to sync sentence study content progress:", error);
+    }
+  }, []);
+
+  const scheduleContentProgressSync = useCallback(() => {
+    if (contentProgressTimerRef.current) {
+      clearTimeout(contentProgressTimerRef.current);
+    }
+    contentProgressTimerRef.current = setTimeout(() => {
+      void flushContentProgress();
+    }, 1000);
+  }, [flushContentProgress]);
+
+  const recordStudyActivity = useCallback(() => {
+    if (viewRef.current !== VIEW_STATES.STUDYING || !currentArticleIdRef.current) {
+      activityLastMarkRef.current = null;
+      return;
+    }
+
+    const now = Date.now();
+    if (activityLastMarkRef.current === null) {
+      activityLastMarkRef.current = now;
+      return;
+    }
+
+    activityPendingMsRef.current += Math.max(0, now - activityLastMarkRef.current);
+    activityLastMarkRef.current = now;
+  }, []);
+
+  const flushStudyActivity = useCallback(async () => {
+    recordStudyActivity();
+    const sourceId = currentArticleIdRef.current;
+    const seconds = Math.floor(activityPendingMsRef.current / 1000);
+    if (!sourceId || seconds <= 0) return;
+
+    const deltaSeconds = Math.min(seconds, 300);
+    try {
+      await sentenceStudyApi.postContentActivity(
+        sourceId,
+        getLocalDateString(),
+        deltaSeconds,
+      );
+      activityPendingMsRef.current = Math.max(
+        0,
+        activityPendingMsRef.current - deltaSeconds * 1000,
+      );
+    } catch (error) {
+      console.error("Failed to sync sentence study activity:", error);
+    }
+  }, [recordStudyActivity]);
 
   const nextSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
@@ -575,13 +664,83 @@ const SentenceStudy = () => {
     isUnmountedRef.current = false;
     return () => {
       isUnmountedRef.current = true;
+      if (contentProgressTimerRef.current) {
+        clearTimeout(contentProgressTimerRef.current);
+        contentProgressTimerRef.current = null;
+      }
+      if (activityTimerRef.current) {
+        clearInterval(activityTimerRef.current);
+        activityTimerRef.current = null;
+      }
+      void flushContentProgress();
+      void flushStudyActivity();
       sessionEpochRef.current += 1;
       simplifyEpochRef.current += 1;
       collocationEpochRef.current += 1;
       cancelOverviewRequest();
       cancelSimplifyRequest();
     };
-  }, [cancelOverviewRequest, cancelSimplifyRequest]);
+  }, [
+    cancelOverviewRequest,
+    cancelSimplifyRequest,
+    flushContentProgress,
+    flushStudyActivity,
+  ]);
+
+  useEffect(() => {
+    if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
+      activityLastMarkRef.current = null;
+      if (activityTimerRef.current) {
+        clearInterval(activityTimerRef.current);
+        activityTimerRef.current = null;
+      }
+      return;
+    }
+
+    scheduleContentProgressSync();
+    activityLastMarkRef.current = Date.now();
+    if (activityTimerRef.current) {
+      clearInterval(activityTimerRef.current);
+    }
+    activityTimerRef.current = setInterval(() => {
+      void flushStudyActivity();
+    }, 30000);
+
+    return () => {
+      if (activityTimerRef.current) {
+        clearInterval(activityTimerRef.current);
+        activityTimerRef.current = null;
+      }
+      void flushStudyActivity();
+    };
+  }, [currentArticle?.id, flushStudyActivity, scheduleContentProgressSync, view]);
+
+  useEffect(() => {
+    if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
+      return;
+    }
+    scheduleContentProgressSync();
+  }, [currentArticle?.id, currentIndex, scheduleContentProgressSync, view]);
+
+  useEffect(() => {
+    const flushOnInactive = () => {
+      if (document.hidden) {
+        void flushContentProgress();
+        void flushStudyActivity();
+      }
+    };
+    const flushOnPageHide = () => {
+      void flushContentProgress();
+      void flushStudyActivity();
+    };
+
+    document.addEventListener("visibilitychange", flushOnInactive);
+    window.addEventListener("pagehide", flushOnPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", flushOnInactive);
+      window.removeEventListener("pagehide", flushOnPageHide);
+    };
+  }, [flushContentProgress, flushStudyActivity]);
 
   useEffect(() => {
     const currentSentenceText = flatSentences[currentIndex]?.text;
@@ -653,10 +812,11 @@ const SentenceStudy = () => {
     setLoading(true);
 
     try {
-      const [article, progressData] = (await Promise.all([
+      const [article, progressData, contentProgress] = (await Promise.all([
         sentenceStudyApi.getArticle(sourceId),
         sentenceStudyApi.getProgress(sourceId),
-      ])) as [CurrentArticle, ProgressState];
+        sentenceStudyApi.getContentProgress(sourceId).catch(() => null),
+      ])) as [CurrentArticle, ProgressState, SentenceStudyContentProgress | null];
 
       if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
         return;
@@ -690,9 +850,21 @@ const SentenceStudy = () => {
       setOverviewStreamContent("");
       setOverview(null);
 
+      const initialIndex = resolveSentenceStudyInitialIndex({
+        totalSentences,
+        learningProgressIndex: progressData.current_index ?? 0,
+        contentProgress,
+      });
+      const hasSentenceContentAnchor =
+        contentProgress?.anchor?.kind === "sentence";
+      const isLearningHistoryComplete =
+        (progressData.current_index ?? 0) >= totalSentences && totalSentences > 0;
+      const isContentProgressComplete =
+        hasSentenceContentAnchor && initialIndex >= totalSentences - 1;
+
       if (
-        (progressData.current_index ?? 0) >= totalSentences &&
-        totalSentences > 0
+        (!hasSentenceContentAnchor && isLearningHistoryComplete) ||
+        (isContentProgressComplete && isLearningHistoryComplete)
       ) {
         const highlights = (await sentenceStudyApi.getStudyHighlights(
           sourceId,
@@ -704,7 +876,7 @@ const SentenceStudy = () => {
         return;
       }
 
-      setCurrentIndex(progressData.current_index || 0);
+      setCurrentIndex(initialIndex);
       setView(VIEW_STATES.OVERVIEW);
 
       // Stream overview
@@ -1113,6 +1285,8 @@ const SentenceStudy = () => {
       view === VIEW_STATES.OVERVIEW ||
       view === VIEW_STATES.COMPLETED
     ) {
+      await flushContentProgress();
+      await flushStudyActivity();
       setView(VIEW_STATES.ARTICLE_LIST);
       setCurrentArticle(null);
       setCurrentIndex(0);
@@ -1139,6 +1313,8 @@ const SentenceStudy = () => {
     fetchStatusAndSort,
     nextSessionEpoch,
     nextSimplifyEpoch,
+    flushContentProgress,
+    flushStudyActivity,
   ]);
 
   const handleUndo = useCallback(() => {

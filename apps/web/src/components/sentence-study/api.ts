@@ -21,6 +21,34 @@ export const sentenceStudyApi = {
     );
   },
 
+  async getContentProgress(sourceId: string) {
+    return apiGet(
+      `${BASE_URL}/api/content/progress?source_type=epub&source_id=${encodeURIComponent(sourceId)}`,
+    );
+  },
+
+  async putContentProgress(sourceId: string, sentenceIndex: number) {
+    return apiPut(`${BASE_URL}/api/content/progress`, {
+      source_type: "epub",
+      source_id: sourceId,
+      anchor: { kind: "sentence", index: sentenceIndex },
+    });
+  },
+
+  async postContentActivity(
+    sourceId: string,
+    localDate: string,
+    activeSecondsDelta: number,
+  ) {
+    return apiPost(`${BASE_URL}/api/content/activity`, {
+      source_type: "epub",
+      source_id: sourceId,
+      mode: "sentence_study",
+      local_date: localDate,
+      active_seconds_delta: activeSecondsDelta,
+    });
+  },
+
   async recordLearning(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
   },
