@@ -2,6 +2,20 @@ import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import type { NativeImageNode } from "./types";
 
+const getImageAspectRatio = (node: NativeImageNode): number => {
+  const width = Number(node.imageWidth ?? 0);
+  const height = Number(node.imageHeight ?? 0);
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return 1.6;
+  }
+  return width / height;
+};
+
 interface NativeImageBlockProps {
   node: NativeImageNode;
   imageUrl: string;
@@ -33,7 +47,11 @@ export function NativeImageBlock({
         <Image
           source={{ uri: imageUrl }}
           accessibilityLabel={node.alt}
-          style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#e5e7eb" }}
+          style={{
+            width: "100%",
+            aspectRatio: getImageAspectRatio(node),
+            backgroundColor: "#e5e7eb",
+          }}
         />
         {node.caption ? (
           <Text

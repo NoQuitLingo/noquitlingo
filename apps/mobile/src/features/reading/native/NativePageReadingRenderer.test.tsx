@@ -1,0 +1,166 @@
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+let latestFlashListProps: any;
+
+vi.mock("react-native", async () => {
+  const React = await import("react");
+
+  const createHostComponent = (name: string) => {
+    const Component = React.forwardRef<any, any>((props, ref) =>
+      React.createElement(name, { ...props, ref }, props.children),
+    );
+    Component.displayName = name;
+    return Component;
+  };
+
+  return {
+    View: createHostComponent("View"),
+    Text: createHostComponent("Text"),
+    Pressable: createHostComponent("Pressable"),
+    Image: createHostComponent("Image"),
+    StyleSheet: {
+      create: (styles: unknown) => styles,
+      flatten: (style: any) => style,
+    },
+  };
+});
+
+vi.mock("@shopify/flash-list", async () => {
+  const React = await import("react");
+
+  const FlashList = React.forwardRef<any, any>((props, ref) => {
+    latestFlashListProps = props;
+    React.useImperativeHandle(ref, () => ({}));
+
+    return React.createElement(
+      "FlashList",
+      { testID: "page-flash-list" },
+      (props.data || []).map((item: any, index: number) =>
+        React.createElement(
+          React.Fragment,
+          { key: item.nodeId || index },
+          props.renderItem({ item, index }),
+        ),
+      ),
+    );
+  });
+
+  return { FlashList };
+});
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const originalConsoleError = console.error;
+const consoleErrorSpy = vi
+  .spyOn(console, "error")
+  .mockImplementation((...args: Parameters<typeof console.error>) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].includes("react-test-renderer is deprecated")
+    ) {
+      return;
+    }
+
+    originalConsoleError(...args);
+  });
+
+afterAll(() => {
+  consoleErrorSpy.mockRestore();
+});
+
+import { NativePageReadingRenderer } from "./NativePageReadingRenderer";
+import type { NativeReadingNode } from "./types";
+
+const renderTree = (element: React.ReactElement) => {
+  let tree!: ReturnType<typeof create>;
+  act(() => {
+    tree = create(element);
+  });
+  return tree;
+};
+
+describe("NativePageReadingRenderer", () => {
+  it("renders ordered image pages with asset URLs and real aspect ratios", () => {
+    const nodes: NativeReadingNode[] = [
+      {
+        kind: "article-header",
+        nodeId: "article-header",
+        blockIndex: -1,
+        title: "Illustrated Chapter",
+        metaLine: "demo.epub",
+      },
+      {
+        kind: "image",
+        nodeId: "image:4",
+        blockIndex: 4,
+        blockId: "b4",
+        anchorId: "epub:book:0#b4",
+        pageIndex: 4,
+        imageWidth: 1200,
+        imageHeight: 1800,
+        imagePath: "images/page 4.png",
+        alt: "Page four",
+        caption: "Caption four",
+      },
+    ];
+
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={nodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        accessToken="token-1"
+        onImagePress={() => {}}
+      />,
+    );
+
+    expect(latestFlashListProps.data).toHaveLength(2);
+    expect(latestFlashListProps.data[1]).toMatchObject({
+      kind: "image",
+      pageIndex: 4,
+      imageWidth: 1200,
+      imageHeight: 1800,
+    });
+
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" && instance.props.children === "Image pages",
+      ),
+    ).toHaveLength(1);
+
+    const image = tree.root.find((instance) => instance.type === "Image");
+    const imageUrl = new URL(image.props.source.uri);
+    expect(imageUrl.searchParams.get("source_id")).toBe("epub:book:0");
+    expect(imageUrl.searchParams.get("path")).toBe("images/page 4.png");
+    expect(imageUrl.searchParams.get("token")).toBe("token-1");
+    expect(image.props.style).toMatchObject({ aspectRatio: 1200 / 1800 });
+  });
+
+  it("shows a clear empty state when no image pages are available", () => {
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={[
+          {
+            kind: "article-header",
+            nodeId: "article-header",
+            blockIndex: -1,
+            title: "Empty Chapter",
+          } as any,
+        ]}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+      />,
+    );
+
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.props.children === "No image pages available.",
+      ),
+    ).toHaveLength(1);
+  });
+});

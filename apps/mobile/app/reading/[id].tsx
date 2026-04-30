@@ -89,6 +89,8 @@ import {
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
+import { NativePageReadingRenderer } from "../../src/features/reading/native/NativePageReadingRenderer";
+import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
@@ -479,6 +481,12 @@ function ReadingScreen() {
       buildReadingRenderArticle(article, lookupItems, suppressedLookupTextSet),
     [article, lookupItems, suppressedLookupTextSet],
   );
+
+  const readerChromeState = useMemo(
+    () => getMobileReaderChromeState(renderArticle),
+    [renderArticle],
+  );
+  const isPageReader = readerChromeState.readerMode === "page";
 
   const resumeSentenceIndex = useMemo(
     () => getResumeSentenceIndex(renderArticle),
@@ -896,7 +904,7 @@ function ReadingScreen() {
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
-    if (!readerBootstrapReady || !normalizedSourceId) {
+    if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
       return;
     }
 
@@ -944,6 +952,7 @@ function ReadingScreen() {
   }, [
     articleSourceId,
     handleVisibleSentenceChange,
+    isPageReader,
     readerBootstrapReady,
     resumeSentenceIndex,
   ]);
@@ -980,61 +989,73 @@ function ReadingScreen() {
         </TouchableOpacity>
 
         <View className="mx-2 flex-1 flex-row items-center justify-center">
-          <View
-            className="flex-row items-center rounded-xl border border-border-default bg-bg-surface p-1"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="max-w-[92px] px-2">
-              <Text
-                className="text-text-muted font-mono uppercase tracking-wider text-[9px]"
-                numberOfLines={1}
+          {readerChromeState.showTextLearningControls ? (
+            <View
+              className="flex-row items-center rounded-xl border border-border-default bg-bg-surface p-1"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <View className="max-w-[92px] px-2">
+                <Text
+                  className="text-text-muted font-mono uppercase tracking-wider text-[9px]"
+                  numberOfLines={1}
+                >
+                  Wordbook
+                </Text>
+                <Text className="text-accent-primary font-bold text-[10px]">
+                  {visibleHighlightSet.size} matches
+                </Text>
+              </View>
+
+              <View className="h-4 w-px bg-border-default" />
+
+              <TouchableOpacity
+                className="rounded-lg p-1.5"
+                style={
+                  showHighlights
+                    ? { backgroundColor: "rgba(181, 118, 20, 0.14)" }
+                    : undefined
+                }
+                onPress={() => setShowHighlights((prev) => !prev)}
               >
-                Wordbook
-              </Text>
-              <Text className="text-accent-primary font-bold text-[10px]">
-                {visibleHighlightSet.size} matches
+                <Zap color={showHighlights ? "#b57614" : "#6b7280"} size={15} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                className="rounded-lg p-1.5"
+                style={
+                  effectiveMarkerModeEnabled
+                    ? { backgroundColor: "rgba(181, 118, 20, 0.12)" }
+                    : undefined
+                }
+                disabled={isContentReviewMode}
+                onPress={() => setMarkerModeEnabled((prev) => !prev)}
+              >
+                <Highlighter
+                  color={
+                    effectiveMarkerModeEnabled
+                      ? "#b57614"
+                      : isContentReviewMode
+                        ? "#9ca3af"
+                        : "#6b7280"
+                  }
+                  size={15}
+                />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View
+              className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
+                Image pages
               </Text>
             </View>
-
-            <View className="h-4 w-px bg-border-default" />
-
-            <TouchableOpacity
-              className="rounded-lg p-1.5"
-              style={
-                showHighlights
-                  ? { backgroundColor: "rgba(181, 118, 20, 0.14)" }
-                  : undefined
-              }
-              onPress={() => setShowHighlights((prev) => !prev)}
-            >
-              <Zap color={showHighlights ? "#b57614" : "#6b7280"} size={15} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              className="rounded-lg p-1.5"
-              style={
-                effectiveMarkerModeEnabled
-                  ? { backgroundColor: "rgba(181, 118, 20, 0.12)" }
-                  : undefined
-              }
-              disabled={isContentReviewMode}
-              onPress={() => setMarkerModeEnabled((prev) => !prev)}
-            >
-              <Highlighter
-                color={
-                  effectiveMarkerModeEnabled
-                    ? "#b57614"
-                    : isContentReviewMode
-                      ? "#9ca3af"
-                      : "#6b7280"
-                }
-                size={15}
-              />
-            </TouchableOpacity>
-          </View>
+          )}
         </View>
 
-        {readingSentenceStudySourceId && (
+        {readerChromeState.showTextLearningControls &&
+        readingSentenceStudySourceId ? (
           <TouchableOpacity
             className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
             onPress={() => {
@@ -1055,23 +1076,25 @@ function ReadingScreen() {
               Study
             </Text>
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
 
-      <View
-        className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-bg-base px-3 py-2"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <View className="flex-row items-center gap-2">
-          <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
-            Collocations
-          </Text>
-          <CollocationLevelSwitch
-            value={collocationDisplayLevel}
-            onChange={setCollocationDisplayLevel}
-          />
+      {readerChromeState.showCollocationControls ? (
+        <View
+          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-bg-base px-3 py-2"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
+          <View className="flex-row items-center gap-2">
+            <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
+              Collocations
+            </Text>
+            <CollocationLevelSwitch
+              value={collocationDisplayLevel}
+              onChange={setCollocationDisplayLevel}
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       {isContentReviewMode ? (
         <View
@@ -1122,56 +1145,71 @@ function ReadingScreen() {
 
       {/* Native Reading Renderer */}
       <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
-        <NativeReadingRenderer
-          key={articleSourceId}
-          ref={rendererRef}
-          nodes={normalizedArticleNodes.nodes}
-          sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
-          initialSentenceIndex={resumeSentenceIndex}
-          sourceId={articleSourceId}
-          baseUrl={getApiBaseUrl()}
-          accessToken={accessToken}
-          showHighlights={showHighlights}
-          highlightSet={visibleHighlightSet}
-          studyWordSet={renderArticle?.studyWordSet}
-          studyPhraseSet={renderArticle?.studyPhraseSet}
-          knownWords={masteredLookupTexts}
-          unclearSentenceMap={renderArticle?.unclearSentenceMap}
-          getCollocations={getSentenceCollocations}
-          onWordPress={handleWordClick}
-          onSentencePress={(text, _sentenceIndex, unclearInfo) =>
-            handleSentenceClick(text, unclearInfo)
-          }
-          onImagePress={handleImagePress}
-          onVisibleSentenceChange={handleVisibleSentenceChange}
-        />
+        {isPageReader ? (
+          <NativePageReadingRenderer
+            key={articleSourceId}
+            nodes={normalizedArticleNodes.nodes}
+            sourceId={articleSourceId}
+            baseUrl={getApiBaseUrl()}
+            accessToken={accessToken}
+            onImagePress={handleImagePress}
+          />
+        ) : (
+          <NativeReadingRenderer
+            key={articleSourceId}
+            ref={rendererRef}
+            nodes={normalizedArticleNodes.nodes}
+            sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
+            initialSentenceIndex={resumeSentenceIndex}
+            sourceId={articleSourceId}
+            baseUrl={getApiBaseUrl()}
+            accessToken={accessToken}
+            showHighlights={showHighlights}
+            highlightSet={visibleHighlightSet}
+            studyWordSet={renderArticle?.studyWordSet}
+            studyPhraseSet={renderArticle?.studyPhraseSet}
+            knownWords={masteredLookupTexts}
+            unclearSentenceMap={renderArticle?.unclearSentenceMap}
+            getCollocations={getSentenceCollocations}
+            onWordPress={handleWordClick}
+            onSentencePress={(text, _sentenceIndex, unclearInfo) =>
+              handleSentenceClick(text, unclearInfo)
+            }
+            onImagePress={handleImagePress}
+            onVisibleSentenceChange={handleVisibleSentenceChange}
+          />
+        )}
       </View>
 
-      <TouchableOpacity
-        accessibilityLabel={formatLookupButtonLabel(lookupItems.length)}
-        className="items-center gap-1 border border-r-0 border-border-default bg-bg-surface px-2 py-2"
-        style={[
-          nativeWindFallbacks.borderDefault,
-          getReadingLookupTriggerStyle(),
-        ]}
-        onPress={() => setLookupVisible(true)}
-      >
-        <ListChecks color="#4b5563" size={17} />
-        <Text className="text-text-muted font-bold text-[10px]">
-          {lookupItems.length}
-        </Text>
-        <ChevronLeft color="#4b5563" size={15} />
-      </TouchableOpacity>
+      {readerChromeState.showTextLearningControls ? (
+        <TouchableOpacity
+          accessibilityLabel={formatLookupButtonLabel(lookupItems.length)}
+          className="items-center gap-1 border border-r-0 border-border-default bg-bg-surface px-2 py-2"
+          style={[
+            nativeWindFallbacks.borderDefault,
+            getReadingLookupTriggerStyle(),
+          ]}
+          onPress={() => setLookupVisible(true)}
+        >
+          <ListChecks color="#4b5563" size={17} />
+          <Text className="text-text-muted font-bold text-[10px]">
+            {lookupItems.length}
+          </Text>
+          <ChevronLeft color="#4b5563" size={15} />
+        </TouchableOpacity>
+      ) : null}
 
-      <TouchableOpacity
-        className="absolute bottom-6 right-4 rounded-full border border-border-default bg-bg-elevated px-3 py-2"
-        style={nativeWindFallbacks.borderDefault}
-        onPress={() => rendererRef.current?.jumpToSentence(0)}
-      >
-        <Text className="text-text-secondary text-[10px] font-bold uppercase">
-          Top
-        </Text>
-      </TouchableOpacity>
+      {!isPageReader ? (
+        <TouchableOpacity
+          className="absolute bottom-6 right-4 rounded-full border border-border-default bg-bg-elevated px-3 py-2"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={() => rendererRef.current?.jumpToSentence(0)}
+        >
+          <Text className="text-text-secondary text-[10px] font-bold uppercase">
+            Top
+          </Text>
+        </TouchableOpacity>
+      ) : null}
 
       <ReadingLookupSheet
         visible={lookupVisible}
