@@ -3,17 +3,17 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, select, union_all
+from sqlalchemy import and_, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.core import ReadingSession, SentenceLearningRecord
+from app.database.core import SentenceLearningRecord
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
     PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.models.orm import ReviewItem, ReviewLog, VoiceSession
+from app.models.orm import ContentActivityDaily, ReviewItem, ReviewLog, VoiceSession
 
 
 async def fetch_overall_totals(
@@ -22,14 +22,13 @@ async def fetch_overall_totals(
     cutoff: datetime,
     user_id: str,
 ) -> Dict[str, int]:
-    has_valid_quality = ReadingSession.reading_quality.in_(["high", "medium", "low"])
-
     sentence_time_scalar = (
-        select(func.coalesce(func.sum(SentenceLearningRecord.dwell_time_ms), 0))
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
         .where(
             and_(
-                SentenceLearningRecord.created_at >= cutoff,
-                SentenceLearningRecord.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "sentence_study",
             )
         )
         .scalar_subquery()
@@ -56,57 +55,35 @@ async def fetch_overall_totals(
     )
 
     reading_time_scalar = (
-        select(func.coalesce(func.sum(ReadingSession.total_active_seconds), 0))
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
         .where(
             and_(
-                ReadingSession.started_at >= cutoff,
-                ReadingSession.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
             )
         )
         .scalar_subquery()
     )
-    reading_words_scalar = (
-        select(
-            func.coalesce(
-                func.sum(
-                    case(
-                        (has_valid_quality, ReadingSession.validated_word_count),
-                        else_=0,
-                    )
-                ),
-                0,
-            )
-        )
-        .where(
-            and_(
-                ReadingSession.started_at >= cutoff,
-                ReadingSession.user_id == user_id,
-            )
-        )
-        .scalar_subquery()
-    )
+    reading_words_scalar = select(literal(0)).scalar_subquery()
     reading_sessions_scalar = (
-        select(func.count(case((has_valid_quality, ReadingSession.id), else_=None)))
+        select(func.count(func.distinct(ContentActivityDaily.local_date)))
         .where(
             and_(
-                ReadingSession.started_at >= cutoff,
-                ReadingSession.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
             )
         )
         .scalar_subquery()
     )
     reading_articles_scalar = (
-        select(
-            func.count(
-                func.distinct(
-                    case((has_valid_quality, ReadingSession.source_id), else_=None)
-                )
-            )
-        )
+        select(func.count(func.distinct(ContentActivityDaily.source_id)))
         .where(
             and_(
-                ReadingSession.started_at >= cutoff,
-                ReadingSession.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
             )
         )
         .scalar_subquery()
@@ -176,11 +153,10 @@ async def fetch_overall_totals(
     if row is None:
         row = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
-    sentence_ms = row[0] or 0
     review_ms = row[8] or 0
 
     return {
-        "sentence_seconds": sentence_ms // 1000,
+        "sentence_seconds": row[0] or 0,
         "sentence_words": row[1] or 0,
         "sentence_articles": row[2] or 0,
         "reading_seconds": row[3] or 0,
@@ -277,13 +253,14 @@ async def fetch_daily_study_data(
 
     sentence_stmt = (
         select(
-            _day_trunc_tz(user_tz, SentenceLearningRecord.created_at).label("day"),
-            func.sum(SentenceLearningRecord.dwell_time_ms),
+            ContentActivityDaily.local_date.label("day"),
+            func.sum(ContentActivityDaily.active_seconds),
         )
         .where(
             and_(
-                SentenceLearningRecord.created_at >= cutoff,
-                SentenceLearningRecord.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "sentence_study",
             )
         )
         .group_by("day")
@@ -291,25 +268,26 @@ async def fetch_daily_study_data(
     )
     sentence_res = await session.execute(sentence_stmt)
     sentence_days = {
-        row[0].date().isoformat(): (row[1] or 0) // 1000 for row in sentence_res
+        row[0].isoformat(): row[1] or 0 for row in sentence_res
     }
 
     reading_stmt = (
         select(
-            _day_trunc_tz(user_tz, ReadingSession.started_at).label("day"),
-            func.sum(ReadingSession.total_active_seconds),
+            ContentActivityDaily.local_date.label("day"),
+            func.sum(ContentActivityDaily.active_seconds),
         )
         .where(
             and_(
-                ReadingSession.started_at >= cutoff,
-                ReadingSession.user_id == user_id,
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
             )
         )
         .group_by("day")
         .order_by("day")
     )
     reading_res = await session.execute(reading_stmt)
-    reading_days = {row[0].date().isoformat(): row[1] or 0 for row in reading_res}
+    reading_days = {row[0].isoformat(): row[1] or 0 for row in reading_res}
 
     voice_stmt = (
         select(
@@ -507,6 +485,7 @@ async def fetch_daily_study_data(
             "requested_timezone": user_tz,
             "resolved_timezone": user_tz,
             "granularity": granularity,
+            "content_activity_date_source": "client_local_date",
             "db_error": False,
         },
     }

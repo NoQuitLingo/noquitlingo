@@ -1,5 +1,4 @@
 import pytest
-from types import SimpleNamespace
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -7,7 +6,7 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.models.orm import ContentProgressCursor
+from app.models.orm import ContentProgress
 from app.services.content import continue_items_service
 from app.services.content.continue_items_service import (
     _build_podcast_continue_item,
@@ -63,21 +62,19 @@ async def test_podcast_continue_skips_finished_progress_without_duration(db_sess
 
 
 @pytest.mark.asyncio
-async def test_epub_continue_downgrades_unsupported_sentence_study_cursor(
+async def test_epub_continue_uses_reading_mode_for_content_progress(
     db_session, monkeypatch
 ):
-    user_id = "epub_continue_unsupported_sentence"
+    user_id = "epub_continue_content_progress"
     source_id = "epub:fixed-book:0"
 
     db_session.add(
-        ContentProgressCursor(
+        ContentProgress(
             user_id=user_id,
             source_type="epub",
-            content_id=source_id,
-            position_seconds=12,
-            duration_seconds=60,
-            is_finished=False,
-            last_mode="sentence_study",
+            source_id=source_id,
+            anchor_kind="page",
+            anchor_index=0,
         )
     )
     await db_session.commit()
@@ -98,22 +95,26 @@ async def test_epub_continue_downgrades_unsupported_sentence_study_cursor(
         ),
     )
 
-    async def _fake_get_content(*_args, **_kwargs):
-        return SimpleNamespace(
-            metadata={"capabilities": {"supports_sentence_study": False}}
-        )
+    class FakeEpubProvider:
+        def get_articles(self, _filename_or_id):
+            return [
+                {
+                    "title": "Fixed Page",
+                    "content_profile": "fixed_layout",
+                    "raw_images": [{"path": "1.jpg"}, {"path": "2.jpg"}],
+                }
+            ]
 
-    monkeypatch.setattr(
-        continue_items_service.content_service,
-        "get_content",
-        _fake_get_content,
-    )
+        def get_block_sentence_count(self, _article):
+            return 1
+
+    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
 
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
     assert len(items) == 1
     assert items[0]["mode"] == "reading"
-    assert items[0]["subtitle"] == "Continue in Reading - Chapter 1"
+    assert items[0]["subtitle"] == "Continue in Reading - Chapter 1: Fixed Page"
     assert items[0]["path"] == "/reading?source_id=epub%3Afixed-book%3A0"
 
 
@@ -125,14 +126,12 @@ async def test_epub_continue_includes_chapter_title_when_available(
     source_id = "epub:titled-book:1"
 
     db_session.add(
-        ContentProgressCursor(
+        ContentProgress(
             user_id=user_id,
             source_type="epub",
-            content_id=source_id,
-            position_seconds=30,
-            duration_seconds=120,
-            is_finished=False,
-            last_mode="reading",
+            source_id=source_id,
+            anchor_kind="sentence",
+            anchor_index=0,
         )
     )
     await db_session.commit()
@@ -156,9 +155,12 @@ async def test_epub_continue_includes_chapter_title_when_available(
     class FakeEpubProvider:
         def get_articles(self, _filename_or_id):
             return [
-                {"title": "Opening Note"},
-                {"title": "A Scandal in Bohemia"},
+                {"title": "Opening Note", "block_sentence_count": 3},
+                {"title": "A Scandal in Bohemia", "block_sentence_count": 4},
             ]
+
+        def get_block_sentence_count(self, article):
+            return int(article.get("block_sentence_count") or 0)
 
     monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
 

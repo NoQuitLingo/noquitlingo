@@ -44,6 +44,7 @@ async def api_get_performance(
     """
 
     content_ver = await cache_service.get_version("content", user_id)
+    stats_ver = await cache_service.get_version("stats", user_id)
     review_ver = await cache_service.get_version("review", user_id)
     podcast_ver = await cache_service.get_version("podcast", user_id)
     cache_key = cache_service.namespaced(
@@ -57,6 +58,8 @@ async def api_get_performance(
         granularity,
         "cv",
         str(content_ver),
+        "sv",
+        str(stats_ver),
         "rv",
         str(review_ver),
         "pv",
@@ -103,6 +106,7 @@ async def api_get_study_time_detail(
     """
     resolved_tz, tz_warning = _normalize_timezone(tz)
     content_ver = await cache_service.get_version("content", user_id)
+    stats_ver = await cache_service.get_version("stats", user_id)
     review_ver = await cache_service.get_version("review", user_id)
     podcast_ver = await cache_service.get_version("podcast", user_id)
     cache_key = cache_service.namespaced(
@@ -118,6 +122,8 @@ async def api_get_study_time_detail(
         resolved_tz,
         "cv",
         str(content_ver),
+        "sv",
+        str(stats_ver),
         "rv",
         str(review_ver),
         "pv",

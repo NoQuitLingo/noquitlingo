@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from app.core.datetime_utils import utc_now
 from app.database.core import AsyncSessionLocal, ReadingSession, VocabLearningLog
+from app.models.orm import ContentActivityDaily, ContentProgress
 
 logger = logging.getLogger(__name__)
 
@@ -294,61 +295,41 @@ async def end_reading_session(
 async def get_reading_stats_v2(
     user_id: str, db: Optional[AsyncSession] = None
 ) -> Dict[str, Any]:
-    """
-    Get reading statistics using validated ReadingSession data.
-    Falls back to legacy VocabLearningLog if no sessions exist.
-    """
+    """Get reading statistics from content activity/progress state."""
     async with _get_session(db) as session:
         try:
-            # Get stats from ReadingSession (validated data)
             stmt = select(
-                func.sum(ReadingSession.validated_word_count),
-                func.count(ReadingSession.id),
-                func.count(func.distinct(ReadingSession.source_id)),
+                func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0),
+                func.count(func.distinct(ContentActivityDaily.local_date)),
+                func.count(func.distinct(ContentActivityDaily.source_id)),
             ).where(
-                ReadingSession.user_id == user_id,
-                ReadingSession.reading_quality.in_(["high", "medium", "low"]),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "epub",
+                ContentActivityDaily.mode == "reading",
             )
             result = await session.execute(stmt)
             row = result.first()
             row_values = row if row is not None else (0, 0, 0)
 
-            validated_words = row_values[0] or 0
-            session_count = row_values[1] or 0
-            articles_count = row_values[2] or 0
+            active_seconds = row_values[0] or 0
+            active_days = row_values[1] or 0
+            active_sources = row_values[2] or 0
 
-            # If no session data, fall back to legacy method
-            if session_count == 0:
-                legacy_stats = await get_reading_stats(user_id=user_id, db=session)
-                return {
-                    **legacy_stats,
-                    "data_source": "legacy",
-                    "note": "基于生词点击估算",
-                }
-
-            avg_words_per_session = (
-                round(validated_words / session_count) if session_count > 0 else 0
+            completed_stmt = select(func.count()).where(
+                ContentProgress.user_id == user_id,
+                ContentProgress.source_type == "epub",
             )
-
-            # Get quality breakdown
-            quality_stmt = (
-                select(ReadingSession.reading_quality, func.count(ReadingSession.id))
-                .where(
-                    ReadingSession.user_id == user_id,
-                    ReadingSession.reading_quality.isnot(None),
-                )
-                .group_by(ReadingSession.reading_quality)
-            )
-            quality_result = await session.execute(quality_stmt)
-            quality_breakdown = {row[0]: row[1] for row in quality_result.all()}
+            completed_result = await session.execute(completed_stmt)
+            progress_units = completed_result.scalar() or 0
 
             return {
-                "total_words_read": validated_words,
-                "articles_count": articles_count,
-                "sessions_count": session_count,
-                "avg_words_per_session": avg_words_per_session,
-                "quality_breakdown": quality_breakdown,
-                "data_source": "validated",
+                "total_words_read": 0,
+                "articles_count": active_sources,
+                "sessions_count": active_days,
+                "avg_words_per_session": 0,
+                "total_active_seconds": active_seconds,
+                "progress_units": progress_units,
+                "data_source": "content_activity",
             }
 
         except Exception:

@@ -13,7 +13,8 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
 )
 from app.models.content.content_schemas import SourceType
-from app.models.orm import ContentProgressCursor
+from app.models.orm import ContentProgress, ContentProgressCursor
+from app.services.content import content_catalog_service
 from app.services.content.content_service import content_service
 from app.services.content.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
@@ -158,35 +159,34 @@ async def _build_epub_continue_items(
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     epub_result = await db.execute(
-        select(ContentProgressCursor)
+        select(ContentProgress)
         .where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == "epub",
-            ContentProgressCursor.is_finished.is_(False),
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "epub",
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
+        .order_by(ContentProgress.updated_at.desc())
         .limit(3)
     )
-    epub_cursors = epub_result.scalars().all()
-    if not epub_cursors:
+    epub_progress_rows = epub_result.scalars().all()
+    if not epub_progress_rows:
         return items
 
     books_by_id, books_by_filename = _book_maps()
     epub_provider = EpubProvider()
     article_cache: dict[str, list[dict[str, Any]]] = {}
-    for epub_cursor in epub_cursors:
-        if not epub_cursor.content_id:
+    for progress in epub_progress_rows:
+        if not progress.source_id:
             continue
 
-        parsed = parse_source_id(epub_cursor.content_id)
+        parsed = parse_source_id(progress.source_id)
         if not parsed or parsed.source_type != "epub":
             continue
 
         book = books_by_id.get(parsed.item_id) or books_by_filename.get(parsed.item_id)
         if not book:
-            book = books_by_filename.get(str(epub_cursor.content_id))
+            book = books_by_filename.get(str(progress.source_id))
         if not book:
-            book = books_by_id.get(str(epub_cursor.content_id))
+            book = books_by_id.get(str(progress.source_id))
         if not book:
             book = books_by_filename.get(f"local/{parsed.item_id}")
         if not book:
@@ -196,13 +196,7 @@ async def _build_epub_continue_items(
         if not book:
             continue
 
-        wants_sentence_study = epub_cursor.last_mode == "sentence_study"
-        supports_sentence_study = (
-            await _epub_cursor_supports_sentence_study(epub_cursor.content_id)
-            if wants_sentence_study
-            else False
-        )
-        mode = "sentence_study" if supports_sentence_study else "reading"
+        mode = "reading"
 
         chapter_title = _epub_chapter_title(
             epub_provider,
@@ -215,6 +209,38 @@ async def _build_epub_continue_items(
         if chapter_title:
             unit_label = f"{unit_label}: {chapter_title}"
 
+        articles = _get_epub_articles_for_continue(
+            epub_provider,
+            article_cache,
+            parsed.item_id,
+        )
+        if not (0 <= parsed.unit_index < len(articles)):
+            continue
+        article = articles[parsed.unit_index]
+        sentence_count = epub_provider.get_block_sentence_count(article)
+        content_profile = content_catalog_service.get_article_content_profile(
+            article,
+            sentence_count,
+        )
+        progress_unit = content_catalog_service.normalize_article_progress_unit(
+            article,
+            content_profile,
+        )
+        progress_total = content_catalog_service.get_article_progress_total(
+            article,
+            sentence_count,
+            progress_unit,
+        )
+        if progress_total <= 0:
+            continue
+
+        progress_current = min(
+            max(int(progress.anchor_index or 0) + 1, 0),
+            progress_total,
+        )
+        if progress_current >= progress_total:
+            continue
+
         subtitle_prefix = (
             "Continue in Sentence Study"
             if mode == "sentence_study"
@@ -222,30 +248,27 @@ async def _build_epub_continue_items(
         )
         subtitle = f"{subtitle_prefix} - {unit_label}"
 
-        progress_percent: int | None = None
-        if epub_cursor.duration_seconds > 0:
-            ratio = epub_cursor.position_seconds / max(
-                epub_cursor.duration_seconds, 1.0
-            )
-            progress_percent = int(max(0, min(100, round(ratio * 100))))
+        progress_percent = int(
+            max(0, min(100, round((progress_current / progress_total) * 100)))
+        )
 
         items.append(
             {
-                "id": f"epub:{epub_cursor.content_id}:{mode}",
+                "id": f"epub:{progress.source_id}:{mode}",
                 "source_type": "epub",
                 "content_id": parsed.item_id,
-                "source_id": epub_cursor.content_id,
+                "source_id": progress.source_id,
                 "mode": mode,
                 "title": (book or {}).get("title") or f"EPUB {parsed.item_id}",
                 "subtitle": subtitle,
                 "chapter_title": chapter_title,
                 "cover_image_url": (book or {}).get("thumbnail_url"),
                 "progress_percent": progress_percent,
-                "updated_at": _iso(epub_cursor.updated_at),
+                "updated_at": _iso(progress.updated_at),
                 "path": (
-                    f"/sentence-study?source_id={quote(epub_cursor.content_id, safe='')}"
+                    f"/sentence-study?source_id={quote(progress.source_id, safe='')}"
                     if mode == "sentence_study"
-                    else f"/reading?source_id={quote(epub_cursor.content_id, safe='')}"
+                    else f"/reading?source_id={quote(progress.source_id, safe='')}"
                 ),
                 "source_collection_id": "reading",
                 "source_card_id": f"epub:{parsed.item_id}",

@@ -1,0 +1,158 @@
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+
+from app.database import performance_aggregations
+from app.services.content import continue_items_service
+
+
+class _ScalarRows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return list(self._rows)
+
+
+class _ExecResult:
+    def __init__(self, rows):
+        self._rows = list(rows)
+
+    def scalars(self):
+        return _ScalarRows(self._rows)
+
+    def scalar_one_or_none(self):
+        return self._rows[0] if self._rows else None
+
+    def first(self):
+        return self._rows[0] if self._rows else None
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class _FakeDb:
+    def __init__(self, results):
+        self._results = list(results)
+        self.statements = []
+
+    async def execute(self, stmt):
+        self.statements.append(str(stmt))
+        return self._results.pop(0)
+
+
+class _FakeEpubProvider:
+    def get_articles(self, _candidate):
+        return [
+            {"title": "One", "block_sentence_count": 8, "content_profile": "prose"},
+            {"title": "Two", "block_sentence_count": 10, "content_profile": "prose"},
+            {"title": "Three", "block_sentence_count": 9, "content_profile": "prose"},
+        ]
+
+    def get_block_sentence_count(self, article):
+        return int(article.get("block_sentence_count") or 0)
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_uses_content_progress_anchor(monkeypatch):
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {"book": {"id": "book", "filename": "book.epub", "title": "Book"}},
+            {"book.epub": {"id": "book", "filename": "book.epub", "title": "Book"}},
+        ),
+    )
+    monkeypatch.setattr(continue_items_service, "EpubProvider", _FakeEpubProvider)
+
+    updated_at = datetime(2026, 4, 30, 12, 0, tzinfo=UTC)
+    db = cast(
+        Any,
+        _FakeDb(
+            [
+                _ExecResult(
+                    [
+                        SimpleNamespace(
+                            source_id="epub:book:2",
+                            anchor_kind="sentence",
+                            anchor_index=4,
+                            updated_at=updated_at,
+                        )
+                    ]
+                )
+            ]
+        ),
+    )
+
+    items = await continue_items_service._build_epub_continue_items(
+        db=db,
+        user_id="u1",
+    )
+
+    assert len(items) == 1
+    item = items[0]
+    assert item["source_id"] == "epub:book:2"
+    assert item["progress_percent"] == 56
+    assert item["updated_at"] == updated_at.isoformat()
+    assert item["path"] == "/reading?source_id=epub%3Abook%3A2"
+
+
+@pytest.mark.asyncio
+async def test_overall_totals_query_uses_content_activity_not_reading_sessions():
+    db = _FakeDb([_ExecResult([(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)])])
+
+    await performance_aggregations.fetch_overall_totals(
+        cast(Any, db),
+        cutoff=datetime(2026, 4, 1, tzinfo=UTC),
+        user_id="u1",
+    )
+
+    sql = " ".join(db.statements).lower()
+    assert "content_activity_daily" in sql
+    assert "reading_sessions" not in sql
+
+
+@pytest.mark.asyncio
+async def test_daily_study_data_buckets_content_activity_by_local_date():
+    db = _FakeDb(
+        [
+            _ExecResult([(date(2026, 4, 29), 30)]),
+            _ExecResult([(date(2026, 4, 30), 60)]),
+            _ExecResult([]),
+            _ExecResult([]),
+            _ExecResult([]),
+            _ExecResult([]),
+            _ExecResult([]),
+        ]
+    )
+
+    payload = await performance_aggregations.fetch_daily_study_data(
+        cast(Any, db),
+        cutoff=datetime(2026, 4, 1, tzinfo=UTC),
+        user_id="u1",
+        timezone="Pacific/Kiritimati",
+    )
+
+    assert payload["daily"] == [
+        {
+            "date": "2026-04-29",
+            "sentence_study": 30,
+            "reading": 0,
+            "voice": 0,
+            "review": 0,
+            "podcast": 0,
+            "total": 30,
+        },
+        {
+            "date": "2026-04-30",
+            "sentence_study": 0,
+            "reading": 60,
+            "voice": 0,
+            "review": 0,
+            "podcast": 0,
+            "total": 60,
+        },
+    ]
+    assert payload["meta"]["content_activity_date_source"] == "client_local_date"

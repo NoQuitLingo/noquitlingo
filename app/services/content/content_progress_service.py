@@ -253,4 +253,5 @@ async def record_content_activity(
         activity.updated_at = now
     await db.flush()
     await db.commit()
+    await cache_service.bump_version_throttled("stats", user_id, 30)
     return activity
