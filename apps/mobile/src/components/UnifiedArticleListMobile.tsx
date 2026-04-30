@@ -30,6 +30,8 @@ interface BookItem {
   filename?: string;
   title: string;
   article_count?: number;
+  total_articles?: number;
+  total_units?: number;
 }
 
 interface ArticleItem {
@@ -47,6 +49,121 @@ interface ArticleItem {
 }
 
 type MetricType = "words" | "sentences";
+
+type BookArticleCountMap = Record<string, number>;
+
+const normalizeBookIdentifier = (value?: string | null) => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text || null;
+};
+
+const getMobileBookAliases = (book: BookItem) => {
+  const aliases = [
+    normalizeBookIdentifier(book.id),
+    normalizeBookIdentifier(book.filename),
+  ];
+  return Array.from(
+    new Set(aliases.filter((item): item is string => Boolean(item))),
+  );
+};
+
+const getMobileBookKey = (book: BookItem) =>
+  getMobileBookAliases(book)[0] || null;
+
+const findMobileBookByIdentifier = (
+  books: BookItem[],
+  identifier?: string | null,
+) => {
+  const target = normalizeBookIdentifier(identifier);
+  if (!target) return null;
+  return (
+    books.find((book) => getMobileBookAliases(book).includes(target)) || null
+  );
+};
+
+export const resolveMobileSelectedBookId = (
+  books: BookItem[],
+  initialBookId?: string | null,
+  previousBookId?: string | null,
+) => {
+  const initialMatch = findMobileBookByIdentifier(books, initialBookId);
+  if (initialMatch) return getMobileBookKey(initialMatch);
+
+  const previousMatch = findMobileBookByIdentifier(books, previousBookId);
+  if (previousMatch) return getMobileBookKey(previousMatch);
+
+  return books.length > 0 ? getMobileBookKey(books[0]) : null;
+};
+
+const getBookInlineArticleCount = (book: BookItem) => {
+  const count = Number(
+    book.article_count ?? book.total_articles ?? book.total_units ?? NaN,
+  );
+  return Number.isFinite(count) && count >= 0 ? count : null;
+};
+
+const getBookArticleCount = (
+  book: BookItem,
+  articleCountsByBookKey: BookArticleCountMap,
+) => {
+  const inlineCount = getBookInlineArticleCount(book);
+  if (inlineCount !== null) return inlineCount;
+
+  for (const alias of getMobileBookAliases(book)) {
+    const count = Number(articleCountsByBookKey[alias]);
+    if (Number.isFinite(count) && count >= 0) return count;
+  }
+
+  return null;
+};
+
+export const getMobileBookArticleCountLabel = (
+  book: BookItem,
+  articleCountsByBookKey: BookArticleCountMap,
+) => {
+  const count = getBookArticleCount(book, articleCountsByBookKey);
+  if (count === null) return "Articles loading";
+  return `${count} ${count === 1 ? "article" : "articles"}`;
+};
+
+const setBookArticleCountAliases = (
+  counts: BookArticleCountMap,
+  book: BookItem,
+  count: number,
+) => {
+  const safeCount = Number(count);
+  if (!Number.isFinite(safeCount) || safeCount < 0) return;
+  getMobileBookAliases(book).forEach((alias) => {
+    counts[alias] = safeCount;
+  });
+};
+
+const resolveArticleCountFromResponse = (data: Record<string, unknown>) => {
+  const explicitCount = Number(data.total_units ?? data.total_articles ?? NaN);
+  if (Number.isFinite(explicitCount) && explicitCount >= 0) return explicitCount;
+
+  const units = data.units;
+  if (Array.isArray(units)) return units.length;
+
+  const articles = data.articles;
+  if (Array.isArray(articles)) return articles.length;
+
+  return null;
+};
+
+export const mobileBookDropdownStyles = {
+  trigger: {
+    maxWidth: "100%" as const,
+  },
+  title: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  icon: {
+    flexShrink: 0,
+    marginLeft: 4,
+  },
+};
 
 export const filterArticlesForMetric = <T extends ArticleItem>(
   articles: T[],
@@ -105,6 +222,8 @@ export default function UnifiedArticleListMobile({
   const [selectedBookId, setSelectedBookId] = useState<string | null>(
     initialBookId ?? null,
   );
+  const [articleCountsByBookKey, setArticleCountsByBookKey] =
+    useState<BookArticleCountMap>({});
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
@@ -115,15 +234,18 @@ export default function UnifiedArticleListMobile({
         const data = await sentenceStudyApi.getBooks();
         const items = (data.items || data.books || []) as BookItem[];
         setBooks(items);
+        setArticleCountsByBookKey((prev) => {
+          const next = { ...prev };
+          items.forEach((item) => {
+            const count = getBookInlineArticleCount(item);
+            if (count !== null) {
+              setBookArticleCountAliases(next, item, count);
+            }
+          });
+          return next;
+        });
         setSelectedBookId((prev) => {
-          const ids = items.map((item) => item.id || item.filename || null);
-          if (prev && ids.includes(prev)) {
-            return prev;
-          }
-          if (initialBookId && ids.includes(initialBookId)) {
-            return initialBookId;
-          }
-          return ids[0] || null;
+          return resolveMobileSelectedBookId(items, initialBookId, prev);
         });
       } catch (error) {
         console.error("Failed to load books:", error);
@@ -136,13 +258,64 @@ export default function UnifiedArticleListMobile({
 
   useEffect(() => {
     if (!initialBookId || books.length === 0) return;
-    const exists = books.some(
-      (item) => (item.id || item.filename || null) === initialBookId,
-    );
-    if (exists) {
-      setSelectedBookId(initialBookId);
-    }
+    setSelectedBookId(resolveMobileSelectedBookId(books, initialBookId, null));
   }, [books, initialBookId]);
+
+  useEffect(() => {
+    if (books.length === 0) return;
+
+    const missingBooks = books.filter(
+      (book) =>
+        getMobileBookKey(book) &&
+        getBookArticleCount(book, articleCountsByBookKey) === null,
+    );
+    if (missingBooks.length === 0) return;
+
+    let cancelled = false;
+
+    const loadBookCounts = async () => {
+      const results = await Promise.all(
+        missingBooks.map(async (book) => {
+          const bookKey = getMobileBookKey(book);
+          if (!bookKey) return null;
+          try {
+            const data = (await sentenceStudyApi.getArticles(bookKey)) as Record<
+              string,
+              unknown
+            >;
+            const count = resolveArticleCountFromResponse(data);
+            return count === null ? null : { book, count };
+          } catch (error) {
+            console.error("Failed to load book article count:", error);
+            return null;
+          }
+        }),
+      );
+
+      if (cancelled) return;
+
+      setArticleCountsByBookKey((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        results.forEach((result) => {
+          if (!result) return;
+          getMobileBookAliases(result.book).forEach((alias) => {
+            if (next[alias] !== result.count) {
+              next[alias] = result.count;
+              changed = true;
+            }
+          });
+        });
+        return changed ? next : prev;
+      });
+    };
+
+    void loadBookCounts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [articleCountsByBookKey, books]);
 
   useEffect(() => {
     if (!selectedBookId) {
@@ -157,6 +330,17 @@ export default function UnifiedArticleListMobile({
         const loadedArticles = (data.units ||
           data.articles ||
           []) as ArticleItem[];
+        const count = resolveArticleCountFromResponse(
+          data as Record<string, unknown>,
+        );
+        const selectedBook = findMobileBookByIdentifier(books, selectedBookId);
+        if (count !== null && selectedBook) {
+          setArticleCountsByBookKey((prev) => {
+            const next = { ...prev };
+            setBookArticleCountAliases(next, selectedBook, count);
+            return next;
+          });
+        }
         setArticles(filterArticlesForMetric(loadedArticles, metricType));
       } catch (error) {
         console.error("Failed to load articles:", error);
@@ -166,10 +350,10 @@ export default function UnifiedArticleListMobile({
       }
     };
     void loadArticles();
-  }, [selectedBookId, metricType]);
+  }, [books, selectedBookId, metricType]);
 
   const currentBook = useMemo(
-    () => books.find((book) => (book.id || book.filename) === selectedBookId),
+    () => findMobileBookByIdentifier(books, selectedBookId),
     [books, selectedBookId],
   );
 
@@ -322,15 +506,21 @@ export default function UnifiedArticleListMobile({
             </Text>
             <TouchableOpacity
               className="flex-row items-center mt-1"
+              style={mobileBookDropdownStyles.trigger}
               onPress={() => setIsBookModalVisible(true)}
             >
-              <Text className="text-text-muted text-sm">
+              <Text
+                className="text-text-muted text-sm"
+                ellipsizeMode="tail"
+                numberOfLines={1}
+                style={mobileBookDropdownStyles.title}
+              >
                 {currentBook?.title || "Select Book"}
               </Text>
               <ChevronDown
                 size={16}
                 color="#6b7280"
-                style={{ marginLeft: 4 }}
+                style={mobileBookDropdownStyles.icon}
               />
             </TouchableOpacity>
           </View>
@@ -423,8 +613,11 @@ export default function UnifiedArticleListMobile({
               data={books}
               keyExtractor={(item) => item.id || item.filename || item.title}
               renderItem={({ item }) => {
-                const key = item.id || item.filename;
-                const isSelected = key === selectedBookId;
+                const key = getMobileBookKey(item);
+                const isSelected = Boolean(
+                  selectedBookId &&
+                    getMobileBookAliases(item).includes(selectedBookId),
+                );
                 return (
                   <TouchableOpacity
                     style={{
@@ -440,7 +633,7 @@ export default function UnifiedArticleListMobile({
                         : "transparent",
                     }}
                     onPress={() => {
-                      setSelectedBookId(key || null);
+                      setSelectedBookId(key);
                       setIsBookModalVisible(false);
                     }}
                   >
@@ -457,7 +650,10 @@ export default function UnifiedArticleListMobile({
                     <Text
                       style={{ color: "#5c6b60", fontSize: 12, marginTop: 4 }}
                     >
-                      {item.article_count || 0} articles
+                      {getMobileBookArticleCountLabel(
+                        item,
+                        articleCountsByBookKey,
+                      )}
                     </Text>
                   </TouchableOpacity>
                 );

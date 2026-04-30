@@ -28,7 +28,10 @@ vi.mock("@lumoralingo/api", () => ({
 
 import {
   filterArticlesForMetric,
+  getMobileBookArticleCountLabel,
   getMobileArticleMetricLabel,
+  mobileBookDropdownStyles,
+  resolveMobileSelectedBookId,
 } from "./UnifiedArticleListMobile";
 
 describe("filterArticlesForMetric", () => {
@@ -101,5 +104,64 @@ describe("getMobileArticleMetricLabel", () => {
         "words",
       ),
     ).toBe("Mixed · 4 sentences");
+  });
+});
+
+describe("resolveMobileSelectedBookId", () => {
+  it("matches the initial source by filename alias and returns the catalog book id", () => {
+    expect(
+      resolveMobileSelectedBookId(
+        [
+          { id: "book-a", filename: "local/book-a.epub", title: "Book A" },
+          { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
+        ],
+        "local/book-b.epub",
+        null,
+      ),
+    ).toBe("book-b");
+  });
+
+  it("keeps the previous selected source when no initial source is requested", () => {
+    expect(
+      resolveMobileSelectedBookId(
+        [
+          { id: "book-a", filename: "local/book-a.epub", title: "Book A" },
+          { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
+        ],
+        null,
+        "local/book-b.epub",
+      ),
+    ).toBe("book-b");
+  });
+});
+
+describe("getMobileBookArticleCountLabel", () => {
+  it("uses loaded article counts for both id and filename aliases", () => {
+    expect(
+      getMobileBookArticleCountLabel(
+        { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
+        { "local/book-b.epub": 18 },
+      ),
+    ).toBe("18 articles");
+  });
+
+  it("does not pretend missing article counts are zero", () => {
+    expect(
+      getMobileBookArticleCountLabel(
+        { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
+        {},
+      ),
+    ).toBe("Articles loading");
+  });
+});
+
+describe("mobileBookDropdownStyles", () => {
+  it("keeps long book titles from pushing the dropdown arrow off screen", () => {
+    expect(mobileBookDropdownStyles.trigger).toMatchObject({ maxWidth: "100%" });
+    expect(mobileBookDropdownStyles.title).toMatchObject({
+      flexShrink: 1,
+      minWidth: 0,
+    });
+    expect(mobileBookDropdownStyles.icon).toMatchObject({ flexShrink: 0 });
   });
 });
