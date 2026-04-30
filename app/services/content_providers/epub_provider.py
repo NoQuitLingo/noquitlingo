@@ -17,6 +17,11 @@ from app.models.content.content_schemas import (
 )
 from app.config import settings
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content_providers.epub.asset_service import (
+    get_resource_media_type,
+    read_resource_bytes,
+    resolve_document_href,
+)
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import EpubPackage
 import logging
@@ -181,6 +186,7 @@ class EpubProvider(BaseContentProvider):
         self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
         self._current_book: Optional[epub.EpubBook] = None
         self._current_package: Optional[EpubPackage] = None
+        self._current_epub_path: Optional[Path] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
         self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
@@ -308,7 +314,9 @@ class EpubProvider(BaseContentProvider):
             return len(self._split_sentences_lenient(article.get("full_text", "")))
 
         soup = BeautifulSoup(raw_html, "lxml-xml")
-        blocks = self._extract_structured_blocks(soup)
+        blocks = self._extract_structured_blocks(
+            soup, document_base_path=article.get("document_base_path", "")
+        )
 
         sentence_count = 0
         for block in blocks:
@@ -343,6 +351,8 @@ class EpubProvider(BaseContentProvider):
             self._cached_articles = cached["articles"]
             self._cached_images = cached["images"]
             self._current_package = cached.get("package")
+            cached_epub_path = cached.get("epub_path")
+            self._current_epub_path = Path(cached_epub_path) if cached_epub_path else None
             # Note: _current_book is not cached (large object, rarely needed after parsing)
             return True
 
@@ -357,10 +367,12 @@ class EpubProvider(BaseContentProvider):
             book = epub.read_epub(str(filepath))
             self._current_book = book
             self._current_package = package
+            self._current_epub_path = filepath
             self._current_filename = filename
 
-            # Extract and cache images
-            self._cached_images = self._extract_images(book)
+            self._cached_images = (
+                {} if package is not None else self._extract_images(book)
+            )
 
             # Extract articles with image position tracking
             self._cached_articles = self._extract_articles(book, package)
@@ -372,6 +384,7 @@ class EpubProvider(BaseContentProvider):
                     "articles": self._cached_articles,
                     "images": self._cached_images,
                     "package": self._current_package,
+                    "epub_path": str(filepath),
                 },
                 filepath.stat().st_mtime,
             )
@@ -406,20 +419,105 @@ class EpubProvider(BaseContentProvider):
         if not self._load_epub(filename_or_id):
             return None
 
-        # Normalize path - images might be referenced with or without directory prefix
-        # Try exact match first
-        if image_path in self._cached_images:
-            content_type = mimetypes.guess_type(image_path)[0] or "image/jpeg"
-            return (self._cached_images[image_path], content_type)
+        try:
+            normalized_path = resolve_document_href("", image_path)
+        except ValueError:
+            return None
 
-        # Try matching by basename
-        target_basename = Path(image_path).name
-        for cached_path, data in self._cached_images.items():
-            if Path(cached_path).name == target_basename:
-                content_type = mimetypes.guess_type(cached_path)[0] or "image/jpeg"
-                return (data, content_type)
+        if self._current_package:
+            epub_path = self._current_package.epub_path or (
+                str(self._current_epub_path) if self._current_epub_path else None
+            )
+            manifest_paths = [normalized_path]
+            if self._current_package.opf_dir:
+                manifest_paths.append(
+                    posixpath.normpath(
+                        posixpath.join(self._current_package.opf_dir, normalized_path)
+                    )
+                )
+            exact_resource = next(
+                (
+                    resource
+                    for path in manifest_paths
+                    if (resource := self._current_package.resources_by_path.get(path))
+                    is not None
+                ),
+                None,
+            )
+            if (
+                epub_path
+                and exact_resource is not None
+                and self._is_image_asset_path(
+                    exact_resource.normalized_path, exact_resource.media_type
+                )
+            ):
+                try:
+                    data = read_resource_bytes(epub_path, exact_resource.normalized_path)
+                except (FileNotFoundError, ValueError):
+                    data = None
+                if data is not None:
+                    content_type = (
+                        get_resource_media_type(
+                            self._current_package, exact_resource.normalized_path
+                        )
+                        or mimetypes.guess_type(exact_resource.normalized_path)[0]
+                        or "image/jpeg"
+                    )
+                    return (data, content_type)
+            if exact_resource is not None:
+                return None
+
+            if epub_path:
+                target_basename = posixpath.basename(normalized_path)
+                matches = [
+                    resource
+                    for resource in self._current_package.resources_by_path.values()
+                    if posixpath.basename(resource.normalized_path) == target_basename
+                    and self._is_image_asset_path(
+                        resource.normalized_path, resource.media_type
+                    )
+                ]
+                if len(matches) == 1:
+                    matched_resource = matches[0]
+                    try:
+                        data = read_resource_bytes(
+                            epub_path, matched_resource.normalized_path
+                        )
+                    except (FileNotFoundError, ValueError):
+                        data = None
+                    if data is not None:
+                        content_type = (
+                            get_resource_media_type(
+                                self._current_package, matched_resource.normalized_path
+                            )
+                            or mimetypes.guess_type(matched_resource.normalized_path)[0]
+                            or "image/jpeg"
+                        )
+                        return (data, content_type)
+                elif len(matches) > 1:
+                    return None
+
+        # Legacy fallback for tests or cache entries created before manifest-backed reads.
+        if normalized_path in self._cached_images:
+            content_type = mimetypes.guess_type(normalized_path)[0] or "image/jpeg"
+            return (self._cached_images[normalized_path], content_type)
+
+        target_basename = posixpath.basename(normalized_path)
+        cached_matches = [
+            (cached_path, data)
+            for cached_path, data in self._cached_images.items()
+            if posixpath.basename(cached_path) == target_basename
+        ]
+        if len(cached_matches) == 1:
+            cached_path, data = cached_matches[0]
+            content_type = mimetypes.guess_type(cached_path)[0] or "image/jpeg"
+            return (data, content_type)
 
         return None
+
+    def _is_image_asset_path(self, path: str, media_type: Optional[str] = None) -> bool:
+        content_type = media_type or mimetypes.guess_type(path)[0] or ""
+        return content_type.lower().startswith("image/")
 
     def _extract_articles(
         self, book: epub.EpubBook, package: Optional[EpubPackage] = None
@@ -458,18 +556,20 @@ class EpubProvider(BaseContentProvider):
 
                     # Extract images with their context (before removing them for text extraction)
                     images = []
+                    document_base_path = posixpath.dirname(document_path)
                     for img in soup.find_all(["img", "image"]):
                         src = img.get("src") or img.get("xlink:href") or img.get("href")
                         if src:
-                            # Resolve relative path
-                            if src.startswith("../"):
-                                src = src[3:]  # Remove leading ../
-                            elif src.startswith("./"):
-                                src = src[2:]
+                            try:
+                                resolved_src = resolve_document_href(
+                                    document_base_path, src
+                                )
+                            except ValueError:
+                                continue
 
                             images.append(
                                 {
-                                    "path": src,
+                                    "path": resolved_src,
                                     "alt": img.get("alt", ""),
                                     "caption": self._find_caption(img),
                                 }
@@ -483,7 +583,9 @@ class EpubProvider(BaseContentProvider):
                         continue
 
                     # Precompute block-based sentence count for consistency with article content
-                    blocks = self._extract_structured_blocks(soup)
+                    blocks = self._extract_structured_blocks(
+                        soup, document_base_path=document_base_path
+                    )
                     block_sentence_count = sum(
                         len(block.sentences)
                         for block in blocks
@@ -544,11 +646,13 @@ class EpubProvider(BaseContentProvider):
                 )
                 if item is None:
                     continue
-                item_name = item.get_name()
+                item_name = (item.get_name() or spine_item.normalized_path).replace(
+                    "\\", "/"
+                )
                 if item_name in seen_names:
                     continue
                 seen_names.add(item_name)
-                spine_items.append((item, spine_item.normalized_path, index))
+                spine_items.append((item, item_name, index))
             if spine_items:
                 return spine_items
 
@@ -605,7 +709,9 @@ class EpubProvider(BaseContentProvider):
 
         return False
 
-    def _extract_structured_blocks(self, soup: BeautifulSoup) -> List[ContentBlock]:
+    def _extract_structured_blocks(
+        self, soup: BeautifulSoup, document_base_path: str = ""
+    ) -> List[ContentBlock]:
         """
         Traverse DOM in order, extracting content blocks.
         Preserves original positions of images, paragraphs, and headings.
@@ -664,17 +770,16 @@ class EpubProvider(BaseContentProvider):
                     or element.get("href")
                 )
                 if src:
-                    # Normalize path
-                    if src.startswith("../"):
-                        src = src[3:]
-                    elif src.startswith("./"):
-                        src = src[2:]
-                    if src not in seen_texts:  # Dedupe images too
-                        seen_texts.add(src)
+                    try:
+                        image_path = resolve_document_href(document_base_path, src)
+                    except ValueError:
+                        continue
+                    if image_path not in seen_texts:  # Dedupe images too
+                        seen_texts.add(image_path)
                         blocks.append(
                             ContentBlock(
                                 type=BlockType.IMAGE,
-                                image_path=src,
+                                image_path=image_path,
                                 alt=element.get("alt", ""),
                                 caption=self._find_caption(element),
                             )
@@ -685,16 +790,16 @@ class EpubProvider(BaseContentProvider):
                 if img:
                     src = img.get("src") or img.get("xlink:href") or img.get("href")
                     if src:
-                        if src.startswith("../"):
-                            src = src[3:]
-                        elif src.startswith("./"):
-                            src = src[2:]
-                        if src not in seen_texts:
-                            seen_texts.add(src)
+                        try:
+                            image_path = resolve_document_href(document_base_path, src)
+                        except ValueError:
+                            continue
+                        if image_path not in seen_texts:
+                            seen_texts.add(image_path)
                             blocks.append(
                                 ContentBlock(
                                     type=BlockType.IMAGE,
-                                    image_path=src,
+                                    image_path=image_path,
                                     alt=img.get("alt", ""),
                                     caption=self._find_caption(element),
                                 )
@@ -749,7 +854,9 @@ class EpubProvider(BaseContentProvider):
         raw_html = article.get("raw_html", "")
         if raw_html:
             soup = BeautifulSoup(raw_html, "lxml-xml")
-            blocks = self._extract_structured_blocks(soup)
+            blocks = self._extract_structured_blocks(
+                soup, document_base_path=article.get("document_base_path", "")
+            )
         else:
             blocks = []
 

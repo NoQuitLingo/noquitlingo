@@ -2,7 +2,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from app.api.routers.content_interfaces import content_bundle as router
 from app.models.content.content_schemas import (
@@ -10,6 +11,16 @@ from app.models.content.content_schemas import (
     ContentBundle,
     ContentSentence,
 )
+
+
+def _content_bundle_test_client() -> TestClient:
+    app = FastAPI()
+    app.include_router(router.router)
+    app.dependency_overrides[router.get_current_user_id_with_access_or_refresh] = (
+        lambda: "u1"
+    )
+    app.dependency_overrides[router.get_db] = lambda: object()
+    return TestClient(app)
 
 
 class _ExecResult:
@@ -107,6 +118,112 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     assert await router.get_content_asset(
         "epub:book:1", "cover.png", user_id="u1", db=object()
     ) == ("book", "cover.png")
+
+
+def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert user_id == "u1"
+        assert item_reference == "book"
+        return item_reference
+
+    class _Provider:
+        def get_image(self, filename, image_path):
+            assert filename == "book"
+            assert image_path == "Images/a.jpg"
+            return (b"asset-bytes", "image/jpeg")
+
+    import app.services.content_providers.epub_provider as epub_provider_module
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
+
+    response = _content_bundle_test_client().get(
+        "/api/content/asset",
+        params={"source_id": "epub:book:1", "path": "Images/a.jpg"},
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"asset-bytes"
+    assert response.headers["cache-control"] == "public, max-age=86400"
+    assert response.headers["content-type"] == "image/jpeg"
+
+
+def test_get_content_asset_route_rejects_traversal_path(monkeypatch):
+    dispatched = {"access": False, "asset": False}
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        dispatched["access"] = True
+        return item_reference
+
+    def _serve_traversal(**_kwargs):
+        dispatched["asset"] = True
+        return router.Response(content=b"secret", media_type="text/plain")
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "get_epub_image", _serve_traversal)
+
+    response = _content_bundle_test_client().get(
+        "/api/content/asset",
+        params={"source_id": "epub:book:1", "path": "../secret"},
+    )
+
+    assert response.status_code == 400
+    assert response.content != b"secret"
+    assert dispatched == {"access": False, "asset": False}
+
+
+@pytest.mark.parametrize(
+    "unsafe_path",
+    [
+        "C:/Images/panel.jpg",
+        "http://example.com/a.jpg",
+        "%252e%252e%252Fsecret.txt",
+    ],
+)
+def test_get_content_asset_route_rejects_provider_invalid_paths_before_dispatch(
+    monkeypatch, unsafe_path
+):
+    dispatched = {"access": False, "asset": False}
+
+    async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        dispatched["access"] = True
+        return item_reference
+
+    class _Provider:
+        def get_image(self, _filename, _image_path):
+            dispatched["asset"] = True
+            return None
+
+    import app.services.content_providers.epub_provider as epub_provider_module
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
+
+    client = _content_bundle_test_client()
+    if unsafe_path.startswith("%"):
+        response = client.get(
+            f"/api/content/asset?source_id=epub:book:1&path={unsafe_path}"
+        )
+    else:
+        response = client.get(
+            "/api/content/asset",
+            params={"source_id": "epub:book:1", "path": unsafe_path},
+        )
+
+    assert response.status_code == 400
+    assert dispatched == {"access": False, "asset": False}
 
 
 @pytest.mark.asyncio

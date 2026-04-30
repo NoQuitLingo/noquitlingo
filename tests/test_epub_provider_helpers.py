@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -10,7 +11,12 @@ from app.services.content_providers.epub_provider import (
     _get_cached_epub,
     _set_cached_epub,
 )
-from tests.helpers.epub_fixtures import EpubDocument, EpubFixtureSpec, write_epub_fixture
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
@@ -79,6 +85,138 @@ def test_get_image_exact_and_basename_fallback(monkeypatch):
     assert exact == (b"jpg", "image/jpeg")
     assert by_name == (b"jpg", "image/jpeg")
     assert missing is None
+
+
+def test_get_image_allows_basename_fallback_only_when_unambiguous(monkeypatch):
+    provider = EpubProvider()
+    provider._cached_images = {
+        "Images/panel.jpg": b"image-panel",
+        "Other/panel.jpg": b"other-panel",
+        "Images/cover.jpg": b"cover",
+    }
+
+    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+
+    assert provider.get_image("x.epub", "Images/panel.jpg") == (
+        b"image-panel",
+        "image/jpeg",
+    )
+    assert provider.get_image("x.epub", "Other/panel.jpg") == (
+        b"other-panel",
+        "image/jpeg",
+    )
+    assert provider.get_image("x.epub", "cover.jpg") == (b"cover", "image/jpeg")
+
+    assert provider.get_image("x.epub", "panel.jpg") is None
+
+
+def test_get_image_does_not_serve_manifest_backed_non_image_resources(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "non-image-resource.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource(
+                    "style",
+                    "Styles/style.css",
+                    b"body { color: red; }",
+                    "text/css",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    assert provider.get_image("non-image-resource.epub", "Styles/style.css") is None
+
+
+def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename(
+    tmp_path,
+):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "same-basename.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource("style", "Styles/panel.jpg", b"not-image", "text/css"),
+                EpubResource("panel", "Images/panel.jpg", b"image", "image/jpeg"),
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    assert provider.get_image("same-basename.epub", "Styles/panel.jpg") is None
+
+
+def test_get_image_without_package_does_not_direct_read_arbitrary_zip_entries(
+    monkeypatch, tmp_path
+):
+    epub_path = tmp_path / "legacy.epub"
+    with ZipFile(epub_path, "w") as zf:
+        zf.writestr("META-INF/container.xml", b"<container/>")
+
+    provider = EpubProvider()
+    provider._current_package = None
+    provider._current_epub_path = epub_path
+    provider._cached_images = {"Images/panel.jpg": b"panel"}
+    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+
+    assert provider.get_image("legacy.epub", "META-INF/container.xml") is None
+    assert provider.get_image("legacy.epub", "Images/panel.jpg") == (
+        b"panel",
+        "image/jpeg",
+    )
+
+
+def test_get_image_uses_legacy_image_cache_when_package_metadata_unavailable(
+    monkeypatch, tmp_path
+):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = "<h1>Chapter</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "package-fails.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource(
+                    "panel",
+                    "Images/panel.jpg",
+                    b"panel-bytes",
+                    "image/jpeg",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    def fail_package_read(_path):
+        raise ValueError("package parse failed")
+
+    monkeypatch.setattr(module, "read_epub_package", fail_package_read)
+
+    assert provider.get_image("package-fails.epub", "Images/panel.jpg") == (
+        b"panel-bytes",
+        "image/jpeg",
+    )
 
 
 def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
@@ -177,6 +315,42 @@ def test_get_articles_skips_non_linear_spine_documents(tmp_path):
     articles = provider.get_articles("non-linear.epub")
 
     assert [article["title"] for article in articles] == ["B", "A"]
+
+
+def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = (
+        '<h1>Chapter</h1><img src="../Images/panel.jpg" alt="Panel"/>'
+        "<p>"
+        + "Alpha chapter sentence with enough prose for extraction. " * 4
+        + "</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "relative-image.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("chapter", "Text/chapters/ch1.xhtml", "Chapter", body)
+            ],
+            resources=[
+                EpubResource(
+                    "panel",
+                    "Text/Images/panel.jpg",
+                    b"panel-bytes",
+                    "image/jpeg",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    articles = provider.get_articles("relative-image.epub")
+
+    assert articles[0]["raw_images"][0]["path"] == "Text/Images/panel.jpg"
 
 
 @pytest.mark.asyncio

@@ -3,12 +3,19 @@
 import pytest
 from pathlib import Path
 
+from app.services.content_providers import epub_provider as module
+from app.services.content_providers.epub_provider import EpubProvider
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
+
 
 @pytest.mark.asyncio
 async def test_epub_blocks_extraction():
     """Test that blocks are extracted with correct ordering."""
-    from app.services.content_providers.epub_provider import EpubProvider
-
     provider = EpubProvider()
 
     # Check if test EPUB exists
@@ -58,8 +65,6 @@ async def test_epub_blocks_extraction():
 @pytest.mark.asyncio
 async def test_lenient_sentence_splitting():
     """Test that sentences are not over-filtered."""
-    from app.services.content_providers.epub_provider import EpubProvider
-
     provider = EpubProvider()
 
     # Test with sample text - includes drop-cap scenario
@@ -83,7 +88,6 @@ async def test_lenient_sentence_splitting():
 @pytest.mark.asyncio
 async def test_blocks_preserve_dom_order():
     """Test that blocks are in DOM order (images not moved to middle)."""
-    from app.services.content_providers.epub_provider import EpubProvider
     from bs4 import BeautifulSoup
 
     provider = EpubProvider()
@@ -117,3 +121,41 @@ async def test_blocks_preserve_dom_order():
         if para_indices:
             # Image should be before first paragraph
             assert image_idx < para_indices[0], "Image should appear before paragraphs"
+
+
+@pytest.mark.asyncio
+async def test_fetch_resolves_relative_image_block_paths_against_xhtml_path(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = (
+        '<h1>Chapter</h1><img src="../Images/panel.jpg" alt="Panel"/>'
+        "<p>"
+        + "Alpha chapter sentence with enough prose for block extraction. " * 4
+        + "</p>"
+    )
+    write_epub_fixture(
+        tmp_path / "relative-image-block.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("chapter", "Text/chapters/ch1.xhtml", "Chapter", body)
+            ],
+            resources=[
+                EpubResource(
+                    "panel",
+                    "Text/Images/panel.jpg",
+                    b"panel-bytes",
+                    "image/jpeg",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    bundle = await provider.fetch(filename="relative-image-block.epub", chapter_index=0)
+    image_block = next(block for block in bundle.blocks if block.type.value == "image")
+
+    assert image_block.image_path == "Text/Images/panel.jpg"

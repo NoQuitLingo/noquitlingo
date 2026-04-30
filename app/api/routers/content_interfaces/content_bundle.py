@@ -11,6 +11,7 @@ from app.models.content.content_schemas import SourceType
 from app.services.content import source_subscription_service
 from app.services.content import content_bundle_overlay_service
 from app.services.content.content_service import content_service
+from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.core.log_collector import (
     LogCategory,
     LogLevel,
@@ -116,6 +117,11 @@ async def get_content_asset(
     db: AsyncSession = Depends(get_db),
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
+    try:
+        asset_path = resolve_document_href("", path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     parsed = parse_source_id(source_id)
     if not parsed:
         raise HTTPException(status_code=400, detail="Invalid source_id format")
@@ -134,7 +140,7 @@ async def get_content_asset(
     if not resolved:
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
-    return get_epub_image(filename=resolved, image_path=path)
+    return get_epub_image(filename=resolved, image_path=asset_path)
 
 
 async def get_article_content(
