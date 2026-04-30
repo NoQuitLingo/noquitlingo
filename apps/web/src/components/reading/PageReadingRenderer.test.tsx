@@ -65,12 +65,21 @@ describe("PageReadingRenderer", () => {
     expect(html).toContain("No image pages available");
   });
 
-  it("finds the top visible dense page anchor", () => {
+  it("finds the first dense page anchor at or below the viewport top", () => {
     const container = fakeContainer(100, 500, [
       { index: 3, top: 80, bottom: 130 },
       { index: 4, top: 160, bottom: 260 },
     ]);
 
-    expect(getTopPageIndexFromContainer(container)).toBe(3);
+    expect(getTopPageIndexFromContainer(container)).toBe(4);
+  });
+
+  it("falls back to the last visible dense page anchor before the viewport top", () => {
+    const container = fakeContainer(100, 500, [
+      { index: 3, top: 40, bottom: 110 },
+      { index: 4, top: 60, bottom: 120 },
+    ]);
+
+    expect(getTopPageIndexFromContainer(container)).toBe(4);
   });
 });

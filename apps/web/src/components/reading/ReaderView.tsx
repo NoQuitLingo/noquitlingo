@@ -25,6 +25,7 @@ import {
   getWebResumePageIndex,
   getWebResumeSentenceIndex,
 } from "./resumeLocator";
+import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
@@ -196,11 +197,18 @@ const ReaderView = ({
     if (useVirtualRenderer) {
       return;
     }
+    if (
+      resumeSentenceIndex !== null &&
+      resumeSentenceIndex > 0 &&
+      resumedArticleIdRef.current !== article.id
+    ) {
+      return;
+    }
     const index = getTopSentenceIndexFromContainer(mainRef.current);
     if (index !== null) {
       trackerRef?.current?.setAnchor({ kind: "sentence", index });
     }
-  }, [trackerRef, useVirtualRenderer]);
+  }, [article.id, resumeSentenceIndex, trackerRef, useVirtualRenderer]);
 
   // Progressive loading: Intersection Observer to load more sentences
   useEffect(() => {
@@ -474,12 +482,11 @@ const ReaderView = ({
     }
 
     trackerRef?.current?.setProgressSuppressed(true);
+    let cleanupRelease: (() => void) | null = null;
 
     const releaseSuppression = () => {
-      window.setTimeout(() => {
-        trackerRef?.current?.setProgressSuppressed(false);
-        publishFallbackTopSentenceAnchor();
-      }, 180);
+      cleanupRelease?.();
+      cleanupRelease = scheduleRestoreSuppressionRelease(trackerRef);
     };
 
     const tryScroll = () => {
@@ -497,7 +504,9 @@ const ReaderView = ({
     };
 
     if (tryScroll()) {
-      return;
+      return () => {
+        cleanupRelease?.();
+      };
     }
 
     let attempts = 0;
@@ -506,6 +515,7 @@ const ReaderView = ({
       if (tryScroll() || attempts >= 20) {
         window.clearInterval(timer);
         if (attempts >= 20) {
+          resumedArticleIdRef.current = article.id;
           releaseSuppression();
         }
       }
@@ -513,7 +523,7 @@ const ReaderView = ({
 
     return () => {
       window.clearInterval(timer);
-      trackerRef?.current?.setProgressSuppressed(false);
+      cleanupRelease?.();
     };
   }, [
     article.id,
@@ -524,7 +534,6 @@ const ReaderView = ({
     trackerRef,
     isPageReader,
     useVirtualRenderer,
-    publishFallbackTopSentenceAnchor,
   ]);
 
   // Event delegation: handle clicks on article container

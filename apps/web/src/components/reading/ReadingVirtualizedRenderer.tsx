@@ -18,6 +18,7 @@ import { SentenceBlock } from "../content/shared";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
+import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import {
   getSentenceRangeForNodes,
   normalizeReadingNodes,
@@ -82,8 +83,8 @@ export function getTopSentenceIndexFromContainer(
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
   );
-  let crossingTop: { index: number; top: number } | null = null;
-  let firstBelow: { index: number; top: number } | null = null;
+  let firstAtOrBelowTop: { index: number; top: number } | null = null;
+  let lastBeforeTop: { index: number; top: number } | null = null;
 
   for (const element of elements) {
     const index = Number.parseInt(element.dataset.sentenceIdx || "", 10);
@@ -94,19 +95,19 @@ export function getTopSentenceIndexFromContainer(
       continue;
     }
 
-    if (rect.top <= containerRect.top) {
-      if (!crossingTop || rect.top > crossingTop.top) {
-        crossingTop = { index, top: rect.top };
+    if (rect.top >= containerRect.top) {
+      if (!firstAtOrBelowTop || rect.top < firstAtOrBelowTop.top) {
+        firstAtOrBelowTop = { index, top: rect.top };
       }
       continue;
     }
 
-    if (!firstBelow || rect.top < firstBelow.top) {
-      firstBelow = { index, top: rect.top };
+    if (!lastBeforeTop || rect.top > lastBeforeTop.top) {
+      lastBeforeTop = { index, top: rect.top };
     }
   }
 
-  return crossingTop?.index ?? firstBelow?.index ?? null;
+  return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
 }
 
 const ArticleHeader = ({
@@ -175,6 +176,7 @@ const ReadingVirtualizedRenderer = forwardRef<
   const normalized = useMemo(() => normalizeReadingNodes(blocks), [blocks]);
   const initialNodeIndex =
     normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] || 0;
+  const restoreActiveRef = useRef(clampSentenceIndex(initialSentenceIndex) > 0);
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -210,6 +212,9 @@ const ReadingVirtualizedRenderer = forwardRef<
   );
 
   const publishTopSentenceAnchor = useCallback(() => {
+    if (restoreActiveRef.current) {
+      return;
+    }
     const index = getTopSentenceIndexFromContainer(scrollerElementRef.current);
     if (index !== null) {
       trackerRef?.current?.setAnchor({ kind: "sentence", index });
@@ -220,23 +225,16 @@ const ReadingVirtualizedRenderer = forwardRef<
     window.requestAnimationFrame(publishTopSentenceAnchor);
   }, [publishTopSentenceAnchor]);
 
-  const releaseRestoreSuppression = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        trackerRef?.current?.setProgressSuppressed(false);
-        publishTopSentenceAnchor();
-      });
-    });
-  }, [publishTopSentenceAnchor, trackerRef]);
-
   const suppressProgressDuringRestore = useCallback(() => {
+    restoreActiveRef.current = true;
     trackerRef?.current?.setProgressSuppressed(true);
   }, [trackerRef]);
 
   const finishRestoreAfterScrollSettles = useCallback(() => {
-    const timer = window.setTimeout(releaseRestoreSuppression, 180);
-    return () => window.clearTimeout(timer);
-  }, [releaseRestoreSuppression]);
+    return scheduleRestoreSuppressionRelease(trackerRef, undefined, 180, () => {
+      restoreActiveRef.current = false;
+    });
+  }, [trackerRef]);
 
   const publishRangeForListRange = useCallback(
     (range: ListRange) => {

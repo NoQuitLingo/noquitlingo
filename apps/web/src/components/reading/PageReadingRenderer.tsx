@@ -3,6 +3,7 @@ import type { CSSProperties, RefObject } from "react";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
+import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 
 interface PageReadingRendererProps {
   articleId: string;
@@ -32,8 +33,8 @@ export function getTopPageIndexFromContainer(
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-page-index]"),
   );
-  let crossingTop: { index: number; top: number } | null = null;
-  let firstBelow: { index: number; top: number } | null = null;
+  let firstAtOrBelowTop: { index: number; top: number } | null = null;
+  let lastBeforeTop: { index: number; top: number } | null = null;
 
   for (const element of elements) {
     const index = Number.parseInt(element.dataset.pageIndex || "", 10);
@@ -44,19 +45,19 @@ export function getTopPageIndexFromContainer(
       continue;
     }
 
-    if (rect.top <= containerRect.top) {
-      if (!crossingTop || rect.top > crossingTop.top) {
-        crossingTop = { index, top: rect.top };
+    if (rect.top >= containerRect.top) {
+      if (!firstAtOrBelowTop || rect.top < firstAtOrBelowTop.top) {
+        firstAtOrBelowTop = { index, top: rect.top };
       }
       continue;
     }
 
-    if (!firstBelow || rect.top < firstBelow.top) {
-      firstBelow = { index, top: rect.top };
+    if (!lastBeforeTop || rect.top > lastBeforeTop.top) {
+      lastBeforeTop = { index, top: rect.top };
     }
   }
 
-  return crossingTop?.index ?? firstBelow?.index ?? null;
+  return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
 }
 
 export default function PageReadingRenderer({
@@ -69,6 +70,9 @@ export default function PageReadingRenderer({
   onImageClick,
 }: PageReadingRendererProps) {
   const articleRef = useRef<HTMLElement | null>(null);
+  const restoreActiveRef = useRef(
+    Number.isFinite(initialPageIndex) && (initialPageIndex ?? 0) > 0,
+  );
   const imageBlocks = blocks.filter(
     (block) => block.type === "image" && Boolean(block.image_path),
   );
@@ -76,6 +80,9 @@ export default function PageReadingRenderer({
     return articleRef.current?.parentElement ?? articleRef.current;
   }, []);
   const publishTopPageAnchor = useCallback(() => {
+    if (restoreActiveRef.current) {
+      return;
+    }
     const index = getTopPageIndexFromContainer(getScrollContainer());
     if (index !== null) {
       trackerRef?.current?.setAnchor({ kind: "page", index });
@@ -97,23 +104,27 @@ export default function PageReadingRenderer({
     }
 
     trackerRef?.current?.setProgressSuppressed(true);
+    restoreActiveRef.current = true;
     const frame = window.requestAnimationFrame(() => {
       const target = articleRef.current?.querySelector<HTMLElement>(
         `[data-page-index="${Math.floor(initialPageIndex || 0)}"]`,
       );
       target?.scrollIntoView({ behavior: "auto", block: "center" });
     });
-    const timer = window.setTimeout(() => {
-      trackerRef?.current?.setProgressSuppressed(false);
-      publishTopPageAnchor();
-    }, 180);
+    const cleanupRestore = scheduleRestoreSuppressionRelease(
+      trackerRef,
+      undefined,
+      180,
+      () => {
+        restoreActiveRef.current = false;
+      },
+    );
 
     return () => {
       window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-      trackerRef?.current?.setProgressSuppressed(false);
+      cleanupRestore();
     };
-  }, [initialPageIndex, publishTopPageAnchor, trackerRef]);
+  }, [initialPageIndex, trackerRef]);
 
   return (
     <article

@@ -18,20 +18,19 @@ function fakeContainer(
 }
 
 describe("getTopSentenceIndexFromContainer", () => {
-  it("uses the sentence crossing the scroll viewport top", () => {
+  it("uses the first sentence starting at or below the viewport top", () => {
     const container = fakeContainer(100, 500, [
       { index: 4, top: 80, bottom: 120 },
       { index: 5, top: 130, bottom: 160 },
     ]);
 
-    expect(getTopSentenceIndexFromContainer(container)).toBe(4);
+    expect(getTopSentenceIndexFromContainer(container)).toBe(5);
   });
 
-  it("falls back to the first visible sentence below the viewport top", () => {
+  it("falls back to the last visible sentence before the viewport top", () => {
     const container = fakeContainer(100, 500, [
-      { index: 4, top: 40, bottom: 90 },
-      { index: 5, top: 130, bottom: 160 },
-      { index: 6, top: 170, bottom: 200 },
+      { index: 4, top: 40, bottom: 110 },
+      { index: 5, top: 50, bottom: 120 },
     ]);
 
     expect(getTopSentenceIndexFromContainer(container)).toBe(5);
