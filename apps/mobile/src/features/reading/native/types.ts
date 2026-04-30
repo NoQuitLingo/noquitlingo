@@ -30,6 +30,9 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
 
 export interface NativeImageNode extends NativeReadingNodeBase {
   kind: "image";
+  pageIndex?: number;
+  imageWidth?: number;
+  imageHeight?: number;
   imagePath: string;
   alt?: string;
   caption?: string;

@@ -140,6 +140,9 @@ describe("normalizeArticleNodes", () => {
             type: "image",
             block_id: "b1",
             anchor_id: "epub:book-id:7#b1",
+            page_index: 4,
+            image_width: 1200,
+            image_height: 1800,
             image_path: "images/cover.jpg",
           },
         ],
@@ -157,6 +160,9 @@ describe("normalizeArticleNodes", () => {
       nodeId: "image:1",
       blockId: "b1",
       anchorId: "epub:book-id:7#b1",
+      pageIndex: 4,
+      imageWidth: 1200,
+      imageHeight: 1800,
     });
   });
 });

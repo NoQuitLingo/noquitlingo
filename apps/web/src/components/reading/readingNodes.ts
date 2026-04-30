@@ -24,6 +24,9 @@ export type ReadingNode =
       blockIndex: number;
       blockId?: string;
       anchorId?: string;
+      pageIndex?: number;
+      imageWidth?: number;
+      imageHeight?: number;
       imagePath: string;
       alt?: string;
       caption?: string;
@@ -133,6 +136,9 @@ export function normalizeReadingNodes(
         blockIndex,
         blockId: block.block_id,
         anchorId: block.anchor_id,
+        pageIndex: block.page_index,
+        imageWidth: block.image_width,
+        imageHeight: block.image_height,
         imagePath: block.image_path || "",
         alt: block.alt,
         caption: block.caption,
