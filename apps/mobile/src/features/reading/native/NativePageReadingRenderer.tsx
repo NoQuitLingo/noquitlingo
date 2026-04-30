@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo } from "react";
+import React, {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 
@@ -22,33 +28,109 @@ type NativePageReadingItem =
 
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
+  initialPageIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
+  onVisiblePageChange?: (pageIndex: number) => void;
+}
+
+export interface NativePageReadingRendererHandle {
+  jumpToPage: (pageIndex: number, options?: { animated?: boolean }) => void;
 }
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
 
-export function NativePageReadingRenderer({
-  nodes,
-  sourceId,
-  baseUrl = "",
-  accessToken,
-  onImagePress,
-}: NativePageReadingRendererProps) {
+export const NativePageReadingRenderer = forwardRef<
+  NativePageReadingRendererHandle,
+  NativePageReadingRendererProps
+>(function NativePageReadingRenderer(
+  {
+    nodes,
+    initialPageIndex,
+    sourceId,
+    baseUrl = "",
+    accessToken,
+    onImagePress,
+    onVisiblePageChange,
+  },
+  ref,
+) {
+  const listRef = useRef<any>(null);
+  const lastVisiblePageRef = useRef<number | null>(null);
+  const imagePages = useMemo(
+    () =>
+      nodes.filter(
+        (node): node is NativeImageNode =>
+          node.kind === "image" && Boolean(node.imagePath),
+      ),
+    [nodes],
+  );
+
   const data = useMemo<NativePageReadingItem[]>(() => {
     const header = nodes.find(
       (node): node is NativeArticleHeaderNode => node.kind === "article-header",
     );
-    const images = nodes.filter(
-      (node): node is NativeImageNode =>
-        node.kind === "image" && Boolean(node.imagePath),
-    );
-    return [header, ...(images.length > 0 ? images : [EMPTY_PAGE_NODE])].filter(
+    return [header, ...(imagePages.length > 0 ? imagePages : [EMPTY_PAGE_NODE])].filter(
       Boolean,
     ) as NativePageReadingItem[];
-  }, [nodes]);
+  }, [imagePages, nodes]);
+
+  const pageListOffset = data[0]?.kind === "article-header" ? 1 : 0;
+  const initialScrollIndex =
+    typeof initialPageIndex === "number" &&
+    Number.isFinite(initialPageIndex) &&
+    initialPageIndex >= 0 &&
+    initialPageIndex < imagePages.length
+      ? pageListOffset + Math.floor(initialPageIndex)
+      : undefined;
+
+  const jumpToPage = useCallback(
+    (pageIndex: number, options?: { animated?: boolean }) => {
+      if (
+        !Number.isFinite(pageIndex) ||
+        pageIndex < 0 ||
+        pageIndex >= imagePages.length
+      ) {
+        return;
+      }
+
+      listRef.current?.scrollToIndex({
+        index: pageListOffset + Math.floor(pageIndex),
+        animated: options?.animated ?? true,
+        viewPosition: 0,
+      });
+    },
+    [imagePages.length, pageListOffset],
+  );
+
+  useImperativeHandle(ref, () => ({ jumpToPage }), [jumpToPage]);
+
+  const handleViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems?: Array<{ item?: NativePageReadingItem }> }) => {
+      const visibleImage = viewableItems?.find(
+        (entry) => entry.item?.kind === "image",
+      )?.item as NativeImageNode | undefined;
+      if (!visibleImage) {
+        return;
+      }
+
+      const densePageIndex = imagePages.findIndex(
+        (page) => page.nodeId === visibleImage.nodeId,
+      );
+      if (
+        densePageIndex < 0 ||
+        densePageIndex === lastVisiblePageRef.current
+      ) {
+        return;
+      }
+
+      lastVisiblePageRef.current = densePageIndex;
+      onVisiblePageChange?.(densePageIndex);
+    },
+    [imagePages, onVisiblePageChange],
+  );
 
   const renderItem = useCallback(
     ({ item, index }: { item: NativePageReadingItem; index: number }) => {
@@ -98,13 +180,16 @@ export function NativePageReadingRenderer({
 
   return (
     <FlashList
+      ref={listRef}
       data={data}
       keyExtractor={(item) => item.nodeId}
       renderItem={renderItem}
+      initialScrollIndex={initialScrollIndex}
+      onViewableItemsChanged={handleViewableItemsChanged}
       contentContainerStyle={styles.contentContainer}
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   contentContainer: {

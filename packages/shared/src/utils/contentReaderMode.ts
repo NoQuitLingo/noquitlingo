@@ -4,8 +4,13 @@ export type ParsedResumeLocator =
   | { kind: "sentence"; sentenceIndex: number }
   | { kind: "page"; pageIndex: number };
 
+export type ParsedResumeAnchor =
+  | { kind: "sentence"; index: number }
+  | { kind: "page"; index: number };
+
 type LooseBlock = {
   type?: string | null;
+  image_path?: string | null;
   sentences?: unknown;
 };
 
@@ -30,9 +35,11 @@ type LooseUnitMetricInput = {
 };
 
 type LooseResumeLocatorInput = {
+  resume_anchor?: unknown;
   resume_locator?: unknown;
   resume_sentence_index?: unknown;
   metadata?: {
+    resume_anchor?: unknown;
     resume_locator?: unknown;
     resume_sentence_index?: unknown;
   } | null;
@@ -152,6 +159,30 @@ export function parseResumeLocator(
   );
   if (legacySentenceIndex !== null) {
     return { kind: "sentence", sentenceIndex: legacySentenceIndex };
+  }
+
+  return null;
+}
+
+export function parseResumeAnchor(
+  input?: LooseResumeLocatorInput | null,
+): ParsedResumeAnchor | null {
+  const anchor = input?.resume_anchor ?? input?.metadata?.resume_anchor;
+  if (!anchor || typeof anchor !== "object") {
+    return null;
+  }
+
+  const record = anchor as Record<string, unknown>;
+  const index = toNonNegativeInteger(record.index);
+  if (index === null) {
+    return null;
+  }
+
+  if (record.kind === "sentence") {
+    return { kind: "sentence", index };
+  }
+  if (record.kind === "page") {
+    return { kind: "page", index };
   }
 
   return null;

@@ -213,6 +213,7 @@ export function initializePlatformAdapters() {
         return () => subscription.remove();
       },
     },
+    storage: asyncStorageAdapter,
   });
 
   console.log("[Platform] Adapters initialized for React Native");

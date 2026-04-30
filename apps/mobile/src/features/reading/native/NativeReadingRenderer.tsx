@@ -395,6 +395,21 @@ export const NativeReadingRenderer = forwardRef<
         }
       }}
       onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
+        const activeSentenceIndex = getActiveSentenceIndex(
+          registryRef.current,
+          itemOffsetsRef.current,
+          scrollOffsetRef.current,
+          32,
+        );
+
+        if (activeSentenceIndex !== null) {
+          if (activeSentenceIndex !== lastVisibleSentenceRef.current) {
+            lastVisibleSentenceRef.current = activeSentenceIndex;
+            onVisibleSentenceChange?.(activeSentenceIndex);
+          }
+          return;
+        }
+
         const firstParagraph = viewableItems.find(
           (entry) => entry?.item?.kind === "paragraph",
         )?.item;

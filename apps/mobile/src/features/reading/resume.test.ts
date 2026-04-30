@@ -1,40 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
   getReaderLoadRestorePlan,
-  getResumeSentenceIndex,
+  getResumeAnchor,
   isReaderBootstrapReady,
+  shouldSuppressAnchorReportForRestore,
   shouldWaitForStableInitialReaderLoad,
 } from "./resume";
 
-describe("getResumeSentenceIndex", () => {
-  it("prefers resume_locator sentence indexes over legacy resume_sentence_index", () => {
+describe("getResumeAnchor", () => {
+  it("uses resume_anchor sentence indexes without falling back to legacy fields", () => {
     expect(
-      getResumeSentenceIndex({
+      getResumeAnchor({
         metadata: {
+          resume_anchor: { kind: "sentence", index: 12 },
           resume_locator: { kind: "sentence", sentence_index: 12 },
           resume_sentence_index: 3,
         },
       } as any),
-    ).toBe(12);
+    ).toEqual({ kind: "sentence", index: 12 });
   });
 
-  it("returns a zero-based resume sentence index from article metadata", () => {
+  it("returns a zero-based page anchor from article metadata", () => {
     expect(
-      getResumeSentenceIndex({ metadata: { resume_sentence_index: 14 } } as any),
-    ).toBe(14);
+      getResumeAnchor({ metadata: { resume_anchor: { kind: "page", index: 4 } } } as any),
+    ).toEqual({ kind: "page", index: 4 });
   });
 
   it("ignores invalid or missing resume indexes", () => {
-    expect(getResumeSentenceIndex({ metadata: {} } as any)).toBeNull();
+    expect(getResumeAnchor({ metadata: {} } as any)).toBeNull();
     expect(
-      getResumeSentenceIndex({ metadata: { resume_sentence_index: -1 } } as any),
+      getResumeAnchor({ metadata: { resume_sentence_index: 14 } } as any),
     ).toBeNull();
     expect(
-      getResumeSentenceIndex({ metadata: { resume_sentence_index: "bad" } } as any),
+      getResumeAnchor({ metadata: { resume_anchor: { kind: "sentence", index: -1 } } } as any),
     ).toBeNull();
     expect(
-      getResumeSentenceIndex({
-        metadata: { resume_locator: { kind: "page", page_index: 4 } },
+      getResumeAnchor({
+        metadata: { resume_anchor: { kind: "sentence", index: "bad" } },
       } as any),
     ).toBeNull();
   });
@@ -42,7 +44,15 @@ describe("getResumeSentenceIndex", () => {
 
 describe("shouldWaitForStableInitialReaderLoad", () => {
   it("waits for stable initial html when resuming from a saved sentence", () => {
-    expect(shouldWaitForStableInitialReaderLoad(8)).toBe(true);
+    expect(
+      shouldWaitForStableInitialReaderLoad({ kind: "sentence", index: 8 }),
+    ).toBe(true);
+  });
+
+  it("waits for stable initial html when resuming from a saved page", () => {
+    expect(shouldWaitForStableInitialReaderLoad({ kind: "page", index: 2 })).toBe(
+      true,
+    );
   });
 
   it("keeps progressive first paint when opening from the top", () => {
@@ -55,7 +65,7 @@ describe("getReaderLoadRestorePlan", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: 27,
-        resumeSentenceIndex: 8,
+        resumeAnchor: { kind: "sentence", index: 8 },
         hasAppliedResume: true,
         shouldRestoreCurrentSentence: true,
       }),
@@ -70,7 +80,7 @@ describe("getReaderLoadRestorePlan", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: 27,
-        resumeSentenceIndex: 8,
+        resumeAnchor: { kind: "sentence", index: 8 },
         hasAppliedResume: true,
         shouldRestoreCurrentSentence: false,
       }),
@@ -85,7 +95,7 @@ describe("getReaderLoadRestorePlan", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: null,
-        resumeSentenceIndex: 8,
+        resumeAnchor: { kind: "sentence", index: 8 },
         hasAppliedResume: false,
         shouldRestoreCurrentSentence: false,
       }),
@@ -100,7 +110,7 @@ describe("getReaderLoadRestorePlan", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: 0,
-        resumeSentenceIndex: 8,
+        resumeAnchor: { kind: "sentence", index: 8 },
         hasAppliedResume: false,
         shouldRestoreCurrentSentence: false,
       }),
@@ -115,11 +125,31 @@ describe("getReaderLoadRestorePlan", () => {
     expect(
       getReaderLoadRestorePlan({
         currentSentenceIndex: null,
-        resumeSentenceIndex: 8,
+        resumeAnchor: { kind: "sentence", index: 8 },
         hasAppliedResume: true,
         shouldRestoreCurrentSentence: false,
       }),
     ).toBeNull();
+  });
+
+  it("does not create a sentence restore plan for page anchors", () => {
+    expect(
+      getReaderLoadRestorePlan({
+        currentSentenceIndex: null,
+        resumeAnchor: { kind: "page", index: 2 },
+        hasAppliedResume: false,
+        shouldRestoreCurrentSentence: false,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("shouldSuppressAnchorReportForRestore", () => {
+  it("suppresses anchor reports until programmatic restoration settles", () => {
+    expect(shouldSuppressAnchorReportForRestore("restorePending")).toBe(true);
+    expect(shouldSuppressAnchorReportForRestore("restoring")).toBe(true);
+    expect(shouldSuppressAnchorReportForRestore("restored")).toBe(false);
+    expect(shouldSuppressAnchorReportForRestore("idle")).toBe(false);
   });
 });
 

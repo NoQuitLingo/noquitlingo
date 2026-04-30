@@ -55,9 +55,10 @@ describe("useNavBackHandler", () => {
 
     expect(navBackState.focusCallbacks).toHaveLength(1);
 
-    let cleanup: void | (() => void);
+    let cleanup: (() => void) | undefined;
     act(() => {
-      cleanup = navBackState.focusCallbacks[0]?.();
+      const maybeCleanup = navBackState.focusCallbacks[0]?.();
+      cleanup = typeof maybeCleanup === "function" ? maybeCleanup : undefined;
     });
 
     expect(navBackState.addEventListener).toHaveBeenCalledWith(

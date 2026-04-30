@@ -65,7 +65,9 @@ export const getActiveSentenceIndex = (
   viewportAnchorOffset: number,
 ): number | null => {
   const targetOffset = Math.max(scrollOffset + viewportAnchorOffset, 0);
-  let bestMatch: { sentenceIndex: number; distance: number } | null = null;
+  let nextMatch: { sentenceIndex: number; absoluteOffset: number } | null = null;
+  let previousMatch: { sentenceIndex: number; absoluteOffset: number } | null =
+    null;
 
   registry.anchors.forEach((anchor, sentenceIndex) => {
     if (typeof anchor.offsetWithinItem !== "number") {
@@ -78,16 +80,28 @@ export const getActiveSentenceIndex = (
     }
 
     const absoluteOffset = itemOffset + anchor.offsetWithinItem;
-    const distance = Math.abs(absoluteOffset - targetOffset);
+
+    if (absoluteOffset >= targetOffset) {
+      if (
+        nextMatch === null ||
+        absoluteOffset < nextMatch.absoluteOffset ||
+        (absoluteOffset === nextMatch.absoluteOffset &&
+          sentenceIndex < nextMatch.sentenceIndex)
+      ) {
+        nextMatch = { sentenceIndex, absoluteOffset };
+      }
+      return;
+    }
 
     if (
-      bestMatch === null ||
-      distance < bestMatch.distance ||
-      (distance === bestMatch.distance && sentenceIndex < bestMatch.sentenceIndex)
+      previousMatch === null ||
+      absoluteOffset > previousMatch.absoluteOffset ||
+      (absoluteOffset === previousMatch.absoluteOffset &&
+        sentenceIndex > previousMatch.sentenceIndex)
     ) {
-      bestMatch = { sentenceIndex, distance };
+      previousMatch = { sentenceIndex, absoluteOffset };
     }
   });
 
-  return bestMatch?.sentenceIndex ?? null;
+  return nextMatch?.sentenceIndex ?? previousMatch?.sentenceIndex ?? null;
 };

@@ -3,6 +3,9 @@ import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let latestFlashListProps: any;
+const flashListApi = {
+  scrollToIndex: vi.fn(),
+};
 
 const { mockImageGetSize } = vi.hoisted(() => ({
   mockImageGetSize: vi.fn(),
@@ -39,7 +42,7 @@ vi.mock("@shopify/flash-list", async () => {
 
   const FlashList = React.forwardRef<any, any>((props, ref) => {
     latestFlashListProps = props;
-    React.useImperativeHandle(ref, () => ({}));
+    React.useImperativeHandle(ref, () => flashListApi);
 
     return React.createElement(
       "FlashList",
@@ -79,9 +82,13 @@ afterAll(() => {
 
 beforeEach(() => {
   mockImageGetSize.mockReset();
+  flashListApi.scrollToIndex.mockReset();
 });
 
-import { NativePageReadingRenderer } from "./NativePageReadingRenderer";
+import {
+  NativePageReadingRenderer,
+  type NativePageReadingRendererHandle,
+} from "./NativePageReadingRenderer";
 import type { NativeReadingNode } from "./types";
 
 const renderTree = (element: React.ReactElement) => {
@@ -91,6 +98,38 @@ const renderTree = (element: React.ReactElement) => {
   });
   return tree;
 };
+
+const pageNodes: NativeReadingNode[] = [
+  {
+    kind: "article-header",
+    nodeId: "article-header",
+    blockIndex: -1,
+    title: "Illustrated Chapter",
+    metaLine: "demo.epub",
+  },
+  {
+    kind: "image",
+    nodeId: "image:4",
+    blockIndex: 4,
+    blockId: "b4",
+    anchorId: "epub:book:0#b4",
+    pageIndex: 4,
+    imageWidth: 1200,
+    imageHeight: 1800,
+    imagePath: "images/page 4.png",
+    alt: "Page four",
+    caption: "Caption four",
+  },
+  {
+    kind: "image",
+    nodeId: "image:7",
+    blockIndex: 7,
+    blockId: "b7",
+    anchorId: "epub:book:0#b7",
+    pageIndex: 7,
+    imagePath: "images/page 7.png",
+  },
+];
 
 describe("NativePageReadingRenderer", () => {
   it("renders ordered image pages with asset URLs and real aspect ratios", () => {
@@ -196,5 +235,69 @@ describe("NativePageReadingRenderer", () => {
           instance.props.children === "No image pages available.",
       ),
     ).toHaveLength(1);
+  });
+
+  it("opens near the saved dense page index without counting header rows", () => {
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        initialPageIndex={1}
+      />,
+    );
+
+    expect(latestFlashListProps.initialScrollIndex).toBe(2);
+  });
+
+  it("jumps to dense page indexes through its imperative handle", () => {
+    const rendererRef = React.createRef<NativePageReadingRendererHandle>();
+
+    renderTree(
+      <NativePageReadingRenderer
+        ref={rendererRef}
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+      />,
+    );
+
+    act(() => {
+      rendererRef.current?.jumpToPage(1, { animated: false });
+    });
+
+    expect(flashListApi.scrollToIndex).toHaveBeenCalledWith({
+      animated: false,
+      index: 2,
+      viewPosition: 0,
+    });
+  });
+
+  it("reports dense visible page indexes from viewable image rows", () => {
+    const onVisiblePageChange = vi.fn();
+
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestFlashListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 0, item: pageNodes[0] }],
+      });
+    });
+    expect(onVisiblePageChange).not.toHaveBeenCalled();
+
+    act(() => {
+      latestFlashListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 2, item: pageNodes[2] }],
+      });
+    });
+
+    expect(onVisiblePageChange).toHaveBeenCalledWith(1);
   });
 });

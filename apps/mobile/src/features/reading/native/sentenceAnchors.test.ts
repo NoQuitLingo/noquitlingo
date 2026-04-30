@@ -64,4 +64,17 @@ describe("sentence anchor registry", () => {
       getActiveSentenceIndex(registry, new Map([[3, 20]]), 150, 0),
     ).toBe(9);
   });
+
+  it("chooses the first measured sentence at or after the viewport anchor", () => {
+    const registry = createSentenceAnchorRegistry();
+
+    registerSentenceOwner(registry, 8, 3);
+    registerSentenceOwner(registry, 9, 3);
+    registerSentenceLayout(registry, 8, 100);
+    registerSentenceLayout(registry, 9, 300);
+
+    expect(
+      getActiveSentenceIndex(registry, new Map([[3, 0]]), 80, 32),
+    ).toBe(9);
+  });
 });

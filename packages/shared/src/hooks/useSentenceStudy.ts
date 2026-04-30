@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { sentenceStudyApi, readingApi } from "@lumoralingo/api";
+import { contentProgressApi, sentenceStudyApi, readingApi } from "@lumoralingo/api";
 import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
 import {
   getSentenceStudySentenceCount,
@@ -20,6 +20,28 @@ export type ViewState =
   | "STUDYING"
   | "COMPLETED"
   | "ERROR";
+
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getValidSentenceAnchorIndex(anchor: unknown, total: number): number | null {
+  if (!anchor || typeof anchor !== "object") {
+    return null;
+  }
+  const record = anchor as { kind?: unknown; index?: unknown };
+  if (record.kind !== "sentence" || typeof record.index !== "number") {
+    return null;
+  }
+  const index = Math.floor(record.index);
+  if (!Number.isFinite(index) || index < 0 || index >= total) {
+    return null;
+  }
+  return index;
+}
 
 export function useSentenceStudy(sourceId: string) {
   // State
@@ -75,7 +97,7 @@ export function useSentenceStudy(sourceId: string) {
         sourceId,
       );
 
-      let art, prog;
+      let art, prog, contentProgress;
 
       try {
         art = await readingApi.getArticleDetail(sourceId);
@@ -99,10 +121,28 @@ export function useSentenceStudy(sourceId: string) {
         };
       }
 
+      try {
+        contentProgress = await contentProgressApi.getProgress("epub", sourceId);
+        console.log("[useSentenceStudy] Content progress loaded:", contentProgress);
+      } catch (e) {
+        console.error("[useSentenceStudy] getContentProgress failed:", e);
+        contentProgress = null;
+      }
+
       const total = getSentenceStudySentenceCount(art);
+      const contentResumeIndex = getValidSentenceAnchorIndex(
+        contentProgress?.anchor,
+        total,
+      );
+      const resumeIndex =
+        contentResumeIndex ??
+        (Number.isFinite(prog.current_index) ? prog.current_index || 0 : 0);
+      const completedByContentProgress =
+        contentResumeIndex !== null && total > 0 && contentResumeIndex >= total - 1;
+      const mergedProgress = { ...prog, current_index: resumeIndex };
       if (!isSentenceStudyCapableBundle(art)) {
         setArticle(art);
-        setProgress(prog);
+        setProgress(mergedProgress);
         setErrorMessage(
           "This content is not available for Sentence Study. Open it in Reading instead.",
         );
@@ -112,10 +152,13 @@ export function useSentenceStudy(sourceId: string) {
 
       setErrorMessage(null);
       setArticle(art);
-      setProgress(prog);
+      setProgress(mergedProgress);
 
       // Check if completed
-      if (prog.current_index >= total && total > 0) {
+      if (
+        completedByContentProgress ||
+        (mergedProgress.current_index >= total && total > 0)
+      ) {
         const highlights = await sentenceStudyApi.getStudyHighlights(
           sourceId,
           total,
@@ -125,7 +168,7 @@ export function useSentenceStudy(sourceId: string) {
         return;
       }
 
-      setCurrentIndex(prog.current_index || 0);
+      setCurrentIndex(resumeIndex);
       setView("OVERVIEW");
 
       // Start Overview Stream
@@ -173,6 +216,49 @@ export function useSentenceStudy(sourceId: string) {
     setView("STUDYING");
   }, []);
 
+  const saveContentProgress = useCallback(
+    (index: number) => {
+      if (!Number.isFinite(index) || flatSentences.length === 0) {
+        return;
+      }
+      const boundedIndex = Math.max(
+        0,
+        Math.min(Math.floor(index), flatSentences.length - 1),
+      );
+      void contentProgressApi
+        .putProgress({
+          source_type: "epub",
+          source_id: sourceId,
+          anchor: { kind: "sentence", index: boundedIndex },
+        })
+        .catch((error) => {
+          console.error("[useSentenceStudy] putContentProgress failed:", error);
+        });
+    },
+    [flatSentences.length, sourceId],
+  );
+
+  const reportStudyActivity = useCallback(
+    (dwellTimeMs: number) => {
+      const seconds = Math.floor(dwellTimeMs / 1000);
+      if (seconds <= 0) {
+        return;
+      }
+      void contentProgressApi
+        .postActivity({
+          source_type: "epub",
+          source_id: sourceId,
+          mode: "sentence_study",
+          local_date: getLocalDateString(),
+          active_seconds_delta: seconds,
+        })
+        .catch((error) => {
+          console.error("[useSentenceStudy] postActivity failed:", error);
+        });
+    },
+    [sourceId],
+  );
+
   // Handlers
   const handleWordClick = useCallback(
     (word: string, sentence?: string) => {
@@ -205,6 +291,7 @@ export function useSentenceStudy(sourceId: string) {
 
       if (nextIndex < flatSentences.length) {
         setCurrentIndex(nextIndex);
+        saveContentProgress(nextIndex);
         // Reset interaction state
         setWordClicks([]);
         setPhraseClicks([]);
@@ -212,6 +299,7 @@ export function useSentenceStudy(sourceId: string) {
         setSimplifyStage(1);
         setStartTime(Date.now());
       } else {
+        saveContentProgress(flatSentences.length - 1);
         // Completed
         const highlights = await sentenceStudyApi.getStudyHighlights(
           sourceId,
@@ -221,7 +309,7 @@ export function useSentenceStudy(sourceId: string) {
         setView("COMPLETED");
       }
     },
-    [currentIndex, flatSentences, sourceId],
+    [currentIndex, flatSentences, saveContentProgress, sourceId],
   );
 
   const handleClear = useCallback(async () => {
@@ -237,6 +325,7 @@ export function useSentenceStudy(sourceId: string) {
       dwell_time_ms: dwellTime,
       word_count: currentSentence?.text?.split(" ").length || 0,
     });
+    reportStudyActivity(dwellTime);
     advance("clear");
   }, [
     sourceId,
@@ -246,6 +335,7 @@ export function useSentenceStudy(sourceId: string) {
     phraseClicks,
     startTime,
     advance,
+    reportStudyActivity,
   ]);
 
   const handleSimplify = useCallback(
@@ -301,6 +391,8 @@ export function useSentenceStudy(sourceId: string) {
         max_simplify_stage: simplifyStage,
       });
 
+      reportStudyActivity(dwellTime);
+
       if (gotIt) {
         advance("unclear");
       } else if (simplifyStage < 4) {
@@ -319,6 +411,7 @@ export function useSentenceStudy(sourceId: string) {
       phraseClicks,
       startTime,
       advance,
+      reportStudyActivity,
       handleSimplify,
     ],
   );

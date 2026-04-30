@@ -2,17 +2,22 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { readingApi } = vi.hoisted(() => ({
+const { readingApi, contentProgressApi } = vi.hoisted(() => ({
   readingApi: {
     startSession: vi.fn(),
     sendHeartbeat: vi.fn(),
     endSession: vi.fn(),
     recordWordClick: vi.fn(),
   },
+  contentProgressApi: {
+    putProgress: vi.fn(),
+    postActivity: vi.fn(),
+  },
 }));
 
 vi.mock("@lumoralingo/api", () => ({
   readingApi,
+  contentProgressApi,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,6 +45,8 @@ afterAll(() => {
 });
 
 import { useReadingTracker } from "../../../../../packages/shared/src/hooks/useReadingTracker";
+import { setPlatformAdapter } from "../../../../../packages/shared/src/platform/adapter";
+import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../../../../../packages/shared/src/utils/accountRegistry";
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -47,19 +54,75 @@ const flushPromises = async () => {
 };
 
 describe("useReadingTracker", () => {
+  const storageData = new Map<string, string>();
+  const storageAdapter = {
+    getItem: vi.fn(async (key: string) => storageData.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      storageData.set(key, value);
+    }),
+    removeItem: vi.fn(async (key: string) => {
+      storageData.delete(key);
+    }),
+  };
+  let visibilityCallback: ((isVisible: boolean) => void) | null = null;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    storageData.clear();
+    storageData.set(
+      ACCOUNT_REGISTRY_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        activeAccountId: "account-1",
+        accounts: [
+          {
+            id: "account-1",
+            email: "reader@test.com",
+            backendBaseUrl: "https://api.test",
+            status: "active",
+            createdAt: "2026-01-01T00:00:00.000Z",
+            lastUsedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+        migratedLegacy: true,
+      }),
+    );
+    storageAdapter.getItem.mockClear();
+    storageAdapter.setItem.mockClear();
+    storageAdapter.removeItem.mockClear();
+    visibilityCallback = null;
+    setPlatformAdapter({
+      visibility: {
+        onVisibilityChange: (callback) => {
+          visibilityCallback = callback;
+          return () => {
+            visibilityCallback = null;
+          };
+        },
+      },
+      storage: storageAdapter,
+    });
     readingApi.startSession.mockReset();
     readingApi.sendHeartbeat.mockReset();
     readingApi.endSession.mockReset();
     readingApi.recordWordClick.mockReset();
+    contentProgressApi.putProgress.mockReset();
+    contentProgressApi.postActivity.mockReset();
     readingApi.startSession.mockResolvedValue({ success: true, session_id: 42 });
     readingApi.sendHeartbeat.mockResolvedValue({ success: true });
     readingApi.endSession.mockResolvedValue({ success: true });
     readingApi.recordWordClick.mockResolvedValue({ success: true });
+    contentProgressApi.putProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 7 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
   });
 
-  it("sends the current visible sentence index in heartbeat and end-session payloads", async () => {
+  it("saves sentence anchors through content progress instead of reading sessions", async () => {
     let trackerApi!: ReturnType<typeof useReadingTracker>;
 
     function Harness() {
@@ -83,7 +146,7 @@ describe("useReadingTracker", () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(1000);
       await flushPromises();
     });
 
@@ -92,19 +155,134 @@ describe("useReadingTracker", () => {
       await flushPromises();
     });
 
-    expect(readingApi.sendHeartbeat).toHaveBeenCalledWith(
-      expect.objectContaining({
-        session_id: 42,
-        current_sentence_index: 7,
-        max_sentence_reached: 7,
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 7 },
+    });
+    expect(readingApi.startSession).not.toHaveBeenCalled();
+    expect(readingApi.sendHeartbeat).not.toHaveBeenCalled();
+    expect(readingApi.endSession).not.toHaveBeenCalled();
+  });
+
+  it("flushes page progress and reading activity when the app backgrounds", async () => {
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A."],
+      });
+
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+      trackerApi.onPageView(2);
+      visibilityCallback?.(false);
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "page", index: 2 },
+    });
+    expect(contentProgressApi.postActivity).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      mode: "reading",
+      local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      active_seconds_delta: 2,
+    });
+  });
+
+  it("stores failed progress saves in an account and backend scoped pending key", async () => {
+    contentProgressApi.putProgress.mockRejectedValueOnce(new Error("offline"));
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D."],
+      });
+
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(3);
+      vi.advanceTimersByTime(1000);
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    const pendingCall = storageAdapter.setItem.mock.calls.find(([key]) =>
+      key.startsWith("lumoralingo:content-progress-pending:v1"),
+    );
+    expect(pendingCall?.[0]).toContain("account-1");
+    expect(pendingCall?.[0]).toContain("https%3A%2F%2Fapi.test");
+    expect(pendingCall?.[0]).toContain("epub%3Abook%3A1");
+    expect(JSON.parse(pendingCall?.[1] || "{}")).toMatchObject({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 3 },
+      attempt_count: 1,
+    });
+  });
+
+  it("retries scoped pending progress when tracking starts", async () => {
+    const pendingKey =
+      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
+    storageData.set(
+      pendingKey,
+      JSON.stringify({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        anchor: { kind: "sentence", index: 2 },
+        saved_at: "2026-01-01T00:00:00.000Z",
+        attempt_count: 1,
       }),
     );
-    expect(readingApi.endSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        session_id: 42,
-        current_sentence_index: 7,
-        max_sentence_reached: 7,
-      }),
-    );
+
+    function Harness() {
+      useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C."],
+      });
+
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 2 },
+    });
+    expect(storageAdapter.removeItem).toHaveBeenCalledWith(pendingKey);
   });
 });

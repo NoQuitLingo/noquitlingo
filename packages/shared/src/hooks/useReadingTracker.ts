@@ -1,18 +1,23 @@
 /**
- * useReadingTracker - Cross-platform reading session tracking
- *
- * This hook tracks reading behavior with mixed signals for accurate
- * input measurement. Works on both Web and React Native.
+ * useReadingTracker - Cross-platform anchor progress and activity tracking.
  *
  * IMPORTANT: You must call setPlatformAdapter() before using this hook.
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { readingApi } from "@lumoralingo/api";
+import { useCallback, useEffect, useRef } from "react";
+import {
+  contentProgressApi,
+  type ContentActivityRequest,
+  type ContentAnchor,
+  type ContentProgressRequest,
+} from "@lumoralingo/api";
 import { getPlatformAdapter } from "../platform/adapter";
+import { readAccountRegistry } from "../utils/accountRegistry";
 
-const IDLE_THRESHOLD_MS = 30000; // 30 seconds
-const HEARTBEAT_INTERVAL_MS = 10000; // 10 seconds
+const IDLE_THRESHOLD_MS = 30000;
+const PROGRESS_DEBOUNCE_MS = 1000;
+const ACTIVITY_FLUSH_INTERVAL_MS = 30000;
+const PENDING_PROGRESS_KEY_PREFIX = "lumoralingo:content-progress-pending:v1";
 
 export interface UseReadingTrackerProps {
   articleId: string;
@@ -25,59 +30,290 @@ export interface ReadingTrackerState {
   isActive: boolean;
   activeStartTime: number;
   totalActiveMs: number;
-  totalIdleMs: number;
-  lastSentenceIdx: number;
-  maxSentenceReached: number;
-  jumpCount: number;
+  pendingActivityMs: number;
+  currentAnchor: ContentAnchor | null;
+  progressDirty: boolean;
   wordClickCount: number;
+}
+
+type PendingContentProgress = ContentProgressRequest & {
+  saved_at: string;
+  attempt_count: number;
+};
+
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function encodeKeyPart(value: string): string {
+  return encodeURIComponent(value || "-");
+}
+
+function normalizeAnchor(anchor: ContentAnchor): ContentAnchor | null {
+  if (!Number.isFinite(anchor.index)) {
+    return null;
+  }
+  return {
+    kind: anchor.kind,
+    index: Math.max(0, Math.floor(anchor.index)),
+  };
+}
+
+function getErrorStatus(error: unknown): number | null {
+  const status = (error as { status?: unknown })?.status;
+  if (typeof status === "number") {
+    return status;
+  }
+
+  const responseStatus = (error as { response?: { status?: unknown } })?.response
+    ?.status;
+  return typeof responseStatus === "number" ? responseStatus : null;
 }
 
 export function useReadingTracker({
   articleId,
-  articleTitle,
-  sentences,
+  articleTitle: _articleTitle,
+  sentences: _sentences,
   sourceType = "epub",
 }: UseReadingTrackerProps) {
-  const [sessionId, setSessionId] = useState<number | null>(null);
-
-  // Refs for mutable state to avoid re-renders
+  const sourceIdRef = useRef(articleId);
+  const sourceTypeRef = useRef(sourceType);
   const stateRef = useRef<ReadingTrackerState>({
     isActive: true,
     activeStartTime: Date.now(),
     totalActiveMs: 0,
-    totalIdleMs: 0,
-    lastSentenceIdx: 0,
-    maxSentenceReached: 0,
-    jumpCount: 0,
+    pendingActivityMs: 0,
+    currentAnchor: null,
+    progressDirty: false,
     wordClickCount: 0,
   });
 
   const timerRef = useRef<{
     idle: ReturnType<typeof setTimeout> | null;
-    heartbeat: ReturnType<typeof setInterval> | null;
+    progress: ReturnType<typeof setTimeout> | null;
+    activity: ReturnType<typeof setInterval> | null;
   }>({
     idle: null,
-    heartbeat: null,
+    progress: null,
+    activity: null,
   });
 
-  // Helpers
+  useEffect(() => {
+    sourceIdRef.current = articleId;
+    sourceTypeRef.current = sourceType;
+  }, [articleId, sourceType]);
+
   const recordActiveTime = useCallback(() => {
-    if (stateRef.current.isActive) {
-      const now = Date.now();
-      stateRef.current.totalActiveMs += now - stateRef.current.activeStartTime;
-      stateRef.current.activeStartTime = now;
+    if (!stateRef.current.isActive) {
+      return;
     }
+
+    const now = Date.now();
+    const elapsed = Math.max(0, now - stateRef.current.activeStartTime);
+    if (elapsed > 0) {
+      stateRef.current.totalActiveMs += elapsed;
+      stateRef.current.pendingActivityMs += elapsed;
+    }
+    stateRef.current.activeStartTime = now;
   }, []);
 
   const resetIdleTimer = useCallback(() => {
+    if (!stateRef.current.isActive) {
+      stateRef.current.isActive = true;
+      stateRef.current.activeStartTime = Date.now();
+    }
+
     if (timerRef.current.idle) {
       clearTimeout(timerRef.current.idle);
     }
+
     timerRef.current.idle = setTimeout(() => {
       recordActiveTime();
       stateRef.current.isActive = false;
-      stateRef.current.totalIdleMs += IDLE_THRESHOLD_MS;
     }, IDLE_THRESHOLD_MS);
+  }, [recordActiveTime]);
+
+  const getPendingProgressKey = useCallback(async () => {
+    const storage = getPlatformAdapter()?.storage;
+    let accountId = "anonymous";
+    let backendOrigin = "default";
+
+    if (storage) {
+      try {
+        const registry = await readAccountRegistry(storage);
+        accountId = registry.activeAccountId || accountId;
+        backendOrigin =
+          registry.accounts.find((account) => account.id === registry.activeAccountId)
+            ?.backendBaseUrl || backendOrigin;
+      } catch {
+        accountId = "anonymous";
+        backendOrigin = "default";
+      }
+    }
+
+    return [
+      PENDING_PROGRESS_KEY_PREFIX,
+      encodeKeyPart(accountId),
+      encodeKeyPart(backendOrigin),
+      encodeKeyPart(sourceTypeRef.current),
+      encodeKeyPart(sourceIdRef.current),
+    ].join(":");
+  }, []);
+
+  const storePendingProgress = useCallback(
+    async (request: ContentProgressRequest) => {
+      const storage = getPlatformAdapter()?.storage;
+      if (!storage) {
+        return;
+      }
+
+      const pendingKey = await getPendingProgressKey();
+      let previousAttempts = 0;
+      try {
+        const previous = JSON.parse(
+          (await storage.getItem(pendingKey)) || "null",
+        ) as PendingContentProgress | null;
+        previousAttempts = previous?.attempt_count || 0;
+      } catch {
+        previousAttempts = 0;
+      }
+
+      const pending: PendingContentProgress = {
+        ...request,
+        saved_at: new Date().toISOString(),
+        attempt_count: previousAttempts + 1,
+      };
+      await storage.setItem(pendingKey, JSON.stringify(pending));
+    },
+    [getPendingProgressKey],
+  );
+
+  const retryPendingProgress = useCallback(async () => {
+    const storage = getPlatformAdapter()?.storage;
+    if (!storage || !sourceIdRef.current) {
+      return;
+    }
+
+    const pendingKey = await getPendingProgressKey();
+    let pending: PendingContentProgress | null = null;
+    try {
+      pending = JSON.parse(
+        (await storage.getItem(pendingKey)) || "null",
+      ) as PendingContentProgress | null;
+    } catch {
+      pending = null;
+    }
+
+    if (
+      !pending ||
+      pending.source_type !== sourceTypeRef.current ||
+      pending.source_id !== sourceIdRef.current ||
+      !normalizeAnchor(pending.anchor)
+    ) {
+      return;
+    }
+
+    const request: ContentProgressRequest = {
+      source_type: pending.source_type,
+      source_id: pending.source_id,
+      anchor: normalizeAnchor(pending.anchor)!,
+    };
+
+    try {
+      const response = await contentProgressApi.putProgress(request);
+      if (response?.source_id) {
+        sourceIdRef.current = response.source_id;
+      }
+      await storage.removeItem(pendingKey);
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status !== null && status >= 400 && status < 500) {
+        await storage.removeItem(pendingKey);
+      }
+    }
+  }, [getPendingProgressKey]);
+
+  const flushProgress = useCallback(async () => {
+    const anchor = stateRef.current.currentAnchor;
+    if (!anchor || !stateRef.current.progressDirty || !sourceIdRef.current) {
+      return;
+    }
+
+    if (timerRef.current.progress) {
+      clearTimeout(timerRef.current.progress);
+      timerRef.current.progress = null;
+    }
+
+    const request: ContentProgressRequest = {
+      source_type: sourceTypeRef.current,
+      source_id: sourceIdRef.current,
+      anchor,
+    };
+    stateRef.current.progressDirty = false;
+
+    try {
+      const response = await contentProgressApi.putProgress(request);
+      if (response?.source_id) {
+        sourceIdRef.current = response.source_id;
+      }
+      const storage = getPlatformAdapter()?.storage;
+      if (storage) {
+        await storage.removeItem(await getPendingProgressKey());
+      }
+    } catch (error) {
+      const status = getErrorStatus(error);
+      const storage = getPlatformAdapter()?.storage;
+      if (status !== null && status >= 400 && status < 500) {
+        if (storage) {
+          await storage.removeItem(await getPendingProgressKey());
+        }
+        return;
+      }
+      await storePendingProgress(request);
+    }
+  }, [getPendingProgressKey, storePendingProgress]);
+
+  const scheduleProgressFlush = useCallback(() => {
+    if (timerRef.current.progress) {
+      clearTimeout(timerRef.current.progress);
+    }
+    timerRef.current.progress = setTimeout(() => {
+      void flushProgress();
+    }, PROGRESS_DEBOUNCE_MS);
+  }, [flushProgress]);
+
+  const flushActivity = useCallback(async () => {
+    if (!sourceIdRef.current) {
+      return;
+    }
+
+    recordActiveTime();
+    const seconds = Math.floor(stateRef.current.pendingActivityMs / 1000);
+    if (seconds <= 0) {
+      return;
+    }
+
+    const request: ContentActivityRequest = {
+      source_type: sourceTypeRef.current,
+      source_id: sourceIdRef.current,
+      mode: "reading",
+      local_date: getLocalDateString(),
+      active_seconds_delta: seconds,
+    };
+
+    try {
+      await contentProgressApi.postActivity(request);
+    } catch (error) {
+      console.error("[ReadingTracker] Activity flush failed", error);
+    } finally {
+      stateRef.current.pendingActivityMs = Math.max(
+        0,
+        stateRef.current.pendingActivityMs - seconds * 1000,
+      );
+    }
   }, [recordActiveTime]);
 
   const onInteraction = useCallback(() => {
@@ -85,141 +321,127 @@ export function useReadingTracker({
     resetIdleTimer();
   }, [recordActiveTime, resetIdleTimer]);
 
-  // Start Session
-  useEffect(() => {
-    let mounted = true;
-
-    const start = async () => {
-      if (!articleId || sentences.length === 0) return;
-
-      try {
-        const totalWords = sentences.reduce(
-          (sum, s) => sum + (s.split ? s.split(/\s+/).length : 0),
-          0,
-        );
-
-        const res = await readingApi.startSession({
-          source_type: sourceType,
-          source_id: articleId,
-          article_title: articleTitle,
-          total_word_count: totalWords,
-          total_sentences: sentences.length,
-        });
-
-        if (res.success && res.session_id && mounted) {
-          setSessionId(res.session_id);
-          resetIdleTimer();
-          console.log("[ReadingTracker] Session started:", res.session_id);
-        }
-      } catch (e) {
-        console.error("[ReadingTracker] Failed to start:", e);
+  const setAnchor = useCallback(
+    (anchor: ContentAnchor, options: { immediate?: boolean } = {}) => {
+      const normalized = normalizeAnchor(anchor);
+      if (!normalized || !sourceIdRef.current) {
+        return;
       }
-    };
 
-    start();
+      stateRef.current.currentAnchor = normalized;
+      stateRef.current.progressDirty = true;
+      onInteraction();
 
-    return () => {
-      mounted = false;
-      if (timerRef.current.idle) clearTimeout(timerRef.current.idle);
-      if (timerRef.current.heartbeat) clearInterval(timerRef.current.heartbeat);
-    };
-  }, [articleId, articleTitle, sentences.length, sourceType, resetIdleTimer]);
-
-  // Session ID dependent effects (Heartbeat, Visibility, End)
-  useEffect(() => {
-    if (!sessionId) return;
-
-    // Heartbeat
-    timerRef.current.heartbeat = setInterval(async () => {
-      recordActiveTime();
-      try {
-        await readingApi.sendHeartbeat({
-          session_id: sessionId,
-          current_sentence_index: stateRef.current.lastSentenceIdx,
-          max_sentence_reached: stateRef.current.maxSentenceReached,
-          total_active_seconds: Math.round(
-            stateRef.current.totalActiveMs / 1000,
-          ),
-          total_idle_seconds: Math.round(stateRef.current.totalIdleMs / 1000),
-          scroll_jump_count: stateRef.current.jumpCount,
-        });
-      } catch (e) {
-        console.error("[ReadingTracker] Heartbeat failed", e);
+      if (options.immediate) {
+        void flushProgress();
+        return;
       }
-    }, HEARTBEAT_INTERVAL_MS);
+      scheduleProgressFlush();
+    },
+    [flushProgress, onInteraction, scheduleProgressFlush],
+  );
 
-    // Platform-specific visibility handling
-    const adapter = getPlatformAdapter();
-    let cleanupVisibility: (() => void) | undefined;
+  const onSentenceView = useCallback(
+    (index: number | string) => {
+      const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      setAnchor({ kind: "sentence", index: parsed });
+    },
+    [setAnchor],
+  );
 
-    if (adapter?.visibility) {
-      cleanupVisibility = adapter.visibility.onVisibilityChange((isVisible) => {
+  const onPageView = useCallback(
+    (index: number | string) => {
+      const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      setAnchor({ kind: "page", index: parsed });
+    },
+    [setAnchor],
+  );
+
+  const onWordClick = useCallback(() => {
+    stateRef.current.wordClickCount += 1;
+    onInteraction();
+  }, [onInteraction]);
+
+  useEffect(() => {
+    if (!articleId) {
+      return undefined;
+    }
+
+    stateRef.current = {
+      isActive: true,
+      activeStartTime: Date.now(),
+      totalActiveMs: 0,
+      pendingActivityMs: 0,
+      currentAnchor: null,
+      progressDirty: false,
+      wordClickCount: 0,
+    };
+    resetIdleTimer();
+    void retryPendingProgress();
+    timerRef.current.activity = setInterval(() => {
+      void flushActivity();
+    }, ACTIVITY_FLUSH_INTERVAL_MS);
+
+    const cleanupVisibility = getPlatformAdapter()?.visibility?.onVisibilityChange(
+      (isVisible) => {
         if (isVisible) {
           stateRef.current.isActive = true;
           stateRef.current.activeStartTime = Date.now();
           resetIdleTimer();
-        } else {
-          recordActiveTime();
-          stateRef.current.isActive = false;
-          if (timerRef.current.idle) clearTimeout(timerRef.current.idle);
+          return;
         }
-      });
-    }
 
-    // Cleanup: end session
+        recordActiveTime();
+        stateRef.current.isActive = false;
+        if (timerRef.current.idle) {
+          clearTimeout(timerRef.current.idle);
+          timerRef.current.idle = null;
+        }
+        void flushProgress();
+        void flushActivity();
+      },
+    );
+
     return () => {
-      if (cleanupVisibility) cleanupVisibility();
-      if (timerRef.current.heartbeat) clearInterval(timerRef.current.heartbeat);
-
-      // End Session on unmount
-      recordActiveTime();
-      readingApi
-        .endSession({
-          session_id: sessionId,
-          current_sentence_index: stateRef.current.lastSentenceIdx,
-          max_sentence_reached: stateRef.current.maxSentenceReached,
-          total_active_seconds: Math.round(
-            stateRef.current.totalActiveMs / 1000,
-          ),
-          total_idle_seconds: Math.round(stateRef.current.totalIdleMs / 1000),
-          scroll_jump_count: stateRef.current.jumpCount,
-        })
-        .catch((e) => console.error("[ReadingTracker] End session failed", e));
-    };
-  }, [sessionId, recordActiveTime, resetIdleTimer]);
-
-  // Methods exposed to UI
-  const onSentenceView = useCallback(
-    (index: number) => {
-      if (index === stateRef.current.lastSentenceIdx) return;
-
-      // Check for jumps (> 5 sentences)
-      if (Math.abs(index - stateRef.current.lastSentenceIdx) > 5) {
-        stateRef.current.jumpCount++;
+      cleanupVisibility?.();
+      if (timerRef.current.idle) {
+        clearTimeout(timerRef.current.idle);
+        timerRef.current.idle = null;
       }
-
-      stateRef.current.lastSentenceIdx = index;
-      stateRef.current.maxSentenceReached = Math.max(
-        stateRef.current.maxSentenceReached,
-        index,
-      );
-      onInteraction();
-    },
-    [onInteraction],
-  );
-
-  const onWordClick = useCallback(() => {
-    stateRef.current.wordClickCount++;
-    onInteraction();
-    if (sessionId) {
-      readingApi.recordWordClick(sessionId).catch(() => {});
-    }
-  }, [sessionId, onInteraction]);
+      if (timerRef.current.progress) {
+        clearTimeout(timerRef.current.progress);
+        timerRef.current.progress = null;
+      }
+      if (timerRef.current.activity) {
+        clearInterval(timerRef.current.activity);
+        timerRef.current.activity = null;
+      }
+      recordActiveTime();
+      void flushProgress();
+      void flushActivity();
+    };
+  }, [
+    articleId,
+    flushActivity,
+    flushProgress,
+    recordActiveTime,
+    resetIdleTimer,
+    retryPendingProgress,
+  ]);
 
   return {
-    sessionId,
+    sessionId: null,
     onSentenceView,
+    onPageView,
     onWordClick,
     onInteraction,
+    flushProgress,
+    flushActivity,
   };
 }

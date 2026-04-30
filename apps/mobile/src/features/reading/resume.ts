@@ -1,8 +1,18 @@
-import { parseResumeLocator, type ArticleDetail } from "@lumoralingo/shared";
+import { parseResumeAnchor, type ArticleDetail } from "@lumoralingo/shared";
+
+export type ReaderResumeAnchor =
+  | { kind: "sentence"; index: number }
+  | { kind: "page"; index: number };
+
+export type ReaderRestorePhase =
+  | "idle"
+  | "restorePending"
+  | "restoring"
+  | "restored";
 
 interface ReaderLoadRestoreOptions {
   currentSentenceIndex: number | null;
-  resumeSentenceIndex: number | null;
+  resumeAnchor: ReaderResumeAnchor | null;
   hasAppliedResume: boolean;
   shouldRestoreCurrentSentence: boolean;
 }
@@ -32,20 +42,23 @@ const normalizeSentenceIndex = (value: number | null): number | null => {
   return normalized >= 0 ? normalized : null;
 };
 
-export const getResumeSentenceIndex = (
+export const getResumeAnchor = (
   article?: ArticleDetail | null,
-): number | null => {
+): ReaderResumeAnchor | null => {
   const metadata = article?.metadata as
-    | { resume_locator?: unknown; resume_sentence_index?: unknown }
+    | {
+        resume_anchor?: unknown;
+        resume_locator?: unknown;
+        resume_sentence_index?: unknown;
+      }
     | null
     | undefined;
-  const locator = parseResumeLocator(metadata ?? null);
-  return locator?.kind === "sentence" ? locator.sentenceIndex : null;
+  return parseResumeAnchor(metadata ?? null);
 };
 
 export const shouldWaitForStableInitialReaderLoad = (
-  resumeSentenceIndex: number | null,
-): boolean => normalizeSentenceIndex(resumeSentenceIndex) !== null;
+  resumeAnchor: ReaderResumeAnchor | null,
+): boolean => resumeAnchor !== null;
 
 export const isReaderBootstrapReady = ({
   isInitialContentReady,
@@ -65,9 +78,13 @@ export const isReaderBootstrapReady = ({
   return isAccessTokenReady && isLookupBootstrapReady;
 };
 
+export const shouldSuppressAnchorReportForRestore = (
+  phase: ReaderRestorePhase,
+): boolean => phase === "restorePending" || phase === "restoring";
+
 export const getReaderLoadRestorePlan = ({
   currentSentenceIndex,
-  resumeSentenceIndex,
+  resumeAnchor,
   hasAppliedResume,
   shouldRestoreCurrentSentence,
 }: ReaderLoadRestoreOptions): ReaderLoadRestorePlan | null => {
@@ -92,7 +109,10 @@ export const getReaderLoadRestorePlan = ({
     return null;
   }
 
-  const normalizedResume = normalizeSentenceIndex(resumeSentenceIndex);
+  const normalizedResume =
+    resumeAnchor?.kind === "sentence"
+      ? normalizeSentenceIndex(resumeAnchor.index)
+      : null;
   if (normalizedResume === null) {
     return null;
   }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getEpubClientReaderMode,
   getEpubUnitMetricLabel,
-  parseResumeLocator,
+  parseResumeAnchor,
 } from "./contentReaderMode";
 
 describe("getEpubClientReaderMode", () => {
@@ -62,27 +62,28 @@ describe("getEpubUnitMetricLabel", () => {
   });
 });
 
-describe("parseResumeLocator", () => {
-  it("prefers valid sentence locators and falls back to legacy resume_sentence_index", () => {
+describe("parseResumeAnchor", () => {
+  it("uses resume_anchor sentence indexes without falling back to legacy fields", () => {
     expect(
-      parseResumeLocator({
+      parseResumeAnchor({
+        resume_anchor: { kind: "sentence", index: 12 },
         resume_locator: { kind: "sentence", sentence_index: 12 },
         resume_sentence_index: 3,
       }),
-    ).toEqual({ kind: "sentence", sentenceIndex: 12 });
+    ).toEqual({ kind: "sentence", index: 12 });
 
-    expect(parseResumeLocator({ resume_sentence_index: 3 })).toEqual({
-      kind: "sentence",
-      sentenceIndex: 3,
-    });
+    expect(parseResumeAnchor({ resume_sentence_index: 3 })).toBeNull();
   });
 
-  it("accepts page locators and ignores unknown or invalid locator shapes", () => {
+  it("accepts page anchors and ignores unknown or invalid anchor shapes", () => {
     expect(
-      parseResumeLocator({ resume_locator: { kind: "page", page_index: 4 } }),
-    ).toEqual({ kind: "page", pageIndex: 4 });
+      parseResumeAnchor({ resume_anchor: { kind: "page", index: 4 } }),
+    ).toEqual({ kind: "page", index: 4 });
 
-    expect(parseResumeLocator({ resume_locator: { kind: "region" } })).toBeNull();
-    expect(parseResumeLocator({ resume_sentence_index: -1 })).toBeNull();
+    expect(parseResumeAnchor({ resume_anchor: { kind: "region" } })).toBeNull();
+    expect(parseResumeAnchor({ resume_anchor: { kind: "sentence", index: -1 } })).toBeNull();
+    expect(
+      parseResumeAnchor({ resume_locator: { kind: "page", page_index: 4 } }),
+    ).toBeNull();
   });
 });

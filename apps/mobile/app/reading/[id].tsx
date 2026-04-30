@@ -80,9 +80,11 @@ import {
 import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
 import {
   getReaderLoadRestorePlan,
-  getResumeSentenceIndex,
+  getResumeAnchor,
   isReaderBootstrapReady,
+  shouldSuppressAnchorReportForRestore,
   shouldWaitForStableInitialReaderLoad,
+  type ReaderRestorePhase,
 } from "../../src/features/reading/resume";
 import { normalizeArticleNodes } from "../../src/features/reading/native/normalizeArticleNodes";
 import {
@@ -345,12 +347,20 @@ function ReadingScreen() {
   const lastKnownSentenceIndexRef = useRef<number | null>(null);
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const resumedSourceRef = useRef<string | null>(null);
+  const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
+  const restoreSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   // Cleanup audio on unmount
   useEffect(() => {
     return () => {
       void stopTtsPlayback(audioRef.current);
       audioRef.current = null;
+      if (restoreSettleTimerRef.current) {
+        clearTimeout(restoreSettleTimerRef.current);
+        restoreSettleTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -488,13 +498,16 @@ function ReadingScreen() {
   );
   const isPageReader = readerChromeState.readerMode === "page";
 
-  const resumeSentenceIndex = useMemo(
-    () => getResumeSentenceIndex(renderArticle),
+  const resumeAnchor = useMemo(
+    () => getResumeAnchor(renderArticle),
     [renderArticle],
   );
+  const resumeSentenceIndex =
+    resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
+  const resumePageIndex = resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const shouldWaitForStableInitialLoad = useMemo(
-    () => shouldWaitForStableInitialReaderLoad(resumeSentenceIndex),
-    [resumeSentenceIndex],
+    () => shouldWaitForStableInitialReaderLoad(resumeAnchor),
+    [resumeAnchor],
   );
 
   useEffect(() => {
@@ -534,6 +547,11 @@ function ReadingScreen() {
     pendingInitialResumeRef.current = null;
     lastKnownSentenceIndexRef.current = null;
     resumedSourceRef.current = null;
+    restorePhaseRef.current = "idle";
+    if (restoreSettleTimerRef.current) {
+      clearTimeout(restoreSettleTimerRef.current);
+      restoreSettleTimerRef.current = null;
+    }
   }, [articleSourceId]);
 
   useEffect(() => {
@@ -693,10 +711,45 @@ function ReadingScreen() {
     [collocationsBySentence],
   );
 
+  const markRestoreSettled = useCallback(() => {
+    if (restoreSettleTimerRef.current) {
+      clearTimeout(restoreSettleTimerRef.current);
+    }
+    restoreSettleTimerRef.current = setTimeout(() => {
+      restorePhaseRef.current = "restored";
+      restoreSettleTimerRef.current = null;
+    }, 0);
+  }, []);
+
+  useEffect(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (
+      !normalizedSourceId ||
+      !resumeAnchor ||
+      resumedSourceRef.current === normalizedSourceId
+    ) {
+      return;
+    }
+    restorePhaseRef.current = "restorePending";
+  }, [articleSourceId, resumeAnchor]);
+
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
       lastKnownSentenceIndexRef.current = sentenceIndex;
+      if (shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
+        return;
+      }
       tracker.onSentenceView(sentenceIndex);
+    },
+    [tracker],
+  );
+
+  const handleVisiblePageChange = useCallback(
+    (pageIndex: number) => {
+      if (shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
+        return;
+      }
+      tracker.onPageView(pageIndex);
     },
     [tracker],
   );
@@ -910,7 +963,7 @@ function ReadingScreen() {
 
     const restorePlan = getReaderLoadRestorePlan({
       currentSentenceIndex: null,
-      resumeSentenceIndex,
+      resumeAnchor,
       hasAppliedResume: resumedSourceRef.current === normalizedSourceId,
       shouldRestoreCurrentSentence: false,
     });
@@ -921,11 +974,12 @@ function ReadingScreen() {
 
     const applyRestore = () => {
       pendingInitialResumeRef.current = null;
+      restorePhaseRef.current = "restoring";
       rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
         animated: restorePlan.behavior !== "auto",
       });
 
-      handleVisibleSentenceChange(restorePlan.sentenceIndex);
+      lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;
 
       if (
         resumeSentenceIndex !== null &&
@@ -933,6 +987,7 @@ function ReadingScreen() {
       ) {
         resumedSourceRef.current = normalizedSourceId;
       }
+      markRestoreSettled();
     };
 
     if (restorePlan.waitForInteractions) {
@@ -951,10 +1006,34 @@ function ReadingScreen() {
     return undefined;
   }, [
     articleSourceId,
-    handleVisibleSentenceChange,
     isPageReader,
+    markRestoreSettled,
     readerBootstrapReady,
+    resumeAnchor,
     resumeSentenceIndex,
+  ]);
+
+  useEffect(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (
+      !isPageReader ||
+      !readerBootstrapReady ||
+      resumePageIndex === null ||
+      !normalizedSourceId ||
+      resumedSourceRef.current === normalizedSourceId
+    ) {
+      return;
+    }
+
+    restorePhaseRef.current = "restoring";
+    resumedSourceRef.current = normalizedSourceId;
+    markRestoreSettled();
+  }, [
+    articleSourceId,
+    isPageReader,
+    markRestoreSettled,
+    readerBootstrapReady,
+    resumePageIndex,
   ]);
 
   if (isLoading || !article || !readerBootstrapReady) {
@@ -1152,7 +1231,9 @@ function ReadingScreen() {
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
+            initialPageIndex={resumePageIndex}
             onImagePress={handleImagePress}
+            onVisiblePageChange={handleVisiblePageChange}
           />
         ) : (
           <NativeReadingRenderer

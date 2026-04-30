@@ -1,0 +1,224 @@
+import * as React from "react";
+// @ts-expect-error react-test-renderer types are not installed in this workspace.
+import { act, create } from "react-test-renderer";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { readingApi, sentenceStudyApi, contentProgressApi } = vi.hoisted(() => ({
+  readingApi: {
+    getArticleDetail: vi.fn(),
+  },
+  sentenceStudyApi: {
+    getProgress: vi.fn(),
+    getOverview: vi.fn(),
+    getStudyHighlights: vi.fn(),
+    recordLearning: vi.fn(),
+    detectCollocations: vi.fn(),
+  },
+  contentProgressApi: {
+    getProgress: vi.fn(),
+    putProgress: vi.fn(),
+    postActivity: vi.fn(),
+  },
+}));
+
+vi.mock("@lumoralingo/api", () => ({
+  readingApi,
+  sentenceStudyApi,
+  contentProgressApi,
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  authFetch: vi.fn(),
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const originalConsoleError = console.error;
+const originalConsoleLog = console.log;
+const consoleErrorSpy = vi
+  .spyOn(console, "error")
+  .mockImplementation((...args: Parameters<typeof console.error>) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].includes("react-test-renderer is deprecated")
+    ) {
+      return;
+    }
+
+    originalConsoleError(...args);
+  });
+const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+afterAll(() => {
+  consoleErrorSpy.mockRestore();
+  consoleLogSpy.mockImplementation(originalConsoleLog);
+  consoleLogSpy.mockRestore();
+});
+
+import { useSentenceStudy } from "./useSentenceStudy";
+
+const flushPromises = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+const article = {
+  id: "article-1",
+  source_id: "epub:book:1",
+  title: "Tracked Study",
+  full_text: "One. Two. Three.",
+  sentence_count: 3,
+  metadata: { capabilities: { supports_sentence_study: true } },
+  blocks: [
+    {
+      type: "paragraph",
+      sentences: ["One.", "Two.", "Three."],
+    },
+  ],
+};
+
+function overviewResponse() {
+  return {
+    headers: { get: () => "application/json" },
+    body: null,
+    json: async () => ({ overview: { summary_en: "Summary" } }),
+  } as any;
+}
+
+describe("useSentenceStudy content progress", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    readingApi.getArticleDetail.mockReset();
+    sentenceStudyApi.getProgress.mockReset();
+    sentenceStudyApi.getOverview.mockReset();
+    sentenceStudyApi.getStudyHighlights.mockReset();
+    sentenceStudyApi.recordLearning.mockReset();
+    sentenceStudyApi.detectCollocations.mockReset();
+    contentProgressApi.getProgress.mockReset();
+    contentProgressApi.putProgress.mockReset();
+    contentProgressApi.postActivity.mockReset();
+
+    readingApi.getArticleDetail.mockResolvedValue(article);
+    sentenceStudyApi.getProgress.mockResolvedValue({
+      studied_count: 0,
+      current_index: 0,
+      clear_count: 0,
+      unclear_count: 0,
+    });
+    sentenceStudyApi.getOverview.mockResolvedValue(overviewResponse());
+    sentenceStudyApi.getStudyHighlights.mockResolvedValue({ clear_count: 0 });
+    sentenceStudyApi.recordLearning.mockResolvedValue({ success: true });
+    sentenceStudyApi.detectCollocations.mockResolvedValue({ collocations: [] });
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    contentProgressApi.putProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 2 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
+  });
+
+  it("restores initial currentIndex from content progress sentence anchors", async () => {
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.getProgress).toHaveBeenCalledWith(
+      "epub",
+      "epub:book:1",
+    );
+    expect(study.currentIndex).toBe(1);
+    expect(study.currentSentence?.text).toBe("Two.");
+  });
+
+  it("reopens final sentence anchors as completed", async () => {
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 2 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(study.view).toBe("COMPLETED");
+    expect(sentenceStudyApi.getStudyHighlights).toHaveBeenCalledWith(
+      "epub:book:1",
+      3,
+    );
+  });
+
+  it("writes content progress and sentence-study activity when advancing", async () => {
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      study.startStudying();
+      vi.advanceTimersByTime(4000);
+    });
+
+    await act(async () => {
+      await study.handleClear();
+      await flushPromises();
+    });
+
+    expect(sentenceStudyApi.recordLearning).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source_id: "epub:book:1",
+        sentence_index: 1,
+        dwell_time_ms: 4000,
+      }),
+    );
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 2 },
+    });
+    expect(contentProgressApi.postActivity).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      mode: "sentence_study",
+      local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      active_seconds_delta: 4,
+    });
+  });
+});

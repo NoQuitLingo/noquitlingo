@@ -223,6 +223,46 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
   });
 
+  it("does not let paragraph viewability overwrite measured sentence progress", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    const sentenceZero = tree.root.find(
+      (instance) => instance.props.testID === "sentence-0",
+    );
+    const sentenceOne = tree.root.find(
+      (instance) => instance.props.testID === "sentence-1",
+    );
+
+    act(() => {
+      sentenceZero.props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      sentenceOne.props.onLayout({ nativeEvent: { layout: { y: 140 } } });
+    });
+
+    act(() => {
+      latestFlashListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 345 } },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+
+    act(() => {
+      latestFlashListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 1, item: nodes[1] }],
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+  });
+
   it("uses the sentence absolute offset for deferred sentence jumps once layout is known", () => {
     flashListApi.scrollToIndex.mockClear();
     flashListApi.scrollToOffset.mockClear();
