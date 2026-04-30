@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import date
 
 from fastapi import HTTPException
@@ -5,13 +6,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.content.content_schemas import ContentAnchor
+from app.models.content.content_schemas import ContentAnchor, SourceType
 from app.models.orm import ContentActivityDaily, ContentProgress
+from app.services.content import content_catalog_service, source_subscription_service
+from app.services.content_providers.epub_provider import EpubProvider
+from app.services.core.source_id import parse_epub_source_id
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
+
+
+@dataclass(frozen=True)
+class ContentUnitProgressMetadata:
+    canonical_source_id: str
+    progress_unit: str
+    total: int
 
 
 def expected_anchor_kind(progress_unit: str) -> str:
@@ -73,6 +84,65 @@ async def get_content_progress(
     return result.scalar_one_or_none()
 
 
+async def resolve_content_unit_progress_metadata(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+) -> ContentUnitProgressMetadata:
+    if source_type != SourceType.EPUB.value:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported progress source_type: {source_type}",
+        )
+
+    parsed = parse_epub_source_id(source_id)
+    if not parsed:
+        raise HTTPException(status_code=400, detail="Invalid EPUB source_id")
+    item_id, chapter_index = parsed
+
+    resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_id,
+    )
+    if not resolved:
+        raise HTTPException(
+            status_code=404,
+            detail="EPUB not found or not accessible",
+        )
+
+    provider = EpubProvider()
+    canonical_item_id = provider.get_book_id(resolved) or resolved
+    canonical_source_id = f"epub:{canonical_item_id}:{chapter_index}"
+    articles = provider.get_articles(resolved)
+    if chapter_index < 0 or chapter_index >= len(articles):
+        raise HTTPException(status_code=404, detail="Content unit not found")
+
+    article = articles[chapter_index]
+    sentence_count = provider.get_block_sentence_count(article)
+    content_profile = content_catalog_service.get_article_content_profile(
+        article,
+        sentence_count,
+    )
+    progress_unit = article.get(
+        "progress_unit"
+    ) or content_catalog_service.get_article_progress_unit(content_profile)
+    if progress_unit == "region":
+        progress_unit = "page"
+    total = content_catalog_service.get_article_progress_total(
+        article,
+        sentence_count,
+        progress_unit,
+    )
+    return ContentUnitProgressMetadata(
+        canonical_source_id=canonical_source_id,
+        progress_unit=progress_unit,
+        total=total,
+    )
+
+
 async def save_content_progress(
     db: AsyncSession,
     *,
@@ -82,18 +152,30 @@ async def save_content_progress(
     anchor: ContentAnchor,
 ) -> ContentProgress:
     _validate_source_type(source_type)
-    progress = await get_content_progress(
+    metadata = await resolve_content_unit_progress_metadata(
         db,
         user_id=user_id,
         source_type=source_type,
         source_id=source_id,
+    )
+    validate_anchor_for_unit(
+        anchor_kind=anchor.kind,
+        anchor_index=anchor.index,
+        expected_progress_unit=metadata.progress_unit,
+        total=metadata.total,
+    )
+    progress = await get_content_progress(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=metadata.canonical_source_id,
     )
     now = utc_now()
     if progress is None:
         progress = ContentProgress(
             user_id=user_id,
             source_type=source_type,
-            source_id=source_id,
+            source_id=metadata.canonical_source_id,
             anchor_kind=anchor.kind,
             anchor_index=anchor.index,
             created_at=now,

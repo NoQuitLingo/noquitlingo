@@ -859,11 +859,18 @@ class EpubProvider(BaseContentProvider):
         return [s.strip() for s in sentences if len(s.strip()) >= 5]
 
     def _assign_stable_anchors(
-        self, blocks: List[ContentBlock], bundle_id: str
+        self,
+        blocks: List[ContentBlock],
+        bundle_id: str,
+        progress_unit: str = "sentence",
     ) -> List[ContentBlock]:
+        page_index = 0
         for block_index, block in enumerate(blocks):
             block.block_id = f"b{block_index}"
             block.anchor_id = f"{bundle_id}#{block.block_id}"
+            if progress_unit == "page" and block.type == BlockType.IMAGE:
+                block.page_index = page_index
+                page_index += 1
         return blocks
 
     async def fetch(
@@ -920,7 +927,7 @@ class EpubProvider(BaseContentProvider):
         if not stable_id:
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
         bundle_id = f"epub:{stable_id}:{chapter_index}"
-        blocks = self._assign_stable_anchors(blocks, bundle_id)
+        blocks = self._assign_stable_anchors(blocks, bundle_id, progress_unit)
 
         return ContentBundle(
             id=bundle_id,

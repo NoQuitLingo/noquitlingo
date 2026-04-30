@@ -35,8 +35,24 @@ def get_article_progress_unit(content_profile: str) -> str:
     if content_profile == "image_pages":
         return "page"
     if content_profile == "fixed_layout":
-        return "region"
+        return "page"
     return "sentence"
+
+
+def get_article_progress_total(
+    article: dict, sentence_count: int, progress_unit: str | None = None
+) -> int:
+    if progress_unit == "sentence" or not progress_unit:
+        return max(int(sentence_count or 0), 0)
+
+    raw_images = article.get("raw_images")
+    raw_image_count = len(raw_images) if isinstance(raw_images, list) else 0
+    block_image_count = sum(
+        1
+        for block in article.get("blocks", [])
+        if isinstance(block, dict) and str(block.get("type", "")) == "image"
+    )
+    return max(int(sentence_count or 0), raw_image_count, block_image_count, 0)
 
 
 def build_article_capabilities(content_profile: str) -> dict[str, bool]:
@@ -67,6 +83,9 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
         progress_unit = article.get("progress_unit") or get_article_progress_unit(
             content_profile
         )
+        progress_total = get_article_progress_total(
+            article, sentence_count, progress_unit
+        )
         if not should_include_article_unit(sentence_count, content_profile):
             continue
 
@@ -81,6 +100,7 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
                 "preview": preview,
                 "source_id": f"epub:{source_item_id}:{idx}",
                 "sentence_count": sentence_count,
+                "progress_total": progress_total,
                 "content_profile": content_profile,
                 "progress_unit": progress_unit,
                 "capabilities": build_article_capabilities(content_profile),
@@ -185,6 +205,10 @@ async def list_epub_articles_with_status(
         for article in valid_articles:
             source_id = article["source_id"]
             total_sentences = article["sentence_count"]
+            progress_total = max(
+                int(article.get("progress_total") or total_sentences or 0),
+                0,
+            )
 
             reading = reading_stats.get(source_id, {"count": 0, "last_read": None})
             study = study_stats.get(
@@ -208,11 +232,11 @@ async def list_epub_articles_with_status(
             )
             reading_count = reading_cursor["current_index"]
             reading_finished = reading_cursor["is_finished"]
-            reading_index = min(reading_count, total_sentences)
+            reading_index = min(reading_count, progress_total)
 
             if (current_index >= total_sentences and studied_count > 0) or (
-                total_sentences > 0
-                and (reading_finished or reading_index >= total_sentences)
+                progress_total > 0
+                and (reading_finished or reading_index >= progress_total)
             ):
                 status = "completed"
             elif studied_count > 0 or reading_index > 0:
@@ -240,7 +264,7 @@ async def list_epub_articles_with_status(
             }
             article["reading_progress"] = {
                 "current_index": reading_index,
-                "total": total_sentences,
+                "total": progress_total,
             }
             article["status"] = status
 
