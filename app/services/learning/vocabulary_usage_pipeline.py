@@ -9,7 +9,7 @@ from app.models.content.content_schemas import SourceType
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.models.orm import (
-    ReadingSession,
+    ContentProgress,
     ReviewItem,
     SentenceLearningRecord,
     VocabLearningLog,
@@ -214,15 +214,14 @@ async def collect_usage_rows(
 
     recent_sources_stmt = (
         select(
-            ReadingSession.source_type,
-            ReadingSession.source_id,
-            ReadingSession.started_at,
+            ContentProgress.source_id,
+            ContentProgress.updated_at,
         )
         .where(
-            ReadingSession.user_id == user_id,
-            ReadingSession.source_type == "epub",
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "epub",
         )
-        .order_by(desc(ReadingSession.started_at))
+        .order_by(desc(ContentProgress.updated_at))
         .limit(180)
     )
     recent_sources_result = await db.execute(recent_sources_stmt)
@@ -234,9 +233,9 @@ async def collect_usage_rows(
         if not source_id or source_id in seen_source_ids:
             continue
         seen_source_ids.add(source_id)
-        recent_epub_sources.append((source_id, row.started_at))
+        recent_epub_sources.append((source_id, row.updated_at))
 
-    for source_id, started_at in recent_epub_sources:
+    for source_id, source_updated_at in recent_epub_sources:
         parsed = parse_epub_source_id(source_id)
         if not parsed:
             continue
@@ -261,7 +260,7 @@ async def collect_usage_rows(
                     "source_type": "epub",
                     "source_id": source_id,
                     "context_sentence": sentence,
-                    "created_at": started_at,
+                    "created_at": source_updated_at,
                     "word": word_lower,
                     "source_title_hint": bundle.title,
                 }
