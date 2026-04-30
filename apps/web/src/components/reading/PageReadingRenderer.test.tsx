@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
+
+import PageReadingRenderer from "./PageReadingRenderer";
+
+describe("PageReadingRenderer", () => {
+  it("renders ordered image pages with stable page metadata", () => {
+    const html = renderToString(
+      <PageReadingRenderer
+        articleId="epub:book:0"
+        title="Illustrated Chapter"
+        filename="demo.epub"
+        blocks={[
+          { type: "heading", text: "Ignored heading" },
+          {
+            type: "image",
+            block_id: "b4",
+            anchor_id: "epub:book:0#b4",
+            page_index: 4,
+            image_width: 1200,
+            image_height: 1800,
+            image_path: "images/page 4.png",
+            alt: "Page four",
+            caption: "Caption four",
+          },
+        ]}
+        onImageClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain('data-testid="page-reading-renderer"');
+    expect(html).toContain('data-page-index="4"');
+    expect(html).toContain('data-block-id="b4"');
+    expect(html).toContain('data-anchor-id="epub:book:0#b4"');
+    expect(html).toContain("source_id=epub%3Abook%3A0");
+    expect(html).toContain("path=images%2Fpage%204.png");
+    expect(html).toContain("Caption four");
+  });
+
+  it("shows a clear empty state when no image pages are available", () => {
+    const html = renderToString(
+      <PageReadingRenderer
+        articleId="epub:book:0"
+        title="Empty Chapter"
+        blocks={[{ type: "heading", text: "Only text" }]}
+        onImageClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain("No image pages available");
+  });
+});

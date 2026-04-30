@@ -16,8 +16,10 @@ import MemoizedImage from "./MemoizedImage";
 import ReadingVirtualizedRenderer, {
   type ReadingVirtualizedRendererHandle,
 } from "./ReadingVirtualizedRenderer";
+import PageReadingRenderer from "./PageReadingRenderer";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
+import { getWebReaderChromeState } from "./readerMode";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
@@ -36,6 +38,8 @@ interface ReadingArticle extends ContentBundle {
   sentence_count?: number;
   metadata?: Record<string, unknown> & {
     filename?: string;
+    content_profile?: string;
+    progress_unit?: string;
     capabilities?: { supports_sentence_study?: boolean };
   };
   sentences?: Array<string | SentenceItem>;
@@ -110,10 +114,20 @@ const ReaderView = ({
       removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
     [article.blocks, article.title],
   );
+  const readerChromeState = useMemo(
+    () =>
+      getWebReaderChromeState({
+        sentence_count: article.sentence_count,
+        blocks: blocksForDisplay,
+        metadata: article.metadata,
+      }),
+    [article.metadata, article.sentence_count, blocksForDisplay],
+  );
+  const isPageReader = readerChromeState.readerMode === "page";
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
-  const useVirtualRenderer = blocksForDisplay.length > 0;
+  const useVirtualRenderer = !isPageReader && blocksForDisplay.length > 0;
   const allSentences = useMemo(() => {
     const sentences: string[] = [];
     blocksForDisplay.forEach((block) => {
@@ -126,7 +140,8 @@ const ReaderView = ({
     });
     return sentences;
   }, [blocksForDisplay]);
-  const canOpenSentenceStudy = isSentenceStudyCapableBundle(article);
+  const canOpenSentenceStudy =
+    !isPageReader && isSentenceStudyCapableBundle(article);
 
   const handleScrollToTop = useCallback(() => {
     if (useVirtualRenderer) {
@@ -166,6 +181,7 @@ const ReaderView = ({
 
   // Progressive loading: Intersection Observer to load more sentences
   useEffect(() => {
+    if (isPageReader) return;
     if (renderer) return; // Renderer handles its own progressive loading
     if (!article?.sentences && !article?.blocks) return;
 
@@ -185,10 +201,11 @@ const ReaderView = ({
     }
 
     return () => observer.disconnect();
-  }, [totalContentCount, setVisibleCount, article, renderer]);
+  }, [totalContentCount, setVisibleCount, article, renderer, isPageReader]);
 
   // Track sentence visibility for reading stats
   useEffect(() => {
+    if (!readerChromeState.canUseSentenceTracker) return;
     if (renderer) return; // Renderer handles its own tracking
     if ((!article?.sentences && !article?.blocks) || !trackerRef?.current)
       return;
@@ -217,11 +234,19 @@ const ReaderView = ({
     sentenceEls.forEach((el) => observer.observe(el));
 
     return () => observer.disconnect();
-  }, [totalContentCount, visibleCount, trackerRef, article, renderer]);
+  }, [
+    totalContentCount,
+    visibleCount,
+    trackerRef,
+    article,
+    renderer,
+    readerChromeState.canUseSentenceTracker,
+  ]);
 
   // Collocation loading: Load collocations for visible sentences
   useEffect(() => {
     if (
+      !readerChromeState.showCollocationControls ||
       !useVirtualRenderer ||
       !visibleSentenceRange ||
       !loadCollocations ||
@@ -246,12 +271,18 @@ const ReaderView = ({
     allSentences,
     loadCollocations,
     prefetchCollocations,
+    readerChromeState.showCollocationControls,
     useVirtualRenderer,
     visibleSentenceRange,
   ]);
 
   useEffect(() => {
-    if (useVirtualRenderer || !article?.blocks || !loadCollocations) {
+    if (
+      useVirtualRenderer ||
+      !readerChromeState.showCollocationControls ||
+      !article?.blocks ||
+      !loadCollocations
+    ) {
       return;
     }
 
@@ -351,7 +382,13 @@ const ReaderView = ({
         window.clearTimeout(retryTimer);
       }
     };
-  }, [article, loadCollocations, prefetchCollocations, useVirtualRenderer]);
+  }, [
+    article,
+    loadCollocations,
+    prefetchCollocations,
+    readerChromeState.showCollocationControls,
+    useVirtualRenderer,
+  ]);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -379,7 +416,7 @@ const ReaderView = ({
   }, []);
 
   useEffect(() => {
-    if (useVirtualRenderer) {
+    if (useVirtualRenderer || isPageReader) {
       return;
     }
 
@@ -462,6 +499,7 @@ const ReaderView = ({
     setVisibleCount,
     totalContentCount,
     trackerRef,
+    isPageReader,
     useVirtualRenderer,
   ]);
 
@@ -623,73 +661,81 @@ const ReaderView = ({
         </button>
 
         {/* Highlight Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
-          <div className="px-2 min-w-0">
-            {wordbookSize > 0 ? (
-              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider whitespace-nowrap">
-                <span className="text-text-muted">Wordbook</span>
-                <span className="font-bold text-accent-primary">
-                  {highlightedWordCount}
+        {readerChromeState.showTextLearningControls ? (
+          <div className="flex items-center gap-1 sm:gap-2 md:gap-3 bg-bg-surface/80 p-1 rounded-xl border border-border min-w-0 mx-2">
+            <div className="px-2 min-w-0">
+              {wordbookSize > 0 ? (
+                <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider whitespace-nowrap">
+                  <span className="text-text-muted">Wordbook</span>
+                  <span className="font-bold text-accent-primary">
+                    {highlightedWordCount}
+                  </span>
+                  <span className="text-text-muted hidden sm:inline">
+                    matches in article
+                  </span>
+                  <span className="text-text-muted sm:hidden">matches</span>
+                </div>
+              ) : (
+                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                  No wordbook imported
                 </span>
-                <span className="text-text-muted hidden sm:inline">
-                  matches in article
-                </span>
-                <span className="text-text-muted sm:hidden">matches</span>
-              </div>
-            ) : (
-              <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                No wordbook imported
-              </span>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="w-px h-4 bg-border" />
+            <div className="w-px h-4 bg-border" />
 
-          <button
-            onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
-            disabled={wordbookSize === 0}
-            className={`p-1.5 rounded-lg transition-all duration-200 ${
-              wordbookSize === 0
-                ? "text-text-muted/50 cursor-not-allowed"
-                : showWordlistHighlights
-                  ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
+            <button
+              onClick={() => setShowWordlistHighlights(!showWordlistHighlights)}
+              disabled={wordbookSize === 0}
+              className={`p-1.5 rounded-lg transition-all duration-200 ${
+                wordbookSize === 0
+                  ? "text-text-muted/50 cursor-not-allowed"
+                  : showWordlistHighlights
+                    ? "bg-accent-primary/20 text-accent-primary shadow-[0_0_10px_rgba(var(--color-accent-primary-rgb),0.2)]"
+                    : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
+              }`}
+              title={
+                wordbookSize > 0
+                  ? "Toggle Custom Wordbook Highlights"
+                  : "Import a custom wordbook in Settings"
+              }
+            >
+              <Zap className="w-3.5 h-3.5 fill-current" />
+            </button>
+
+            <button
+              onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
+              className={`p-1.5 rounded-lg transition-all duration-200 ${
+                markerModeEnabled
+                  ? "bg-category-orange/20 text-category-orange border border-category-orange/40"
                   : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
-            }`}
-            title={
-              wordbookSize > 0
-                ? "Toggle Custom Wordbook Highlights"
-                : "Import a custom wordbook in Settings"
-            }
-          >
-            <Zap className="w-3.5 h-3.5 fill-current" />
-          </button>
-
-          <button
-            onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
-            className={`p-1.5 rounded-lg transition-all duration-200 ${
-              markerModeEnabled
-                ? "bg-category-orange/20 text-category-orange border border-category-orange/40"
-                : "text-text-muted hover:text-text-primary hover:bg-bg-elevated"
-            }`}
-            title={markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"}
-          >
-            <Highlighter className="w-3.5 h-3.5" />
-          </button>
-        </div>
+              }`}
+              title={markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"}
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="mx-2 min-w-0 rounded-xl border border-border bg-bg-surface/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+            Image pages
+          </div>
+        )}
 
         {/* Action Group */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Sweep Button */}
-          <button
-            onClick={onSweep}
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-accent-primary hover:border-accent-primary/50 hover:bg-accent-primary/10 transition-all group"
-            title="Mark Remaining as Known"
-          >
-            <CheckCheck className="w-3.5 h-3.5" />
-            <span className="text-[10px] font-bold uppercase tracking-wider">
-              Sweep
-            </span>
-          </button>
+          {readerChromeState.showTextLearningControls && (
+            <button
+              onClick={onSweep}
+              className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-accent-primary hover:border-accent-primary/50 hover:bg-accent-primary/10 transition-all group"
+              title="Mark Remaining as Known"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-bold uppercase tracking-wider">
+                Sweep
+              </span>
+            </button>
+          )}
 
           {/* Deep Study Button */}
           {canOpenSentenceStudy && (
@@ -711,12 +757,14 @@ const ReaderView = ({
         </div>
       </header>
 
-      <div className="shrink-0 border-b border-border/60 bg-bg-base/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
-        <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
-          <span>Collocations</span>
-          <CollocationDifficultySwitch compact />
+      {readerChromeState.showCollocationControls && (
+        <div className="shrink-0 border-b border-border/60 bg-bg-base/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
+            <span>Collocations</span>
+            <CollocationDifficultySwitch compact />
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Article Text */}
@@ -728,7 +776,15 @@ const ReaderView = ({
               : "flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0"
           }
         >
-          {useVirtualRenderer ? (
+          {isPageReader ? (
+            <PageReadingRenderer
+              articleId={article.id}
+              title={article.title}
+              filename={article.metadata?.filename}
+              blocks={blocksForDisplay}
+              onImageClick={onImageClick}
+            />
+          ) : useVirtualRenderer ? (
             <ReadingVirtualizedRenderer
               key={article.id}
               ref={readerHandleRef}
