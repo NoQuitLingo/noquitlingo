@@ -44,7 +44,10 @@ afterAll(() => {
   consoleLogSpy.mockRestore();
 });
 
-import { useReadingTracker } from "../../../../../packages/shared/src/hooks/useReadingTracker";
+import {
+  getPendingReadingProgress,
+  useReadingTracker,
+} from "../../../../../packages/shared/src/hooks/useReadingTracker";
 import { setPlatformAdapter } from "../../../../../packages/shared/src/platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../../../../../packages/shared/src/utils/accountRegistry";
 
@@ -322,5 +325,24 @@ describe("useReadingTracker", () => {
     });
 
     expect(storageAdapter.removeItem).toHaveBeenCalledWith(aliasKey);
+  });
+
+  it("exposes scoped pending progress for mobile same-device restore", async () => {
+    const pendingKey =
+      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";
+    storageData.set(
+      pendingKey,
+      JSON.stringify({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        anchor: { kind: "page", index: 4 },
+        saved_at: "2026-01-01T00:00:00.000Z",
+        attempt_count: 1,
+      }),
+    );
+
+    await expect(
+      getPendingReadingProgress({ id: "epub:book:1", source_type: "epub" }),
+    ).resolves.toEqual({ kind: "page", index: 4 });
   });
 });

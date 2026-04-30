@@ -26,6 +26,11 @@ type NativePageReadingItem =
   | NativeImageNode
   | EmptyPageNode;
 
+type ViewablePageEntry = {
+  index?: number | null;
+  item?: NativePageReadingItem;
+};
+
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
   initialPageIndex?: number | null;
@@ -41,6 +46,77 @@ export interface NativePageReadingRendererHandle {
 }
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
+const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
+
+const getActiveDensePageIndex = ({
+  viewableItems,
+  imagePages,
+  itemOffsets,
+  scrollOffset,
+  fallbackPageListOffset,
+}: {
+  viewableItems?: ViewablePageEntry[];
+  imagePages: NativeImageNode[];
+  itemOffsets: Map<number, number>;
+  scrollOffset: number;
+  fallbackPageListOffset: number;
+}): number | null => {
+  const targetOffset = Math.max(scrollOffset + VIEWPORT_TOP_ANCHOR_OFFSET, 0);
+  let nextMatch: { denseIndex: number; offset: number } | null = null;
+  let previousMatch: { denseIndex: number; offset: number } | null = null;
+  let fallbackDenseIndex: number | null = null;
+
+  viewableItems?.forEach((entry) => {
+    const item = entry.item;
+    if (item?.kind !== "image") {
+      return;
+    }
+
+    const denseIndex = imagePages.findIndex((page) => page.nodeId === item.nodeId);
+    if (denseIndex < 0) {
+      return;
+    }
+
+    if (fallbackDenseIndex === null) {
+      fallbackDenseIndex = denseIndex;
+    }
+
+    const itemIndex =
+      typeof entry.index === "number"
+        ? entry.index
+        : fallbackPageListOffset + denseIndex;
+    const offset = itemOffsets.get(itemIndex);
+    if (typeof offset !== "number") {
+      return;
+    }
+
+    if (offset >= targetOffset) {
+      if (
+        nextMatch === null ||
+        offset < nextMatch.offset ||
+        (offset === nextMatch.offset && denseIndex < nextMatch.denseIndex)
+      ) {
+        nextMatch = { denseIndex, offset };
+      }
+      return;
+    }
+
+    if (
+      previousMatch === null ||
+      offset > previousMatch.offset ||
+      (offset === previousMatch.offset && denseIndex > previousMatch.denseIndex)
+    ) {
+      previousMatch = { denseIndex, offset };
+    }
+  });
+
+  return (
+    nextMatch?.denseIndex ??
+    previousMatch?.denseIndex ??
+    fallbackDenseIndex ??
+    null
+  );
+};
 
 export const NativePageReadingRenderer = forwardRef<
   NativePageReadingRendererHandle,
@@ -59,6 +135,8 @@ export const NativePageReadingRenderer = forwardRef<
 ) {
   const listRef = useRef<any>(null);
   const lastVisiblePageRef = useRef<number | null>(null);
+  const itemOffsetsRef = useRef<Map<number, number>>(new Map());
+  const scrollOffsetRef = useRef(0);
   const imagePages = useMemo(
     () =>
       nodes.filter(
@@ -108,17 +186,17 @@ export const NativePageReadingRenderer = forwardRef<
   useImperativeHandle(ref, () => ({ jumpToPage }), [jumpToPage]);
 
   const handleViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems?: Array<{ item?: NativePageReadingItem }> }) => {
-      const visibleImage = viewableItems?.find(
-        (entry) => entry.item?.kind === "image",
-      )?.item as NativeImageNode | undefined;
-      if (!visibleImage) {
+    ({ viewableItems }: { viewableItems?: ViewablePageEntry[] }) => {
+      const densePageIndex = getActiveDensePageIndex({
+        viewableItems,
+        imagePages,
+        itemOffsets: itemOffsetsRef.current,
+        scrollOffset: scrollOffsetRef.current,
+        fallbackPageListOffset: pageListOffset,
+      });
+      if (densePageIndex === null) {
         return;
       }
-
-      const densePageIndex = imagePages.findIndex(
-        (page) => page.nodeId === visibleImage.nodeId,
-      );
       if (
         densePageIndex < 0 ||
         densePageIndex === lastVisiblePageRef.current
@@ -129,7 +207,7 @@ export const NativePageReadingRenderer = forwardRef<
       lastVisiblePageRef.current = densePageIndex;
       onVisiblePageChange?.(densePageIndex);
     },
-    [imagePages, onVisiblePageChange],
+    [imagePages, onVisiblePageChange, pageListOffset],
   );
 
   const renderItem = useCallback(
@@ -178,6 +256,22 @@ export const NativePageReadingRenderer = forwardRef<
     [accessToken, baseUrl, onImagePress, sourceId],
   );
 
+  const CellRendererComponent = useCallback((props: any) => {
+    const flattenedStyle = StyleSheet.flatten(props.style) || {};
+    const absoluteOffset =
+      typeof flattenedStyle.top === "number"
+        ? flattenedStyle.top
+        : typeof flattenedStyle.left === "number"
+          ? flattenedStyle.left
+          : undefined;
+
+    if (typeof props.index === "number" && typeof absoluteOffset === "number") {
+      itemOffsetsRef.current.set(props.index, absoluteOffset);
+    }
+
+    return <View {...props} />;
+  }, []);
+
   return (
     <FlashList
       ref={listRef}
@@ -185,6 +279,11 @@ export const NativePageReadingRenderer = forwardRef<
       keyExtractor={(item) => item.nodeId}
       renderItem={renderItem}
       initialScrollIndex={initialScrollIndex}
+      CellRendererComponent={CellRendererComponent}
+      scrollEventThrottle={16}
+      onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
+        scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+      }}
       onViewableItemsChanged={handleViewableItemsChanged}
       contentContainerStyle={styles.contentContainer}
     />

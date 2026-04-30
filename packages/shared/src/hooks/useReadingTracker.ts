@@ -41,6 +41,12 @@ type PendingContentProgress = ContentProgressRequest & {
   attempt_count: number;
 };
 
+interface PendingReadingArticle {
+  id?: string;
+  source_id?: string;
+  source_type?: string;
+}
+
 function getLocalDateString(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -71,6 +77,78 @@ function getErrorStatus(error: unknown): number | null {
   const responseStatus = (error as { response?: { status?: unknown } })?.response
     ?.status;
   return typeof responseStatus === "number" ? responseStatus : null;
+}
+
+async function getPendingProgressKeyForSource(
+  sourceType: string,
+  sourceId: string,
+): Promise<string> {
+  const storage = getPlatformAdapter()?.storage;
+  let accountId = "anonymous";
+  let backendOrigin = "default";
+
+  if (storage) {
+    try {
+      const registry = await readAccountRegistry(storage);
+      accountId = registry.activeAccountId || accountId;
+      backendOrigin =
+        registry.accounts.find((account) => account.id === registry.activeAccountId)
+          ?.backendBaseUrl || backendOrigin;
+    } catch {
+      accountId = "anonymous";
+      backendOrigin = "default";
+    }
+  }
+
+  return [
+    PENDING_PROGRESS_KEY_PREFIX,
+    encodeKeyPart(accountId),
+    encodeKeyPart(backendOrigin),
+    encodeKeyPart(sourceType),
+    encodeKeyPart(sourceId),
+  ].join(":");
+}
+
+export async function getPendingReadingProgress(
+  article: PendingReadingArticle,
+): Promise<ContentAnchor | null> {
+  const storage = getPlatformAdapter()?.storage;
+  const sourceType = article.source_type || "epub";
+  const sourceIds = Array.from(
+    new Set(
+      [article.id, article.source_id]
+        .map((value) => String(value || "").trim())
+        .filter(Boolean),
+    ),
+  );
+  if (!storage || sourceIds.length === 0) {
+    return null;
+  }
+
+  for (const sourceId of sourceIds) {
+    try {
+      const pending = JSON.parse(
+        (await storage.getItem(
+          await getPendingProgressKeyForSource(sourceType, sourceId),
+        )) || "null",
+      ) as PendingContentProgress | null;
+      if (
+        !pending ||
+        pending.source_type !== sourceType ||
+        pending.source_id !== sourceId
+      ) {
+        continue;
+      }
+      const anchor = normalizeAnchor(pending.anchor);
+      if (anchor) {
+        return anchor;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
 }
 
 export function useReadingTracker({
@@ -137,30 +215,10 @@ export function useReadingTracker({
   }, [recordActiveTime]);
 
   const getPendingProgressKey = useCallback(async () => {
-    const storage = getPlatformAdapter()?.storage;
-    let accountId = "anonymous";
-    let backendOrigin = "default";
-
-    if (storage) {
-      try {
-        const registry = await readAccountRegistry(storage);
-        accountId = registry.activeAccountId || accountId;
-        backendOrigin =
-          registry.accounts.find((account) => account.id === registry.activeAccountId)
-            ?.backendBaseUrl || backendOrigin;
-      } catch {
-        accountId = "anonymous";
-        backendOrigin = "default";
-      }
-    }
-
-    return [
-      PENDING_PROGRESS_KEY_PREFIX,
-      encodeKeyPart(accountId),
-      encodeKeyPart(backendOrigin),
-      encodeKeyPart(sourceTypeRef.current),
-      encodeKeyPart(sourceIdRef.current),
-    ].join(":");
+    return getPendingProgressKeyForSource(
+      sourceTypeRef.current,
+      sourceIdRef.current,
+    );
   }, []);
 
   const storePendingProgress = useCallback(

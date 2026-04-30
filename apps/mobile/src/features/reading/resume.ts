@@ -10,6 +10,14 @@ export type ReaderRestorePhase =
   | "restoring"
   | "restored";
 
+type ReaderRestoreSettleTimer = ReturnType<typeof setTimeout> | number;
+
+export interface ReaderRestoreSettleScheduler {
+  setTimeout(callback: () => void, delay?: number): ReaderRestoreSettleTimer;
+  clearTimeout(id: ReaderRestoreSettleTimer): void;
+  requestAnimationFrame(callback: () => void): number;
+}
+
 interface ReaderLoadRestoreOptions {
   currentSentenceIndex: number | null;
   resumeAnchor: ReaderResumeAnchor | null;
@@ -41,6 +49,18 @@ const normalizeSentenceIndex = (value: number | null): number | null => {
   const normalized = Math.floor(value);
   return normalized >= 0 ? normalized : null;
 };
+
+const getDefaultRestoreSettleScheduler = (): ReaderRestoreSettleScheduler => ({
+  setTimeout,
+  clearTimeout,
+  requestAnimationFrame:
+    typeof requestAnimationFrame === "function"
+      ? requestAnimationFrame
+      : (callback) => {
+          setTimeout(callback, 16);
+          return 0;
+        },
+});
 
 export const getResumeAnchor = (
   article?: ArticleDetail | null,
@@ -81,6 +101,31 @@ export const isReaderBootstrapReady = ({
 export const shouldSuppressAnchorReportForRestore = (
   phase: ReaderRestorePhase,
 ): boolean => phase === "restorePending" || phase === "restoring";
+
+export const scheduleReaderRestoreSettled = (
+  onSettled: () => void,
+  scheduler: ReaderRestoreSettleScheduler = getDefaultRestoreSettleScheduler(),
+  delayMs = 180,
+): (() => void) => {
+  let settled = false;
+  const settle = () => {
+    if (settled) {
+      return;
+    }
+    settled = true;
+    onSettled();
+  };
+
+  const timer = scheduler.setTimeout(() => {
+    scheduler.requestAnimationFrame(() => {
+      scheduler.requestAnimationFrame(settle);
+    });
+  }, delayMs);
+
+  return () => {
+    scheduler.clearTimeout(timer);
+  };
+};
 
 export const getReaderLoadRestorePlan = ({
   currentSentenceIndex,

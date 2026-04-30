@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getReaderLoadRestorePlan,
   getResumeAnchor,
   isReaderBootstrapReady,
+  scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
   shouldWaitForStableInitialReaderLoad,
 } from "./resume";
@@ -150,6 +151,48 @@ describe("shouldSuppressAnchorReportForRestore", () => {
     expect(shouldSuppressAnchorReportForRestore("restoring")).toBe(true);
     expect(shouldSuppressAnchorReportForRestore("restored")).toBe(false);
     expect(shouldSuppressAnchorReportForRestore("idle")).toBe(false);
+  });
+});
+
+describe("scheduleReaderRestoreSettled", () => {
+  it("keeps restore suppression through a post-layout delay and two animation frames", () => {
+    let phase = "restoring";
+    const timers = new Map<number, () => void>();
+    const frames: Array<() => void> = [];
+    let nextTimerId = 1;
+    const scheduler = {
+      setTimeout: vi.fn((callback: () => void, _delay?: number) => {
+        const id = nextTimerId++;
+        timers.set(id, callback);
+        return id;
+      }),
+      clearTimeout: vi.fn((id: number) => {
+        timers.delete(id);
+      }),
+      requestAnimationFrame: vi.fn((callback: () => void) => {
+        frames.push(callback);
+        return frames.length;
+      }),
+    };
+
+    scheduleReaderRestoreSettled(
+      () => {
+        phase = "restored";
+      },
+      scheduler,
+    );
+
+    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 180);
+    expect(phase).toBe("restoring");
+
+    timers.get(1)?.();
+    expect(phase).toBe("restoring");
+
+    frames.shift()?.();
+    expect(phase).toBe("restoring");
+
+    frames.shift()?.();
+    expect(phase).toBe("restored");
   });
 });
 

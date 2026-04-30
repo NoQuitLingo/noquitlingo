@@ -40,7 +40,8 @@ const consoleErrorSpy = vi
   .mockImplementation((...args: Parameters<typeof console.error>) => {
     if (
       typeof args[0] === "string" &&
-      args[0].includes("react-test-renderer is deprecated")
+      (args[0].includes("react-test-renderer is deprecated") ||
+        args[0].includes("[useSentenceStudy] postActivity failed"))
     ) {
       return;
     }
@@ -56,6 +57,7 @@ afterAll(() => {
 });
 
 import { useSentenceStudy } from "./useSentenceStudy";
+import { setPlatformAdapter } from "../platform/adapter";
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -87,6 +89,8 @@ function overviewResponse() {
 }
 
 describe("useSentenceStudy content progress", () => {
+  let visibilityCallback: ((isVisible: boolean) => void) | null = null;
+
   beforeEach(() => {
     vi.useFakeTimers();
     readingApi.getArticleDetail.mockReset();
@@ -123,6 +127,17 @@ describe("useSentenceStudy content progress", () => {
       updated_at: "2026-01-01T00:00:00Z",
     });
     contentProgressApi.postActivity.mockResolvedValue({ status: "ok" });
+    visibilityCallback = null;
+    setPlatformAdapter({
+      visibility: {
+        onVisibilityChange: (callback) => {
+          visibilityCallback = callback;
+          return () => {
+            visibilityCallback = null;
+          };
+        },
+      },
+    });
   });
 
   it("restores initial currentIndex from content progress sentence anchors", async () => {
@@ -220,5 +235,89 @@ describe("useSentenceStudy content progress", () => {
       local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       active_seconds_delta: 4,
     });
+  });
+
+  it("flushes current progress and clamps study activity on unmount before advancing", async () => {
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      study.startStudying();
+      vi.advanceTimersByTime(400_000);
+    });
+
+    await act(async () => {
+      tree.unmount();
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
+    });
+    expect(contentProgressApi.postActivity).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      mode: "sentence_study",
+      local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      active_seconds_delta: 300,
+    });
+  });
+
+  it("flushes current progress and best-effort activity when the app backgrounds", async () => {
+    contentProgressApi.postActivity.mockRejectedValueOnce(new Error("offline"));
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      study.startStudying();
+      vi.advanceTimersByTime(12_000);
+      visibilityCallback?.(false);
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
+    });
+    expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        mode: "sentence_study",
+        active_seconds_delta: 12,
+      }),
+    );
+    expect(study.view).toBe("STUDYING");
   });
 });

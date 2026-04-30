@@ -47,13 +47,24 @@ vi.mock("@shopify/flash-list", async () => {
     return React.createElement(
       "FlashList",
       { testID: "page-flash-list" },
-      (props.data || []).map((item: any, index: number) =>
-        React.createElement(
+      (props.data || []).map((item: any, index: number) => {
+        const child = props.renderItem({ item, index });
+
+        if (props.CellRendererComponent) {
+          return React.createElement(props.CellRendererComponent, {
+            key: item.nodeId || index,
+            index,
+            style: { top: index * 240 },
+            children: child,
+          });
+        }
+
+        return React.createElement(
           React.Fragment,
           { key: item.nodeId || index },
-          props.renderItem({ item, index }),
-        ),
-      ),
+          child,
+        );
+      }),
     );
   });
 
@@ -299,5 +310,32 @@ describe("NativePageReadingRenderer", () => {
     });
 
     expect(onVisiblePageChange).toHaveBeenCalledWith(1);
+  });
+
+  it("reports the page selected by the viewport top anchor instead of the first viewable row", () => {
+    const onVisiblePageChange = vi.fn();
+
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestFlashListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 260 } },
+      });
+      latestFlashListProps.onViewableItemsChanged?.({
+        viewableItems: [
+          { index: 1, item: pageNodes[1] },
+          { index: 2, item: pageNodes[2] },
+        ],
+      });
+    });
+
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith(1);
   });
 });

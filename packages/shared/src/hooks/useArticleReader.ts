@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { readingApi } from "@lumoralingo/api";
-import { useReadingTracker } from "./useReadingTracker";
-import { useState, useMemo } from "react";
+import { getPendingReadingProgress, useReadingTracker } from "./useReadingTracker";
+import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 
 // Types (Mirrored from Mobile/Web)
@@ -46,6 +46,31 @@ export interface ArticleDetail {
   };
 }
 
+export async function mergePendingReadingProgress(
+  articleId: string,
+  article: ArticleDetail,
+): Promise<ArticleDetail> {
+  const pendingAnchor = await getPendingReadingProgress({
+    id: articleId,
+    source_id: article.source_id,
+    source_type:
+      (article as ArticleDetail & { source_type?: string }).source_type || "epub",
+  });
+  if (!pendingAnchor) {
+    return article;
+  }
+
+  const metadata = article.metadata || { filename: "" };
+
+  return {
+    ...article,
+    metadata: {
+      ...metadata,
+      resume_anchor: pendingAnchor,
+    },
+  };
+}
+
 export function useArticleReader(articleId: string) {
   // 1. Fetch Article Data
   const query = useQuery({
@@ -80,7 +105,7 @@ export function useArticleReader(articleId: string) {
         normalized.highlightSet = fallbackMap;
       }
 
-      return normalized;
+      return mergePendingReadingProgress(articleId, normalized);
     },
     enabled: !!articleId,
   });

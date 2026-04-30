@@ -82,6 +82,7 @@ import {
   getReaderLoadRestorePlan,
   getResumeAnchor,
   isReaderBootstrapReady,
+  scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
   shouldWaitForStableInitialReaderLoad,
   type ReaderRestorePhase,
@@ -348,19 +349,15 @@ function ReadingScreen() {
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const resumedSourceRef = useRef<string | null>(null);
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
-  const restoreSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const restoreSettleCancelRef = useRef<(() => void) | null>(null);
 
   // Cleanup audio on unmount
   useEffect(() => {
     return () => {
       void stopTtsPlayback(audioRef.current);
       audioRef.current = null;
-      if (restoreSettleTimerRef.current) {
-        clearTimeout(restoreSettleTimerRef.current);
-        restoreSettleTimerRef.current = null;
-      }
+      restoreSettleCancelRef.current?.();
+      restoreSettleCancelRef.current = null;
     };
   }, []);
 
@@ -548,10 +545,8 @@ function ReadingScreen() {
     lastKnownSentenceIndexRef.current = null;
     resumedSourceRef.current = null;
     restorePhaseRef.current = "idle";
-    if (restoreSettleTimerRef.current) {
-      clearTimeout(restoreSettleTimerRef.current);
-      restoreSettleTimerRef.current = null;
-    }
+    restoreSettleCancelRef.current?.();
+    restoreSettleCancelRef.current = null;
   }, [articleSourceId]);
 
   useEffect(() => {
@@ -712,13 +707,11 @@ function ReadingScreen() {
   );
 
   const markRestoreSettled = useCallback(() => {
-    if (restoreSettleTimerRef.current) {
-      clearTimeout(restoreSettleTimerRef.current);
-    }
-    restoreSettleTimerRef.current = setTimeout(() => {
+    restoreSettleCancelRef.current?.();
+    restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
       restorePhaseRef.current = "restored";
-      restoreSettleTimerRef.current = null;
-    }, 0);
+      restoreSettleCancelRef.current = null;
+    });
   }, []);
 
   useEffect(() => {
