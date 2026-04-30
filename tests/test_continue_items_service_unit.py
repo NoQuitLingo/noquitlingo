@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from app.models.content.podcast_orm import (
@@ -172,3 +174,57 @@ async def test_epub_continue_includes_chapter_title_when_available(
     assert items[0]["subtitle"] == (
         "Continue in Reading - Chapter 2: A Scandal in Bohemia"
     )
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_scans_past_filtered_recent_progress(
+    db_session, monkeypatch
+):
+    user_id = "epub_continue_scan_filtered"
+    progress_rows = [
+        ("epub:missing-a:0", datetime(2026, 4, 30, 12, 3, tzinfo=UTC)),
+        ("epub:missing-b:0", datetime(2026, 4, 30, 12, 2, tzinfo=UTC)),
+        ("epub:missing-c:0", datetime(2026, 4, 30, 12, 1, tzinfo=UTC)),
+        ("epub:valid-book:0", datetime(2026, 4, 30, 12, 0, tzinfo=UTC)),
+    ]
+    for source_id, updated_at in progress_rows:
+        db_session.add(
+            ContentProgress(
+                user_id=user_id,
+                source_type="epub",
+                source_id=source_id,
+                anchor_kind="sentence",
+                anchor_index=0,
+                updated_at=updated_at,
+            )
+        )
+    await db_session.commit()
+
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {
+                "valid-book": {
+                    "id": "valid-book",
+                    "filename": "valid-book.epub",
+                    "title": "Valid Book",
+                    "thumbnail_url": None,
+                }
+            },
+            {},
+        ),
+    )
+
+    class FakeEpubProvider:
+        def get_articles(self, _filename_or_id):
+            return [{"title": "Valid Chapter", "block_sentence_count": 3}]
+
+        def get_block_sentence_count(self, article):
+            return int(article.get("block_sentence_count") or 0)
+
+    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert [item["source_id"] for item in items] == ["epub:valid-book:0"]
