@@ -253,6 +253,7 @@ export function useReadingTracker({
       anchor,
     };
     stateRef.current.progressDirty = false;
+    const pendingKey = await getPendingProgressKey();
 
     try {
       const response = await contentProgressApi.putProgress(request);
@@ -261,14 +262,14 @@ export function useReadingTracker({
       }
       const storage = getPlatformAdapter()?.storage;
       if (storage) {
-        await storage.removeItem(await getPendingProgressKey());
+        await storage.removeItem(pendingKey);
       }
     } catch (error) {
       const status = getErrorStatus(error);
       const storage = getPlatformAdapter()?.storage;
       if (status !== null && status >= 400 && status < 500) {
         if (storage) {
-          await storage.removeItem(await getPendingProgressKey());
+          await storage.removeItem(pendingKey);
         }
         return;
       }

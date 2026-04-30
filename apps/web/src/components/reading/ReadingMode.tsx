@@ -8,7 +8,9 @@ import React, {
 import type { RefObject } from "react";
 import { ArrowLeft, CheckCircle2, ListChecks, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import ReadingTracker from "../../utils/ReadingTracker";
+import ReadingTracker, {
+  getPendingReadingProgress,
+} from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
 import type { ReadingVirtualizedRendererHandle } from "./ReadingVirtualizedRenderer";
@@ -544,6 +546,18 @@ const ReadingMode = () => {
             ...(data.metadata || {}),
             resume_anchor: { kind: "sentence", index: 0 },
           };
+        } else {
+          const pendingAnchor = getPendingReadingProgress({
+            id: sourceId,
+            source_id: data.id,
+            source_type: data.source_type,
+          });
+          if (pendingAnchor) {
+            data.metadata = {
+              ...(data.metadata || {}),
+              resume_anchor: pendingAnchor,
+            };
+          }
         }
         // Study highlights baseline: global unknown list from bundle.study_highlights
         // (aggregated from SentenceLearningRecord word/phrase clicks).

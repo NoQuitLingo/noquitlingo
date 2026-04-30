@@ -72,14 +72,69 @@ function getErrorStatus(error: unknown): number | null {
   return typeof responseStatus === "number" ? responseStatus : null;
 }
 
-function normalizeAnchor(anchor: ContentAnchor): ContentAnchor | null {
-  if (!Number.isFinite(anchor.index)) {
+function normalizeAnchor(anchor: unknown): ContentAnchor | null {
+  const candidate = anchor as Partial<ContentAnchor> | null | undefined;
+  if (
+    !candidate ||
+    (candidate.kind !== "sentence" && candidate.kind !== "page") ||
+    !Number.isFinite(candidate.index)
+  ) {
     return null;
   }
   return {
-    kind: anchor.kind,
-    index: Math.max(0, Math.floor(anchor.index)),
+    kind: candidate.kind,
+    index: Math.max(0, Math.floor(candidate.index ?? 0)),
   };
+}
+
+function getPendingProgressKeyForSource(sourceType: string, sourceId: string): string {
+  const registry = readAccountRegistry();
+  const accountId = registry.activeAccountId || "anonymous";
+  const backendOrigin = getActiveAccountBackendOrigin() || "default";
+  return [
+    PENDING_PROGRESS_KEY_PREFIX,
+    encodeKeyPart(accountId),
+    encodeKeyPart(backendOrigin),
+    encodeKeyPart(sourceType),
+    encodeKeyPart(sourceId),
+  ].join(":");
+}
+
+export function getPendingReadingProgress(article: ReadingArticle): ContentAnchor | null {
+  const storage = getStorage();
+  const sourceType = article.source_type || "epub";
+  const sourceIds = Array.from(
+    new Set(
+      [article.id, article.source_id]
+        .map((value) => String(value || "").trim())
+        .filter(Boolean),
+    ),
+  );
+  if (!storage || sourceIds.length === 0) {
+    return null;
+  }
+
+  for (const sourceId of sourceIds) {
+    try {
+      const pending = JSON.parse(
+        storage.getItem(getPendingProgressKeyForSource(sourceType, sourceId)) || "null",
+      ) as PendingContentProgress | null;
+      if (
+        !pending ||
+        pending.source_type !== sourceType ||
+        pending.source_id !== sourceId
+      ) {
+        continue;
+      }
+      const anchor = normalizeAnchor(pending.anchor);
+      if (anchor) {
+        return anchor;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 export default class ReadingTracker {
@@ -117,6 +172,7 @@ export default class ReadingTracker {
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
     this.resetIdleTimer();
     this.startActivityTimer();
+    await this.retryPendingProgress();
     trackEvent({
       event_name: "reading_content_start",
       module: "reading",
@@ -368,16 +424,56 @@ export default class ReadingTracker {
   }
 
   private getPendingProgressKey(): string {
-    const registry = readAccountRegistry();
-    const accountId = registry.activeAccountId || "anonymous";
-    const backendOrigin = getActiveAccountBackendOrigin() || "default";
-    return [
-      PENDING_PROGRESS_KEY_PREFIX,
-      encodeKeyPart(accountId),
-      encodeKeyPart(backendOrigin),
-      encodeKeyPart(this.sourceType),
-      encodeKeyPart(this.sourceId),
-    ].join(":");
+    return getPendingProgressKeyForSource(this.sourceType, this.sourceId);
+  }
+
+  private async retryPendingProgress() {
+    const storage = getStorage();
+    if (!storage) {
+      return;
+    }
+
+    const pendingKey = this.getPendingProgressKey();
+    let pending: PendingContentProgress | null = null;
+    try {
+      pending = JSON.parse(
+        storage.getItem(pendingKey) || "null",
+      ) as PendingContentProgress | null;
+    } catch {
+      pending = null;
+    }
+
+    const anchor = normalizeAnchor(pending?.anchor);
+    if (
+      !pending ||
+      pending.source_type !== this.sourceType ||
+      pending.source_id !== this.sourceId ||
+      !anchor
+    ) {
+      return;
+    }
+
+    const request: ContentProgressRequest = {
+      source_type: pending.source_type,
+      source_id: pending.source_id,
+      anchor,
+    };
+
+    try {
+      const response = (await this.api.put(
+        "/api/content/progress",
+        request as unknown as Record<string, unknown>,
+      )) as ContentProgressResponse;
+      storage.removeItem(pendingKey);
+      if (response?.source_id && response.source_id !== this.sourceId) {
+        this.sourceId = response.source_id;
+      }
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status !== null && status >= 400 && status < 500) {
+        storage.removeItem(pendingKey);
+      }
+    }
   }
 
   private storePendingProgress(

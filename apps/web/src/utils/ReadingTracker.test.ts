@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../auth/accountProfiles";
-import ReadingTracker from "./ReadingTracker";
+import ReadingTracker, { getPendingReadingProgress } from "./ReadingTracker";
 
 vi.mock("./analyticsTracker", () => ({
   trackEvent: vi.fn(),
@@ -190,6 +190,97 @@ describe("ReadingTracker", () => {
       anchor: { kind: "sentence", index: 1 },
       attempt_count: 1,
     });
+  });
+
+  it("retries scoped pending progress when tracking starts", async () => {
+    const pendingKey = [
+      "lumoralingo:content-progress-pending:v1",
+      "acct_active",
+      encodeURIComponent("http://backend.test"),
+      "epub",
+      encodeURIComponent("epub:book id:0"),
+    ].join(":");
+    storage.setItem(
+      pendingKey,
+      JSON.stringify({
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 2 },
+        saved_at: "2026-04-30T10:00:00.000Z",
+        attempt_count: 1,
+      }),
+    );
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockResolvedValue({
+        source_type: "epub",
+        source_id: "epub:stable-book:0",
+        anchor: { kind: "sentence", index: 2 },
+        updated_at: "2026-04-30T10:00:00Z",
+      }),
+    };
+    const tracker = createTracker(api);
+
+    await tracker.start();
+
+    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      anchor: { kind: "sentence", index: 2 },
+    });
+    expect(storage.getItem(pendingKey)).toBeNull();
+  });
+
+  it("exposes scoped pending progress for same-device restore", () => {
+    const pendingKey = [
+      "lumoralingo:content-progress-pending:v1",
+      "acct_active",
+      encodeURIComponent("http://backend.test"),
+      "epub",
+      encodeURIComponent("epub:book id:0"),
+    ].join(":");
+    storage.setItem(
+      pendingKey,
+      JSON.stringify({
+        source_type: "epub",
+        source_id: "epub:book id:0",
+        anchor: { kind: "page", index: 4 },
+        saved_at: "2026-04-30T10:00:00.000Z",
+        attempt_count: 1,
+      }),
+    );
+
+    expect(
+      getPendingReadingProgress({ id: "epub:book id:0", source_type: "epub" }),
+    ).toEqual({ kind: "page", index: 4 });
+  });
+
+  it("checks canonical source ids when reading pending progress", () => {
+    const pendingKey = [
+      "lumoralingo:content-progress-pending:v1",
+      "acct_active",
+      encodeURIComponent("http://backend.test"),
+      "epub",
+      encodeURIComponent("epub:stable-book:0"),
+    ].join(":");
+    storage.setItem(
+      pendingKey,
+      JSON.stringify({
+        source_type: "epub",
+        source_id: "epub:stable-book:0",
+        anchor: { kind: "sentence", index: 6 },
+        saved_at: "2026-04-30T10:00:00.000Z",
+        attempt_count: 1,
+      }),
+    );
+
+    expect(
+      getPendingReadingProgress({
+        id: "epub:filename-alias:0",
+        source_id: "epub:stable-book:0",
+        source_type: "epub",
+      }),
+    ).toEqual({ kind: "sentence", index: 6 });
   });
 
   it("suppresses progress writes during imperative restore", async () => {

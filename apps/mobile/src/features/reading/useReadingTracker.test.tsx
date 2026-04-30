@@ -285,4 +285,42 @@ describe("useReadingTracker", () => {
     });
     expect(storageAdapter.removeItem).toHaveBeenCalledWith(pendingKey);
   });
+
+  it("removes the original pending key after a canonicalized progress save", async () => {
+    const aliasKey =
+      "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Aalias%3A1";
+    contentProgressApi.putProgress.mockResolvedValueOnce({
+      source_type: "epub",
+      source_id: "epub:stable:1",
+      anchor: { kind: "sentence", index: 3 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:alias:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D."],
+      });
+
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(3);
+      vi.advanceTimersByTime(1000);
+    });
+
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(storageAdapter.removeItem).toHaveBeenCalledWith(aliasKey);
+  });
 });
