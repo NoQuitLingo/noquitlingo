@@ -221,7 +221,7 @@ def test_calculate_reading_quality_branches():
 
 
 @pytest.mark.asyncio
-async def test_end_reading_session_and_stats_v2_paths(monkeypatch):
+async def test_end_reading_session_and_stats_v2_paths():
     not_found = _FakeSession(results=[_ExecResult(scalar=None)])
     miss = await reading_db.end_reading_session(1, "u1", db=not_found)
     assert miss["success"] is False
@@ -238,32 +238,18 @@ async def test_end_reading_session_and_stats_v2_paths(monkeypatch):
     assert done["sentences_reached"] == 8
     assert rs.ended_at is not None
 
-    validated = _FakeSession(
+    content_activity = _FakeSession(
         results=[
             _ExecResult(first=(120, 3, 2)),
-            _ExecResult(),
+            _ExecResult(scalar=4),
         ]
     )
-    validated._results[1].all = lambda: [("high", 2), ("low", 1)]
-    stats = await reading_db.get_reading_stats_v2("u1", db=validated)
-    assert stats["data_source"] == "validated"
-    assert stats["avg_words_per_session"] == 40
-    assert stats["quality_breakdown"]["high"] == 2
-
-    async def _legacy(*, user_id, db):
-        assert user_id == "u1"
-        assert db is fallback
-        return {
-            "total_words_read": 9,
-            "articles_count": 1,
-            "sessions_count": 1,
-            "avg_words_per_session": 9,
-        }
-
-    fallback = _FakeSession(results=[_ExecResult(first=(0, 0, 0))])
-    monkeypatch.setattr(reading_db, "get_reading_stats", _legacy)
-    legacy_stats = await reading_db.get_reading_stats_v2("u1", db=fallback)
-    assert legacy_stats["data_source"] == "legacy"
+    stats = await reading_db.get_reading_stats_v2("u1", db=content_activity)
+    assert stats["data_source"] == "content_activity"
+    assert stats["total_active_seconds"] == 120
+    assert stats["sessions_count"] == 3
+    assert stats["articles_count"] == 2
+    assert stats["progress_units"] == 4
 
     error_stats = await reading_db.get_reading_stats_v2(
         "u1", db=_FakeSession(execute_error=RuntimeError("x"))
