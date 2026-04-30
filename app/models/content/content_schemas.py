@@ -1,7 +1,7 @@
 from enum import Enum
-from pydantic import BaseModel
-from datetime import datetime
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, Field
+from datetime import date, datetime
+from typing import Literal, Optional, List, Dict, Any
 
 
 class SourceType(str, Enum):
@@ -10,6 +10,32 @@ class SourceType(str, Enum):
     RSS = "rss"
     PLAIN_TEXT = "plain_text"
     AUDIOBOOK = "audiobook"
+
+
+class ContentAnchor(BaseModel):
+    kind: Literal["sentence", "page"]
+    index: int = Field(ge=0)
+
+
+class ContentProgressRequest(BaseModel):
+    source_type: Literal["epub"]
+    source_id: str
+    anchor: ContentAnchor
+
+
+class ContentProgressResponse(BaseModel):
+    source_type: str
+    source_id: str
+    anchor: Optional[ContentAnchor] = None
+    updated_at: Optional[datetime] = None
+
+
+class ContentActivityRequest(BaseModel):
+    source_type: Literal["epub"]
+    source_id: str
+    mode: Literal["reading", "sentence_study"]
+    local_date: date
+    active_seconds_delta: int = Field(gt=0, le=300)
 
 
 class BlockType(str, Enum):

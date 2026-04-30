@@ -1,0 +1,161 @@
+from datetime import date
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.datetime_utils import utc_now
+from app.models.content.content_schemas import ContentAnchor
+from app.models.orm import ContentActivityDaily, ContentProgress
+
+
+SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub"}
+SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
+MAX_ACTIVITY_DELTA_SECONDS = 300
+
+
+def expected_anchor_kind(progress_unit: str) -> str:
+    if progress_unit == "page":
+        return "page"
+    if progress_unit == "sentence":
+        return "sentence"
+    raise HTTPException(
+        status_code=400,
+        detail=f"Unsupported progress_unit: {progress_unit}",
+    )
+
+
+def validate_anchor_for_unit(
+    *,
+    anchor_kind: str,
+    anchor_index: int,
+    expected_progress_unit: str,
+    total: int,
+) -> None:
+    expected_kind = expected_anchor_kind(expected_progress_unit)
+    if anchor_kind != expected_kind:
+        raise HTTPException(
+            status_code=400,
+            detail="Anchor kind does not match content unit",
+        )
+    if total <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Content unit has no progress units",
+        )
+    if anchor_index < 0 or anchor_index >= total:
+        raise HTTPException(status_code=400, detail="Anchor index out of range")
+
+
+def _validate_source_type(source_type: str) -> None:
+    if source_type not in SUPPORTED_PROGRESS_SOURCE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported progress source_type: {source_type}",
+        )
+
+
+async def get_content_progress(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+) -> ContentProgress | None:
+    _validate_source_type(source_type)
+    result = await db.execute(
+        select(ContentProgress).where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == source_type,
+            ContentProgress.source_id == source_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def save_content_progress(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+    anchor: ContentAnchor,
+) -> ContentProgress:
+    _validate_source_type(source_type)
+    progress = await get_content_progress(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=source_id,
+    )
+    now = utc_now()
+    if progress is None:
+        progress = ContentProgress(
+            user_id=user_id,
+            source_type=source_type,
+            source_id=source_id,
+            anchor_kind=anchor.kind,
+            anchor_index=anchor.index,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(progress)
+    else:
+        progress.anchor_kind = anchor.kind
+        progress.anchor_index = anchor.index
+        progress.updated_at = now
+    await db.flush()
+    return progress
+
+
+def _validate_activity_delta(active_seconds_delta: int) -> None:
+    if active_seconds_delta <= 0 or active_seconds_delta > MAX_ACTIVITY_DELTA_SECONDS:
+        raise HTTPException(status_code=400, detail="Invalid active seconds delta")
+
+
+def _validate_activity_mode(mode: str) -> None:
+    if mode not in SUPPORTED_ACTIVITY_MODES:
+        raise HTTPException(status_code=400, detail=f"Unsupported activity mode: {mode}")
+
+
+async def record_content_activity(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+    mode: str,
+    local_date: date,
+    active_seconds_delta: int,
+) -> ContentActivityDaily:
+    _validate_source_type(source_type)
+    _validate_activity_mode(mode)
+    _validate_activity_delta(active_seconds_delta)
+    result = await db.execute(
+        select(ContentActivityDaily).where(
+            ContentActivityDaily.user_id == user_id,
+            ContentActivityDaily.source_type == source_type,
+            ContentActivityDaily.source_id == source_id,
+            ContentActivityDaily.mode == mode,
+            ContentActivityDaily.local_date == local_date,
+        )
+    )
+    activity = result.scalar_one_or_none()
+    now = utc_now()
+    if activity is None:
+        activity = ContentActivityDaily(
+            user_id=user_id,
+            source_type=source_type,
+            source_id=source_id,
+            mode=mode,
+            local_date=local_date,
+            active_seconds=active_seconds_delta,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(activity)
+    else:
+        activity.active_seconds += active_seconds_delta
+        activity.updated_at = now
+    await db.flush()
+    return activity
