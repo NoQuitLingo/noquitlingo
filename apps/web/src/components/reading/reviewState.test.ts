@@ -17,7 +17,7 @@ describe("reading review state", () => {
       ...initialArticle,
       studyWordSet: new Set(["speculation"]),
       studyPhraseSet: new Set(["due diligence"]),
-      metadata: { resume_sentence_index: 0 },
+      metadata: { resume_anchor: { kind: "sentence", index: 0 } },
     };
 
     expect(getReadingReviewSessionArticleId(initialArticle)).toBe(

@@ -1,6 +1,7 @@
 import { getEpubUnitMetricLabel } from "@lumoralingo/shared";
 
 type ArticleProgress = {
+  anchor?: { kind: "sentence" | "page"; index: number } | null;
   studied_count?: number | null;
   current_index?: number | null;
   total?: number | null;
@@ -10,6 +11,8 @@ export type UnifiedArticleMetricItem = {
   content_profile?: string | null;
   sentence_count?: number | null;
   word_count?: number | null;
+  progress_unit?: string | null;
+  content_progress?: ArticleProgress | null;
   study_progress?: ArticleProgress | null;
   reading_progress?: ArticleProgress | null;
 };
@@ -43,22 +46,27 @@ export function getUnifiedArticleMetricLabel(
 export function getUnifiedArticleProgressLabel(
   article: UnifiedArticleMetricItem,
 ): string {
-  const studiedCount = article.study_progress?.studied_count || 0;
-  const readingCount = article.reading_progress?.current_index || 0;
-  const progressCount = Math.max(studiedCount, readingCount);
-  const progressTotal =
-    article.study_progress?.total || article.reading_progress?.total;
+  const progressCount = article.content_progress?.current_index || 0;
+  const progressTotal = article.content_progress?.total || 0;
+  const progressUnit =
+    article.content_progress?.anchor?.kind ||
+    (article.progress_unit === "page" ||
+    article.content_profile === "image_pages" ||
+    article.content_profile === "fixed_layout"
+      ? "page"
+      : "sentence");
+  const unitLabel = progressUnit === "page" ? "pages" : "sentences";
 
   if (progressCount > 0 && progressTotal) {
     return `${progressCount}/${progressTotal} progress`;
   }
 
-  if (shouldUseProfileLabel(article)) {
-    return getUnifiedArticleMetricLabel(article);
+  if (progressTotal) {
+    return `${progressTotal} ${unitLabel}`;
   }
 
-  if (progressTotal) {
-    return `${progressTotal} sentences`;
+  if (shouldUseProfileLabel(article)) {
+    return getUnifiedArticleMetricLabel(article);
   }
 
   return getUnifiedArticleMetricLabel(article);

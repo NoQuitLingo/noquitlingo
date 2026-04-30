@@ -93,10 +93,17 @@ interface ArticleListItem {
     studied_count: number;
     total: number;
   };
-  reading_progress?: {
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
     current_index: number;
     total: number;
   };
+  reading_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index: number;
+    total: number;
+  };
+  status?: "not_started" | "in_progress" | "completed";
 }
 
 interface ArticleSentence {
@@ -535,7 +542,7 @@ const ReadingMode = () => {
         if (isContentReviewMode) {
           data.metadata = {
             ...(data.metadata || {}),
-            resume_sentence_index: 0,
+            resume_anchor: { kind: "sentence", index: 0 },
           };
         }
         // Study highlights baseline: global unknown list from bundle.study_highlights

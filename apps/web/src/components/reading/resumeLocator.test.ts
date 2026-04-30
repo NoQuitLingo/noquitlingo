@@ -1,22 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { getWebResumeSentenceIndex } from "./resumeLocator";
+import { getWebResumeAnchor } from "./resumeLocator";
 
-describe("getWebResumeSentenceIndex", () => {
-  it("prefers resume_locator sentence indexes over legacy resume_sentence_index", () => {
+describe("getWebResumeAnchor", () => {
+  it("uses resume_anchor sentence indexes", () => {
     expect(
-      getWebResumeSentenceIndex({
-        resume_locator: { kind: "sentence", sentence_index: 12 },
-        resume_sentence_index: 3,
+      getWebResumeAnchor({
+        resume_anchor: { kind: "sentence", index: 12 },
+        resume_locator: { kind: "sentence", sentence_index: 3 },
+        resume_sentence_index: 1,
       }),
-    ).toBe(12);
+    ).toEqual({ kind: "sentence", index: 12 });
   });
 
-  it("falls back to legacy resume_sentence_index and ignores page locators", () => {
-    expect(getWebResumeSentenceIndex({ resume_sentence_index: 3 })).toBe(3);
+  it("uses resume_anchor page indexes", () => {
     expect(
-      getWebResumeSentenceIndex({
-        resume_locator: { kind: "page", page_index: 4 },
+      getWebResumeAnchor({ resume_anchor: { kind: "page", index: 4 } }),
+    ).toEqual({ kind: "page", index: 4 });
+  });
+
+  it("does not fall back to legacy resume fields", () => {
+    expect(
+      getWebResumeAnchor({
+        resume_locator: { kind: "sentence", sentence_index: 3 },
+        resume_sentence_index: 1,
       }),
     ).toBeNull();
   });

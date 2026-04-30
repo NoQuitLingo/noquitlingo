@@ -10,10 +10,15 @@ interface ArticleItem {
   source_id: string;
   title: string;
   preview?: string;
-  status?: "completed" | "in_progress" | "read" | "new";
+  status?: "completed" | "in_progress" | "not_started";
   word_count?: number;
   last_read?: string;
   last_studied_at?: string;
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index: number;
+    total: number;
+  };
   study_progress?: StudyProgress;
 }
 

@@ -6,7 +6,6 @@ import {
   Loader2,
   Check,
   Clock,
-  BookOpenCheck,
   Zap,
   ChevronDown,
   Search,
@@ -21,7 +20,7 @@ import { usePodcast } from "../../context/PodcastContext"; // Import Podcast Con
 import { navigateBackOr } from "../../utils/navigation";
 import { getUnifiedArticleProgressLabel } from "./articleMetricLabel";
 
-type ArticleStatus = "completed" | "in_progress" | "read" | "new";
+type ArticleStatus = "completed" | "in_progress" | "not_started";
 
 interface StudyProgress {
   studied_count: number;
@@ -29,6 +28,7 @@ interface StudyProgress {
 }
 
 interface ReadingProgress {
+  anchor?: { kind: "sentence" | "page"; index: number } | null;
   current_index: number;
   total: number;
 }
@@ -44,6 +44,7 @@ interface ArticleItem {
   last_studied_at?: string;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;
+  content_progress?: ReadingProgress;
   content_profile?: string;
   progress_unit?: string;
   _score?: number;
@@ -103,16 +104,7 @@ const getStatusConfig = (status?: ArticleStatus) => {
         Icon: Clock,
         iconClass: "text-semantic-warning",
       };
-    case "read":
-      return {
-        borderClass: "border-text-secondary/40",
-        badgeClass:
-          "bg-text-secondary/10 text-text-secondary border-text-secondary/30",
-        badgeText: "READ",
-        Icon: BookOpenCheck,
-        iconClass: "text-text-secondary",
-      };
-    default: // 'new' or undefined
+    default: // 'not_started' or undefined
       return {
         borderClass: "border-border",
         badgeClass: null,

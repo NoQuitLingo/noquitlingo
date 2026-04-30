@@ -21,7 +21,10 @@ import PageReadingRenderer from "./PageReadingRenderer";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
-import { getWebResumeSentenceIndex } from "./resumeLocator";
+import {
+  getWebResumePageIndex,
+  getWebResumeSentenceIndex,
+} from "./resumeLocator";
 import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
@@ -128,6 +131,10 @@ const ReaderView = ({
   const isPageReader = readerChromeState.readerMode === "page";
   const resumeSentenceIndex = useMemo(
     () => getWebResumeSentenceIndex(article.metadata),
+    [article.metadata],
+  );
+  const resumePageIndex = useMemo(
+    () => getWebResumePageIndex(article.metadata),
     [article.metadata],
   );
   const effectiveHighlightSet = showWordlistHighlights
@@ -799,6 +806,7 @@ const ReaderView = ({
               title={article.title}
               filename={article.metadata?.filename}
               blocks={blocksForDisplay}
+              initialPageIndex={resumePageIndex ?? undefined}
               trackerRef={trackerRef}
               onImageClick={onImageClick}
             />

@@ -3,23 +3,27 @@ import {
   GraduationCap,
   CheckCircle,
   Clock,
-  BookMarked,
 } from "lucide-react";
 
-type ArticleStatus = "new" | "read" | "in_progress" | "completed";
+type ArticleStatus = "not_started" | "in_progress" | "completed";
 
 interface StudyProgress {
-  current_index?: number;
   total?: number;
   studied_count?: number;
   clear_count?: number;
+}
+
+interface ContentProgress {
+  anchor?: { kind: "sentence" | "page"; index: number } | null;
+  current_index?: number;
+  total?: number;
 }
 
 interface UnifiedArticle {
   title: string;
   source_id: string;
   sentence_count: number;
-  reading_sessions?: number;
+  content_progress?: ContentProgress;
   study_progress?: StudyProgress;
   has_review_items?: boolean;
   status?: ArticleStatus;
@@ -46,21 +50,20 @@ const ArticleCard = ({
     title,
     source_id,
     sentence_count,
-    reading_sessions = 0,
-
+    content_progress = {},
     study_progress = {},
     has_review_items = false,
-    status = "new",
+    status = "not_started",
   } = article;
 
   const {
-    current_index = 0,
-    total = sentence_count,
     studied_count = 0,
     clear_count = 0,
   } = study_progress;
-  const studyPercent =
-    total > 0 ? Math.round((current_index / total) * 100) : 0;
+  const progressCurrent = content_progress.current_index || 0;
+  const progressTotal = content_progress.total || sentence_count;
+  const progressPercent =
+    progressTotal > 0 ? Math.round((progressCurrent / progressTotal) * 100) : 0;
   const clearRate =
     studied_count > 0 ? Math.round((clear_count / studied_count) * 100) : 0;
 
@@ -70,21 +73,16 @@ const ArticleCard = ({
     {
       label: string;
       color: string;
-      icon: typeof BookMarked | typeof Clock | typeof CheckCircle | null;
+      icon: typeof Clock | typeof CheckCircle | null;
     }
   > = {
-    new: {
+    not_started: {
       label: "NEW",
       color: "bg-bg-elevated text-text-secondary border border-border",
       icon: null,
     },
-    read: {
-      label: "READ",
-      color: "bg-semantic-info/20 text-semantic-info",
-      icon: BookMarked,
-    },
     in_progress: {
-      label: `${studyPercent}%`,
+      label: `${progressPercent}%`,
       color: "bg-semantic-warning/20 text-semantic-warning",
       icon: Clock,
     },
@@ -95,8 +93,8 @@ const ArticleCard = ({
     },
   };
 
-  const normalizedStatus: ArticleStatus = status || "new";
-  const statusInfo = statusConfig[normalizedStatus] || statusConfig.new;
+  const normalizedStatus: ArticleStatus = status || "not_started";
+  const statusInfo = statusConfig[normalizedStatus] || statusConfig.not_started;
   const StatusIcon = statusInfo.icon;
 
   if (compact) {
@@ -110,7 +108,6 @@ const ArticleCard = ({
             </h3>
             <div className="flex items-center gap-2 mt-1 text-[10px] text-text-muted">
               <span>{sentence_count} sentences</span>
-              {reading_sessions > 0 && <span>· {reading_sessions} reads</span>}
             </div>
           </div>
           <span
@@ -133,7 +130,7 @@ const ArticleCard = ({
             className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs bg-accent-primary text-bg-base font-bold hover:bg-accent-primary/80 transition-colors"
           >
             <GraduationCap className="w-3 h-3" />
-            {status === "in_progress" ? `Study (${studyPercent}%)` : "Study"}
+            {status === "in_progress" ? `Study (${progressPercent}%)` : "Study"}
           </button>
         </div>
       </div>
@@ -158,15 +155,6 @@ const ArticleCard = ({
         </div>
         <div className="flex items-center gap-3 mt-2 text-xs text-text-muted">
           <span>{sentence_count} sentences</span>
-          {reading_sessions > 0 && (
-            <>
-              <span className="text-border">·</span>
-              <span>
-                {reading_sessions} reading session
-                {reading_sessions > 1 ? "s" : ""}
-              </span>
-            </>
-          )}
           {studied_count > 0 && (
             <>
               <span className="text-border">·</span>
@@ -188,11 +176,11 @@ const ArticleCard = ({
           <div className="h-1 bg-border rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-accent-primary to-accent-primary/70"
-              style={{ width: `${studyPercent}%` }}
+              style={{ width: `${progressPercent}%` }}
             />
           </div>
           <div className="mt-1 text-[10px] text-text-muted">
-            {current_index} / {total} sentences studied
+            {progressCurrent} / {progressTotal} progress
           </div>
         </div>
       )}
@@ -213,7 +201,7 @@ const ArticleCard = ({
           <GraduationCap className="w-4 h-4" />
           <span>
             {status === "in_progress"
-              ? `Continue (${studyPercent}%)`
+              ? `Continue (${progressPercent}%)`
               : status === "completed"
                 ? "Review"
                 : "Study"}

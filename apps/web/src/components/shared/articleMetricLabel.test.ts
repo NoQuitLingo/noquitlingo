@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getUnifiedArticleMetricLabel } from "./articleMetricLabel";
+import {
+  getUnifiedArticleMetricLabel,
+  getUnifiedArticleProgressLabel,
+} from "./articleMetricLabel";
 
 describe("getUnifiedArticleMetricLabel", () => {
   it("uses EPUB profile labels for page-like units", () => {
@@ -33,5 +36,35 @@ describe("getUnifiedArticleMetricLabel", () => {
         word_count: 0,
       }),
     ).toBe("Read Article");
+  });
+});
+
+describe("getUnifiedArticleProgressLabel", () => {
+  it("uses unified content progress instead of study or legacy reading progress", () => {
+    expect(
+      getUnifiedArticleProgressLabel({
+        sentence_count: 20,
+        content_progress: {
+          anchor: { kind: "sentence", index: 4 },
+          current_index: 5,
+          total: 20,
+        },
+        study_progress: { studied_count: 12, total: 20 },
+        reading_progress: { current_index: 9, total: 20 },
+      }),
+    ).toBe("5/20 progress");
+  });
+
+  it("shows total units when content progress has not started", () => {
+    expect(
+      getUnifiedArticleProgressLabel({
+        content_profile: "image_pages",
+        content_progress: {
+          anchor: null,
+          current_index: 0,
+          total: 8,
+        },
+      }),
+    ).toBe("8 pages");
   });
 });
