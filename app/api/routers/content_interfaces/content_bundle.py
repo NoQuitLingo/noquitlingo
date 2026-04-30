@@ -38,6 +38,11 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
         "blocks": [
             {
                 "type": block.type.value,
+                "block_id": block.block_id,
+                "anchor_id": block.anchor_id,
+                "page_index": block.page_index,
+                "image_width": block.image_width,
+                "image_height": block.image_height,
                 "text": block.text,
                 "sentences": block.sentences,
                 "image_path": block.image_path,
@@ -54,12 +59,17 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
             sentences = []
             for block in bundle.blocks:
                 if block.type.value == "paragraph" and block.sentences:
-                    sentences.extend(
-                        [
-                            {"index": len(sentences) + i, "text": sentence}
-                            for i, sentence in enumerate(block.sentences)
-                        ]
-                    )
+                    for i, sentence in enumerate(block.sentences):
+                        sentence_payload = {"index": len(sentences), "text": sentence}
+                        if block.block_id:
+                            sentence_payload.update(
+                                {
+                                    "anchor_id": f"{bundle.id}#{block.block_id}:s{i}",
+                                    "block_id": block.block_id,
+                                    "block_sentence_index": i,
+                                }
+                            )
+                        sentences.append(sentence_payload)
             payload["sentences"] = sentences
             payload["sentence_count"] = len(sentences)
         else:

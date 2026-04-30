@@ -5,6 +5,8 @@ export type NativeReadingArticle = ArticleDetail;
 interface NativeReadingNodeBase {
   nodeId: string;
   blockIndex: number;
+  blockId?: string;
+  anchorId?: string;
 }
 
 export interface NativeHeadingNode extends NativeReadingNodeBase {

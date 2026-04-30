@@ -9,6 +9,7 @@ from app.models.orm import (
     SentenceLearningRecord,
     WordProficiency,
 )
+from app.services.learning.progress_cursor_service import build_sentence_progress_locator
 
 
 async def build_study_overlay_for_source(
@@ -90,9 +91,12 @@ async def fetch_resume_overlay_metadata(
     db: AsyncSession,
     user_id: str,
     source_id: str,
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     cursor_result = await db.execute(
-        select(ContentProgressCursor.position_seconds).where(
+        select(
+            ContentProgressCursor.position_seconds,
+            ContentProgressCursor.locator,
+        ).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == SourceType.EPUB.value,
             ContentProgressCursor.content_id == source_id,
@@ -104,7 +108,11 @@ async def fetch_resume_overlay_metadata(
 
     resume_count = max(int(float(cursor_row.position_seconds or 0.0)), 0)
     resume_sentence_index = max(resume_count - 1, 0)
+    resume_locator = cursor_row.locator or build_sentence_progress_locator(
+        source_id, resume_count - 1
+    )
     return {
         "resume_sentence_index": resume_sentence_index,
         "resume_progress_count": resume_count,
+        "resume_locator": resume_locator,
     }

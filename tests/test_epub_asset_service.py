@@ -84,6 +84,7 @@ def test_get_resource_media_type_returns_manifest_media_type():
         opf_path="OEBPS/content.opf",
         opf_dir="OEBPS",
         title=None,
+        layout=None,
         manifest={"panel": resource},
         resources_by_path={"OEBPS/Images/panel.jpg": resource},
         spine=[],

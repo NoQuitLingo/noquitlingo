@@ -28,6 +28,7 @@ import {
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
+  canOpenSentenceStudySourceMode,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -254,7 +255,7 @@ export default function NavScreen() {
           loading: true,
           resumeSourceId: null,
           resumeStudySourceId: null,
-          hasSentenceStudyUnits: true,
+          hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -494,6 +495,12 @@ export default function NavScreen() {
           (item) => item.id === activeSourceId,
         ) || null
       : null;
+
+  useEffect(() => {
+    if (view === "source" && activeSource?.sourceType === "epub") {
+      void ensureEpubDetail(activeSource.itemId);
+    }
+  }, [activeSource, ensureEpubDetail, view]);
 
   const continueItems = useMemo<ContinueItem[]>(() => {
     return continueRecords.map((record) => {
@@ -997,7 +1004,7 @@ export default function NavScreen() {
 
     if (activeSource.sourceType === "epub") {
       const detail = epubDetails[activeSource.itemId];
-      const canOpenSentenceStudy = detail?.hasSentenceStudyUnits !== false;
+      const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
       return [
         {
           id: "reading",

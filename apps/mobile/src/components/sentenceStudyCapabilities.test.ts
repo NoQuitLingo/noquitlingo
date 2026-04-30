@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canOpenSentenceStudySourceMode,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
 } from "@lumoralingo/shared";
@@ -34,5 +35,27 @@ describe("sentence study bundle capabilities", () => {
 
     expect(getSentenceStudySentenceCount(bundle)).toBe(2);
     expect(isSentenceStudyCapableBundle(bundle)).toBe(true);
+  });
+
+  it("does not expose source-level sentence study until capable units are confirmed", () => {
+    expect(canOpenSentenceStudySourceMode(undefined)).toBe(false);
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: true,
+        hasSentenceStudyUnits: true,
+      }),
+    ).toBe(false);
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: false,
+        hasSentenceStudyUnits: false,
+      }),
+    ).toBe(false);
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: false,
+        hasSentenceStudyUnits: true,
+      }),
+    ).toBe(true);
   });
 });

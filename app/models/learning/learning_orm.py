@@ -286,6 +286,9 @@ class ContentProgressCursor(Base):
     # Last mode is informational only (for resume entry choice), not a separate progress.
     last_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
+    # Typed locator for future sentence/page/region progress while legacy fields remain.
+    locator: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), onupdate=func.now()

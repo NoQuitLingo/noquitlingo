@@ -428,6 +428,10 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Provider**: `app/services/content_providers/epub_provider.py`
 - **Public methods for routers/services**: `list_books()`, `resolve_filename(filename_or_id)`, `get_articles(filename_or_id)`, `get_block_sentence_count(article)`, `split_sentences(text)`
 - **Rule**: callers should not access private EPUB internals (`_load_epub`, `_cached_articles`, `_split_sentences_lenient`, `_extract_structured_blocks`) outside the provider
+- **EPUB package contract**: EPUB parsing is spine-first through the OPF package model; do not reintroduce catalog/unit ordering from loose archive item scans.
+- **EPUB asset contract**: EPUB resources should resolve by normalized manifest href and be read lazily from the EPUB container; `/api/content/asset` must keep the same EPUB access checks as bundle reads.
+- **EPUB profile contract**: EPUB units expose `content_profile` (`prose|image_pages|fixed_layout|mixed`), `progress_unit` (`sentence|page|region`), and capabilities metadata. Image-heavy/fixed-layout units remain available for Reading but must not be offered as Sentence Study prose.
+- **Anchor/progress contract**: EPUB bundles may expose stable block/sentence anchors (`block_id`, `anchor_id`, per-block sentence coordinates). New Reading/Sentence Study progress writes should include typed `content_progress_cursors.locator` data while preserving legacy sentence progress fields.
 
 ### Source ID Parsing
 

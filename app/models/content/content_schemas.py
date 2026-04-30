@@ -30,6 +30,13 @@ class ContentBlock(BaseModel):
 
     type: BlockType
 
+    # Stable reader anchors (optional/additive for frontend compatibility)
+    block_id: Optional[str] = None
+    anchor_id: Optional[str] = None
+    page_index: Optional[int] = None
+    image_width: Optional[int] = None
+    image_height: Optional[int] = None
+
     # For PARAGRAPH/HEADING/SUBTITLE
     text: Optional[str] = None
     sentences: List[str] = []  # Paragraph split into sentences

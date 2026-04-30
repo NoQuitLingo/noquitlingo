@@ -137,6 +137,37 @@ def test_get_image_does_not_serve_manifest_backed_non_image_resources(tmp_path):
     assert provider.get_image("non-image-resource.epub", "Styles/style.css") is None
 
 
+def test_get_image_reads_manifest_backed_image_from_epub_container(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body = '<h1>Chapter</h1><img src="../Images/panel.webp" alt="Panel"/>'
+    write_epub_fixture(
+        tmp_path / "manifest-image.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/ch1.xhtml", "Chapter", body)],
+            resources=[
+                EpubResource(
+                    "panel",
+                    "Images/panel.webp",
+                    b"panel-bytes",
+                    "image/webp",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    assert provider.get_image("manifest-image.epub", "Images/panel.webp") == (
+        b"panel-bytes",
+        "image/webp",
+    )
+    assert provider._cached_images == {}
+
+
 def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename(
     tmp_path,
 ):

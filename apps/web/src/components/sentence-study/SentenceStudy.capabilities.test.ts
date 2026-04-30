@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getSentenceStudySentenceCount,
   hasSentenceStudyCapableUnits,
+  canOpenSentenceStudySourceMode,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
   selectSentenceStudyResumeSourceId,
@@ -114,6 +115,33 @@ describe("hasSentenceStudyCapableUnits", () => {
           capabilities: { supports_sentence_study: true },
         },
       ]),
+    ).toBe(true);
+  });
+});
+
+describe("canOpenSentenceStudySourceMode", () => {
+  it("does not expose source-level sentence study while detail is unknown or loading", () => {
+    expect(canOpenSentenceStudySourceMode(undefined)).toBe(false);
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: true,
+        hasSentenceStudyUnits: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("only exposes source-level sentence study after detail confirms capable units", () => {
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: false,
+        hasSentenceStudyUnits: false,
+      }),
+    ).toBe(false);
+    expect(
+      canOpenSentenceStudySourceMode({
+        loading: false,
+        hasSentenceStudyUnits: true,
+      }),
     ).toBe(true);
   });
 });

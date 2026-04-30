@@ -383,7 +383,18 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                     ]
                 ),
                 _ExecResult([("masteredword",)]),
-                _ExecResult([SimpleNamespace(position_seconds=5.8)]),
+                _ExecResult(
+                    [
+                        SimpleNamespace(
+                            position_seconds=5.8,
+                            locator={
+                                "kind": "sentence",
+                                "source_id": "epub:book:0",
+                                "sentence_index": 4,
+                            },
+                        )
+                    ]
+                ),
             ]
         ),
     )
@@ -406,6 +417,77 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     assert out["sentences"][2]["text"] == "S3"
     assert out["metadata"]["resume_sentence_index"] == 4
     assert out["metadata"]["resume_progress_count"] == 5
+    assert out["metadata"]["resume_locator"] == {
+        "kind": "sentence",
+        "source_id": "epub:book:0",
+        "sentence_index": 4,
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_preserves_anchor_fields_in_flattened_sentences(
+    monkeypatch, tmp_path
+):
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    write_epub_fixture(
+        tmp_path / "anchor-payload.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "chapter",
+                    "Text/chapter.xhtml",
+                    "Anchor Payload",
+                    "<h1>Anchor Payload</h1>"
+                    "<p>First payload sentence is here with enough surrounding prose "
+                    "to keep this fixture in the EPUB article list. Second payload "
+                    "sentence follows with more words for the same reason.</p>",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    bundle = await provider.fetch(filename="anchor-payload.epub", chapter_index=0)
+
+    payload = router._build_core_bundle_payload(bundle, include_sentences=True)
+
+    assert payload["blocks"][1]["block_id"] == "b1"
+    assert payload["blocks"][1]["anchor_id"] == f"{bundle.id}#b1"
+    expected_first_sentence = (
+        "First payload sentence is here with enough surrounding prose to keep this "
+        "fixture in the EPUB article list."
+    )
+    assert payload["sentences"][0] == {
+        "index": 0,
+        "text": expected_first_sentence,
+        "anchor_id": f"{bundle.id}#b1:s0",
+        "block_id": "b1",
+        "block_sentence_index": 0,
+    }
+    assert payload["sentences"][1]["index"] == 1
+    assert payload["sentences"][1]["block_sentence_index"] == 1
+
+
+@pytest.mark.asyncio
+async def test_resume_overlay_builds_zero_progress_locator_fallback():
+    db = cast(
+        Any,
+        _FakeDB([_ExecResult([SimpleNamespace(position_seconds=0.0, locator=None)])]),
+    )
+
+    metadata = await router.content_bundle_overlay_service.fetch_resume_overlay_metadata(
+        db=db,
+        user_id="u1",
+        source_id="epub:book:0",
+    )
+
+    assert metadata["resume_progress_count"] == 0
+    assert metadata["resume_locator"]["sentence_index"] == 0
+    assert metadata["resume_locator"]["progress_count"] == 0
 
 
 @pytest.mark.asyncio

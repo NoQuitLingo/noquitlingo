@@ -5,6 +5,8 @@ export type ReadingNode =
       kind: "heading";
       nodeId: string;
       blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
       text: string;
       level?: number;
     }
@@ -12,12 +14,16 @@ export type ReadingNode =
       kind: "subtitle";
       nodeId: string;
       blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
       text: string;
     }
   | {
       kind: "image";
       nodeId: string;
       blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
       imagePath: string;
       alt?: string;
       caption?: string;
@@ -26,6 +32,8 @@ export type ReadingNode =
       kind: "paragraph";
       nodeId: string;
       blockIndex: number;
+      blockId?: string;
+      anchorId?: string;
       sentences: string[];
       sentenceStartIndex: number;
       sentenceEndIndex: number;
@@ -73,6 +81,8 @@ export function normalizeReadingNodes(
           kind: "paragraph",
           nodeId: `paragraph:${blockIndex}:${localStart}`,
           blockIndex,
+          blockId: block.block_id,
+          anchorId: block.anchor_id,
           sentences: chunk,
           sentenceStartIndex,
           sentenceEndIndex,
@@ -96,6 +106,8 @@ export function normalizeReadingNodes(
         kind: "heading",
         nodeId: `heading:${blockIndex}`,
         blockIndex,
+        blockId: block.block_id,
+        anchorId: block.anchor_id,
         text: block.text || "",
         level: block.level,
       });
@@ -107,6 +119,8 @@ export function normalizeReadingNodes(
         kind: "subtitle",
         nodeId: `subtitle:${blockIndex}`,
         blockIndex,
+        blockId: block.block_id,
+        anchorId: block.anchor_id,
         text: block.text || "",
       });
       return;
@@ -117,6 +131,8 @@ export function normalizeReadingNodes(
         kind: "image",
         nodeId: `image:${blockIndex}`,
         blockIndex,
+        blockId: block.block_id,
+        anchorId: block.anchor_id,
         imagePath: block.image_path || "",
         alt: block.alt,
         caption: block.caption,

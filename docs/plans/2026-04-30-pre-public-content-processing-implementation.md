@@ -8,6 +8,8 @@
 
 **Tech Stack:** FastAPI, Pydantic, SQLAlchemy/Alembic, Python stdlib `zipfile`/`xml.etree.ElementTree`/`posixpath`, existing `ebooklib`/BeautifulSoup parser path, React/Vite, React Native/Expo, Vitest, pytest, pnpm/Turborepo.
 
+**Implementation Status (2026-04-30):** Milestones 0-6 are implemented on this branch. Focused backend, Web typecheck/asset guard, and Mobile test/lint checks passed during implementation. The broad backend suite was also run and left 6 apparently unrelated failures: `tests/test_negotiation_integration.py::test_negotiation_next_content_with_book`, `tests/test_negotiation_integration.py::test_negotiation_next_content_no_book`, `tests/test_podcast_progress_scope_unit.py::test_podcast_continue_includes_finished_mid_track_replay`, `tests/test_stats_router_study_time.py::test_api_get_study_time_detail_passes_timezone`, `tests/test_stats_router_study_time.py::test_api_get_study_time_detail_falls_back_to_utc_for_invalid_timezone`, and `tests/test_stats_router_study_time.py::test_api_get_study_time_detail_cache_key_changes_with_podcast_version`.
+
 ---
 
 ## Execution Rules

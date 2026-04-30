@@ -7,6 +7,11 @@ import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 // Types (Mirrored from Mobile/Web)
 export interface ContentBlock {
   type: "paragraph" | "heading" | "image" | "subtitle";
+  block_id?: string;
+  anchor_id?: string;
+  page_index?: number;
+  image_width?: number;
+  image_height?: number;
   text?: string;
   sentences?: string[];
   level?: number;

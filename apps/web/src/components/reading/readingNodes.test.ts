@@ -69,4 +69,34 @@ describe("normalizeReadingNodes", () => {
     });
     expect(normalized.sentenceToNodeIndex[6]).toBe(2);
   });
+
+  it("preserves backend block anchors without changing legacy node ids", () => {
+    const normalized = normalizeReadingNodes([
+      {
+        type: "paragraph",
+        block_id: "b0",
+        anchor_id: "epub:book:0#b0",
+        sentences: ["First.", "Second."],
+      },
+      {
+        type: "image",
+        block_id: "b1",
+        anchor_id: "epub:book:0#b1",
+        image_path: "images/one.png",
+      },
+    ]);
+
+    expect(normalized.nodes[0]).toMatchObject({
+      kind: "paragraph",
+      nodeId: "paragraph:0:0",
+      blockId: "b0",
+      anchorId: "epub:book:0#b0",
+    });
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "image",
+      nodeId: "image:1",
+      blockId: "b1",
+      anchorId: "epub:book:0#b1",
+    });
+  });
 });

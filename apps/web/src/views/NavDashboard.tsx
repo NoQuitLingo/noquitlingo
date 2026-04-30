@@ -9,6 +9,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
+  canOpenSentenceStudySourceMode,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -706,7 +707,7 @@ export default function NavDashboard() {
           loading: true,
           resumeSourceId: null,
           resumeStudySourceId: null,
-          hasSentenceStudyUnits: true,
+          hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -971,6 +972,12 @@ export default function NavDashboard() {
           (source) => source.id === activeSourceId,
         ) || null
       : null;
+
+  useEffect(() => {
+    if (view === "source" && activeSource?.sourceType === "epub") {
+      void ensureEpubDetail(activeSource.itemId);
+    }
+  }, [activeSource, ensureEpubDetail, view]);
 
   const continueItems = useMemo<ContinueItem[]>(() => {
     return continueRecords.map((record, index) => {
@@ -1283,7 +1290,7 @@ export default function NavDashboard() {
 
     if (activeSource.sourceType === "epub") {
       const detail = epubDetails[activeSource.itemId];
-      const canOpenSentenceStudy = detail?.hasSentenceStudyUnits !== false;
+      const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
       return [
         {
           id: "reading",

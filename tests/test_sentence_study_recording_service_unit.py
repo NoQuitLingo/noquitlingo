@@ -172,6 +172,14 @@ async def test_record_learning_updates_progress_cursor_for_epub(monkeypatch):
 
     assert captured["content_id"] == "epub:book:2"
     assert captured["position_seconds"] == 5.0
+    assert captured["locator"] == {
+        "kind": "sentence",
+        "source_id": "epub:book:2",
+        "sentence_index": 4,
+        "progress_count": 5,
+        "total_sentences": None,
+        "progress_unit": "sentence",
+    }
     assert captured["keep_max_position"] is True
 
 

@@ -858,6 +858,14 @@ class EpubProvider(BaseContentProvider):
         # Only filter trivially invalid content
         return [s.strip() for s in sentences if len(s.strip()) >= 5]
 
+    def _assign_stable_anchors(
+        self, blocks: List[ContentBlock], bundle_id: str
+    ) -> List[ContentBlock]:
+        for block_index, block in enumerate(blocks):
+            block.block_id = f"b{block_index}"
+            block.anchor_id = f"{bundle_id}#{block.block_id}"
+        return blocks
+
     async def fetch(
         self, filename: Optional[str] = None, **kwargs: Any
     ) -> ContentBundle:
@@ -912,6 +920,7 @@ class EpubProvider(BaseContentProvider):
         if not stable_id:
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
         bundle_id = f"epub:{stable_id}:{chapter_index}"
+        blocks = self._assign_stable_anchors(blocks, bundle_id)
 
         return ContentBundle(
             id=bundle_id,
@@ -927,5 +936,7 @@ class EpubProvider(BaseContentProvider):
                 "content_profile": content_profile,
                 "progress_unit": progress_unit,
                 "capabilities": capabilities,
+                "has_stable_anchors": True,
+                "anchor_version": 1,
             },
         )

@@ -159,3 +159,38 @@ async def test_fetch_resolves_relative_image_block_paths_against_xhtml_path(tmp_
     image_block = next(block for block in bundle.blocks if block.type.value == "image")
 
     assert image_block.image_path == "Text/Images/panel.jpg"
+
+
+@pytest.mark.asyncio
+async def test_fetch_assigns_stable_block_ids_and_anchor_metadata(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    write_epub_fixture(
+        tmp_path / "stable-anchors.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "chapter",
+                    "Text/chapter.xhtml",
+                    "Anchor Chapter",
+                    "<h1>Anchor Chapter</h1>"
+                    "<p>First paragraph has one sentence. Second sentence follows.</p>"
+                    "<p>Another paragraph keeps old text behavior.</p>",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    first = await provider.fetch(filename="stable-anchors.epub", chapter_index=0)
+    second = await provider.fetch(filename="stable-anchors.epub", chapter_index=0)
+
+    assert [block.block_id for block in first.blocks] == ["b0", "b1", "b2"]
+    assert [block.block_id for block in second.blocks] == ["b0", "b1", "b2"]
+    assert first.blocks[1].anchor_id == f"{first.id}#b1"
+    assert first.metadata["has_stable_anchors"] is True
+    assert first.metadata["anchor_version"] == 1

@@ -21,7 +21,10 @@ from app.models.orm import ReadingSession
 from app.services.core.cache_service import cache_service
 from app.services.core.log_collector import log_collector, LogCategory, LogLevel, LogSource
 from app.services.learning import content_review_service
-from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.learning.progress_cursor_service import (
+    build_sentence_progress_locator,
+    upsert_progress_cursor,
+)
 
 router = APIRouter(prefix="/api/reading", tags=["reading"])
 
@@ -47,6 +50,14 @@ async def _maybe_enqueue_finished_reading_content_review(
             category=LogCategory.GENERAL,
             source=LogSource.BACKEND,
         )
+
+
+def _build_epub_sentence_locator(
+    source_id: str, sentence_index: int, total_sentences: int
+) -> dict | None:
+    if int(total_sentences or 0) < 3:
+        return None
+    return build_sentence_progress_locator(source_id, sentence_index, total_sentences)
 
 
 class StartSessionRequest(BaseModel):
@@ -138,6 +149,9 @@ async def api_start_reading(
                 duration_seconds=float(max(body.total_sentences, 0)),
                 is_finished=None,
                 last_mode="reading",
+                locator=_build_epub_sentence_locator(
+                    body.source_id, -1, body.total_sentences
+                ),
                 keep_max_position=True,
             )
             await db.commit()
@@ -173,9 +187,10 @@ async def api_heartbeat(
             current_sentence_index = body.current_sentence_index
             if current_sentence_index is None:
                 current_sentence_index = int(body.max_sentence_reached or 0)
+            current_index = int(current_sentence_index)
             is_finished = (
                 rs.total_sentences > 0
-                and int(current_sentence_index) + 1 >= rs.total_sentences
+                and current_index + 1 >= rs.total_sentences
             )
             await upsert_progress_cursor(
                 db,
@@ -183,10 +198,13 @@ async def api_heartbeat(
                 source_type="epub",
                 content_id=rs.source_id,
                 track_index=0,
-                position_seconds=float(max(int(current_sentence_index) + 1, 0)),
+                position_seconds=float(max(current_index + 1, 0)),
                 duration_seconds=float(max(rs.total_sentences, 0)),
                 is_finished=is_finished,
                 last_mode="reading",
+                locator=_build_epub_sentence_locator(
+                    rs.source_id, current_index, rs.total_sentences
+                ),
                 keep_max_position=False,
             )
             await db.commit()
@@ -242,6 +260,7 @@ async def api_end_reading(
                 body.max_sentence_reached or rs.max_sentence_reached
             )
         current_index = max(int(current_sentence_index) + 1, 0)
+        sentence_index = max(int(current_sentence_index), 0)
         is_finished = rs.total_sentences > 0 and current_index >= rs.total_sentences
         await upsert_progress_cursor(
             db,
@@ -253,6 +272,9 @@ async def api_end_reading(
             duration_seconds=float(max(rs.total_sentences, 0)),
             is_finished=is_finished,
             last_mode="reading",
+            locator=_build_epub_sentence_locator(
+                rs.source_id, sentence_index, rs.total_sentences
+            ),
             keep_max_position=False,
         )
         await db.commit()

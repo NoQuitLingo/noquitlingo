@@ -22,6 +22,11 @@ export interface SentenceStudyBundleLike {
   } | null;
 }
 
+export interface SentenceStudySourceDetailLike {
+  loading?: boolean | null;
+  hasSentenceStudyUnits?: boolean | null;
+}
+
 export function getSentenceStudySentenceCount(
   content: SentenceStudyBundleLike,
 ): number {
@@ -86,4 +91,10 @@ export function hasSentenceStudyCapableUnits<T extends SentenceStudyArticleLike>
   units: T[],
 ): boolean {
   return units.some(isSentenceStudyCapableArticle);
+}
+
+export function canOpenSentenceStudySourceMode(
+  detail?: SentenceStudySourceDetailLike | null,
+): boolean {
+  return detail?.loading === false && detail.hasSentenceStudyUnits === true;
 }

@@ -5,7 +5,10 @@ from app.core.datetime_utils import utc_now
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import ReviewItem, SentenceLearningRecord
 from app.services.core.cache_service import cache_service
-from app.services.learning.progress_cursor_service import upsert_progress_cursor
+from app.services.learning.progress_cursor_service import (
+    build_sentence_progress_locator,
+    upsert_progress_cursor,
+)
 
 
 async def record_learning_command(
@@ -121,6 +124,7 @@ async def record_learning_command(
             duration_seconds=None,
             is_finished=None,
             last_mode="sentence_study",
+            locator=build_sentence_progress_locator(req.source_id, req.sentence_index),
             keep_max_position=True,
         )
 

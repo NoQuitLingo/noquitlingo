@@ -125,4 +125,38 @@ describe("normalizeArticleNodes", () => {
       caption: "Cover caption",
     });
   });
+
+  it("preserves backend block anchors without changing native node ids", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            block_id: "b0",
+            anchor_id: "epub:book-id:7#b0",
+            sentences: ["First sentence."],
+          },
+          {
+            type: "image",
+            block_id: "b1",
+            anchor_id: "epub:book-id:7#b1",
+            image_path: "images/cover.jpg",
+          },
+        ],
+      }),
+    );
+
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      nodeId: "paragraph:0",
+      blockId: "b0",
+      anchorId: "epub:book-id:7#b0",
+    });
+    expect(normalized.nodes[2]).toMatchObject({
+      kind: "image",
+      nodeId: "image:1",
+      blockId: "b1",
+      anchorId: "epub:book-id:7#b1",
+    });
+  });
 });

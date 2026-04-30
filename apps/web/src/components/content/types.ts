@@ -40,6 +40,13 @@ export interface ContentCapabilities {
 export interface ContentBlock {
   type: BlockType;
 
+  // Stable reader anchors from backend (optional/additive)
+  block_id?: string;
+  anchor_id?: string;
+  page_index?: number;
+  image_width?: number;
+  image_height?: number;
+
   // For paragraph/heading/subtitle
   text?: string;
   sentences?: string[];

@@ -13,9 +13,18 @@
 ## Status
 
 - Draft plan produced from current codebase research plus external ebook/comic research.
-- Documentation-only. No code changes are included in this document.
-- Commits are intentionally not part of this plan unless explicitly requested, because repository policy requires explicit user approval before committing.
+- Implemented on 2026-04-30 across Milestones 0-6: spine-first EPUB package parsing, manifest-backed lazy asset reads, content profiles, optional stable block/sentence anchors, and typed progress locators.
+- Existing public endpoints remain additive/backward-compatible; source ids still use `epub:{book_id}:{chapter_index}` in this foundation pass.
 - Detailed implementation plan: `docs/plans/2026-04-30-pre-public-content-processing-implementation.md`.
+
+## Implemented Foundation Contract
+
+- EPUB catalog/units now derive reading order from the OPF spine instead of loose archive item order.
+- EPUB assets resolve through normalized manifest hrefs and are read lazily from the EPUB container when requested.
+- EPUB bundle metadata includes `content_profile`, `progress_unit`, and capability flags so prose, image-heavy, mixed, and fixed-layout content can be routed differently without changing existing endpoints.
+- Sentence Study remains sentence-only: unsupported EPUB units stay visible for Reading but are hidden/rejected for Sentence Study entry points.
+- Content blocks and flattened sentences may include stable `block_id`, `anchor_id`, and per-block sentence coordinates while preserving legacy global sentence indexes.
+- `content_progress_cursors.locator` stores typed progress coordinates for new writes while preserving legacy progress fields for compatibility.
 
 ## Context Gathered
 

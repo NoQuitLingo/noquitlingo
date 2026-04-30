@@ -120,6 +120,14 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
     hb = await router.api_heartbeat(hb_body, user_id="u1", db=db)
     assert hb == {"success": True}
     assert captured_cursor_updates[-1]["position_seconds"] == 8.0
+    assert captured_cursor_updates[-1]["locator"] == {
+        "kind": "sentence",
+        "source_id": "epub:book:0",
+        "sentence_index": 7,
+        "progress_count": 8,
+        "total_sentences": 10,
+        "progress_unit": "sentence",
+    }
     assert captured_cursor_updates[-1]["keep_max_position"] is False
 
     async def _word_click(session_id, user_id, db):
@@ -157,6 +165,14 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
     )
     assert end["validated_words"] == 88
     assert captured_cursor_updates[-1]["position_seconds"] == 5.0
+    assert captured_cursor_updates[-1]["locator"] == {
+        "kind": "sentence",
+        "source_id": "epub:book:0",
+        "sentence_index": 4,
+        "progress_count": 5,
+        "total_sentences": 10,
+        "progress_unit": "sentence",
+    }
     assert captured_cursor_updates[-1]["keep_max_position"] is False
 
     async def _stats(user_id, db):
@@ -166,6 +182,73 @@ async def test_api_heartbeat_word_click_end_and_stats(monkeypatch):
     monkeypatch.setattr(router, "get_reading_stats_v2", _stats)
     stats = await router.api_reading_stats(user_id="u1", db=_FakeDb())
     assert stats["validated_words"] == 999
+
+
+@pytest.mark.asyncio
+async def test_api_reading_progress_omits_sentence_locator_for_non_sentence_epub_units(
+    monkeypatch,
+):
+    captured_cursor_updates = []
+
+    async def _capture_upsert(*_args, **kwargs):
+        captured_cursor_updates.append(kwargs)
+        return None
+
+    async def _ok_start(**_kwargs):
+        return 123
+
+    monkeypatch.setattr(router, "start_reading_session", _ok_start)
+    monkeypatch.setattr(router, "upsert_progress_cursor", _capture_upsert)
+
+    start = await router.api_start_reading(
+        router.StartSessionRequest(
+            source_type="epub",
+            source_id="epub:image-book:0",
+            article_title="Image page",
+            total_word_count=0,
+            total_sentences=0,
+        ),
+        user_id="u1",
+        db=_FakeDb(),
+    )
+    assert start == {"success": True, "session_id": 123}
+    assert captured_cursor_updates[-1]["locator"] is None
+
+    async def _update(**_kwargs):
+        return True
+
+    reading_session = type(
+        "ReadingSessionStub",
+        (),
+        {
+            "source_type": "epub",
+            "source_id": "epub:image-book:0",
+            "total_sentences": 0,
+            "max_sentence_reached": 0,
+        },
+    )()
+    db = _FakeDb(reading_session)
+    monkeypatch.setattr(router, "update_reading_session", _update)
+
+    heartbeat = await router.api_heartbeat(
+        router.HeartbeatRequest(session_id=10),
+        user_id="u1",
+        db=db,
+    )
+    assert heartbeat == {"success": True}
+    assert captured_cursor_updates[-1]["locator"] is None
+
+    async def _end(**_kwargs):
+        return {"success": True}
+
+    monkeypatch.setattr(router, "end_reading_session", _end)
+    end = await router.api_end_reading(
+        router.EndSessionRequest(session_id=10),
+        user_id="u1",
+        db=db,
+    )
+    assert end == {"success": True}
+    assert captured_cursor_updates[-1]["locator"] is None
 
 
 @pytest.mark.asyncio
