@@ -4,12 +4,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import (
-    ReadingSession,
-    VocabLearningLog,
-)
+from app.models.orm import VocabLearningLog
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
+from app.services.content import source_title_service
 from app.services.learning import vocabulary_usage_pipeline
 
 
@@ -28,59 +26,20 @@ def _extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
     return None
 
 
-def _derive_source_title(source_type: str, source_id: Optional[str]) -> Optional[str]:
-    if not source_id:
-        return None
-
-    parts = source_id.split(":")
-    if source_type == "epub" and len(parts) >= 3:
-        return parts[1].replace("_", " ").replace("-", " ")
-    if source_type == "audiobook" and len(parts) >= 3:
-        return f"{parts[1].replace('_', ' ')} (Track {parts[2]})"
-    if source_type == "podcast" and len(parts) >= 2:
-        return f"Episode {parts[-1]}"
-
-    return source_id
-
-
 async def _build_source_title_maps(
     db: AsyncSession,
     user_id: str,
     source_keys: Set[Tuple[str, str]],
 ) -> Tuple[Dict[Tuple[str, str], str], Dict[int, str]]:
-    source_title_map: Dict[Tuple[str, str], str] = {}
-
-    reading_source_types = {
-        source_type for source_type, _ in source_keys if source_type in {"epub", "rss"}
-    }
-    reading_source_ids = [
-        source_id
-        for source_type, source_id in source_keys
-        if source_type in {"epub", "rss"} and source_id
-    ]
-
-    if reading_source_types and reading_source_ids:
-        reading_stmt = (
-            select(
-                ReadingSession.source_type,
-                ReadingSession.source_id,
-                ReadingSession.article_title,
-                ReadingSession.started_at,
-            )
-            .where(
-                ReadingSession.user_id == user_id,
-                ReadingSession.source_type.in_(reading_source_types),
-                ReadingSession.source_id.in_(reading_source_ids),
-                ReadingSession.article_title.isnot(None),
-                ReadingSession.article_title != "",
-            )
-            .order_by(desc(ReadingSession.started_at))
-        )
-        reading_result = await db.execute(reading_stmt)
-        for row in reading_result.all():
-            key = (row.source_type, row.source_id)
-            if key not in source_title_map:
-                source_title_map[key] = row.article_title
+    source_title_map = await source_title_service.build_source_title_map(
+        db,
+        user_id=user_id,
+        source_keys={
+            (source_type, source_id)
+            for source_type, source_id in source_keys
+            if source_type in {"epub", "rss"} and source_id
+        },
+    )
 
     podcast_episode_ids: List[int] = []
     for source_type, source_id in source_keys:
@@ -164,7 +123,10 @@ async def fetch_word_contexts(
                 source_title = source_title or podcast_title_map.get(episode_id)
 
         if not source_title:
-            source_title = _derive_source_title(source_type, source_id)
+            source_title = source_title_service.derive_source_title(
+                source_type,
+                source_id,
+            )
 
         source_label = source_title or source_id or source_type
 
