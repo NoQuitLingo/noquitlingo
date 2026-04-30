@@ -2,6 +2,7 @@ import re
 import ebooklib
 import time
 import hashlib
+import posixpath
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
@@ -16,6 +17,8 @@ from app.models.content.content_schemas import (
 )
 from app.config import settings
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content_providers.epub.package_reader import read_epub_package
+from app.services.content_providers.epub.types import EpubPackage
 import logging
 
 logger = logging.getLogger(__name__)
@@ -177,6 +180,7 @@ class EpubProvider(BaseContentProvider):
         self.EPUB_DIR = Path(settings.epub_library_dir)
         self.LOCAL_EPUB_DIR = Path(settings.local_epub_library_dir)
         self._current_book: Optional[epub.EpubBook] = None
+        self._current_package: Optional[EpubPackage] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
         self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
@@ -338,25 +342,37 @@ class EpubProvider(BaseContentProvider):
             self._current_filename = filename
             self._cached_articles = cached["articles"]
             self._cached_images = cached["images"]
+            self._current_package = cached.get("package")
             # Note: _current_book is not cached (large object, rarely needed after parsing)
             return True
 
         # Cache miss - parse EPUB
         try:
+            try:
+                package = read_epub_package(filepath)
+            except Exception:
+                logger.exception("Error reading EPUB package metadata %s", filename)
+                package = None
+
             book = epub.read_epub(str(filepath))
             self._current_book = book
+            self._current_package = package
             self._current_filename = filename
 
             # Extract and cache images
             self._cached_images = self._extract_images(book)
 
             # Extract articles with image position tracking
-            self._cached_articles = self._extract_articles(book)
+            self._cached_articles = self._extract_articles(book, package)
 
             # Store in module-level cache
             _set_cached_epub(
                 filename,
-                {"articles": self._cached_articles, "images": self._cached_images},
+                {
+                    "articles": self._cached_articles,
+                    "images": self._cached_images,
+                    "package": self._current_package,
+                },
                 filepath.stat().st_mtime,
             )
 
@@ -405,10 +421,12 @@ class EpubProvider(BaseContentProvider):
 
         return None
 
-    def _extract_articles(self, book: epub.EpubBook) -> List[Dict]:
+    def _extract_articles(
+        self, book: epub.EpubBook, package: Optional[EpubPackage] = None
+    ) -> List[Dict]:
         """Extract all articles/chapters from the book with image positions."""
         articles = []
-        for item in book.get_items():
+        for item, document_path, spine_index in self._iter_article_items(book, package):
             if item.get_type() == ebooklib.ITEM_DOCUMENT or (
                 item.get_type() == ebooklib.ITEM_UNKNOWN
                 and item.get_name().lower().endswith((".html", ".xhtml", ".htm"))
@@ -481,11 +499,70 @@ class EpubProvider(BaseContentProvider):
                             "raw_html": str(soup),  # Store for structured parsing
                             "is_toc": is_toc,
                             "block_sentence_count": block_sentence_count,  # Cached for performance
+                            "document_path": document_path,
+                            "document_base_path": posixpath.dirname(document_path),
+                            "spine_index": spine_index,
                         }
                     )
                 except Exception:
                     continue
         return articles
+
+    def _iter_article_items(
+        self, book: epub.EpubBook, package: Optional[EpubPackage]
+    ) -> List[Tuple[Any, str, Optional[int]]]:
+        items = list(book.get_items())
+        if package:
+            items_by_path: Dict[str, Any] = {}
+            items_by_id: Dict[str, Any] = {}
+            for item in items:
+                name = (item.get_name() or "").replace("\\", "/")
+                if not name:
+                    continue
+                items_by_path[name] = item
+                if package.opf_dir:
+                    items_by_path[
+                        posixpath.normpath(posixpath.join(package.opf_dir, name))
+                    ] = item
+                item_id = getattr(item, "id", None) or getattr(
+                    item, "get_id", lambda: None
+                )()
+                if item_id:
+                    items_by_id[item_id] = item
+
+            spine_items: List[Tuple[Any, str, Optional[int]]] = []
+            seen_names = set()
+            for index, spine_item in enumerate(package.spine):
+                if not spine_item.linear:
+                    continue
+                if not self._is_html_media_type(
+                    spine_item.media_type, spine_item.normalized_path
+                ):
+                    continue
+                item = items_by_path.get(spine_item.normalized_path) or items_by_id.get(
+                    spine_item.item_id
+                )
+                if item is None:
+                    continue
+                item_name = item.get_name()
+                if item_name in seen_names:
+                    continue
+                seen_names.add(item_name)
+                spine_items.append((item, spine_item.normalized_path, index))
+            if spine_items:
+                return spine_items
+
+        return [
+            (item, (item.get_name() or "").replace("\\", "/"), index)
+            for index, item in enumerate(items)
+        ]
+
+    def _is_html_media_type(self, media_type: Optional[str], path: str) -> bool:
+        if media_type:
+            normalized = media_type.lower().split(";", 1)[0].strip()
+            if normalized in {"application/xhtml+xml", "text/html", "application/html"}:
+                return True
+        return path.lower().endswith((".xhtml", ".html", ".htm"))
 
     def _find_caption(self, img_tag) -> Optional[str]:
         """Try to find a caption near the image."""

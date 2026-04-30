@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import posixpath
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class EpubManifestResource:
+    item_id: str
+    href: str
+    normalized_path: str
+    media_type: str | None = None
+    properties: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EpubSpineItem:
+    item_id: str
+    href: str
+    normalized_path: str
+    media_type: str | None = None
+    linear: bool = True
+
+
+@dataclass(frozen=True)
+class EpubPackage:
+    epub_path: str
+    opf_path: str
+    opf_dir: str
+    title: str | None
+    manifest: dict[str, EpubManifestResource]
+    resources_by_path: dict[str, EpubManifestResource]
+    spine: list[EpubSpineItem]
+    cover_resource_id: str | None = None
+
+
+def normalize_package_path(base_dir: str, href: str) -> str:
+    if "\\" in base_dir or "\\" in href or href.startswith("/"):
+        raise ValueError(f"Unsafe EPUB path: {href}")
+
+    normalized = posixpath.normpath(posixpath.join(base_dir, href))
+    if normalized == ".." or normalized.startswith("../") or normalized.startswith("/"):
+        raise ValueError(f"Unsafe EPUB path: {href}")
+    return normalized

@@ -10,6 +10,7 @@ from app.services.content_providers.epub_provider import (
     _get_cached_epub,
     _set_cached_epub,
 )
+from tests.helpers.epub_fixtures import EpubDocument, EpubFixtureSpec, write_epub_fixture
 
 
 def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
@@ -122,6 +123,60 @@ def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tm
 
     assert first == second
     assert calls == {"id": 1, "cover": 1}
+
+
+def test_get_articles_uses_spine_order(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "spine-order.epub",
+        EpubFixtureSpec(
+            # Fixture document order is A/B; spine order below is B/A.
+            documents=[
+                EpubDocument("chap_a", "Text/a.xhtml", "A", body_a),
+                EpubDocument("chap_b", "Text/b.xhtml", "B", body_b),
+            ],
+            spine_ids=["chap_b", "chap_a"],
+        ),
+    )
+
+    articles = provider.get_articles("spine-order.epub")
+
+    assert [article["title"] for article in articles] == ["B", "A"]
+
+
+def test_get_articles_skips_non_linear_spine_documents(tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    toc_body = "<h1>TOC</h1><p>" + "Navigation entry sentence. " * 8 + "</p>"
+    body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "non-linear.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("toc", "Text/toc.xhtml", "TOC", toc_body),
+                EpubDocument("chap_a", "Text/a.xhtml", "A", body_a),
+                EpubDocument("chap_b", "Text/b.xhtml", "B", body_b),
+            ],
+            spine_ids=["toc", "chap_b", "chap_a"],
+            non_linear_spine_ids={"toc"},
+        ),
+    )
+
+    articles = provider.get_articles("non-linear.epub")
+
+    assert [article["title"] for article in articles] == ["B", "A"]
 
 
 @pytest.mark.asyncio
