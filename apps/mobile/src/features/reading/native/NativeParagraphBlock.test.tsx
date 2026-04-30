@@ -1,6 +1,10 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockImageGetSize } = vi.hoisted(() => ({
+  mockImageGetSize: vi.fn(),
+}));
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -13,11 +17,14 @@ vi.mock("react-native", async () => {
     return Component;
   };
 
+  const Image = createHostComponent("Image") as any;
+  Image.getSize = mockImageGetSize;
+
   return {
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
-    Image: createHostComponent("Image"),
+    Image,
   };
 });
 
@@ -39,6 +46,10 @@ const consoleErrorSpy = vi
 
 afterAll(() => {
   consoleErrorSpy.mockRestore();
+});
+
+beforeEach(() => {
+  mockImageGetSize.mockReset();
 });
 
 import { NativeImageBlock } from "./NativeImageBlock";
@@ -247,5 +258,28 @@ describe("NativeImageBlock", () => {
       "Cover",
       "Caption",
     );
+  });
+
+  it("uses remote image dimensions when backend metadata is missing", async () => {
+    const tree = renderTree(
+      <NativeImageBlock
+        node={imageNode}
+        imageUrl="https://cdn.example.com/page.jpg"
+      />,
+    );
+
+    expect(mockImageGetSize).toHaveBeenCalledWith(
+      "https://cdn.example.com/page.jpg",
+      expect.any(Function),
+      expect.any(Function),
+    );
+
+    await act(async () => {
+      const [, onSuccess] = mockImageGetSize.mock.calls[0];
+      onSuccess(900, 1600);
+    });
+
+    const image = tree.root.findByType("Image");
+    expect(image.props.style).toMatchObject({ aspectRatio: 900 / 1600 });
   });
 });

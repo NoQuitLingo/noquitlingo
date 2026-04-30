@@ -1,8 +1,12 @@
 import React from "react";
 import { act, create } from "react-test-renderer";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 let latestFlashListProps: any;
+
+const { mockImageGetSize } = vi.hoisted(() => ({
+  mockImageGetSize: vi.fn(),
+}));
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -15,11 +19,14 @@ vi.mock("react-native", async () => {
     return Component;
   };
 
+  const Image = createHostComponent("Image") as any;
+  Image.getSize = mockImageGetSize;
+
   return {
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
-    Image: createHostComponent("Image"),
+    Image,
     StyleSheet: {
       create: (styles: unknown) => styles,
       flatten: (style: any) => style,
@@ -68,6 +75,10 @@ const consoleErrorSpy = vi
 
 afterAll(() => {
   consoleErrorSpy.mockRestore();
+});
+
+beforeEach(() => {
+  mockImageGetSize.mockReset();
 });
 
 import { NativePageReadingRenderer } from "./NativePageReadingRenderer";
@@ -137,6 +148,29 @@ describe("NativePageReadingRenderer", () => {
     expect(imageUrl.searchParams.get("path")).toBe("images/page 4.png");
     expect(imageUrl.searchParams.get("token")).toBe("token-1");
     expect(image.props.style).toMatchObject({ aspectRatio: 1200 / 1800 });
+  });
+
+  it("uses a portrait page fallback before remote image dimensions load", () => {
+    const nodes: NativeReadingNode[] = [
+      {
+        kind: "image",
+        nodeId: "image:0",
+        blockIndex: 0,
+        imagePath: "images/page.png",
+      },
+    ];
+
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={nodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+      />,
+    );
+
+    const image = tree.root.find((instance) => instance.type === "Image");
+    expect(image.props.style).toMatchObject({ aspectRatio: 2 / 3 });
+    expect(mockImageGetSize).toHaveBeenCalledOnce();
   });
 
   it("shows a clear empty state when no image pages are available", () => {

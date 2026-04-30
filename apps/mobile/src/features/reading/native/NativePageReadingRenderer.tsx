@@ -87,6 +87,7 @@ export function NativePageReadingRenderer({
           <NativeImageBlock
             node={item}
             imageUrl={imageUrl}
+            fallbackAspectRatio={2 / 3}
             onPressImage={onImagePress}
           />
         </View>
