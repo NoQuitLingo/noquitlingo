@@ -1,36 +1,93 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../auth/accountProfiles";
+import ReadingTracker from "./ReadingTracker";
+
 vi.mock("./analyticsTracker", () => ({
   trackEvent: vi.fn(),
 }));
-import ReadingTracker from "./ReadingTracker";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+class MemoryStorage implements Pick<Storage, "getItem" | "setItem" | "removeItem"> {
+  private values = new Map<string, string>();
+
+  getItem(key: string) {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string) {
+    this.values.set(key, value);
+  }
+
+  removeItem(key: string) {
+    this.values.delete(key);
+  }
+
+  keys() {
+    return Array.from(this.values.keys());
+  }
+}
+
+function createTracker(
+  api: { post: ReturnType<typeof vi.fn>; put: ReturnType<typeof vi.fn> },
+) {
+  return new ReadingTracker(
+    {
+      id: "epub:book id:0",
+      source_type: "epub",
+      title: "Test",
+      sentences: ["one", "two", "three"],
+    },
+    api,
+  );
 }
 
 describe("ReadingTracker", () => {
+  let storage: MemoryStorage;
+
   beforeEach(() => {
     vi.useFakeTimers();
-    const listeners = new Map<string, Set<EventListener>>();
+    vi.setSystemTime(new Date("2026-04-30T10:00:00.000Z"));
+    storage = new MemoryStorage();
+    storage.setItem(
+      ACCOUNT_REGISTRY_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        activeAccountId: "acct_active",
+        accounts: [
+          {
+            id: "acct_active",
+            email: "a@test.com",
+            backendBaseUrl: "http://backend.test",
+            status: "active",
+            createdAt: "2026-04-30T00:00:00.000Z",
+            lastUsedAt: "2026-04-30T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+        migratedLegacy: true,
+      }),
+    );
+
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        localStorage: storage,
+      },
+    });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: storage,
+    });
+    Object.defineProperty(globalThis, "location", {
+      configurable: true,
+      value: { href: "http://app.test/reading" },
+    });
     Object.defineProperty(globalThis, "document", {
       configurable: true,
       value: {
         hidden: false,
-        addEventListener: (event: string, handler: EventListener) => {
-          if (!listeners.has(event)) {
-            listeners.set(event, new Set());
-          }
-          listeners.get(event)?.add(handler);
-        },
-        removeEventListener: (event: string, handler: EventListener) => {
-          listeners.get(event)?.delete(handler);
-        },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       },
     });
   });
@@ -40,88 +97,122 @@ describe("ReadingTracker", () => {
     vi.restoreAllMocks();
   });
 
-  it("does not start heartbeat if tracker ended before start resolves", async () => {
-    const startDeferred = deferred<{ success: boolean; session_id: number }>();
+  it("writes sentence anchors without opening a reading session or heartbeat", async () => {
     const api = {
-      post: vi.fn((path: string) => {
-        if (path === "/api/reading/start") {
-          return startDeferred.promise;
-        }
-        return Promise.resolve({ success: true });
-      }),
-      put: vi.fn((_path: string, _payload: Record<string, unknown>) =>
-        Promise.resolve({ success: true }),
-      ),
-    };
-
-    const tracker = new ReadingTracker(
-      {
-        id: "epub:test:0",
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockResolvedValue({
         source_type: "epub",
-        title: "Test",
-        sentences: ["one", "two"],
-      },
-      api,
-    );
-
-    const startPromise = tracker.start();
-    await tracker.end();
-
-    startDeferred.resolve({ success: true, session_id: 42 });
-    await startPromise;
-
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(api.put).not.toHaveBeenCalled();
-  });
-
-  it("resumes active time counting after idle when user interacts again", async () => {
-    const api = {
-      post: vi.fn((path: string) => {
-        if (path === "/api/reading/start") {
-          return Promise.resolve({ success: true, session_id: 7 });
-        }
-        return Promise.resolve({ success: true });
+        source_id: "epub:book id:0",
+        anchor: { kind: "sentence", index: 2 },
+        updated_at: "2026-04-30T10:00:00Z",
       }),
-      put: vi.fn((_path: string, _payload: Record<string, unknown>) =>
-        Promise.resolve({ success: true }),
-      ),
     };
-
-    const tracker = new ReadingTracker(
-      {
-        id: "epub:test:0",
-        source_type: "epub",
-        title: "Test",
-        sentences: ["one", "two"],
-      },
-      api,
-    );
+    const tracker = createTracker(api);
 
     await tracker.start();
+    tracker.setAnchor({ kind: "sentence", index: 2 });
+    await tracker.flushProgress();
+    await vi.advanceTimersByTimeAsync(30_000);
 
-    // Let tracker enter idle state.
-    await vi.advanceTimersByTimeAsync(31_000);
-    const beforeResume = Number(
-      (
-        api.put.mock.calls.at(-1)?.[1] as
-          | { total_active_seconds?: number }
-          | undefined
-      )?.total_active_seconds ?? 0,
+    expect(api.post).not.toHaveBeenCalledWith(
+      "/api/reading/start",
+      expect.anything(),
     );
-
-    // User reads again (sentence visibility update).
-    tracker.onSentenceView(1);
-
-    // Next heartbeat should continue increasing active time.
-    await vi.advanceTimersByTimeAsync(10_000);
-    const afterResume = Number(
-      (
-        api.put.mock.calls.at(-1)?.[1] as
-          | { total_active_seconds?: number }
-          | undefined
-      )?.total_active_seconds ?? 0,
+    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      anchor: { kind: "sentence", index: 2 },
+    });
+    expect(api.put).not.toHaveBeenCalledWith(
+      "/api/reading/heartbeat",
+      expect.anything(),
     );
+  });
 
-    expect(afterResume).toBeGreaterThan(beforeResume);
+  it("posts reading activity deltas separately from progress", async () => {
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockResolvedValue({}),
+    };
+    const tracker = createTracker(api);
+
+    await tracker.start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    tracker.recordInteraction();
+    await tracker.flushActivity();
+
+    expect(api.post).toHaveBeenCalledWith("/api/content/activity", {
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      mode: "reading",
+      local_date: "2026-04-30",
+      active_seconds_delta: 20,
+    });
+  });
+
+  it("does not store pending progress for validation failures", async () => {
+    const validationError = Object.assign(new Error("invalid anchor"), {
+      status: 400,
+    });
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockRejectedValue(validationError),
+    };
+    const tracker = createTracker(api);
+
+    tracker.setAnchor({ kind: "sentence", index: 99 });
+    await tracker.flushProgress();
+
+    expect(storage.keys()).not.toContainEqual(
+      expect.stringContaining("content-progress-pending"),
+    );
+  });
+
+  it("stores network failures under an account and backend scoped pending key", async () => {
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockRejectedValue(new TypeError("offline")),
+    };
+    const tracker = createTracker(api);
+
+    tracker.setAnchor({ kind: "sentence", index: 1 });
+    await tracker.flushProgress();
+
+    const pendingKey = storage
+      .keys()
+      .find((key) => key.includes("content-progress-pending"));
+    expect(pendingKey).toContain("acct_active");
+    expect(pendingKey).toContain(encodeURIComponent("http://backend.test"));
+    expect(pendingKey).toContain(encodeURIComponent("epub:book id:0"));
+    expect(JSON.parse(storage.getItem(pendingKey || "") || "{}")).toMatchObject({
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      anchor: { kind: "sentence", index: 1 },
+      attempt_count: 1,
+    });
+  });
+
+  it("suppresses progress writes during imperative restore", async () => {
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockResolvedValue({}),
+    };
+    const tracker = createTracker(api);
+
+    tracker.setProgressSuppressed(true);
+    tracker.setAnchor({ kind: "sentence", index: 2 }, { immediate: true });
+    await tracker.flushProgress();
+
+    expect(api.put).not.toHaveBeenCalled();
+
+    tracker.setProgressSuppressed(false);
+    tracker.setAnchor({ kind: "sentence", index: 2 }, { immediate: true });
+    await tracker.flushProgress();
+
+    expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      anchor: { kind: "sentence", index: 2 },
+    });
   });
 });

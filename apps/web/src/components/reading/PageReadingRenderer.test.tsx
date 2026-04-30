@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 
-import PageReadingRenderer from "./PageReadingRenderer";
+import PageReadingRenderer, { getTopPageIndexFromContainer } from "./PageReadingRenderer";
+
+function fakeContainer(
+  top: number,
+  bottom: number,
+  items: Array<{ index: number; top: number; bottom: number }>,
+) {
+  return {
+    getBoundingClientRect: () => ({ top, bottom }),
+    querySelectorAll: () =>
+      items.map((item) => ({
+        dataset: { pageIndex: String(item.index) },
+        getBoundingClientRect: () => ({ top: item.top, bottom: item.bottom }),
+      })),
+  } as unknown as HTMLElement;
+}
 
 describe("PageReadingRenderer", () => {
   it("renders ordered image pages with stable page metadata", () => {
@@ -48,5 +63,14 @@ describe("PageReadingRenderer", () => {
     );
 
     expect(html).toContain("No image pages available");
+  });
+
+  it("finds the top visible dense page anchor", () => {
+    const container = fakeContainer(100, 500, [
+      { index: 3, top: 80, bottom: 130 },
+      { index: 4, top: 160, bottom: 260 },
+    ]);
+
+    expect(getTopPageIndexFromContainer(container)).toBe(3);
   });
 });

@@ -73,6 +73,42 @@ const getHeadingClassName = (level?: number): string => {
   return "text-xl font-serif text-text-secondary mt-6 mb-3";
 };
 
+export function getTopSentenceIndexFromContainer(
+  container: HTMLElement | null,
+): number | null {
+  if (!container) return null;
+
+  const containerRect = container.getBoundingClientRect();
+  const elements = Array.from(
+    container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
+  );
+  let crossingTop: { index: number; top: number } | null = null;
+  let firstBelow: { index: number; top: number } | null = null;
+
+  for (const element of elements) {
+    const index = Number.parseInt(element.dataset.sentenceIdx || "", 10);
+    if (!Number.isFinite(index)) continue;
+
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) {
+      continue;
+    }
+
+    if (rect.top <= containerRect.top) {
+      if (!crossingTop || rect.top > crossingTop.top) {
+        crossingTop = { index, top: rect.top };
+      }
+      continue;
+    }
+
+    if (!firstBelow || rect.top < firstBelow.top) {
+      firstBelow = { index, top: rect.top };
+    }
+  }
+
+  return crossingTop?.index ?? firstBelow?.index ?? null;
+}
+
 const ArticleHeader = ({
   title,
   sentenceCount,
@@ -169,14 +205,40 @@ const ReadingVirtualizedRenderer = forwardRef<
       }
       lastRangeKeyRef.current = key;
       onVisibleSentenceRangeChange?.(range);
-      if (range) {
-        trackerRef?.current?.onSentenceView(range.start);
-      }
     },
-    [onVisibleSentenceRangeChange, trackerRef],
+    [onVisibleSentenceRangeChange],
   );
 
-  const handleRangeChanged = useCallback(
+  const publishTopSentenceAnchor = useCallback(() => {
+    const index = getTopSentenceIndexFromContainer(scrollerElementRef.current);
+    if (index !== null) {
+      trackerRef?.current?.setAnchor({ kind: "sentence", index });
+    }
+  }, [trackerRef]);
+
+  const scheduleTopSentenceAnchorPublish = useCallback(() => {
+    window.requestAnimationFrame(publishTopSentenceAnchor);
+  }, [publishTopSentenceAnchor]);
+
+  const releaseRestoreSuppression = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        trackerRef?.current?.setProgressSuppressed(false);
+        publishTopSentenceAnchor();
+      });
+    });
+  }, [publishTopSentenceAnchor, trackerRef]);
+
+  const suppressProgressDuringRestore = useCallback(() => {
+    trackerRef?.current?.setProgressSuppressed(true);
+  }, [trackerRef]);
+
+  const finishRestoreAfterScrollSettles = useCallback(() => {
+    const timer = window.setTimeout(releaseRestoreSuppression, 180);
+    return () => window.clearTimeout(timer);
+  }, [releaseRestoreSuppression]);
+
+  const publishRangeForListRange = useCallback(
     (range: ListRange) => {
       publishVisibleRange(
         getSentenceRangeForNodes(
@@ -185,8 +247,16 @@ const ReadingVirtualizedRenderer = forwardRef<
           range.endIndex,
         ),
       );
+      scheduleTopSentenceAnchorPublish();
     },
-    [normalized.nodes, publishVisibleRange],
+    [normalized.nodes, publishVisibleRange, scheduleTopSentenceAnchorPublish],
+  );
+
+  const handleRangeChanged = useCallback(
+    (range: ListRange) => {
+      publishRangeForListRange(range);
+    },
+    [publishRangeForListRange],
   );
 
   const centerRenderedSentence = useCallback(
@@ -227,9 +297,8 @@ const ReadingVirtualizedRenderer = forwardRef<
         behavior,
       });
       centerRenderedSentence(safeIndex, align, behavior);
-      trackerRef?.current?.onSentenceView(safeIndex);
     },
-    [centerRenderedSentence, normalized.sentenceToNodeIndex, trackerRef],
+    [centerRenderedSentence, normalized.sentenceToNodeIndex],
   );
 
   useEffect(() => {
@@ -238,12 +307,25 @@ const ReadingVirtualizedRenderer = forwardRef<
       return;
     }
 
+    suppressProgressDuringRestore();
     const frame = window.requestAnimationFrame(() => {
       scrollToSentence(resumeIndex, "center", "auto");
     });
+    const cleanupRestore = finishRestoreAfterScrollSettles();
 
-    return () => window.cancelAnimationFrame(frame);
-  }, [articleId, initialSentenceIndex, scrollToSentence]);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      cleanupRestore();
+      trackerRef?.current?.setProgressSuppressed(false);
+    };
+  }, [
+    articleId,
+    finishRestoreAfterScrollSettles,
+    initialSentenceIndex,
+    scrollToSentence,
+    suppressProgressDuringRestore,
+    trackerRef,
+  ]);
 
   useImperativeHandle(
     ref,

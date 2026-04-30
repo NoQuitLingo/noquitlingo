@@ -1,6 +1,7 @@
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import type { CSSProperties, RefObject } from "react";
 
-import type { ContentBlock } from "../content/types";
+import type { ContentBlock, ReadingTrackerRef } from "../content/types";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 interface PageReadingRendererProps {
@@ -8,6 +9,8 @@ interface PageReadingRendererProps {
   title: string;
   filename?: string;
   blocks: ContentBlock[];
+  initialPageIndex?: number;
+  trackerRef?: RefObject<ReadingTrackerRef | null>;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
 }
 
@@ -20,19 +23,101 @@ function getImageAspectRatio(block: ContentBlock): CSSProperties | undefined {
   return { aspectRatio: width / height };
 }
 
+export function getTopPageIndexFromContainer(
+  container: HTMLElement | null,
+): number | null {
+  if (!container) return null;
+
+  const containerRect = container.getBoundingClientRect();
+  const elements = Array.from(
+    container.querySelectorAll<HTMLElement>("[data-page-index]"),
+  );
+  let crossingTop: { index: number; top: number } | null = null;
+  let firstBelow: { index: number; top: number } | null = null;
+
+  for (const element of elements) {
+    const index = Number.parseInt(element.dataset.pageIndex || "", 10);
+    if (!Number.isFinite(index)) continue;
+
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) {
+      continue;
+    }
+
+    if (rect.top <= containerRect.top) {
+      if (!crossingTop || rect.top > crossingTop.top) {
+        crossingTop = { index, top: rect.top };
+      }
+      continue;
+    }
+
+    if (!firstBelow || rect.top < firstBelow.top) {
+      firstBelow = { index, top: rect.top };
+    }
+  }
+
+  return crossingTop?.index ?? firstBelow?.index ?? null;
+}
+
 export default function PageReadingRenderer({
   articleId,
   title,
   filename,
   blocks,
+  initialPageIndex,
+  trackerRef,
   onImageClick,
 }: PageReadingRendererProps) {
+  const articleRef = useRef<HTMLElement | null>(null);
   const imageBlocks = blocks.filter(
     (block) => block.type === "image" && Boolean(block.image_path),
   );
+  const getScrollContainer = useCallback(() => {
+    return articleRef.current?.parentElement ?? articleRef.current;
+  }, []);
+  const publishTopPageAnchor = useCallback(() => {
+    const index = getTopPageIndexFromContainer(getScrollContainer());
+    if (index !== null) {
+      trackerRef?.current?.setAnchor({ kind: "page", index });
+    }
+  }, [getScrollContainer, trackerRef]);
+
+  useEffect(() => {
+    const container = getScrollContainer();
+    if (!container || !trackerRef?.current) return;
+
+    publishTopPageAnchor();
+    container.addEventListener("scroll", publishTopPageAnchor, { passive: true });
+    return () => container.removeEventListener("scroll", publishTopPageAnchor);
+  }, [getScrollContainer, publishTopPageAnchor, trackerRef]);
+
+  useEffect(() => {
+    if (!Number.isFinite(initialPageIndex) || (initialPageIndex ?? 0) <= 0) {
+      return;
+    }
+
+    trackerRef?.current?.setProgressSuppressed(true);
+    const frame = window.requestAnimationFrame(() => {
+      const target = articleRef.current?.querySelector<HTMLElement>(
+        `[data-page-index="${Math.floor(initialPageIndex || 0)}"]`,
+      );
+      target?.scrollIntoView({ behavior: "auto", block: "center" });
+    });
+    const timer = window.setTimeout(() => {
+      trackerRef?.current?.setProgressSuppressed(false);
+      publishTopPageAnchor();
+    }, 180);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      trackerRef?.current?.setProgressSuppressed(false);
+    };
+  }, [initialPageIndex, publishTopPageAnchor, trackerRef]);
 
   return (
     <article
+      ref={articleRef}
       data-testid="page-reading-renderer"
       className="mx-auto flex w-full max-w-5xl flex-col px-3 py-6 sm:px-6 md:px-10 md:py-10"
     >

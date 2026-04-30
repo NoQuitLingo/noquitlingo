@@ -109,7 +109,16 @@ export interface UnclearSentenceInfo {
 
 export interface ReadingTrackerRef {
   sessionId: number | null;
+  setAnchor: (
+    anchor: { kind: "sentence" | "page"; index: number },
+    options?: { immediate?: boolean },
+  ) => void;
+  setProgressSuppressed: (suppressed: boolean) => void;
+  flushProgress: () => Promise<void>;
+  flushActivity: () => Promise<void>;
   onSentenceView: (index: number) => void;
+  onPageView?: (index: number) => void;
+  recordInteraction: () => void;
   onWordClick: () => void;
   onInteraction: () => void;
 }

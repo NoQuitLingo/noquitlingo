@@ -1,16 +1,23 @@
+import type {
+  ContentActivityRequest,
+  ContentAnchor,
+  ContentProgressRequest,
+  ContentProgressResponse,
+} from "@lumoralingo/api";
+
+import {
+  getActiveAccountBackendOrigin,
+  readAccountRegistry,
+} from "../auth/accountProfiles";
 import { trackEvent } from "./analyticsTracker";
 
 const IDLE_THRESHOLD_MS = 30000;
-const JUMP_THRESHOLD = 5;
-const HEARTBEAT_INTERVAL_MS = 10000;
+const PROGRESS_DEBOUNCE_MS = 1000;
+const ACTIVITY_FLUSH_INTERVAL_MS = 30000;
+const PENDING_PROGRESS_KEY_PREFIX = "lumoralingo:content-progress-pending:v1";
 
 interface ArticleSentence {
   text?: string;
-}
-
-interface ArticleBlock {
-  type?: string;
-  sentences?: string[];
 }
 
 interface ReadingArticle {
@@ -18,7 +25,6 @@ interface ReadingArticle {
   source_id?: string;
   source_type?: string;
   title?: string;
-  blocks?: ArticleBlock[];
   sentences?: Array<string | ArticleSentence>;
 }
 
@@ -27,157 +33,272 @@ interface ReadingApiClient {
   put: (path: string, payload: Record<string, unknown>) => Promise<unknown>;
 }
 
-interface StartResponse {
-  success?: boolean;
-  session_id?: number;
+interface PendingContentProgress {
+  source_type: string;
+  source_id: string;
+  anchor: ContentAnchor;
+  saved_at: string;
+  attempt_count: number;
+}
+
+function getStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
+  if (typeof window !== "undefined" && window.localStorage) {
+    return window.localStorage;
+  }
+  if (typeof globalThis.localStorage !== "undefined") {
+    return globalThis.localStorage;
+  }
+  return null;
+}
+
+function encodeKeyPart(value: string): string {
+  return encodeURIComponent(value || "-");
+}
+
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getErrorStatus(error: unknown): number | null {
+  const maybeStatus = (error as { status?: unknown })?.status;
+  if (typeof maybeStatus === "number") {
+    return maybeStatus;
+  }
+  const responseStatus = (error as { response?: { status?: unknown } })?.response
+    ?.status;
+  return typeof responseStatus === "number" ? responseStatus : null;
+}
+
+function normalizeAnchor(anchor: ContentAnchor): ContentAnchor | null {
+  if (!Number.isFinite(anchor.index)) {
+    return null;
+  }
+  return {
+    kind: anchor.kind,
+    index: Math.max(0, Math.floor(anchor.index)),
+  };
 }
 
 export default class ReadingTracker {
+  readonly sessionId: number | null = null;
+
   private api: ReadingApiClient;
-  private article: ReadingArticle;
-  private sessionId: number | null = null;
-  private lastSentenceIdx = 0;
-  private maxSentenceReached = 0;
+  private sourceType: string;
+  private sourceId: string;
+  private title: string;
+  private currentAnchor: ContentAnchor | null = null;
+  private progressDirty = false;
+  private progressTimer: ReturnType<typeof setTimeout> | null = null;
+  private activityTimer: ReturnType<typeof setInterval> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private activeStartTime = Date.now();
   private totalActiveMs = 0;
-  private totalIdleMs = 0;
+  private pendingActivityMs = 0;
   private isActive = true;
-  private idleTimer: ReturnType<typeof setTimeout> | null = null;
-  private jumpCount = 0;
-  private wordClickCount = 0;
-  private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
-  private startNonce = 0;
+  private progressSuppressed = false;
+  private wordClickCount = 0;
 
   constructor(article: ReadingArticle, api: ReadingApiClient) {
     this.api = api;
-    this.article = article;
+    this.sourceType = article.source_type || "epub";
+    this.sourceId = String(article.id || article.source_id || "");
+    this.title = article.title || "";
     this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
   }
 
   async start() {
-    const startNonce = ++this.startNonce;
     this.disposed = false;
-    try {
-      let sentences: string[] = [];
-      if (this.article.blocks && this.article.blocks.length > 0) {
-        this.article.blocks.forEach((block) => {
-          if (block.type === "paragraph" && block.sentences) {
-            sentences.push(...block.sentences);
-          }
-        });
-      } else if (this.article.sentences) {
-        sentences = this.article.sentences.map((sentence) =>
-          typeof sentence === "string" ? sentence : sentence.text || "",
-        );
-      }
+    this.isActive = true;
+    this.activeStartTime = Date.now();
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    this.resetIdleTimer();
+    this.startActivityTimer();
+    trackEvent({
+      event_name: "reading_content_start",
+      module: "reading",
+      action: "start",
+      source_type: this.sourceType,
+      content_id: this.sourceId,
+      attributes: {
+        article_title: this.title,
+      },
+    });
+    return null;
+  }
 
-      const totalWords = sentences.reduce(
-        (sum, sentence) => sum + sentence.split(/\s+/).filter(Boolean).length,
-        0,
-      );
+  setProgressSuppressed(suppressed: boolean) {
+    this.progressSuppressed = suppressed;
+  }
 
-      const response = (await this.api.post("/api/reading/start", {
-        source_type: this.article.source_type || "epub",
-        source_id: this.article.id || this.article.source_id,
-        article_title: this.article.title || "",
-        total_word_count: totalWords,
-        total_sentences: sentences.length,
-      })) as StartResponse;
-
-      if (response.success && response.session_id) {
-        if (this.disposed || startNonce !== this.startNonce) {
-          return null;
-        }
-        this.sessionId = response.session_id;
-        this.startHeartbeat();
-        document.addEventListener(
-          "visibilitychange",
-          this.handleVisibilityChange,
-        );
-        this.resetIdleTimer();
-        trackEvent({
-          event_name: "reading_session_start",
-          module: "reading",
-          action: "start",
-          source_type: this.article.source_type || "epub",
-          content_id: String(this.article.id || this.article.source_id || ""),
-          session_id: String(this.sessionId),
-          attributes: {
-            article_title: this.article.title || "",
-            total_words: totalWords,
-            total_sentences: sentences.length,
-          },
-        });
-        console.log("[ReadingTracker] Session started:", this.sessionId);
-      }
-
-      return this.sessionId;
-    } catch (error) {
-      console.error("[ReadingTracker] Failed to start session:", error);
-      return null;
+  setAnchor(anchor: ContentAnchor, options: { immediate?: boolean } = {}) {
+    const normalized = normalizeAnchor(anchor);
+    if (!normalized || this.disposed) {
+      return;
     }
+
+    this.currentAnchor = normalized;
+    this.recordInteraction();
+    if (this.progressSuppressed) {
+      return;
+    }
+
+    this.progressDirty = true;
+    if (options.immediate) {
+      void this.flushProgress();
+      return;
+    }
+    this.scheduleProgressFlush();
   }
 
   onSentenceView(idx: number | string) {
     const parsedIdx = typeof idx === "string" ? Number.parseInt(idx, 10) : idx;
-    if (Number.isNaN(parsedIdx) || parsedIdx === this.lastSentenceIdx) return;
-
-    const delta = Math.abs(parsedIdx - this.lastSentenceIdx);
-    if (delta > JUMP_THRESHOLD) {
-      this.jumpCount += 1;
-      trackEvent({
-        event_name: "reading_sentence_jump",
-        module: "reading",
-        action: "jump",
-        source_type: this.article.source_type || "epub",
-        content_id: String(this.article.id || this.article.source_id || ""),
-        session_id: this.sessionId ? String(this.sessionId) : undefined,
-        attributes: {
-          from_index: this.lastSentenceIdx,
-          to_index: parsedIdx,
-          delta,
-        },
-      });
-      console.log(
-        "[ReadingTracker] Jump detected:",
-        this.lastSentenceIdx,
-        "->",
-        parsedIdx,
-      );
+    if (!Number.isFinite(parsedIdx)) {
+      return;
     }
+    this.setAnchor({ kind: "sentence", index: parsedIdx });
+  }
 
-    this.lastSentenceIdx = parsedIdx;
-    this.maxSentenceReached = Math.max(this.maxSentenceReached, parsedIdx);
+  onPageView(idx: number | string) {
+    const parsedIdx = typeof idx === "string" ? Number.parseInt(idx, 10) : idx;
+    if (!Number.isFinite(parsedIdx)) {
+      return;
+    }
+    this.setAnchor({ kind: "page", index: parsedIdx });
+  }
+
+  recordInteraction() {
     this.recordActiveTime();
     this.resetIdleTimer();
   }
 
   onInteraction() {
-    this.recordActiveTime();
-    this.resetIdleTimer();
+    this.recordInteraction();
   }
 
   onWordClick() {
     this.wordClickCount += 1;
-    this.recordActiveTime();
-    this.resetIdleTimer();
+    this.recordInteraction();
+    trackEvent({
+      event_name: "reading_word_click",
+      module: "reading",
+      action: "click",
+      source_type: this.sourceType,
+      content_id: this.sourceId,
+    });
+  }
 
-    if (this.sessionId) {
-      trackEvent({
-        event_name: "reading_word_click",
-        module: "reading",
-        action: "click",
-        source_type: this.article.source_type || "epub",
-        content_id: String(this.article.id || this.article.source_id || ""),
-        session_id: String(this.sessionId),
-      });
-      void this.api
-        .post("/api/reading/word-click", { session_id: this.sessionId })
-        .catch((error) => {
-          console.error("[ReadingTracker] Word click failed:", error);
-        });
+  async flushProgress() {
+    if (!this.currentAnchor || !this.progressDirty || this.progressSuppressed) {
+      return;
     }
+
+    if (this.progressTimer) {
+      clearTimeout(this.progressTimer);
+      this.progressTimer = null;
+    }
+
+    const request: ContentProgressRequest = {
+      source_type: this.sourceType,
+      source_id: this.sourceId,
+      anchor: this.currentAnchor,
+    };
+    const pendingKey = this.getPendingProgressKey();
+    this.progressDirty = false;
+
+    try {
+      const response = (await this.api.put(
+        "/api/content/progress",
+        request as unknown as Record<string, unknown>,
+      )) as ContentProgressResponse;
+      getStorage()?.removeItem(pendingKey);
+      if (response?.source_id && response.source_id !== this.sourceId) {
+        this.sourceId = response.source_id;
+      }
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status !== null && status >= 400 && status < 500) {
+        getStorage()?.removeItem(pendingKey);
+        return;
+      }
+      this.storePendingProgress(pendingKey, request);
+    }
+  }
+
+  async flushActivity() {
+    this.recordActiveTime();
+    const seconds = Math.floor(this.pendingActivityMs / 1000);
+    if (seconds <= 0) {
+      return;
+    }
+
+    const request: ContentActivityRequest = {
+      source_type: this.sourceType,
+      source_id: this.sourceId,
+      mode: "reading",
+      local_date: getLocalDateString(),
+      active_seconds_delta: seconds,
+    };
+
+    try {
+      await this.api.post(
+        "/api/content/activity",
+        request as unknown as Record<string, unknown>,
+      );
+    } catch (error) {
+      console.error("[ReadingTracker] Activity flush failed:", error);
+    } finally {
+      this.pendingActivityMs = Math.max(0, this.pendingActivityMs - seconds * 1000);
+    }
+  }
+
+  async dispose() {
+    this.disposed = true;
+    if (this.progressTimer) {
+      clearTimeout(this.progressTimer);
+      this.progressTimer = null;
+    }
+    if (this.activityTimer) {
+      clearInterval(this.activityTimer);
+      this.activityTimer = null;
+    }
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    this.recordActiveTime();
+    await this.flushProgress();
+    await this.flushActivity();
+    trackEvent({
+      event_name: "reading_content_end",
+      module: "reading",
+      action: "end",
+      source_type: this.sourceType,
+      content_id: this.sourceId,
+      duration_ms: this.totalActiveMs,
+      attributes: {
+        word_click_count: this.wordClickCount,
+      },
+    });
+  }
+
+  async end() {
+    await this.dispose();
+    return null;
+  }
+
+  getStats() {
+    return {
+      sessionId: null,
+      currentAnchor: this.currentAnchor,
+      totalActiveSeconds: Math.round(this.totalActiveMs / 1000),
+      pendingActivitySeconds: Math.floor(this.pendingActivityMs / 1000),
+      wordClickCount: this.wordClickCount,
+    };
   }
 
   private handleVisibilityChange() {
@@ -188,17 +309,27 @@ export default class ReadingTracker {
         clearTimeout(this.idleTimer);
         this.idleTimer = null;
       }
-    } else {
-      this.isActive = true;
-      this.activeStartTime = Date.now();
-      this.resetIdleTimer();
+      void this.flushProgress();
+      void this.flushActivity();
+      return;
     }
+
+    this.isActive = true;
+    this.activeStartTime = Date.now();
+    this.resetIdleTimer();
   }
 
   private recordActiveTime() {
-    if (!this.isActive) return;
+    if (!this.isActive) {
+      return;
+    }
+
     const now = Date.now();
-    this.totalActiveMs += now - this.activeStartTime;
+    const elapsed = Math.max(0, now - this.activeStartTime);
+    if (elapsed > 0) {
+      this.totalActiveMs += elapsed;
+      this.pendingActivityMs += elapsed;
+    }
     this.activeStartTime = now;
   }
 
@@ -215,102 +346,64 @@ export default class ReadingTracker {
     this.idleTimer = setTimeout(() => {
       this.recordActiveTime();
       this.isActive = false;
-      this.totalIdleMs += IDLE_THRESHOLD_MS;
     }, IDLE_THRESHOLD_MS);
   }
 
-  private startHeartbeat() {
-    this.heartbeatInterval = setInterval(() => {
-      void this.sendHeartbeat();
-    }, HEARTBEAT_INTERVAL_MS);
+  private startActivityTimer() {
+    if (this.activityTimer) {
+      clearInterval(this.activityTimer);
+    }
+    this.activityTimer = setInterval(() => {
+      void this.flushActivity();
+    }, ACTIVITY_FLUSH_INTERVAL_MS);
   }
 
-  private async sendHeartbeat() {
-    if (!this.sessionId) return;
+  private scheduleProgressFlush() {
+    if (this.progressTimer) {
+      clearTimeout(this.progressTimer);
+    }
+    this.progressTimer = setTimeout(() => {
+      void this.flushProgress();
+    }, PROGRESS_DEBOUNCE_MS);
+  }
 
-    this.recordActiveTime();
+  private getPendingProgressKey(): string {
+    const registry = readAccountRegistry();
+    const accountId = registry.activeAccountId || "anonymous";
+    const backendOrigin = getActiveAccountBackendOrigin() || "default";
+    return [
+      PENDING_PROGRESS_KEY_PREFIX,
+      encodeKeyPart(accountId),
+      encodeKeyPart(backendOrigin),
+      encodeKeyPart(this.sourceType),
+      encodeKeyPart(this.sourceId),
+    ].join(":");
+  }
+
+  private storePendingProgress(
+    pendingKey: string,
+    request: ContentProgressRequest,
+  ) {
+    const storage = getStorage();
+    if (!storage) {
+      return;
+    }
+
+    let previousAttempts = 0;
     try {
-      await this.api.put("/api/reading/heartbeat", {
-        session_id: this.sessionId,
-        current_sentence_index: this.lastSentenceIdx,
-        max_sentence_reached: this.maxSentenceReached,
-        total_active_seconds: Math.round(this.totalActiveMs / 1000),
-        total_idle_seconds: Math.round(this.totalIdleMs / 1000),
-        scroll_jump_count: this.jumpCount,
-      });
-    } catch (error) {
-      console.error("[ReadingTracker] Heartbeat failed:", error);
-    }
-  }
-
-  async end() {
-    this.disposed = true;
-    this.startNonce += 1;
-
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
+      const previous = JSON.parse(
+        storage.getItem(pendingKey) || "null",
+      ) as PendingContentProgress | null;
+      previousAttempts = previous?.attempt_count || 0;
+    } catch {
+      previousAttempts = 0;
     }
 
-    if (this.idleTimer) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
-    }
-
-    document.removeEventListener(
-      "visibilitychange",
-      this.handleVisibilityChange,
-    );
-    this.recordActiveTime();
-
-    if (!this.sessionId) {
-      console.log("[ReadingTracker] No session to end");
-      return null;
-    }
-
-    try {
-      const response = await this.api.post("/api/reading/end", {
-        session_id: this.sessionId,
-        current_sentence_index: this.lastSentenceIdx,
-        max_sentence_reached: this.maxSentenceReached,
-        total_active_seconds: Math.round(this.totalActiveMs / 1000),
-        total_idle_seconds: Math.round(this.totalIdleMs / 1000),
-        scroll_jump_count: this.jumpCount,
-      });
-
-      trackEvent({
-        event_name: "reading_session_end",
-        module: "reading",
-        action: "end",
-        source_type: this.article.source_type || "epub",
-        content_id: String(this.article.id || this.article.source_id || ""),
-        session_id: String(this.sessionId),
-        duration_ms: this.totalActiveMs,
-        attributes: {
-          max_sentence_reached: this.maxSentenceReached,
-          total_active_seconds: Math.round(this.totalActiveMs / 1000),
-          total_idle_seconds: Math.round(this.totalIdleMs / 1000),
-          scroll_jump_count: this.jumpCount,
-          word_click_count: this.wordClickCount,
-        },
-      });
-
-      console.log("[ReadingTracker] Session ended:", response);
-      return response;
-    } catch (error) {
-      console.error("[ReadingTracker] Failed to end session:", error);
-      return null;
-    }
-  }
-
-  getStats() {
-    return {
-      sessionId: this.sessionId,
-      maxSentenceReached: this.maxSentenceReached,
-      totalActiveSeconds: Math.round(this.totalActiveMs / 1000),
-      totalIdleSeconds: Math.round(this.totalIdleMs / 1000),
-      jumpCount: this.jumpCount,
-      wordClickCount: this.wordClickCount,
+    const pending: PendingContentProgress = {
+      ...request,
+      saved_at: new Date().toISOString(),
+      attempt_count: previousAttempts + 1,
     };
+    storage.setItem(pendingKey, JSON.stringify(pending));
   }
 }

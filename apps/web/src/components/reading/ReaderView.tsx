@@ -14,6 +14,7 @@ import {
 import MemoizedSentence from "./MemoizedSentence";
 import MemoizedImage from "./MemoizedImage";
 import ReadingVirtualizedRenderer, {
+  getTopSentenceIndexFromContainer,
   type ReadingVirtualizedRendererHandle,
 } from "./ReadingVirtualizedRenderer";
 import PageReadingRenderer from "./PageReadingRenderer";
@@ -184,6 +185,16 @@ const ReaderView = ({
     setShowBackToTop(false);
   }, [article.id]);
 
+  const publishFallbackTopSentenceAnchor = useCallback(() => {
+    if (useVirtualRenderer) {
+      return;
+    }
+    const index = getTopSentenceIndexFromContainer(mainRef.current);
+    if (index !== null) {
+      trackerRef?.current?.setAnchor({ kind: "sentence", index });
+    }
+  }, [trackerRef, useVirtualRenderer]);
+
   // Progressive loading: Intersection Observer to load more sentences
   useEffect(() => {
     if (isPageReader) return;
@@ -208,44 +219,32 @@ const ReaderView = ({
     return () => observer.disconnect();
   }, [totalContentCount, setVisibleCount, article, renderer, isPageReader]);
 
-  // Track sentence visibility for reading stats
+  // Track top semantic sentence anchor for non-virtualized fallback readers.
   useEffect(() => {
     if (!readerChromeState.canUseSentenceTracker) return;
+    if (useVirtualRenderer) return;
     if (renderer) return; // Renderer handles its own tracking
     if ((!article?.sentences && !article?.blocks) || !trackerRef?.current)
       return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting && trackerRef.current) {
-            const target = entry.target as HTMLElement;
-            const idx = target.dataset.sentenceIdx;
-            if (idx) {
-              const parsed = Number.parseInt(idx, 10);
-              if (!Number.isNaN(parsed)) {
-                trackerRef.current.onSentenceView(parsed);
-              }
-            }
-          }
-        });
-      },
-      { rootMargin: "0px", threshold: 0.5 },
-    );
+    const container = mainRef.current;
+    if (!container) return;
 
-    const sentenceEls = document.querySelectorAll<HTMLElement>(
-      "[data-sentence-idx]",
-    );
-    sentenceEls.forEach((el) => observer.observe(el));
+    publishFallbackTopSentenceAnchor();
+    container.addEventListener("scroll", publishFallbackTopSentenceAnchor, {
+      passive: true,
+    });
 
-    return () => observer.disconnect();
+    return () =>
+      container.removeEventListener("scroll", publishFallbackTopSentenceAnchor);
   }, [
-    totalContentCount,
     visibleCount,
     trackerRef,
     article,
     renderer,
+    publishFallbackTopSentenceAnchor,
     readerChromeState.canUseSentenceTracker,
+    useVirtualRenderer,
   ]);
 
   // Collocation loading: Load collocations for visible sentences
@@ -467,6 +466,15 @@ const ReaderView = ({
       setVisibleCount((prev) => Math.max(prev, requiredVisibleCount));
     }
 
+    trackerRef?.current?.setProgressSuppressed(true);
+
+    const releaseSuppression = () => {
+      window.setTimeout(() => {
+        trackerRef?.current?.setProgressSuppressed(false);
+        publishFallbackTopSentenceAnchor();
+      }, 180);
+    };
+
     const tryScroll = () => {
       const container = mainRef.current;
       const sentenceEl = container?.querySelector<HTMLElement>(
@@ -476,8 +484,8 @@ const ReaderView = ({
         return false;
       }
       sentenceEl.scrollIntoView({ behavior: "auto", block: "center" });
-      trackerRef?.current?.onSentenceView(resumeIndex);
       resumedArticleIdRef.current = article.id;
+      releaseSuppression();
       return true;
     };
 
@@ -490,10 +498,16 @@ const ReaderView = ({
       attempts += 1;
       if (tryScroll() || attempts >= 20) {
         window.clearInterval(timer);
+        if (attempts >= 20) {
+          releaseSuppression();
+        }
       }
     }, 120);
 
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      trackerRef?.current?.setProgressSuppressed(false);
+    };
   }, [
     article.id,
     article.metadata,
@@ -503,6 +517,7 @@ const ReaderView = ({
     trackerRef,
     isPageReader,
     useVirtualRenderer,
+    publishFallbackTopSentenceAnchor,
   ]);
 
   // Event delegation: handle clicks on article container
@@ -784,6 +799,7 @@ const ReaderView = ({
               title={article.title}
               filename={article.metadata?.filename}
               blocks={blocksForDisplay}
+              trackerRef={trackerRef}
               onImageClick={onImageClick}
             />
           ) : useVirtualRenderer ? (
