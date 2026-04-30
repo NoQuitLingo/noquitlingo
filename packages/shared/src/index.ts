@@ -10,6 +10,7 @@ export * from "./utils/contentProgressEvents";
 export * from "./utils/performanceGranularity";
 export * from "./utils/sentenceStudyCapabilities";
 export * from "./utils/contentReaderMode";
+export * from "./utils/continueDisplay";
 
 // Platform adapter
 export * from "./platform";

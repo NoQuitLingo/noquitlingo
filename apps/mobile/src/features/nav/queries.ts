@@ -26,6 +26,7 @@ type ContinueApiItem = {
     | "audiobook_timeline";
   title: string;
   subtitle?: string;
+  chapter_title?: string | null;
   cover_image_url?: string | null;
   progress_percent?: number | null;
   updated_at?: string | null;

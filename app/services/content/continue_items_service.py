@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Any, Optional, cast
 from urllib.parse import quote
@@ -64,6 +65,71 @@ def _book_maps() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     return by_id, by_filename
 
 
+def _clean_epub_chapter_title(value: Any, unit_index: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+
+    title = value.strip()
+    if not title:
+        return None
+
+    fallback = f"Chapter {unit_index + 1}"
+    if title.casefold() == fallback.casefold():
+        return None
+
+    prefix_match = re.match(
+        r"^chapter\s+\d+\s*[:.-]\s*(.+)$",
+        title,
+        re.IGNORECASE,
+    )
+    if prefix_match:
+        title = prefix_match.group(1).strip()
+
+    return title or None
+
+
+def _get_epub_articles_for_continue(
+    provider: EpubProvider,
+    article_cache: dict[str, list[dict[str, Any]]],
+    candidate: str,
+) -> list[dict[str, Any]]:
+    if candidate in article_cache:
+        return article_cache[candidate]
+
+    try:
+        articles = provider.get_articles(candidate)
+    except Exception:
+        articles = []
+
+    article_cache[candidate] = articles
+    return articles
+
+
+def _epub_chapter_title(
+    provider: EpubProvider,
+    article_cache: dict[str, list[dict[str, Any]]],
+    book: dict[str, Any],
+    item_id: str,
+    unit_index: int,
+) -> str | None:
+    candidates: list[str] = []
+    for value in (item_id, book.get("id"), book.get("filename")):
+        if isinstance(value, str) and value and value not in candidates:
+            candidates.append(value)
+
+    for candidate in candidates:
+        articles = _get_epub_articles_for_continue(provider, article_cache, candidate)
+        if 0 <= unit_index < len(articles):
+            title = _clean_epub_chapter_title(
+                articles[unit_index].get("title"),
+                unit_index,
+            )
+            if title:
+                return title
+
+    return None
+
+
 async def _epub_cursor_supports_sentence_study(content_id: str) -> bool:
     parsed = parse_source_id(content_id)
     if not parsed or parsed.source_type != "epub":
@@ -106,6 +172,8 @@ async def _build_epub_continue_items(
         return items
 
     books_by_id, books_by_filename = _book_maps()
+    epub_provider = EpubProvider()
+    article_cache: dict[str, list[dict[str, Any]]] = {}
     for epub_cursor in epub_cursors:
         if not epub_cursor.content_id:
             continue
@@ -136,7 +204,16 @@ async def _build_epub_continue_items(
         )
         mode = "sentence_study" if supports_sentence_study else "reading"
 
+        chapter_title = _epub_chapter_title(
+            epub_provider,
+            article_cache,
+            book,
+            parsed.item_id,
+            parsed.unit_index,
+        )
         unit_label = f"Chapter {parsed.unit_index + 1}"
+        if chapter_title:
+            unit_label = f"{unit_label}: {chapter_title}"
 
         subtitle_prefix = (
             "Continue in Sentence Study"
@@ -161,6 +238,7 @@ async def _build_epub_continue_items(
                 "mode": mode,
                 "title": (book or {}).get("title") or f"EPUB {parsed.item_id}",
                 "subtitle": subtitle,
+                "chapter_title": chapter_title,
                 "cover_image_url": (book or {}).get("thumbnail_url"),
                 "progress_percent": progress_percent,
                 "updated_at": _iso(epub_cursor.updated_at),

@@ -1,0 +1,33 @@
+type ContinueDisplayRecord = {
+  source_type?: string;
+  title?: unknown;
+  subtitle?: unknown;
+  chapter_title?: unknown;
+};
+
+const safeText = (value: unknown, fallback: string) => {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return trimmed || fallback;
+};
+
+export const getEpubContinueChapterDisplay = (subtitle: unknown) => {
+  if (typeof subtitle !== "string") return null;
+
+  const match = subtitle.trim().match(/Chapter\s+\d+:\s*(.+)$/i);
+  return match?.[1]?.trim() || null;
+};
+
+export const getContinueDisplayText = (record: ContinueDisplayRecord) => {
+  const sourceTitle = safeText(record.title, "Untitled");
+  const subtitle = safeText(record.subtitle, "Continue learning");
+  const payloadChapterTitle = safeText(record.chapter_title, "");
+  const chapterDisplay =
+    record.source_type === "epub"
+      ? payloadChapterTitle || getEpubContinueChapterDisplay(record.subtitle)
+      : null;
+
+  return chapterDisplay
+    ? { title: chapterDisplay, subtitle: sourceTitle }
+    : { title: sourceTitle, subtitle };
+};

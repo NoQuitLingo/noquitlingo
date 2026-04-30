@@ -29,6 +29,7 @@ import {
 import { useCurrentUser } from "@lumoralingo/store";
 import {
   canOpenSentenceStudySourceMode,
+  getContinueDisplayText,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -543,24 +544,13 @@ export default function NavScreen() {
         }
       }
 
-      let subtitle = safeTitle(record.subtitle, "Continue learning");
-      if (
-        record.source_type === "epub" &&
-        typeof record.subtitle === "string"
-      ) {
-        const chapterTitleMatch = record.subtitle.match(
-          /Chapter\s+\d+:\s*(.+)$/,
-        );
-        if (chapterTitleMatch?.[1]) {
-          subtitle = chapterTitleMatch[1].trim();
-        }
-      }
+      const displayText = getContinueDisplayText(record);
 
       return {
         id: record.id,
-        title: safeTitle(record.title),
+        title: displayText.title,
         type: typeLabel,
-        subtitle,
+        subtitle: displayText.subtitle,
         modeBadge,
         chapterBadge,
         ...(typeof record.progress_percent === "number"

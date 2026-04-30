@@ -10,6 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
   canOpenSentenceStudySourceMode,
+  getContinueDisplayText,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -143,6 +144,7 @@ interface ContinueApiItem {
     | "audiobook_timeline";
   title: string;
   subtitle?: string;
+  chapter_title?: string | null;
   cover_image_url?: string | null;
   progress_percent?: number | null;
   updated_at?: string | null;
@@ -1041,34 +1043,13 @@ export default function NavDashboard() {
         }
       }
 
-      const sourceTitle = safeTitle(record.title);
-      let subtitle = safeTitle(record.subtitle, "Continue learning");
-      let chapterTitle: string | null = null;
-      if (
-        record.source_type === "epub" &&
-        typeof record.subtitle === "string"
-      ) {
-        const chapterTitleMatch = record.subtitle.match(
-          /Chapter\s+\d+:\s*(.+)$/,
-        );
-        if (chapterTitleMatch?.[1]) {
-          chapterTitle = chapterTitleMatch[1].trim();
-          subtitle = chapterTitle;
-        }
-      }
-
-      const title =
-        record.source_type === "epub" && chapterTitle
-          ? chapterTitle
-          : sourceTitle;
-      const detailSubtitle =
-        record.source_type === "epub" && chapterTitle ? sourceTitle : subtitle;
+      const displayText = getContinueDisplayText(record);
 
       return {
         id: record.id,
-        title,
+        title: displayText.title,
         type: typeLabel,
-        subtitle: detailSubtitle,
+        subtitle: displayText.subtitle,
         modeBadge,
         chapterBadge,
         ...(typeof record.progress_percent === "number"

@@ -115,3 +115,58 @@ async def test_epub_continue_downgrades_unsupported_sentence_study_cursor(
     assert items[0]["mode"] == "reading"
     assert items[0]["subtitle"] == "Continue in Reading - Chapter 1"
     assert items[0]["path"] == "/reading?source_id=epub%3Afixed-book%3A0"
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_includes_chapter_title_when_available(
+    db_session, monkeypatch
+):
+    user_id = "epub_continue_chapter_title"
+    source_id = "epub:titled-book:1"
+
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=30,
+            duration_seconds=120,
+            is_finished=False,
+            last_mode="reading",
+        )
+    )
+    await db_session.commit()
+
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {
+                "titled-book": {
+                    "id": "titled-book",
+                    "filename": "titled-book.epub",
+                    "title": "The Titled Book",
+                    "thumbnail_url": None,
+                }
+            },
+            {},
+        ),
+    )
+
+    class FakeEpubProvider:
+        def get_articles(self, _filename_or_id):
+            return [
+                {"title": "Opening Note"},
+                {"title": "A Scandal in Bohemia"},
+            ]
+
+    monkeypatch.setattr(continue_items_service, "EpubProvider", FakeEpubProvider)
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["title"] == "The Titled Book"
+    assert items[0]["chapter_title"] == "A Scandal in Bohemia"
+    assert items[0]["subtitle"] == (
+        "Continue in Reading - Chapter 2: A Scandal in Bohemia"
+    )
