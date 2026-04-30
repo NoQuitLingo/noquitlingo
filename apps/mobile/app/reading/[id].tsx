@@ -77,6 +77,7 @@ import {
   formatLookupButtonLabel,
   getReadingLookupTriggerStyle,
 } from "../../src/features/reading/readingHeader";
+import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
 import {
   getReaderLoadRestorePlan,
   getResumeSentenceIndex,
@@ -151,6 +152,10 @@ function ReadingScreen() {
   const { collocationsMap, loadCollocations } = useCollocationLoader({
     enabled: !!article,
   });
+  const readingSentenceStudySourceId = useMemo(
+    () => resolveReadingSentenceStudySourceId(article, id),
+    [article, id],
+  );
 
   // State
   const [showHighlights, setShowHighlights] = useState(true);
@@ -1029,45 +1034,28 @@ function ReadingScreen() {
           </View>
         </View>
 
-        <TouchableOpacity
-          className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
-          onPress={() => {
-            // Construct source_id from article or URL params
-            let studySourceId: string;
-
-            if (article?.source_id) {
-              studySourceId = article.source_id;
-            } else if (id && id.startsWith("epub:")) {
-              // Construct from current URL id
-              studySourceId = id;
-            } else if (
-              article?.metadata?.filename &&
-              article?.id !== undefined
-            ) {
-              // Fallback: construct from metadata
-              studySourceId = `epub:${article.metadata.filename}:${article.id}`;
-            } else {
-              console.error(
-                "[ReadingScreen] Cannot determine source_id for study",
+        {readingSentenceStudySourceId && (
+          <TouchableOpacity
+            className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
+            onPress={() => {
+              router.push(
+                `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
               );
-              return;
-            }
-
-            router.push(`/study/${encodeURIComponent(studySourceId)}`);
-            trackEvent({
-              event_name: "reading_open_sentence_study",
-              module: "reading",
-              action: "open_sentence_study",
-              source_type: "reading",
-              content_id: studySourceId,
-            });
-          }}
-        >
-          <GraduationCap color="#ffffff" size={15} />
-          <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
-            Study
-          </Text>
-        </TouchableOpacity>
+              trackEvent({
+                event_name: "reading_open_sentence_study",
+                module: "reading",
+                action: "open_sentence_study",
+                source_type: "reading",
+                content_id: readingSentenceStudySourceId,
+              });
+            }}
+          >
+            <GraduationCap color="#ffffff" size={15} />
+            <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
+              Study
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <View

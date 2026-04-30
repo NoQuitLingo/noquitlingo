@@ -751,6 +751,7 @@ export default function StudyScreen() {
     handleClear,
     studyHighlights,
     collocations,
+    errorMessage,
   } = useSentenceStudy(sourceId);
 
   const collocationDisplayLevel = useSettingsStore(
@@ -934,6 +935,27 @@ export default function StudyScreen() {
         {view === "LOADING" && (
           <View className="flex-1 justify-center items-center">
             <ActivityIndicator color="#1b1f24" size="large" />
+          </View>
+        )}
+
+        {view === "ERROR" && (
+          <View className="flex-1 justify-center items-center p-6">
+            <Text className="text-accent-warning text-center mb-4 font-bold">
+              Sentence Study unavailable
+            </Text>
+            <Text className="text-text-muted text-center mb-6">
+              {errorMessage ||
+                "This content cannot be opened in Sentence Study."}
+            </Text>
+            <TouchableOpacity
+              className="bg-accent-primary/10 px-6 py-3 rounded-full border border-accent-primary/30"
+              style={nativeWindFallbacks.primarySoft}
+              onPress={() =>
+                router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+              }
+            >
+              <Text className="text-accent-primary font-bold">Go to Sources</Text>
+            </TouchableOpacity>
           </View>
         )}
 

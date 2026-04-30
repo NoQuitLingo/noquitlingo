@@ -64,6 +64,28 @@ def _book_maps() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     return by_id, by_filename
 
 
+async def _epub_cursor_supports_sentence_study(content_id: str) -> bool:
+    parsed = parse_source_id(content_id)
+    if not parsed or parsed.source_type != "epub":
+        return False
+    try:
+        bundle = await content_service.get_content(
+            SourceType.EPUB,
+            source_item_id=parsed.item_id,
+            chapter_index=parsed.unit_index,
+        )
+    except Exception:
+        return False
+
+    metadata = getattr(bundle, "metadata", None)
+    if not isinstance(metadata, dict):
+        return True
+    capabilities = metadata.get("capabilities")
+    if not isinstance(capabilities, dict):
+        return True
+    return capabilities.get("supports_sentence_study") is not False
+
+
 async def _build_epub_continue_items(
     db: AsyncSession,
     user_id: str,
@@ -106,9 +128,13 @@ async def _build_epub_continue_items(
         if not book:
             continue
 
-        mode = (
-            "sentence_study" if epub_cursor.last_mode == "sentence_study" else "reading"
+        wants_sentence_study = epub_cursor.last_mode == "sentence_study"
+        supports_sentence_study = (
+            await _epub_cursor_supports_sentence_study(epub_cursor.content_id)
+            if wants_sentence_study
+            else False
         )
+        mode = "sentence_study" if supports_sentence_study else "reading"
 
         unit_label = f"Chapter {parsed.unit_index + 1}"
 

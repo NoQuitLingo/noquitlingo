@@ -22,6 +22,7 @@ import CollocationDifficultySwitch from "../content/shared/CollocationDifficulty
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
+import { isSentenceStudyCapableBundle } from "@lumoralingo/shared";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import type { SentenceRange } from "./readingNodes";
 
@@ -33,7 +34,10 @@ interface ReadingArticle extends ContentBundle {
   id: string;
   title: string;
   sentence_count?: number;
-  metadata?: Record<string, unknown> & { filename?: string };
+  metadata?: Record<string, unknown> & {
+    filename?: string;
+    capabilities?: { supports_sentence_study?: boolean };
+  };
   sentences?: Array<string | SentenceItem>;
   knownWords?: Set<string>;
 }
@@ -122,6 +126,7 @@ const ReaderView = ({
     });
     return sentences;
   }, [blocksForDisplay]);
+  const canOpenSentenceStudy = isSentenceStudyCapableBundle(article);
 
   const handleScrollToTop = useCallback(() => {
     if (useVirtualRenderer) {
@@ -687,20 +692,22 @@ const ReaderView = ({
           </button>
 
           {/* Deep Study Button */}
-          <button
-            onClick={() => {
-              navigate(
-                `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
-              );
-            }}
-            className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-text-inverse font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
-            title="Study this article sentence by sentence"
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-              Study
-            </span>
-          </button>
+          {canOpenSentenceStudy && (
+            <button
+              onClick={() => {
+                navigate(
+                  `/sentence-study?source_id=${encodeURIComponent(article.id)}`,
+                );
+              }}
+              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-accent-primary text-text-inverse font-medium hover:bg-accent-primary/90 shadow-lg shadow-accent-primary/20 transition-all active:scale-95"
+              title="Study this article sentence by sentence"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                Study
+              </span>
+            </button>
+          )}
         </div>
       </header>
 

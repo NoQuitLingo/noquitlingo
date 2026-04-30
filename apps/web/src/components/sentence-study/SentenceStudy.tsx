@@ -19,7 +19,12 @@ import sentenceStudyApi from "./api";
 import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
-import { useWordExplainer } from "@lumoralingo/shared";
+import {
+  getSentenceStudySentenceCount,
+  isSentenceStudyCapableArticle,
+  isSentenceStudyCapableBundle,
+  useWordExplainer,
+} from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
@@ -57,6 +62,9 @@ interface ArticleItem {
   sentence_count: number;
   last_read?: string;
   last_studied_at?: string;
+  content_profile?: string;
+  progress_unit?: string;
+  capabilities?: { supports_sentence_study?: boolean };
 }
 
 interface SentenceObj {
@@ -75,6 +83,7 @@ interface CurrentArticle {
   sentence_count?: number;
   sentences?: Array<string | SentenceObj>;
   blocks?: ArticleBlock[];
+  metadata?: { capabilities?: { supports_sentence_study?: boolean } };
   highlightSet?: Set<string>;
 }
 
@@ -341,7 +350,7 @@ const SentenceStudy = () => {
     async (bookId: string) => {
       const data = await sentenceStudyApi.getArticles(bookId);
       const refreshed = ((data.units || []) as ArticleItem[]).filter(
-        (article) => article.sentence_count > 0,
+        isSentenceStudyCapableArticle,
       );
       return sortArticlesByActivity(refreshed);
     },
@@ -363,7 +372,7 @@ const SentenceStudy = () => {
       const itemId = book.id || book.filename || bookId;
       const data = await sentenceStudyApi.getArticles(itemId);
       const articlesList = ((data.units || []) as ArticleItem[]).filter(
-        (article) => article.sentence_count > 0,
+        isSentenceStudyCapableArticle,
       );
       const sorted = sortArticlesByActivity(articlesList);
       setArticles(sorted);
@@ -431,7 +440,7 @@ const SentenceStudy = () => {
             await sentenceStudyApi.getArticles(selectedBookId);
           const filtered = (
             (selectedArticles.units || []) as ArticleItem[]
-          ).filter((article) => article.sentence_count > 0);
+          ).filter(isSentenceStudyCapableArticle);
           const sorted = sortArticlesByActivity(filtered);
           setArticles(sorted);
           setView(VIEW_STATES.ARTICLE_LIST);
@@ -458,7 +467,7 @@ const SentenceStudy = () => {
           const articlesData =
             await sentenceStudyApi.getArticles(defaultBookId);
           const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
-            (article) => article.sentence_count > 0,
+            isSentenceStudyCapableArticle,
           );
           const sorted = sortArticlesByActivity(filtered);
           setArticles(sorted);
@@ -480,7 +489,7 @@ const SentenceStudy = () => {
             const articlesData = await sentenceStudyApi.getArticles(itemId);
             const filtered = (
               (articlesData.units || []) as ArticleItem[]
-            ).filter((article) => article.sentence_count > 0);
+            ).filter(isSentenceStudyCapableArticle);
             const sorted = sortArticlesByActivity(filtered);
             setArticles(sorted);
 
@@ -508,7 +517,7 @@ const SentenceStudy = () => {
             const articlesData = await sentenceStudyApi.getArticles(itemId);
             const filtered = (
               (articlesData.units || []) as ArticleItem[]
-            ).filter((article) => article.sentence_count > 0);
+            ).filter(isSentenceStudyCapableArticle);
             const sorted = sortArticlesByActivity(filtered);
             setArticles(sorted);
 
@@ -653,6 +662,21 @@ const SentenceStudy = () => {
         return;
       }
 
+      const totalSentences = getSentenceStudySentenceCount(article);
+      if (!isSentenceStudyCapableBundle(article)) {
+        setCurrentArticle(null);
+        setCurrentIndex(0);
+        setWordClicks([]);
+        setOverviewStreamContent("");
+        setOverview(null);
+        setView(VIEW_STATES.ARTICLE_LIST);
+        addToast(
+          "This content is not available for Sentence Study. Open it in Reading instead.",
+          "warning",
+        );
+        return;
+      }
+
       article.highlightSet = buildHighlightSetForArticle(article);
       setCurrentArticle(article);
       setProgress({
@@ -666,8 +690,6 @@ const SentenceStudy = () => {
       setOverviewStreamContent("");
       setOverview(null);
 
-      const totalSentences =
-        article.sentence_count || article.sentences?.length || 0;
       if (
         (progressData.current_index ?? 0) >= totalSentences &&
         totalSentences > 0

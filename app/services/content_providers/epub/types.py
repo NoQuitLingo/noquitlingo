@@ -28,6 +28,7 @@ class EpubPackage:
     opf_path: str
     opf_dir: str
     title: str | None
+    layout: str | None
     manifest: dict[str, EpubManifestResource]
     resources_by_path: dict[str, EpubManifestResource]
     spine: list[EpubSpineItem]

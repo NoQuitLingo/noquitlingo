@@ -206,7 +206,15 @@ def list_epub_articles(filename: Optional[str] = None):
                 continue
 
             sentence_count = provider.get_block_sentence_count(article)
-            if sentence_count < 3:
+            content_profile = content_catalog_service.get_article_content_profile(
+                article, sentence_count
+            )
+            progress_unit = article.get(
+                "progress_unit"
+            ) or content_catalog_service.get_article_progress_unit(content_profile)
+            if not content_catalog_service.should_include_article_unit(
+                sentence_count, content_profile
+            ):
                 continue
 
             preview_sentences = provider.split_sentences(full_text)
@@ -221,6 +229,11 @@ def list_epub_articles(filename: Optional[str] = None):
                     "preview": preview,
                     "source_id": f"epub:{source_item_id}:{i}",
                     "sentence_count": sentence_count,
+                    "content_profile": content_profile,
+                    "progress_unit": progress_unit,
+                    "capabilities": content_catalog_service.build_article_capabilities(
+                        content_profile
+                    ),
                 }
             )
 

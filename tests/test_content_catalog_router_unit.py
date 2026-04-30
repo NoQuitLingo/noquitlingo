@@ -150,6 +150,17 @@ def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
             return [
                 {"is_toc": True, "full_text": "skip"},
                 {"title": "Too Short", "full_text": "x"},
+                {
+                    "title": "Image Page",
+                    "full_text": "Panel",
+                    "raw_images": [{"path": "images/panel.jpg"}],
+                },
+                {
+                    "title": "Fixed Page",
+                    "full_text": "One panel.",
+                    "content_profile": "fixed_layout",
+                    "progress_unit": "region",
+                },
                 {"title": "Good", "full_text": "Sentence one. Sentence two."},
                 {"title": "No Split", "full_text": "y" * 210},
             ]
@@ -157,6 +168,10 @@ def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
         def get_block_sentence_count(self, article):
             if article.get("title") == "Too Short":
                 return 2
+            if article.get("title") == "Image Page":
+                return 0
+            if article.get("title") == "Fixed Page":
+                return 1
             if article.get("title") == "No Split":
                 return 3
             return 4
@@ -170,9 +185,19 @@ def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
 
     data = router.list_epub_articles()
     assert data["filename"] == "book-id"
-    assert data["total_articles"] == 2
-    assert data["articles"][0]["preview"] == "Sentence one"
-    assert data["articles"][1]["preview"].endswith("...")
+    assert data["total_articles"] == 4
+    image_page = next(a for a in data["articles"] if a["title"] == "Image Page")
+    assert image_page["sentence_count"] == 0
+    assert image_page["content_profile"] == "image_pages"
+    assert image_page["progress_unit"] == "page"
+    assert image_page["capabilities"]["supports_sentence_study"] is False
+    fixed_page = next(a for a in data["articles"] if a["title"] == "Fixed Page")
+    assert fixed_page["sentence_count"] == 1
+    assert fixed_page["content_profile"] == "fixed_layout"
+    assert fixed_page["progress_unit"] == "region"
+    assert fixed_page["capabilities"]["supports_sentence_study"] is False
+    assert data["articles"][2]["preview"] == "Sentence one"
+    assert data["articles"][3]["preview"].endswith("...")
 
 
 def test_list_epub_articles_empty_and_error_paths(monkeypatch):
@@ -224,10 +249,16 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
                 {"title": "B", "full_text": "B"},
                 {"title": "C", "full_text": "C"},
                 {"title": "D", "full_text": "D"},
+                {
+                    "title": "E",
+                    "full_text": "E",
+                    "content_profile": "fixed_layout",
+                    "progress_unit": "region",
+                },
             ]
 
         def get_block_sentence_count(self, article):
-            return {"A": 2, "B": 5, "C": 4, "D": 6}[article["title"]]
+            return {"A": 2, "B": 5, "C": 4, "D": 6, "E": 1}[article["title"]]
 
         def split_sentences(self, full_text):
             return [f"{full_text} preview"]
@@ -290,11 +321,12 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     )
     result = await router.list_epub_articles_with_status("book-1", "u1", db)
 
-    assert result["total_articles"] == 3
+    assert result["total_articles"] == 4
     statuses = {a["title"]: a["status"] for a in result["articles"]}
     assert statuses["B"] == "in_progress"
     assert statuses["C"] == "completed"
     assert statuses["D"] == "completed"
+    assert statuses["E"] == "new"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
     assert b["topics"] == ["topic-b"]
@@ -306,6 +338,11 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert c["reading_progress"]["total"] == 4
     assert c["topics"] == []
     assert c["difficulty_hint"] == ""
+
+    e = next(a for a in result["articles"] if a["title"] == "E")
+    assert e["content_profile"] == "fixed_layout"
+    assert e["progress_unit"] == "region"
+    assert e["capabilities"]["supports_sentence_study"] is False
 
 
 @pytest.mark.asyncio
@@ -379,10 +416,18 @@ async def test_get_article_status_success_and_errors(monkeypatch):
             return [
                 {"title": "A", "full_text": "A"},
                 {"title": "B", "full_text": "B"},
+                {
+                    "title": "C",
+                    "full_text": "C",
+                    "content_profile": "fixed_layout",
+                    "progress_unit": "region",
+                },
                 {"is_toc": True, "full_text": "skip"},
             ]
 
         def get_block_sentence_count(self, article):
+            if article.get("title") == "C":
+                return 1
             return 4 if article.get("title") == "A" else 5
 
     _patch_epub_provider(monkeypatch, _Provider)
@@ -426,13 +471,17 @@ async def test_get_article_status_success_and_errors(monkeypatch):
     )
 
     result = await router.get_article_status("book.epub", "u1", db)
-    assert len(result["articles"]) == 2
+    assert len(result["articles"]) == 3
     a = next(x for x in result["articles"] if x["title"] == "A")
     b = next(x for x in result["articles"] if x["title"] == "B")
+    c = next(x for x in result["articles"] if x["title"] == "C")
     assert a["status"] == "completed"
     assert a["has_review_items"] is True
     assert b["status"] == "in_progress"
     assert b["has_review_items"] is False
+    assert c["status"] == "new"
+    assert c["content_profile"] == "fixed_layout"
+    assert c["capabilities"]["supports_sentence_study"] is False
 
     class _ProviderNotFound:
         def get_articles(self, _filename):

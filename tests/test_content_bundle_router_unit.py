@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from typing import Any, cast
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -11,6 +12,14 @@ from app.models.content.content_schemas import (
     ContentBundle,
     ContentSentence,
 )
+from app.services.content_providers import epub_provider as epub_provider_module
+from app.services.content_providers.epub_provider import EpubProvider
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 def _content_bundle_test_client() -> TestClient:
@@ -21,6 +30,97 @@ def _content_bundle_test_client() -> TestClient:
     )
     app.dependency_overrides[router.get_db] = lambda: object()
     return TestClient(app)
+
+
+@pytest.mark.asyncio
+async def test_epub_fetch_marks_image_heavy_bundle_metadata(tmp_path):
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    write_epub_fixture(
+        tmp_path / "image-pages.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "page",
+                    "Text/page.xhtml",
+                    "Image Page",
+                    '<h1>Image Page</h1><img src="../Images/panel.jpg" alt="Panel"/>',
+                )
+            ],
+            resources=[
+                EpubResource("panel", "Images/panel.jpg", b"panel", "image/jpeg")
+            ],
+            spine_ids=["page"],
+        ),
+    )
+
+    bundle = await provider.fetch(filename="image-pages.epub", chapter_index=0)
+
+    assert bundle.full_text == "Image Page"
+    assert [block.type.value for block in bundle.blocks] == ["heading", "image"]
+    assert bundle.metadata["content_profile"] == "image_pages"
+    assert bundle.metadata["progress_unit"] == "page"
+    assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
+
+
+@pytest.mark.asyncio
+async def test_epub_fetch_marks_fixed_layout_bundle_unsupported(tmp_path):
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    epub_path = tmp_path / "fixed-layout.epub"
+    with ZipFile(epub_path, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
+        zf.writestr(
+            "META-INF/container.xml",
+            """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        zf.writestr(
+            "OEBPS/Text/page.xhtml",
+            """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+  <head><title>Page One</title></head>
+  <body><p>First sentence has enough words. Second sentence has enough words. Third sentence has enough words.</p></body>
+</html>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Fixed Layout</dc:title>
+    <meta property="rendition:layout">pre-paginated</meta>
+  </metadata>
+  <manifest>
+    <item id="page" href="Text/page.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="page"/></spine>
+</package>
+""",
+            compress_type=ZIP_DEFLATED,
+        )
+
+    bundle = await provider.fetch(filename="fixed-layout.epub", chapter_index=0)
+
+    assert bundle.metadata["content_profile"] == "fixed_layout"
+    assert bundle.metadata["progress_unit"] == "region"
+    assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
 
 
 class _ExecResult:

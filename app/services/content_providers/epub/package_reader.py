@@ -35,6 +35,7 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
     opf_dir = posixpath.dirname(opf_path)
 
     title = None
+    layout = None
     epub2_cover_id = None
     manifest: dict[str, EpubManifestResource] = {}
 
@@ -43,6 +44,8 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
         for element in metadata.iter():
             if title is None and _local_name(element.tag) == "title":
                 title = _xml_text(element)
+            if layout is None and _local_name(element.tag) == "meta":
+                layout = _metadata_layout_value(element)
             if _local_name(element.tag) == "meta" and element.attrib.get("name") == "cover":
                 epub2_cover_id = element.attrib.get("content") or epub2_cover_id
 
@@ -94,6 +97,7 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
         opf_path=opf_path,
         opf_dir=opf_dir,
         title=title,
+        layout=layout,
         manifest=manifest,
         resources_by_path={item.normalized_path: item for item in manifest.values()},
         spine=spine,
@@ -104,6 +108,15 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
 def _xml_text(element: ET.Element) -> str | None:
     text = "".join(element.itertext()).strip()
     return text or None
+
+
+def _metadata_layout_value(element: ET.Element) -> str | None:
+    property_name = element.attrib.get("property", "").lower()
+    name = element.attrib.get("name", "").lower()
+    if property_name != "rendition:layout" and name != "rendition:layout":
+        return None
+    value = _xml_text(element) or element.attrib.get("content", "").strip()
+    return value or None
 
 
 def _normalize_rootfile_path(path: str) -> str:

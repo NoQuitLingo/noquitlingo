@@ -24,6 +24,10 @@ from app.services.content_providers.epub.asset_service import (
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import EpubPackage
+from app.services.content.content_catalog_service import (
+    build_article_capabilities,
+    get_article_progress_unit,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -519,11 +523,31 @@ class EpubProvider(BaseContentProvider):
         content_type = media_type or mimetypes.guess_type(path)[0] or ""
         return content_type.lower().startswith("image/")
 
+    def _classify_content_profile(
+        self,
+        *,
+        sentence_count: int,
+        image_count: int,
+        fixed_layout: bool = False,
+    ) -> str:
+        if fixed_layout:
+            return "fixed_layout"
+        if sentence_count >= 3:
+            return "prose"
+        if image_count > 0:
+            return "image_pages"
+        return "mixed"
+
+    def _is_fixed_layout_package(self, package: Optional[EpubPackage]) -> bool:
+        layout = (package.layout if package else None) or ""
+        return layout.strip().lower() == "pre-paginated"
+
     def _extract_articles(
         self, book: epub.EpubBook, package: Optional[EpubPackage] = None
     ) -> List[Dict]:
         """Extract all articles/chapters from the book with image positions."""
         articles = []
+        fixed_layout = self._is_fixed_layout_package(package)
         for item, document_path, spine_index in self._iter_article_items(book, package):
             if item.get_type() == ebooklib.ITEM_DOCUMENT or (
                 item.get_type() == ebooklib.ITEM_UNKNOWN
@@ -575,22 +599,34 @@ class EpubProvider(BaseContentProvider):
                                 }
                             )
 
-                    # Get text content
-                    text = soup.get_text(separator=" ", strip=True)
-
-                    # Skip short/empty
-                    if len(text) < 100:
-                        continue
-
                     # Precompute block-based sentence count for consistency with article content
                     blocks = self._extract_structured_blocks(
                         soup, document_base_path=document_base_path
                     )
+                    image_count = sum(
+                        1 for block in blocks if block.type.value == "image"
+                    )
+
+                    # Get text content
+                    text = soup.get_text(separator=" ", strip=True)
+
                     block_sentence_count = sum(
                         len(block.sentences)
                         for block in blocks
                         if block.type.value == "paragraph" and block.sentences
                     )
+                    content_profile = self._classify_content_profile(
+                        sentence_count=block_sentence_count,
+                        image_count=image_count,
+                        fixed_layout=fixed_layout,
+                    )
+
+                    # Skip short/empty prose while preserving non-sentence units.
+                    if len(text) < 100 and content_profile not in {
+                        "image_pages",
+                        "fixed_layout",
+                    }:
+                        continue
 
                     articles.append(
                         {
@@ -604,6 +640,8 @@ class EpubProvider(BaseContentProvider):
                             "document_path": document_path,
                             "document_base_path": posixpath.dirname(document_path),
                             "spine_index": spine_index,
+                            "content_profile": content_profile,
+                            "progress_unit": get_article_progress_unit(content_profile),
                         }
                     )
                 except Exception:
@@ -849,6 +887,15 @@ class EpubProvider(BaseContentProvider):
             )
 
         article = self._cached_articles[chapter_index]
+        content_profile = article.get("content_profile") or self._classify_content_profile(
+            sentence_count=self.get_block_sentence_count(article),
+            image_count=len(article.get("raw_images", [])),
+        )
+        progress_unit = article.get("progress_unit") or get_article_progress_unit(
+            content_profile
+        )
+        capabilities = self.get_capabilities()
+        capabilities.update(build_article_capabilities(content_profile))
 
         # Parse HTML to extract structured blocks
         raw_html = article.get("raw_html", "")
@@ -877,6 +924,8 @@ class EpubProvider(BaseContentProvider):
                 "source_item_id": stable_id,
                 "chapter_index": chapter_index,
                 "total_chapters": len(self._cached_articles),
-                "capabilities": self.get_capabilities(),
+                "content_profile": content_profile,
+                "progress_unit": progress_unit,
+                "capabilities": capabilities,
             },
         )

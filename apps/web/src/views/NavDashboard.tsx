@@ -9,6 +9,8 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
+  hasSentenceStudyCapableUnits,
+  selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
@@ -99,6 +101,8 @@ interface EpubCatalogItem {
 
 interface UnitItem {
   source_id: string;
+  sentence_count?: number;
+  capabilities?: { supports_sentence_study?: boolean };
   status?: "new" | "read" | "in_progress" | "completed";
   last_read?: string;
   last_studied_at?: string;
@@ -188,6 +192,8 @@ interface LearningMode {
 interface EpubDetail {
   loading: boolean;
   resumeSourceId: string | null;
+  resumeStudySourceId: string | null;
+  hasSentenceStudyUnits: boolean;
   chapterCount: number;
   studiedCount: number;
 }
@@ -699,6 +705,8 @@ export default function NavDashboard() {
         [bookId]: {
           loading: true,
           resumeSourceId: null,
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -724,6 +732,8 @@ export default function NavDashboard() {
       });
 
       const resumeSourceId = withActivity[0]?.source_id || null;
+      const resumeStudySourceId = selectSentenceStudyResumeSourceId(withActivity);
+      const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
       const studiedCount = units.filter(
         (unit) => unit.status === "in_progress" || unit.status === "completed",
       ).length;
@@ -733,6 +743,8 @@ export default function NavDashboard() {
         [bookId]: {
           loading: false,
           resumeSourceId,
+          resumeStudySourceId,
+          hasSentenceStudyUnits,
           chapterCount: units.length,
           studiedCount,
         },
@@ -743,6 +755,8 @@ export default function NavDashboard() {
         [bookId]: {
           loading: false,
           resumeSourceId: null,
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -1269,6 +1283,7 @@ export default function NavDashboard() {
 
     if (activeSource.sourceType === "epub") {
       const detail = epubDetails[activeSource.itemId];
+      const canOpenSentenceStudy = detail?.hasSentenceStudyUnits !== false;
       return [
         {
           id: "reading",
@@ -1277,20 +1292,24 @@ export default function NavDashboard() {
           path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
           icon: TextSelect,
         },
-        {
-          id: "sentence-study",
-          title: "Sentence Mastery",
-          description: "先进入章节列表，逐句拆解学习。",
-          path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
-          icon: Target,
-        },
-        ...(detail?.resumeSourceId
+        ...(canOpenSentenceStudy
+          ? [
+              {
+                id: "sentence-study",
+                title: "Sentence Mastery",
+                description: "先进入章节列表，逐句拆解学习。",
+                path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
+                icon: Target,
+              },
+            ]
+          : []),
+        ...(detail?.resumeStudySourceId
           ? [
               {
                 id: "resume-last",
                 title: "Resume Last Chapter",
                 description: "直接回到最近学习章节。",
-                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeSourceId)}`,
+                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
                 icon: Play,
               },
             ]

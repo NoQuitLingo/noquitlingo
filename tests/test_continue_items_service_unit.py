@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
@@ -6,6 +7,8 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.models.orm import ContentProgressCursor
+from app.services.content import continue_items_service
 from app.services.content.continue_items_service import (
     _build_podcast_continue_item,
     sort_continue_items,
@@ -57,3 +60,58 @@ async def test_podcast_continue_skips_finished_progress_without_duration(db_sess
     item = await _build_podcast_continue_item(db_session, "u1")
 
     assert item is None
+
+
+@pytest.mark.asyncio
+async def test_epub_continue_downgrades_unsupported_sentence_study_cursor(
+    db_session, monkeypatch
+):
+    user_id = "epub_continue_unsupported_sentence"
+    source_id = "epub:fixed-book:0"
+
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="epub",
+            content_id=source_id,
+            position_seconds=12,
+            duration_seconds=60,
+            is_finished=False,
+            last_mode="sentence_study",
+        )
+    )
+    await db_session.commit()
+
+    monkeypatch.setattr(
+        continue_items_service,
+        "_book_maps",
+        lambda: (
+            {
+                "fixed-book": {
+                    "id": "fixed-book",
+                    "filename": "fixed-book.epub",
+                    "title": "Fixed Book",
+                    "thumbnail_url": None,
+                }
+            },
+            {},
+        ),
+    )
+
+    async def _fake_get_content(*_args, **_kwargs):
+        return SimpleNamespace(
+            metadata={"capabilities": {"supports_sentence_study": False}}
+        )
+
+    monkeypatch.setattr(
+        continue_items_service.content_service,
+        "get_content",
+        _fake_get_content,
+    )
+
+    items = await continue_items_service._build_epub_continue_items(db_session, user_id)
+
+    assert len(items) == 1
+    assert items[0]["mode"] == "reading"
+    assert items[0]["subtitle"] == "Continue in Reading - Chapter 1"
+    assert items[0]["path"] == "/reading?source_id=epub%3Afixed-book%3A0"

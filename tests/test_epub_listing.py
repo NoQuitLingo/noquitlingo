@@ -1,6 +1,14 @@
 import pytest
 
 from app.api.routers.content_interfaces import content_catalog as content_catalog_router
+from app.services.content_providers import epub_provider as epub_provider_module
+from app.services.content_providers.epub_provider import EpubProvider
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 @pytest.mark.asyncio
@@ -66,3 +74,48 @@ async def test_list_epub_books_empty(client, monkeypatch):
     assert response.status_code == 200
     data = response.json()
     assert data["items"] == []
+
+
+def test_epub_provider_lists_image_heavy_unit_with_profile(tmp_path):
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    write_epub_fixture(
+        tmp_path / "image-heavy.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "prose",
+                    "Text/chapter.xhtml",
+                    "Prose Chapter",
+                    "<h1>Prose Chapter</h1><p>"
+                    + "This prose chapter has enough sentence-study material. " * 4
+                    + "</p>",
+                ),
+                EpubDocument(
+                    "page",
+                    "Text/page.xhtml",
+                    "Image Page",
+                    '<h1>Image Page</h1><img src="../Images/panel.jpg" alt="Panel"/>',
+                ),
+            ],
+            resources=[
+                EpubResource("panel", "Images/panel.jpg", b"panel", "image/jpeg")
+            ],
+            spine_ids=["prose", "page"],
+        ),
+    )
+
+    articles = provider.get_articles("image-heavy.epub")
+
+    assert len(articles) == 2
+    prose, image_page = articles
+    assert prose["content_profile"] == "prose"
+    assert prose["progress_unit"] == "sentence"
+    assert prose["block_sentence_count"] >= 3
+    assert image_page["block_sentence_count"] == 0
+    assert image_page["content_profile"] == "image_pages"
+    assert image_page["progress_unit"] == "page"

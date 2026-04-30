@@ -8,6 +8,7 @@ export * from "./utils/podcastSessionTracker";
 export * from "./utils/navSourcePreview";
 export * from "./utils/contentProgressEvents";
 export * from "./utils/performanceGranularity";
+export * from "./utils/sentenceStudyCapabilities";
 
 // Platform adapter
 export * from "./platform";

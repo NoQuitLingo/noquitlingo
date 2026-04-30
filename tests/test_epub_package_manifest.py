@@ -227,6 +227,36 @@ def test_package_reader_only_sets_cover_id_for_existing_image_resources(tmp_path
     assert precedence_package.cover_resource_id == "epub3_cover"
 
 
+def test_package_reader_extracts_fixed_layout_metadata(tmp_path):
+    epub_path = tmp_path / "fixed-layout.epub"
+
+    with ZipFile(epub_path, "w") as zf:
+        _write_container(zf, "OEBPS/content.opf")
+        zf.writestr(
+            "OEBPS/Text/page.xhtml",
+            "<html><body><p>One. Two. Three.</p></body></html>",
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Fixed Layout</dc:title>
+    <meta property="rendition:layout">pre-paginated</meta>
+  </metadata>
+  <manifest>
+    <item id="page" href="Text/page.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="page"/></spine>
+</package>
+""",
+        )
+
+    package = read_epub_package(epub_path)
+
+    assert package.layout == "pre-paginated"
+
+
 def _write_container(zf: ZipFile, rootfile_path: str) -> None:
     zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
     zf.writestr(

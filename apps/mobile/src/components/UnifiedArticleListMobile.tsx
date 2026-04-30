@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react-native";
 import { sentenceStudyApi } from "@lumoralingo/api";
+import { isSentenceStudyCapableArticle } from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
 
@@ -35,15 +36,31 @@ interface ArticleItem {
   index?: number | string;
   word_count?: number;
   sentence_count?: number;
+  content_profile?: string;
+  progress_unit?: string;
+  capabilities?: { supports_sentence_study?: boolean };
   status?: ArticleStatus;
   difficulty?: number;
 }
+
+type MetricType = "words" | "sentences";
+
+export const filterArticlesForMetric = <T extends ArticleItem>(
+  articles: T[],
+  metricType: MetricType,
+) => {
+  if (metricType === "words") {
+    return articles;
+  }
+
+  return articles.filter(isSentenceStudyCapableArticle);
+};
 
 interface UnifiedArticleListMobileProps {
   title: string;
   emptyText: string;
   showSettings?: boolean;
-  metricType: "words" | "sentences";
+  metricType: MetricType;
   initialBookId?: string | null;
   onSettingsPress?: () => void;
   onArticlePress: (sourceId: string) => void;
@@ -112,7 +129,10 @@ export default function UnifiedArticleListMobile({
       setIsLoadingArticles(true);
       try {
         const data = await sentenceStudyApi.getArticles(selectedBookId);
-        setArticles((data.units || data.articles || []) as ArticleItem[]);
+        const loadedArticles = (data.units ||
+          data.articles ||
+          []) as ArticleItem[];
+        setArticles(filterArticlesForMetric(loadedArticles, metricType));
       } catch (error) {
         console.error("Failed to load articles:", error);
         setArticles([]);
@@ -121,7 +141,7 @@ export default function UnifiedArticleListMobile({
       }
     };
     void loadArticles();
-  }, [selectedBookId]);
+  }, [selectedBookId, metricType]);
 
   const currentBook = useMemo(
     () => books.find((book) => (book.id || book.filename) === selectedBookId),

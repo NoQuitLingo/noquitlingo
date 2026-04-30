@@ -14,6 +14,44 @@ from app.models.orm import (
 )
 
 
+def get_article_content_profile(article: dict, sentence_count: int) -> str:
+    profile = article.get("content_profile")
+    if profile in {"prose", "image_pages", "fixed_layout", "mixed"}:
+        return profile
+
+    has_images = bool(article.get("raw_images")) or any(
+        str(block.get("type", "")) == "image"
+        for block in article.get("blocks", [])
+        if isinstance(block, dict)
+    )
+    if sentence_count >= 3:
+        return "prose"
+    if has_images:
+        return "image_pages"
+    return "mixed"
+
+
+def get_article_progress_unit(content_profile: str) -> str:
+    if content_profile == "image_pages":
+        return "page"
+    if content_profile == "fixed_layout":
+        return "region"
+    return "sentence"
+
+
+def build_article_capabilities(content_profile: str) -> dict[str, bool]:
+    supports_sentence_study = content_profile == "prose"
+    return {
+        "supports_sentence_study": supports_sentence_study,
+    }
+
+
+def should_include_article_unit(sentence_count: int, content_profile: str) -> bool:
+    if sentence_count >= 3:
+        return True
+    return content_profile in {"image_pages", "fixed_layout"}
+
+
 def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
     articles_payload = provider.get_articles(filename)
     source_item_id = provider.get_book_id(filename) or filename
@@ -25,7 +63,11 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
         if article.get("is_toc"):
             continue
         sentence_count = provider.get_block_sentence_count(article)
-        if sentence_count < 3:
+        content_profile = get_article_content_profile(article, sentence_count)
+        progress_unit = article.get("progress_unit") or get_article_progress_unit(
+            content_profile
+        )
+        if not should_include_article_unit(sentence_count, content_profile):
             continue
 
         full_text = article.get("full_text", "")
@@ -39,6 +81,9 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
                 "preview": preview,
                 "source_id": f"epub:{source_item_id}:{idx}",
                 "sentence_count": sentence_count,
+                "content_profile": content_profile,
+                "progress_unit": progress_unit,
+                "capabilities": build_article_capabilities(content_profile),
             }
         )
     return valid_articles
@@ -240,7 +285,11 @@ async def get_article_status(
             if article.get("is_toc"):
                 continue
             sentence_count = provider.get_block_sentence_count(article)
-            if sentence_count < 3:
+            content_profile = get_article_content_profile(article, sentence_count)
+            progress_unit = article.get("progress_unit") or get_article_progress_unit(
+                content_profile
+            )
+            if not should_include_article_unit(sentence_count, content_profile):
                 continue
             source_id = f"epub:{filename}:{idx}"
             valid_articles.append(
@@ -249,6 +298,9 @@ async def get_article_status(
                     "title": article.get("title", f"Chapter {idx + 1}"),
                     "source_id": source_id,
                     "sentence_count": sentence_count,
+                    "content_profile": content_profile,
+                    "progress_unit": progress_unit,
+                    "capabilities": build_article_capabilities(content_profile),
                 }
             )
 
@@ -351,6 +403,9 @@ async def get_article_status(
                     "title": article["title"],
                     "source_id": source_id,
                     "sentence_count": total_sentences,
+                    "content_profile": article["content_profile"],
+                    "progress_unit": article["progress_unit"],
+                    "capabilities": article["capabilities"],
                     "reading_sessions": reading["count"],
                     "last_read": reading["last_read"].isoformat()
                     if reading["last_read"]

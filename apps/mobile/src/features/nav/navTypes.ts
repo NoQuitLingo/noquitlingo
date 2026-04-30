@@ -53,6 +53,8 @@ export type EpubCatalogResponse = {
 
 export type UnitItem = {
   source_id: string;
+  sentence_count?: number;
+  capabilities?: { supports_sentence_study?: boolean };
   status?: "new" | "read" | "in_progress" | "completed";
   last_read?: string;
   last_studied_at?: string;
@@ -65,6 +67,8 @@ export type EpubUnitsWithStatusResponse = {
 export type EpubDetail = {
   loading: boolean;
   resumeSourceId: string | null;
+  resumeStudySourceId: string | null;
+  hasSentenceStudyUnits: boolean;
   chapterCount: number;
   studiedCount: number;
 };

@@ -1,6 +1,10 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { sentenceStudyApi, readingApi } from "@lumoralingo/api";
 import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
+import {
+  getSentenceStudySentenceCount,
+  isSentenceStudyCapableBundle,
+} from "../utils/sentenceStudyCapabilities";
 import { useWordExplainer } from "./useWordExplainer";
 
 export interface StudyProgress {
@@ -30,6 +34,7 @@ export function useSentenceStudy(sourceId: string) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [overview, setOverview] = useState<any>(null);
   const [overviewStream, setOverviewStream] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Simplification State
   const [isSimplifying, setIsSimplifying] = useState(false);
@@ -94,10 +99,20 @@ export function useSentenceStudy(sourceId: string) {
         };
       }
 
+      const total = getSentenceStudySentenceCount(art);
+      if (!isSentenceStudyCapableBundle(art)) {
+        setArticle(art);
+        setProgress(prog);
+        setErrorMessage(
+          "This content is not available for Sentence Study. Open it in Reading instead.",
+        );
+        setView("ERROR");
+        return;
+      }
+
+      setErrorMessage(null);
       setArticle(art);
       setProgress(prog);
-
-      const total = art.sentence_count || flatSentences.length || 0;
 
       // Check if completed
       if (prog.current_index >= total && total > 0) {
@@ -147,6 +162,7 @@ export function useSentenceStudy(sourceId: string) {
       }
     } catch (e) {
       console.error("[useSentenceStudy] Full error:", e);
+      setErrorMessage("Failed to load this Sentence Study session.");
       setView("ERROR");
     }
   }, [sourceId]);
@@ -344,6 +360,7 @@ export function useSentenceStudy(sourceId: string) {
     view,
     article,
     overview: overview || { overview: overviewStream }, // Fallback to stream content
+    errorMessage,
     progress,
     currentSentence,
     currentIndex,

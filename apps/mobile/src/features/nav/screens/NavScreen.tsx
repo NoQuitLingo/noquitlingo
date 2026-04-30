@@ -28,6 +28,8 @@ import {
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
+  hasSentenceStudyCapableUnits,
+  selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
   releaseQueuedProtectedCovers,
   subscribeContentProgressChanged,
@@ -251,6 +253,8 @@ export default function NavScreen() {
         [bookId]: {
           loading: true,
           resumeSourceId: null,
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -276,6 +280,8 @@ export default function NavScreen() {
       });
 
       const resumeSourceId = withActivity[0]?.source_id || null;
+      const resumeStudySourceId = selectSentenceStudyResumeSourceId(withActivity);
+      const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
       const studiedCount = units.filter(
         (unit) => unit.status === "in_progress" || unit.status === "completed",
       ).length;
@@ -285,6 +291,8 @@ export default function NavScreen() {
         [bookId]: {
           loading: false,
           resumeSourceId,
+          resumeStudySourceId,
+          hasSentenceStudyUnits,
           chapterCount: units.length,
           studiedCount,
         },
@@ -295,6 +303,8 @@ export default function NavScreen() {
         [bookId]: {
           loading: false,
           resumeSourceId: null,
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: false,
           chapterCount: 0,
           studiedCount: 0,
         },
@@ -987,6 +997,7 @@ export default function NavScreen() {
 
     if (activeSource.sourceType === "epub") {
       const detail = epubDetails[activeSource.itemId];
+      const canOpenSentenceStudy = detail?.hasSentenceStudyUnits !== false;
       return [
         {
           id: "reading",
@@ -995,20 +1006,24 @@ export default function NavScreen() {
           path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
           icon: BookOpen,
         },
-        {
-          id: "sentence-study",
-          title: "Sentence Mastery",
-          description: "Open chapter list and study sentence by sentence.",
-          path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
-          icon: Target,
-        },
-        ...(detail?.resumeSourceId
+        ...(canOpenSentenceStudy
+          ? [
+              {
+                id: "sentence-study",
+                title: "Sentence Mastery",
+                description: "Open chapter list and study sentence by sentence.",
+                path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
+                icon: Target,
+              },
+            ]
+          : []),
+        ...(detail?.resumeStudySourceId
           ? [
               {
                 id: "resume-last",
                 title: "Resume Last Chapter",
                 description: "Jump directly to your latest studied chapter.",
-                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeSourceId)}`,
+                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
                 icon: Play,
               },
             ]
