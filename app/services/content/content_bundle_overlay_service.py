@@ -5,11 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
-    ContentProgressCursor,
+    ContentProgress,
     SentenceLearningRecord,
     WordProficiency,
 )
-from app.services.learning.progress_cursor_service import build_sentence_progress_locator
 
 
 async def build_study_overlay_for_source(
@@ -91,28 +90,30 @@ async def fetch_resume_overlay_metadata(
     db: AsyncSession,
     user_id: str,
     source_id: str,
+    progress_total: int | None = None,
 ) -> Dict[str, Any]:
-    cursor_result = await db.execute(
+    progress_result = await db.execute(
         select(
-            ContentProgressCursor.position_seconds,
-            ContentProgressCursor.locator,
+            ContentProgress.anchor_kind,
+            ContentProgress.anchor_index,
         ).where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == SourceType.EPUB.value,
-            ContentProgressCursor.content_id == source_id,
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == SourceType.EPUB.value,
+            ContentProgress.source_id == source_id,
         )
     )
-    cursor_row = cursor_result.first()
-    if not cursor_row:
+    progress_row = progress_result.first()
+    if not progress_row:
         return {}
 
-    resume_count = max(int(float(cursor_row.position_seconds or 0.0)), 0)
-    resume_sentence_index = max(resume_count - 1, 0)
-    resume_locator = cursor_row.locator or build_sentence_progress_locator(
-        source_id, resume_count - 1
-    )
+    anchor_index = max(int(progress_row.anchor_index or 0), 0)
+    total = max(int(progress_total or 0), 0)
+    current = min(anchor_index + 1, total) if total > 0 else anchor_index + 1
     return {
-        "resume_sentence_index": resume_sentence_index,
-        "resume_progress_count": resume_count,
-        "resume_locator": resume_locator,
+        "resume_anchor": {
+            "kind": progress_row.anchor_kind,
+            "index": anchor_index,
+        },
+        "resume_progress_current": current,
+        "resume_progress_total": total,
     }

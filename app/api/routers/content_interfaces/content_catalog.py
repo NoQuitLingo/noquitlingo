@@ -209,9 +209,10 @@ def list_epub_articles(filename: Optional[str] = None):
             content_profile = content_catalog_service.get_article_content_profile(
                 article, sentence_count
             )
-            progress_unit = article.get(
-                "progress_unit"
-            ) or content_catalog_service.get_article_progress_unit(content_profile)
+            progress_unit = content_catalog_service.normalize_article_progress_unit(
+                article,
+                content_profile,
+            )
             if not content_catalog_service.should_include_article_unit(
                 sentence_count, content_profile
             ):

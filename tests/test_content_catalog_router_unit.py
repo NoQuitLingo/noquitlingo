@@ -194,7 +194,7 @@ def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
     fixed_page = next(a for a in data["articles"] if a["title"] == "Fixed Page")
     assert fixed_page["sentence_count"] == 1
     assert fixed_page["content_profile"] == "fixed_layout"
-    assert fixed_page["progress_unit"] == "region"
+    assert fixed_page["progress_unit"] == "page"
     assert fixed_page["capabilities"]["supports_sentence_study"] is False
     assert data["articles"][2]["preview"] == "Sentence one"
     assert data["articles"][3]["preview"].endswith("...")
@@ -276,13 +276,6 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
 
-    reading_rows = [
-        SimpleNamespace(
-            source_id="epub:book-1:1",
-            session_count=1,
-            last_read=datetime(2026, 1, 1, 10, 0, 0),
-        )
-    ]
     study_rows = [
         SimpleNamespace(
             source_id="epub:book-1:1",
@@ -301,21 +294,27 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 3, 9, 0, 0),
         ),
     ]
-    cursor_rows = [
+    progress_rows = [
         SimpleNamespace(
-            content_id="epub:book-1:2",
-            position_seconds=4.0,
-            is_finished=False,
-        )
+            source_id="epub:book-1:2",
+            anchor_kind="sentence",
+            anchor_index=3,
+            updated_at=datetime(2026, 1, 4, 9, 0, 0),
+        ),
+        SimpleNamespace(
+            source_id="epub:book-1:3",
+            anchor_kind="sentence",
+            anchor_index=1,
+            updated_at=datetime(2026, 1, 5, 9, 0, 0),
+        ),
     ]
 
     db = cast(
         Any,
         _FakeDB(
             [
-                _ExecResult(reading_rows),
                 _ExecResult(study_rows),
-                _ExecResult(cursor_rows),
+                _ExecResult(progress_rows),
             ]
         ),
     )
@@ -323,25 +322,34 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     assert result["total_articles"] == 4
     statuses = {a["title"]: a["status"] for a in result["articles"]}
-    assert statuses["B"] == "in_progress"
+    assert statuses["B"] == "not_started"
     assert statuses["C"] == "completed"
-    assert statuses["D"] == "completed"
-    assert statuses["E"] == "new"
+    assert statuses["D"] == "in_progress"
+    assert statuses["E"] == "not_started"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
     assert b["topics"] == ["topic-b"]
     assert b["difficulty_hint"] == "medium"
-    assert b["last_read"].startswith("2026-01-01")
+    assert "reading_sessions" not in b
 
     c = next(a for a in result["articles"] if a["title"] == "C")
-    assert c["reading_progress"]["current_index"] == 4
-    assert c["reading_progress"]["total"] == 4
+    assert c["content_progress"] == {
+        "anchor": {"kind": "sentence", "index": 3},
+        "current_index": 4,
+        "total": 4,
+    }
     assert c["topics"] == []
     assert c["difficulty_hint"] == ""
 
+    d = next(a for a in result["articles"] if a["title"] == "D")
+    assert d["content_progress"]["current_index"] == 2
+    assert d["content_progress"]["total"] == 6
+    assert d["study_progress"]["current_index"] == 7
+
     e = next(a for a in result["articles"] if a["title"] == "E")
     assert e["content_profile"] == "fixed_layout"
-    assert e["progress_unit"] == "region"
+    assert e["progress_unit"] == "page"
+    assert e["content_progress"]["current_index"] == 0
     assert e["capabilities"]["supports_sentence_study"] is False
 
 
@@ -432,13 +440,6 @@ async def test_get_article_status_success_and_errors(monkeypatch):
 
     _patch_epub_provider(monkeypatch, _Provider)
 
-    reading_rows = [
-        SimpleNamespace(
-            source_id="epub:book.epub:0",
-            session_count=2,
-            last_read=datetime(2026, 1, 5, 10, 0, 0),
-        )
-    ]
     study_rows = [
         SimpleNamespace(
             source_id="epub:book.epub:0",
@@ -457,14 +458,28 @@ async def test_get_article_status_success_and_errors(monkeypatch):
             last_studied_at=datetime(2026, 1, 6, 12, 0, 0),
         ),
     ]
+    progress_rows = [
+        SimpleNamespace(
+            source_id="epub:book.epub:0",
+            anchor_kind="sentence",
+            anchor_index=3,
+            updated_at=datetime(2026, 1, 7, 10, 0, 0),
+        ),
+        SimpleNamespace(
+            source_id="epub:book.epub:1",
+            anchor_kind="sentence",
+            anchor_index=0,
+            updated_at=datetime(2026, 1, 7, 11, 0, 0),
+        ),
+    ]
     review_rows = [SimpleNamespace(source_id="epub:book.epub:0", review_count=3)]
 
     db = cast(
         Any,
         _FakeDB(
             [
-                _ExecResult(reading_rows),
                 _ExecResult(study_rows),
+                _ExecResult(progress_rows),
                 _ExecResult(review_rows),
             ]
         ),
@@ -479,8 +494,9 @@ async def test_get_article_status_success_and_errors(monkeypatch):
     assert a["has_review_items"] is True
     assert b["status"] == "in_progress"
     assert b["has_review_items"] is False
-    assert c["status"] == "new"
+    assert c["status"] == "not_started"
     assert c["content_profile"] == "fixed_layout"
+    assert c["progress_unit"] == "page"
     assert c["capabilities"]["supports_sentence_study"] is False
 
     class _ProviderNotFound:

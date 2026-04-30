@@ -87,6 +87,24 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
     return payload
 
 
+def _get_progress_total_from_bundle_payload(payload: dict) -> int:
+    metadata = (
+        payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    )
+    progress_unit = metadata.get("progress_unit")
+    if progress_unit == "page":
+        page_count = sum(
+            1
+            for block in payload.get("blocks", []) or []
+            if isinstance(block, dict) and block.get("type") == "image"
+        )
+        return max(page_count, 0)
+    sentence_count = payload.get("sentence_count")
+    if sentence_count is None:
+        sentence_count = len(payload.get("sentences", []) or [])
+    return max(int(sentence_count or 0), 0)
+
+
 @router.get("/api/content/bundle")
 async def get_content_bundle(
     source_id: str,
@@ -271,11 +289,13 @@ async def get_article_content(
         result["unclear_sentences"] = overlay_cached.get("unclear_sentences", [])
 
         try:
+            progress_total = _get_progress_total_from_bundle_payload(result)
             resume_metadata = (
                 await content_bundle_overlay_service.fetch_resume_overlay_metadata(
                     db=db,
                     user_id=user_id,
-                    source_id=source_id,
+                    source_id=result.get("id") or source_id,
+                    progress_total=progress_total,
                 )
             )
             if resume_metadata:

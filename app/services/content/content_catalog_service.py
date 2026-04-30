@@ -7,8 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
-    ContentProgressCursor,
-    ReadingSession,
+    ContentProgress,
     ReviewItem,
     SentenceLearningRecord,
 )
@@ -39,6 +38,13 @@ def get_article_progress_unit(content_profile: str) -> str:
     return "sentence"
 
 
+def normalize_article_progress_unit(article: dict, content_profile: str) -> str:
+    progress_unit = article.get("progress_unit") or get_article_progress_unit(
+        content_profile
+    )
+    return "page" if progress_unit == "region" else progress_unit
+
+
 def get_article_progress_total(
     article: dict, sentence_count: int, progress_unit: str | None = None
 ) -> int:
@@ -53,6 +59,23 @@ def get_article_progress_total(
         if isinstance(block, dict) and str(block.get("type", "")) == "image"
     )
     return max(int(sentence_count or 0), raw_image_count, block_image_count, 0)
+
+
+def build_content_progress_payload(progress_row, progress_total: int) -> dict:
+    total = max(int(progress_total or 0), 0)
+    if not progress_row:
+        return {"anchor": None, "current_index": 0, "total": total}
+
+    anchor_index = max(int(getattr(progress_row, "anchor_index", 0) or 0), 0)
+    current_index = min(anchor_index + 1, total) if total > 0 else 0
+    return {
+        "anchor": {
+            "kind": getattr(progress_row, "anchor_kind", "sentence"),
+            "index": anchor_index,
+        },
+        "current_index": current_index,
+        "total": total,
+    }
 
 
 def build_article_capabilities(content_profile: str) -> dict[str, bool]:
@@ -80,9 +103,7 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
             continue
         sentence_count = provider.get_block_sentence_count(article)
         content_profile = get_article_content_profile(article, sentence_count)
-        progress_unit = article.get("progress_unit") or get_article_progress_unit(
-            content_profile
-        )
+        progress_unit = normalize_article_progress_unit(article, content_profile)
         progress_total = get_article_progress_total(
             article, sentence_count, progress_unit
         )
@@ -141,21 +162,6 @@ async def list_epub_articles_with_status(
             for title in article_titles
         }
 
-        reading_stats_result = await db.execute(
-            select(
-                ReadingSession.source_id,
-                func.count(ReadingSession.id).label("session_count"),
-                func.max(ReadingSession.ended_at).label("last_read"),
-            )
-            .where(ReadingSession.user_id == user_id)
-            .where(ReadingSession.source_id.in_(source_ids))
-            .group_by(ReadingSession.source_id)
-        )
-        reading_stats = {
-            row.source_id: {"count": row.session_count, "last_read": row.last_read}
-            for row in reading_stats_result.fetchall()
-        }
-
         study_stats_result = await db.execute(
             select(
                 SentenceLearningRecord.source_id,
@@ -184,22 +190,19 @@ async def list_epub_articles_with_status(
             for row in study_stats_result.fetchall()
         }
 
-        cursor_rows_result = await db.execute(
+        progress_rows_result = await db.execute(
             select(
-                ContentProgressCursor.content_id,
-                ContentProgressCursor.position_seconds,
-                ContentProgressCursor.is_finished,
+                ContentProgress.source_id,
+                ContentProgress.anchor_kind,
+                ContentProgress.anchor_index,
+                ContentProgress.updated_at,
             )
-            .where(ContentProgressCursor.user_id == user_id)
-            .where(ContentProgressCursor.source_type == SourceType.EPUB.value)
-            .where(ContentProgressCursor.content_id.in_(source_ids))
+            .where(ContentProgress.user_id == user_id)
+            .where(ContentProgress.source_type == SourceType.EPUB.value)
+            .where(ContentProgress.source_id.in_(source_ids))
         )
-        cursor_progress = {
-            row.content_id: {
-                "current_index": max(int(float(row.position_seconds or 0.0)), 0),
-                "is_finished": bool(row.is_finished),
-            }
-            for row in cursor_rows_result.fetchall()
+        anchor_progress = {
+            row.source_id: row for row in progress_rows_result.fetchall()
         }
 
         for article in valid_articles:
@@ -210,7 +213,6 @@ async def list_epub_articles_with_status(
                 0,
             )
 
-            reading = reading_stats.get(source_id, {"count": 0, "last_read": None})
             study = study_stats.get(
                 source_id,
                 {
@@ -226,30 +228,20 @@ async def list_epub_articles_with_status(
                 (study["max_index"] + 1) if study["max_index"] is not None else 0
             )
             studied_count = study["studied_count"]
-            reading_cursor = cursor_progress.get(
-                source_id,
-                {"current_index": 0, "is_finished": False},
+            progress_row = anchor_progress.get(source_id)
+            content_progress = build_content_progress_payload(
+                progress_row,
+                progress_total,
             )
-            reading_count = reading_cursor["current_index"]
-            reading_finished = reading_cursor["is_finished"]
-            reading_index = min(reading_count, progress_total)
+            progress_current = int(content_progress["current_index"])
 
-            if (current_index >= total_sentences and studied_count > 0) or (
-                progress_total > 0
-                and (reading_finished or reading_index >= progress_total)
-            ):
+            if progress_total > 0 and progress_current >= progress_total:
                 status = "completed"
-            elif studied_count > 0 or reading_index > 0:
+            elif progress_current > 0:
                 status = "in_progress"
-            elif reading["count"] > 0:
-                status = "read"
             else:
-                status = "new"
+                status = "not_started"
 
-            article["reading_sessions"] = reading["count"]
-            article["last_read"] = (
-                reading["last_read"].isoformat() if reading["last_read"] else None
-            )
             article["last_studied_at"] = (
                 study["last_studied_at"].isoformat()
                 if study["last_studied_at"]
@@ -262,10 +254,7 @@ async def list_epub_articles_with_status(
                 "clear_count": study["clear_count"],
                 "unclear_count": study["unclear_count"],
             }
-            article["reading_progress"] = {
-                "current_index": reading_index,
-                "total": progress_total,
-            }
+            article["content_progress"] = content_progress
             article["status"] = status
 
             title_hash = title_to_hash.get(article["title"])
@@ -310,8 +299,9 @@ async def get_article_status(
                 continue
             sentence_count = provider.get_block_sentence_count(article)
             content_profile = get_article_content_profile(article, sentence_count)
-            progress_unit = article.get("progress_unit") or get_article_progress_unit(
-                content_profile
+            progress_unit = normalize_article_progress_unit(article, content_profile)
+            progress_total = get_article_progress_total(
+                article, sentence_count, progress_unit
             )
             if not should_include_article_unit(sentence_count, content_profile):
                 continue
@@ -322,6 +312,7 @@ async def get_article_status(
                     "title": article.get("title", f"Chapter {idx + 1}"),
                     "source_id": source_id,
                     "sentence_count": sentence_count,
+                    "progress_total": progress_total,
                     "content_profile": content_profile,
                     "progress_unit": progress_unit,
                     "capabilities": build_article_capabilities(content_profile),
@@ -332,21 +323,6 @@ async def get_article_status(
             return {"filename": filename, "user_id": user_id, "articles": []}
 
         source_ids = [article["source_id"] for article in valid_articles]
-
-        reading_stats_result = await db.execute(
-            select(
-                ReadingSession.source_id,
-                func.count(ReadingSession.id).label("session_count"),
-                func.max(ReadingSession.ended_at).label("last_read"),
-            )
-            .where(ReadingSession.user_id == user_id)
-            .where(ReadingSession.source_id.in_(source_ids))
-            .group_by(ReadingSession.source_id)
-        )
-        reading_stats = {
-            row.source_id: {"count": row.session_count, "last_read": row.last_read}
-            for row in reading_stats_result.fetchall()
-        }
 
         study_stats_result = await db.execute(
             select(
@@ -376,6 +352,21 @@ async def get_article_status(
             for row in study_stats_result.fetchall()
         }
 
+        progress_rows_result = await db.execute(
+            select(
+                ContentProgress.source_id,
+                ContentProgress.anchor_kind,
+                ContentProgress.anchor_index,
+                ContentProgress.updated_at,
+            )
+            .where(ContentProgress.user_id == user_id)
+            .where(ContentProgress.source_type == SourceType.EPUB.value)
+            .where(ContentProgress.source_id.in_(source_ids))
+        )
+        anchor_progress = {
+            row.source_id: row for row in progress_rows_result.fetchall()
+        }
+
         review_stats_result = await db.execute(
             select(
                 ReviewItem.source_id,
@@ -394,7 +385,6 @@ async def get_article_status(
             source_id = article["source_id"]
             total_sentences = article["sentence_count"]
 
-            reading = reading_stats.get(source_id, {"count": 0, "last_read": None})
             study = study_stats.get(
                 source_id,
                 {
@@ -406,20 +396,28 @@ async def get_article_status(
                 },
             )
             review_count = review_stats.get(source_id, 0)
+            progress_total = max(
+                int(article.get("progress_total") or total_sentences or 0),
+                0,
+            )
+            progress_row = anchor_progress.get(source_id)
+            content_progress = build_content_progress_payload(
+                progress_row,
+                progress_total,
+            )
+            progress_current = int(content_progress["current_index"])
 
             current_index = (
                 (study["max_index"] + 1) if study["max_index"] is not None else 0
             )
             studied_count = study["studied_count"]
 
-            if current_index >= total_sentences and studied_count > 0:
+            if progress_total > 0 and progress_current >= progress_total:
                 status = "completed"
-            elif studied_count > 0:
+            elif progress_current > 0:
                 status = "in_progress"
-            elif reading["count"] > 0:
-                status = "read"
             else:
-                status = "new"
+                status = "not_started"
 
             articles.append(
                 {
@@ -430,10 +428,7 @@ async def get_article_status(
                     "content_profile": article["content_profile"],
                     "progress_unit": article["progress_unit"],
                     "capabilities": article["capabilities"],
-                    "reading_sessions": reading["count"],
-                    "last_read": reading["last_read"].isoformat()
-                    if reading["last_read"]
-                    else None,
+                    "content_progress": content_progress,
                     "last_studied_at": (
                         study["last_studied_at"].isoformat()
                         if study["last_studied_at"]

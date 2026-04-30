@@ -119,7 +119,7 @@ async def test_epub_fetch_marks_fixed_layout_bundle_unsupported(tmp_path):
     bundle = await provider.fetch(filename="fixed-layout.epub", chapter_index=0)
 
     assert bundle.metadata["content_profile"] == "fixed_layout"
-    assert bundle.metadata["progress_unit"] == "region"
+    assert bundle.metadata["progress_unit"] == "page"
     assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
 
 
@@ -386,12 +386,8 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                 _ExecResult(
                     [
                         SimpleNamespace(
-                            position_seconds=5.8,
-                            locator={
-                                "kind": "sentence",
-                                "source_id": "epub:book:0",
-                                "sentence_index": 4,
-                            },
+                            anchor_kind="sentence",
+                            anchor_index=1,
                         )
                     ]
                 ),
@@ -415,13 +411,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
     assert out["unclear_sentences"][0]["max_simplify_stage"] == 2
     assert out["sentence_count"] == 3
     assert out["sentences"][2]["text"] == "S3"
-    assert out["metadata"]["resume_sentence_index"] == 4
-    assert out["metadata"]["resume_progress_count"] == 5
-    assert out["metadata"]["resume_locator"] == {
-        "kind": "sentence",
-        "source_id": "epub:book:0",
-        "sentence_index": 4,
-    }
+    assert out["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 1}
+    assert out["metadata"]["resume_progress_current"] == 2
+    assert out["metadata"]["resume_progress_total"] == 3
+    assert "resume_sentence_index" not in out["metadata"]
+    assert "resume_progress_count" not in out["metadata"]
+    assert "resume_locator" not in out["metadata"]
 
 
 @pytest.mark.asyncio
@@ -473,21 +468,30 @@ async def test_get_article_content_preserves_anchor_fields_in_flattened_sentence
 
 
 @pytest.mark.asyncio
-async def test_resume_overlay_builds_zero_progress_locator_fallback():
+async def test_resume_overlay_returns_anchor_progress_metadata():
     db = cast(
         Any,
-        _FakeDB([_ExecResult([SimpleNamespace(position_seconds=0.0, locator=None)])]),
+        _FakeDB(
+            [
+                _ExecResult(
+                    [SimpleNamespace(anchor_kind="sentence", anchor_index=41)]
+                )
+            ]
+        ),
     )
 
     metadata = await router.content_bundle_overlay_service.fetch_resume_overlay_metadata(
         db=db,
         user_id="u1",
         source_id="epub:book:0",
+        progress_total=100,
     )
 
-    assert metadata["resume_progress_count"] == 0
-    assert metadata["resume_locator"]["sentence_index"] == 0
-    assert metadata["resume_locator"]["progress_count"] == 0
+    assert metadata == {
+        "resume_anchor": {"kind": "sentence", "index": 41},
+        "resume_progress_current": 42,
+        "resume_progress_total": 100,
+    }
 
 
 @pytest.mark.asyncio
