@@ -3,6 +3,7 @@ from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -168,29 +169,26 @@ async def save_content_progress(
         expected_progress_unit=metadata.progress_unit,
         total=metadata.total,
     )
-    progress = await get_content_progress(
-        db,
+    now = utc_now()
+    stmt = pg_insert(ContentProgress).values(
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
+        anchor_kind=anchor.kind,
+        anchor_index=anchor.index,
+        created_at=now,
+        updated_at=now,
     )
-    now = utc_now()
-    if progress is None:
-        progress = ContentProgress(
-            user_id=user_id,
-            source_type=source_type,
-            source_id=metadata.canonical_source_id,
-            anchor_kind=anchor.kind,
-            anchor_index=anchor.index,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(progress)
-    else:
-        progress.anchor_kind = anchor.kind
-        progress.anchor_index = anchor.index
-        progress.updated_at = now
-    await db.flush()
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_content_progress_user_source",
+        set_={
+            "anchor_kind": anchor.kind,
+            "anchor_index": anchor.index,
+            "updated_at": now,
+        },
+    ).returning(ContentProgress)
+    result = await db.execute(stmt)
+    progress = result.scalar_one()
     await db.commit()
     await cache_service.bump_version("content", user_id)
     if anchor.index + 1 >= metadata.total:
@@ -233,33 +231,27 @@ async def record_content_activity(
         source_type=source_type,
         source_id=source_id,
     )
-    result = await db.execute(
-        select(ContentActivityDaily).where(
-            ContentActivityDaily.user_id == user_id,
-            ContentActivityDaily.source_type == source_type,
-            ContentActivityDaily.source_id == metadata.canonical_source_id,
-            ContentActivityDaily.mode == mode,
-            ContentActivityDaily.local_date == local_date,
-        )
-    )
-    activity = result.scalar_one_or_none()
     now = utc_now()
-    if activity is None:
-        activity = ContentActivityDaily(
-            user_id=user_id,
-            source_type=source_type,
-            source_id=metadata.canonical_source_id,
-            mode=mode,
-            local_date=local_date,
-            active_seconds=active_seconds_delta,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(activity)
-    else:
-        activity.active_seconds += active_seconds_delta
-        activity.updated_at = now
-    await db.flush()
+    stmt = pg_insert(ContentActivityDaily).values(
+        user_id=user_id,
+        source_type=source_type,
+        source_id=metadata.canonical_source_id,
+        mode=mode,
+        local_date=local_date,
+        active_seconds=active_seconds_delta,
+        created_at=now,
+        updated_at=now,
+    )
+    stmt = stmt.on_conflict_do_update(
+        constraint="uq_content_activity_daily_user_source_mode_date",
+        set_={
+            "active_seconds": ContentActivityDaily.active_seconds
+            + active_seconds_delta,
+            "updated_at": now,
+        },
+    ).returning(ContentActivityDaily)
+    result = await db.execute(stmt)
+    activity = result.scalar_one()
     await db.commit()
     await cache_service.bump_version_throttled("stats", user_id, 30)
     return activity

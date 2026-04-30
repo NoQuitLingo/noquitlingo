@@ -1,8 +1,10 @@
 from datetime import date
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from app.models.content.content_schemas import ContentAnchor
 from app.services.content import content_catalog_service
@@ -45,6 +47,16 @@ class _FakeSourceSubscriptionService:
 
 
 class _EmptyExecuteResult:
+    def scalar_one(self):
+        return SimpleNamespace(
+            source_type="epub",
+            source_id="epub:stable-book:2",
+            anchor_kind="sentence",
+            anchor_index=0,
+            active_seconds=30,
+            updated_at=None,
+        )
+
     def scalar_one_or_none(self):
         return None
 
@@ -52,10 +64,12 @@ class _EmptyExecuteResult:
 class _FakeWriteDb:
     def __init__(self):
         self.added = []
+        self.statements = []
         self.flush_calls = 0
         self.commit_calls = 0
 
-    async def execute(self, _stmt):
+    async def execute(self, stmt):
+        self.statements.append(stmt)
         return _EmptyExecuteResult()
 
     def add(self, row):
@@ -66,6 +80,41 @@ class _FakeWriteDb:
 
     async def commit(self):
         self.commit_calls += 1
+
+
+class _FakeUpsertResult:
+    def __init__(self, row):
+        self._row = row
+
+    def scalar_one(self):
+        return self._row
+
+    def scalar_one_or_none(self):
+        return None
+
+
+class _FakeUpsertDb:
+    def __init__(self, row):
+        self.row = row
+        self.statements = []
+        self.commit_calls = 0
+
+    async def execute(self, stmt):
+        self.statements.append(stmt)
+        return _FakeUpsertResult(self.row)
+
+    def add(self, _row):
+        raise AssertionError("content progress writes must use conflict-safe upserts")
+
+    async def flush(self):
+        raise AssertionError("content progress writes must not rely on read-then-insert")
+
+    async def commit(self):
+        self.commit_calls += 1
+
+
+def _compiled_postgres_sql(stmt) -> str:
+    return str(stmt.compile(dialect=postgresql.dialect()))
 
 
 def test_validate_sentence_anchor_accepts_valid_index():
@@ -234,7 +283,81 @@ async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
 
     assert db.commit_calls == 1
     assert activity.source_id == "epub:stable-book:2"
-    assert db.added[0].source_id == "epub:stable-book:2"
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+
+
+@pytest.mark.asyncio
+async def test_save_content_progress_uses_conflict_safe_upsert(monkeypatch):
+    row = SimpleNamespace(
+        source_type="epub",
+        source_id="epub:stable-book:2",
+        anchor_kind="sentence",
+        anchor_index=3,
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=12,
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        anchor=ContentAnchor(kind="sentence", index=3),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
+    assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_record_content_activity_uses_conflict_safe_increment(monkeypatch):
+    row = SimpleNamespace(active_seconds=42)
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=12,
+        )
+
+    class _CacheService:
+        async def bump_version_throttled(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        mode="reading",
+        local_date=date(2026, 4, 30),
+        active_seconds_delta=30,
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+    assert "active_seconds = (content_activity_daily.active_seconds +" in sql
+    assert db.commit_calls == 1
 
 
 @pytest.mark.asyncio

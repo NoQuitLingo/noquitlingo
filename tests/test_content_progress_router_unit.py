@@ -14,9 +14,19 @@ from app.services.content import content_progress_service as service
 
 
 class _FakeDb:
-    def __init__(self):
+    def __init__(self, row=None):
+        self.row = row or SimpleNamespace(
+            source_type="epub",
+            source_id="epub:stable:0",
+            anchor_kind="sentence",
+            anchor_index=0,
+            updated_at=None,
+        )
         self.flush_calls = 0
         self.commit_calls = 0
+
+    async def execute(self, _stmt):
+        return SimpleNamespace(scalar_one=lambda: self.row)
 
     async def flush(self):
         self.flush_calls += 1
@@ -136,7 +146,6 @@ async def test_post_content_activity_records_delta(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_put_content_progress_bumps_content_cache(monkeypatch):
-    db = _FakeDb()
     row = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable:0",
@@ -144,6 +153,7 @@ async def test_put_content_progress_bumps_content_cache(monkeypatch):
         anchor_index=0,
         updated_at=None,
     )
+    db = _FakeDb(row)
     bumped = []
 
     async def _resolve(_db, **_kwargs):
@@ -179,7 +189,6 @@ async def test_put_content_progress_bumps_content_cache(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch):
-    db = _FakeDb()
     row = SimpleNamespace(
         source_type="epub",
         source_id="epub:stable:0",
@@ -187,6 +196,7 @@ async def test_put_content_progress_completed_enqueue_is_idempotent(monkeypatch)
         anchor_index=0,
         updated_at=None,
     )
+    db = _FakeDb(row)
     enqueued = []
 
     async def _resolve(_db, **_kwargs):
