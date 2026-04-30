@@ -57,6 +57,7 @@ import {
 import { loadDashboardBootstrap } from "./navDashboard/loadDashboardBootstrap";
 import { getNavShelfCoverHydrationTargets } from "./navDashboard/shelfCoverHydration";
 import { preloadPodcastRoute } from "./navDashboard/podcastRoutePreload";
+import { reserveEpubDetailRequest } from "./navDashboard/epubDetailRequests";
 import {
   backButtonClass,
   CoverCard,
@@ -361,6 +362,8 @@ export default function NavDashboard() {
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
   );
+  const epubDetailsRef = useRef<Record<string, EpubDetail>>({});
+  const reservedEpubDetailRequestsRef = useRef<Set<string>>(new Set());
 
   const refreshSourcePreviews = useCallback(() => {
     setSourcePreviewRefreshKey((value) => value + 1);
@@ -653,6 +656,10 @@ export default function NavDashboard() {
   }, [warmPodcastRoute]);
 
   useEffect(() => {
+    epubDetailsRef.current = epubDetails;
+  }, [epubDetails]);
+
+  useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
 
@@ -699,6 +706,16 @@ export default function NavDashboard() {
   }, [activeCollectionId, navigate, view]);
 
   const ensureEpubDetail = useCallback(async (bookId: string) => {
+    if (
+      !reserveEpubDetailRequest(
+        bookId,
+        epubDetailsRef.current,
+        reservedEpubDetailRequestsRef.current,
+      )
+    ) {
+      return;
+    }
+
     setEpubDetails((prev) => {
       if (prev[bookId]) return prev;
       return {
@@ -972,12 +989,16 @@ export default function NavDashboard() {
           (source) => source.id === activeSourceId,
         ) || null
       : null;
+  const activeEpubSourceItemId =
+    view === "source" && activeSource?.sourceType === "epub"
+      ? activeSource.itemId
+      : null;
 
   useEffect(() => {
-    if (view === "source" && activeSource?.sourceType === "epub") {
-      void ensureEpubDetail(activeSource.itemId);
+    if (activeEpubSourceItemId) {
+      void ensureEpubDetail(activeEpubSourceItemId);
     }
-  }, [activeSource, ensureEpubDetail, view]);
+  }, [activeEpubSourceItemId, ensureEpubDetail]);
 
   const continueItems = useMemo<ContinueItem[]>(() => {
     return continueRecords.map((record, index) => {
