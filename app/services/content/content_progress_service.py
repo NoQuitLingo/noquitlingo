@@ -25,6 +25,7 @@ class ContentUnitProgressMetadata:
     canonical_source_id: str
     progress_unit: str
     total: int
+    title: str | None = None
 
 
 def expected_anchor_kind(progress_unit: str) -> str:
@@ -142,6 +143,7 @@ async def resolve_content_unit_progress_metadata(
         canonical_source_id=canonical_source_id,
         progress_unit=progress_unit,
         total=total,
+        title=article.get("title"),
     )
 
 
@@ -196,7 +198,7 @@ async def save_content_progress(
             db=db,
             user_id=user_id,
             source_id=metadata.canonical_source_id,
-            title=metadata.canonical_source_id,
+            title=metadata.title or metadata.canonical_source_id,
             total_sentences=metadata.total,
         )
     return progress
@@ -225,11 +227,17 @@ async def record_content_activity(
     _validate_source_type(source_type)
     _validate_activity_mode(mode)
     _validate_activity_delta(active_seconds_delta)
+    metadata = await resolve_content_unit_progress_metadata(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=source_id,
+    )
     result = await db.execute(
         select(ContentActivityDaily).where(
             ContentActivityDaily.user_id == user_id,
             ContentActivityDaily.source_type == source_type,
-            ContentActivityDaily.source_id == source_id,
+            ContentActivityDaily.source_id == metadata.canonical_source_id,
             ContentActivityDaily.mode == mode,
             ContentActivityDaily.local_date == local_date,
         )
@@ -240,7 +248,7 @@ async def record_content_activity(
         activity = ContentActivityDaily(
             user_id=user_id,
             source_type=source_type,
-            source_id=source_id,
+            source_id=metadata.canonical_source_id,
             mode=mode,
             local_date=local_date,
             active_seconds=active_seconds_delta,

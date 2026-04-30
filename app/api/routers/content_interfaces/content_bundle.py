@@ -93,11 +93,22 @@ def _get_progress_total_from_bundle_payload(payload: dict) -> int:
     )
     progress_unit = metadata.get("progress_unit")
     if progress_unit == "page":
-        page_count = sum(
-            1
+        blocks = [
+            block
             for block in payload.get("blocks", []) or []
-            if isinstance(block, dict) and block.get("type") == "image"
-        )
+            if isinstance(block, dict)
+        ]
+        page_indexes = [
+            int(block["page_index"])
+            for block in blocks
+            if block.get("page_index") is not None
+            and str(block.get("page_index")).lstrip("-").isdigit()
+        ]
+        page_count = max(page_indexes) + 1 if page_indexes else 0
+        if page_count <= 0:
+            page_count = sum(1 for block in blocks if block.get("type") == "image")
+        if page_count <= 0 and metadata.get("content_profile") == "fixed_layout":
+            page_count = 1
         return max(page_count, 0)
     sentence_count = payload.get("sentence_count")
     if sentence_count is None:

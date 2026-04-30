@@ -494,6 +494,29 @@ async def test_resume_overlay_returns_anchor_progress_metadata():
     }
 
 
+def test_bundle_page_progress_total_uses_dense_page_count():
+    image_payload = {
+        "metadata": {"progress_unit": "page", "content_profile": "image_pages"},
+        "blocks": [
+            {"type": "heading", "text": "Cover"},
+            {"type": "image", "image_path": "a.jpg", "page_index": 0},
+            {"type": "image", "image_path": "b.jpg", "page_index": 1},
+        ],
+        "sentence_count": 9,
+    }
+    assert router._get_progress_total_from_bundle_payload(image_payload) == 2
+
+    fixed_layout_payload = {
+        "metadata": {"progress_unit": "page", "content_profile": "fixed_layout"},
+        "blocks": [
+            {"type": "heading", "text": "Page One"},
+            {"type": "paragraph", "text": "Fixed layout text."},
+        ],
+        "sentence_count": 9,
+    }
+    assert router._get_progress_total_from_bundle_payload(fixed_layout_payload) == 1
+
+
 @pytest.mark.asyncio
 async def test_get_article_content_handles_highlight_and_study_failures(monkeypatch):
     bundle = ContentBundle(

@@ -27,12 +27,27 @@ class _FakeDb:
 
 @pytest.mark.asyncio
 async def test_get_content_progress_returns_null_anchor(monkeypatch):
-    async def _get(_db, *, user_id: str, source_type: str, source_id: str):
+    async def _resolve(_db, *, user_id: str, source_type: str, source_id: str):
         assert user_id == "u1"
         assert source_type == "epub"
         assert source_id == "epub:book:0"
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:0",
+            progress_unit="sentence",
+            total=10,
+        )
+
+    async def _get(_db, *, user_id: str, source_type: str, source_id: str):
+        assert user_id == "u1"
+        assert source_type == "epub"
+        assert source_id == "epub:stable-book:0"
         return None
 
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve,
+    )
     monkeypatch.setattr(router.content_progress_service, "get_content_progress", _get)
 
     payload = await router.get_content_progress(
@@ -43,7 +58,7 @@ async def test_get_content_progress_returns_null_anchor(monkeypatch):
     )
 
     assert payload.source_type == "epub"
-    assert payload.source_id == "epub:book:0"
+    assert payload.source_id == "epub:stable-book:0"
     assert payload.anchor is None
 
 

@@ -43,15 +43,21 @@ async def get_content_progress(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ContentProgressResponse:
-    progress = await content_progress_service.get_content_progress(
+    metadata = await content_progress_service.resolve_content_unit_progress_metadata(
         db,
         user_id=user_id,
         source_type=source_type,
         source_id=source_id,
     )
+    progress = await content_progress_service.get_content_progress(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=metadata.canonical_source_id,
+    )
     return _to_progress_response(
         requested_source_type=source_type,
-        requested_source_id=source_id,
+        requested_source_id=metadata.canonical_source_id,
         progress=progress,
     )
 

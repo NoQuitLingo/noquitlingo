@@ -51,6 +51,13 @@ def get_article_progress_total(
     if progress_unit == "sentence" or not progress_unit:
         return max(int(sentence_count or 0), 0)
 
+    page_indexes = [
+        int(block.get("page_index"))
+        for block in article.get("blocks", [])
+        if isinstance(block, dict)
+        and block.get("page_index") is not None
+        and str(block.get("page_index")).lstrip("-").isdigit()
+    ]
     raw_images = article.get("raw_images")
     raw_image_count = len(raw_images) if isinstance(raw_images, list) else 0
     block_image_count = sum(
@@ -58,7 +65,13 @@ def get_article_progress_total(
         for block in article.get("blocks", [])
         if isinstance(block, dict) and str(block.get("type", "")) == "image"
     )
-    return max(int(sentence_count or 0), raw_image_count, block_image_count, 0)
+    dense_page_count = max(page_indexes) + 1 if page_indexes else 0
+    image_page_count = max(dense_page_count, raw_image_count, block_image_count)
+    if image_page_count > 0:
+        return image_page_count
+    if article.get("content_profile") == "fixed_layout":
+        return 1
+    return 0
 
 
 def build_content_progress_payload(progress_row, progress_total: int) -> dict:

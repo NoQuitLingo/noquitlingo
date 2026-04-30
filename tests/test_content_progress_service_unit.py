@@ -1,6 +1,10 @@
+from datetime import date
+from typing import Any, cast
+
 import pytest
 from fastapi import HTTPException
 
+from app.models.content.content_schemas import ContentAnchor
 from app.services.content import content_catalog_service
 from app.services.content import content_progress_service as service
 from app.services.content.content_progress_service import validate_anchor_for_unit
@@ -38,6 +42,30 @@ class _FakeSourceSubscriptionService:
         item_reference: str,
     ) -> str | None:
         return self._resolved
+
+
+class _EmptyExecuteResult:
+    def scalar_one_or_none(self):
+        return None
+
+
+class _FakeWriteDb:
+    def __init__(self):
+        self.added = []
+        self.flush_calls = 0
+        self.commit_calls = 0
+
+    async def execute(self, _stmt):
+        return _EmptyExecuteResult()
+
+    def add(self, row):
+        self.added.append(row)
+
+    async def flush(self):
+        self.flush_calls += 1
+
+    async def commit(self):
+        self.commit_calls += 1
 
 
 def test_validate_sentence_anchor_accepts_valid_index():
@@ -128,6 +156,34 @@ def test_fixed_layout_progress_unit_normalizes_to_page():
     assert content_catalog_service.get_article_progress_unit("fixed_layout") == "page"
 
 
+def test_page_progress_total_uses_dense_page_count_not_sentence_count():
+    image_article = {
+        "content_profile": "image_pages",
+        "raw_images": [{"path": "a.jpg"}, {"path": "b.jpg"}],
+    }
+    assert (
+        content_catalog_service.get_article_progress_total(
+            image_article,
+            sentence_count=9,
+            progress_unit="page",
+        )
+        == 2
+    )
+
+    fixed_layout_article = {
+        "content_profile": "fixed_layout",
+        "progress_unit": "page",
+    }
+    assert (
+        content_catalog_service.get_article_progress_total(
+            fixed_layout_article,
+            sentence_count=9,
+            progress_unit="page",
+        )
+        == 1
+    )
+
+
 @pytest.mark.asyncio
 async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(monkeypatch):
     monkeypatch.setattr(
@@ -146,3 +202,76 @@ async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(monkeypatc
         )
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
+    db = _FakeWriteDb()
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=12,
+        )
+
+    class _CacheService:
+        async def bump_version_throttled(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    activity = await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        mode="reading",
+        local_date=date(2026, 4, 30),
+        active_seconds_delta=30,
+    )
+
+    assert db.commit_calls == 1
+    assert activity.source_id == "epub:stable-book:2"
+    assert db.added[0].source_id == "epub:stable-book:2"
+
+
+@pytest.mark.asyncio
+async def test_save_content_progress_enqueues_review_with_readable_title(monkeypatch):
+    db = _FakeWriteDb()
+    enqueued = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:0",
+            progress_unit="sentence",
+            total=5,
+            title="Chapter One",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    async def _upsert_reading_chapter_item(**kwargs):
+        enqueued.append(kwargs)
+        return object(), False
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(
+        service.content_review_service,
+        "upsert_reading_chapter_item",
+        _upsert_reading_chapter_item,
+    )
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:0",
+        anchor=ContentAnchor(kind="sentence", index=4),
+    )
+
+    assert enqueued[0]["title"] == "Chapter One"
