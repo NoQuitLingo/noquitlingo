@@ -308,6 +308,7 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
         router.sentence_study_recording_service,
         "upsert_progress_cursor",
         _noop_progress,
+        raising=False,
     )
     monkeypatch.setattr(
         router.sentence_study_recording_service.cache_service,
@@ -376,6 +377,7 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         router.sentence_study_recording_service,
         "upsert_progress_cursor",
         _noop_progress,
+        raising=False,
     )
     monkeypatch.setattr(
         router.sentence_study_recording_service.cache_service,

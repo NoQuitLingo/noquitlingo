@@ -5,10 +5,6 @@ from app.core.datetime_utils import utc_now
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import ReviewItem, SentenceLearningRecord
 from app.services.core.cache_service import cache_service
-from app.services.learning.progress_cursor_service import (
-    build_sentence_progress_locator,
-    upsert_progress_cursor,
-)
 
 
 async def record_learning_command(
@@ -112,21 +108,6 @@ async def record_learning_command(
             db.add(review_item)
             await db.flush()
             review_item_id = review_item.id
-
-    if req.source_type == "epub":
-        await upsert_progress_cursor(
-            db,
-            user_id=user_id,
-            source_type="epub",
-            content_id=req.source_id,
-            track_index=0,
-            position_seconds=float(max(req.sentence_index + 1, 0)),
-            duration_seconds=None,
-            is_finished=None,
-            last_mode="sentence_study",
-            locator=build_sentence_progress_locator(req.source_id, req.sentence_index),
-            keep_max_position=True,
-        )
 
     await db.commit()
     await cache_service.bump_version("vocab", user_id)

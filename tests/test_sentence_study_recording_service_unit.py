@@ -75,6 +75,7 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
         sentence_study_recording_service,
         "upsert_progress_cursor",
         _noop_progress,
+        raising=False,
     )
     monkeypatch.setattr(
         sentence_study_recording_service.cache_service,
@@ -113,7 +114,7 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
 
 
 @pytest.mark.asyncio
-async def test_record_learning_updates_progress_cursor_for_epub(monkeypatch):
+async def test_record_learning_does_not_write_progress_for_epub(monkeypatch):
     class _DiagnosisService:
         async def perform_deep_diagnosis(self, **kwargs):
             _ = kwargs
@@ -132,11 +133,11 @@ async def test_record_learning_updates_progress_cursor_for_epub(monkeypatch):
 
             return timedelta(days=1)
 
-    captured = {}
+    async def _forbidden_progress(*_args, **_kwargs):
+        raise AssertionError("Sentence Study recording must not write progress")
 
-    async def _capture_progress(db, **kwargs):
-        _ = db
-        captured.update(kwargs)
+    async def _forbidden_content_progress(*_args, **_kwargs):
+        raise AssertionError("Sentence Study recording must not write ContentProgress")
 
     async def _noop_bump(namespace, user_id):
         _ = (namespace, user_id)
@@ -144,7 +145,14 @@ async def test_record_learning_updates_progress_cursor_for_epub(monkeypatch):
     monkeypatch.setattr(
         sentence_study_recording_service,
         "upsert_progress_cursor",
-        _capture_progress,
+        _forbidden_progress,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        sentence_study_recording_service,
+        "save_content_progress",
+        _forbidden_content_progress,
+        raising=False,
     )
     monkeypatch.setattr(
         sentence_study_recording_service.cache_service,
@@ -170,17 +178,8 @@ async def test_record_learning_updates_progress_cursor_for_epub(monkeypatch):
         diagnosis_service=_DiagnosisService(),
     )
 
-    assert captured["content_id"] == "epub:book:2"
-    assert captured["position_seconds"] == 5.0
-    assert captured["locator"] == {
-        "kind": "sentence",
-        "source_id": "epub:book:2",
-        "sentence_index": 4,
-        "progress_count": 5,
-        "total_sentences": None,
-        "progress_unit": "sentence",
-    }
-    assert captured["keep_max_position"] is True
+    assert len(db.added) == 1
+    assert db.commits == 1
 
 
 @pytest.mark.asyncio
@@ -215,6 +214,7 @@ async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
         sentence_study_recording_service,
         "upsert_progress_cursor",
         _noop_progress,
+        raising=False,
     )
     monkeypatch.setattr(
         sentence_study_recording_service.cache_service,
