@@ -25,6 +25,7 @@ import {
   apiPost,
   authService,
   contentReviewApi,
+  readingApi,
   reviewApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -98,6 +99,7 @@ import {
 } from "../../src/features/reading/native/NativeReadingRenderer";
 import {
   NativePageReadingRenderer,
+  type NativePageReadingSection,
   type NativePageReadingRendererHandle,
 } from "../../src/features/reading/native/NativePageReadingRenderer";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
@@ -723,6 +725,124 @@ function ReadingScreen() {
     [renderArticle],
   );
 
+  const currentPageSection = useMemo<NativePageReadingSection>(
+    () => ({
+      sourceId: articleSourceId,
+      title: renderArticle?.title || "",
+      nodes: normalizedArticleNodes.nodes,
+    }),
+    [articleSourceId, normalizedArticleNodes.nodes, renderArticle?.title],
+  );
+  const [pageSections, setPageSections] = useState<NativePageReadingSection[]>([
+    currentPageSection,
+  ]);
+  const [pageSectionCache, setPageSectionCache] = useState<
+    Record<string, NativePageReadingSection>
+  >(() => ({ [currentPageSection.sourceId]: currentPageSection }));
+  const pageSectionCacheRef = useRef<Record<string, NativePageReadingSection>>({
+    [currentPageSection.sourceId]: currentPageSection,
+  });
+  const pageSectionLoadingRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isPageReader || !currentPageSection.sourceId) {
+      return;
+    }
+    pageSectionCacheRef.current = {
+      [currentPageSection.sourceId]: currentPageSection,
+    };
+    setPageSectionCache(pageSectionCacheRef.current);
+    setPageSections([currentPageSection]);
+  }, [currentPageSection, isPageReader]);
+
+  const getPageSectionNeighbor = useCallback(
+    (direction: "previous" | "next") => {
+      const edgeSourceId =
+        direction === "previous"
+          ? pageSections[0]?.sourceId
+          : pageSections[pageSections.length - 1]?.sourceId;
+      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[direction];
+    },
+    [pageSections, tocItems],
+  );
+
+  const loadPageSection = useCallback(
+    async (sourceId: string): Promise<NativePageReadingSection | null> => {
+      const cached = pageSectionCacheRef.current[sourceId];
+      if (cached) {
+        return cached;
+      }
+      if (pageSectionLoadingRef.current.has(sourceId)) {
+        return null;
+      }
+
+      pageSectionLoadingRef.current.add(sourceId);
+      try {
+        const data = (await readingApi.getArticleDetail(sourceId)) as any;
+        const normalized = normalizeArticleNodes(data);
+        const section: NativePageReadingSection = {
+          sourceId: data.source_id || data.id || sourceId,
+          title: data.title || "",
+          nodes: normalized.nodes,
+        };
+        pageSectionCacheRef.current = {
+          ...pageSectionCacheRef.current,
+          [section.sourceId]: section,
+          [sourceId]: section,
+        };
+        setPageSectionCache(pageSectionCacheRef.current);
+        return section;
+      } catch (error) {
+        console.error("Failed to load adjacent image section", error);
+        return null;
+      } finally {
+        pageSectionLoadingRef.current.delete(sourceId);
+      }
+    },
+    [],
+  );
+
+  const loadAdjacentPageSection = useCallback(
+    async (direction: "previous" | "next") => {
+      const neighbor = getPageSectionNeighbor(direction);
+      if (!neighbor) {
+        return;
+      }
+      const section = await loadPageSection(neighbor.sourceId);
+      if (!section) {
+        return;
+      }
+      setPageSections((prev) => {
+        if (prev.some((item) => item.sourceId === section.sourceId)) {
+          return prev;
+        }
+        return direction === "previous" ? [section, ...prev] : [...prev, section];
+      });
+    },
+    [getPageSectionNeighbor, loadPageSection],
+  );
+
+  useEffect(() => {
+    if (!isPageReader || pageSections.length === 0) {
+      return;
+    }
+    const previous = getPageSectionNeighbor("previous");
+    const next = getPageSectionNeighbor("next");
+    if (previous) {
+      void loadPageSection(previous.sourceId);
+    }
+    if (next) {
+      void loadPageSection(next.sourceId);
+    }
+  }, [getPageSectionNeighbor, isPageReader, loadPageSection, pageSections.length]);
+
+  const previousPageSection = isPageReader
+    ? getPageSectionNeighbor("previous")
+    : adjacentTocSections.previous;
+  const nextPageSection = isPageReader
+    ? getPageSectionNeighbor("next")
+    : adjacentTocSections.next;
+
   const getSentenceCollocations = useCallback(
     (sentence: string) => collocationsBySentence[sentence] || [],
     [collocationsBySentence],
@@ -760,9 +880,12 @@ function ReadingScreen() {
   );
 
   const handleVisiblePageChange = useCallback(
-    (pageIndex: number) => {
+    (pageIndex: number, sourceId?: string) => {
       if (shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
         return;
+      }
+      if (sourceId) {
+        tracker.setContentSource(sourceId, "epub");
       }
       tracker.onPageView(pageIndex);
     },
@@ -1281,26 +1404,37 @@ function ReadingScreen() {
             ref={pageRendererRef}
             key={articleSourceId}
             nodes={normalizedArticleNodes.nodes}
+            sections={pageSections}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             initialPageIndex={resumePageIndex}
             previousSection={
-              adjacentTocSections.previous
+              previousPageSection
                 ? {
-                    title: adjacentTocSections.previous.item.title,
-                    sourceId: adjacentTocSections.previous.sourceId,
+                    title: previousPageSection.item.title,
+                    sourceId: previousPageSection.sourceId,
                   }
                 : null
             }
             nextSection={
-              adjacentTocSections.next
+              nextPageSection
                 ? {
-                    title: adjacentTocSections.next.item.title,
-                    sourceId: adjacentTocSections.next.sourceId,
+                    title: nextPageSection.item.title,
+                    sourceId: nextPageSection.sourceId,
                   }
                 : null
             }
+            previousLoadedSection={
+              previousPageSection
+                ? pageSectionCache[previousPageSection.sourceId] || null
+                : null
+            }
+            nextLoadedSection={
+              nextPageSection ? pageSectionCache[nextPageSection.sourceId] || null : null
+            }
+            onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
+            onLoadNextSection={() => loadAdjacentPageSection("next")}
             onNavigateToSection={handleNavigateToSourceId}
             onImagePress={handleImagePress}
             onVisiblePageChange={handleVisiblePageChange}

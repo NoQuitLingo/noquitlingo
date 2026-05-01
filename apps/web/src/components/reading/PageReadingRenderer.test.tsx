@@ -105,8 +105,42 @@ describe("PageReadingRenderer", () => {
     expect(html).toContain('data-testid="page-reading-continuation"');
     expect(html).toContain("Previous section");
     expect(html).toContain("Previous Chapter");
-    expect(html).toContain("Continue to next section");
+    expect(html).toContain("Keep scrolling to continue");
     expect(html).toContain("Next Chapter");
+  });
+
+  it("renders multiple loaded image sections in one reader surface", () => {
+    const html = renderToString(
+      <PageReadingRenderer
+        articleId="epub:book:1"
+        title="Current Chapter"
+        blocks={[]}
+        sections={[
+          {
+            sourceId: "epub:book:1",
+            title: "Current Chapter",
+            filename: "demo.epub",
+            blocks: [
+              { type: "image", image_path: "images/current.png", alt: "Current" },
+            ],
+          },
+          {
+            sourceId: "epub:book:2",
+            title: "Next Chapter",
+            filename: "demo.epub",
+            blocks: [{ type: "image", image_path: "images/next.png", alt: "Next" }],
+          },
+        ]}
+        onImageClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain("Current Chapter");
+    expect(html).toContain("Next Chapter");
+    expect(html).toContain("source_id=epub%3Abook%3A1");
+    expect(html).toContain("source_id=epub%3Abook%3A2");
+    expect(html).toContain("path=images%2Fcurrent.png");
+    expect(html).toContain("path=images%2Fnext.png");
   });
 
   it("calculates adjacent image URLs for preloading", () => {
@@ -124,6 +158,38 @@ describe("PageReadingRenderer", () => {
     expect(urls[0]).toContain("source_id=epub%3Abook%3A0");
     expect(urls[0]).toContain("path=images%2Fpage-1.png");
     expect(urls[1]).toContain("path=images%2Fpage-3.png");
+  });
+
+  it("includes adjacent section image URLs in preload candidates", () => {
+    const urls = getAdjacentPageAssetUrls(
+      "epub:book:1",
+      [
+        { type: "image", image_path: "images/current-1.png" },
+        { type: "image", image_path: "images/current-2.png" },
+      ],
+      1,
+      {
+        previousSection: {
+          sourceId: "epub:book:0",
+          blocks: [{ type: "image", image_path: "images/previous.png" }],
+        },
+        nextSection: {
+          sourceId: "epub:book:2",
+          blocks: [{ type: "image", image_path: "images/next.png" }],
+        },
+      },
+    );
+
+    expect(urls.map((url) => new URL(url, "https://app.test").searchParams.get("source_id"))).toEqual([
+      "epub:book:1",
+      "epub:book:0",
+      "epub:book:2",
+    ]);
+    expect(urls.map((url) => new URL(url, "https://app.test").searchParams.get("path"))).toEqual([
+      "images/current-1.png",
+      "images/previous.png",
+      "images/next.png",
+    ]);
   });
 
   it("finds the first dense page anchor at or below the viewport top", () => {

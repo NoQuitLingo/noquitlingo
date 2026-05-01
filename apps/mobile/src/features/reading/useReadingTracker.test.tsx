@@ -309,6 +309,63 @@ describe("useReadingTracker", () => {
     expect(storageAdapter.removeItem).toHaveBeenCalledWith(aliasKey);
   });
 
+  it("does not let stale progress responses switch back after content source changes", async () => {
+    let resolveFirstPut: (value: unknown) => void = () => {};
+    const firstPut = new Promise((resolve) => {
+      resolveFirstPut = resolve;
+    });
+    contentProgressApi.putProgress
+      .mockReturnValueOnce(firstPut)
+      .mockResolvedValue({});
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A."],
+      });
+
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onPageView(2);
+      trackerApi.setContentSource("epub:book:2", "epub");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      trackerApi.onPageView(0);
+    });
+    resolveFirstPut({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "page", index: 2 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.setContentSource("epub:book:2", "epub");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+  });
+
   it("exposes scoped pending progress for mobile same-device restore", async () => {
     const pendingKey =
       "lumoralingo:content-progress-pending:v1:account-1:https%3A%2F%2Fapi.test:epub:epub%3Abook%3A1";

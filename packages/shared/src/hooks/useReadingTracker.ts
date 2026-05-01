@@ -282,7 +282,7 @@ export function useReadingTracker({
 
     try {
       const response = await contentProgressApi.putProgress(request);
-      if (response?.source_id) {
+      if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
       await storage.removeItem(pendingKey);
@@ -315,7 +315,7 @@ export function useReadingTracker({
 
     try {
       const response = await contentProgressApi.putProgress(request);
-      if (response?.source_id) {
+      if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
       const storage = getPlatformAdapter()?.storage;
@@ -398,6 +398,23 @@ export function useReadingTracker({
       scheduleProgressFlush();
     },
     [flushProgress, onInteraction, scheduleProgressFlush],
+  );
+
+  const setContentSource = useCallback(
+    (sourceId: string, sourceType = sourceTypeRef.current) => {
+      const nextSourceId = sourceId.trim();
+      if (!nextSourceId || nextSourceId === sourceIdRef.current) {
+        return;
+      }
+
+      void flushProgress();
+      void flushActivity();
+      sourceIdRef.current = nextSourceId;
+      sourceTypeRef.current = sourceType;
+      stateRef.current.currentAnchor = null;
+      stateRef.current.progressDirty = false;
+    },
+    [flushActivity, flushProgress],
   );
 
   const onSentenceView = useCallback(
@@ -495,6 +512,7 @@ export function useReadingTracker({
   ]);
 
   return {
+    setContentSource,
     onSentenceView,
     onPageView,
     onWordClick,

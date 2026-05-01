@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
   FlatList,
@@ -233,6 +234,7 @@ export default function UnifiedArticleListMobile({
   const [isLoadingBooks, setIsLoadingBooks] = useState(true);
   const [isLoadingArticles, setIsLoadingArticles] = useState(false);
   const [isBookModalVisible, setIsBookModalVisible] = useState(false);
+  const hasFocusedOnceRef = useRef(false);
 
   useEffect(() => {
     const loadBooks = async () => {
@@ -323,14 +325,16 @@ export default function UnifiedArticleListMobile({
     };
   }, [articleCountsByBookKey, books]);
 
-  useEffect(() => {
-    if (!selectedBookId) {
-      setArticles([]);
-      return;
-    }
+  const loadArticles = useCallback(
+    async ({ showLoading = true }: { showLoading?: boolean } = {}) => {
+      if (!selectedBookId) {
+        setArticles([]);
+        return;
+      }
 
-    const loadArticles = async () => {
-      setIsLoadingArticles(true);
+      if (showLoading) {
+        setIsLoadingArticles(true);
+      }
       try {
         const data = await sentenceStudyApi.getArticles(selectedBookId);
         const loadedArticles = (data.units ||
@@ -352,11 +356,38 @@ export default function UnifiedArticleListMobile({
         console.error("Failed to load articles:", error);
         setArticles([]);
       } finally {
-        setIsLoadingArticles(false);
+        if (showLoading) {
+          setIsLoadingArticles(false);
+        }
       }
-    };
+    },
+    [books, metricType, selectedBookId],
+  );
+
+  useEffect(() => {
+    if (!selectedBookId) {
+      setArticles([]);
+      return;
+    }
+
     void loadArticles();
-  }, [books, selectedBookId, metricType]);
+  }, [loadArticles, selectedBookId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectedBookId) {
+        hasFocusedOnceRef.current = false;
+        return;
+      }
+
+      if (!hasFocusedOnceRef.current) {
+        hasFocusedOnceRef.current = true;
+        return;
+      }
+
+      void loadArticles({ showLoading: false });
+    }, [loadArticles, selectedBookId]),
+  );
 
   const currentBook = useMemo(
     () => findMobileBookByIdentifier(books, selectedBookId),

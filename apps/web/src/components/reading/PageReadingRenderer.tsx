@@ -18,17 +18,41 @@ interface PageReadingRendererProps {
   title: string;
   filename?: string;
   blocks: ContentBlock[];
+  sections?: PageReadingLoadedSection[];
   initialPageIndex?: number;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
+  previousLoadedSection?: PageReadingPreloadSection | null;
+  nextLoadedSection?: PageReadingPreloadSection | null;
   onNavigateToSection?: (sourceId: string) => void;
+  onLoadPreviousSection?: () => void | Promise<void>;
+  onLoadNextSection?: () => void | Promise<void>;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
 }
 
 interface PageReadingSectionLink {
   title: string;
   sourceId: string;
+}
+
+export interface PageReadingLoadedSection {
+  sourceId: string;
+  title: string;
+  filename?: string;
+  blocks: ContentBlock[];
+}
+
+export interface PageReadingPreloadSection {
+  sourceId: string;
+  blocks: ContentBlock[];
+}
+
+interface PageImageEntry {
+  section: PageReadingLoadedSection;
+  block: ContentBlock;
+  sectionDenseIndex: number;
+  globalDenseIndex: number;
 }
 
 export interface PageReadingRendererHandle {
@@ -83,13 +107,36 @@ export function getAdjacentPageAssetUrls(
   articleId: string,
   blocks: ContentBlock[],
   densePageIndex: number,
+  options: {
+    previousSection?: PageReadingPreloadSection | null;
+    nextSection?: PageReadingPreloadSection | null;
+  } = {},
 ): string[] {
   const imageBlocks = getImageBlocks(blocks);
-  return [densePageIndex - 1, densePageIndex + 1]
+  const sameSectionUrls = [densePageIndex - 1, densePageIndex + 1]
     .filter((index) => index >= 0 && index < imageBlocks.length)
     .map((index) => imageBlocks[index]?.image_path || "")
     .filter((path) => path.length > 0)
     .map((path) => buildContentAssetUrl(articleId, path));
+
+  const previousImageBlocks = options.previousSection
+    ? getImageBlocks(options.previousSection.blocks)
+    : [];
+  const nextImageBlocks = options.nextSection
+    ? getImageBlocks(options.nextSection.blocks)
+    : [];
+  const previousBoundaryPath = previousImageBlocks.at(-1)?.image_path;
+  const nextBoundaryPath = nextImageBlocks[0]?.image_path;
+  const boundaryUrls = [
+    previousBoundaryPath && options.previousSection
+      ? buildContentAssetUrl(options.previousSection.sourceId, previousBoundaryPath)
+      : null,
+    nextBoundaryPath && options.nextSection
+      ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath)
+      : null,
+  ].filter((url): url is string => Boolean(url));
+
+  return [...sameSectionUrls, ...boundaryUrls];
 }
 
 export function getTopPageIndexFromContainer(
@@ -171,37 +218,79 @@ const PageReadingRenderer = forwardRef<
     title,
     filename,
     blocks,
+    sections,
     initialPageIndex,
     trackerRef,
     previousSection,
     nextSection,
+    previousLoadedSection,
+    nextLoadedSection,
     onNavigateToSection,
+    onLoadPreviousSection,
+    onLoadNextSection,
     onImageClick,
   },
   ref,
 ) {
   const articleRef = useRef<HTMLElement | null>(null);
+  const nextSectionTriggerRef = useRef<HTMLDivElement | null>(null);
+  const previousSectionOverscrollRef = useRef(0);
+  const previousSectionTriggeredRef = useRef(false);
+  const nextSectionIntentUntilRef = useRef(0);
+  const nextSectionTriggeredRef = useRef(false);
+  const lastTouchYRef = useRef<number | null>(null);
   const restoreActiveRef = useRef(
     Number.isFinite(initialPageIndex) && (initialPageIndex ?? 0) > 0,
   );
-  const imageBlocks = useMemo(() => getImageBlocks(blocks), [blocks]);
-  const totalPages = imageBlocks.length;
+  const readingSections = useMemo<PageReadingLoadedSection[]>(
+    () =>
+      sections && sections.length > 0
+        ? sections
+        : [{ sourceId: articleId, title, filename, blocks }],
+    [articleId, blocks, filename, sections, title],
+  );
+  const imageEntries = useMemo<PageImageEntry[]>(() => {
+    let globalDenseIndex = 0;
+    return readingSections.flatMap((section) =>
+      getImageBlocks(section.blocks).map((block, sectionDenseIndex) => ({
+        section,
+        block,
+        sectionDenseIndex,
+        globalDenseIndex: globalDenseIndex++,
+      })),
+    );
+  }, [readingSections]);
+  const imageBlocks = useMemo(
+    () => imageEntries.map((entry) => entry.block),
+    [imageEntries],
+  );
+  const totalPages = imageEntries.length;
   const [currentDensePageIndex, setCurrentDensePageIndex] = useState(() =>
     getInitialDensePageIndex(imageBlocks, initialPageIndex),
   );
+  const [nextSectionProgress, setNextSectionProgress] = useState(0);
+  const [previousSectionProgress, setPreviousSectionProgress] = useState(0);
+  const previousSectionSourceId = previousSection?.sourceId;
+  const nextSectionSourceId = nextSection?.sourceId;
   const getScrollContainer = useCallback(() => {
     return articleRef.current?.parentElement ?? articleRef.current;
   }, []);
   const publishPageAnchor = useCallback(
     (denseIndex: number) => {
       const block = imageBlocks[denseIndex];
-      if (!block) return;
+      const entry = imageEntries[denseIndex];
+      if (!block || !entry) return;
+      trackerRef?.current?.setContentSource?.(
+        entry.section.sourceId,
+        "epub",
+        entry.section.title,
+      );
       trackerRef?.current?.setAnchor({
         kind: "page",
-        index: getProgressPageIndex(block, denseIndex),
+        index: getProgressPageIndex(block, entry.sectionDenseIndex),
       });
     },
-    [imageBlocks, trackerRef],
+    [imageBlocks, imageEntries, trackerRef],
   );
   const scrollToDensePage = useCallback(
     (pageIndex: number) => {
@@ -236,13 +325,30 @@ const PageReadingRenderer = forwardRef<
 
   useEffect(() => {
     setCurrentDensePageIndex(getInitialDensePageIndex(imageBlocks, initialPageIndex));
-  }, [articleId, imageBlocks, initialPageIndex]);
+  }, [articleId, initialPageIndex]);
 
   useEffect(() => {
+    previousSectionTriggeredRef.current = false;
+    previousSectionOverscrollRef.current = 0;
+    setPreviousSectionProgress(0);
+  }, [articleId, previousSectionSourceId]);
+
+  useEffect(() => {
+    nextSectionTriggeredRef.current = false;
+    nextSectionIntentUntilRef.current = 0;
+    setNextSectionProgress(0);
+  }, [articleId, nextSectionSourceId]);
+
+  useEffect(() => {
+    const activeEntry = imageEntries[currentDensePageIndex];
     const adjacentUrls = getAdjacentPageAssetUrls(
-      articleId,
-      blocks,
-      currentDensePageIndex,
+      activeEntry?.section.sourceId ?? articleId,
+      activeEntry?.section.blocks ?? blocks,
+      activeEntry?.sectionDenseIndex ?? currentDensePageIndex,
+      {
+        previousSection: previousLoadedSection,
+        nextSection: nextLoadedSection,
+      },
     );
     const preloadedImages = adjacentUrls.map((url) => {
       const image = new Image();
@@ -254,7 +360,14 @@ const PageReadingRenderer = forwardRef<
         image.src = "";
       });
     };
-  }, [articleId, blocks, currentDensePageIndex]);
+  }, [
+    articleId,
+    blocks,
+    currentDensePageIndex,
+    imageEntries,
+    nextLoadedSection,
+    previousLoadedSection,
+  ]);
 
   useEffect(() => {
     const container = getScrollContainer();
@@ -292,7 +405,158 @@ const PageReadingRenderer = forwardRef<
       window.cancelAnimationFrame(frame);
       cleanupRestore();
     };
-  }, [imageBlocks, initialPageIndex, trackerRef]);
+  }, [articleId, initialPageIndex, trackerRef]);
+
+  useEffect(() => {
+    if (!previousSectionSourceId || (!onLoadPreviousSection && !onNavigateToSection)) {
+      setPreviousSectionProgress(0);
+      return;
+    }
+
+    const container = getScrollContainer();
+    if (!container) {
+      return;
+    }
+
+    const triggerDistance = 120;
+    const resetProgress = () => {
+      previousSectionOverscrollRef.current = 0;
+      setPreviousSectionProgress(0);
+    };
+    const addOverscroll = (distance: number) => {
+      if (container.scrollTop > 2 || previousSectionTriggeredRef.current) {
+        if (container.scrollTop > 8) {
+          resetProgress();
+        }
+        return;
+      }
+      previousSectionOverscrollRef.current = Math.min(
+        triggerDistance,
+        previousSectionOverscrollRef.current + Math.max(distance, 0),
+      );
+      const rawProgress = previousSectionOverscrollRef.current / triggerDistance;
+      setPreviousSectionProgress(1 - Math.pow(1 - rawProgress, 3));
+      if (rawProgress >= 1) {
+        previousSectionTriggeredRef.current = true;
+        if (onLoadPreviousSection) {
+          void onLoadPreviousSection();
+        } else {
+          onNavigateToSection?.(previousSectionSourceId);
+        }
+      }
+    };
+    const handleScroll = () => {
+      if (container.scrollTop > 8) {
+        resetProgress();
+      }
+    };
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) {
+        addOverscroll(Math.abs(event.deltaY));
+      }
+    };
+    const handleTouchStart = (event: TouchEvent) => {
+      lastTouchYRef.current = event.touches[0]?.clientY ?? null;
+    };
+    const handleTouchMove = (event: TouchEvent) => {
+      const nextY = event.touches[0]?.clientY;
+      const lastY = lastTouchYRef.current;
+      if (typeof nextY === "number" && typeof lastY === "number" && nextY - lastY > 0) {
+        addOverscroll(nextY - lastY);
+      }
+      lastTouchYRef.current = nextY ?? null;
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    container.addEventListener("wheel", handleWheel, { passive: true });
+    container.addEventListener("touchstart", handleTouchStart, { passive: true });
+    container.addEventListener("touchmove", handleTouchMove, { passive: true });
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+      container.removeEventListener("wheel", handleWheel);
+      container.removeEventListener("touchstart", handleTouchStart);
+      container.removeEventListener("touchmove", handleTouchMove);
+    };
+  }, [
+    getScrollContainer,
+    onLoadPreviousSection,
+    onNavigateToSection,
+    previousSectionSourceId,
+  ]);
+
+  useEffect(() => {
+    if (!nextSectionSourceId || (!onLoadNextSection && !onNavigateToSection)) {
+      setNextSectionProgress(0);
+      return;
+    }
+
+    const container = getScrollContainer();
+    const trigger = nextSectionTriggerRef.current;
+    if (!container || !trigger) {
+      return;
+    }
+
+    const triggerDistance = 220;
+    const markForwardIntent = () => {
+      nextSectionIntentUntilRef.current = Date.now() + 700;
+    };
+    const updateProgress = () => {
+      const containerRect = container.getBoundingClientRect();
+      const triggerRect = trigger.getBoundingClientRect();
+      const rawProgress = Math.max(
+        0,
+        Math.min(1, (containerRect.bottom - triggerRect.top) / triggerDistance),
+      );
+      const easedProgress = 1 - Math.pow(1 - rawProgress, 3);
+      setNextSectionProgress(easedProgress);
+
+      if (
+        rawProgress >= 1 &&
+        !nextSectionTriggeredRef.current &&
+        Date.now() < nextSectionIntentUntilRef.current
+      ) {
+        nextSectionTriggeredRef.current = true;
+        if (onLoadNextSection) {
+          void onLoadNextSection();
+        } else {
+          onNavigateToSection?.(nextSectionSourceId);
+        }
+      }
+    };
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaY > 0) {
+        markForwardIntent();
+      }
+    };
+    const handleTouchStart = (event: TouchEvent) => {
+      lastTouchYRef.current = event.touches[0]?.clientY ?? null;
+    };
+    const handleTouchMove = (event: TouchEvent) => {
+      const nextY = event.touches[0]?.clientY;
+      const lastY = lastTouchYRef.current;
+      if (typeof nextY === "number" && typeof lastY === "number" && lastY - nextY > 0) {
+        markForwardIntent();
+      }
+      lastTouchYRef.current = nextY ?? null;
+    };
+
+    updateProgress();
+    container.addEventListener("scroll", updateProgress, { passive: true });
+    container.addEventListener("wheel", handleWheel, { passive: true });
+    container.addEventListener("touchstart", handleTouchStart, { passive: true });
+    container.addEventListener("touchmove", handleTouchMove, { passive: true });
+
+    return () => {
+      container.removeEventListener("scroll", updateProgress);
+      container.removeEventListener("wheel", handleWheel);
+      container.removeEventListener("touchstart", handleTouchStart);
+      container.removeEventListener("touchmove", handleTouchMove);
+    };
+  }, [getScrollContainer, nextSectionSourceId, onLoadNextSection, onNavigateToSection]);
+
+  const nextSectionProgressPercent = `${Math.round(nextSectionProgress * 100)}%`;
+  const previousSectionProgressPercent = `${Math.round(previousSectionProgress * 100)}%`;
+  const nextSectionLift = Math.round(nextSectionProgress * -12);
 
   return (
     <article
@@ -300,37 +564,92 @@ const PageReadingRenderer = forwardRef<
       data-testid="page-reading-renderer"
       className="mx-auto flex w-full max-w-5xl flex-col px-3 py-3 sm:px-6 md:px-10 md:py-5"
     >
-      <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <span className="rounded bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-accent-primary ring-1 ring-accent-primary/30">
-            Image pages
-          </span>
-          {filename && (
-            <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-              {filename.split(".").slice(0, 2).join(" ")}
-            </span>
-          )}
-        </div>
-        <h1 className="font-serif text-2xl leading-snug text-text-primary md:text-3xl">
-          {title}
-        </h1>
-      </header>
-
-      {imageBlocks.length === 0 ? (
+      {imageEntries.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-bg-surface/60 px-6 py-16 text-center text-sm text-text-muted">
           No image pages available.
         </div>
       ) : (
         <>
-          <div className="flex flex-col gap-6 md:gap-8">
-            {imageBlocks.map((block, index) => {
-              const src = buildContentAssetUrl(articleId, block.image_path || "");
-              const pageIndex = block.page_index ?? index;
+          {previousSection && (
+            <section
+              data-testid="page-reading-previous-continuation"
+              aria-label="Pull to previous section"
+              className="mx-auto mb-8 w-full max-w-4xl rounded-3xl border border-dashed border-border/70 bg-bg-surface/75 px-4 py-5 text-center"
+            >
+              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-text-muted">
+                Previous section
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onLoadPreviousSection) {
+                    void onLoadPreviousSection();
+                    return;
+                  }
+                  onNavigateToSection?.(previousSection.sourceId);
+                }}
+                className="mt-2 text-sm font-semibold text-text-primary transition hover:text-accent-primary"
+              >
+                {previousSection.title}
+              </button>
+              <div className="mt-4 h-1 overflow-hidden rounded-full bg-bg-elevated ring-1 ring-border/70">
+                <div
+                  className="h-full rounded-full bg-text-muted transition-[width] duration-150 ease-out"
+                  style={{ width: previousSectionProgressPercent }}
+                />
+              </div>
+            </section>
+          )}
+
+          {readingSections.map((section) => {
+            const sectionEntries = imageEntries.filter(
+              (entry) => entry.section.sourceId === section.sourceId,
+            );
+            if (sectionEntries.length === 0) {
+              return null;
+            }
+
+            return (
+              <section
+                key={section.sourceId}
+                data-page-section-id={section.sourceId}
+                className="contents"
+              >
+                <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    <span className="rounded bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-accent-primary ring-1 ring-accent-primary/30">
+                      Image pages
+                    </span>
+                    {section.filename && (
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                        {section.filename.split(".").slice(0, 2).join(" ")}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="font-serif text-2xl leading-snug text-text-primary md:text-3xl">
+                    {section.title}
+                  </h1>
+                </header>
+
+                <div className="mb-8 flex flex-col gap-6 md:gap-8">
+                  {sectionEntries.map((entry) => {
+                    const block = entry.block;
+                    const src = buildContentAssetUrl(
+                      section.sourceId,
+                      block.image_path || "",
+                    );
+                    const pageIndex =
+                      block.page_index ?? entry.sectionDenseIndex;
               return (
                 <figure
-                  key={block.block_id || block.anchor_id || `${block.image_path}-${index}`}
+                  key={
+                    block.block_id ||
+                    block.anchor_id ||
+                    `${section.sourceId}-${block.image_path}-${entry.sectionDenseIndex}`
+                  }
                   data-page-index={pageIndex}
-                  data-page-dense-index={index}
+                  data-page-dense-index={entry.globalDenseIndex}
+                  data-page-section-id={section.sourceId}
                   data-block-id={block.block_id}
                   data-anchor-id={block.anchor_id}
                   className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-accent-primary-rgb)/0.5)] md:p-3"
@@ -346,7 +665,7 @@ const PageReadingRenderer = forwardRef<
                       alt={block.alt || `Page ${pageIndex + 1}`}
                       className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
                       style={getImageAspectRatio(block)}
-                      loading={index < 2 ? "eager" : "lazy"}
+                      loading={entry.globalDenseIndex < 2 ? "eager" : "lazy"}
                     />
                   </button>
                   {(block.caption || block.page_index !== undefined) && (
@@ -357,44 +676,40 @@ const PageReadingRenderer = forwardRef<
                   )}
                 </figure>
               );
-            })}
-          </div>
+                  })}
+                </div>
+              </section>
+            );
+          })}
 
-          {(previousSection || nextSection) && (
-            <nav
+          {nextSection && (
+            <section
+              ref={nextSectionTriggerRef}
               data-testid="page-reading-continuation"
-              aria-label="Adjacent sections"
-              className="mt-8 grid gap-3 md:grid-cols-2"
+              aria-label="Scroll to next section"
+              className="mx-auto mt-8 flex min-h-56 w-full max-w-4xl items-center justify-center rounded-3xl border border-dashed border-accent-primary/35 bg-accent-primary/10 px-4 py-10 text-center"
             >
-              {previousSection && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToSection?.(previousSection.sourceId)}
-                  className="rounded-2xl border border-border/70 bg-bg-surface/80 px-4 py-4 text-left transition hover:border-accent-primary/50 hover:bg-bg-elevated"
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-text-muted">
-                    Previous section
-                  </span>
-                  <span className="mt-1 block text-sm font-semibold text-text-primary">
-                    {previousSection.title}
-                  </span>
-                </button>
-              )}
-              {nextSection && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToSection?.(nextSection.sourceId)}
-                  className="rounded-2xl border border-accent-primary/40 bg-accent-primary/12 px-4 py-4 text-left transition hover:border-accent-primary hover:bg-accent-primary/18 md:col-start-2"
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-accent-primary">
-                    Continue to next section
-                  </span>
-                  <span className="mt-1 block text-base font-semibold text-text-primary">
-                    {nextSection.title}
-                  </span>
-                </button>
-              )}
-            </nav>
+              <div
+                className="w-full max-w-xl transition-transform duration-150 ease-out"
+                style={{ transform: `translateY(${nextSectionLift}px)` }}
+              >
+                <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-accent-primary">
+                  Keep scrolling to continue
+                </div>
+                <div className="mt-2 text-lg font-semibold text-text-primary">
+                  {nextSection.title}
+                </div>
+                <div className="mt-3 text-xs text-text-muted">
+                  Scroll through this resistance zone to open the next section.
+                </div>
+                <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-bg-elevated ring-1 ring-border/70">
+                  <div
+                    className="h-full rounded-full bg-accent-primary transition-[width] duration-150 ease-out"
+                    style={{ width: nextSectionProgressPercent }}
+                  />
+                </div>
+              </div>
+            </section>
           )}
         </>
       )}

@@ -298,4 +298,34 @@ describe("ReadingTracker", () => {
       anchor: { kind: "sentence", index: 2 },
     });
   });
+
+  it("does not let stale progress responses switch back after content source changes", async () => {
+    let resolveFirstPut: (value: unknown) => void = () => {};
+    const firstPut = new Promise((resolve) => {
+      resolveFirstPut = resolve;
+    });
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockReturnValueOnce(firstPut).mockResolvedValue({}),
+    };
+    const tracker = createTracker(api);
+
+    tracker.setAnchor({ kind: "page", index: 2 });
+    tracker.setContentSource("epub:book id:1", "epub", "Next");
+    expect(api.put).toHaveBeenCalledTimes(1);
+
+    tracker.setAnchor({ kind: "page", index: 0 });
+    resolveFirstPut({
+      source_type: "epub",
+      source_id: "epub:book id:0",
+      anchor: { kind: "page", index: 2 },
+      updated_at: "2026-04-30T10:00:00Z",
+    });
+    await firstPut;
+    await Promise.resolve();
+
+    tracker.setContentSource("epub:book id:1", "epub", "Next");
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+  });
 });

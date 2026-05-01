@@ -1,4 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { sentenceStudyApi, focusEffects } = vi.hoisted(() => ({
+  sentenceStudyApi: {
+    getBooks: vi.fn(),
+    getArticles: vi.fn(),
+  },
+  focusEffects: [] as Array<() => void>,
+}));
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -22,8 +32,12 @@ vi.mock("lucide-react-native", () => ({
   X: "X",
 }));
 
-vi.mock("@lumoralingo/api", () => ({
-  sentenceStudyApi: {},
+vi.mock("@lumoralingo/api", () => ({ sentenceStudyApi }));
+
+vi.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) => {
+    focusEffects.push(callback);
+  },
 }));
 
 import {
@@ -34,6 +48,21 @@ import {
   mobileBookDropdownStyles,
   resolveMobileSelectedBookId,
 } from "./UnifiedArticleListMobile";
+import UnifiedArticleListMobile from "./UnifiedArticleListMobile";
+
+const flushPromises = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+(globalThis as typeof globalThis & { React?: typeof React }).React = React;
+
+beforeEach(() => {
+  focusEffects.length = 0;
+  sentenceStudyApi.getBooks.mockReset();
+  sentenceStudyApi.getArticles.mockReset();
+});
 
 describe("filterArticlesForMetric", () => {
   it("filters unsupported units in sentence mode", () => {
@@ -174,5 +203,52 @@ describe("mobileBookDropdownStyles", () => {
       minWidth: 0,
     });
     expect(mobileBookDropdownStyles.icon).toMatchObject({ flexShrink: 0 });
+  });
+});
+
+describe("UnifiedArticleListMobile focus refresh", () => {
+  it("reloads articles when returning to the list after initial focus", async () => {
+    sentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 2 }],
+    });
+    sentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    await act(async () => {
+      create(
+        React.createElement(UnifiedArticleListMobile, {
+          title: "Reading",
+          emptyText: "No chapters",
+          metricType: "words",
+          initialBookId: "book-a",
+          onArticlePress: vi.fn(),
+        }),
+      );
+      await flushPromises();
+    });
+
+    const initialLoadCount = sentenceStudyApi.getArticles.mock.calls.length;
+    expect(initialLoadCount).toBeGreaterThan(0);
+
+    await act(async () => {
+      focusEffects.at(-1)?.();
+      await flushPromises();
+    });
+    expect(sentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+
+    await act(async () => {
+      focusEffects.at(-1)?.();
+      await flushPromises();
+    });
+    expect(sentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount + 1);
   });
 });

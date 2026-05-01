@@ -33,9 +33,25 @@ type PageReadingSectionLink = {
   sourceId: string;
 };
 
+export type NativePageReadingSection = {
+  sourceId: string;
+  title: string;
+  nodes: NativeReadingNode[];
+};
+
+type SectionImageNode = NativeImageNode & {
+  sectionSourceId: string;
+  sectionTitle: string;
+  sectionDenseIndex: number;
+};
+
+type SectionHeaderNode = NativeArticleHeaderNode & {
+  sectionSourceId: string;
+};
+
 type NativePageReadingItem =
-  | NativeArticleHeaderNode
-  | NativeImageNode
+  | SectionHeaderNode
+  | SectionImageNode
   | ContinuationNode
   | EmptyPageNode;
 
@@ -46,15 +62,20 @@ type ViewablePageEntry = {
 
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
+  sections?: NativePageReadingSection[];
   initialPageIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
+  previousLoadedSection?: NativePageReadingSection | null;
+  nextLoadedSection?: NativePageReadingSection | null;
   onNavigateToSection?: (sourceId: string) => void;
+  onLoadPreviousSection?: () => void | Promise<void>;
+  onLoadNextSection?: () => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
-  onVisiblePageChange?: (pageIndex: number) => void;
+  onVisiblePageChange?: (pageIndex: number, sourceId?: string) => void;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -66,6 +87,7 @@ const CONTINUATION_NODE: ContinuationNode = {
   kind: "continuation",
   nodeId: "page-continuation",
 };
+const NEXT_SECTION_SCROLL_TRIGGER_DISTANCE = 220;
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
 
 const clampDensePageIndex = (pageIndex: number, totalPages: number): number => {
@@ -115,7 +137,10 @@ const getActiveDensePageIndex = ({
       return;
     }
 
-    const denseIndex = imagePages.findIndex((page) => page.nodeId === item.nodeId);
+    const denseIndex = imagePages.findIndex(
+      (page) =>
+        page.nodeId === item.nodeId || page.nodeId.endsWith(`:${item.nodeId}`),
+    );
     if (denseIndex < 0) {
       return;
     }
@@ -167,13 +192,18 @@ export const NativePageReadingRenderer = forwardRef<
 >(function NativePageReadingRenderer(
   {
     nodes,
+    sections,
     initialPageIndex,
     sourceId,
     baseUrl = "",
     accessToken,
     previousSection,
     nextSection,
+    previousLoadedSection,
+    nextLoadedSection,
     onNavigateToSection,
+    onLoadPreviousSection,
+    onLoadNextSection,
     onImagePress,
     onVisiblePageChange,
   },
@@ -183,31 +213,85 @@ export const NativePageReadingRenderer = forwardRef<
   const lastVisiblePageRef = useRef<number | null>(null);
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
   const scrollOffsetRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const nextSectionTriggeredRef = useRef(false);
+  const readingSections = useMemo<NativePageReadingSection[]>(
+    () =>
+      sections && sections.length > 0
+        ? sections
+        : [
+            {
+              sourceId: sourceId || "",
+              title:
+                nodes.find(
+                  (node): node is NativeArticleHeaderNode =>
+                    node.kind === "article-header",
+                )?.title || "",
+              nodes,
+            },
+          ],
+    [nodes, sections, sourceId],
+  );
   const imagePages = useMemo(
     () =>
-      nodes.filter(
-        (node): node is NativeImageNode =>
-          node.kind === "image" && Boolean(node.imagePath),
-      ),
-    [nodes],
+      readingSections.flatMap((section) => {
+        let sectionDenseIndex = 0;
+        return section.nodes
+          .filter(
+            (node): node is NativeImageNode =>
+              node.kind === "image" && Boolean(node.imagePath),
+          )
+          .map((node) => ({
+            ...node,
+            nodeId: `${section.sourceId}:${node.nodeId}`,
+            sectionSourceId: section.sourceId,
+            sectionTitle: section.title,
+            sectionDenseIndex: sectionDenseIndex++,
+          }));
+      }),
+    [readingSections],
   );
   const [currentDensePageIndex, setCurrentDensePageIndex] = useState(() =>
     getInitialDensePageIndex(initialPageIndex, imagePages.length),
   );
+  const [nextSectionProgress, setNextSectionProgress] = useState(0);
 
   const data = useMemo<NativePageReadingItem[]>(() => {
-    const header = nodes.find(
-      (node): node is NativeArticleHeaderNode => node.kind === "article-header",
-    );
+    const sectionItems = readingSections.flatMap((section) => {
+      const header = section.nodes.find(
+        (node): node is NativeArticleHeaderNode => node.kind === "article-header",
+      );
+      const sectionImages = imagePages.filter(
+        (page) => page.sectionSourceId === section.sourceId,
+      );
+      if (sectionImages.length === 0) {
+        return [];
+      }
+      return [
+        {
+          ...(header || {
+            kind: "article-header",
+            nodeId: `article-header:${section.sourceId}`,
+            blockIndex: -1,
+            title: section.title,
+          }),
+          nodeId: `${section.sourceId}:${header?.nodeId || "article-header"}`,
+          title: header?.title || section.title,
+          sectionSourceId: section.sourceId,
+        } as SectionHeaderNode,
+        ...sectionImages,
+      ];
+    });
     const hasContinuation = imagePages.length > 0 && (previousSection || nextSection);
     return [
-      header,
-      ...(imagePages.length > 0 ? imagePages : [EMPTY_PAGE_NODE]),
+      ...(sectionItems.length > 0 ? sectionItems : [EMPTY_PAGE_NODE]),
       ...(hasContinuation ? [CONTINUATION_NODE] : []),
     ].filter(Boolean) as NativePageReadingItem[];
-  }, [imagePages, nextSection, nodes, previousSection]);
+  }, [imagePages, nextSection, previousSection, readingSections]);
 
   const pageListOffset = data[0]?.kind === "article-header" ? 1 : 0;
+  const continuationIndex = data.findIndex((item) => item.kind === "continuation");
+  const nextSectionSourceId = nextSection?.sourceId;
   const initialDensePageIndex = getInitialDensePageIndex(
     initialPageIndex,
     imagePages.length,
@@ -223,7 +307,12 @@ export const NativePageReadingRenderer = forwardRef<
 
   useEffect(() => {
     setCurrentDensePageIndex(initialDensePageIndex);
-  }, [initialDensePageIndex]);
+  }, [initialPageIndex, sourceId]);
+
+  useEffect(() => {
+    nextSectionTriggeredRef.current = false;
+    setNextSectionProgress(0);
+  }, [nextSectionSourceId, sourceId]);
 
   useEffect(() => {
     const adjacentDenseIndexes = [
@@ -231,11 +320,43 @@ export const NativePageReadingRenderer = forwardRef<
       currentDensePageIndex + 1,
     ].filter((pageIndex) => pageIndex >= 0 && pageIndex < imagePages.length);
 
-    adjacentDenseIndexes.forEach((pageIndex) => {
-      const imagePath = imagePages[pageIndex]?.imagePath;
+    const preloadTargets = adjacentDenseIndexes
+      .map((pageIndex) => imagePages[pageIndex])
+      .filter((page): page is SectionImageNode => Boolean(page));
+
+    const previousBoundary = previousLoadedSection?.nodes
+      .filter(
+        (node): node is NativeImageNode =>
+          node.kind === "image" && Boolean(node.imagePath),
+      )
+      .at(-1);
+    const nextBoundary = nextLoadedSection?.nodes.find(
+      (node): node is NativeImageNode =>
+        node.kind === "image" && Boolean(node.imagePath),
+    );
+
+    if (previousBoundary && previousLoadedSection) {
+      preloadTargets.push({
+        ...previousBoundary,
+        sectionSourceId: previousLoadedSection.sourceId,
+        sectionTitle: previousLoadedSection.title,
+        sectionDenseIndex: 0,
+      });
+    }
+    if (nextBoundary && nextLoadedSection) {
+      preloadTargets.push({
+        ...nextBoundary,
+        sectionSourceId: nextLoadedSection.sourceId,
+        sectionTitle: nextLoadedSection.title,
+        sectionDenseIndex: 0,
+      });
+    }
+
+    preloadTargets.forEach((page) => {
+      const imagePath = page.imagePath;
       const imageUrl = buildReadingAssetUrl({
         baseUrl,
-        sourceId,
+        sourceId: page.sectionSourceId || sourceId,
         assetPath: imagePath,
         accessToken,
       });
@@ -243,18 +364,30 @@ export const NativePageReadingRenderer = forwardRef<
         Image.prefetch?.(imageUrl);
       }
     });
-  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
+  }, [
+    accessToken,
+    baseUrl,
+    currentDensePageIndex,
+    imagePages,
+    nextLoadedSection,
+    previousLoadedSection,
+    sourceId,
+  ]);
 
   const publishDensePageIndex = useCallback(
     (densePageIndex: number) => {
+      const page = imagePages[densePageIndex];
       setCurrentDensePageIndex(densePageIndex);
       if (densePageIndex === lastVisiblePageRef.current) {
         return;
       }
       lastVisiblePageRef.current = densePageIndex;
-      onVisiblePageChange?.(densePageIndex);
+      onVisiblePageChange?.(
+        page?.sectionDenseIndex ?? densePageIndex,
+        page?.sectionSourceId,
+      );
     },
-    [onVisiblePageChange],
+    [imagePages, onVisiblePageChange],
   );
 
   const jumpToPage = useCallback(
@@ -330,13 +463,21 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       if (item.kind === "continuation") {
+        const progressWidth = `${Math.round(nextSectionProgress * 100)}%` as `${number}%`;
+        const pullOffset = nextSectionProgress * -12;
         return (
           <View style={styles.continuation} testID="page-reading-continuation">
             {previousSection ? (
               <Pressable
                 accessibilityLabel={`Previous section: ${previousSection.title}`}
                 accessibilityRole="button"
-                onPress={() => onNavigateToSection?.(previousSection.sourceId)}
+                onPress={() => {
+                  if (onLoadPreviousSection) {
+                    void onLoadPreviousSection();
+                    return;
+                  }
+                  onNavigateToSection?.(previousSection.sourceId);
+                }}
                 style={styles.continuationButton}
               >
                 <Text style={styles.continuationEyebrow}>Previous section</Text>
@@ -344,17 +485,24 @@ export const NativePageReadingRenderer = forwardRef<
               </Pressable>
             ) : null}
             {nextSection ? (
-              <Pressable
-                accessibilityLabel={`Continue to next section: ${nextSection.title}`}
-                accessibilityRole="button"
-                onPress={() => onNavigateToSection?.(nextSection.sourceId)}
-                style={[styles.continuationButton, styles.continuationButtonPrimary]}
+              <View
+                accessibilityLabel={`Keep scrolling to continue: ${nextSection.title}`}
+                style={[
+                  styles.continuationTrigger,
+                  { transform: [{ translateY: pullOffset }] },
+                ]}
               >
                 <Text style={[styles.continuationEyebrow, styles.continuationEyebrowPrimary]}>
-                  Continue to next section
+                  Keep scrolling to continue
                 </Text>
                 <Text style={styles.continuationTitle}>{nextSection.title}</Text>
-              </Pressable>
+                <Text style={styles.continuationHint}>
+                  Drag through this resistance zone to open the next section.
+                </Text>
+                <View style={styles.continuationTrack}>
+                  <View style={[styles.continuationFill, { width: progressWidth }]} />
+                </View>
+              </View>
             ) : null}
           </View>
         );
@@ -362,7 +510,7 @@ export const NativePageReadingRenderer = forwardRef<
 
       const imageUrl = buildReadingAssetUrl({
         baseUrl,
-        sourceId,
+        sourceId: item.sectionSourceId || sourceId,
         assetPath: item.imagePath,
         accessToken,
       });
@@ -382,7 +530,9 @@ export const NativePageReadingRenderer = forwardRef<
       accessToken,
       baseUrl,
       nextSection,
+      nextSectionProgress,
       onImagePress,
+      onLoadPreviousSection,
       onNavigateToSection,
       previousSection,
       sourceId,
@@ -405,6 +555,56 @@ export const NativePageReadingRenderer = forwardRef<
     return <View {...props} />;
   }, []);
 
+  const handleScroll = useCallback(
+    (event: {
+      nativeEvent: {
+        contentOffset: { y: number };
+        layoutMeasurement?: { height: number };
+      };
+    }) => {
+      const offsetY = event.nativeEvent.contentOffset.y;
+      scrollOffsetRef.current = offsetY;
+
+      if (
+        !nextSectionSourceId ||
+        (!onLoadNextSection && !onNavigateToSection) ||
+        continuationIndex < 0 ||
+        !isDraggingRef.current
+      ) {
+        return;
+      }
+
+      const viewportHeight = event.nativeEvent.layoutMeasurement?.height;
+      const continuationOffset = itemOffsetsRef.current.get(continuationIndex);
+      if (typeof viewportHeight !== "number" || typeof continuationOffset !== "number") {
+        return;
+      }
+
+      const visibleDistance = offsetY + viewportHeight - continuationOffset;
+      const rawProgress = Math.max(
+        0,
+        Math.min(1, visibleDistance / NEXT_SECTION_SCROLL_TRIGGER_DISTANCE),
+      );
+      const easedProgress = 1 - Math.pow(1 - rawProgress, 3);
+      setNextSectionProgress(easedProgress);
+
+      if (rawProgress >= 1 && !nextSectionTriggeredRef.current) {
+        nextSectionTriggeredRef.current = true;
+        if (onLoadNextSection) {
+          void onLoadNextSection();
+        } else {
+          onNavigateToSection?.(nextSectionSourceId);
+        }
+      }
+    },
+    [
+      continuationIndex,
+      nextSectionSourceId,
+      onLoadNextSection,
+      onNavigateToSection,
+    ],
+  );
+
   return (
     <View style={styles.container}>
       <FlashList
@@ -415,8 +615,21 @@ export const NativePageReadingRenderer = forwardRef<
         initialScrollIndex={initialScrollIndex}
         CellRendererComponent={CellRendererComponent}
         scrollEventThrottle={16}
-        onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
-          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        onScroll={handleScroll}
+        refreshing={false}
+        onRefresh={
+          previousSection && onLoadPreviousSection
+            ? () => {
+                void onLoadPreviousSection();
+              }
+            : undefined
+        }
+        onScrollBeginDrag={() => {
+          isDraggingRef.current = true;
+        }}
+        onScrollEndDrag={() => {
+          isDraggingRef.current = false;
+          setNextSectionProgress(0);
         }}
         onViewableItemsChanged={handleViewableItemsChanged}
         contentContainerStyle={styles.contentContainer}
@@ -445,9 +658,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
-  continuationButtonPrimary: {
-    backgroundColor: "rgba(181, 118, 20, 0.12)",
-    borderColor: "rgba(181, 118, 20, 0.36)",
+  continuationTrigger: {
+    alignItems: "center",
+    backgroundColor: "rgba(181, 118, 20, 0.1)",
+    borderColor: "rgba(181, 118, 20, 0.35)",
+    borderRadius: 24,
+    borderStyle: "dashed",
+    borderWidth: 1,
+    minHeight: 190,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 26,
   },
   continuationEyebrow: {
     color: "#6b7280",
@@ -465,6 +686,26 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     lineHeight: 21,
     marginTop: 5,
+  },
+  continuationHint: {
+    color: "#6b7280",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 8,
+    textAlign: "center",
+  },
+  continuationTrack: {
+    alignSelf: "stretch",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    borderRadius: 999,
+    height: 6,
+    marginTop: 18,
+    overflow: "hidden",
+  },
+  continuationFill: {
+    backgroundColor: "#b57614",
+    borderRadius: 999,
+    height: "100%",
   },
   emptyState: {
     alignItems: "center",

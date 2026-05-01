@@ -108,6 +108,7 @@ export interface UnclearSentenceInfo {
 // ============================================================
 
 export interface ReadingTrackerRef {
+  setContentSource?: (sourceId: string, sourceType?: string, title?: string) => void;
   setAnchor: (
     anchor: { kind: "sentence" | "page"; index: number },
     options?: { immediate?: boolean },

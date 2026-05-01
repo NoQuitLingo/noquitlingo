@@ -188,6 +188,21 @@ export default class ReadingTracker {
     this.progressSuppressed = suppressed;
   }
 
+  setContentSource(sourceId: string, sourceType = this.sourceType, title = this.title) {
+    const nextSourceId = sourceId.trim();
+    if (!nextSourceId || nextSourceId === this.sourceId) {
+      return;
+    }
+
+    void this.flushProgress();
+    void this.flushActivity();
+    this.sourceId = nextSourceId;
+    this.sourceType = sourceType;
+    this.title = title;
+    this.currentAnchor = null;
+    this.progressDirty = false;
+  }
+
   setAnchor(anchor: ContentAnchor, options: { immediate?: boolean } = {}) {
     const normalized = normalizeAnchor(anchor);
     if (!normalized || this.disposed) {
@@ -269,7 +284,11 @@ export default class ReadingTracker {
         request as unknown as Record<string, unknown>,
       )) as ContentProgressResponse;
       getStorage()?.removeItem(pendingKey);
-      if (response?.source_id && response.source_id !== this.sourceId) {
+      if (
+        response?.source_id &&
+        this.sourceId === request.source_id &&
+        response.source_id !== this.sourceId
+      ) {
         this.sourceId = response.source_id;
       }
     } catch (error) {

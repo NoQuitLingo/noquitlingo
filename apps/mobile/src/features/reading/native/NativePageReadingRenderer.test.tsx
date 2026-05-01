@@ -334,7 +334,7 @@ describe("NativePageReadingRenderer", () => {
       tree.root.findAll(
         (instance) =>
           instance.type === "Text" &&
-          instance.props.children === "Continue to next section",
+          instance.props.children === "Keep scrolling to continue",
       ),
     ).toHaveLength(1);
     expect(
@@ -343,6 +343,51 @@ describe("NativePageReadingRenderer", () => {
           instance.type === "Text" && instance.props.children === "Next Chapter",
       ),
     ).toHaveLength(1);
+  });
+
+  it("renders multiple loaded image sections in one FlashList surface", () => {
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:1"
+        baseUrl="https://api.test"
+        sections={[
+          {
+            sourceId: "epub:book:1",
+            title: "Current Chapter",
+            nodes: pageNodes,
+          },
+          {
+            sourceId: "epub:book:2",
+            title: "Next Chapter",
+            nodes: [
+              {
+                kind: "article-header",
+                nodeId: "article-header-next",
+                blockIndex: -1,
+                title: "Next Chapter",
+              },
+              {
+                kind: "image",
+                nodeId: "image:next",
+                blockIndex: 0,
+                pageIndex: 0,
+                imagePath: "images/next.png",
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const imageRows = latestFlashListProps.data.filter(
+      (item: any) => item.kind === "image",
+    );
+    expect(imageRows.map((item: any) => item.sectionSourceId)).toEqual([
+      "epub:book:1",
+      "epub:book:1",
+      "epub:book:2",
+    ]);
   });
 
   it("prefetches adjacent page image URLs", () => {
@@ -374,6 +419,56 @@ describe("NativePageReadingRenderer", () => {
     expect(urls[0].searchParams.get("token")).toBe("token-1");
   });
 
+  it("prefetches adjacent section image URLs", () => {
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:1"
+        baseUrl="https://api.test"
+        accessToken="token-1"
+        initialPageIndex={0}
+        previousLoadedSection={{
+          sourceId: "epub:book:0",
+          title: "Previous Chapter",
+          nodes: [
+            {
+              kind: "image",
+              nodeId: "image:previous",
+              blockIndex: 0,
+              imagePath: "images/previous.png",
+            },
+          ],
+        }}
+        nextLoadedSection={{
+          sourceId: "epub:book:2",
+          title: "Next Chapter",
+          nodes: [
+            {
+              kind: "image",
+              nodeId: "image:next",
+              blockIndex: 0,
+              imagePath: "images/next.png",
+            },
+          ],
+        }}
+      />,
+    );
+
+    const urls = mockImagePrefetch.mock.calls.map(([url]) => new URL(url));
+    expect(urls.map((url) => url.searchParams.get("source_id"))).toContain(
+      "epub:book:0",
+    );
+    expect(urls.map((url) => url.searchParams.get("source_id"))).toContain(
+      "epub:book:2",
+    );
+    expect(urls.map((url) => url.searchParams.get("path"))).toContain(
+      "images/previous.png",
+    );
+    expect(urls.map((url) => url.searchParams.get("path"))).toContain(
+      "images/next.png",
+    );
+  });
+
   it("reports dense visible page indexes from viewable image rows", () => {
     const onVisiblePageChange = vi.fn();
 
@@ -399,7 +494,7 @@ describe("NativePageReadingRenderer", () => {
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenCalledWith(1);
+    expect(onVisiblePageChange).toHaveBeenCalledWith(1, "epub:book:0");
   });
 
   it("reports the page selected by the viewport top anchor instead of the first viewable row", () => {
@@ -426,6 +521,6 @@ describe("NativePageReadingRenderer", () => {
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith(1);
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith(1, "epub:book:0");
   });
 });
