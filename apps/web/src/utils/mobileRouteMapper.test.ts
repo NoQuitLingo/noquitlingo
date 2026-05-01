@@ -22,9 +22,9 @@ describe("mobileRouteMapper", () => {
     ).toBe("/podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml");
   });
 
-  it("keeps podcast feed resume routes aligned with mobile player shape", () => {
+  it("marks podcast feed resume routes so the player waits for fresh progress", () => {
     expect(
       mapBackendRouteToMobile("/podcast/feed/12", { resume_episode: 34 }),
-    ).toBe("/podcast/player?episodeId=34");
+    ).toBe("/podcast/player?episodeId=34&resume=1");
   });
 });

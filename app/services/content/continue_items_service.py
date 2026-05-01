@@ -131,6 +131,24 @@ def _epub_chapter_title(
     return None
 
 
+def _find_epub_book_for_source(
+    *,
+    books_by_id: dict[str, dict[str, Any]],
+    books_by_filename: dict[str, dict[str, Any]],
+    item_id: str,
+    source_id: str,
+) -> dict[str, Any] | None:
+    return (
+        books_by_id.get(item_id)
+        or books_by_filename.get(item_id)
+        or books_by_filename.get(str(source_id))
+        or books_by_id.get(str(source_id))
+        or books_by_filename.get(f"local/{item_id}")
+        or books_by_id.get(f"local/{item_id}")
+        or books_by_filename.get(item_id.removeprefix("local/"))
+    )
+
+
 async def _epub_cursor_supports_sentence_study(content_id: str) -> bool:
     parsed = parse_source_id(content_id)
     if not parsed or parsed.source_type != "epub":
@@ -171,6 +189,70 @@ async def _build_epub_continue_items(
     books_by_filename: dict[str, dict[str, Any]] = {}
     epub_provider: EpubProvider | None = None
     article_cache: dict[str, list[dict[str, Any]]] = {}
+    seen_source_ids: set[str] = set()
+
+    cursor_result = await db.execute(
+        select(ContentProgressCursor)
+        .where(
+            ContentProgressCursor.user_id == user_id,
+            ContentProgressCursor.source_type == "epub",
+            ContentProgressCursor.is_finished.is_(False),
+        )
+        .order_by(ContentProgressCursor.updated_at.desc())
+        .limit(3)
+    )
+    epub_cursor_rows = cursor_result.scalars().all()
+    if epub_cursor_rows:
+        books_by_id, books_by_filename = _book_maps()
+
+    for cursor in epub_cursor_rows:
+        source_id = cursor.content_id
+        if not source_id:
+            continue
+
+        parsed = parse_source_id(source_id)
+        if not parsed or parsed.source_type != "epub":
+            continue
+
+        book = _find_epub_book_for_source(
+            books_by_id=books_by_id,
+            books_by_filename=books_by_filename,
+            item_id=parsed.item_id,
+            source_id=source_id,
+        )
+        if not book:
+            continue
+
+        unit_label = f"Chapter {parsed.unit_index + 1}"
+        duration = max(0.0, float(cursor.duration_seconds or 0.0))
+        position = max(0.0, float(cursor.position_seconds or 0.0))
+        progress_percent = (
+            int(max(0, min(100, round((position / duration) * 100))))
+            if duration > 0
+            else None
+        )
+
+        items.append(
+            {
+                "id": f"epub:{source_id}:reading",
+                "source_type": "epub",
+                "content_id": parsed.item_id,
+                "source_id": source_id,
+                "mode": "reading",
+                "title": (book or {}).get("title") or f"EPUB {parsed.item_id}",
+                "subtitle": f"Continue in Reading - {unit_label}",
+                "chapter_title": None,
+                "cover_image_url": (book or {}).get("thumbnail_url"),
+                "progress_percent": progress_percent,
+                "updated_at": _iso(cursor.updated_at),
+                "path": f"/reading?source_id={quote(source_id, safe='')}",
+                "source_collection_id": "reading",
+                "source_card_id": f"epub:{parsed.item_id}",
+            }
+        )
+        seen_source_ids.add(source_id)
+        if len(items) >= 3:
+            return items
 
     batch_size = 20
     offset = 0
@@ -187,24 +269,19 @@ async def _build_epub_continue_items(
         for progress in epub_progress_rows:
             if not progress.source_id:
                 continue
+            if progress.source_id in seen_source_ids:
+                continue
 
             parsed = parse_source_id(progress.source_id)
             if not parsed or parsed.source_type != "epub":
                 continue
 
-            book = books_by_id.get(parsed.item_id) or books_by_filename.get(
-                parsed.item_id
+            book = _find_epub_book_for_source(
+                books_by_id=books_by_id,
+                books_by_filename=books_by_filename,
+                item_id=parsed.item_id,
+                source_id=progress.source_id,
             )
-            if not book:
-                book = books_by_filename.get(str(progress.source_id))
-            if not book:
-                book = books_by_id.get(str(progress.source_id))
-            if not book:
-                book = books_by_filename.get(f"local/{parsed.item_id}")
-            if not book:
-                book = books_by_id.get(f"local/{parsed.item_id}")
-            if not book:
-                book = books_by_filename.get(parsed.item_id.removeprefix("local/"))
             if not book:
                 continue
 

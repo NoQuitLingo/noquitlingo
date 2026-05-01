@@ -72,6 +72,7 @@ async def test_epub_continue_uses_content_progress_anchor(monkeypatch):
         Any,
         _FakeDb(
             [
+                _ExecResult([]),
                 _ExecResult(
                     [
                         SimpleNamespace(
