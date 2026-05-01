@@ -27,6 +27,13 @@ export const DEBUG_TOOLS: DebugTool[] = [
       "Inspect frontend tracker queue state, recent payloads, and flush attempts.",
     devOnly: true,
   },
+  {
+    path: "/debug/voxtral-realtime",
+    title: "Voxtral Realtime",
+    description:
+      "Stream microphone audio to vLLM's realtime WebSocket transcription endpoint.",
+    devOnly: true,
+  },
 ];
 
 export function getVisibleDebugTools(isDev: boolean): DebugTool[] {

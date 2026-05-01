@@ -36,6 +36,9 @@ const DebugIndexView = lazy(() => import("./views/debug/DebugIndexView"));
 const AnalyticsTrackerDebugView = lazy(
   () => import("./views/debug/AnalyticsTrackerDebugView"),
 );
+const VoxtralRealtimeDebugView = lazy(
+  () => import("./views/debug/VoxtralRealtimeDebugView"),
+);
 const SettingsPage = lazy(() => import("./views/SettingsPage"));
 const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 const SourceSubscriptionsView = lazy(
@@ -277,6 +280,16 @@ function AppRoutes() {
               <ProtectedRoute>
                 <AnalyticsTrackerDebugView />
               </ProtectedRoute>
+            ) : (
+              <Navigate to="/nav" replace />
+            )
+          }
+        />
+        <Route
+          path="/debug/voxtral-realtime"
+          element={
+            isDev ? (
+              <VoxtralRealtimeDebugView />
             ) : (
               <Navigate to="/nav" replace />
             )

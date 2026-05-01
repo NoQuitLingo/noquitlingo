@@ -1,4 +1,4 @@
-import { Bug, ChevronLeft, Database, LineChart } from "lucide-react";
+import { Bug, ChevronLeft, Database, LineChart, Radio } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getVisibleDebugTools } from "./debugTools";
@@ -7,6 +7,7 @@ const iconMap = {
   "/debug/review-schedule": Bug,
   "/debug/memory-curve": LineChart,
   "/debug/analytics-tracker": Database,
+  "/debug/voxtral-realtime": Radio,
 } as const;
 
 export default function DebugIndexView() {

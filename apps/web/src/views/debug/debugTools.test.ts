@@ -10,6 +10,7 @@ describe("debugTools", () => {
       "/debug/review-schedule",
       "/debug/memory-curve",
       "/debug/analytics-tracker",
+      "/debug/voxtral-realtime",
     ]);
   });
 
