@@ -12,6 +12,8 @@ import {
   useArticleReader,
   useCollocationLoader,
   filterCollocationsByLevel,
+  countNavigableEpubTocItems,
+  type EpubTocItem,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
@@ -46,6 +48,7 @@ import {
   GraduationCap,
   Highlighter,
   ListChecks,
+  List,
 } from "lucide-react-native";
 import { Audio } from "expo-av";
 import {
@@ -95,6 +98,7 @@ import {
 import { NativePageReadingRenderer } from "../../src/features/reading/native/NativePageReadingRenderer";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
+import { ReadingTocSheet } from "../../src/features/reading/native/ReadingTocSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -167,6 +171,7 @@ function ReadingScreen() {
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [lookupVisible, setLookupVisible] = useState(false);
+  const [tocVisible, setTocVisible] = useState(false);
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [masteredLookupTexts, setMasteredLookupTexts] = useState<Set<string>>(
     () => new Set(),
@@ -382,6 +387,14 @@ function ReadingScreen() {
     }
     return id || "";
   }, [article?.source_id, id]);
+  const tocItems = useMemo<EpubTocItem[]>(
+    () => (Array.isArray(article?.metadata?.toc) ? article.metadata.toc : []),
+    [article?.metadata?.toc],
+  );
+  const tocNavigableCount = useMemo(
+    () => countNavigableEpubTocItems(tocItems),
+    [tocItems],
+  );
 
   const suppressedLookupTextSet = useMemo(
     () => new Set(suppressedLookupTexts),
@@ -911,6 +924,24 @@ function ReadingScreen() {
     rendererRef.current?.jumpToSentence(item.sentenceIndex);
   }, []);
 
+  const handleTocSelect = useCallback(
+    (sourceId: string, actionType: "current" | "navigate") => {
+      setTocVisible(false);
+      if (actionType === "current" || sourceId === articleSourceId) {
+        if (!isPageReader) {
+          rendererRef.current?.jumpToSentence(0);
+        }
+        return;
+      }
+      router.push(`/reading/${encodeURIComponent(sourceId)}` as never);
+    },
+    [articleSourceId, isPageReader, router],
+  );
+
+  useEffect(() => {
+    setTocVisible(false);
+  }, [articleSourceId]);
+
   const handleDeleteLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
       const normalizedText = item.text.toLowerCase().trim();
@@ -1126,29 +1157,44 @@ function ReadingScreen() {
           )}
         </View>
 
-        {readerChromeState.showTextLearningControls &&
-        readingSentenceStudySourceId ? (
-          <TouchableOpacity
-            className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
-            onPress={() => {
-              router.push(
-                `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
-              );
-              trackEvent({
-                event_name: "reading_open_sentence_study",
-                module: "reading",
-                action: "open_sentence_study",
-                source_type: "reading",
-                content_id: readingSentenceStudySourceId,
-              });
-            }}
-          >
-            <GraduationCap color="#ffffff" size={15} />
-            <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
-              Study
-            </Text>
-          </TouchableOpacity>
-        ) : null}
+        <View className="flex-row items-center gap-2">
+          {tocItems.length > 0 ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-2"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => setTocVisible(true)}
+            >
+              <List color="#4b5563" size={15} />
+              <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
+                {tocNavigableCount || "TOC"}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {readerChromeState.showTextLearningControls &&
+          readingSentenceStudySourceId ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
+              onPress={() => {
+                router.push(
+                  `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
+                );
+                trackEvent({
+                  event_name: "reading_open_sentence_study",
+                  module: "reading",
+                  action: "open_sentence_study",
+                  source_type: "reading",
+                  content_id: readingSentenceStudySourceId,
+                });
+              }}
+            >
+              <GraduationCap color="#ffffff" size={15} />
+              <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
+                Study
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       {readerChromeState.showCollocationControls ? (
@@ -1284,6 +1330,14 @@ function ReadingScreen() {
           </Text>
         </TouchableOpacity>
       ) : null}
+
+      <ReadingTocSheet
+        visible={tocVisible}
+        toc={tocItems}
+        currentSourceId={articleSourceId}
+        onClose={() => setTocVisible(false)}
+        onSelectSourceId={handleTocSelect}
+      />
 
       <ReadingLookupSheet
         visible={lookupVisible}

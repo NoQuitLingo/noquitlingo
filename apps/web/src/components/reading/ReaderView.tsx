@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Highlighter,
   ArrowUp,
+  List,
   X,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
@@ -18,6 +19,7 @@ import ReadingVirtualizedRenderer, {
   type ReadingVirtualizedRendererHandle,
 } from "./ReadingVirtualizedRenderer";
 import PageReadingRenderer from "./PageReadingRenderer";
+import ReadingTocPanel from "./ReadingTocPanel";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
@@ -30,7 +32,11 @@ import CollocationDifficultySwitch from "../content/shared/CollocationDifficulty
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
-import { isSentenceStudyCapableBundle } from "@lumoralingo/shared";
+import {
+  countNavigableEpubTocItems,
+  isSentenceStudyCapableBundle,
+  type EpubTocItem,
+} from "@lumoralingo/shared";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import type { SentenceRange } from "./readingNodes";
 
@@ -46,6 +52,7 @@ interface ReadingArticle extends ContentBundle {
     filename?: string;
     content_profile?: string;
     progress_unit?: string;
+    toc?: EpubTocItem[];
     capabilities?: { supports_sentence_study?: boolean };
   };
   sentences?: Array<string | SentenceItem>;
@@ -66,6 +73,7 @@ interface ReaderViewProps {
   setMarkerModeEnabled: (enabled: boolean) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
+  onNavigateToSource?: (sourceId: string) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onSweep: () => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
@@ -94,6 +102,7 @@ const ReaderView = ({
   setMarkerModeEnabled,
   onSentenceClick, // NEW: Handle unclear sentence clicks
   onBackToLibrary,
+  onNavigateToSource,
   onImageClick,
   onSweep,
   trackerRef,
@@ -110,6 +119,7 @@ const ReaderView = ({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [tocOpen, setTocOpen] = useState(false);
   const [visibleSentenceRange, setVisibleSentenceRange] =
     useState<SentenceRange | null>(null);
 
@@ -156,6 +166,15 @@ const ReaderView = ({
   }, [blocksForDisplay]);
   const canOpenSentenceStudy =
     !isPageReader && isSentenceStudyCapableBundle(article);
+  const tocItems = useMemo(
+    () => (Array.isArray(article.metadata?.toc) ? article.metadata.toc : []),
+    [article.metadata],
+  );
+  const tocNavigableCount = useMemo(
+    () => countNavigableEpubTocItems(tocItems),
+    [tocItems],
+  );
+  const hasToc = tocItems.length > 0;
 
   const handleScrollToTop = useCallback(() => {
     if (useVirtualRenderer) {
@@ -169,6 +188,22 @@ const ReaderView = ({
     }
     container.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, [readerHandleRef, useVirtualRenderer]);
+
+  const handleTocSelect = useCallback(
+    (sourceId: string, actionType: "current" | "navigate") => {
+      setTocOpen(false);
+      if (actionType === "current" || sourceId === article.id) {
+        handleScrollToTop();
+        return;
+      }
+      if (onNavigateToSource) {
+        onNavigateToSource(sourceId);
+        return;
+      }
+      navigate(`/reading?source_id=${encodeURIComponent(sourceId)}`);
+    },
+    [article.id, handleScrollToTop, navigate, onNavigateToSource],
+  );
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =
@@ -191,6 +226,7 @@ const ReaderView = ({
   useEffect(() => {
     setVisibleSentenceRange(null);
     setShowBackToTop(false);
+    setTocOpen(false);
   }, [article.id]);
 
   const publishFallbackTopSentenceAnchor = useCallback(() => {
@@ -756,6 +792,29 @@ const ReaderView = ({
 
         {/* Action Group */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {hasToc && (
+            <button
+              onClick={() => setTocOpen((open) => !open)}
+              className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
+                tocOpen
+                  ? "border-accent-primary/50 bg-accent-primary/15 text-accent-primary"
+                  : "border-border text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
+              }`}
+              title="Table of contents"
+              aria-expanded={tocOpen}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
+                TOC
+              </span>
+              {tocNavigableCount > 0 && (
+                <span className="hidden md:inline text-[10px] text-text-muted">
+                  {tocNavigableCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {/* Sweep Button */}
           {readerChromeState.showTextLearningControls && (
             <button
@@ -800,6 +859,15 @@ const ReaderView = ({
       )}
 
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {tocOpen && (
+          <ReadingTocPanel
+            toc={tocItems}
+            currentSourceId={article.id}
+            onClose={() => setTocOpen(false)}
+            onSelectSourceId={handleTocSelect}
+          />
+        )}
+
         {/* Article Text */}
         <main
           ref={mainRef}

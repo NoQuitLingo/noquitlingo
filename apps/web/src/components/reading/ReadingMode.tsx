@@ -57,6 +57,7 @@ import {
   READING_REVIEW_PANEL_Z_CLASS,
 } from "./reviewState";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
+import type { EpubTocItem } from "@lumoralingo/shared";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import {
   extractCustomWordbookHighlights,
@@ -120,6 +121,7 @@ interface ReadingArticleData {
   metadata?: Record<string, unknown> & {
     filename?: string;
     source_item_id?: string;
+    toc?: EpubTocItem[];
   };
   sentence_count?: number;
   sentences?: Array<string | ArticleSentence>;
@@ -1430,6 +1432,7 @@ const ReadingMode = () => {
           setSelectedSentenceInfo((info || null) as UnclearSentenceInfo | null);
         }}
         onBackToLibrary={handleBackToLibrary}
+        onNavigateToSource={(sourceId) => void loadArticle(sourceId)}
         onImageClick={handleImageClick}
         onSweep={handleSweep}
         trackerRef={
