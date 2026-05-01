@@ -92,6 +92,7 @@ async def get_content_units(
             None,
         ),
         "total_units": data.get("total_articles", 0),
+        "toc": data.get("toc", []),
         "units": data.get("articles", []),
     }
 
@@ -141,6 +142,7 @@ async def get_content_units_with_status(
         "source_type": source_type,
         "item_id": resolved,
         "total_units": data.get("total_articles", 0),
+        "toc": data.get("toc", []),
         "units": data.get("articles", []),
     }
     await cache_service.set(cache_key, response, ttl_seconds=60)
@@ -191,13 +193,14 @@ def list_epub_articles(filename: Optional[str] = None):
             if books:
                 filename = books[0].get("id") or books[0]["filename"]
             else:
-                return {"filename": None, "total_articles": 0, "articles": []}
+                return {"filename": None, "total_articles": 0, "articles": [], "toc": []}
         assert filename is not None
 
         articles_payload = provider.get_articles(filename)
         source_item_id = provider.get_book_id(filename) or filename
         if not articles_payload:
             raise HTTPException(status_code=404, detail=f"EPUB not found: {filename}")
+        toc = provider.get_toc(filename)
 
         articles = []
         for i, article in enumerate(articles_payload):
@@ -241,6 +244,7 @@ def list_epub_articles(filename: Optional[str] = None):
         return {
             "filename": filename,
             "total_articles": len(articles),
+            "toc": toc,
             "articles": articles,
         }
     except HTTPException:

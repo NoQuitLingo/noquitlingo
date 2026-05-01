@@ -257,6 +257,113 @@ def test_package_reader_extracts_fixed_layout_metadata(tmp_path):
     assert package.layout == "pre-paginated"
 
 
+def test_package_reader_parses_epub3_nav_toc(tmp_path):
+    epub_path = tmp_path / "epub3-nav.epub"
+
+    with ZipFile(epub_path, "w") as zf:
+        _write_container(zf, "OEBPS/content.opf")
+        zf.writestr("OEBPS/Text/chapter1.xhtml", "<html><body>One</body></html>")
+        zf.writestr("OEBPS/Text/chapter2.xhtml", "<html><body>Two</body></html>")
+        zf.writestr(
+            "OEBPS/Text/nav.xhtml",
+            """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+  <body>
+    <nav epub:type="toc">
+      <ol>
+        <li id="toc-chapter-1">
+          <a href="chapter1.xhtml#start">Chapter 1</a>
+          <ol>
+            <li id="toc-chapter-1-section"><a href="chapter1.xhtml#section">Section</a></li>
+          </ol>
+        </li>
+        <li id="toc-chapter-2"><a href="chapter2.xhtml">Chapter 2</a></li>
+      </ol>
+    </nav>
+  </body>
+</html>
+""",
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Nav</dc:title></metadata>
+  <manifest>
+    <item id="nav" href="Text/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="chapter1" href="Text/chapter1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="chapter2" href="Text/chapter2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="chapter1"/><itemref idref="chapter2"/></spine>
+</package>
+""",
+        )
+
+    package = read_epub_package(epub_path)
+
+    assert [(item.id, item.title, item.href) for item in package.toc] == [
+        ("toc-chapter-1", "Chapter 1", "OEBPS/Text/chapter1.xhtml#start"),
+        ("toc-chapter-2", "Chapter 2", "OEBPS/Text/chapter2.xhtml"),
+    ]
+    assert [(item.id, item.title, item.href) for item in package.toc[0].children] == [
+        ("toc-chapter-1-section", "Section", "OEBPS/Text/chapter1.xhtml#section")
+    ]
+
+
+def test_package_reader_parses_epub2_ncx_toc(tmp_path):
+    epub_path = tmp_path / "epub2-ncx.epub"
+
+    with ZipFile(epub_path, "w") as zf:
+        _write_container(zf, "OEBPS/content.opf")
+        zf.writestr("OEBPS/Text/chapter1.xhtml", "<html><body>One</body></html>")
+        zf.writestr("OEBPS/Text/chapter2.xhtml", "<html><body>Two</body></html>")
+        zf.writestr(
+            "OEBPS/toc.ncx",
+            """<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="np1" playOrder="1">
+      <navLabel><text>Chapter 1</text></navLabel>
+      <content src="Text/chapter1.xhtml#start"/>
+      <navPoint id="np1-1" playOrder="2">
+        <navLabel><text>Section</text></navLabel>
+        <content src="Text/chapter1.xhtml#section"/>
+      </navPoint>
+    </navPoint>
+    <navPoint id="np2" playOrder="3">
+      <navLabel><text>Chapter 2</text></navLabel>
+      <content src="Text/chapter2.xhtml"/>
+    </navPoint>
+  </navMap>
+</ncx>
+""",
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>NCX</dc:title></metadata>
+  <manifest>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="chapter1" href="Text/chapter1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="chapter2" href="Text/chapter2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine toc="ncx"><itemref idref="chapter1"/><itemref idref="chapter2"/></spine>
+</package>
+""",
+        )
+
+    package = read_epub_package(epub_path)
+
+    assert [(item.id, item.title, item.href) for item in package.toc] == [
+        ("np1", "Chapter 1", "OEBPS/Text/chapter1.xhtml#start"),
+        ("np2", "Chapter 2", "OEBPS/Text/chapter2.xhtml"),
+    ]
+    assert [(item.id, item.title, item.href) for item in package.toc[0].children] == [
+        ("np1-1", "Section", "OEBPS/Text/chapter1.xhtml#section")
+    ]
+
+
 def _write_container(zf: ZipFile, rootfile_path: str) -> None:
     zf.writestr("mimetype", "application/epub+zip", compress_type=ZIP_STORED)
     zf.writestr(

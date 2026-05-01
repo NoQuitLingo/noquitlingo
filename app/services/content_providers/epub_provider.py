@@ -23,7 +23,7 @@ from app.services.content_providers.epub.asset_service import (
     resolve_document_href,
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
-from app.services.content_providers.epub.types import EpubPackage
+from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
 from app.services.content.content_catalog_service import (
     build_article_capabilities,
     get_article_progress_unit,
@@ -304,6 +304,84 @@ class EpubProvider(BaseContentProvider):
             return []
 
         return list(self._cached_articles)
+
+    def get_toc(self, filename_or_id: str) -> List[Dict[str, Any]]:
+        """Return package TOC items mapped to existing EPUB reading units."""
+        if not self._load_epub(filename_or_id):
+            return []
+
+        book_id = self.get_book_id(filename_or_id)
+        if not book_id:
+            return []
+
+        package_toc = self._current_package.toc if self._current_package else []
+        if package_toc:
+            article_paths = self._build_article_path_index()
+            return [
+                self._map_toc_item(item, article_paths, book_id)
+                for item in package_toc
+            ]
+
+        return self._build_article_title_toc(book_id)
+
+    def _build_article_path_index(self) -> Dict[str, int]:
+        path_index: Dict[str, int] = {}
+        opf_dir = self._current_package.opf_dir if self._current_package else ""
+        for chapter_index, article in enumerate(self._cached_articles):
+            for raw_path in {article.get("document_path"), article.get("source_id")}:
+                if not raw_path:
+                    continue
+                path = str(raw_path).replace("\\", "/")
+                path_index[path] = chapter_index
+                if opf_dir and not path.startswith(f"{opf_dir}/"):
+                    normalized_path = posixpath.normpath(posixpath.join(opf_dir, path))
+                    path_index[normalized_path] = chapter_index
+        return path_index
+
+    def _map_toc_item(
+        self,
+        item: EpubTocItem,
+        article_paths: Dict[str, int],
+        book_id: str,
+    ) -> Dict[str, Any]:
+        path, fragment = self._split_toc_href(item.href)
+        payload: Dict[str, Any] = {
+            "id": item.id,
+            "title": item.title,
+            "href": item.href,
+            "children": [
+                self._map_toc_item(child, article_paths, book_id)
+                for child in item.children
+            ],
+        }
+        if fragment:
+            payload["fragment"] = fragment
+        if path and path in article_paths:
+            chapter_index = article_paths[path]
+            payload["source_id"] = f"epub:{book_id}:{chapter_index}"
+            payload["chapter_index"] = chapter_index
+        return payload
+
+    def _split_toc_href(self, href: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+        if not href:
+            return None, None
+        path, separator, fragment = href.partition("#")
+        return path or None, fragment if separator else None
+
+    def _build_article_title_toc(self, book_id: str) -> List[Dict[str, Any]]:
+        items: List[Dict[str, Any]] = []
+        for chapter_index, article in enumerate(self._cached_articles):
+            items.append(
+                {
+                    "id": f"chapter-{chapter_index}",
+                    "title": article.get("title") or f"Chapter {chapter_index + 1}",
+                    "href": article.get("document_path") or article.get("source_id"),
+                    "source_id": f"epub:{book_id}:{chapter_index}",
+                    "chapter_index": chapter_index,
+                    "children": [],
+                }
+            )
+        return items
 
     def get_block_sentence_count(self, article: Dict[str, Any]) -> int:
         """
@@ -930,6 +1008,7 @@ class EpubProvider(BaseContentProvider):
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
         bundle_id = f"epub:{stable_id}:{chapter_index}"
         blocks = self._assign_stable_anchors(blocks, bundle_id, progress_unit)
+        toc = self.get_toc(file_ref)
 
         return ContentBundle(
             id=bundle_id,
@@ -944,6 +1023,7 @@ class EpubProvider(BaseContentProvider):
                 "total_chapters": len(self._cached_articles),
                 "content_profile": content_profile,
                 "progress_unit": progress_unit,
+                "toc": toc,
                 "capabilities": capabilities,
                 "has_stable_anchors": True,
                 "anchor_version": 1,

@@ -10,6 +10,7 @@ from app.services.content_providers.epub.types import (
     EpubManifestResource,
     EpubPackage,
     EpubSpineItem,
+    EpubTocItem,
     normalize_package_path,
 )
 
@@ -51,6 +52,8 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
 
     manifest_element = _first_child(root, "manifest")
     epub3_cover_ids: list[str] = []
+    epub3_nav_id: str | None = None
+    ncx_resource_id: str | None = None
     if manifest_element is not None:
         for item in manifest_element:
             if _local_name(item.tag) != "item":
@@ -61,21 +64,28 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
                 continue
             decoded_href = _decode_uri_path(href)
             properties = tuple(item.attrib.get("properties", "").split())
+            media_type = item.attrib.get("media-type")
             if "cover-image" in properties:
                 epub3_cover_ids.append(item_id)
+            if "nav" in properties and epub3_nav_id is None:
+                epub3_nav_id = item_id
+            if media_type and media_type.lower() == "application/x-dtbncx+xml" and ncx_resource_id is None:
+                ncx_resource_id = item_id
             manifest[item_id] = EpubManifestResource(
                 item_id=item_id,
                 href=href,
                 normalized_path=normalize_package_path(opf_dir, decoded_href),
-                media_type=item.attrib.get("media-type"),
+                media_type=media_type,
                 properties=properties,
             )
 
     cover_resource_id = _resolve_cover_resource_id(manifest, epub2_cover_id, epub3_cover_ids)
 
     spine: list[EpubSpineItem] = []
+    spine_toc_id: str | None = None
     spine_element = _first_child(root, "spine")
     if spine_element is not None:
+        spine_toc_id = spine_element.attrib.get("toc")
         for itemref in spine_element:
             if _local_name(itemref.tag) != "itemref":
                 continue
@@ -92,6 +102,8 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
                 )
             )
 
+    toc = _read_package_toc(zf, manifest, epub3_nav_id, spine_toc_id, ncx_resource_id)
+
     return EpubPackage(
         epub_path=str(zf.filename or ""),
         opf_path=opf_path,
@@ -102,7 +114,168 @@ def _parse_opf(zf: ZipFile, opf_path: str) -> EpubPackage:
         resources_by_path={item.normalized_path: item for item in manifest.values()},
         spine=spine,
         cover_resource_id=cover_resource_id,
+        toc=toc,
     )
+
+
+def _read_package_toc(
+    zf: ZipFile,
+    manifest: dict[str, EpubManifestResource],
+    epub3_nav_id: str | None,
+    spine_toc_id: str | None,
+    ncx_resource_id: str | None,
+) -> list[EpubTocItem]:
+    nav_resource = manifest.get(epub3_nav_id or "")
+    if nav_resource is not None:
+        toc = _parse_epub3_nav_toc(zf, nav_resource)
+        if toc:
+            return toc
+
+    ncx_resource = manifest.get(spine_toc_id or "") or manifest.get(ncx_resource_id or "")
+    if ncx_resource is not None:
+        return _parse_ncx_toc(zf, ncx_resource)
+
+    return []
+
+
+def _parse_epub3_nav_toc(zf: ZipFile, resource: EpubManifestResource) -> list[EpubTocItem]:
+    root = ET.fromstring(zf.read(resource.normalized_path))
+    nav = _find_toc_nav(root)
+    if nav is None:
+        return []
+    ordered_list = _first_child(nav, "ol")
+    if ordered_list is None:
+        return []
+    return list(_parse_nav_list(ordered_list, resource.normalized_path, ()))
+
+
+def _find_toc_nav(root: ET.Element) -> ET.Element | None:
+    first_nav = None
+    for element in root.iter():
+        if _local_name(element.tag) != "nav":
+            continue
+        first_nav = first_nav or element
+        nav_type = _attribute_value(element, "type")
+        if nav_type and "toc" in nav_type.split():
+            return element
+    return first_nav
+
+
+def _parse_nav_list(
+    ordered_list: ET.Element,
+    base_path: str,
+    parent_path: tuple[int, ...],
+) -> tuple[EpubTocItem, ...]:
+    items: list[EpubTocItem] = []
+    position = 0
+    for child in ordered_list:
+        if _local_name(child.tag) != "li":
+            continue
+        position += 1
+        item = _parse_nav_list_item(child, base_path, (*parent_path, position))
+        if item is not None:
+            items.append(item)
+    return tuple(items)
+
+
+def _parse_nav_list_item(
+    list_item: ET.Element,
+    base_path: str,
+    item_path: tuple[int, ...],
+) -> EpubTocItem | None:
+    label = _first_child_by_names(list_item, {"a", "span"})
+    href = label.attrib.get("href") if label is not None and _local_name(label.tag) == "a" else None
+    title = _xml_text(label) if label is not None else None
+
+    children: tuple[EpubTocItem, ...] = ()
+    for child in list_item:
+        if _local_name(child.tag) == "ol":
+            children = _parse_nav_list(child, base_path, item_path)
+            break
+
+    if title is None and href:
+        title = href
+    if title is None and not children:
+        return None
+
+    return EpubTocItem(
+        id=_source_element_id(list_item, label, "toc", item_path),
+        title=title or "Untitled",
+        href=_normalize_toc_href(base_path, href) if href else None,
+        children=children,
+    )
+
+
+def _parse_ncx_toc(zf: ZipFile, resource: EpubManifestResource) -> list[EpubTocItem]:
+    root = ET.fromstring(zf.read(resource.normalized_path))
+    nav_map = _first_descendant(root, "navMap")
+    if nav_map is None:
+        return []
+    return list(_parse_ncx_nav_points(nav_map, resource.normalized_path, ()))
+
+
+def _parse_ncx_nav_points(
+    parent: ET.Element,
+    base_path: str,
+    parent_path: tuple[int, ...],
+) -> tuple[EpubTocItem, ...]:
+    items: list[EpubTocItem] = []
+    position = 0
+    for child in parent:
+        if _local_name(child.tag) != "navPoint":
+            continue
+        position += 1
+        item = _parse_ncx_nav_point(child, base_path, (*parent_path, position))
+        if item is not None:
+            items.append(item)
+    return tuple(items)
+
+
+def _parse_ncx_nav_point(
+    nav_point: ET.Element,
+    base_path: str,
+    item_path: tuple[int, ...],
+) -> EpubTocItem | None:
+    nav_label = _first_child(nav_point, "navLabel")
+    text_element = _first_descendant(nav_label, "text") if nav_label is not None else None
+    title = _xml_text(text_element) if text_element is not None else None
+    if title is None and nav_label is not None:
+        title = _xml_text(nav_label)
+    content = _first_child(nav_point, "content")
+    href = content.attrib.get("src") if content is not None else None
+    children = _parse_ncx_nav_points(nav_point, base_path, item_path)
+
+    if title is None and href:
+        title = href
+    if title is None and not children:
+        return None
+
+    return EpubTocItem(
+        id=_source_element_id(nav_point, None, "ncx", item_path),
+        title=title or "Untitled",
+        href=_normalize_toc_href(base_path, href) if href else None,
+        children=children,
+    )
+
+
+def _normalize_toc_href(base_path: str, href: str) -> str:
+    path, separator, fragment = href.partition("#")
+    if path:
+        normalized_path = normalize_package_path(posixpath.dirname(base_path), _decode_uri_path(path))
+    else:
+        normalized_path = base_path
+    return f"{normalized_path}{separator}{fragment}" if separator else normalized_path
+
+
+def _source_element_id(
+    element: ET.Element,
+    fallback_element: ET.Element | None,
+    prefix: str,
+    item_path: tuple[int, ...],
+) -> str:
+    element_id = _attribute_value(element, "id")
+    fallback_id = _attribute_value(fallback_element, "id") if fallback_element is not None else None
+    return element_id or fallback_id or f"{prefix}-{'-'.join(str(part) for part in item_path)}"
 
 
 def _xml_text(element: ET.Element) -> str | None:
@@ -159,6 +332,27 @@ def _first_child(element: ET.Element, name: str) -> ET.Element | None:
     for child in element:
         if _local_name(child.tag) == name:
             return child
+    return None
+
+
+def _first_child_by_names(element: ET.Element, names: set[str]) -> ET.Element | None:
+    for child in element:
+        if _local_name(child.tag) in names:
+            return child
+    return None
+
+
+def _first_descendant(element: ET.Element, name: str) -> ET.Element | None:
+    for descendant in element.iter():
+        if _local_name(descendant.tag) == name:
+            return descendant
+    return None
+
+
+def _attribute_value(element: ET.Element, name: str) -> str | None:
+    for key, value in element.attrib.items():
+        if _local_name(key) == name:
+            return value
     return None
 
 

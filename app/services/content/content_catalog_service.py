@@ -161,12 +161,13 @@ async def list_epub_articles_with_status(
             if books:
                 filename = books[0].get("id") or books[0]["filename"]
             else:
-                return {"filename": None, "total_articles": 0, "articles": []}
+                return {"filename": None, "total_articles": 0, "articles": [], "toc": []}
         assert filename is not None
 
         valid_articles = _build_valid_epub_articles(provider, filename)
+        toc = provider.get_toc(filename)
         if not valid_articles:
-            return {"filename": filename, "total_articles": 0, "articles": []}
+            return {"filename": filename, "total_articles": 0, "articles": [], "toc": toc}
 
         source_ids = [article["source_id"] for article in valid_articles]
 
@@ -284,6 +285,7 @@ async def list_epub_articles_with_status(
         return {
             "filename": filename,
             "total_articles": len(valid_articles),
+            "toc": toc,
             "articles": valid_articles,
         }
     except HTTPException:

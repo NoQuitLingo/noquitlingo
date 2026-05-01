@@ -362,6 +362,112 @@ def test_get_articles_skips_non_linear_spine_documents(tmp_path):
     assert [article["title"] for article in articles] == ["B", "A"]
 
 
+def test_get_toc_maps_nav_items_to_articles(tmp_path):
+    module._epub_cache.clear()
+    module._book_id_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
+    nav_body = """
+    <nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc">
+      <ol>
+        <li id="toc-a">
+          <a href="a.xhtml#start">A</a>
+          <ol><li id="toc-a-section"><a href="a.xhtml#section">Section</a></li></ol>
+        </li>
+        <li id="toc-b"><a href="b.xhtml">B</a></li>
+        <li id="toc-missing"><a href="missing.xhtml">Missing</a></li>
+      </ol>
+    </nav>
+    """
+    write_epub_fixture(
+        tmp_path / "toc-mapping.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("nav", "Text/nav.xhtml", "Contents", nav_body),
+                EpubDocument("chap_a", "Text/a.xhtml", "A", body_a),
+                EpubDocument("chap_b", "Text/b.xhtml", "B", body_b),
+            ],
+            spine_ids=["chap_a", "chap_b"],
+            nav_id="nav",
+        ),
+    )
+
+    book_id = provider.get_book_id("toc-mapping.epub")
+    toc = provider.get_toc("toc-mapping.epub")
+
+    assert toc[0] == {
+        "id": "toc-a",
+        "title": "A",
+        "href": "OEBPS/Text/a.xhtml#start",
+        "source_id": f"epub:{book_id}:0",
+        "chapter_index": 0,
+        "fragment": "start",
+        "children": [
+            {
+                "id": "toc-a-section",
+                "title": "Section",
+                "href": "OEBPS/Text/a.xhtml#section",
+                "source_id": f"epub:{book_id}:0",
+                "chapter_index": 0,
+                "fragment": "section",
+                "children": [],
+            }
+        ],
+    }
+    assert toc[1]["source_id"] == f"epub:{book_id}:1"
+    assert "source_id" not in toc[2]
+    assert toc[2]["children"] == []
+
+
+def test_get_toc_falls_back_to_article_titles(tmp_path):
+    module._epub_cache.clear()
+    module._book_id_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_EPUB_DIR = tmp_path / "local"
+
+    body_a = "<h1>A</h1><p>" + "Alpha chapter sentence. " * 8 + "</p>"
+    body_b = "<h1>B</h1><p>" + "Bravo chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "toc-fallback.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument("chap_a", "Text/a.xhtml", "A", body_a),
+                EpubDocument("chap_b", "Text/b.xhtml", "B", body_b),
+            ],
+            spine_ids=["chap_a", "chap_b"],
+        ),
+    )
+
+    book_id = provider.get_book_id("toc-fallback.epub")
+    toc = provider.get_toc("toc-fallback.epub")
+
+    assert toc == [
+        {
+            "id": "chapter-0",
+            "title": "A",
+            "href": "Text/a.xhtml",
+            "source_id": f"epub:{book_id}:0",
+            "chapter_index": 0,
+            "children": [],
+        },
+        {
+            "id": "chapter-1",
+            "title": "B",
+            "href": "Text/b.xhtml",
+            "source_id": f"epub:{book_id}:1",
+            "chapter_index": 1,
+            "children": [],
+        },
+    ]
+
+
 def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
     module._epub_cache.clear()
 
@@ -436,3 +542,13 @@ async def test_fetch_builds_content_bundle(monkeypatch):
     assert bundle.title == "Chapter 1"
     assert bundle.source_type.value == "epub"
     assert bundle.metadata["source_item_id"] == "bookid"
+    assert bundle.metadata["toc"] == [
+        {
+            "id": "chapter-0",
+            "title": "Chapter 1",
+            "href": None,
+            "source_id": "epub:bookid:0",
+            "chapter_index": 0,
+            "children": [],
+        }
+    ]

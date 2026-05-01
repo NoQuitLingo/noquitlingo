@@ -48,6 +48,7 @@ async def test_get_content_catalog_and_units_endpoints(monkeypatch):
         lambda filename: {
             "total_articles": 1,
             "articles": [{"source_id": f"epub:{filename}:0", "title": "Unit A"}],
+            "toc": [{"id": "toc-a", "title": "Unit A", "children": []}],
         },
     )
 
@@ -78,6 +79,7 @@ async def test_get_content_catalog_and_units_endpoints(monkeypatch):
     )
     assert units["title"] == "Book One"
     assert units["units"][0]["source_id"] == "epub:book-1:0"
+    assert units["toc"] == [{"id": "toc-a", "title": "Unit A", "children": []}]
 
     with pytest.raises(HTTPException) as exc:
         await router.get_content_catalog("podcast", "u1", cast(Any, _FakeDB([])))
@@ -181,10 +183,14 @@ def test_list_epub_articles_filters_and_fallbacks(monkeypatch):
                 return ["Sentence one"]
             return []
 
+        def get_toc(self, _filename):
+            return [{"id": "toc-good", "title": "Good", "children": []}]
+
     _patch_epub_provider(monkeypatch, _Provider)
 
     data = router.list_epub_articles()
     assert data["filename"] == "book-id"
+    assert data["toc"] == [{"id": "toc-good", "title": "Good", "children": []}]
     assert data["total_articles"] == 4
     image_page = next(a for a in data["articles"] if a["title"] == "Image Page")
     assert image_page["sentence_count"] == 0
@@ -263,6 +269,9 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
         def split_sentences(self, full_text):
             return [f"{full_text} preview"]
 
+        def get_toc(self, _filename):
+            return [{"id": "toc-b", "title": "B", "children": []}]
+
     _patch_epub_provider(monkeypatch, _Provider)
 
     import app.services.content.content_analysis as analysis_module
@@ -321,6 +330,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     result = await router.list_epub_articles_with_status("book-1", "u1", db)
 
     assert result["total_articles"] == 4
+    assert result["toc"] == [{"id": "toc-b", "title": "B", "children": []}]
     statuses = {a["title"]: a["status"] for a in result["articles"]}
     assert statuses["B"] == "not_started"
     assert statuses["C"] == "completed"

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import posixpath
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,14 @@ class EpubSpineItem:
 
 
 @dataclass(frozen=True)
+class EpubTocItem:
+    id: str
+    title: str
+    href: str | None = None
+    children: tuple["EpubTocItem", ...] = ()
+
+
+@dataclass(frozen=True)
 class EpubPackage:
     epub_path: str
     opf_path: str
@@ -33,6 +41,7 @@ class EpubPackage:
     resources_by_path: dict[str, EpubManifestResource]
     spine: list[EpubSpineItem]
     cover_resource_id: str | None = None
+    toc: list[EpubTocItem] = field(default_factory=list)
 
 
 def normalize_package_path(base_dir: str, href: str) -> str:
