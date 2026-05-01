@@ -26,7 +26,10 @@ class _FakeDb:
         self.commit_calls = 0
 
     async def execute(self, _stmt):
-        return SimpleNamespace(scalar_one=lambda: self.row)
+        return SimpleNamespace(
+            scalar_one=lambda: self.row,
+            scalar_one_or_none=lambda: self.row,
+        )
 
     async def flush(self):
         self.flush_calls += 1

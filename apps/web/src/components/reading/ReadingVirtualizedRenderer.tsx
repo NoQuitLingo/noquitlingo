@@ -80,11 +80,16 @@ export function getTopSentenceIndexFromContainer(
   if (!container) return null;
 
   const containerRect = container.getBoundingClientRect();
+  const scrollRemaining =
+    container.scrollHeight - container.scrollTop - container.clientHeight;
+  const isScrolledToBottom =
+    container.scrollHeight > container.clientHeight + 1 && scrollRemaining <= 2;
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
   );
   let firstAtOrBelowTop: { index: number; top: number } | null = null;
   let lastBeforeTop: { index: number; top: number } | null = null;
+  let lastVisible: { index: number; bottom: number } | null = null;
 
   for (const element of elements) {
     const index = Number.parseInt(element.dataset.sentenceIdx || "", 10);
@@ -93,6 +98,10 @@ export function getTopSentenceIndexFromContainer(
     const rect = element.getBoundingClientRect();
     if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) {
       continue;
+    }
+
+    if (!lastVisible || rect.bottom > lastVisible.bottom) {
+      lastVisible = { index, bottom: rect.bottom };
     }
 
     if (rect.top >= containerRect.top) {
@@ -107,7 +116,25 @@ export function getTopSentenceIndexFromContainer(
     }
   }
 
+  if (isScrolledToBottom) {
+    return lastVisible?.index ?? firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
+  }
+
   return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
+}
+
+export function attachScrollAnchorPublisher(
+  scroller: HTMLElement | null,
+  publish: () => void,
+) {
+  if (!scroller) {
+    return () => {};
+  }
+
+  scroller.addEventListener("scroll", publish, { passive: true });
+  return () => {
+    scroller.removeEventListener("scroll", publish);
+  };
 }
 
 const ArticleHeader = ({
@@ -172,6 +199,7 @@ const ReadingVirtualizedRenderer = forwardRef<
 ) {
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const scrollerElementRef = useRef<HTMLElement | null>(null);
+  const scrollerCleanupRef = useRef<(() => void) | null>(null);
   const lastRangeKeyRef = useRef<string>("");
   const normalized = useMemo(() => normalizeReadingNodes(blocks), [blocks]);
   const initialNodeIndex =
@@ -224,6 +252,24 @@ const ReadingVirtualizedRenderer = forwardRef<
   const scheduleTopSentenceAnchorPublish = useCallback(() => {
     window.requestAnimationFrame(publishTopSentenceAnchor);
   }, [publishTopSentenceAnchor]);
+
+  const setScrollerElement = useCallback(
+    (node: HTMLElement | Window | null) => {
+      const element = node instanceof HTMLElement ? node : null;
+      if (scrollerElementRef.current === element) {
+        return;
+      }
+
+      scrollerCleanupRef.current?.();
+      scrollerCleanupRef.current = null;
+      scrollerElementRef.current = element;
+      scrollerCleanupRef.current = attachScrollAnchorPublisher(
+        element,
+        scheduleTopSentenceAnchorPublish,
+      );
+    },
+    [scheduleTopSentenceAnchorPublish],
+  );
 
   const suppressProgressDuringRestore = useCallback(() => {
     restoreActiveRef.current = true;
@@ -324,6 +370,13 @@ const ReadingVirtualizedRenderer = forwardRef<
     suppressProgressDuringRestore,
     trackerRef,
   ]);
+
+  useEffect(() => {
+    return () => {
+      scrollerCleanupRef.current?.();
+      scrollerCleanupRef.current = null;
+    };
+  }, []);
 
   useImperativeHandle(
     ref,
@@ -429,9 +482,7 @@ const ReadingVirtualizedRenderer = forwardRef<
   return (
     <Virtuoso
       ref={virtuosoRef}
-      scrollerRef={(node) => {
-        scrollerElementRef.current = node instanceof HTMLElement ? node : null;
-      }}
+      scrollerRef={setScrollerElement}
       className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 custom-scrollbar"
       totalCount={normalized.nodes.length}
       computeItemKey={(index) => normalized.nodes[index]?.nodeId || index}

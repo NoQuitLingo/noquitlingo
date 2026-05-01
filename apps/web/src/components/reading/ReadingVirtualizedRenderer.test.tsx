@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { getTopSentenceIndexFromContainer } from "./ReadingVirtualizedRenderer";
+import {
+  attachScrollAnchorPublisher,
+  getTopSentenceIndexFromContainer,
+} from "./ReadingVirtualizedRenderer";
 
 function fakeContainer(
   top: number,
   bottom: number,
   items: Array<{ index: number; top: number; bottom: number }>,
+  scrollState?: { scrollTop: number; scrollHeight: number; clientHeight: number },
 ) {
   return {
+    scrollTop: scrollState?.scrollTop ?? 0,
+    scrollHeight: scrollState?.scrollHeight ?? bottom - top,
+    clientHeight: scrollState?.clientHeight ?? bottom - top,
     getBoundingClientRect: () => ({ top, bottom }),
     querySelectorAll: () =>
       items.map((item) => ({
@@ -34,5 +41,53 @@ describe("getTopSentenceIndexFromContainer", () => {
     ]);
 
     expect(getTopSentenceIndexFromContainer(container)).toBe(5);
+  });
+
+  it("uses the last visible sentence when scrolled to the bottom", () => {
+    const container = fakeContainer(
+      100,
+      500,
+      [
+        { index: 18, top: 40, bottom: 130 },
+        { index: 19, top: 150, bottom: 220 },
+        { index: 20, top: 240, bottom: 330 },
+        { index: 21, top: 350, bottom: 430 },
+        { index: 22, top: 450, bottom: 490 },
+      ],
+      { scrollTop: 600, scrollHeight: 1000, clientHeight: 400 },
+    );
+
+    expect(getTopSentenceIndexFromContainer(container)).toBe(22);
+  });
+
+  it("publishes top sentence anchors on ordinary scroll events", () => {
+    const listeners: Record<string, EventListener> = {};
+    const scroller = {
+      addEventListener: (
+        type: string,
+        listener: EventListener,
+        _options?: AddEventListenerOptions,
+      ) => {
+        listeners[type] = listener;
+      },
+      removeEventListener: (type: string, listener: EventListener) => {
+        if (listeners[type] === listener) {
+          delete listeners[type];
+        }
+      },
+    } as unknown as HTMLElement;
+    const calls: string[] = [];
+
+    const cleanup = attachScrollAnchorPublisher(scroller, () => {
+      calls.push("publish");
+    });
+    listeners.scroll?.(new Event("scroll"));
+
+    expect(calls).toEqual(["publish"]);
+
+    cleanup();
+    listeners.scroll?.(new Event("scroll"));
+
+    expect(calls).toEqual(["publish"]);
   });
 });

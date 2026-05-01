@@ -54,6 +54,8 @@ def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
 
     entry = _epub_cache[filename]
     filepath = (epub_dir / filename).resolve()
+    if not filepath.exists() and filename.startswith("local/"):
+        filepath = (epub_dir / filename[len("local/") :]).resolve()
 
     # Check if file still exists and hasn't been modified
     if not filepath.exists():

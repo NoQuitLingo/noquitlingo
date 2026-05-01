@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -186,9 +186,24 @@ async def save_content_progress(
             "anchor_index": anchor.index,
             "updated_at": now,
         },
+        where=or_(
+            ContentProgress.anchor_kind != anchor.kind,
+            ContentProgress.anchor_index < anchor.index,
+        ),
     ).returning(ContentProgress)
     result = await db.execute(stmt)
-    progress = result.scalar_one()
+    progress = result.scalar_one_or_none()
+    if progress is None:
+        await db.commit()
+        existing = await get_content_progress(
+            db,
+            user_id=user_id,
+            source_type=source_type,
+            source_id=metadata.canonical_source_id,
+        )
+        if existing is None:
+            raise HTTPException(status_code=500, detail="Content progress write failed")
+        return existing
     await db.commit()
     await cache_service.bump_version("content", user_id)
     if anchor.index + 1 >= metadata.total:

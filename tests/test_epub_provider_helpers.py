@@ -37,6 +37,20 @@ def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
     assert _get_cached_epub("book.epub", epub_dir) is None
 
 
+def test_module_cache_resolves_local_scoped_filenames_from_local_root(tmp_path):
+    module._epub_cache.clear()
+
+    local_dir = tmp_path / "local"
+    local_dir.mkdir()
+    file_path = local_dir / "book.epub"
+    file_path.write_bytes(b"v1")
+    mtime = file_path.stat().st_mtime
+
+    _set_cached_epub("local/book.epub", {"ok": True}, mtime)
+
+    assert _get_cached_epub("local/book.epub", local_dir) == {"ok": True}
+
+
 def test_compute_book_id_changes_after_file_modification(tmp_path):
     module._book_id_cache.clear()
 

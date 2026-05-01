@@ -58,7 +58,7 @@ class _EmptyExecuteResult:
         )
 
     def scalar_one_or_none(self):
-        return None
+        return self.scalar_one()
 
 
 class _FakeWriteDb:
@@ -90,7 +90,7 @@ class _FakeUpsertResult:
         return self._row
 
     def scalar_one_or_none(self):
-        return None
+        return self._row
 
 
 class _FakeUpsertDb:
@@ -108,6 +108,27 @@ class _FakeUpsertDb:
 
     async def flush(self):
         raise AssertionError("content progress writes must not rely on read-then-insert")
+
+    async def commit(self):
+        self.commit_calls += 1
+
+
+class _NoReturnedRowResult:
+    def scalar_one(self):
+        raise AssertionError("no-op upsert should not require a returned row")
+
+    def scalar_one_or_none(self):
+        return None
+
+
+class _NoReturnedRowDb:
+    def __init__(self):
+        self.statements = []
+        self.commit_calls = 0
+
+    async def execute(self, stmt):
+        self.statements.append(stmt)
+        return _NoReturnedRowResult()
 
     async def commit(self):
         self.commit_calls += 1
@@ -323,6 +344,90 @@ async def test_save_content_progress_uses_conflict_safe_upsert(monkeypatch):
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
     assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
     assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_save_content_progress_upsert_does_not_regress_existing_anchor(monkeypatch):
+    row = SimpleNamespace(
+        source_type="epub",
+        source_id="epub:stable-book:2",
+        anchor_kind="sentence",
+        anchor_index=7,
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=12,
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        anchor=ContentAnchor(kind="sentence", index=3),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
+    assert "WHERE content_progress.anchor_kind !=" in sql
+    assert "content_progress.anchor_index <" in sql
+
+
+@pytest.mark.asyncio
+async def test_save_content_progress_returns_existing_anchor_for_noop_regression(monkeypatch):
+    existing = SimpleNamespace(
+        source_type="epub",
+        source_id="epub:stable-book:2",
+        anchor_kind="sentence",
+        anchor_index=7,
+        updated_at=None,
+    )
+    db = _NoReturnedRowDb()
+    bumped = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=12,
+        )
+
+    async def _get(_db, **kwargs):
+        assert kwargs["source_id"] == "epub:stable-book:2"
+        return existing
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            bumped.append(_args)
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "get_content_progress", _get)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    progress = await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        anchor=ContentAnchor(kind="sentence", index=3),
+    )
+
+    assert progress is existing
+    assert db.commit_calls == 1
+    assert bumped == []
 
 
 @pytest.mark.asyncio
