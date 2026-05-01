@@ -14,6 +14,11 @@ export type FlattenedEpubTocItem = {
   parentIds: string[];
 };
 
+export type NavigableEpubTocNeighbor = {
+  item: EpubTocItem;
+  sourceId: string;
+};
+
 function getChildren(item: EpubTocItem): EpubTocItem[] {
   return Array.isArray(item.children) ? item.children : [];
 }
@@ -72,4 +77,36 @@ export function countNavigableEpubTocItems(
       countNavigableEpubTocItems(getChildren(item)),
     0,
   );
+}
+
+export function getAdjacentNavigableEpubTocItems(
+  items: EpubTocItem[] | null | undefined,
+  sourceId: string | null | undefined,
+): { previous: NavigableEpubTocNeighbor | null; next: NavigableEpubTocNeighbor | null } {
+  const normalizedSourceId = sourceId?.trim();
+  if (!normalizedSourceId) {
+    return { previous: null, next: null };
+  }
+
+  const navigableItems = flattenEpubToc(items)
+    .map(({ item }) => {
+      const itemSourceId = item.source_id?.trim();
+      return itemSourceId ? { item, sourceId: itemSourceId } : null;
+    })
+    .filter((item): item is NavigableEpubTocNeighbor => item !== null);
+  const activeIndex = navigableItems.findIndex(
+    (item) => item.sourceId === normalizedSourceId,
+  );
+
+  if (activeIndex < 0) {
+    return { previous: null, next: null };
+  }
+
+  return {
+    previous: activeIndex > 0 ? navigableItems[activeIndex - 1] : null,
+    next:
+      activeIndex < navigableItems.length - 1
+        ? navigableItems[activeIndex + 1]
+        : null,
+  };
 }

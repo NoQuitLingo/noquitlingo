@@ -34,6 +34,7 @@ import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
 import {
   countNavigableEpubTocItems,
+  getAdjacentNavigableEpubTocItems,
   isSentenceStudyCapableBundle,
   type EpubTocItem,
 } from "@lumoralingo/shared";
@@ -175,6 +176,21 @@ const ReaderView = ({
     [tocItems],
   );
   const hasToc = tocItems.length > 0;
+  const adjacentTocSections = useMemo(
+    () => getAdjacentNavigableEpubTocItems(tocItems, article.id),
+    [article.id, tocItems],
+  );
+
+  const handleNavigateToSourceId = useCallback(
+    (sourceId: string) => {
+      if (onNavigateToSource) {
+        onNavigateToSource(sourceId);
+        return;
+      }
+      navigate(`/reading?source_id=${encodeURIComponent(sourceId)}`);
+    },
+    [navigate, onNavigateToSource],
+  );
 
   const handleScrollToTop = useCallback(() => {
     if (useVirtualRenderer) {
@@ -191,18 +207,13 @@ const ReaderView = ({
 
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
-      setTocOpen(false);
       if (actionType === "current" || sourceId === article.id) {
         handleScrollToTop();
         return;
       }
-      if (onNavigateToSource) {
-        onNavigateToSource(sourceId);
-        return;
-      }
-      navigate(`/reading?source_id=${encodeURIComponent(sourceId)}`);
+      handleNavigateToSourceId(sourceId);
     },
-    [article.id, handleScrollToTop, navigate, onNavigateToSource],
+    [article.id, handleNavigateToSourceId, handleScrollToTop],
   );
 
   // Compute total content count (from blocks or legacy sentences)
@@ -226,7 +237,6 @@ const ReaderView = ({
   useEffect(() => {
     setVisibleSentenceRange(null);
     setShowBackToTop(false);
-    setTocOpen(false);
   }, [article.id]);
 
   const publishFallbackTopSentenceAnchor = useCallback(() => {
@@ -885,6 +895,23 @@ const ReaderView = ({
               blocks={blocksForDisplay}
               initialPageIndex={resumePageIndex ?? undefined}
               trackerRef={trackerRef}
+              previousSection={
+                adjacentTocSections.previous
+                  ? {
+                      title: adjacentTocSections.previous.item.title,
+                      sourceId: adjacentTocSections.previous.sourceId,
+                    }
+                  : null
+              }
+              nextSection={
+                adjacentTocSections.next
+                  ? {
+                      title: adjacentTocSections.next.item.title,
+                      sourceId: adjacentTocSections.next.sourceId,
+                    }
+                  : null
+              }
+              onNavigateToSection={handleNavigateToSourceId}
               onImageClick={onImageClick}
             />
           ) : useVirtualRenderer ? (

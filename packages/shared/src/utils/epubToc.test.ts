@@ -4,6 +4,7 @@ import {
   countNavigableEpubTocItems,
   findActiveEpubTocItem,
   flattenEpubToc,
+  getAdjacentNavigableEpubTocItems,
   type EpubTocItem,
 } from "./epubToc";
 
@@ -42,5 +43,20 @@ describe("epubToc helpers", () => {
 
   it("counts only entries that can navigate to source ids", () => {
     expect(countNavigableEpubTocItems(toc)).toBe(2);
+  });
+
+  it("finds previous and next navigable TOC items around the active source", () => {
+    expect(getAdjacentNavigableEpubTocItems(toc, "epub:book:1")).toEqual({
+      previous: { item: toc[0].children?.[0], sourceId: "epub:book:0" },
+      next: null,
+    });
+    expect(getAdjacentNavigableEpubTocItems(toc, "epub:book:0")).toEqual({
+      previous: null,
+      next: { item: toc[0].children?.[1], sourceId: "epub:book:1" },
+    });
+    expect(getAdjacentNavigableEpubTocItems(toc, "epub:book:missing")).toEqual({
+      previous: null,
+      next: null,
+    });
   });
 });

@@ -23,9 +23,20 @@ type EmptyPageNode = {
   nodeId: "empty-pages";
 };
 
+type ContinuationNode = {
+  kind: "continuation";
+  nodeId: "page-continuation";
+};
+
+type PageReadingSectionLink = {
+  title: string;
+  sourceId: string;
+};
+
 type NativePageReadingItem =
   | NativeArticleHeaderNode
   | NativeImageNode
+  | ContinuationNode
   | EmptyPageNode;
 
 type ViewablePageEntry = {
@@ -39,6 +50,9 @@ interface NativePageReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  previousSection?: PageReadingSectionLink | null;
+  nextSection?: PageReadingSectionLink | null;
+  onNavigateToSection?: (sourceId: string) => void;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (pageIndex: number) => void;
 }
@@ -48,6 +62,10 @@ export interface NativePageReadingRendererHandle {
 }
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
+const CONTINUATION_NODE: ContinuationNode = {
+  kind: "continuation",
+  nodeId: "page-continuation",
+};
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
 
 const clampDensePageIndex = (pageIndex: number, totalPages: number): number => {
@@ -153,6 +171,9 @@ export const NativePageReadingRenderer = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    previousSection,
+    nextSection,
+    onNavigateToSection,
     onImagePress,
     onVisiblePageChange,
   },
@@ -178,10 +199,13 @@ export const NativePageReadingRenderer = forwardRef<
     const header = nodes.find(
       (node): node is NativeArticleHeaderNode => node.kind === "article-header",
     );
-    return [header, ...(imagePages.length > 0 ? imagePages : [EMPTY_PAGE_NODE])].filter(
-      Boolean,
-    ) as NativePageReadingItem[];
-  }, [imagePages, nodes]);
+    const hasContinuation = imagePages.length > 0 && (previousSection || nextSection);
+    return [
+      header,
+      ...(imagePages.length > 0 ? imagePages : [EMPTY_PAGE_NODE]),
+      ...(hasContinuation ? [CONTINUATION_NODE] : []),
+    ].filter(Boolean) as NativePageReadingItem[];
+  }, [imagePages, nextSection, nodes, previousSection]);
 
   const pageListOffset = data[0]?.kind === "article-header" ? 1 : 0;
   const initialDensePageIndex = getInitialDensePageIndex(
@@ -280,10 +304,6 @@ export const NativePageReadingRenderer = forwardRef<
     [imagePages, pageListOffset, publishDensePageIndex],
   );
 
-  const canGoPrevious = currentDensePageIndex > 0;
-  const canGoNext = currentDensePageIndex < imagePages.length - 1;
-  const currentPageNumber = imagePages.length > 0 ? currentDensePageIndex + 1 : 0;
-
   const renderItem = useCallback(
     ({ item, index }: { item: NativePageReadingItem; index: number }) => {
       if (item.kind === "article-header") {
@@ -309,6 +329,37 @@ export const NativePageReadingRenderer = forwardRef<
         );
       }
 
+      if (item.kind === "continuation") {
+        return (
+          <View style={styles.continuation} testID="page-reading-continuation">
+            {previousSection ? (
+              <Pressable
+                accessibilityLabel={`Previous section: ${previousSection.title}`}
+                accessibilityRole="button"
+                onPress={() => onNavigateToSection?.(previousSection.sourceId)}
+                style={styles.continuationButton}
+              >
+                <Text style={styles.continuationEyebrow}>Previous section</Text>
+                <Text style={styles.continuationTitle}>{previousSection.title}</Text>
+              </Pressable>
+            ) : null}
+            {nextSection ? (
+              <Pressable
+                accessibilityLabel={`Continue to next section: ${nextSection.title}`}
+                accessibilityRole="button"
+                onPress={() => onNavigateToSection?.(nextSection.sourceId)}
+                style={[styles.continuationButton, styles.continuationButtonPrimary]}
+              >
+                <Text style={[styles.continuationEyebrow, styles.continuationEyebrowPrimary]}>
+                  Continue to next section
+                </Text>
+                <Text style={styles.continuationTitle}>{nextSection.title}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      }
+
       const imageUrl = buildReadingAssetUrl({
         baseUrl,
         sourceId,
@@ -327,7 +378,15 @@ export const NativePageReadingRenderer = forwardRef<
         </View>
       );
     },
-    [accessToken, baseUrl, onImagePress, sourceId],
+    [
+      accessToken,
+      baseUrl,
+      nextSection,
+      onImagePress,
+      onNavigateToSection,
+      previousSection,
+      sourceId,
+    ],
   );
 
   const CellRendererComponent = useCallback((props: any) => {
@@ -348,37 +407,6 @@ export const NativePageReadingRenderer = forwardRef<
 
   return (
     <View style={styles.container}>
-      {imagePages.length > 0 ? (
-        <View style={styles.controls} testID="page-reading-controls">
-          <Pressable
-            accessibilityLabel="Previous page"
-            accessibilityRole="button"
-            disabled={!canGoPrevious}
-            onPress={() => jumpToPage(currentDensePageIndex - 1)}
-            style={[
-              styles.controlButton,
-              !canGoPrevious ? styles.controlButtonDisabled : null,
-            ]}
-          >
-            <Text style={styles.controlButtonText}>Previous</Text>
-          </Pressable>
-          <Text style={styles.pageCountText}>
-            {`Page ${currentPageNumber} of ${imagePages.length}`}
-          </Text>
-          <Pressable
-            accessibilityLabel="Next page"
-            accessibilityRole="button"
-            disabled={!canGoNext}
-            onPress={() => jumpToPage(currentDensePageIndex + 1)}
-            style={[
-              styles.controlButton,
-              !canGoNext ? styles.controlButtonDisabled : null,
-            ]}
-          >
-            <Text style={styles.controlButtonText}>Next</Text>
-          </Pressable>
-        </View>
-      ) : null}
       <FlashList
         ref={listRef}
         data={data}
@@ -404,35 +432,39 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 72,
   },
-  controlButton: {
-    alignItems: "center",
-    backgroundColor: "#ffffff",
+  continuation: {
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+  },
+  continuationButton: {
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
     borderColor: "rgba(28, 28, 30, 0.14)",
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
-    minWidth: 92,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  controlButtonDisabled: {
-    opacity: 0.42,
-  },
-  controlButtonText: {
-    color: "#1b1f24",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-  },
-  controls: {
-    alignItems: "center",
-    backgroundColor: "rgba(250, 247, 241, 0.96)",
-    borderBottomColor: "rgba(28, 28, 30, 0.08)",
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: 10,
-    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 16,
+  },
+  continuationButtonPrimary: {
+    backgroundColor: "rgba(181, 118, 20, 0.12)",
+    borderColor: "rgba(181, 118, 20, 0.36)",
+  },
+  continuationEyebrow: {
+    color: "#6b7280",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  continuationEyebrowPrimary: {
+    color: "#b57614",
+  },
+  continuationTitle: {
+    color: "#1b1f24",
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 21,
+    marginTop: 5,
   },
   emptyState: {
     alignItems: "center",
@@ -451,15 +483,15 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   header: {
-    paddingBottom: 30,
-    paddingHorizontal: 24,
-    paddingTop: 40,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
   },
   headerMetaRow: {
     alignItems: "center",
     flexDirection: "row",
     gap: 12,
-    marginBottom: 20,
+    marginBottom: 12,
   },
   headerRule: {
     backgroundColor: "rgba(181, 118, 20, 0.25)",
@@ -474,8 +506,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 0.8,
     lineHeight: 18,
-    marginTop: 18,
-    paddingTop: 14,
+    marginTop: 12,
+    paddingTop: 10,
     textTransform: "uppercase",
   },
   modeBadge: {
@@ -491,19 +523,12 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     textTransform: "uppercase",
   },
-  pageCountText: {
-    color: "#1b1f24",
-    flex: 1,
-    fontSize: 13,
-    fontWeight: "700",
-    textAlign: "center",
-  },
   title: {
     color: "#1b1f24",
     fontFamily: "Merriweather",
-    fontSize: 32,
+    fontSize: 24,
     fontWeight: "700",
-    letterSpacing: -0.6,
-    lineHeight: 38,
+    letterSpacing: -0.35,
+    lineHeight: 30,
   },
 });

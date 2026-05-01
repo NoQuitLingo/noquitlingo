@@ -20,7 +20,15 @@ interface PageReadingRendererProps {
   blocks: ContentBlock[];
   initialPageIndex?: number;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
+  previousSection?: PageReadingSectionLink | null;
+  nextSection?: PageReadingSectionLink | null;
+  onNavigateToSection?: (sourceId: string) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
+}
+
+interface PageReadingSectionLink {
+  title: string;
+  sourceId: string;
 }
 
 export interface PageReadingRendererHandle {
@@ -165,6 +173,9 @@ const PageReadingRenderer = forwardRef<
     blocks,
     initialPageIndex,
     trackerRef,
+    previousSection,
+    nextSection,
+    onNavigateToSection,
     onImageClick,
   },
   ref,
@@ -283,18 +294,14 @@ const PageReadingRenderer = forwardRef<
     };
   }, [imageBlocks, initialPageIndex, trackerRef]);
 
-  const currentPageNumber = totalPages === 0 ? 0 : currentDensePageIndex + 1;
-  const canGoPrevious = currentDensePageIndex > 0;
-  const canGoNext = currentDensePageIndex < totalPages - 1;
-
   return (
     <article
       ref={articleRef}
       data-testid="page-reading-renderer"
-      className="mx-auto flex w-full max-w-5xl flex-col px-3 py-6 sm:px-6 md:px-10 md:py-10"
+      className="mx-auto flex w-full max-w-5xl flex-col px-3 py-3 sm:px-6 md:px-10 md:py-5"
     >
-      <header className="mb-8 rounded-2xl border border-border/70 bg-bg-surface/75 px-5 py-5 shadow-sm backdrop-blur-sm md:px-7">
-        <div className="mb-4 flex flex-wrap items-center gap-3">
+      <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
+        <div className="mb-3 flex flex-wrap items-center gap-3">
           <span className="rounded bg-accent-primary/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-accent-primary ring-1 ring-accent-primary/30">
             Image pages
           </span>
@@ -304,7 +311,7 @@ const PageReadingRenderer = forwardRef<
             </span>
           )}
         </div>
-        <h1 className="font-serif text-3xl leading-tight text-text-primary md:text-5xl">
+        <h1 className="font-serif text-2xl leading-snug text-text-primary md:text-3xl">
           {title}
         </h1>
       </header>
@@ -315,81 +322,80 @@ const PageReadingRenderer = forwardRef<
         </div>
       ) : (
         <>
-          <div
-            data-testid="page-reading-controls"
-            className="sticky top-3 z-10 mb-6 rounded-2xl border border-border/70 bg-bg-surface/90 px-3 py-3 shadow-lg shadow-black/5 backdrop-blur-xl md:px-4"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                aria-label="Previous page"
-                disabled={!canGoPrevious}
-                onClick={() => scrollToDensePage(currentDensePageIndex - 1)}
-                className="rounded-xl border border-border bg-bg-base px-3 py-2 text-xs font-semibold text-text-primary transition hover:border-accent-primary/60 hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="min-w-24 text-center text-sm font-semibold text-text-primary">
-                {`Page ${currentPageNumber} of ${totalPages}`}
-              </span>
-              <button
-                type="button"
-                aria-label="Next page"
-                disabled={!canGoNext}
-                onClick={() => scrollToDensePage(currentDensePageIndex + 1)}
-                className="rounded-xl border border-border bg-bg-base px-3 py-2 text-xs font-semibold text-text-primary transition hover:border-accent-primary/60 hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Next
-              </button>
-              <input
-                aria-label="Jump to page"
-                type="range"
-                min={1}
-                max={totalPages}
-                value={currentPageNumber}
-                onChange={(event) => scrollToDensePage(Number(event.currentTarget.value) - 1)}
-                className="min-w-40 flex-1 accent-accent-primary"
-              />
-            </div>
+          <div className="flex flex-col gap-6 md:gap-8">
+            {imageBlocks.map((block, index) => {
+              const src = buildContentAssetUrl(articleId, block.image_path || "");
+              const pageIndex = block.page_index ?? index;
+              return (
+                <figure
+                  key={block.block_id || block.anchor_id || `${block.image_path}-${index}`}
+                  data-page-index={pageIndex}
+                  data-page-dense-index={index}
+                  data-block-id={block.block_id}
+                  data-anchor-id={block.anchor_id}
+                  className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/85 p-2 shadow-[0_20px_80px_-50px_rgb(var(--color-accent-primary-rgb)/0.5)] md:p-3"
+                >
+                  <button
+                    type="button"
+                    className="block w-full overflow-hidden rounded-xl bg-bg-base text-left"
+                    onClick={() => onImageClick(src, block.alt, block.caption)}
+                    aria-label={`Open page ${pageIndex + 1}`}
+                  >
+                    <img
+                      src={src}
+                      alt={block.alt || `Page ${pageIndex + 1}`}
+                      className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
+                      style={getImageAspectRatio(block)}
+                      loading={index < 2 ? "eager" : "lazy"}
+                    />
+                  </button>
+                  {(block.caption || block.page_index !== undefined) && (
+                    <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                      <span>Page {pageIndex + 1}</span>
+                      {block.caption && <span>{block.caption}</span>}
+                    </figcaption>
+                  )}
+                </figure>
+              );
+            })}
           </div>
 
-          <div className="flex flex-col gap-6 md:gap-8">
-          {imageBlocks.map((block, index) => {
-            const src = buildContentAssetUrl(articleId, block.image_path || "");
-            const pageIndex = block.page_index ?? index;
-            return (
-              <figure
-                key={block.block_id || block.anchor_id || `${block.image_path}-${index}`}
-                data-page-index={pageIndex}
-                data-page-dense-index={index}
-                data-block-id={block.block_id}
-                data-anchor-id={block.anchor_id}
-                className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/85 p-2 shadow-[0_20px_80px_-50px_rgba(0,0,0,0.65)] md:p-3"
-              >
+          {(previousSection || nextSection) && (
+            <nav
+              data-testid="page-reading-continuation"
+              aria-label="Adjacent sections"
+              className="mt-8 grid gap-3 md:grid-cols-2"
+            >
+              {previousSection && (
                 <button
                   type="button"
-                  className="block w-full overflow-hidden rounded-xl bg-bg-base text-left"
-                  onClick={() => onImageClick(src, block.alt, block.caption)}
-                  aria-label={`Open page ${pageIndex + 1}`}
+                  onClick={() => onNavigateToSection?.(previousSection.sourceId)}
+                  className="rounded-2xl border border-border/70 bg-bg-surface/80 px-4 py-4 text-left transition hover:border-accent-primary/50 hover:bg-bg-elevated"
                 >
-                  <img
-                    src={src}
-                    alt={block.alt || `Page ${pageIndex + 1}`}
-                    className="mx-auto h-auto max-h-[calc(100dvh-10rem)] w-full object-contain"
-                    style={getImageAspectRatio(block)}
-                    loading={index < 2 ? "eager" : "lazy"}
-                  />
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-text-muted">
+                    Previous section
+                  </span>
+                  <span className="mt-1 block text-sm font-semibold text-text-primary">
+                    {previousSection.title}
+                  </span>
                 </button>
-                {(block.caption || block.page_index !== undefined) && (
-                  <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                    <span>Page {pageIndex + 1}</span>
-                    {block.caption && <span>{block.caption}</span>}
-                  </figcaption>
-                )}
-              </figure>
-            );
-          })}
-          </div>
+              )}
+              {nextSection && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToSection?.(nextSection.sourceId)}
+                  className="rounded-2xl border border-accent-primary/40 bg-accent-primary/12 px-4 py-4 text-left transition hover:border-accent-primary hover:bg-accent-primary/18 md:col-start-2"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-accent-primary">
+                    Continue to next section
+                  </span>
+                  <span className="mt-1 block text-base font-semibold text-text-primary">
+                    {nextSection.title}
+                  </span>
+                </button>
+              )}
+            </nav>
+          )}
         </>
       )}
     </article>

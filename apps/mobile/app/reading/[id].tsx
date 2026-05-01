@@ -13,6 +13,7 @@ import {
   useCollocationLoader,
   filterCollocationsByLevel,
   countNavigableEpubTocItems,
+  getAdjacentNavigableEpubTocItems,
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
@@ -95,7 +96,10 @@ import {
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
-import { NativePageReadingRenderer } from "../../src/features/reading/native/NativePageReadingRenderer";
+import {
+  NativePageReadingRenderer,
+  type NativePageReadingRendererHandle,
+} from "../../src/features/reading/native/NativePageReadingRenderer";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingTocSheet } from "../../src/features/reading/native/ReadingTocSheet";
@@ -350,6 +354,7 @@ function ReadingScreen() {
   const audioRef = useRef<Audio.Sound | null>(null);
 
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
+  const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);
   const lastKnownSentenceIndexRef = useRef<number | null>(null);
   const pendingInitialResumeRef = useRef<InteractionHandle | null>(null);
   const resumedSourceRef = useRef<string | null>(null);
@@ -394,6 +399,10 @@ function ReadingScreen() {
   const tocNavigableCount = useMemo(
     () => countNavigableEpubTocItems(tocItems),
     [tocItems],
+  );
+  const adjacentTocSections = useMemo(
+    () => getAdjacentNavigableEpubTocItems(tocItems, articleSourceId),
+    [articleSourceId, tocItems],
   );
 
   const suppressedLookupTextSet = useMemo(
@@ -924,23 +933,27 @@ function ReadingScreen() {
     rendererRef.current?.jumpToSentence(item.sentenceIndex);
   }, []);
 
+  const handleNavigateToSourceId = useCallback(
+    (sourceId: string) => {
+      router.replace(`/reading/${encodeURIComponent(sourceId)}` as never);
+    },
+    [router],
+  );
+
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
-      setTocVisible(false);
       if (actionType === "current" || sourceId === articleSourceId) {
-        if (!isPageReader) {
+        if (isPageReader) {
+          pageRendererRef.current?.jumpToPage(0);
+        } else {
           rendererRef.current?.jumpToSentence(0);
         }
         return;
       }
-      router.push(`/reading/${encodeURIComponent(sourceId)}` as never);
+      handleNavigateToSourceId(sourceId);
     },
-    [articleSourceId, isPageReader, router],
+    [articleSourceId, handleNavigateToSourceId, isPageReader],
   );
-
-  useEffect(() => {
-    setTocVisible(false);
-  }, [articleSourceId]);
 
   const handleDeleteLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
@@ -1265,12 +1278,30 @@ function ReadingScreen() {
       <View className="flex-1 bg-bg-base" style={surfaceStyles.page}>
         {isPageReader ? (
           <NativePageReadingRenderer
+            ref={pageRendererRef}
             key={articleSourceId}
             nodes={normalizedArticleNodes.nodes}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
             initialPageIndex={resumePageIndex}
+            previousSection={
+              adjacentTocSections.previous
+                ? {
+                    title: adjacentTocSections.previous.item.title,
+                    sourceId: adjacentTocSections.previous.sourceId,
+                  }
+                : null
+            }
+            nextSection={
+              adjacentTocSections.next
+                ? {
+                    title: adjacentTocSections.next.item.title,
+                    sourceId: adjacentTocSections.next.sourceId,
+                  }
+                : null
+            }
+            onNavigateToSection={handleNavigateToSourceId}
             onImagePress={handleImagePress}
             onVisiblePageChange={handleVisiblePageChange}
           />

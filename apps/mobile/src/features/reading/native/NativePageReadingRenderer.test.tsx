@@ -287,7 +287,7 @@ describe("NativePageReadingRenderer", () => {
     });
   });
 
-  it("renders mobile page controls and jumps between image pages", () => {
+  it("does not render the old top page controls", () => {
     const tree = renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
@@ -300,32 +300,49 @@ describe("NativePageReadingRenderer", () => {
     expect(
       tree.root.findAll(
         (instance) =>
-          instance.type === "Text" && instance.props.children === "Page 2 of 2",
+          instance.type === "Pressable" &&
+          ["Previous page", "Next page"].includes(instance.props.accessibilityLabel),
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
+  });
 
-    const previousButton = tree.root.find(
-      (instance) =>
-        instance.type === "Pressable" &&
-        instance.props.accessibilityLabel === "Previous page",
+  it("renders bottom continuation links for adjacent TOC sections", () => {
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:1"
+        baseUrl="https://api.test"
+        previousSection={{ title: "Previous Chapter", sourceId: "epub:book:0" }}
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
+        onNavigateToSection={() => {}}
+      />,
     );
+
     expect(
       tree.root.findAll(
         (instance) =>
-          instance.type === "Pressable" &&
-          instance.props.accessibilityLabel === "Next page",
+          instance.type === "Text" && instance.props.children === "Previous section",
       ),
     ).toHaveLength(1);
-
-    act(() => {
-      previousButton.props.onPress();
-    });
-
-    expect(flashListApi.scrollToIndex).toHaveBeenCalledWith({
-      animated: true,
-      index: 1,
-      viewPosition: 0,
-    });
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" && instance.props.children === "Previous Chapter",
+      ),
+    ).toHaveLength(1);
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" &&
+          instance.props.children === "Continue to next section",
+      ),
+    ).toHaveLength(1);
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" && instance.props.children === "Next Chapter",
+      ),
+    ).toHaveLength(1);
   });
 
   it("prefetches adjacent page image URLs", () => {

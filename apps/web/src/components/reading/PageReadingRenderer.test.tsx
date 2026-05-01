@@ -68,7 +68,7 @@ describe("PageReadingRenderer", () => {
     expect(html).toContain("No image pages available");
   });
 
-  it("renders page controls with current page and slider", () => {
+  it("does not render the old top page controls", () => {
     const html = renderToString(
       <PageReadingRenderer
         articleId="epub:book:0"
@@ -82,11 +82,31 @@ describe("PageReadingRenderer", () => {
       />,
     );
 
-    expect(html).toContain('data-testid="page-reading-controls"');
-    expect(html).toContain("Page 2 of 2");
-    expect(html).toContain('aria-label="Previous page"');
-    expect(html).toContain('aria-label="Next page"');
-    expect(html).toContain('aria-label="Jump to page"');
+    expect(html).not.toContain('data-testid="page-reading-controls"');
+    expect(html).not.toContain("Page 2 of 2");
+    expect(html).not.toContain('aria-label="Previous page"');
+    expect(html).not.toContain('aria-label="Next page"');
+    expect(html).not.toContain('aria-label="Jump to page"');
+  });
+
+  it("renders bottom continuation links for adjacent TOC sections", () => {
+    const html = renderToString(
+      <PageReadingRenderer
+        articleId="epub:book:1"
+        title="Illustrated Chapter"
+        blocks={[{ type: "image", image_path: "images/page-1.png", alt: "One" }]}
+        previousSection={{ title: "Previous Chapter", sourceId: "epub:book:0" }}
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
+        onNavigateToSection={() => {}}
+        onImageClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain('data-testid="page-reading-continuation"');
+    expect(html).toContain("Previous section");
+    expect(html).toContain("Previous Chapter");
+    expect(html).toContain("Continue to next section");
+    expect(html).toContain("Next Chapter");
   });
 
   it("calculates adjacent image URLs for preloading", () => {

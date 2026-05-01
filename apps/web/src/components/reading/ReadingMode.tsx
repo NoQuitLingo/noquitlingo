@@ -265,7 +265,7 @@ const ReadingMode = () => {
   );
 
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
-  const [lookupSidebarOpen, setLookupSidebarOpen] = useState(true);
+  const [lookupSidebarOpen, setLookupSidebarOpen] = useState(false);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
   const orderedLookupItems = useMemo(() => {
     return [...lookupItems].sort((a, b) => {
