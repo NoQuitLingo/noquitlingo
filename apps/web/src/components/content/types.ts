@@ -43,6 +43,7 @@ export interface ContentBlock {
   // Stable reader anchors from backend (optional/additive)
   block_id?: string;
   anchor_id?: string;
+  source_fragment?: string;
   page_index?: number;
   image_width?: number;
   image_height?: number;

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { ContentBlock } from "../content/types";
-import { getSentenceRangeForNodes, normalizeReadingNodes } from "./readingNodes";
+import {
+  getNodeIndexForFragment,
+  getSentenceRangeForNodes,
+  normalizeReadingNodes,
+} from "./readingNodes";
 
 describe("normalizeReadingNodes", () => {
   const blocks: ContentBlock[] = [
@@ -76,17 +80,19 @@ describe("normalizeReadingNodes", () => {
         type: "paragraph",
         block_id: "b0",
         anchor_id: "epub:book:0#b0",
+        source_fragment: "intro",
         sentences: ["First.", "Second."],
-      },
+      } as ContentBlock,
       {
         type: "image",
         block_id: "b1",
         anchor_id: "epub:book:0#b1",
+        source_fragment: "Chapter 1",
         page_index: 4,
         image_width: 1200,
         image_height: 1800,
         image_path: "images/one.png",
-      },
+      } as ContentBlock,
     ]);
 
     expect(normalized.nodes[0]).toMatchObject({
@@ -94,15 +100,20 @@ describe("normalizeReadingNodes", () => {
       nodeId: "paragraph:0:0",
       blockId: "b0",
       anchorId: "epub:book:0#b0",
+      sourceFragment: "intro",
     });
     expect(normalized.nodes[1]).toMatchObject({
       kind: "image",
       nodeId: "image:1",
       blockId: "b1",
       anchorId: "epub:book:0#b1",
+      sourceFragment: "Chapter 1",
       pageIndex: 4,
       imageWidth: 1200,
       imageHeight: 1800,
     });
+    expect(getNodeIndexForFragment(normalized.nodes, "intro")).toBe(0);
+    expect(getNodeIndexForFragment(normalized.nodes, "Chapter%201")).toBe(1);
+    expect(getNodeIndexForFragment(normalized.nodes, "b1")).toBe(1);
   });
 });

@@ -193,6 +193,11 @@ const ReadingMode = () => {
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const [pendingTocFragmentTarget, setPendingTocFragmentTarget] = useState<{
+    sourceId: string;
+    fragment: string;
+    depth?: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Books
@@ -1328,6 +1333,35 @@ const ReadingMode = () => {
     [],
   );
 
+  const handleReaderNavigateToSource = useCallback(
+    (sourceId: string, fragment?: string | null, depth?: number) => {
+      const normalizedFragment = fragment?.trim() || null;
+      setPendingTocFragmentTarget(
+        normalizedFragment ? { sourceId, fragment: normalizedFragment, depth } : null,
+      );
+      void loadArticle(sourceId);
+    },
+    [loadArticle],
+  );
+
+  const initialTocFragment =
+    selectedArticle && pendingTocFragmentTarget?.sourceId === selectedArticle.id
+      ? pendingTocFragmentTarget.fragment
+      : null;
+  const initialTocDepth =
+    selectedArticle && pendingTocFragmentTarget?.sourceId === selectedArticle.id
+      ? pendingTocFragmentTarget.depth
+      : null;
+
+  const handleTocFragmentHandled = useCallback(() => {
+    setPendingTocFragmentTarget((prev) => {
+      if (!prev || prev.sourceId !== selectedArticle?.id) {
+        return prev;
+      }
+      return null;
+    });
+  }, [selectedArticle?.id]);
+
   // --- Views ---
   if (!selectedArticle) {
     return (
@@ -1432,7 +1466,7 @@ const ReadingMode = () => {
           setSelectedSentenceInfo((info || null) as UnclearSentenceInfo | null);
         }}
         onBackToLibrary={handleBackToLibrary}
-        onNavigateToSource={(sourceId) => void loadArticle(sourceId)}
+        onNavigateToSource={handleReaderNavigateToSource}
         onImageClick={handleImageClick}
         onSweep={handleSweep}
         trackerRef={
@@ -1446,6 +1480,9 @@ const ReadingMode = () => {
         loadCollocations={loadCollocations}
         prefetchCollocations={prefetchCollocations}
         readerHandleRef={readerHandleRef}
+        initialTocFragment={initialTocFragment}
+        initialTocDepth={initialTocDepth}
+        onTocFragmentHandled={handleTocFragmentHandled}
       />
 
       {!lookupSidebarOpen && (

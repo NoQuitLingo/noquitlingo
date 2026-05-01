@@ -21,7 +21,7 @@ import ReadingVirtualizedRenderer, {
 import PageReadingRenderer, {
   type PageReadingLoadedSection,
 } from "./PageReadingRenderer";
-import ReadingTocPanel from "./ReadingTocPanel";
+import ReadingTocPanel, { type ReadingTocItemAction } from "./ReadingTocPanel";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
@@ -77,7 +77,11 @@ interface ReaderViewProps {
   setMarkerModeEnabled: (enabled: boolean) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
-  onNavigateToSource?: (sourceId: string) => void;
+  onNavigateToSource?: (
+    sourceId: string,
+    fragment?: string | null,
+    depth?: number,
+  ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onSweep: () => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
@@ -87,6 +91,9 @@ interface ReaderViewProps {
   loadCollocations?: (sentences: string[]) => void;
   prefetchCollocations?: (sentences: string[]) => void;
   readerHandleRef?: RefObject<ReadingVirtualizedRendererHandle | null>;
+  initialTocFragment?: string | null;
+  initialTocDepth?: number | null;
+  onTocFragmentHandled?: () => void;
 }
 
 /**
@@ -117,6 +124,9 @@ const ReaderView = ({
   loadCollocations,
   prefetchCollocations,
   readerHandleRef,
+  initialTocFragment,
+  initialTocDepth,
+  onTocFragmentHandled,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -215,14 +225,31 @@ const ReaderView = ({
   }, [currentPageSection, isPageReader]);
 
   const handleNavigateToSourceId = useCallback(
-    (sourceId: string) => {
+    (sourceId: string, fragment?: string | null, depth?: number) => {
       if (onNavigateToSource) {
-        onNavigateToSource(sourceId);
+        onNavigateToSource(sourceId, fragment, depth);
         return;
       }
       navigate(`/reading?source_id=${encodeURIComponent(sourceId)}`);
     },
     [navigate, onNavigateToSource],
+  );
+
+  const scrollToTocFragment = useCallback(
+    (fragment: string, behavior: "auto" | "smooth" = "smooth") => {
+      const normalizedFragment = fragment.trim();
+      if (!normalizedFragment || !useVirtualRenderer) {
+        return false;
+      }
+      return (
+        readerHandleRef?.current?.scrollToFragment(
+          normalizedFragment,
+          "start",
+          behavior,
+        ) ?? false
+      );
+    },
+    [readerHandleRef, useVirtualRenderer],
   );
 
   const getPageSectionNeighbor = useCallback(
@@ -328,15 +355,59 @@ const ReaderView = ({
   }, [readerHandleRef, useVirtualRenderer]);
 
   const handleTocSelect = useCallback(
-    (sourceId: string, actionType: "current" | "navigate") => {
-      if (actionType === "current" || sourceId === article.id) {
+    (action: ReadingTocItemAction) => {
+      const fragment = action.fragment?.trim() || null;
+      if (action.type === "current" || action.sourceId === article.id) {
+        if (fragment) {
+          const didScroll = scrollToTocFragment(fragment);
+          if (!didScroll && action.depth === 0) {
+            handleScrollToTop();
+          }
+          return;
+        }
         handleScrollToTop();
         return;
       }
-      handleNavigateToSourceId(sourceId);
+      handleNavigateToSourceId(action.sourceId, fragment, action.depth);
     },
-    [article.id, handleNavigateToSourceId, handleScrollToTop],
+    [article.id, handleNavigateToSourceId, handleScrollToTop, scrollToTocFragment],
   );
+
+  useEffect(() => {
+    const fragment = initialTocFragment?.trim();
+    if (!fragment || !useVirtualRenderer) {
+      return;
+    }
+
+    const tryScroll = () => scrollToTocFragment(fragment, "auto");
+    if (tryScroll()) {
+      onTocFragmentHandled?.();
+      return;
+    }
+
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      const didScroll = tryScroll();
+      if (didScroll || attempts >= 20) {
+        window.clearInterval(timer);
+        if (!didScroll && attempts >= 20 && initialTocDepth === 0) {
+          handleScrollToTop();
+        }
+        onTocFragmentHandled?.();
+      }
+    }, 120);
+
+    return () => window.clearInterval(timer);
+  }, [
+    article.id,
+    handleScrollToTop,
+    initialTocDepth,
+    initialTocFragment,
+    onTocFragmentHandled,
+    scrollToTocFragment,
+    useVirtualRenderer,
+  ]);
 
   // Compute total content count (from blocks or legacy sentences)
   const totalContentCount =

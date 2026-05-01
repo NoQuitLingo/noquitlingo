@@ -377,7 +377,10 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
       <ol>
         <li id="toc-a">
           <a href="a.xhtml#start">A</a>
-          <ol><li id="toc-a-section"><a href="a.xhtml#section">Section</a></li></ol>
+          <ol>
+            <li id="toc-a-section"><a href="a.xhtml#section">Section</a></li>
+            <li id="toc-a-inherited"><a href="#inherited">Inherited Section</a></li>
+          </ol>
         </li>
         <li id="toc-b"><a href="b.xhtml">B</a></li>
         <li id="toc-missing"><a href="missing.xhtml">Missing</a></li>
@@ -408,17 +411,26 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
         "chapter_index": 0,
         "fragment": "start",
         "children": [
-            {
-                "id": "toc-a-section",
-                "title": "Section",
-                "href": "OEBPS/Text/a.xhtml#section",
-                "source_id": f"epub:{book_id}:0",
+                {
+                    "id": "toc-a-section",
+                    "title": "Section",
+                    "href": "OEBPS/Text/a.xhtml#section",
+                    "source_id": f"epub:{book_id}:0",
                 "chapter_index": 0,
-                "fragment": "section",
-                "children": [],
-            }
-        ],
-    }
+                    "fragment": "section",
+                    "children": [],
+                },
+                {
+                    "id": "toc-a-inherited",
+                    "title": "Inherited Section",
+                    "href": "OEBPS/Text/nav.xhtml#inherited",
+                    "source_id": f"epub:{book_id}:0",
+                    "chapter_index": 0,
+                    "fragment": "inherited",
+                    "children": [],
+                }
+            ],
+        }
     assert toc[1]["source_id"] == f"epub:{book_id}:1"
     assert "source_id" not in toc[2]
     assert toc[2]["children"] == []
@@ -532,7 +544,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
         {
             "title": "Chapter 1",
             "full_text": "Hello world",
-            "raw_html": "<body><p>Hello world.</p></body>",
+            "raw_html": "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
         }
     ]
 
@@ -541,6 +553,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
     assert bundle.id == "epub:bookid:0"
     assert bundle.title == "Chapter 1"
     assert bundle.source_type.value == "epub"
+    assert getattr(bundle.blocks[0], "source_fragment", None) == "intro"
     assert bundle.metadata["source_item_id"] == "bookid"
     assert bundle.metadata["toc"] == [
         {

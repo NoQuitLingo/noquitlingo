@@ -20,6 +20,7 @@ import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
 import {
+  getNodeIndexForFragment,
   getSentenceRangeForNodes,
   normalizeReadingNodes,
   type ReadingNode,
@@ -33,6 +34,11 @@ export interface ReadingVirtualizedRendererHandle {
     behavior?: "auto" | "smooth",
   ) => void;
   scrollToTop: () => void;
+  scrollToFragment: (
+    fragment: string,
+    align?: "start" | "center" | "end",
+    behavior?: "auto" | "smooth",
+  ) => boolean;
 }
 
 interface ReadingVirtualizedRendererProps {
@@ -345,6 +351,26 @@ const ReadingVirtualizedRenderer = forwardRef<
     [centerRenderedSentence, normalized.sentenceToNodeIndex],
   );
 
+  const scrollToFragment = useCallback(
+    (
+      fragment: string,
+      align: "start" | "center" | "end" = "start",
+      behavior: "auto" | "smooth" = "smooth",
+    ) => {
+      const nodeIndex = getNodeIndexForFragment(normalized.nodes, fragment);
+      if (nodeIndex === null || !virtuosoRef.current) {
+        return false;
+      }
+      virtuosoRef.current.scrollToIndex({
+        index: nodeIndex,
+        align,
+        behavior,
+      });
+      return true;
+    },
+    [normalized.nodes],
+  );
+
   useEffect(() => {
     const resumeIndex = clampSentenceIndex(initialSentenceIndex);
     if (resumeIndex <= 0) {
@@ -389,8 +415,9 @@ const ReadingVirtualizedRenderer = forwardRef<
           behavior: "smooth",
         });
       },
+      scrollToFragment,
     }),
-    [scrollToSentence],
+    [scrollToFragment, scrollToSentence],
   );
 
   const renderNode = useCallback(
@@ -492,15 +519,21 @@ const ReadingVirtualizedRenderer = forwardRef<
       initialTopMostItemIndex={initialNodeIndex}
       rangeChanged={handleRangeChanged}
       components={components}
-      itemContent={(index) => (
-        <div
-          className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
-          style={{ contain: "content" }}
-          data-selected-word={selectedWord || ""}
-        >
-          {renderNode(normalized.nodes[index])}
-        </div>
-      )}
+      itemContent={(index) => {
+        const node = normalized.nodes[index];
+        return (
+          <div
+            className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
+            style={{ contain: "content" }}
+            data-selected-word={selectedWord || ""}
+            data-block-id={node?.blockId}
+            data-anchor-id={node?.anchorId}
+            data-source-fragment={node?.sourceFragment}
+          >
+            {node ? renderNode(node) : null}
+          </div>
+        );
+      }}
     />
   );
 });

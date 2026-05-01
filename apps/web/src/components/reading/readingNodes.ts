@@ -7,6 +7,7 @@ export type ReadingNode =
       blockIndex: number;
       blockId?: string;
       anchorId?: string;
+      sourceFragment?: string;
       text: string;
       level?: number;
     }
@@ -16,6 +17,7 @@ export type ReadingNode =
       blockIndex: number;
       blockId?: string;
       anchorId?: string;
+      sourceFragment?: string;
       text: string;
     }
   | {
@@ -24,6 +26,7 @@ export type ReadingNode =
       blockIndex: number;
       blockId?: string;
       anchorId?: string;
+      sourceFragment?: string;
       pageIndex?: number;
       imageWidth?: number;
       imageHeight?: number;
@@ -37,6 +40,7 @@ export type ReadingNode =
       blockIndex: number;
       blockId?: string;
       anchorId?: string;
+      sourceFragment?: string;
       sentences: string[];
       sentenceStartIndex: number;
       sentenceEndIndex: number;
@@ -46,6 +50,44 @@ export interface NormalizedReadingNodes {
   nodes: ReadingNode[];
   sentenceToNodeIndex: Record<number, number>;
   totalSentenceCount: number;
+}
+
+export function normalizeFragmentKey(
+  fragment: string | null | undefined,
+): string | null {
+  const trimmed = fragment?.trim().replace(/^#/, "");
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(trimmed);
+  } catch {
+    return trimmed;
+  }
+}
+
+export function getNodeIndexForFragment(
+  nodes: ReadingNode[],
+  fragment: string | null | undefined,
+): number | null {
+  const targetKey = normalizeFragmentKey(fragment);
+  if (!targetKey) {
+    return null;
+  }
+
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    const candidates = [
+      node.sourceFragment,
+      node.blockId,
+      node.anchorId?.split("#").at(-1),
+    ];
+    if (candidates.some((candidate) => normalizeFragmentKey(candidate) === targetKey)) {
+      return index;
+    }
+  }
+
+  return null;
 }
 
 const MAX_SENTENCES_PER_PARAGRAPH_NODE = 3;
@@ -86,6 +128,7 @@ export function normalizeReadingNodes(
           blockIndex,
           blockId: block.block_id,
           anchorId: block.anchor_id,
+          sourceFragment: block.source_fragment,
           sentences: chunk,
           sentenceStartIndex,
           sentenceEndIndex,
@@ -111,6 +154,7 @@ export function normalizeReadingNodes(
         blockIndex,
         blockId: block.block_id,
         anchorId: block.anchor_id,
+        sourceFragment: block.source_fragment,
         text: block.text || "",
         level: block.level,
       });
@@ -124,6 +168,7 @@ export function normalizeReadingNodes(
         blockIndex,
         blockId: block.block_id,
         anchorId: block.anchor_id,
+        sourceFragment: block.source_fragment,
         text: block.text || "",
       });
       return;
@@ -136,6 +181,7 @@ export function normalizeReadingNodes(
         blockIndex,
         blockId: block.block_id,
         anchorId: block.anchor_id,
+        sourceFragment: block.source_fragment,
         pageIndex: block.page_index,
         imageWidth: block.image_width,
         imageHeight: block.image_height,

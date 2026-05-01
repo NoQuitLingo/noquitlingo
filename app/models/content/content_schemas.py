@@ -59,6 +59,7 @@ class ContentBlock(BaseModel):
     # Stable reader anchors (optional/additive for frontend compatibility)
     block_id: Optional[str] = None
     anchor_id: Optional[str] = None
+    source_fragment: Optional[str] = None
     page_index: Optional[int] = None
     image_width: Optional[int] = None
     image_height: Optional[int] = None

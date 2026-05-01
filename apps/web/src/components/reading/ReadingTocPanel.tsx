@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import {
   countNavigableEpubTocItems,
@@ -7,14 +8,14 @@ import {
 } from "@lumoralingo/shared";
 
 export type ReadingTocItemAction =
-  | { type: "current"; sourceId: string }
-  | { type: "navigate"; sourceId: string };
+  | { type: "current"; sourceId: string; fragment?: string | null; depth?: number }
+  | { type: "navigate"; sourceId: string; fragment?: string | null; depth?: number };
 
 interface ReadingTocPanelProps {
   toc: EpubTocItem[];
   currentSourceId: string;
   onClose: () => void;
-  onSelectSourceId: (sourceId: string, actionType: ReadingTocItemAction["type"]) => void;
+  onSelectSourceId: (action: ReadingTocItemAction) => void;
 }
 
 export function resolveReadingTocItemAction(
@@ -24,9 +25,10 @@ export function resolveReadingTocItemAction(
   if (!item.source_id) {
     return null;
   }
+  const fragment = item.fragment?.trim() || null;
   return item.source_id === currentSourceId
-    ? { type: "current", sourceId: item.source_id }
-    : { type: "navigate", sourceId: item.source_id };
+    ? { type: "current", sourceId: item.source_id, fragment }
+    : { type: "navigate", sourceId: item.source_id, fragment };
 }
 
 const ReadingTocPanel = ({
@@ -35,9 +37,17 @@ const ReadingTocPanel = ({
   onClose,
   onSelectSourceId,
 }: ReadingTocPanelProps) => {
+  const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const flatItems = flattenEpubToc(toc);
   const activeItem = findActiveEpubTocItem(toc, currentSourceId);
   const navigableCount = countNavigableEpubTocItems(toc);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      activeItemRef.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeItem?.id]);
 
   return (
     <aside
@@ -77,13 +87,14 @@ const ReadingTocPanel = ({
               return (
                 <button
                   key={item.id}
+                  ref={isCurrent ? activeItemRef : undefined}
                   type="button"
                   data-depth={depth}
                   disabled={!action}
                   aria-current={isCurrent ? "page" : undefined}
                   onClick={() => {
                     if (action) {
-                      onSelectSourceId(action.sourceId, action.type);
+                      onSelectSourceId({ ...action, depth });
                     }
                   }}
                   className={`group flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${

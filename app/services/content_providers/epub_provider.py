@@ -343,21 +343,29 @@ class EpubProvider(BaseContentProvider):
         item: EpubTocItem,
         article_paths: Dict[str, int],
         book_id: str,
+        inherited_article_path: Optional[str] = None,
     ) -> Dict[str, Any]:
         path, fragment = self._split_toc_href(item.href)
+        article_path = path if path in article_paths else None
+        target_path = article_path or (inherited_article_path if fragment else None)
         payload: Dict[str, Any] = {
             "id": item.id,
             "title": item.title,
             "href": item.href,
             "children": [
-                self._map_toc_item(child, article_paths, book_id)
+                self._map_toc_item(
+                    child,
+                    article_paths,
+                    book_id,
+                    target_path or inherited_article_path,
+                )
                 for child in item.children
             ],
         }
         if fragment:
             payload["fragment"] = fragment
-        if path and path in article_paths:
-            chapter_index = article_paths[path]
+        if target_path and target_path in article_paths:
+            chapter_index = article_paths[target_path]
             payload["source_id"] = f"epub:{book_id}:{chapter_index}"
             payload["chapter_index"] = chapter_index
         return payload
@@ -827,6 +835,26 @@ class EpubProvider(BaseContentProvider):
 
         return False
 
+    def _extract_element_fragment_id(self, element: Any) -> Optional[str]:
+        for attr in ("id", "xml:id"):
+            value = element.get(attr) if hasattr(element, "get") else None
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return None
+
+    def _resolve_block_source_fragment(
+        self, element: Any, pending_fragment: Optional[str]
+    ) -> Optional[str]:
+        current = element
+        while current is not None and hasattr(current, "name"):
+            fragment = self._extract_element_fragment_id(current)
+            if fragment:
+                return fragment
+            if getattr(current, "name", None) == "body":
+                break
+            current = getattr(current, "parent", None)
+        return pending_fragment
+
     def _extract_structured_blocks(
         self, soup: BeautifulSoup, document_base_path: str = ""
     ) -> List[ContentBlock]:
@@ -837,11 +865,28 @@ class EpubProvider(BaseContentProvider):
         blocks = []
         body = soup.find("body") or soup
         seen_texts = set()  # Deduplicate repeated content
+        pending_fragment: Optional[str] = None
+        block_element_names = {
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "p",
+            "img",
+            "image",
+            "figure",
+        }
 
         for element in body.descendants:
             # Skip NavigableString and other non-tag elements
             if not hasattr(element, "name") or element.name is None:
                 continue
+
+            if element.name not in block_element_names:
+                pending_fragment = self._extract_element_fragment_id(element) or pending_fragment
+                continue
+
+            source_fragment = self._resolve_block_source_fragment(element, pending_fragment)
 
             if element.name in ["h1", "h2", "h3", "h4"]:
                 text = element.get_text(strip=True)
@@ -852,8 +897,11 @@ class EpubProvider(BaseContentProvider):
                             type=BlockType.HEADING,
                             text=text,
                             level=int(element.name[1]),
+                            source_fragment=source_fragment,
                         )
                     )
+                    if source_fragment == pending_fragment:
+                        pending_fragment = None
             elif element.name == "p":
                 # Use separator to preserve whitespace between spans
                 text = " ".join(element.get_text(separator=" ").split())
@@ -871,7 +919,11 @@ class EpubProvider(BaseContentProvider):
                             and not text.endswith(".")
                         ):
                             blocks.append(
-                                ContentBlock(type=BlockType.SUBTITLE, text=text)
+                                ContentBlock(
+                                    type=BlockType.SUBTITLE,
+                                    text=text,
+                                    source_fragment=source_fragment,
+                                )
                             )
                         else:
                             blocks.append(
@@ -879,8 +931,11 @@ class EpubProvider(BaseContentProvider):
                                     type=BlockType.PARAGRAPH,
                                     text=text,
                                     sentences=sentences,
+                                    source_fragment=source_fragment,
                                 )
                             )
+                        if source_fragment == pending_fragment:
+                            pending_fragment = None
             elif element.name in ["img", "image"]:
                 src = (
                     element.get("src")
@@ -900,8 +955,11 @@ class EpubProvider(BaseContentProvider):
                                 image_path=image_path,
                                 alt=element.get("alt", ""),
                                 caption=self._find_caption(element),
+                                source_fragment=source_fragment,
                             )
                         )
+                        if source_fragment == pending_fragment:
+                            pending_fragment = None
             elif element.name == "figure":
                 # Handle figure with nested img
                 img = element.find(["img", "image"])
@@ -920,8 +978,11 @@ class EpubProvider(BaseContentProvider):
                                     image_path=image_path,
                                     alt=img.get("alt", ""),
                                     caption=self._find_caption(element),
+                                    source_fragment=source_fragment,
                                 )
                             )
+                            if source_fragment == pending_fragment:
+                                pending_fragment = None
 
         return blocks
 

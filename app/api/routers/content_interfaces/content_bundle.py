@@ -40,6 +40,7 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
                 "type": block.type.value,
                 "block_id": block.block_id,
                 "anchor_id": block.anchor_id,
+                "source_fragment": block.source_fragment,
                 "page_index": block.page_index,
                 "image_width": block.image_width,
                 "image_height": block.image_height,
