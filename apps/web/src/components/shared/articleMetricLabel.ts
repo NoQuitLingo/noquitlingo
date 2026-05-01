@@ -5,6 +5,7 @@ type ArticleProgress = {
   studied_count?: number | null;
   current_index?: number | null;
   total?: number | null;
+  updated_at?: string | null;
 };
 
 export type UnifiedArticleMetricItem = {
@@ -70,4 +71,16 @@ export function getUnifiedArticleProgressLabel(
   }
 
   return getUnifiedArticleMetricLabel(article);
+}
+
+export function getUnifiedArticleActivityTimestamp(
+  article: UnifiedArticleMetricItem,
+): number {
+  const updatedAt = article.content_progress?.updated_at;
+  if (typeof updatedAt !== "string" || !updatedAt) {
+    return 0;
+  }
+
+  const time = Date.parse(updatedAt);
+  return Number.isFinite(time) ? time : 0;
 }

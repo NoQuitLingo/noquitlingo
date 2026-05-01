@@ -187,6 +187,36 @@ describe("useSentenceStudy content progress", () => {
     );
   });
 
+  it("does not resume from legacy sentence-study current_index without content progress", async () => {
+    sentenceStudyApi.getProgress.mockResolvedValue({
+      studied_count: 3,
+      current_index: 2,
+      clear_count: 3,
+      unclear_count: 0,
+    });
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: null,
+      updated_at: null,
+    });
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(study.currentIndex).toBe(0);
+    expect(study.currentSentence?.text).toBe("One.");
+    expect(study.view).toBe("OVERVIEW");
+  });
+
   it("writes content progress and sentence-study activity when advancing", async () => {
     contentProgressApi.getProgress.mockResolvedValue({
       source_type: "epub",

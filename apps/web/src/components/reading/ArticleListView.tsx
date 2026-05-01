@@ -10,6 +10,7 @@ interface ReadingProgress {
   anchor?: { kind: "sentence" | "page"; index: number } | null;
   current_index: number;
   total: number;
+  updated_at?: string | null;
 }
 
 interface ArticleItem {
@@ -19,8 +20,6 @@ interface ArticleItem {
   status?: "completed" | "in_progress" | "not_started";
   sentence_count?: number;
   word_count?: number;
-  last_read?: string;
-  last_studied_at?: string;
   content_progress?: ReadingProgress;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;

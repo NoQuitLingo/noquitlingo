@@ -2,13 +2,7 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { readingApi, contentProgressApi } = vi.hoisted(() => ({
-  readingApi: {
-    startSession: vi.fn(),
-    sendHeartbeat: vi.fn(),
-    endSession: vi.fn(),
-    recordWordClick: vi.fn(),
-  },
+const { contentProgressApi } = vi.hoisted(() => ({
   contentProgressApi: {
     putProgress: vi.fn(),
     postActivity: vi.fn(),
@@ -16,7 +10,6 @@ const { readingApi, contentProgressApi } = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/api", () => ({
-  readingApi,
   contentProgressApi,
 }));
 
@@ -106,16 +99,8 @@ describe("useReadingTracker", () => {
       },
       storage: storageAdapter,
     });
-    readingApi.startSession.mockReset();
-    readingApi.sendHeartbeat.mockReset();
-    readingApi.endSession.mockReset();
-    readingApi.recordWordClick.mockReset();
     contentProgressApi.putProgress.mockReset();
     contentProgressApi.postActivity.mockReset();
-    readingApi.startSession.mockResolvedValue({ success: true, session_id: 42 });
-    readingApi.sendHeartbeat.mockResolvedValue({ success: true });
-    readingApi.endSession.mockResolvedValue({ success: true });
-    readingApi.recordWordClick.mockResolvedValue({ success: true });
     contentProgressApi.putProgress.mockResolvedValue({
       source_type: "epub",
       source_id: "epub:book:1",
@@ -163,9 +148,6 @@ describe("useReadingTracker", () => {
       source_id: "epub:book:1",
       anchor: { kind: "sentence", index: 7 },
     });
-    expect(readingApi.startSession).not.toHaveBeenCalled();
-    expect(readingApi.sendHeartbeat).not.toHaveBeenCalled();
-    expect(readingApi.endSession).not.toHaveBeenCalled();
   });
 
   it("flushes page progress and reading activity when the app backgrounds", async () => {

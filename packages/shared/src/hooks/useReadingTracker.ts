@@ -495,7 +495,6 @@ export function useReadingTracker({
   ]);
 
   return {
-    sessionId: null,
     onSentenceView,
     onPageView,
     onWordClick,

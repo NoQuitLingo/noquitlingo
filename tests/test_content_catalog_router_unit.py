@@ -337,6 +337,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
         "anchor": {"kind": "sentence", "index": 3},
         "current_index": 4,
         "total": 4,
+        "updated_at": "2026-01-04T09:00:00",
     }
     assert c["topics"] == []
     assert c["difficulty_hint"] == ""
@@ -350,6 +351,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert e["content_profile"] == "fixed_layout"
     assert e["progress_unit"] == "page"
     assert e["content_progress"]["current_index"] == 0
+    assert e["content_progress"]["updated_at"] is None
     assert e["capabilities"]["supports_sentence_study"] is False
 
 

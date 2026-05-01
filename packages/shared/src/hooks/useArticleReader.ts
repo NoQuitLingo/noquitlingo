@@ -29,7 +29,7 @@ export interface ArticleDetail {
   updated_at: string;
   book_code: string;
   source_id: string;
-  status: "new" | "in_progress" | "completed" | "read";
+  status: "not_started" | "in_progress" | "completed";
   blocks: ContentBlock[];
   sentence_count: number;
   word_count: number;

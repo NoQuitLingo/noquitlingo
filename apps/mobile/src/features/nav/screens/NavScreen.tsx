@@ -56,7 +56,6 @@ import {
   isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
-  safeDate,
   safeTitle,
   titleGlyph,
   withAuthNonce,
@@ -269,17 +268,15 @@ export default function NavScreen() {
       )) as EpubUnitsWithStatusResponse;
 
       const units = Array.isArray(data.units) ? data.units : [];
-      const withActivity = [...units].sort((a, b) => {
-        const aTs = Math.max(
-          safeDate(a.last_read),
-          safeDate(a.last_studied_at),
-        );
-        const bTs = Math.max(
-          safeDate(b.last_read),
-          safeDate(b.last_studied_at),
-        );
-        return bTs - aTs;
-      });
+      const getProgressUpdatedAt = (unit: UnitItem) => {
+        const value = unit.content_progress?.updated_at;
+        if (!value) return 0;
+        const time = Date.parse(value);
+        return Number.isFinite(time) ? time : 0;
+      };
+      const withActivity = [...units].sort(
+        (a, b) => getProgressUpdatedAt(b) - getProgressUpdatedAt(a),
+      );
 
       const resumeSourceId = withActivity[0]?.source_id || null;
       const resumeStudySourceId = selectSentenceStudyResumeSourceId(withActivity);

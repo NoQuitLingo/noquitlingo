@@ -42,6 +42,7 @@ import {
 import * as podcastApi from "../api/podcast";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
+import { getUnifiedArticleActivityTimestamp } from "../components/shared/articleMetricLabel";
 import MarqueeDiscoverRail, {
   type MarqueePodcastItem,
   type MarqueeSubscribePayload,
@@ -106,9 +107,13 @@ interface UnitItem {
   source_id: string;
   sentence_count?: number;
   capabilities?: { supports_sentence_study?: boolean };
-  status?: "new" | "read" | "in_progress" | "completed";
-  last_read?: string;
-  last_studied_at?: string;
+  status?: "not_started" | "in_progress" | "completed";
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index?: number | null;
+    total?: number | null;
+    updated_at?: string | null;
+  };
 }
 
 interface PodcastFeedItem {
@@ -237,12 +242,6 @@ const COLLECTION_META: Record<
     description: "原生音频或时间轴字幕统一在来源内切换。",
     icon: Headphones,
   },
-};
-
-const safeDate = (value?: string) => {
-  if (!value) return 0;
-  const ts = new Date(value).getTime();
-  return Number.isFinite(ts) ? ts : 0;
 };
 
 const safeTitle = (value: unknown, fallback = "Untitled") => {
@@ -740,14 +739,8 @@ export default function NavDashboard() {
 
       const units = Array.isArray(data.units) ? data.units : [];
       const withActivity = [...units].sort((a, b) => {
-        const aTs = Math.max(
-          safeDate(a.last_read),
-          safeDate(a.last_studied_at),
-        );
-        const bTs = Math.max(
-          safeDate(b.last_read),
-          safeDate(b.last_studied_at),
-        );
+        const aTs = getUnifiedArticleActivityTimestamp(a);
+        const bTs = getUnifiedArticleActivityTimestamp(b);
         return bTs - aTs;
       });
 

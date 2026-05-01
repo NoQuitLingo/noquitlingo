@@ -14,7 +14,7 @@ export interface Article {
   is_read?: boolean;
   read_at?: string;
   difficulty?: number;
-  status?: string; // "new", "read", "in_progress", "completed"
+  status?: "not_started" | "in_progress" | "completed";
 }
 
 export interface UseArticleListOptions {
@@ -46,7 +46,7 @@ export function useArticleList(options: UseArticleListOptions = {}) {
           ...a,
           book_id: filename,
           book_title: a.book_title || formattedTitle,
-          is_read: a.status === "read" || a.status === "completed",
+          is_read: a.status === "completed",
           word_count: a.word_count || a.sentence_count * 15, // Estimate if missing
         }));
       }

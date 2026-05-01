@@ -178,7 +178,6 @@ app/
 |   |-- learning/
 |   |   |-- __init__.py
 |   |   |-- proficiency_service.py
-|   |   |-- progress_cursor_service.py
 |   |   |-- review_service.py
 |   |   |-- sentence_study_service.py
 |   |   |-- vocabulary_service.py
@@ -351,7 +350,6 @@ app/
 - `app/services/dictionary/ldoce_parser.py`: 解析 LDOCE 词典条目。
 - `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/learning/proficiency_service.py`: 实现熟练度评估逻辑。
-- `app/services/learning/progress_cursor_service.py`: 维护跨模式统一进度游标（content_progress_cursors）。
 - `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
 - `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。

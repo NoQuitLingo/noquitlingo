@@ -69,10 +69,10 @@ describe("parseResumeAnchor", () => {
         resume_anchor: { kind: "sentence", index: 12 },
         resume_locator: { kind: "sentence", sentence_index: 12 },
         resume_sentence_index: 3,
-      }),
+      } as any),
     ).toEqual({ kind: "sentence", index: 12 });
 
-    expect(parseResumeAnchor({ resume_sentence_index: 3 })).toBeNull();
+    expect(parseResumeAnchor({ resume_sentence_index: 3 } as any)).toBeNull();
   });
 
   it("accepts page anchors and ignores unknown or invalid anchor shapes", () => {
@@ -83,7 +83,7 @@ describe("parseResumeAnchor", () => {
     expect(parseResumeAnchor({ resume_anchor: { kind: "region" } })).toBeNull();
     expect(parseResumeAnchor({ resume_anchor: { kind: "sentence", index: -1 } })).toBeNull();
     expect(
-      parseResumeAnchor({ resume_locator: { kind: "page", page_index: 4 } }),
+      parseResumeAnchor({ resume_locator: { kind: "page", page_index: 4 } } as any),
     ).toBeNull();
   });
 });

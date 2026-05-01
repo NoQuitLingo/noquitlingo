@@ -44,6 +44,7 @@ import {
   resolveSentenceStudyInitialIndex,
   type SentenceStudyContentProgress,
 } from "./progressSync";
+import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
 
 // View components
 import {
@@ -65,8 +66,12 @@ interface ArticleItem {
   source_id: string;
   title: string;
   sentence_count: number;
-  last_read?: string;
-  last_studied_at?: string;
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index: number;
+    total: number;
+    updated_at?: string | null;
+  };
   content_profile?: string;
   progress_unit?: string;
   capabilities?: { supports_sentence_study?: boolean };
@@ -423,14 +428,8 @@ const SentenceStudy = () => {
   // === Helper: Sort articles by recent activity (status already in API response) ===
   const sortArticlesByActivity = useCallback((articlesList: ArticleItem[]) => {
     return [...articlesList].sort((a, b) => {
-      const timeA = Math.max(
-        new Date(a.last_read || 0).getTime(),
-        new Date(a.last_studied_at || 0).getTime(),
-      );
-      const timeB = Math.max(
-        new Date(b.last_read || 0).getTime(),
-        new Date(b.last_studied_at || 0).getTime(),
-      );
+      const timeA = getUnifiedArticleActivityTimestamp(a);
+      const timeB = getUnifiedArticleActivityTimestamp(b);
       return timeB - timeA;
     });
   }, []);

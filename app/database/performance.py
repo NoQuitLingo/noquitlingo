@@ -55,7 +55,7 @@ async def get_performance_data(
             sentence_articles = totals["sentence_articles"]
             reading_seconds = totals["reading_seconds"]
             reading_words = totals["reading_words"]
-            reading_sessions = totals["reading_sessions"]
+            reading_active_days = totals["reading_active_days"]
             reading_articles = totals["reading_articles"]
             voice_seconds = totals["voice_seconds"]
             review_seconds = totals["review_seconds"]
@@ -83,7 +83,7 @@ async def get_performance_data(
                 },
                 "reading_stats": {
                     "total_words": reading_words + sentence_words,
-                    "sessions_count": reading_sessions,
+                    "sessions_count": reading_active_days,
                     "articles_count": reading_articles + sentence_articles,
                     "breakdown": {
                         "reading_mode": reading_words,

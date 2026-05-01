@@ -919,6 +919,147 @@
         }
       }
     },
+    "/api/content/progress": {
+      "get": {
+        "summary": "Get Content Progress",
+        "operationId": "get_content_progress_api_content_progress_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Type"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentProgressResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Put Content Progress",
+        "operationId": "put_content_progress_api_content_progress_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentProgressRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentProgressResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/content/activity": {
+      "post": {
+        "summary": "Post Content Activity",
+        "operationId": "post_content_activity_api_content_activity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentActivityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Post Content Activity Api Content Activity Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/content/player/{source_type}/{content_id}": {
       "get": {
         "summary": "Get Player Content",
@@ -1128,193 +1269,13 @@
         }
       }
     },
-    "/api/reading/start": {
-      "post": {
-        "tags": [
-          "reading"
-        ],
-        "summary": "Api Start Reading",
-        "description": "Start a new reading session.",
-        "operationId": "api_start_reading_api_reading_start_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/app__api__routers__content_interfaces__reading__StartSessionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/api/reading/heartbeat": {
-      "put": {
-        "tags": [
-          "reading"
-        ],
-        "summary": "Api Heartbeat",
-        "description": "Update reading progress (called periodically by frontend).",
-        "operationId": "api_heartbeat_api_reading_heartbeat_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HeartbeatRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/api/reading/word-click": {
-      "post": {
-        "tags": [
-          "reading"
-        ],
-        "summary": "Api Word Click",
-        "description": "Increment word click count for high-confidence reading signal.",
-        "operationId": "api_word_click_api_reading_word_click_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WordClickRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/api/reading/end": {
-      "post": {
-        "tags": [
-          "reading"
-        ],
-        "summary": "Api End Reading",
-        "description": "End reading session and calculate validated word count.",
-        "operationId": "api_end_reading_api_reading_end_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/app__api__routers__content_interfaces__reading__EndSessionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
     "/api/reading/stats": {
       "get": {
         "tags": [
           "reading"
         ],
         "summary": "Api Reading Stats",
-        "description": "Get reading statistics with validated word count.",
+        "description": "Get reading statistics from content activity/progress state.",
         "operationId": "api_reading_stats_api_reading_stats_get",
         "responses": {
           "200": {
@@ -7471,7 +7432,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__routers__voice_interfaces__voice_session__StartSessionRequest"
+                "$ref": "#/components/schemas/StartSessionRequest"
               }
             }
           },
@@ -7563,7 +7524,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__routers__voice_interfaces__voice_session__EndSessionRequest"
+                "$ref": "#/components/schemas/EndSessionRequest"
               }
             }
           },
@@ -10181,6 +10142,133 @@
         ],
         "title": "CompleteReviewResponse"
       },
+      "ContentActivityRequest": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "const": "epub",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "reading",
+              "sentence_study"
+            ],
+            "title": "Mode"
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Local Date"
+          },
+          "active_seconds_delta": {
+            "type": "integer",
+            "maximum": 300.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Active Seconds Delta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_id",
+          "mode",
+          "local_date",
+          "active_seconds_delta"
+        ],
+        "title": "ContentActivityRequest"
+      },
+      "ContentAnchor": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sentence",
+              "page"
+            ],
+            "title": "Kind"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "index"
+        ],
+        "title": "ContentAnchor"
+      },
+      "ContentProgressRequest": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "const": "epub",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/ContentAnchor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_id",
+          "anchor"
+        ],
+        "title": "ContentProgressRequest"
+      },
+      "ContentProgressResponse": {
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "title": "Source Type"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_type",
+          "source_id"
+        ],
+        "title": "ContentProgressResponse"
+      },
       "ContentReviewItemResponse": {
         "properties": {
           "id": {
@@ -11182,6 +11270,24 @@
         ],
         "title": "DownloadVerifyResponse"
       },
+      "EndSessionRequest": {
+        "properties": {
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "total_active_seconds": {
+            "type": "integer",
+            "title": "Total Active Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "total_active_seconds"
+        ],
+        "title": "EndSessionRequest"
+      },
       "EnqueuePodcastContentReviewRequest": {
         "properties": {
           "unclear_marks": {
@@ -11845,78 +11951,6 @@
         ],
         "title": "HealthCheckResponse",
         "description": "Health check response"
-      },
-      "HeartbeatRequest": {
-        "properties": {
-          "session_id": {
-            "type": "integer",
-            "title": "Session Id"
-          },
-          "current_sentence_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Sentence Index"
-          },
-          "max_sentence_reached": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Sentence Reached",
-            "default": 0
-          },
-          "total_active_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Active Seconds",
-            "default": 0
-          },
-          "total_idle_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Idle Seconds",
-            "default": 0
-          },
-          "scroll_jump_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scroll Jump Count",
-            "default": 0
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id"
-        ],
-        "title": "HeartbeatRequest"
       },
       "ItunesSearchResult": {
         "properties": {
@@ -14513,6 +14547,34 @@
         ],
         "title": "StartContentReviewSessionResponse"
       },
+      "StartSessionRequest": {
+        "properties": {
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          }
+        },
+        "type": "object",
+        "title": "StartSessionRequest"
+      },
       "StartSessionResponse": {
         "properties": {
           "session_id": {
@@ -15939,19 +16001,6 @@
         ],
         "title": "WordBookResponse"
       },
-      "WordClickRequest": {
-        "properties": {
-          "session_id": {
-            "type": "integer",
-            "title": "Session Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id"
-        ],
-        "title": "WordClickRequest"
-      },
       "WordContextProgress": {
         "properties": {
           "word": {
@@ -16214,163 +16263,6 @@
           "updated_at"
         ],
         "title": "WordbookSummary"
-      },
-      "app__api__routers__content_interfaces__reading__EndSessionRequest": {
-        "properties": {
-          "session_id": {
-            "type": "integer",
-            "title": "Session Id"
-          },
-          "current_sentence_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Current Sentence Index"
-          },
-          "max_sentence_reached": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Sentence Reached",
-            "default": 0
-          },
-          "total_active_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Active Seconds",
-            "default": 0
-          },
-          "total_idle_seconds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Idle Seconds",
-            "default": 0
-          },
-          "scroll_jump_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scroll Jump Count",
-            "default": 0
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id"
-        ],
-        "title": "EndSessionRequest"
-      },
-      "app__api__routers__content_interfaces__reading__StartSessionRequest": {
-        "properties": {
-          "source_type": {
-            "type": "string",
-            "title": "Source Type"
-          },
-          "source_id": {
-            "type": "string",
-            "title": "Source Id"
-          },
-          "article_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Article Title"
-          },
-          "total_word_count": {
-            "type": "integer",
-            "title": "Total Word Count"
-          },
-          "total_sentences": {
-            "type": "integer",
-            "title": "Total Sentences"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source_type",
-          "source_id",
-          "total_word_count",
-          "total_sentences"
-        ],
-        "title": "StartSessionRequest"
-      },
-      "app__api__routers__voice_interfaces__voice_session__EndSessionRequest": {
-        "properties": {
-          "session_id": {
-            "type": "integer",
-            "title": "Session Id"
-          },
-          "total_active_seconds": {
-            "type": "integer",
-            "title": "Total Active Seconds"
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id",
-          "total_active_seconds"
-        ],
-        "title": "EndSessionRequest"
-      },
-      "app__api__routers__voice_interfaces__voice_session__StartSessionRequest": {
-        "properties": {
-          "source_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Type"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Id"
-          }
-        },
-        "type": "object",
-        "title": "StartSessionRequest"
       },
       "app__models__learning__review_schemas__ReviewQueueItem": {
         "properties": {

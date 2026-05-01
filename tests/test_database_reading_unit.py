@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -66,27 +65,6 @@ class _FakeSession:
             obj.id = 99
 
 
-def _rs(**kwargs):
-    base = {
-        "user_id": "u1",
-        "source_type": "epub",
-        "source_id": "book:1",
-        "article_title": "t",
-        "total_word_count": 300,
-        "total_sentences": 30,
-        "max_sentence_reached": 9,
-        "total_active_seconds": 180,
-        "total_idle_seconds": 5,
-        "word_click_count": 2,
-        "scroll_jump_count": 1,
-        "validated_word_count": 0,
-        "reading_quality": None,
-        "ended_at": None,
-    }
-    base.update(kwargs)
-    return reading_db.ReadingSession(**base)
-
-
 @pytest.mark.asyncio
 async def test_get_reading_stats_success_and_error():
     logs = [
@@ -117,127 +95,7 @@ async def test_get_reading_stats_success_and_error():
 
 
 @pytest.mark.asyncio
-async def test_start_reading_session_success_and_failure():
-    session = _FakeSession()
-    sid = await reading_db.start_reading_session(
-        user_id="u1",
-        source_type="epub",
-        source_id="book:1",
-        article_title="title",
-        total_word_count=120,
-        total_sentences=12,
-        db=session,
-    )
-    assert sid == 99
-    assert session.commits == 1
-    assert session.refreshes == 1
-    assert session.added
-
-    class _BadSession(_FakeSession):
-        async def commit(self):
-            raise RuntimeError("commit failed")
-
-    bad = _BadSession()
-    failed = await reading_db.start_reading_session(
-        user_id="u1",
-        source_type="epub",
-        source_id="book:1",
-        article_title="title",
-        total_word_count=120,
-        total_sentences=12,
-        db=bad,
-    )
-    assert failed is None
-    assert bad.rollbacks == 1
-
-
-@pytest.mark.asyncio
-async def test_update_and_increment_session_paths():
-    missing = _FakeSession(results=[_ExecResult(scalar=None)])
-    ok = await reading_db.update_reading_session(1, "u1", 5, 10, 1, 0, db=missing)
-    assert ok is False
-
-    rs = _rs(max_sentence_reached=3)
-    found = _FakeSession(results=[_ExecResult(scalar=rs)])
-    updated = await reading_db.update_reading_session(1, "u1", 6, 22, 3, 2, db=found)
-    assert updated is True
-    assert rs.max_sentence_reached == 6
-    assert rs.total_active_seconds == 22
-    assert rs.scroll_jump_count == 2
-    assert isinstance(rs.last_active_at, datetime)
-
-    click_missing = _FakeSession(results=[_ExecResult(scalar=None)])
-    assert await reading_db.increment_word_click(1, "u1", db=click_missing) is False
-
-    rs_click = _rs(word_click_count=4)
-    click_found = _FakeSession(results=[_ExecResult(scalar=rs_click)])
-    assert await reading_db.increment_word_click(1, "u1", db=click_found) is True
-    assert rs_click.word_click_count == 5
-
-
-def test_calculate_reading_quality_branches():
-    skimmed, skimmed_words = reading_db.calculate_reading_quality(
-        _rs(total_sentences=0)
-    )
-    assert skimmed == "skimmed"
-    assert skimmed_words == 0
-
-    high, high_words = reading_db.calculate_reading_quality(
-        _rs(
-            total_sentences=20,
-            total_word_count=200,
-            max_sentence_reached=9,
-            total_active_seconds=90,
-            scroll_jump_count=1,
-            word_click_count=1,
-        )
-    )
-    assert high == "high"
-    assert high_words > 0
-
-    medium, _ = reading_db.calculate_reading_quality(
-        _rs(
-            total_sentences=20,
-            total_word_count=200,
-            max_sentence_reached=9,
-            total_active_seconds=40,
-            scroll_jump_count=2,
-            word_click_count=0,
-        )
-    )
-    assert medium == "medium"
-
-    low, _ = reading_db.calculate_reading_quality(
-        _rs(
-            total_sentences=20,
-            total_word_count=200,
-            max_sentence_reached=9,
-            total_active_seconds=5,
-            scroll_jump_count=0,
-            word_click_count=0,
-        )
-    )
-    assert low == "low"
-
-
-@pytest.mark.asyncio
-async def test_end_reading_session_and_stats_v2_paths():
-    not_found = _FakeSession(results=[_ExecResult(scalar=None)])
-    miss = await reading_db.end_reading_session(1, "u1", db=not_found)
-    assert miss["success"] is False
-
-    rs = _rs(max_sentence_reached=3, total_active_seconds=12)
-    found = _FakeSession(results=[_ExecResult(scalar=rs)])
-    done = await reading_db.end_reading_session(
-        1,
-        "u1",
-        final_data={"max_sentence_reached": 7, "total_active_seconds": 33},
-        db=found,
-    )
-    assert done["success"] is True
-    assert done["sentences_reached"] == 8
-    assert rs.ended_at is not None
-
+async def test_reading_stats_v2_uses_content_activity_and_progress():
     content_activity = _FakeSession(
         results=[
             _ExecResult(first=(120, 3, 2)),
@@ -255,3 +113,16 @@ async def test_end_reading_session_and_stats_v2_paths():
         "u1", db=_FakeSession(execute_error=RuntimeError("x"))
     )
     assert error_stats["data_source"] == "error"
+
+
+def test_reading_database_does_not_export_legacy_session_write_helpers():
+    legacy_helpers = [
+        "start_reading_session",
+        "update_reading_session",
+        "increment_word_click",
+        "calculate_reading_quality",
+        "end_reading_session",
+    ]
+
+    for helper in legacy_helpers:
+        assert not hasattr(reading_db, helper)

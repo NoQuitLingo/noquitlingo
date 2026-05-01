@@ -164,9 +164,7 @@ export function useSentenceStudy(sourceId: string) {
         contentProgress?.anchor,
         total,
       );
-      const resumeIndex =
-        contentResumeIndex ??
-        (Number.isFinite(prog.current_index) ? prog.current_index || 0 : 0);
+      const resumeIndex = contentResumeIndex ?? 0;
       const completedByContentProgress =
         contentResumeIndex !== null && total > 0 && contentResumeIndex >= total - 1;
       const mergedProgress = { ...prog, current_index: resumeIndex };
@@ -185,10 +183,7 @@ export function useSentenceStudy(sourceId: string) {
       setProgress(mergedProgress);
 
       // Check if completed
-      if (
-        completedByContentProgress ||
-        (mergedProgress.current_index >= total && total > 0)
-      ) {
+      if (completedByContentProgress) {
         const highlights = await sentenceStudyApi.getStudyHighlights(
           sourceId,
           total,

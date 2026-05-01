@@ -12,12 +12,11 @@ interface ArticleItem {
   preview?: string;
   status?: "completed" | "in_progress" | "not_started";
   word_count?: number;
-  last_read?: string;
-  last_studied_at?: string;
   content_progress?: {
     anchor?: { kind: "sentence" | "page"; index: number } | null;
     current_index: number;
     total: number;
+    updated_at?: string | null;
   };
   study_progress?: StudyProgress;
 }

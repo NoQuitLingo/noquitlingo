@@ -68,6 +68,7 @@ import {
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
+import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
 
 import { useToast, Dialog, DialogButton } from "../ui";
 
@@ -89,8 +90,6 @@ interface ArticleListItem {
   id?: string;
   title: string;
   sentence_count?: number;
-  last_read?: string;
-  last_studied_at?: string;
   study_progress?: {
     studied_count: number;
     total: number;
@@ -99,6 +98,7 @@ interface ArticleListItem {
     anchor?: { kind: "sentence" | "page"; index: number } | null;
     current_index: number;
     total: number;
+    updated_at?: string | null;
   };
   reading_progress?: {
     anchor?: { kind: "sentence" | "page"; index: number } | null;
@@ -474,14 +474,8 @@ const ReadingMode = () => {
 
       setArticles(
         articlesData.sort((a, b) => {
-          const timeA = Math.max(
-            new Date(a.last_read || 0).getTime(),
-            new Date(a.last_studied_at || 0).getTime(),
-          );
-          const timeB = Math.max(
-            new Date(b.last_read || 0).getTime(),
-            new Date(b.last_studied_at || 0).getTime(),
-          );
+          const timeA = getUnifiedArticleActivityTimestamp(a);
+          const timeB = getUnifiedArticleActivityTimestamp(b);
           return timeB - timeA;
         }),
       );

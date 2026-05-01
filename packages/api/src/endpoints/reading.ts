@@ -5,39 +5,7 @@
  * Used by both Web and Mobile apps.
  */
 
-import { apiGet, apiPost, apiPut } from "../auth";
-
-// Request/Response types
-export interface StartSessionRequest {
-  source_type: string;
-  source_id: string;
-  article_title: string;
-  total_word_count: number;
-  total_sentences: number;
-}
-
-export interface StartSessionResponse {
-  success: boolean;
-  session_id?: number;
-  error?: string;
-}
-
-export interface HeartbeatRequest {
-  session_id: number;
-  current_sentence_index?: number;
-  max_sentence_reached: number;
-  total_active_seconds: number;
-  total_idle_seconds: number;
-  scroll_jump_count: number;
-}
-
-export interface EndSessionRequest extends HeartbeatRequest {}
-
-export interface EndSessionResponse {
-  success: boolean;
-  validated_words?: number;
-  [key: string]: any;
-}
+import { apiGet } from "../auth";
 
 /**
  * Reading API client
@@ -71,38 +39,6 @@ export const readingApi = {
       console.error("[readingApi.getArticleDetail] Error:", error);
       throw error;
     }
-  },
-
-  /**
-   * Start a new reading session
-   * @deprecated EPUB progress uses contentProgressApi instead.
-   */
-  async startSession(data: StartSessionRequest): Promise<StartSessionResponse> {
-    return apiPost("/api/reading/start", data);
-  },
-
-  /**
-   * Send heartbeat to update session progress
-   * @deprecated EPUB progress uses contentProgressApi instead.
-   */
-  async sendHeartbeat(data: HeartbeatRequest): Promise<{ success: boolean }> {
-    return apiPut("/api/reading/heartbeat", data);
-  },
-
-  /**
-   * End reading session
-   * @deprecated EPUB progress uses contentProgressApi instead.
-   */
-  async endSession(data: EndSessionRequest): Promise<EndSessionResponse> {
-    return apiPost("/api/reading/end", data);
-  },
-
-  /**
-   * Record word click (high-confidence reading signal)
-   * @deprecated EPUB progress/activity no longer uses reading sessions.
-   */
-  async recordWordClick(sessionId: number): Promise<{ success: boolean }> {
-    return apiPost("/api/reading/word-click", { session_id: sessionId });
   },
 
   /**

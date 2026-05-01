@@ -38,7 +38,7 @@ class _FakeSession:
 @pytest.mark.asyncio
 async def test_get_performance_data_uses_v2_delta_and_v1_fallback_sources():
     # sentence_ms, sentence_words, sentence_articles, reading_s, reading_words,
-    # reading_sessions, reading_articles, voice_s, review_ms, podcast_s
+    # reading_active_days, reading_articles, voice_s, review_ms, podcast_s
     result = _ExecResult(first=(0, 0, 0, 0, 0, 0, 0, 0, 0, 130))
     session = _CaptureSession(result)
 

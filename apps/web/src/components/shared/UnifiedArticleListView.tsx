@@ -18,7 +18,10 @@ import RecommendModal from "../reading/RecommendModal"; // Assuming we keep Reco
 import { calculateScore } from "../reading/recommendUtils";
 import { usePodcast } from "../../context/PodcastContext"; // Import Podcast Context
 import { navigateBackOr } from "../../utils/navigation";
-import { getUnifiedArticleProgressLabel } from "./articleMetricLabel";
+import {
+  getUnifiedArticleActivityTimestamp,
+  getUnifiedArticleProgressLabel,
+} from "./articleMetricLabel";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -31,6 +34,7 @@ interface ReadingProgress {
   anchor?: { kind: "sentence" | "page"; index: number } | null;
   current_index: number;
   total: number;
+  updated_at?: string | null;
 }
 
 interface ArticleItem {
@@ -40,8 +44,6 @@ interface ArticleItem {
   status?: ArticleStatus;
   sentence_count?: number;
   word_count?: number;
-  last_read?: string;
-  last_studied_at?: string;
   study_progress?: StudyProgress;
   reading_progress?: ReadingProgress;
   content_progress?: ReadingProgress;
@@ -272,10 +274,7 @@ const UnifiedArticleListView = ({
     const isBestMatch = article.source_id === bestMatchSourceId;
 
     // Check if recently accessed (within 24 hours)
-    const lastActivity = Math.max(
-      new Date(article.last_read || 0).getTime(),
-      new Date(article.last_studied_at || 0).getTime(),
-    );
+    const lastActivity = getUnifiedArticleActivityTimestamp(article);
     const isRecent = lastActivity > now - 24 * 60 * 60 * 1000;
     const progressLabel = getUnifiedArticleProgressLabel(article);
 

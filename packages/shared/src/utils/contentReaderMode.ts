@@ -1,9 +1,5 @@
 export type EpubClientReaderMode = "prose" | "page";
 
-export type ParsedResumeLocator =
-  | { kind: "sentence"; sentenceIndex: number }
-  | { kind: "page"; pageIndex: number };
-
 export type ParsedResumeAnchor =
   | { kind: "sentence"; index: number }
   | { kind: "page"; index: number };
@@ -36,12 +32,8 @@ type LooseUnitMetricInput = {
 
 type LooseResumeLocatorInput = {
   resume_anchor?: unknown;
-  resume_locator?: unknown;
-  resume_sentence_index?: unknown;
   metadata?: {
     resume_anchor?: unknown;
-    resume_locator?: unknown;
-    resume_sentence_index?: unknown;
   } | null;
 };
 
@@ -131,37 +123,6 @@ export function getEpubUnitMetricLabel(input: LooseUnitMetricInput): string {
   }
 
   return "Prose";
-}
-
-export function parseResumeLocator(
-  input?: LooseResumeLocatorInput | null,
-): ParsedResumeLocator | null {
-  const locator = input?.resume_locator ?? input?.metadata?.resume_locator;
-  if (locator && typeof locator === "object") {
-    const record = locator as Record<string, unknown>;
-    if (record.kind === "sentence") {
-      const sentenceIndex = toNonNegativeInteger(record.sentence_index);
-      if (sentenceIndex !== null) {
-        return { kind: "sentence", sentenceIndex };
-      }
-    }
-
-    if (record.kind === "page") {
-      const pageIndex = toNonNegativeInteger(record.page_index);
-      if (pageIndex !== null) {
-        return { kind: "page", pageIndex };
-      }
-    }
-  }
-
-  const legacySentenceIndex = toNonNegativeInteger(
-    input?.resume_sentence_index ?? input?.metadata?.resume_sentence_index,
-  );
-  if (legacySentenceIndex !== null) {
-    return { kind: "sentence", sentenceIndex: legacySentenceIndex };
-  }
-
-  return null;
 }
 
 export function parseResumeAnchor(

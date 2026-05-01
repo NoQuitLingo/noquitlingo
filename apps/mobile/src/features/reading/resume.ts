@@ -68,8 +68,6 @@ export const getResumeAnchor = (
   const metadata = article?.metadata as
     | {
         resume_anchor?: unknown;
-        resume_locator?: unknown;
-        resume_sentence_index?: unknown;
       }
     | null
     | undefined;

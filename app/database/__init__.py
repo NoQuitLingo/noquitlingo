@@ -19,10 +19,5 @@ from .performance import (
 )
 from .reading import (
     get_reading_stats as get_reading_stats,
-    start_reading_session as start_reading_session,
-    update_reading_session as update_reading_session,
-    increment_word_click as increment_word_click,
-    calculate_reading_quality as calculate_reading_quality,
-    end_reading_session as end_reading_session,
     get_reading_stats_v2 as get_reading_stats_v2,
 )

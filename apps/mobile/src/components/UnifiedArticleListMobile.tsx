@@ -23,7 +23,7 @@ import {
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
 
-type ArticleStatus = "completed" | "in_progress" | "read" | "new";
+type ArticleStatus = "completed" | "in_progress" | "not_started";
 
 interface BookItem {
   id?: string;
@@ -196,6 +196,12 @@ export const getMobileArticleMetricLabel = (
   const wordCount = Number(item.word_count || 0);
   const resolvedWordCount = wordCount > 0 ? wordCount : sentenceCount * 15;
   return `${sentenceCount} sentences · ${resolvedWordCount} words`;
+};
+
+export const getMobileArticleStatusLabel = (status?: string | null) => {
+  if (status === "completed") return "COMPLETED";
+  if (status === "in_progress") return "IN PROGRESS";
+  return null;
 };
 
 interface UnifiedArticleListMobileProps {
@@ -412,6 +418,7 @@ export default function UnifiedArticleListMobile({
       ) : (
         data.map((item) => {
           const sourceId = resolveSourceId(item);
+          const statusLabel = getMobileArticleStatusLabel(item.status);
           if (!sourceId) return null;
           return (
             <TouchableOpacity
@@ -441,27 +448,19 @@ export default function UnifiedArticleListMobile({
                         {getMobileArticleMetricLabel(item, metricType)}
                       </Text>
                     </View>
-                    {item.status === "completed" && (
+                    {statusLabel === "COMPLETED" && (
                       <View className="flex-row items-center">
                         <CheckCircle size={12} color="#1b1f24" />
                         <Text className="text-accent-primary text-[10px] ml-1 font-mono">
-                          COMPLETED
+                          {statusLabel}
                         </Text>
                       </View>
                     )}
-                    {item.status === "in_progress" && (
+                    {statusLabel === "IN PROGRESS" && (
                       <View className="flex-row items-center">
                         <View className="w-2 h-2 rounded-full bg-accent-warning" />
                         <Text className="text-accent-warning text-[10px] ml-1 font-mono">
-                          IN PROGRESS
-                        </Text>
-                      </View>
-                    )}
-                    {item.status === "read" && (
-                      <View className="flex-row items-center">
-                        <BookOpen size={12} color="#6b7280" />
-                        <Text className="text-text-secondary text-[10px] ml-1 font-mono">
-                          READ
+                          {statusLabel}
                         </Text>
                       </View>
                     )}

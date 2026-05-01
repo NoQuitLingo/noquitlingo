@@ -359,6 +359,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Progress */
+        get: operations["get_content_progress_api_content_progress_get"];
+        /** Put Content Progress */
+        put: operations["put_content_progress_api_content_progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Content Activity */
+        post: operations["post_content_activity_api_content_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/player/{source_type}/{content_id}": {
         parameters: {
             query?: never;
@@ -453,86 +488,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/reading/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Api Start Reading
-         * @description Start a new reading session.
-         */
-        post: operations["api_start_reading_api_reading_start_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading/heartbeat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Api Heartbeat
-         * @description Update reading progress (called periodically by frontend).
-         */
-        put: operations["api_heartbeat_api_reading_heartbeat_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading/word-click": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Api Word Click
-         * @description Increment word click count for high-confidence reading signal.
-         */
-        post: operations["api_word_click_api_reading_word_click_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reading/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Api End Reading
-         * @description End reading session and calculate validated word count.
-         */
-        post: operations["api_end_reading_api_reading_end_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/reading/stats": {
         parameters: {
             query?: never;
@@ -542,7 +497,7 @@ export interface paths {
         };
         /**
          * Api Reading Stats
-         * @description Get reading statistics with validated word count.
+         * @description Get reading statistics from content activity/progress state.
          */
         get: operations["api_reading_stats_api_reading_stats_get"];
         put?: never;
@@ -3952,6 +3907,59 @@ export interface components {
             /** Repetition */
             repetition: number;
         };
+        /** ContentActivityRequest */
+        ContentActivityRequest: {
+            /**
+             * Source Type
+             * @constant
+             */
+            source_type: "epub";
+            /** Source Id */
+            source_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "reading" | "sentence_study";
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Active Seconds Delta */
+            active_seconds_delta: number;
+        };
+        /** ContentAnchor */
+        ContentAnchor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sentence" | "page";
+            /** Index */
+            index: number;
+        };
+        /** ContentProgressRequest */
+        ContentProgressRequest: {
+            /**
+             * Source Type
+             * @constant
+             */
+            source_type: "epub";
+            /** Source Id */
+            source_id: string;
+            anchor: components["schemas"]["ContentAnchor"];
+        };
+        /** ContentProgressResponse */
+        ContentProgressResponse: {
+            /** Source Type */
+            source_type: string;
+            /** Source Id */
+            source_id: string;
+            anchor?: components["schemas"]["ContentAnchor"] | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** ContentReviewItemResponse */
         ContentReviewItemResponse: {
             /** Id */
@@ -4394,6 +4402,13 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** EndSessionRequest */
+        EndSessionRequest: {
+            /** Session Id */
+            session_id: number;
+            /** Total Active Seconds */
+            total_active_seconds: number;
+        };
         /** EnqueuePodcastContentReviewRequest */
         EnqueuePodcastContentReviewRequest: {
             /** Unclear Marks */
@@ -4642,33 +4657,6 @@ export interface components {
             db_connected: boolean;
             /** Summary */
             summary: string;
-        };
-        /** HeartbeatRequest */
-        HeartbeatRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Current Sentence Index */
-            current_sentence_index?: number | null;
-            /**
-             * Max Sentence Reached
-             * @default 0
-             */
-            max_sentence_reached: number | null;
-            /**
-             * Total Active Seconds
-             * @default 0
-             */
-            total_active_seconds: number | null;
-            /**
-             * Total Idle Seconds
-             * @default 0
-             */
-            total_idle_seconds: number | null;
-            /**
-             * Scroll Jump Count
-             * @default 0
-             */
-            scroll_jump_count: number | null;
         };
         /** ItunesSearchResult */
         ItunesSearchResult: {
@@ -5862,6 +5850,13 @@ export interface components {
             resumed: boolean;
             progress_state?: components["schemas"]["PodcastReviewProgressState"] | null;
         };
+        /** StartSessionRequest */
+        StartSessionRequest: {
+            /** Source Type */
+            source_type?: string | null;
+            /** Source Id */
+            source_id?: string | null;
+        };
         /** StartSessionResponse */
         StartSessionResponse: {
             /** Session Id */
@@ -6453,11 +6448,6 @@ export interface components {
             /** Description */
             description: string | null;
         };
-        /** WordClickRequest */
-        WordClickRequest: {
-            /** Session Id */
-            session_id: number;
-        };
         /**
          * WordContextProgress
          * @description 单词语境学习进度统计
@@ -6589,60 +6579,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** EndSessionRequest */
-        app__api__routers__content_interfaces__reading__EndSessionRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Current Sentence Index */
-            current_sentence_index?: number | null;
-            /**
-             * Max Sentence Reached
-             * @default 0
-             */
-            max_sentence_reached: number | null;
-            /**
-             * Total Active Seconds
-             * @default 0
-             */
-            total_active_seconds: number | null;
-            /**
-             * Total Idle Seconds
-             * @default 0
-             */
-            total_idle_seconds: number | null;
-            /**
-             * Scroll Jump Count
-             * @default 0
-             */
-            scroll_jump_count: number | null;
-        };
-        /** StartSessionRequest */
-        app__api__routers__content_interfaces__reading__StartSessionRequest: {
-            /** Source Type */
-            source_type: string;
-            /** Source Id */
-            source_id: string;
-            /** Article Title */
-            article_title?: string | null;
-            /** Total Word Count */
-            total_word_count: number;
-            /** Total Sentences */
-            total_sentences: number;
-        };
-        /** EndSessionRequest */
-        app__api__routers__voice_interfaces__voice_session__EndSessionRequest: {
-            /** Session Id */
-            session_id: number;
-            /** Total Active Seconds */
-            total_active_seconds: number;
-        };
-        /** StartSessionRequest */
-        app__api__routers__voice_interfaces__voice_session__StartSessionRequest: {
-            /** Source Type */
-            source_type?: string | null;
-            /** Source Id */
-            source_id?: string | null;
         };
         /** ReviewQueueItem */
         app__models__learning__review_schemas__ReviewQueueItem: {
@@ -7247,6 +7183,106 @@ export interface operations {
             };
         };
     };
+    get_content_progress_api_content_progress_get: {
+        parameters: {
+            query: {
+                source_type: string;
+                source_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_content_progress_api_content_progress_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentProgressRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_content_activity_api_content_activity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentActivityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_player_content_api_content_player__source_type___content_id__get: {
         parameters: {
             query?: {
@@ -7345,138 +7381,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_start_reading_api_reading_start_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__routers__content_interfaces__reading__StartSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_heartbeat_api_reading_heartbeat_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HeartbeatRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_word_click_api_reading_word_click_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WordClickRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_end_reading_api_reading_end_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__routers__content_interfaces__reading__EndSessionRequest"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11502,7 +11406,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__api__routers__voice_interfaces__voice_session__StartSessionRequest"];
+                "application/json": components["schemas"]["StartSessionRequest"];
             };
         };
         responses: {
@@ -11568,7 +11472,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__api__routers__voice_interfaces__voice_session__EndSessionRequest"];
+                "application/json": components["schemas"]["EndSessionRequest"];
             };
         };
         responses: {

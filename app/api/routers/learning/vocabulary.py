@@ -12,7 +12,6 @@ from app.models.orm import (
     ReviewItem,
     WordProficiency,
     SentenceLearningRecord,
-    ReadingSession,
     User,
 )
 from app.services.learning.vocabulary_service import (

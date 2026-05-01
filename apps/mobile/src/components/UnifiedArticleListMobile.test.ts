@@ -28,6 +28,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 import {
   filterArticlesForMetric,
+  getMobileArticleStatusLabel,
   getMobileBookArticleCountLabel,
   getMobileArticleMetricLabel,
   mobileBookDropdownStyles,
@@ -104,6 +105,16 @@ describe("getMobileArticleMetricLabel", () => {
         "words",
       ),
     ).toBe("Mixed · 4 sentences");
+  });
+});
+
+describe("getMobileArticleStatusLabel", () => {
+  it("only renders unified content progress statuses", () => {
+    expect(getMobileArticleStatusLabel("completed")).toBe("COMPLETED");
+    expect(getMobileArticleStatusLabel("in_progress")).toBe("IN PROGRESS");
+    expect(getMobileArticleStatusLabel("not_started")).toBeNull();
+    expect(getMobileArticleStatusLabel("read" as any)).toBeNull();
+    expect(getMobileArticleStatusLabel("new" as any)).toBeNull();
   });
 });
 

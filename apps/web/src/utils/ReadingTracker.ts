@@ -138,8 +138,6 @@ export function getPendingReadingProgress(article: ReadingArticle): ContentAncho
 }
 
 export default class ReadingTracker {
-  readonly sessionId: number | null = null;
-
   private api: ReadingApiClient;
   private sourceType: string;
   private sourceId: string;
@@ -349,7 +347,6 @@ export default class ReadingTracker {
 
   getStats() {
     return {
-      sessionId: null,
       currentAnchor: this.currentAnchor,
       totalActiveSeconds: Math.round(this.totalActiveMs / 1000),
       pendingActivitySeconds: Math.floor(this.pendingActivityMs / 1000),

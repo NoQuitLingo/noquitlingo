@@ -56,9 +56,13 @@ export type UnitItem = {
   source_id: string;
   sentence_count?: number;
   capabilities?: { supports_sentence_study?: boolean };
-  status?: "new" | "read" | "in_progress" | "completed";
-  last_read?: string;
-  last_studied_at?: string;
+  status?: "not_started" | "in_progress" | "completed";
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index?: number | null;
+    total?: number | null;
+    updated_at?: string | null;
+  };
 };
 
 export type EpubUnitsWithStatusResponse = {

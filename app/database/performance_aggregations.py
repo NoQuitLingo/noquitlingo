@@ -66,7 +66,7 @@ async def fetch_overall_totals(
         .scalar_subquery()
     )
     reading_words_scalar = select(literal(0)).scalar_subquery()
-    reading_sessions_scalar = (
+    reading_active_days_scalar = (
         select(func.count(func.distinct(ContentActivityDaily.local_date)))
         .where(
             and_(
@@ -141,7 +141,7 @@ async def fetch_overall_totals(
         sentence_articles_scalar.label("s_articles"),
         reading_time_scalar.label("r_time"),
         reading_words_scalar.label("r_words"),
-        reading_sessions_scalar.label("r_sessions"),
+        reading_active_days_scalar.label("r_active_days"),
         reading_articles_scalar.label("r_articles"),
         voice_time_scalar.label("v_time"),
         review_time_scalar.label("rv_time"),
@@ -161,7 +161,7 @@ async def fetch_overall_totals(
         "sentence_articles": row[2] or 0,
         "reading_seconds": row[3] or 0,
         "reading_words": row[4] or 0,
-        "reading_sessions": row[5] or 0,
+        "reading_active_days": row[5] or 0,
         "reading_articles": row[6] or 0,
         "voice_seconds": row[7] or 0,
         "review_seconds": review_ms // 1000,

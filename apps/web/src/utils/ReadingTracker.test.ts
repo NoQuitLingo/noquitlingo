@@ -97,7 +97,7 @@ describe("ReadingTracker", () => {
     vi.restoreAllMocks();
   });
 
-  it("writes sentence anchors without opening a reading session or heartbeat", async () => {
+  it("writes sentence anchors through content progress", async () => {
     const api = {
       post: vi.fn().mockResolvedValue({ status: "ok" }),
       put: vi.fn().mockResolvedValue({
@@ -114,19 +114,11 @@ describe("ReadingTracker", () => {
     await tracker.flushProgress();
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(api.post).not.toHaveBeenCalledWith(
-      "/api/reading/start",
-      expect.anything(),
-    );
     expect(api.put).toHaveBeenCalledWith("/api/content/progress", {
       source_type: "epub",
       source_id: "epub:book id:0",
       anchor: { kind: "sentence", index: 2 },
     });
-    expect(api.put).not.toHaveBeenCalledWith(
-      "/api/reading/heartbeat",
-      expect.anything(),
-    );
   });
 
   it("posts reading activity deltas separately from progress", async () => {

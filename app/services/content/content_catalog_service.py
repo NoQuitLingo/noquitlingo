@@ -77,10 +77,11 @@ def get_article_progress_total(
 def build_content_progress_payload(progress_row, progress_total: int) -> dict:
     total = max(int(progress_total or 0), 0)
     if not progress_row:
-        return {"anchor": None, "current_index": 0, "total": total}
+        return {"anchor": None, "current_index": 0, "total": total, "updated_at": None}
 
     anchor_index = max(int(getattr(progress_row, "anchor_index", 0) or 0), 0)
     current_index = min(anchor_index + 1, total) if total > 0 else 0
+    updated_at = getattr(progress_row, "updated_at", None)
     return {
         "anchor": {
             "kind": getattr(progress_row, "anchor_kind", "sentence"),
@@ -88,6 +89,7 @@ def build_content_progress_payload(progress_row, progress_total: int) -> dict:
         },
         "current_index": current_index,
         "total": total,
+        "updated_at": updated_at.isoformat() if updated_at else None,
     }
 
 
