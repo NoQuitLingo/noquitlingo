@@ -1,11 +1,13 @@
 import React, {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
@@ -47,6 +49,29 @@ export interface NativePageReadingRendererHandle {
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
+
+const clampDensePageIndex = (pageIndex: number, totalPages: number): number => {
+  if (totalPages <= 0 || !Number.isFinite(pageIndex)) {
+    return 0;
+  }
+  return Math.min(Math.max(Math.floor(pageIndex), 0), totalPages - 1);
+};
+
+const getInitialDensePageIndex = (
+  initialPageIndex: number | null | undefined,
+  totalPages: number,
+): number => {
+  if (
+    typeof initialPageIndex !== "number" ||
+    !Number.isFinite(initialPageIndex) ||
+    initialPageIndex < 0 ||
+    initialPageIndex >= totalPages
+  ) {
+    return 0;
+  }
+
+  return Math.floor(initialPageIndex);
+};
 
 const getActiveDensePageIndex = ({
   viewableItems,
@@ -145,6 +170,9 @@ export const NativePageReadingRenderer = forwardRef<
       ),
     [nodes],
   );
+  const [currentDensePageIndex, setCurrentDensePageIndex] = useState(() =>
+    getInitialDensePageIndex(initialPageIndex, imagePages.length),
+  );
 
   const data = useMemo<NativePageReadingItem[]>(() => {
     const header = nodes.find(
@@ -156,13 +184,54 @@ export const NativePageReadingRenderer = forwardRef<
   }, [imagePages, nodes]);
 
   const pageListOffset = data[0]?.kind === "article-header" ? 1 : 0;
+  const initialDensePageIndex = getInitialDensePageIndex(
+    initialPageIndex,
+    imagePages.length,
+  );
   const initialScrollIndex =
+    imagePages.length > 0 &&
     typeof initialPageIndex === "number" &&
     Number.isFinite(initialPageIndex) &&
     initialPageIndex >= 0 &&
     initialPageIndex < imagePages.length
-      ? pageListOffset + Math.floor(initialPageIndex)
+      ? pageListOffset + initialDensePageIndex
       : undefined;
+
+  useEffect(() => {
+    setCurrentDensePageIndex(initialDensePageIndex);
+  }, [initialDensePageIndex]);
+
+  useEffect(() => {
+    const adjacentDenseIndexes = [
+      currentDensePageIndex - 1,
+      currentDensePageIndex + 1,
+    ].filter((pageIndex) => pageIndex >= 0 && pageIndex < imagePages.length);
+
+    adjacentDenseIndexes.forEach((pageIndex) => {
+      const imagePath = imagePages[pageIndex]?.imagePath;
+      const imageUrl = buildReadingAssetUrl({
+        baseUrl,
+        sourceId,
+        assetPath: imagePath,
+        accessToken,
+      });
+      if (imageUrl) {
+        Image.prefetch?.(imageUrl);
+      }
+    });
+  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
+
+  const publishDensePageIndex = useCallback(
+    (densePageIndex: number) => {
+      setCurrentDensePageIndex(densePageIndex);
+      if (densePageIndex === lastVisiblePageRef.current) {
+        return;
+      }
+      lastVisiblePageRef.current = densePageIndex;
+      onVisiblePageChange?.(densePageIndex);
+    },
+    [onVisiblePageChange],
+  );
 
   const jumpToPage = useCallback(
     (pageIndex: number, options?: { animated?: boolean }) => {
@@ -174,13 +243,15 @@ export const NativePageReadingRenderer = forwardRef<
         return;
       }
 
+      const nextPageIndex = clampDensePageIndex(pageIndex, imagePages.length);
+      publishDensePageIndex(nextPageIndex);
       listRef.current?.scrollToIndex({
-        index: pageListOffset + Math.floor(pageIndex),
+        index: pageListOffset + nextPageIndex,
         animated: options?.animated ?? true,
         viewPosition: 0,
       });
     },
-    [imagePages.length, pageListOffset],
+    [imagePages.length, pageListOffset, publishDensePageIndex],
   );
 
   useImperativeHandle(ref, () => ({ jumpToPage }), [jumpToPage]);
@@ -204,11 +275,14 @@ export const NativePageReadingRenderer = forwardRef<
         return;
       }
 
-      lastVisiblePageRef.current = densePageIndex;
-      onVisiblePageChange?.(densePageIndex);
+      publishDensePageIndex(densePageIndex);
     },
-    [imagePages, onVisiblePageChange, pageListOffset],
+    [imagePages, pageListOffset, publishDensePageIndex],
   );
+
+  const canGoPrevious = currentDensePageIndex > 0;
+  const canGoNext = currentDensePageIndex < imagePages.length - 1;
+  const currentPageNumber = imagePages.length > 0 ? currentDensePageIndex + 1 : 0;
 
   const renderItem = useCallback(
     ({ item, index }: { item: NativePageReadingItem; index: number }) => {
@@ -273,26 +347,92 @@ export const NativePageReadingRenderer = forwardRef<
   }, []);
 
   return (
-    <FlashList
-      ref={listRef}
-      data={data}
-      keyExtractor={(item) => item.nodeId}
-      renderItem={renderItem}
-      initialScrollIndex={initialScrollIndex}
-      CellRendererComponent={CellRendererComponent}
-      scrollEventThrottle={16}
-      onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
-        scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-      }}
-      onViewableItemsChanged={handleViewableItemsChanged}
-      contentContainerStyle={styles.contentContainer}
-    />
+    <View style={styles.container}>
+      {imagePages.length > 0 ? (
+        <View style={styles.controls} testID="page-reading-controls">
+          <Pressable
+            accessibilityLabel="Previous page"
+            accessibilityRole="button"
+            disabled={!canGoPrevious}
+            onPress={() => jumpToPage(currentDensePageIndex - 1)}
+            style={[
+              styles.controlButton,
+              !canGoPrevious ? styles.controlButtonDisabled : null,
+            ]}
+          >
+            <Text style={styles.controlButtonText}>Previous</Text>
+          </Pressable>
+          <Text style={styles.pageCountText}>
+            {`Page ${currentPageNumber} of ${imagePages.length}`}
+          </Text>
+          <Pressable
+            accessibilityLabel="Next page"
+            accessibilityRole="button"
+            disabled={!canGoNext}
+            onPress={() => jumpToPage(currentDensePageIndex + 1)}
+            style={[
+              styles.controlButton,
+              !canGoNext ? styles.controlButtonDisabled : null,
+            ]}
+          >
+            <Text style={styles.controlButtonText}>Next</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <FlashList
+        ref={listRef}
+        data={data}
+        keyExtractor={(item) => item.nodeId}
+        renderItem={renderItem}
+        initialScrollIndex={initialScrollIndex}
+        CellRendererComponent={CellRendererComponent}
+        scrollEventThrottle={16}
+        onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        onViewableItemsChanged={handleViewableItemsChanged}
+        contentContainerStyle={styles.contentContainer}
+      />
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
   contentContainer: {
     paddingBottom: 72,
+  },
+  controlButton: {
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderColor: "rgba(28, 28, 30, 0.14)",
+    borderRadius: 14,
+    borderWidth: 1,
+    minWidth: 92,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  controlButtonDisabled: {
+    opacity: 0.42,
+  },
+  controlButtonText: {
+    color: "#1b1f24",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.3,
+  },
+  controls: {
+    alignItems: "center",
+    backgroundColor: "rgba(250, 247, 241, 0.96)",
+    borderBottomColor: "rgba(28, 28, 30, 0.08)",
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    gap: 10,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   emptyState: {
     alignItems: "center",
@@ -350,6 +490,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     textTransform: "uppercase",
+  },
+  pageCountText: {
+    color: "#1b1f24",
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
   },
   title: {
     color: "#1b1f24",

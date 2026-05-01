@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { CSSProperties, RefObject } from "react";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
@@ -15,6 +23,10 @@ interface PageReadingRendererProps {
   onImageClick: (src: string, alt?: string, caption?: string) => void;
 }
 
+export interface PageReadingRendererHandle {
+  jumpToPage: (pageIndex: number) => void;
+}
+
 function getImageAspectRatio(block: ContentBlock): CSSProperties | undefined {
   const width = Number(block.image_width ?? 0);
   const height = Number(block.image_height ?? 0);
@@ -22,6 +34,54 @@ function getImageAspectRatio(block: ContentBlock): CSSProperties | undefined {
     return undefined;
   }
   return { aspectRatio: width / height };
+}
+
+function getImageBlocks(blocks: ContentBlock[]): ContentBlock[] {
+  return blocks.filter((block) => block.type === "image" && Boolean(block.image_path));
+}
+
+function getProgressPageIndex(block: ContentBlock, denseIndex: number): number {
+  return block.page_index ?? denseIndex;
+}
+
+function clampDensePageIndex(pageIndex: number, totalPages: number): number {
+  if (totalPages <= 0) {
+    return 0;
+  }
+  if (!Number.isFinite(pageIndex)) {
+    return 0;
+  }
+  return Math.min(Math.max(Math.floor(pageIndex), 0), totalPages - 1);
+}
+
+function getInitialDensePageIndex(
+  imageBlocks: ContentBlock[],
+  initialPageIndex?: number,
+): number {
+  if (!Number.isFinite(initialPageIndex)) {
+    return 0;
+  }
+
+  const targetIndex = Math.floor(initialPageIndex || 0);
+  const explicitIndex = imageBlocks.findIndex(
+    (block, denseIndex) => getProgressPageIndex(block, denseIndex) === targetIndex,
+  );
+  return explicitIndex >= 0
+    ? explicitIndex
+    : clampDensePageIndex(targetIndex, imageBlocks.length);
+}
+
+export function getAdjacentPageAssetUrls(
+  articleId: string,
+  blocks: ContentBlock[],
+  densePageIndex: number,
+): string[] {
+  const imageBlocks = getImageBlocks(blocks);
+  return [densePageIndex - 1, densePageIndex + 1]
+    .filter((index) => index >= 0 && index < imageBlocks.length)
+    .map((index) => imageBlocks[index]?.image_path || "")
+    .filter((path) => path.length > 0)
+    .map((path) => buildContentAssetUrl(articleId, path));
 }
 
 export function getTopPageIndexFromContainer(
@@ -60,34 +120,130 @@ export function getTopPageIndexFromContainer(
   return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
 }
 
-export default function PageReadingRenderer({
-  articleId,
-  title,
-  filename,
-  blocks,
-  initialPageIndex,
-  trackerRef,
-  onImageClick,
-}: PageReadingRendererProps) {
+function getTopDensePageIndexFromContainer(container: HTMLElement | null): number | null {
+  if (!container) return null;
+
+  const containerRect = container.getBoundingClientRect();
+  const elements = Array.from(
+    container.querySelectorAll<HTMLElement>("[data-page-dense-index]"),
+  );
+  let firstAtOrBelowTop: { index: number; top: number } | null = null;
+  let lastBeforeTop: { index: number; top: number } | null = null;
+
+  for (const element of elements) {
+    const index = Number.parseInt(element.dataset.pageDenseIndex || "", 10);
+    if (!Number.isFinite(index)) continue;
+
+    const rect = element.getBoundingClientRect();
+    if (rect.bottom <= containerRect.top || rect.top >= containerRect.bottom) {
+      continue;
+    }
+
+    if (rect.top >= containerRect.top) {
+      if (!firstAtOrBelowTop || rect.top < firstAtOrBelowTop.top) {
+        firstAtOrBelowTop = { index, top: rect.top };
+      }
+      continue;
+    }
+
+    if (!lastBeforeTop || rect.top > lastBeforeTop.top) {
+      lastBeforeTop = { index, top: rect.top };
+    }
+  }
+
+  return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
+}
+
+const PageReadingRenderer = forwardRef<
+  PageReadingRendererHandle,
+  PageReadingRendererProps
+>(function PageReadingRenderer(
+  {
+    articleId,
+    title,
+    filename,
+    blocks,
+    initialPageIndex,
+    trackerRef,
+    onImageClick,
+  },
+  ref,
+) {
   const articleRef = useRef<HTMLElement | null>(null);
   const restoreActiveRef = useRef(
     Number.isFinite(initialPageIndex) && (initialPageIndex ?? 0) > 0,
   );
-  const imageBlocks = blocks.filter(
-    (block) => block.type === "image" && Boolean(block.image_path),
+  const imageBlocks = useMemo(() => getImageBlocks(blocks), [blocks]);
+  const totalPages = imageBlocks.length;
+  const [currentDensePageIndex, setCurrentDensePageIndex] = useState(() =>
+    getInitialDensePageIndex(imageBlocks, initialPageIndex),
   );
   const getScrollContainer = useCallback(() => {
     return articleRef.current?.parentElement ?? articleRef.current;
   }, []);
+  const publishPageAnchor = useCallback(
+    (denseIndex: number) => {
+      const block = imageBlocks[denseIndex];
+      if (!block) return;
+      trackerRef?.current?.setAnchor({
+        kind: "page",
+        index: getProgressPageIndex(block, denseIndex),
+      });
+    },
+    [imageBlocks, trackerRef],
+  );
+  const scrollToDensePage = useCallback(
+    (pageIndex: number) => {
+      const nextIndex = clampDensePageIndex(pageIndex, totalPages);
+      setCurrentDensePageIndex(nextIndex);
+      publishPageAnchor(nextIndex);
+      const target = articleRef.current?.querySelector<HTMLElement>(
+        `[data-page-dense-index="${nextIndex}"]`,
+      );
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    },
+    [publishPageAnchor, totalPages],
+  );
   const publishTopPageAnchor = useCallback(() => {
     if (restoreActiveRef.current) {
       return;
     }
-    const index = getTopPageIndexFromContainer(getScrollContainer());
-    if (index !== null) {
-      trackerRef?.current?.setAnchor({ kind: "page", index });
+    const denseIndex = getTopDensePageIndexFromContainer(getScrollContainer());
+    if (denseIndex !== null) {
+      setCurrentDensePageIndex(denseIndex);
+      publishPageAnchor(denseIndex);
     }
-  }, [getScrollContainer, trackerRef]);
+  }, [getScrollContainer, publishPageAnchor]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpToPage: scrollToDensePage,
+    }),
+    [scrollToDensePage],
+  );
+
+  useEffect(() => {
+    setCurrentDensePageIndex(getInitialDensePageIndex(imageBlocks, initialPageIndex));
+  }, [articleId, imageBlocks, initialPageIndex]);
+
+  useEffect(() => {
+    const adjacentUrls = getAdjacentPageAssetUrls(
+      articleId,
+      blocks,
+      currentDensePageIndex,
+    );
+    const preloadedImages = adjacentUrls.map((url) => {
+      const image = new Image();
+      image.src = url;
+      return image;
+    });
+    return () => {
+      preloadedImages.forEach((image) => {
+        image.src = "";
+      });
+    };
+  }, [articleId, blocks, currentDensePageIndex]);
 
   useEffect(() => {
     const container = getScrollContainer();
@@ -106,8 +262,9 @@ export default function PageReadingRenderer({
     trackerRef?.current?.setProgressSuppressed(true);
     restoreActiveRef.current = true;
     const frame = window.requestAnimationFrame(() => {
+      const targetDenseIndex = getInitialDensePageIndex(imageBlocks, initialPageIndex);
       const target = articleRef.current?.querySelector<HTMLElement>(
-        `[data-page-index="${Math.floor(initialPageIndex || 0)}"]`,
+        `[data-page-dense-index="${targetDenseIndex}"]`,
       );
       target?.scrollIntoView({ behavior: "auto", block: "center" });
     });
@@ -124,7 +281,11 @@ export default function PageReadingRenderer({
       window.cancelAnimationFrame(frame);
       cleanupRestore();
     };
-  }, [initialPageIndex, trackerRef]);
+  }, [imageBlocks, initialPageIndex, trackerRef]);
+
+  const currentPageNumber = totalPages === 0 ? 0 : currentDensePageIndex + 1;
+  const canGoPrevious = currentDensePageIndex > 0;
+  const canGoNext = currentDensePageIndex < totalPages - 1;
 
   return (
     <article
@@ -153,7 +314,46 @@ export default function PageReadingRenderer({
           No image pages available.
         </div>
       ) : (
-        <div className="flex flex-col gap-6 md:gap-8">
+        <>
+          <div
+            data-testid="page-reading-controls"
+            className="sticky top-3 z-10 mb-6 rounded-2xl border border-border/70 bg-bg-surface/90 px-3 py-3 shadow-lg shadow-black/5 backdrop-blur-xl md:px-4"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={!canGoPrevious}
+                onClick={() => scrollToDensePage(currentDensePageIndex - 1)}
+                className="rounded-xl border border-border bg-bg-base px-3 py-2 text-xs font-semibold text-text-primary transition hover:border-accent-primary/60 hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="min-w-24 text-center text-sm font-semibold text-text-primary">
+                {`Page ${currentPageNumber} of ${totalPages}`}
+              </span>
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={!canGoNext}
+                onClick={() => scrollToDensePage(currentDensePageIndex + 1)}
+                className="rounded-xl border border-border bg-bg-base px-3 py-2 text-xs font-semibold text-text-primary transition hover:border-accent-primary/60 hover:text-accent-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+              <input
+                aria-label="Jump to page"
+                type="range"
+                min={1}
+                max={totalPages}
+                value={currentPageNumber}
+                onChange={(event) => scrollToDensePage(Number(event.currentTarget.value) - 1)}
+                className="min-w-40 flex-1 accent-accent-primary"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-6 md:gap-8">
           {imageBlocks.map((block, index) => {
             const src = buildContentAssetUrl(articleId, block.image_path || "");
             const pageIndex = block.page_index ?? index;
@@ -161,6 +361,7 @@ export default function PageReadingRenderer({
               <figure
                 key={block.block_id || block.anchor_id || `${block.image_path}-${index}`}
                 data-page-index={pageIndex}
+                data-page-dense-index={index}
                 data-block-id={block.block_id}
                 data-anchor-id={block.anchor_id}
                 className="mx-auto w-full max-w-4xl rounded-2xl border border-border/70 bg-bg-surface/85 p-2 shadow-[0_20px_80px_-50px_rgba(0,0,0,0.65)] md:p-3"
@@ -188,8 +389,11 @@ export default function PageReadingRenderer({
               </figure>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
     </article>
   );
-}
+});
+
+export default PageReadingRenderer;

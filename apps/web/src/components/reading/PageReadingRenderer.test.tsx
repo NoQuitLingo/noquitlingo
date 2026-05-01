@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 
-import PageReadingRenderer, { getTopPageIndexFromContainer } from "./PageReadingRenderer";
+import PageReadingRenderer, {
+  getAdjacentPageAssetUrls,
+  getTopPageIndexFromContainer,
+} from "./PageReadingRenderer";
 
 function fakeContainer(
   top: number,
@@ -63,6 +66,44 @@ describe("PageReadingRenderer", () => {
     );
 
     expect(html).toContain("No image pages available");
+  });
+
+  it("renders page controls with current page and slider", () => {
+    const html = renderToString(
+      <PageReadingRenderer
+        articleId="epub:book:0"
+        title="Illustrated Chapter"
+        blocks={[
+          { type: "image", image_path: "images/page-1.png", alt: "One" },
+          { type: "image", image_path: "images/page-2.png", alt: "Two" },
+        ]}
+        initialPageIndex={1}
+        onImageClick={() => {}}
+      />,
+    );
+
+    expect(html).toContain('data-testid="page-reading-controls"');
+    expect(html).toContain("Page 2 of 2");
+    expect(html).toContain('aria-label="Previous page"');
+    expect(html).toContain('aria-label="Next page"');
+    expect(html).toContain('aria-label="Jump to page"');
+  });
+
+  it("calculates adjacent image URLs for preloading", () => {
+    const urls = getAdjacentPageAssetUrls(
+      "epub:book:0",
+      [
+        { type: "image", image_path: "images/page-1.png" },
+        { type: "image", image_path: "images/page-2.png" },
+        { type: "image", image_path: "images/page-3.png" },
+      ],
+      1,
+    );
+
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toContain("source_id=epub%3Abook%3A0");
+    expect(urls[0]).toContain("path=images%2Fpage-1.png");
+    expect(urls[1]).toContain("path=images%2Fpage-3.png");
   });
 
   it("finds the first dense page anchor at or below the viewport top", () => {

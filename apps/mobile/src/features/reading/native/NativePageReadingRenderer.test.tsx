@@ -7,8 +7,9 @@ const flashListApi = {
   scrollToIndex: vi.fn(),
 };
 
-const { mockImageGetSize } = vi.hoisted(() => ({
+const { mockImageGetSize, mockImagePrefetch } = vi.hoisted(() => ({
   mockImageGetSize: vi.fn(),
+  mockImagePrefetch: vi.fn(),
 }));
 
 vi.mock("react-native", async () => {
@@ -24,6 +25,7 @@ vi.mock("react-native", async () => {
 
   const Image = createHostComponent("Image") as any;
   Image.getSize = mockImageGetSize;
+  Image.prefetch = mockImagePrefetch;
 
   return {
     View: createHostComponent("View"),
@@ -93,6 +95,7 @@ afterAll(() => {
 
 beforeEach(() => {
   mockImageGetSize.mockReset();
+  mockImagePrefetch.mockReset();
   flashListApi.scrollToIndex.mockReset();
 });
 
@@ -282,6 +285,76 @@ describe("NativePageReadingRenderer", () => {
       index: 2,
       viewPosition: 0,
     });
+  });
+
+  it("renders mobile page controls and jumps between image pages", () => {
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        initialPageIndex={1}
+      />,
+    );
+
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Text" && instance.props.children === "Page 2 of 2",
+      ),
+    ).toHaveLength(1);
+
+    const previousButton = tree.root.find(
+      (instance) =>
+        instance.type === "Pressable" &&
+        instance.props.accessibilityLabel === "Previous page",
+    );
+    expect(
+      tree.root.findAll(
+        (instance) =>
+          instance.type === "Pressable" &&
+          instance.props.accessibilityLabel === "Next page",
+      ),
+    ).toHaveLength(1);
+
+    act(() => {
+      previousButton.props.onPress();
+    });
+
+    expect(flashListApi.scrollToIndex).toHaveBeenCalledWith({
+      animated: true,
+      index: 1,
+      viewPosition: 0,
+    });
+  });
+
+  it("prefetches adjacent page image URLs", () => {
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={[
+          ...pageNodes,
+          {
+            kind: "image",
+            nodeId: "image:8",
+            blockIndex: 8,
+            pageIndex: 8,
+            imagePath: "images/page 8.png",
+          },
+        ]}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        accessToken="token-1"
+        initialPageIndex={1}
+      />,
+    );
+
+    expect(mockImagePrefetch).toHaveBeenCalledTimes(2);
+    const urls = mockImagePrefetch.mock.calls.map(([url]) => new URL(url));
+    expect(urls.map((url) => url.searchParams.get("path"))).toEqual([
+      "images/page 4.png",
+      "images/page 8.png",
+    ]);
+    expect(urls[0].searchParams.get("token")).toBe("token-1");
   });
 
   it("reports dense visible page indexes from viewable image rows", () => {
