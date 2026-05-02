@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolvePodcastAudioSource } from "./podcastAudioSource";
+import {
+  canUseRealtimeCaptionsForPodcastAudio,
+  resolvePodcastAudioSource,
+} from "./podcastAudioSource";
 import { getCachedAudioUrl } from "../../utils/offline";
 import {
   isDesktopRuntime,
@@ -177,5 +180,37 @@ describe("resolvePodcastAudioUrl", () => {
       "/api/podcast/episode/101/download",
     );
     expect(getCachedAudioUrl).toHaveBeenNthCalledWith(2, "https://cdn/ep1.mp3");
+  });
+});
+
+describe("canUseRealtimeCaptionsForPodcastAudio", () => {
+  it("allows realtime captions for local desktop audio", () => {
+    expect(
+      canUseRealtimeCaptionsForPodcastAudio(
+        "desktop-file",
+        "blob:desktop-audio",
+      ),
+    ).toBe(true);
+  });
+
+  it("allows realtime captions for cached audio", () => {
+    expect(
+      canUseRealtimeCaptionsForPodcastAudio("cache", "blob:cached-audio"),
+    ).toBe(true);
+  });
+
+  it("allows realtime captions for any blob-backed source", () => {
+    expect(
+      canUseRealtimeCaptionsForPodcastAudio("remote", "blob:manual-audio"),
+    ).toBe(true);
+  });
+
+  it("rejects realtime captions for remote podcast streams", () => {
+    expect(
+      canUseRealtimeCaptionsForPodcastAudio(
+        "remote",
+        "https://cdn.example.com/audio.mp3",
+      ),
+    ).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import {
   createAppendAudioEvent,
   createCommitAudioEvent,
   floatTo16BitPcm,
+  parseVoxtralRealtimeEvent,
   resampleLinear,
 } from "./voxtralRealtime";
 
@@ -42,6 +43,21 @@ describe("voxtralRealtime helpers", () => {
     expect(createCommitAudioEvent(false)).toEqual({
       type: "input_audio_buffer.commit",
       final: false,
+    });
+  });
+
+  it("parses transcription delta events", () => {
+    expect(
+      parseVoxtralRealtimeEvent(
+        JSON.stringify({ type: "transcription.delta", delta: "hello" }),
+      ),
+    ).toEqual({ type: "transcription.delta", delta: "hello" });
+  });
+
+  it("returns an error event for invalid JSON", () => {
+    expect(parseVoxtralRealtimeEvent("not json")).toEqual({
+      type: "error",
+      message: "Received non-JSON realtime event",
     });
   });
 });

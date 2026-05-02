@@ -23,7 +23,11 @@ import {
   getLatestPosition,
 } from "../utils/localProgress";
 import { isDesktopRuntime } from "../utils/desktopBridge";
-import { resolvePodcastAudioSource } from "../views/player/podcastAudioSource";
+import {
+  canUseRealtimeCaptionsForPodcastAudio,
+  resolvePodcastAudioSource,
+  type PodcastAudioUrlSource,
+} from "../views/player/podcastAudioSource";
 import {
   usePodcastDownloadManager,
   type DownloadItemState,
@@ -37,6 +41,12 @@ import {
   shouldMarkResumePendingOnPause,
 } from "./podcast/playbackRecovery";
 import { PodcastSessionTracker } from "./podcast/PodcastSessionTracker";
+import { PodcastRealtimeCaptionController } from "./podcast/PodcastRealtimeCaptionController";
+import {
+  createInitialLiveCaptionState,
+  reduceLiveCaptionState,
+  type LiveCaptionState,
+} from "./podcast/realtimeCaptionState";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
 
@@ -76,6 +86,7 @@ interface PodcastContextValue {
   offlineEpisodes: Set<number>;
   storageInfo: StorageInfo | null;
   finishedEpisodes: Set<number>;
+  liveCaptions: LiveCaptionState;
   playEpisode: (
     episode: PodcastEpisode,
     feed: PodcastFeed,
@@ -91,6 +102,9 @@ interface PodcastContextValue {
   cancelDownload: (episodeId: number) => void;
   removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
   clearAllDownloads: () => Promise<boolean>;
+  startLiveCaptions: () => Promise<void>;
+  stopLiveCaptions: () => Promise<void>;
+  clearLiveCaptions: () => void;
 }
 
 const PodcastContext = createContext<PodcastContextValue | undefined>(
@@ -123,6 +137,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const [playbackRate, setPlaybackRateState] = useState(
     settings.podcastSpeed || 1,
   );
+  const [liveCaptions, setLiveCaptions] = useState(
+    createInitialLiveCaptionState,
+  );
+  const realtimeCaptionControllerRef =
+    useRef<PodcastRealtimeCaptionController | null>(null);
+  const currentAudioSourceRef = useRef<PodcastAudioUrlSource | null>(null);
+  const currentAudioUrlRef = useRef("");
 
   // Update playback rate when settings change (in case changed from Settings page while playing)
   useEffect(() => {
@@ -144,6 +165,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     return () => {
       sessionTrackerRef.current?.dispose();
       sessionTrackerRef.current = null;
+      void realtimeCaptionControllerRef.current?.dispose();
+      realtimeCaptionControllerRef.current = null;
     };
   }, []);
 
@@ -340,6 +363,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         setIsPlaying(true);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(null);
+        realtimeCaptionControllerRef.current?.resume();
 
         const tracker = sessionTrackerRef.current;
         if (tracker) {
@@ -359,6 +383,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         if (!audio) return;
 
         setIsPlaying(false);
+        if (!isFinishingRef.current) {
+          realtimeCaptionControllerRef.current?.pause();
+        }
 
         const userInitiatedPause = userPauseInFlightRef.current;
         userPauseInFlightRef.current = false;
@@ -756,6 +783,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     ) => {
       if (!episode?.audio_url) return;
 
+      await realtimeCaptionControllerRef.current?.dispose();
+      realtimeCaptionControllerRef.current = null;
+      currentAudioSourceRef.current = null;
+      currentAudioUrlRef.current = "";
+      setLiveCaptions(createInitialLiveCaptionState());
+
       setIsLoading(true);
       setPlaybackErrorEpisodeId(null);
       intendedPlayingRef.current = true;
@@ -900,6 +933,17 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         );
         const fallbackSrc = episode.audio_url;
         const audioSrc = resolvedSource.audioUrl || fallbackSrc;
+        currentAudioSourceRef.current = resolvedSource.source;
+        currentAudioUrlRef.current = audioSrc;
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, {
+            type: "availability",
+            isAvailable: canUseRealtimeCaptionsForPodcastAudio(
+              resolvedSource.source,
+              audioSrc,
+            ),
+          }),
+        );
 
         // Now set the source - this triggers loading
         userPauseInFlightRef.current = true;
@@ -923,6 +967,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         setIsPlaying(false);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(episode.id);
+        currentAudioSourceRef.current = null;
+        currentAudioUrlRef.current = "";
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, {
+            type: "availability",
+            isAvailable: false,
+          }),
+        );
         console.error("Failed to resolve podcast audio source:", error);
       }
     },
@@ -988,6 +1040,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (audioRef.current) {
         audioRef.current.currentTime = seconds;
         setCurrentTime(seconds);
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "clear-partial" }),
+        );
         trackEvent({
           event_name: "podcast_seek",
           module: "podcast",
@@ -1010,6 +1065,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           audioRef.current.duration,
           audioRef.current.currentTime + seconds,
         ),
+      );
+      setLiveCaptions((state) =>
+        reduceLiveCaptionState(state, { type: "clear-partial" }),
       );
     }
   }, []);
@@ -1036,6 +1094,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
   // Stop and cleanup
   const stop = useCallback(async () => {
+    await realtimeCaptionControllerRef.current?.dispose();
+    realtimeCaptionControllerRef.current = null;
+    currentAudioSourceRef.current = null;
+    currentAudioUrlRef.current = "";
+    setLiveCaptions(createInitialLiveCaptionState());
+
     if (sessionTrackerRef.current) {
       try {
         await sessionTrackerRef.current.end(false);
@@ -1073,6 +1137,85 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     queueIndexRef.current = -1;
   }, []);
 
+  const clearLiveCaptions = useCallback(() => {
+    setLiveCaptions((state) => reduceLiveCaptionState(state, { type: "clear" }));
+  }, []);
+
+  const stopLiveCaptions = useCallback(async () => {
+    const controller = realtimeCaptionControllerRef.current;
+    realtimeCaptionControllerRef.current = null;
+    if (controller) {
+      await controller.stop();
+    }
+    setLiveCaptions((state) =>
+      reduceLiveCaptionState(state, { type: "status", status: "idle" }),
+    );
+  }, []);
+
+  const startLiveCaptions = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio || !currentEpisodeRef.current) return;
+
+    const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
+      currentAudioSourceRef.current,
+      currentAudioUrlRef.current,
+    );
+    if (!isAvailable) {
+      addToast("Download episode first to use live captions.", "info");
+      setLiveCaptions((state) =>
+        reduceLiveCaptionState(state, { type: "availability", isAvailable: false }),
+      );
+      return;
+    }
+
+    if (realtimeCaptionControllerRef.current) return;
+
+    const controller = new PodcastRealtimeCaptionController({
+      audio,
+      onStatus: (status) => {
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "status", status }),
+        );
+      },
+      onDelta: (delta) => {
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "delta", delta }),
+        );
+      },
+      onDone: (text) => {
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "done", text }),
+        );
+        realtimeCaptionControllerRef.current = null;
+      },
+      onError: (message) => {
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, { type: "error", message }),
+        );
+        void realtimeCaptionControllerRef.current?.dispose();
+        realtimeCaptionControllerRef.current = null;
+      },
+    });
+
+    realtimeCaptionControllerRef.current = controller;
+    try {
+      await controller.start();
+    } catch (error) {
+      realtimeCaptionControllerRef.current = null;
+      const message =
+        error instanceof Error &&
+        error.message === "Realtime caption server unavailable."
+          ? error.message
+          : "Couldn't capture local playback audio.";
+      setLiveCaptions((state) =>
+        reduceLiveCaptionState(state, {
+          type: "error",
+          message,
+        }),
+      );
+    }
+  }, [addToast]);
+
   const value: PodcastContextValue = {
     // Playback State
     currentEpisode,
@@ -1090,6 +1233,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     offlineEpisodes,
     storageInfo,
     finishedEpisodes,
+    liveCaptions,
 
     // Playback Actions
     playEpisode,
@@ -1104,6 +1248,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     cancelDownload,
     removeDownload,
     clearAllDownloads,
+    startLiveCaptions,
+    stopLiveCaptions,
+    clearLiveCaptions,
   };
 
   return (

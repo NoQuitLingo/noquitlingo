@@ -35,6 +35,65 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 
+function LiveCaptionPanel({
+  status,
+  partialText,
+  finalText,
+  error,
+  onStop,
+  onClear,
+}: {
+  status: string;
+  partialText: string;
+  finalText: string;
+  error?: string;
+  onStop: () => void;
+  onClear: () => void;
+}) {
+  const visible = Boolean(status !== "idle" || partialText || finalText || error);
+  if (!visible) return null;
+
+  return (
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl border border-border-default bg-bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:block">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-accent-primary">
+          Live captions · {status}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClear}
+            className="text-[10px] font-mono uppercase text-text-muted hover:text-text-primary"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            onClick={onStop}
+            className="text-[10px] font-mono uppercase text-text-muted hover:text-semantic-danger"
+          >
+            Stop
+          </button>
+        </div>
+      </div>
+      {error ? (
+        <p className="text-sm text-semantic-danger">{error}</p>
+      ) : (
+        <>
+          {finalText ? (
+            <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-muted">
+              {finalText}
+            </p>
+          ) : null}
+          <p className="mt-1 min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
+            {partialText || "Listening for speech..."}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function PlayerBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -51,6 +110,10 @@ export default function PlayerBar() {
     seek,
     stop,
     setPlaybackRate,
+    liveCaptions,
+    startLiveCaptions,
+    stopLiveCaptions,
+    clearLiveCaptions,
   } = usePodcast();
 
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -65,6 +128,23 @@ export default function PlayerBar() {
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
   const isAuthRoute = isAuthRoutePath(pathname);
+  const liveCaptionsActive =
+    liveCaptions.status !== "idle" && liveCaptions.status !== "error";
+  const liveCaptionButtonLabel = liveCaptionsActive ? "Stop CC" : "Live CC";
+  const showMobileLiveCaptions = Boolean(
+    liveCaptions.status !== "idle" ||
+      liveCaptions.partialText ||
+      liveCaptions.finalText ||
+      liveCaptions.error,
+  );
+
+  const toggleLiveCaptions = () => {
+    if (liveCaptionsActive) {
+      void stopLiveCaptions();
+    } else {
+      void startLiveCaptions();
+    }
+  };
 
   useEffect(() => {
     setShowSpeedMenu(false);
@@ -130,6 +210,15 @@ export default function PlayerBar() {
 
   return (
     <>
+      <LiveCaptionPanel
+        status={liveCaptions.status}
+        partialText={liveCaptions.partialText}
+        finalText={liveCaptions.finalText}
+        error={liveCaptions.error}
+        onStop={() => void stopLiveCaptions()}
+        onClear={clearLiveCaptions}
+      />
+
       {episode ? (
         <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-bg-surface/95 shadow-2xl shadow-accent-primary/20 backdrop-blur-xl lg:block">
           <div
@@ -258,6 +347,23 @@ export default function PlayerBar() {
                 </>
               ) : null}
             </div>
+
+            <button
+              type="button"
+              onClick={toggleLiveCaptions}
+              className={`rounded-lg border px-2 py-1 text-xs font-mono transition-colors md:px-3 md:py-1.5 md:text-sm ${
+                liveCaptionsActive
+                  ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                  : "border-border-default bg-bg-elevated text-text-primary hover:bg-bg-surface"
+              }`}
+              title={
+                liveCaptions.isAvailable
+                  ? "Toggle realtime captions"
+                  : "Download episode first to use live captions"
+              }
+            >
+              {liveCaptionButtonLabel}
+            </button>
 
             <div className="hidden w-28 text-right font-mono text-xs text-text-muted sm:block">
               <span className="text-accent-primary">
@@ -433,6 +539,23 @@ export default function PlayerBar() {
                     </div>
 
                     <button
+                      type="button"
+                      onClick={toggleLiveCaptions}
+                      className={`rounded-md border px-1.5 py-1 text-[10px] font-mono transition-colors ${
+                        liveCaptionsActive
+                          ? "border-accent-primary/40 bg-accent-primary/10 text-accent-primary"
+                          : "border-border-default bg-bg-elevated text-text-primary"
+                      }`}
+                      title={
+                        liveCaptions.isAvailable
+                          ? "Toggle realtime captions"
+                          : "Download episode first to use live captions"
+                      }
+                    >
+                      {liveCaptionsActive ? "Stop" : "CC"}
+                    </button>
+
+                    <button
                       onClick={stop}
                       className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-bg-elevated hover:text-semantic-danger"
                       title="Close player"
@@ -440,6 +563,34 @@ export default function PlayerBar() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
+
+                  {showMobileLiveCaptions ? (
+                    <div className="border-t border-border-default/70 px-3 py-2">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-accent-primary">
+                          Live captions · {liveCaptions.status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={clearLiveCaptions}
+                          className="text-[9px] font-mono uppercase text-text-muted"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                      {liveCaptions.error ? (
+                        <p className="text-xs text-semantic-danger">
+                          {liveCaptions.error}
+                        </p>
+                      ) : (
+                        <p className="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-text-primary">
+                          {liveCaptions.partialText ||
+                            liveCaptions.finalText ||
+                            "Listening for speech..."}
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div

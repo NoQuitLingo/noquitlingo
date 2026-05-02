@@ -14,6 +14,17 @@ export type ResolvedPodcastAudioSource = {
   reason?: string;
 };
 
+export function canUseRealtimeCaptionsForPodcastAudio(
+  source: PodcastAudioUrlSource | null | undefined,
+  audioUrl: string | null | undefined,
+): boolean {
+  const normalizedUrl = (audioUrl || "").trim().toLowerCase();
+  if (normalizedUrl.startsWith("blob:")) {
+    return true;
+  }
+  return source === "desktop-file" || source === "cache";
+}
+
 const GENERIC_BINARY_MIME_TYPES = new Set([
   "application/octet-stream",
   "binary/octet-stream",
