@@ -36,7 +36,6 @@ import {
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
-import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import {
@@ -44,14 +43,7 @@ import {
   stopTtsPlayback,
 } from "../../src/utils/ttsAudio";
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
-import {
-  ChevronLeft,
-  Zap,
-  GraduationCap,
-  Highlighter,
-  ListChecks,
-  List,
-} from "lucide-react-native";
+import { ChevronLeft, ListChecks } from "lucide-react-native";
 import { Audio } from "expo-av";
 import {
   attachLookupId,
@@ -97,6 +89,7 @@ import {
   NativeReadingRenderer,
   type NativeReadingRendererHandle,
 } from "../../src/features/reading/native/NativeReadingRenderer";
+import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
 import {
   NativePageReadingRenderer,
   type NativePageReadingSection,
@@ -525,7 +518,8 @@ function ReadingScreen() {
   );
   const resumeSentenceIndex =
     resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
-  const resumePageIndex = resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
+  const resumePageIndex =
+    resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const shouldWaitForStableInitialLoad = useMemo(
     () => shouldWaitForStableInitialReaderLoad(resumeAnchor),
     [resumeAnchor],
@@ -761,7 +755,9 @@ function ReadingScreen() {
         direction === "previous"
           ? pageSections[0]?.sourceId
           : pageSections[pageSections.length - 1]?.sourceId;
-      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[direction];
+      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[
+        direction
+      ];
     },
     [pageSections, tocItems],
   );
@@ -816,7 +812,9 @@ function ReadingScreen() {
         if (prev.some((item) => item.sourceId === section.sourceId)) {
           return prev;
         }
-        return direction === "previous" ? [section, ...prev] : [...prev, section];
+        return direction === "previous"
+          ? [section, ...prev]
+          : [...prev, section];
       });
     },
     [getPageSectionNeighbor, loadPageSection],
@@ -834,7 +832,12 @@ function ReadingScreen() {
     if (next) {
       void loadPageSection(next.sourceId);
     }
-  }, [getPageSectionNeighbor, isPageReader, loadPageSection, pageSections.length]);
+  }, [
+    getPageSectionNeighbor,
+    isPageReader,
+    loadPageSection,
+    pageSections.length,
+  ]);
 
   const previousPageSection = isPageReader
     ? getPageSectionNeighbor("previous")
@@ -1211,144 +1214,35 @@ function ReadingScreen() {
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Toolbar */}
-      <View
-        className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-bg-base z-10"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-1.5"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <ChevronLeft color="#4b5563" size={16} />
-          <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-            Back
-          </Text>
-        </TouchableOpacity>
-
-        <View className="mx-2 flex-1 flex-row items-center justify-center">
-          {readerChromeState.showTextLearningControls ? (
-            <View
-              className="flex-row items-center rounded-xl border border-border-default bg-bg-surface p-1"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <View className="max-w-[92px] px-2">
-                <Text
-                  className="text-text-muted font-mono uppercase tracking-wider text-[9px]"
-                  numberOfLines={1}
-                >
-                  Wordbook
-                </Text>
-                <Text className="text-accent-primary font-bold text-[10px]">
-                  {visibleHighlightSet.size} matches
-                </Text>
-              </View>
-
-              <View className="h-4 w-px bg-border-default" />
-
-              <TouchableOpacity
-                className="rounded-lg p-1.5"
-                style={
-                  showHighlights
-                    ? { backgroundColor: "rgba(181, 118, 20, 0.14)" }
-                    : undefined
-                }
-                onPress={() => setShowHighlights((prev) => !prev)}
-              >
-                <Zap color={showHighlights ? "#b57614" : "#6b7280"} size={15} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                className="rounded-lg p-1.5"
-                style={
-                  effectiveMarkerModeEnabled
-                    ? { backgroundColor: "rgba(181, 118, 20, 0.12)" }
-                    : undefined
-                }
-                disabled={isContentReviewMode}
-                onPress={() => setMarkerModeEnabled((prev) => !prev)}
-              >
-                <Highlighter
-                  color={
-                    effectiveMarkerModeEnabled
-                      ? "#b57614"
-                      : isContentReviewMode
-                        ? "#9ca3af"
-                        : "#6b7280"
-                  }
-                  size={15}
-                />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View
-              className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
-                Image pages
-              </Text>
-            </View>
-          )}
-        </View>
-
-        <View className="flex-row items-center gap-2">
-          {tocItems.length > 0 ? (
-            <TouchableOpacity
-              className="flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-2"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => setTocVisible(true)}
-            >
-              <List color="#4b5563" size={15} />
-              <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-                {tocNavigableCount || "TOC"}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {readerChromeState.showTextLearningControls &&
-          readingSentenceStudySourceId ? (
-            <TouchableOpacity
-              className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
-              onPress={() => {
-                router.push(
-                  `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
-                );
-                trackEvent({
-                  event_name: "reading_open_sentence_study",
-                  module: "reading",
-                  action: "open_sentence_study",
-                  source_type: "reading",
-                  content_id: readingSentenceStudySourceId,
-                });
-              }}
-            >
-              <GraduationCap color="#ffffff" size={15} />
-              <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
-                Study
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </View>
-
-      {readerChromeState.showCollocationControls ? (
-        <View
-          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-bg-base px-3 py-2"
-          style={nativeWindFallbacks.borderBottomDefault}
-        >
-          <View className="flex-row items-center gap-2">
-            <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
-              Collocations
-            </Text>
-            <CollocationLevelSwitch
-              value={collocationDisplayLevel}
-              onChange={setCollocationDisplayLevel}
-            />
-          </View>
-        </View>
-      ) : null}
+      <MobileReadingToolbar
+        collocationDisplayLevel={collocationDisplayLevel}
+        effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
+        isContentReviewMode={isContentReviewMode}
+        readerChromeState={readerChromeState}
+        readingSentenceStudySourceId={readingSentenceStudySourceId}
+        showHighlights={showHighlights}
+        tocItemsCount={tocItems.length}
+        tocNavigableCount={tocNavigableCount}
+        visibleHighlightCount={visibleHighlightSet.size}
+        onBack={() => router.back()}
+        onOpenSentenceStudy={() => {
+          if (!readingSentenceStudySourceId) return;
+          router.push(
+            `/study/${encodeURIComponent(readingSentenceStudySourceId)}`,
+          );
+          trackEvent({
+            event_name: "reading_open_sentence_study",
+            module: "reading",
+            action: "open_sentence_study",
+            source_type: "reading",
+            content_id: readingSentenceStudySourceId,
+          });
+        }}
+        onOpenToc={() => setTocVisible(true)}
+        onToggleHighlights={() => setShowHighlights((prev) => !prev)}
+        onToggleMarkerMode={() => setMarkerModeEnabled((prev) => !prev)}
+        onSetCollocationDisplayLevel={setCollocationDisplayLevel}
+      />
 
       {isContentReviewMode ? (
         <View
@@ -1431,7 +1325,9 @@ function ReadingScreen() {
                 : null
             }
             nextLoadedSection={
-              nextPageSection ? pageSectionCache[nextPageSection.sourceId] || null : null
+              nextPageSection
+                ? pageSectionCache[nextPageSection.sourceId] || null
+                : null
             }
             onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
             onLoadNextSection={() => loadAdjacentPageSection("next")}

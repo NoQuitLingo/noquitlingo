@@ -1,0 +1,180 @@
+import { Text, TouchableOpacity, View } from "react-native";
+import {
+  ChevronLeft,
+  GraduationCap,
+  Highlighter,
+  List,
+  Zap,
+} from "lucide-react-native";
+import CollocationLevelSwitch, {
+  type CollocationDisplayLevel,
+} from "../../../components/content/CollocationLevelSwitch";
+import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
+import type { MobileReaderChromeState } from "./readerMode";
+
+type MobileReadingToolbarProps = {
+  collocationDisplayLevel: CollocationDisplayLevel;
+  effectiveMarkerModeEnabled: boolean;
+  isContentReviewMode: boolean;
+  readerChromeState: MobileReaderChromeState;
+  readingSentenceStudySourceId: string | null | undefined;
+  showHighlights: boolean;
+  tocItemsCount: number;
+  tocNavigableCount: number;
+  visibleHighlightCount: number;
+  onBack: () => void;
+  onOpenSentenceStudy: () => void;
+  onOpenToc: () => void;
+  onToggleHighlights: () => void;
+  onToggleMarkerMode: () => void;
+  onSetCollocationDisplayLevel: (level: CollocationDisplayLevel) => void;
+};
+
+export function MobileReadingToolbar({
+  collocationDisplayLevel,
+  effectiveMarkerModeEnabled,
+  isContentReviewMode,
+  readerChromeState,
+  readingSentenceStudySourceId,
+  showHighlights,
+  tocItemsCount,
+  tocNavigableCount,
+  visibleHighlightCount,
+  onBack,
+  onOpenSentenceStudy,
+  onOpenToc,
+  onToggleHighlights,
+  onToggleMarkerMode,
+  onSetCollocationDisplayLevel,
+}: MobileReadingToolbarProps) {
+  return (
+    <>
+      <View
+        className="min-h-14 flex-row items-center justify-between px-3 border-b border-border-default bg-bg-base z-10"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
+        <TouchableOpacity
+          onPress={onBack}
+          className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-1.5"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <ChevronLeft color="#4b5563" size={16} />
+          <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
+            Back
+          </Text>
+        </TouchableOpacity>
+
+        <View className="mx-2 flex-1 flex-row items-center justify-center">
+          {readerChromeState.showTextLearningControls ? (
+            <View
+              className="flex-row items-center rounded-xl border border-border-default bg-bg-surface p-1"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <View className="max-w-[92px] px-2">
+                <Text
+                  className="text-text-muted font-mono uppercase tracking-wider text-[9px]"
+                  numberOfLines={1}
+                >
+                  Wordbook
+                </Text>
+                <Text className="text-accent-primary font-bold text-[10px]">
+                  {visibleHighlightCount} matches
+                </Text>
+              </View>
+
+              <View className="h-4 w-px bg-border-default" />
+
+              <TouchableOpacity
+                className="rounded-lg p-1.5"
+                style={
+                  showHighlights
+                    ? { backgroundColor: "rgba(181, 118, 20, 0.14)" }
+                    : undefined
+                }
+                onPress={onToggleHighlights}
+              >
+                <Zap color={showHighlights ? "#b57614" : "#6b7280"} size={15} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                className="rounded-lg p-1.5"
+                style={
+                  effectiveMarkerModeEnabled
+                    ? { backgroundColor: "rgba(181, 118, 20, 0.12)" }
+                    : undefined
+                }
+                disabled={isContentReviewMode}
+                onPress={onToggleMarkerMode}
+              >
+                <Highlighter
+                  color={
+                    effectiveMarkerModeEnabled
+                      ? "#b57614"
+                      : isContentReviewMode
+                        ? "#9ca3af"
+                        : "#6b7280"
+                  }
+                  size={15}
+                />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View
+              className="rounded-xl border border-border-default bg-bg-surface px-3 py-2"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
+                Image pages
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View className="flex-row items-center gap-2">
+          {tocItemsCount > 0 ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-lg border border-border-default bg-bg-surface px-2 py-2"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={onOpenToc}
+            >
+              <List color="#4b5563" size={15} />
+              <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
+                {tocNavigableCount || "TOC"}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {readerChromeState.showTextLearningControls &&
+          readingSentenceStudySourceId ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-lg bg-accent-primary px-2.5 py-2"
+              onPress={onOpenSentenceStudy}
+            >
+              <GraduationCap color="#ffffff" size={15} />
+              <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
+                Study
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
+      {readerChromeState.showCollocationControls ? (
+        <View
+          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-bg-base px-3 py-2"
+          style={nativeWindFallbacks.borderBottomDefault}
+        >
+          <View className="flex-row items-center gap-2">
+            <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
+              Collocations
+            </Text>
+            <CollocationLevelSwitch
+              value={collocationDisplayLevel}
+              onChange={onSetCollocationDisplayLevel}
+            />
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}

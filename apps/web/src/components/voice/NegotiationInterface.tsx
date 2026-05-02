@@ -5,8 +5,6 @@ import {
   ArrowRight,
   Eye,
   Play,
-  BookOpen,
-  Languages,
   SkipForward,
   ChevronLeft,
   ChevronRight,
@@ -15,8 +13,11 @@ import {
 } from "lucide-react";
 import { escapeHtml } from "../../utils/security";
 import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
+import { ScaffoldPanel } from "./ScaffoldPanel";
+import { SourceSelectorPanel } from "./SourceSelectorPanel";
+import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
 
-import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
+import { apiGet, apiPost, apiPut } from "../../api/auth";
 
 type StepType = "original" | "explain_en" | "explain_cn" | string;
 
@@ -102,15 +103,18 @@ interface ContentResponse {
   raw_content?: string;
 }
 
+function createSessionId() {
+  return `session-${Date.now()}`;
+}
+
 const NegotiationInterface = () => {
-  const [sessionId, setSessionId] = useState(`session-${Date.now()}`);
+  const [sessionId, setSessionId] = useState(createSessionId);
   const [currentText, setCurrentText] = useState(
     "The ubiquity of smartphones has changed how we communicate.",
   );
   const [isTextVisible, setIsTextVisible] = useState(false);
   const [step, setStep] = useState<StepType>("original");
   const [isLoading, setIsLoading] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
 
   // Scaffolding tracking
@@ -129,9 +133,6 @@ const NegotiationInterface = () => {
   // Step history for back navigation
   const [stepHistory, setStepHistory] = useState<StepSnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-
-  // Playback speed (1.0 = normal, 0.75 = slow, 0.5 = very slow)
-  const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
 
   // Multi-example navigation
   const [wordExamples, setWordExamples] = useState<WordExampleSet | null>(null); // WordExampleSet from API
@@ -163,11 +164,14 @@ const NegotiationInterface = () => {
   // Debug: raw article content
   const [rawContent, setRawContent] = useState("");
 
-  // Voices ref to store loaded voices
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
-
   // Session Tracker
   const trackerRef = useRef<VoiceSessionTracker | null>(null);
+
+  const { isSpeaking, playbackSpeed, speak, toggleSpeed } = useVoiceTtsPlayback(
+    {
+      onAudioPlay: () => trackerRef.current?.onAudioPlay(),
+    },
+  );
 
   // Load voices and books on mount
   useEffect(() => {
@@ -177,11 +181,6 @@ const NegotiationInterface = () => {
       put: apiPut,
     };
     trackerRef.current = new VoiceSessionTracker(trackerApi);
-
-    const loadVoices = () => {
-      voicesRef.current = window.speechSynthesis.getVoices();
-      console.log("Voices loaded:", voicesRef.current.length);
-    };
 
     const fetchBooks = async () => {
       try {
@@ -196,14 +195,9 @@ const NegotiationInterface = () => {
       }
     };
 
-    loadVoices();
     fetchBooks();
 
-    // Chrome requires this event listener
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-
     return () => {
-      window.speechSynthesis.onvoiceschanged = null;
       // End session on unmount
       if (trackerRef.current) {
         trackerRef.current.end();
@@ -252,106 +246,6 @@ const NegotiationInterface = () => {
     }
 
     return url;
-  };
-
-  // Speak function using server-side TTS with caching
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioCacheRef = useRef<Record<string, string>>({}); // Cache: { textHash -> audioUrl }
-
-  // Simple hash for cache key
-  const hashText = (text: string) => text.slice(0, 50) + "_" + text.length;
-
-  const speak = async (text: string, langHint = "en") => {
-    if (!text) return;
-
-    // Stop any previous audio
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
-    }
-
-    setIsSpeaking(true);
-
-    const cacheKey = hashText(text);
-
-    try {
-      let audioUrl;
-
-      // Check cache first
-      if (audioCacheRef.current[cacheKey]) {
-        audioUrl = audioCacheRef.current[cacheKey];
-      } else {
-        // Fetch from TTS API
-        const response = await authFetch(
-          `/api/tts?text=${encodeURIComponent(text)}`,
-        );
-
-        if (!response.ok) {
-          throw new Error("TTS request failed");
-        }
-
-        const audioBlob = await response.blob();
-        audioUrl = URL.createObjectURL(audioBlob);
-
-        // Cache the audio URL
-        audioCacheRef.current[cacheKey] = audioUrl;
-      }
-
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-
-      // Apply playback speed
-      audio.playbackRate = playbackSpeed;
-
-      audio.onended = () => {
-        setIsSpeaking(false);
-        // Don't revoke URL since it's cached
-      };
-
-      audio.onerror = (e) => {
-        console.error("Audio playback error:", e);
-        setIsSpeaking(false);
-      };
-
-      await audio.play();
-
-      // Track audio play
-      if (trackerRef.current) {
-        trackerRef.current.onAudioPlay();
-      }
-    } catch (e) {
-      console.error("TTS error:", e);
-      setIsSpeaking(false);
-      // Fallback to browser TTS
-      fallbackSpeak(text, langHint);
-    }
-  };
-
-  // Fallback to browser TTS if server fails
-  const fallbackSpeak = (text: string, langHint = "en") => {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-
-    const voices =
-      voicesRef.current.length > 0
-        ? voicesRef.current
-        : window.speechSynthesis.getVoices();
-
-    if (langHint === "cn") {
-      const cnVoice = voices.find((v) => v.lang.startsWith("zh"));
-      if (cnVoice) utterance.voice = cnVoice;
-    } else {
-      const enVoice =
-        voices.find((v) => v.lang.startsWith("en-US")) ||
-        voices.find((v) => v.lang.startsWith("en"));
-      if (enVoice) utterance.voice = enVoice;
-    }
-
-    utterance.rate = 0.9;
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-
-    window.speechSynthesis.speak(utterance);
   };
 
   const handleStart = async () => {
@@ -525,7 +419,7 @@ const NegotiationInterface = () => {
       setStepHistory([]);
       setHistoryIndex(-1);
       // Session was finalized, generate a new session ID for next round
-      setSessionId(`session-${Date.now()}`);
+      setSessionId(createSessionId());
       // Fetch REAL content from dictionary
       fetchNextContent();
       setNeedsContext(true); // Flag that next request needs context
@@ -598,7 +492,7 @@ const NegotiationInterface = () => {
     setShowDefinition(false);
     setShowTranslation(false);
     // Generate new session ID
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     // Fetch new content, excluding current word
     await fetchNextContent(currentWord);
     setNeedsContext(true);
@@ -617,7 +511,7 @@ const NegotiationInterface = () => {
     setIsTextVisible(false);
     setShowDefinition(false);
     setShowTranslation(false);
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
 
     // Calculate next indices
     const nextSentenceIdx = rssSentenceIdx + 1;
@@ -628,15 +522,6 @@ const NegotiationInterface = () => {
 
     setNeedsContext(true);
     setIsLoading(false);
-  };
-
-  // Toggle playback speed
-  const toggleSpeed = () => {
-    setPlaybackSpeed((prev) => {
-      if (prev === 1.0) return 0.75;
-      if (prev === 0.75) return 0.5;
-      return 1.0;
-    });
   };
 
   // Fetch real content from the ContentFeeder API
@@ -756,7 +641,7 @@ const NegotiationInterface = () => {
       if (sourceId) params.append("source_id", sourceId);
 
       // Non-blocking: fire and forget (don't await)
-      apiGet(`/api/inspect?${params.toString()}`).catch((e) => {
+      apiGet(`/api/inspect?${params.toString()}`).catch((e: unknown) => {
         console.warn("Failed to log word inspection:", e);
       });
     } catch (e) {
@@ -772,7 +657,7 @@ const NegotiationInterface = () => {
     setStepHistory([]);
     setHistoryIndex(-1);
     // Reset session for new context
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     setNeedsContext(true);
     setStep("original");
 
@@ -810,7 +695,7 @@ const NegotiationInterface = () => {
     setStepHistory([]);
     setHistoryIndex(-1);
     // Reset session for new context
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     setNeedsContext(true);
     setStep("original");
 
@@ -846,7 +731,7 @@ const NegotiationInterface = () => {
     setStepHistory([]);
     setHistoryIndex(-1);
     // Reset session for new context
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     setNeedsContext(true);
     setStep("original");
 
@@ -877,7 +762,7 @@ const NegotiationInterface = () => {
     setStepHistory([]);
     setHistoryIndex(-1);
     // Reset session for new context
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     setNeedsContext(true);
     setStep("original");
 
@@ -906,7 +791,7 @@ const NegotiationInterface = () => {
     setStepHistory([]);
     setHistoryIndex(-1);
     // Reset session for new context
-    setSessionId(`session-${Date.now()}`);
+    setSessionId(createSessionId());
     setNeedsContext(true);
     setStep("original");
 
@@ -940,6 +825,45 @@ const NegotiationInterface = () => {
     speak(currentText, langHint);
   };
 
+  const handleSourceModeChange = (mode: "dictionary" | "epub" | "rss") => {
+    setIsEpubMode(mode === "epub");
+    setIsRssMode(mode === "rss");
+  };
+
+  const handleToggleDefinition = async () => {
+    const newShow = !showDefinition;
+    setShowDefinition(newShow);
+    if (newShow) {
+      setScaffoldUsed(true);
+      // In EPUB/RSS mode, fetch definition for first highlighted word if not already loaded
+      if (
+        (isEpubMode || isRssMode) &&
+        !definition &&
+        highlightedWords.length > 0
+      ) {
+        try {
+          const wordToLookup = highlightedWords[0];
+          const data = await apiGet(
+            `/api/negotiation/word-examples?word=${encodeURIComponent(wordToLookup)}`,
+          );
+          if (data.entries && data.entries.length > 0) {
+            const firstDef = data.entries[0].senses[0]?.definition || "";
+            setDefinition(`${wordToLookup.toUpperCase()}: ${firstDef}`);
+            // Also store examples for navigation
+            setWordExamples(data);
+          }
+        } catch (e) {
+          console.error("Failed to fetch definition:", e);
+        }
+      }
+    }
+  };
+
+  const handleToggleTranslation = () => {
+    setShowTranslation(!showTranslation);
+    if (!showTranslation) setScaffoldUsed(true);
+  };
+
   // If not started, show start screen
   if (!hasStarted) {
     return (
@@ -948,187 +872,18 @@ const NegotiationInterface = () => {
         <h2 className="text-2xl font-serif mb-2">Voice Learning Mode</h2>
 
         {/* Book Selector */}
-        {books.length > 0 && (
-          <div className="mb-6 w-full max-w-xs space-y-4">
-            <div>
-              <label className="block text-xs uppercase text-text-muted mb-2 text-center font-bold">
-                Content Source
-              </label>
-
-              {/* Toggle between Dictionary, EPUB, and RSS */}
-              <div
-                className="flex rounded-lg bg-bg-surface p-1 mb-4"
-                role="group"
-                aria-label="Content Source"
-              >
-                <button
-                  onClick={() => {
-                    setIsRssMode(false);
-                    setIsEpubMode(false);
-                  }}
-                  aria-pressed={!isRssMode && !isEpubMode}
-                  className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${!isRssMode && !isEpubMode ? "bg-bg-elevated text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
-                >
-                  📖 Dictionary
-                </button>
-                <button
-                  onClick={() => {
-                    setIsEpubMode(true);
-                    setIsRssMode(false);
-                  }}
-                  aria-pressed={isEpubMode}
-                  className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isEpubMode ? "bg-neon-cyan/20 text-neon-cyan shadow" : "text-text-muted hover:text-text-secondary"}`}
-                >
-                  📰 EPUB
-                </button>
-                <button
-                  onClick={() => {
-                    setIsRssMode(true);
-                    setIsEpubMode(false);
-                  }}
-                  aria-pressed={isRssMode}
-                  className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isRssMode ? "bg-bg-elevated text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
-                >
-                  🌐 RSS
-                </button>
-              </div>
-
-              {/* EPUB File Selection */}
-              {isEpubMode && (
-                <div className="animate-in fade-in slide-in-from-top-2 mb-4 p-3 rounded-lg bg-neon-cyan/5 border border-neon-cyan/20">
-                  <div className="text-xs text-neon-cyan mb-1 font-mono">
-                    📰 Economist EPUB
-                  </div>
-                  <div className="text-xs text-text-muted">
-                    TheEconomist.2025.12.27.epub
-                  </div>
-                  <div className="text-xs text-text-muted mt-1">
-                    73 articles • Full content
-                  </div>
-                </div>
-              )}
-
-              {/* RSS URL Input */}
-              {isRssMode && (
-                <div className="animate-in fade-in slide-in-from-top-2 mb-4">
-                  <label
-                    htmlFor="rss-url-input"
-                    className="block text-xs text-text-muted mb-1"
-                  >
-                    RSS URL
-                  </label>
-                  <input
-                    id="rss-url-input"
-                    type="text"
-                    value={rssUrl}
-                    onChange={(e) => setRssUrl(e.target.value)}
-                    placeholder="https://example.com/feed.xml"
-                    className="w-full bg-bg-surface border-border text-text-secondary p-2 rounded text-sm focus:ring-2 focus:ring-neon-green/50 outline-none font-mono"
-                  />
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <button
-                      onClick={() =>
-                        setRssUrl(
-                          "https://rsshub.rssforever.com/economist/latest?mode=fulltext",
-                        )
-                      }
-                      className="text-xs text-neon-cyan hover:underline"
-                    >
-                      📰 Economist (全文)
-                    </button>
-                    <button
-                      onClick={() =>
-                        setRssUrl(
-                          "https://rsshub.rssforever.com/nytimes/en?mode=fulltext",
-                        )
-                      }
-                      className="text-xs text-neon-cyan hover:underline"
-                    >
-                      🗽 NYT (全文)
-                    </button>
-                    <button
-                      onClick={() =>
-                        setRssUrl(
-                          "https://rsshub.pseudoyu.com/economist/latest?mode=fulltext",
-                        )
-                      }
-                      className="text-xs text-text-muted hover:underline"
-                    >
-                      备用: Economist
-                    </button>
-                    <button
-                      onClick={() =>
-                        setRssUrl(
-                          "https://plink.anyfeeder.com/weixin/Economist_fans",
-                        )
-                      }
-                      className="text-xs text-text-muted hover:underline"
-                    >
-                      旧: Economist
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <label className="block text-xs uppercase text-text-muted mb-2 text-center mt-4">
-                {isRssMode ? "Identify Vocabulary From" : "Vocabulary Source"}
-              </label>
-              <select
-                value={selectedBook}
-                onChange={(e) => {
-                  setSelectedBook(e.target.value);
-                  setBookRange({ start: null, end: null });
-                }}
-                className="w-full bg-bg-surface border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-neon-green/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
-              >
-                <option value="">🔀 Random Mix</option>
-                {books.map((book) => (
-                  <option key={book.code} value={book.code}>
-                    📖 {book.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* COCA Range Filter */}
-            {selectedBook === "coca20000" && (
-              <div className="animate-in fade-in slide-in-from-top-2">
-                <label className="block text-xs uppercase text-text-muted mb-2 text-center">
-                  Frequency Range
-                </label>
-                <select
-                  value={
-                    bookRange.start !== null
-                      ? `${bookRange.start}-${bookRange.end}`
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (value) {
-                      const [start, end] = value.split("-").map(Number);
-                      setBookRange({ start, end });
-                    } else {
-                      setBookRange({ start: null, end: null });
-                    }
-                  }}
-                  className="w-full bg-bg-surface border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-neon-cyan/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
-                >
-                  <option value="">All Levels (1-20000)</option>
-                  <option value="1-1000">Top 1000 (Beginner)</option>
-                  <option value="1001-2000">1001-2000 (Elementary)</option>
-                  <option value="2001-3000">2001-3000 (Intermediate)</option>
-                  <option value="3001-4000">3001-4000 (Intermediate+)</option>
-                  <option value="4001-5000">
-                    4001-5000 (Upper Intermediate)
-                  </option>
-                  <option value="5001-10000">5001-10000 (Advanced)</option>
-                  <option value="10001-15000">10001-15000 (Proficient)</option>
-                  <option value="15001-20000">15001-20000 (Expert)</option>
-                </select>
-              </div>
-            )}
-          </div>
-        )}
+        <SourceSelectorPanel
+          bookRange={bookRange}
+          books={books}
+          isEpubMode={isEpubMode}
+          isRssMode={isRssMode}
+          rssUrl={rssUrl}
+          selectedBook={selectedBook}
+          onBookRangeChange={setBookRange}
+          onModeChange={handleSourceModeChange}
+          onRssUrlChange={setRssUrl}
+          onSelectedBookChange={setSelectedBook}
+        />
 
         <p className="text-text-muted text-center mb-8">
           Press START to begin listening. <br />
@@ -1343,80 +1098,14 @@ const NegotiationInterface = () => {
         </div>
 
         {/* === SCAFFOLDS SECTION === */}
-        <div className="mt-4 space-y-3">
-          {/* Scaffold Toggle Buttons */}
-          <div className="flex gap-2">
-            <button
-              onClick={async () => {
-                const newShow = !showDefinition;
-                setShowDefinition(newShow);
-                if (newShow) {
-                  setScaffoldUsed(true);
-                  // In EPUB/RSS mode, fetch definition for first highlighted word if not already loaded
-                  if (
-                    (isEpubMode || isRssMode) &&
-                    !definition &&
-                    highlightedWords.length > 0
-                  ) {
-                    try {
-                      const wordToLookup = highlightedWords[0];
-                      const data = await apiGet(
-                        `/api/negotiation/word-examples?word=${encodeURIComponent(wordToLookup)}`,
-                      );
-                      if (data.entries && data.entries.length > 0) {
-                        const firstDef =
-                          data.entries[0].senses[0]?.definition || "";
-                        setDefinition(
-                          `${wordToLookup.toUpperCase()}: ${firstDef}`,
-                        );
-                        // Also store examples for navigation
-                        setWordExamples(data);
-                      }
-                    } catch (e) {
-                      console.error("Failed to fetch definition:", e);
-                    }
-                  }
-                }
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-mono transition-all ${
-                showDefinition
-                  ? "bg-neon-cyan/15 border border-neon-cyan/50 text-neon-cyan"
-                  : "bg-bg-surface/50 border border-border text-text-muted hover:text-text-secondary"
-              }`}
-            >
-              <BookOpen size={14} />
-              Definition
-            </button>
-            <button
-              onClick={() => {
-                setShowTranslation(!showTranslation);
-                if (!showTranslation) setScaffoldUsed(true);
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-mono transition-all ${
-                showTranslation
-                  ? "bg-neon-pink/15 border border-neon-pink/50 text-neon-pink"
-                  : "bg-bg-surface/50 border border-border text-text-muted hover:text-text-secondary"
-              }`}
-            >
-              <Languages size={14} />
-              翻译
-            </button>
-          </div>
-
-          {/* Expanded Scaffolds */}
-          {showDefinition && definition && (
-            <div className="p-3 rounded-lg bg-neon-cyan/5 border border-neon-cyan/20 text-sm text-text-secondary">
-              <span className="text-neon-cyan text-xs font-mono">📖 </span>
-              {definition}
-            </div>
-          )}
-          {showTranslation && translation && (
-            <div className="p-3 rounded-lg bg-neon-pink/5 border border-neon-pink/20 text-sm text-text-secondary">
-              <span className="text-neon-pink text-xs font-mono">🀄 </span>
-              {translation}
-            </div>
-          )}
-        </div>
+        <ScaffoldPanel
+          definition={definition}
+          showDefinition={showDefinition}
+          showTranslation={showTranslation}
+          translation={translation}
+          onToggleDefinition={handleToggleDefinition}
+          onToggleTranslation={handleToggleTranslation}
+        />
       </div>
       {/* === EXAMPLE NAVIGATION === */}
       {wordExamples && wordExamples.total_examples > 1 && (

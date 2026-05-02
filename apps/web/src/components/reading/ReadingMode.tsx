@@ -6,13 +6,15 @@ import React, {
   useMemo,
 } from "react";
 import type { RefObject } from "react";
-import { ArrowLeft, CheckCircle2, ListChecks, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker, {
   getPendingReadingProgress,
 } from "../../utils/ReadingTracker";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
+import { ReadingContentReviewPanel } from "./ReadingContentReviewPanel";
+import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
+import { ReadingLookupPanel } from "./ReadingLookupPanel";
 import type { ReadingVirtualizedRendererHandle } from "./ReadingVirtualizedRenderer";
 import WordInspector from "./WordInspector";
 import SentenceInspector from "./SentenceInspector";
@@ -46,16 +48,7 @@ import {
   type ReadingLookupItem,
 } from "./markerMode";
 import { mapVocabularyLookupLogsToItems } from "./lookupItems";
-import {
-  getDesktopLookupTriggerStyle,
-  READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS,
-} from "./desktopInsets";
-import {
-  getReadingReviewSessionArticleId,
-  READING_LOOKUP_BACKDROP_Z_CLASS,
-  READING_LOOKUP_PANEL_Z_CLASS,
-  READING_REVIEW_PANEL_Z_CLASS,
-} from "./reviewState";
+import { getReadingReviewSessionArticleId } from "./reviewState";
 import { useCollocationLoader, useWordExplainer } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { createCollocationFilterCache } from "./collocationFilterCache";
@@ -71,7 +64,7 @@ import {
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
 
-import { useToast, Dialog, DialogButton } from "../ui";
+import { useToast } from "../ui";
 
 // Simple API helper for ReadingTracker
 const api = {
@@ -463,13 +456,6 @@ const ReadingMode = () => {
     }
   }, []);
 
-  // Fetch articles when book changes
-  useEffect(() => {
-    if (selectedBookFilename) {
-      fetchArticleList(selectedBookFilename);
-    }
-  }, [selectedBookFilename]);
-
   // --- Actions ---
   const fetchArticleList = useCallback(async (filename: string) => {
     if (!filename) return;
@@ -491,6 +477,13 @@ const ReadingMode = () => {
     }
     setIsLoading(false);
   }, []);
+
+  // Fetch articles when book changes
+  useEffect(() => {
+    if (selectedBookFilename) {
+      fetchArticleList(selectedBookFilename);
+    }
+  }, [fetchArticleList, selectedBookFilename]);
 
   const shutdownTracker = useCallback(async () => {
     const tracker = trackerRef.current;
@@ -1242,7 +1235,11 @@ const ReadingMode = () => {
   ]);
 
   const handleCompleteContentReview = useCallback(async () => {
-    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+    if (
+      !isContentReviewMode ||
+      reviewItemId === null ||
+      reviewSessionId === null
+    ) {
       return;
     }
 
@@ -1278,7 +1275,11 @@ const ReadingMode = () => {
   ]);
 
   const abandonContentReview = useCallback(async () => {
-    if (!isContentReviewMode || reviewItemId === null || reviewSessionId === null) {
+    if (
+      !isContentReviewMode ||
+      reviewItemId === null ||
+      reviewSessionId === null
+    ) {
       return;
     }
 
@@ -1337,7 +1338,9 @@ const ReadingMode = () => {
     (sourceId: string, fragment?: string | null, depth?: number) => {
       const normalizedFragment = fragment?.trim() || null;
       setPendingTocFragmentTarget(
-        normalizedFragment ? { sourceId, fragment: normalizedFragment, depth } : null,
+        normalizedFragment
+          ? { sourceId, fragment: normalizedFragment, depth }
+          : null,
       );
       void loadArticle(sourceId);
     },
@@ -1379,72 +1382,15 @@ const ReadingMode = () => {
   return (
     <>
       {isContentReviewMode && selectedArticle && (
-        <div
-          className={`pointer-events-none fixed inset-x-4 bottom-4 ${READING_REVIEW_PANEL_Z_CLASS} md:inset-x-auto md:right-6 md:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] md:bottom-auto md:w-[360px]`}
-        >
-          <section className="pointer-events-auto rounded-3xl border border-border bg-bg-surface/95 p-4 shadow-2xl backdrop-blur-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-[0.28em] text-text-muted">
-                  Content Review
-                </div>
-                <div className="mt-2 text-lg font-semibold text-text-primary">
-                  {selectedArticle.title}
-                </div>
-                <p className="mt-2 text-sm leading-6 text-text-secondary">
-                  Click words or collocations that still feel difficult. Each one
-                  counts once in this review session.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border bg-bg-base/80 px-3 py-2 text-right">
-                <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  Signals
-                </div>
-                <div className="mt-1 text-2xl font-semibold text-text-primary">
-                  {reviewSignalsList.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-3 rounded-2xl border border-border bg-bg-base/80 px-3 py-3 text-xs text-text-secondary">
-              {isReviewSessionLoading ? (
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Starting review session...
-                </span>
-              ) : reviewSessionId ? (
-                <span>Review session #{reviewSessionId} is active.</span>
-              ) : (
-                <span>Session unavailable. Reload this review if the actions stay disabled.</span>
-              )}
-            </div>
-
-            <div className="mt-4 flex gap-2">
-              <button
-                type="button"
-                onClick={() => void handleCompleteContentReview()}
-                disabled={reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-accent-primary px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-inverse transition-colors hover:bg-accent-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isReviewSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4" />
-                )}
-                Complete Review
-              </button>
-              <button
-                type="button"
-                onClick={promptAbandonContentReview}
-                disabled={reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-bg-base/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary transition-colors hover:border-semantic-danger/40 hover:text-semantic-danger disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <RotateCcw className="h-4 w-4" />
-                Abandon
-              </button>
-            </div>
-          </section>
-        </div>
+        <ReadingContentReviewPanel
+          isReviewSessionLoading={isReviewSessionLoading}
+          isReviewSubmitting={isReviewSubmitting}
+          reviewSessionId={reviewSessionId}
+          reviewSignalCount={reviewSignalsList.length}
+          title={selectedArticle.title}
+          onAbandon={promptAbandonContentReview}
+          onComplete={() => void handleCompleteContentReview()}
+        />
       )}
 
       <ReaderView
@@ -1485,172 +1431,18 @@ const ReadingMode = () => {
         onTocFragmentHandled={handleTocFragmentHandled}
       />
 
-      {!lookupSidebarOpen && (
-        <button
-          onClick={() => setLookupSidebarOpen(true)}
-          className={`hidden lg:flex fixed right-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-bg-elevated transition-colors`}
-          style={getDesktopLookupTriggerStyle()}
-          title="Expand lookup list"
-        >
-          <ListChecks className="w-4 h-4" />
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-      )}
-
-      {lookupSidebarOpen && (
-        <aside
-          className={`hidden lg:flex fixed right-0 ${READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS} bottom-4 ${READING_LOOKUP_PANEL_Z_CLASS} w-80 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex-col overflow-hidden`}
-        >
-          <div className="p-3 border-b border-border flex items-center justify-between">
-            <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-              Reading Lookups
-            </div>
-            <button
-              onClick={() => setLookupSidebarOpen(false)}
-              className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
-              title="Collapse lookups"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="p-3 overflow-y-auto space-y-3">
-            <div className="text-[11px] text-text-muted leading-relaxed">
-              Collected lookups in reading mode. Click a card to jump back to
-              the sentence.
-            </div>
-            <section>
-              <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Lookups ({lookupItems.length})
-              </div>
-              {lookupItems.length === 0 && (
-                <div className="text-xs text-text-muted">
-                  Click words/collocations while reading to build lookup
-                  history.
-                </div>
-              )}
-              {orderedLookupItems.map((item) => (
-                <div
-                  key={item.key}
-                  className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
-                  onClick={() => jumpToSentence(item.sentenceIndex)}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-text-primary font-medium truncate">
-                      {item.text}
-                    </span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void removeLookupItem(item);
-                      }}
-                      className="text-text-muted hover:text-semantic-danger transition-colors"
-                      title="Delete lookup"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="mt-1 text-[10px] text-text-muted line-clamp-2">
-                    {item.sentence || "(No sentence context)"}
-                  </div>
-                  <div className="mt-1 text-[10px] text-text-muted">
-                    #{item.sentenceIndex + 1} ·{" "}
-                    {item.count > 1 ? `x${item.count}` : "x1"}
-                  </div>
-                </div>
-              ))}
-            </section>
-          </div>
-        </aside>
-      )}
-
-      <button
-        onClick={() => setLookupSidebarMobileOpen(true)}
-        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-bg-surface/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
-          lookupSidebarMobileOpen
-            ? "opacity-0 pointer-events-none"
-            : "opacity-100"
-        }`}
-        title="Open lookups"
-      >
-        <ListChecks className="w-4 h-4" />
-        <ArrowLeft className="w-4 h-4" />
-      </button>
-
-      {lookupSidebarMobileOpen && (
-        <button
-          className={`lg:hidden fixed inset-0 ${READING_LOOKUP_BACKDROP_Z_CLASS} bg-text-primary/20`}
-          onClick={() => setLookupSidebarMobileOpen(false)}
-          aria-label="Close lookups"
-        />
-      )}
-
-      <aside
-        className={`lg:hidden fixed inset-x-0 bottom-0 ${READING_LOOKUP_PANEL_Z_CLASS} max-h-[80vh] rounded-t-2xl border-x border-t border-border bg-bg-surface/95 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden transition-transform ${
-          lookupSidebarMobileOpen
-            ? "translate-y-0"
-            : "translate-y-[110%] pointer-events-none"
-        }`}
-      >
-        <div className="p-3 border-b border-border flex items-center justify-between">
-          <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-            Reading Lookups
-          </div>
-          <button
-            onClick={() => setLookupSidebarMobileOpen(false)}
-            className="text-text-muted hover:text-text-primary"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="p-3 space-y-3 overflow-y-auto min-h-0 pb-5">
-          <div className="text-xs text-text-muted">
-            Lookups: {lookupItems.length}
-          </div>
-          <div className="text-[11px] text-text-muted leading-relaxed">
-            Collected lookups in reading mode. Tap item to jump.
-          </div>
-
-          <section className="space-y-2 pr-1">
-            <div className="text-[11px] text-text-muted uppercase tracking-wider">
-              Lookups
-            </div>
-            {orderedLookupItems.map((item) => (
-              <div
-                key={item.key}
-                className="rounded-lg border border-border bg-bg-surface p-2 cursor-pointer hover:border-accent-primary/40"
-                onClick={() => {
-                  jumpToSentence(item.sentenceIndex);
-                  setLookupSidebarMobileOpen(false);
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-text-primary font-medium truncate">
-                    {item.text}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void removeLookupItem(item);
-                    }}
-                    className="text-text-muted hover:text-semantic-danger transition-colors"
-                    title="Delete lookup"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="mt-1 text-[10px] text-text-muted line-clamp-2">
-                  {item.sentence || "(No sentence context)"}
-                </div>
-              </div>
-            ))}
-            {lookupItems.length === 0 && (
-              <div className="text-xs text-text-muted">
-                Click words/collocations while reading to build lookup history.
-              </div>
-            )}
-          </section>
-        </div>
-      </aside>
+      <ReadingLookupPanel
+        isDesktopOpen={lookupSidebarOpen}
+        isMobileOpen={lookupSidebarMobileOpen}
+        lookupItems={lookupItems}
+        orderedLookupItems={orderedLookupItems}
+        onCloseDesktop={() => setLookupSidebarOpen(false)}
+        onCloseMobile={() => setLookupSidebarMobileOpen(false)}
+        onJumpToSentence={jumpToSentence}
+        onOpenDesktop={() => setLookupSidebarOpen(true)}
+        onOpenMobile={() => setLookupSidebarMobileOpen(true)}
+        onRemoveLookupItem={removeLookupItem}
+      />
 
       <WordInspector
         selectedWord={selectedWord}
@@ -1694,26 +1486,10 @@ const ReadingMode = () => {
         }}
       />
 
-      <Dialog
-        isOpen={Boolean(confirmAction?.isOpen)}
+      <ReadingConfirmDialog
+        action={confirmAction}
         onClose={() => setConfirmAction(null)}
-        title={confirmAction?.title}
-        footer={
-          <>
-            <DialogButton
-              variant="ghost"
-              onClick={() => setConfirmAction(null)}
-            >
-              Cancel
-            </DialogButton>
-            <DialogButton variant="primary" onClick={confirmAction?.onConfirm}>
-              {confirmAction?.confirmText || "Confirm"}
-            </DialogButton>
-          </>
-        }
-      >
-        <p>{confirmAction?.message}</p>
-      </Dialog>
+      />
     </>
   );
 };
