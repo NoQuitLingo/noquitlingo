@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from io import BytesIO
 
 import pytest
 
@@ -102,6 +103,115 @@ async def test_queue_transcription_does_not_force_duplicate_running_episode():
     assert episode.transcript_status == "pending"
     assert db.commits == 0
     assert created_tasks == []
+
+
+@pytest.mark.asyncio
+async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
+    created_tasks = []
+    run_kwargs = {}
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    def fake_run_transcription_job(**kwargs):
+        run_kwargs.update(kwargs)
+
+        async def _noop():
+            return None
+
+        return _noop()
+
+    episode = SimpleNamespace(
+        id=14, transcript_status="none", audio_url="https://rss.example.com/audio.mp3"
+    )
+    db = _FakeDB(episode)
+
+    status = await transcription_service.queue_episode_transcription(
+        db=db,
+        episode_id=14,
+        audio_url_override="https://app.example.com/staged/upload-token",
+        cleanup_file_path="/tmp/upload-token.mp3",
+        create_task_fn=fake_create_task,
+        run_job_fn=fake_run_transcription_job,
+    )
+
+    assert status == "pending"
+    assert episode.transcript_status == "pending"
+    assert len(created_tasks) == 1
+    assert run_kwargs == {
+        "episode_id": 14,
+        "audio_url": "https://app.example.com/staged/upload-token",
+        "remote_url": None,
+        "api_key": None,
+        "local_file_path": None,
+        "remote_provider": None,
+        "remote_model": None,
+        "cleanup_file_path": "/tmp/upload-token.mp3",
+    }
+
+
+class _FakeUploadFile:
+    def __init__(self, content: bytes, *, filename: str, content_type: str):
+        self.filename = filename
+        self.content_type = content_type
+        self._file = BytesIO(content)
+
+    async def read(self, size: int = -1):
+        return self._file.read(size)
+
+
+@pytest.mark.asyncio
+async def test_stage_mobile_transcription_upload_writes_file_and_returns_artifact_url(
+    tmp_path,
+):
+    upload = _FakeUploadFile(
+        b"mp3 bytes",
+        filename="episode.mp3",
+        content_type="audio/mpeg",
+    )
+
+    artifact = await transcription_service.stage_mobile_transcription_upload(
+        file=upload,
+        episode_id=42,
+        user_id="u1",
+        base_url="https://app.example.com/",
+        upload_dir=tmp_path,
+        max_bytes=100,
+        token_factory=lambda: "upload-token",
+    )
+
+    assert artifact.token == "upload-token"
+    assert artifact.file_path == tmp_path / "upload-token.mp3"
+    assert artifact.file_path.read_bytes() == b"mp3 bytes"
+    assert artifact.audio_url == (
+        "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
+    )
+    assert (tmp_path / "upload-token.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_stage_mobile_transcription_upload_rejects_oversized_file(tmp_path):
+    upload = _FakeUploadFile(
+        b"too large",
+        filename="episode.mp3",
+        content_type="audio/mpeg",
+    )
+
+    with pytest.raises(transcription_service.MobileTranscriptionUploadError) as exc:
+        await transcription_service.stage_mobile_transcription_upload(
+            file=upload,
+            episode_id=42,
+            user_id="u1",
+            base_url="https://app.example.com/",
+            upload_dir=tmp_path,
+            max_bytes=3,
+            token_factory=lambda: "upload-token",
+        )
+
+    assert "too large" in str(exc.value).lower()
+    assert not (tmp_path / "upload-token.mp3").exists()
 
 
 @pytest.mark.asyncio

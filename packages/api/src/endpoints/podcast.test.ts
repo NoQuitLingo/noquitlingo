@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { apiPostMock } = vi.hoisted(() => ({
+const { apiPostMock, authFetchMock } = vi.hoisted(() => ({
   apiPostMock: vi.fn(),
+  authFetchMock: vi.fn(),
 }));
 
 vi.mock("../auth", () => ({
   apiPost: apiPostMock,
+  authFetch: authFetchMock,
 }));
 
 import { podcastApi } from "./podcast";
@@ -76,6 +78,53 @@ describe("podcastApi", () => {
     expect(response).toEqual({
       status: "pending",
       message: "Transcription queued.",
+    });
+  });
+
+  it("uploads downloaded mobile audio to start exact-audio transcription", async () => {
+    const appended: Array<[string, unknown]> = [];
+    class FakeFormData {
+      append(name: string, value: unknown) {
+        appended.push([name, value]);
+      }
+    }
+    vi.stubGlobal("FormData", FakeFormData as unknown as typeof FormData);
+    authFetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: "pending",
+        message: "Uploaded audio queued for transcription.",
+      }),
+    });
+
+    const response = await podcastApi.startMobileTranscriptionJob(42, {
+      fileUri: "file:///downloads/42.mp3",
+      fileName: "42.mp3",
+      mimeType: "audio/mpeg",
+      force: true,
+    });
+
+    expect(authFetchMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/mobile-transcription-job",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FakeFormData),
+      }),
+    );
+    expect(appended).toEqual([
+      [
+        "file",
+        {
+          uri: "file:///downloads/42.mp3",
+          name: "42.mp3",
+          type: "audio/mpeg",
+        },
+      ],
+      ["force", "true"],
+    ]);
+    expect(response).toEqual({
+      status: "pending",
+      message: "Uploaded audio queued for transcription.",
     });
   });
 });

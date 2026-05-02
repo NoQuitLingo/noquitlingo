@@ -239,7 +239,13 @@ Production backend:
 ```env
 TRANSCRIPTION_REMOTE_URL=https://gpu-worker.example.com/api/transcribe
 TRANSCRIPTION_REMOTE_API_KEY=production-to-worker-secret
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=https://app.example.com
+TRANSCRIPTION_STAGING_DIR=/var/lib/lumoralingo/transcription_uploads
+TRANSCRIPTION_STAGING_TTL_SECONDS=21600
+TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
+
+The mobile exact-audio upload path must use an explicitly configured public staging base URL. It should not derive worker-fetchable URLs from request `Host` headers.
 
 GPU worker:
 

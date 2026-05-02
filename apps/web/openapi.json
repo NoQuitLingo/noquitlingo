@@ -3228,6 +3228,103 @@
         }
       }
     },
+    "/api/podcast/episode/{episode_id}/mobile-transcription-job": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Start Mobile Transcription Job",
+        "operationId": "start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscribeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcast/transcription-artifacts/{token}": {
+      "get": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Get Transcription Artifact",
+        "operationId": "get_transcription_artifact_api_podcast_transcription_artifacts__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/podcast/episode/{episode_id}/transcription-result": {
       "post": {
         "tags": [
@@ -9556,6 +9653,25 @@
           "password"
         ],
         "title": "Body_login_for_access_token_api_auth_token_post"
+      },
+      "Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post"
       },
       "Body_stt_endpoint_api_voice_lab_stt_post": {
         "properties": {

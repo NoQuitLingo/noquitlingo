@@ -1,7 +1,12 @@
 import asyncio
+import json
 import logging
+import re
+import secrets
 import tempfile
 import time
+from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -11,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.db import AsyncSessionLocal
+from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
 from app.services.transcription import AudioInput
 
@@ -21,6 +27,38 @@ BROWSER_USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/123.0.0.0 Safari/537.36"
 )
+
+MOBILE_UPLOAD_ALLOWED_EXTENSIONS = {
+    ".aac",
+    ".m4a",
+    ".mp3",
+    ".mp4",
+    ".ogg",
+    ".opus",
+    ".wav",
+}
+MOBILE_UPLOAD_ALLOWED_CONTENT_TYPES = {
+    "application/octet-stream",
+    "audio/aac",
+    "audio/m4a",
+    "audio/mp3",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/opus",
+    "audio/wav",
+    "audio/x-m4a",
+    "audio/x-wav",
+    "video/mp4",
+}
+TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,}$")
+
+
+@dataclass(frozen=True)
+class StagedTranscriptionAudio:
+    token: str
+    file_path: Path
+    audio_url: str
 
 
 class EpisodeNotFoundError(ValueError):
@@ -35,6 +73,162 @@ class TranscriptionAlreadyRunningError(ValueError):
 
 class EpisodeAccessDeniedError(PermissionError):
     pass
+
+
+class MobileTranscriptionUploadError(ValueError):
+    pass
+
+
+class TranscriptionArtifactNotFoundError(FileNotFoundError):
+    pass
+
+
+def _get_transcription_upload_dir(upload_dir: Path | str | None = None) -> Path:
+    if upload_dir is not None:
+        return Path(upload_dir)
+    if settings.TRANSCRIPTION_STAGING_DIR.strip():
+        return Path(settings.TRANSCRIPTION_STAGING_DIR)
+    return settings.USER_HOME / "transcription_uploads"
+
+
+def _metadata_path_for(file_path: Path) -> Path:
+    return file_path.with_name(f"{file_path.stem}.json")
+
+
+def _artifact_url(*, base_url: str, token: str) -> str:
+    normalized_base = base_url.strip().rstrip("/")
+    if not normalized_base:
+        raise MobileTranscriptionUploadError("Missing public staging base URL")
+    return f"{normalized_base}/api/podcast/transcription-artifacts/{token}"
+
+
+def cleanup_transcription_artifact(file_path: str | Path) -> None:
+    path = Path(file_path)
+    metadata_path = _metadata_path_for(path)
+    try:
+        path.unlink(missing_ok=True)
+    except TypeError:
+        if path.exists():
+            path.unlink()
+    try:
+        metadata_path.unlink(missing_ok=True)
+    except TypeError:
+        if metadata_path.exists():
+            metadata_path.unlink()
+
+
+async def stage_mobile_transcription_upload(
+    *,
+    file: Any,
+    episode_id: int,
+    user_id: str,
+    base_url: str,
+    upload_dir: Path | str | None = None,
+    max_bytes: int | None = None,
+    token_factory: Callable[[], str] | None = None,
+    ttl_seconds: int | None = None,
+) -> StagedTranscriptionAudio:
+    filename = Path((getattr(file, "filename", "") or "").strip()).name
+    extension = Path(filename).suffix.lower()
+    if extension not in MOBILE_UPLOAD_ALLOWED_EXTENSIONS:
+        raise MobileTranscriptionUploadError("Unsupported audio file extension")
+
+    content_type = (getattr(file, "content_type", "") or "").strip().lower()
+    if content_type and content_type not in MOBILE_UPLOAD_ALLOWED_CONTENT_TYPES:
+        raise MobileTranscriptionUploadError("Unsupported audio content type")
+
+    limit = max_bytes or settings.TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES
+    if limit <= 0:
+        raise MobileTranscriptionUploadError("Invalid mobile upload size limit")
+
+    token = (token_factory or (lambda: secrets.token_urlsafe(32)))()
+    if not TOKEN_PATTERN.fullmatch(token):
+        raise MobileTranscriptionUploadError("Invalid staging token")
+
+    root = _get_transcription_upload_dir(upload_dir)
+    await run_in_threadpool(root.mkdir, parents=True, exist_ok=True)
+    file_path = root / f"{token}{extension}"
+    metadata_path = _metadata_path_for(file_path)
+
+    total_bytes = 0
+    try:
+        with open(file_path, "wb") as file_obj:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > limit:
+                    raise MobileTranscriptionUploadError(
+                        "Uploaded audio file is too large"
+                    )
+                await run_in_threadpool(file_obj.write, chunk)
+    except Exception:
+        cleanup_transcription_artifact(file_path)
+        raise
+
+    if total_bytes <= 0:
+        cleanup_transcription_artifact(file_path)
+        raise MobileTranscriptionUploadError("Uploaded audio file is empty")
+
+    expires_at = utc_now() + timedelta(
+        seconds=ttl_seconds or settings.TRANSCRIPTION_STAGING_TTL_SECONDS
+    )
+    metadata = {
+        "token": token,
+        "filename": file_path.name,
+        "original_filename": filename,
+        "content_type": content_type,
+        "episode_id": episode_id,
+        "user_id": user_id,
+        "size_bytes": total_bytes,
+        "created_at": utc_now().isoformat(),
+        "expires_at": expires_at.isoformat(),
+    }
+    await run_in_threadpool(
+        metadata_path.write_text,
+        json.dumps(metadata, ensure_ascii=True),
+        encoding="utf-8",
+    )
+
+    return StagedTranscriptionAudio(
+        token=token,
+        file_path=file_path,
+        audio_url=_artifact_url(base_url=base_url, token=token),
+    )
+
+
+def resolve_staged_transcription_artifact(
+    token: str,
+    *,
+    upload_dir: Path | str | None = None,
+) -> Path:
+    normalized_token = (token or "").strip()
+    if not TOKEN_PATTERN.fullmatch(normalized_token):
+        raise TranscriptionArtifactNotFoundError("Artifact not found")
+
+    root = _get_transcription_upload_dir(upload_dir)
+    metadata_path = root / f"{normalized_token}.json"
+    if not metadata_path.exists():
+        raise TranscriptionArtifactNotFoundError("Artifact not found")
+
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise TranscriptionArtifactNotFoundError("Artifact not found") from exc
+
+    expires_at = parse_datetime_string(metadata.get("expires_at"))
+    filename = Path(str(metadata.get("filename") or "")).name
+    if not filename:
+        raise TranscriptionArtifactNotFoundError("Artifact not found")
+
+    file_path = root / filename
+    if expires_at is not None and expires_at <= utc_now():
+        cleanup_transcription_artifact(file_path)
+        raise TranscriptionArtifactNotFoundError("Artifact expired")
+    if not file_path.exists() or not file_path.is_file():
+        raise TranscriptionArtifactNotFoundError("Artifact not found")
+    return file_path
 
 
 async def ensure_episode_transcription_access(
@@ -91,7 +285,10 @@ async def queue_episode_transcription(
     local_file_path: Optional[str] = None,
     remote_provider: Optional[str] = None,
     remote_model: Optional[str] = None,
+    audio_url_override: Optional[str] = None,
+    cleanup_file_path: Optional[str | Path] = None,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
+    run_job_fn: Optional[Callable[..., Any]] = None,
 ) -> str:
     episode = await db.get(PodcastEpisode, episode_id, with_for_update=True)
     if not episode:
@@ -104,15 +301,17 @@ async def queue_episode_transcription(
     await db.commit()
 
     schedule = create_task_fn or asyncio.create_task
+    run_job = run_job_fn or run_transcription_job
     schedule(
-        run_transcription_job(
+        run_job(
             episode_id=episode_id,
-            audio_url=episode.audio_url,
+            audio_url=audio_url_override or episode.audio_url,
             remote_url=remote_url,
             api_key=api_key,
             local_file_path=local_file_path,
             remote_provider=remote_provider,
             remote_model=remote_model,
+            cleanup_file_path=str(cleanup_file_path) if cleanup_file_path else None,
         )
     )
     return "pending"
@@ -127,6 +326,7 @@ async def run_transcription_job(
     local_file_path: Optional[str] = None,
     remote_provider: Optional[str] = None,
     remote_model: Optional[str] = None,
+    cleanup_file_path: Optional[str] = None,
     session_factory: Callable[[], Any] = AsyncSessionLocal,
     run_in_threadpool_fn: Callable[..., Any] = run_in_threadpool,
     audio_input_cls: Any = AudioInput,
@@ -297,3 +497,16 @@ async def run_transcription_job(
                 await db.commit()
         except Exception as db_exc:
             logger.error("Failed to update status to failed: %s", db_exc)
+    finally:
+        if cleanup_file_path:
+            try:
+                await run_in_threadpool_fn(
+                    cleanup_transcription_artifact,
+                    cleanup_file_path,
+                )
+            except Exception as cleanup_exc:
+                logger.warning(
+                    "Failed to cleanup transcription artifact %s: %s",
+                    cleanup_file_path,
+                    cleanup_exc,
+                )

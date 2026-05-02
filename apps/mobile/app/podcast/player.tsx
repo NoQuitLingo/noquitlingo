@@ -70,7 +70,10 @@ import {
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
-import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
+import {
+  getPodcastTranscriptAction,
+  getPodcastTranscriptStartRequirement,
+} from "../../src/features/podcast/transcriptionAction";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
@@ -492,10 +495,49 @@ export default function PodcastPlayerScreen() {
       return;
     }
 
+    if (!scopeKey) {
+      Alert.alert("Preparing account", "Podcast downloads are still loading.");
+      return;
+    }
+
+    let downloadedAudio = download;
+    const startRequirement = getPodcastTranscriptStartRequirement({
+      action,
+      hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
+      hasActiveDownload: Boolean(activeDownload),
+    });
+
+    if (startRequirement === "wait-for-download") {
+      Alert.alert(
+        "Download in progress",
+        "Transcription will be available after the audio download finishes.",
+      );
+      return;
+    }
+
     try {
       setIsTranscriptionStarting(true);
+      if (startRequirement === "download-first") {
+        await downloadService.downloadEpisode(displayEpisode);
+        if (!isActivePlayerRequest(actionEpisodeId)) {
+          return;
+        }
+        downloadedAudio = getScopedPodcastDownload(
+          useDownloadStore.getState().downloads,
+          id,
+          scopeKey,
+        );
+      }
+
+      if (!downloadedAudio?.localPath) {
+        throw new Error("Downloaded podcast audio is unavailable");
+      }
+
       setTranscriptStatusOverride("pending");
-      const response = await podcastApi.startTranscriptionJob(id, {
+      const response = await podcastApi.startMobileTranscriptionJob(id, {
+        fileUri: downloadedAudio.localPath,
+        fileName: `${id}.mp3`,
+        mimeType: "audio/mpeg",
         force: action.force,
       });
       if (!isActivePlayerRequest(actionEpisodeId)) {

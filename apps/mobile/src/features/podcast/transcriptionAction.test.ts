@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { getPodcastTranscriptAction } from "./transcriptionAction";
+import {
+  getPodcastTranscriptAction,
+  getPodcastTranscriptStartRequirement,
+} from "./transcriptionAction";
 
 describe("getPodcastTranscriptAction", () => {
   it("opens intensive listening when the transcript is ready", () => {
@@ -37,5 +40,35 @@ describe("getPodcastTranscriptAction", () => {
       disabled: false,
       force: false,
     });
+  });
+
+  it("requires a downloaded audio file before starting exact-audio transcription", () => {
+    expect(
+      getPodcastTranscriptStartRequirement({
+        action: getPodcastTranscriptAction("none"),
+        hasDownloadedAudio: false,
+        hasActiveDownload: false,
+      }),
+    ).toBe("download-first");
+  });
+
+  it("waits for an active download before starting exact-audio transcription", () => {
+    expect(
+      getPodcastTranscriptStartRequirement({
+        action: getPodcastTranscriptAction("none"),
+        hasDownloadedAudio: false,
+        hasActiveDownload: true,
+      }),
+    ).toBe("wait-for-download");
+  });
+
+  it("allows upload transcription when the downloaded audio is available", () => {
+    expect(
+      getPodcastTranscriptStartRequirement({
+        action: getPodcastTranscriptAction("failed"),
+        hasDownloadedAudio: true,
+        hasActiveDownload: false,
+      }),
+    ).toBe("upload-and-start");
   });
 });

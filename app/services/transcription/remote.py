@@ -9,13 +9,20 @@ import logging
 import time
 import httpx
 from typing import Optional
-from pathlib import Path
 from urllib.parse import urlparse
 
 from .base import BaseTranscriptionEngine, TranscriptionError
 from .schemas import AudioInput, TranscriptionResult
 
 logger = logging.getLogger(__name__)
+
+
+def redact_transcription_source_url(source_url: str) -> str:
+    marker = "/transcription-artifacts/"
+    if marker not in source_url:
+        return source_url
+    prefix, _token = source_url.split(marker, 1)
+    return f"{prefix}{marker}<redacted>"
 
 
 def build_remote_transcription_headers(api_key: Optional[str]) -> dict[str, str]:
@@ -72,7 +79,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
             logger.info(
                 "Sending audio URL to remote engine: %s (%s)",
                 self.remote_url,
-                source_url,
+                redact_transcription_source_url(source_url),
             )
         else:
             audio_path = audio.to_local_path()

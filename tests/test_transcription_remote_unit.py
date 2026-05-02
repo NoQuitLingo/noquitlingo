@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -226,3 +227,31 @@ def test_transcribe_url_and_file_and_wrapped_errors(monkeypatch, tmp_path: Path)
 
     assert engine.is_available() is True
     assert "remote-http" in engine.name
+
+
+def test_transcribe_redacts_staged_artifact_tokens_in_logs(monkeypatch, caplog):
+    def _fake_httpx_client(*, timeout, trust_env):
+        _ = (timeout, trust_env)
+        return _ClientCM(_Client())
+
+    monkeypatch.setattr(
+        "app.services.transcription.remote.httpx.Client", _fake_httpx_client
+    )
+
+    engine = RemoteTranscriptionEngine("http://localhost:8000/transcribe")
+    monkeypatch.setattr(
+        engine,
+        "_transcribe_via_async_job",
+        lambda *args, **kwargs: type("R", (), {"full_text": "done"})(),
+    )
+
+    caplog.set_level(logging.INFO, logger="app.services.transcription.remote")
+    engine.transcribe(
+        AudioInput.from_url(
+            "https://app.example.com/api/podcast/"
+            "transcription-artifacts/secret-upload-token"
+        )
+    )
+
+    assert "secret-upload-token" not in caplog.text
+    assert "transcription-artifacts/<redacted>" in caplog.text

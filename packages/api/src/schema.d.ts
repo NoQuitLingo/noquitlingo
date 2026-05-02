@@ -1164,6 +1164,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/episode/{episode_id}/mobile-transcription-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Mobile Transcription Job */
+        post: operations["start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/transcription-artifacts/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transcription Artifact */
+        get: operations["get_transcription_artifact_api_podcast_transcription_artifacts__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/episode/{episode_id}/transcription-result": {
         parameters: {
             query?: never;
@@ -3586,6 +3620,19 @@ export interface components {
              * Format: password
              */
             client_secret?: string | null;
+        };
+        /** Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post */
+        Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
         };
         /** Body_stt_endpoint_api_voice_lab_stt_post */
         Body_stt_endpoint_api_voice_lab_stt_post: {
@@ -8716,6 +8763,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transcription_artifact_api_podcast_transcription_artifacts__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

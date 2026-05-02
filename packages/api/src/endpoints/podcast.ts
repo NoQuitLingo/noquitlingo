@@ -100,6 +100,14 @@ export interface PodcastTranscriptionJobResponse {
   message: string;
 }
 
+export interface StartMobileTranscriptionJobOptions {
+  fileUri: string;
+  fileName?: string;
+  mimeType?: string;
+  force?: boolean;
+  sourceHash?: string;
+}
+
 export type ListeningMode = "normal" | "intensive";
 
 export type ListeningSnapshotReason =
@@ -317,6 +325,40 @@ export const podcastApi = {
     return apiPost(`/api/podcast/episode/${episodeId}/transcription-job`, {
       force: options.force ?? false,
     }) as Promise<PodcastTranscriptionJobResponse>;
+  },
+
+  async startMobileTranscriptionJob(
+    episodeId: number,
+    options: StartMobileTranscriptionJobOptions,
+  ) {
+    const formData = new FormData();
+    formData.append("file", {
+      uri: options.fileUri,
+      name: options.fileName || `${episodeId}.mp3`,
+      type: options.mimeType || "audio/mpeg",
+    } as any);
+    formData.append("force", String(options.force ?? false));
+    if (options.sourceHash) {
+      formData.append("source_hash", options.sourceHash);
+    }
+
+    const response = await authFetch(
+      `/api/podcast/episode/${episodeId}/mobile-transcription-job`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+        },
+        body: formData,
+      },
+    );
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(text || "Failed to start mobile transcription");
+    }
+
+    return response.json() as Promise<PodcastTranscriptionJobResponse>;
   },
 
   async getPlayerContent(episodeId: number) {

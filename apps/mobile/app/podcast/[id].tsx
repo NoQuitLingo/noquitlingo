@@ -23,15 +23,24 @@ import { ChevronLeft, RefreshCw } from "lucide-react-native";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import {
   usePodcastStore,
+  useDownloadStore,
   selectCurrentEpisode,
   selectIsPlaying,
 } from "@lumoralingo/store";
+import { downloadService } from "../../src/services/DownloadService";
 import {
   addEpisodeToPlaylist,
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
-import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
+import {
+  getPodcastTranscriptAction,
+  getPodcastTranscriptStartRequirement,
+} from "../../src/features/podcast/transcriptionAction";
+import {
+  getScopedPodcastActiveDownload,
+  getScopedPodcastDownload,
+} from "../../src/features/podcast/downloadScope";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -73,6 +82,8 @@ export default function PodcastDetailScreen() {
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
+  const downloadMap = useDownloadStore((state) => state.downloads);
+  const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
@@ -399,9 +410,61 @@ export default function PodcastDetailScreen() {
       return;
     }
 
+    if (!podcastScopeKey) {
+      Alert.alert("Preparing account", "Podcast downloads are still loading.");
+      return;
+    }
+
+    let downloadedAudio = getScopedPodcastDownload(
+      downloadMap,
+      episode.id,
+      podcastScopeKey,
+    );
+    const activeDownload = getScopedPodcastActiveDownload(
+      activeDownloadMap,
+      episode.id,
+      podcastScopeKey,
+    );
+    const startRequirement = getPodcastTranscriptStartRequirement({
+      action,
+      hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
+      hasActiveDownload: Boolean(activeDownload),
+    });
+
+    if (startRequirement === "wait-for-download") {
+      Alert.alert(
+        "Download in progress",
+        "Transcription will be available after the audio download finishes.",
+      );
+      return;
+    }
+
     try {
+      if (startRequirement === "download-first") {
+        Alert.alert(
+          "Downloading audio",
+          "We need the downloaded audio file so the transcript matches playback timing.",
+        );
+        await downloadService.downloadEpisode(episode);
+        if (!isActiveTranscriptPoll(actionFeedId)) {
+          return;
+        }
+        downloadedAudio = getScopedPodcastDownload(
+          useDownloadStore.getState().downloads,
+          episode.id,
+          podcastScopeKey,
+        );
+      }
+
+      if (!downloadedAudio?.localPath) {
+        throw new Error("Downloaded podcast audio is unavailable");
+      }
+
       upsertEpisodeTranscriptStatus(episode.id, "pending");
-      const response = await podcastApi.startTranscriptionJob(episode.id, {
+      const response = await podcastApi.startMobileTranscriptionJob(episode.id, {
+        fileUri: downloadedAudio.localPath,
+        fileName: `${episode.id}.mp3`,
+        mimeType: "audio/mpeg",
         force: action.force,
       });
       if (!isActiveTranscriptPoll(actionFeedId)) {

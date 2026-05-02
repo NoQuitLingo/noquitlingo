@@ -1,5 +1,6 @@
 import pytest
 from fastapi import HTTPException
+from types import SimpleNamespace
 
 from app.api.routers.content_interfaces import podcast_transcription_routes as router
 
@@ -255,3 +256,261 @@ async def test_start_transcription_job_maps_access_denied(monkeypatch):
 
     assert exc.value.status_code == 403
     assert exc.value.detail == "Podcast episode access denied"
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_url(
+    monkeypatch,
+):
+    checked = {}
+    staged = {}
+    queued = {}
+
+    class FakeRequest:
+        base_url = "https://app.example.com/"
+
+    async def fake_ensure_episode_transcription_access(*, db, user_id, episode_id):
+        checked.update({"db": db, "user_id": user_id, "episode_id": episode_id})
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        staged.update(kwargs)
+        return SimpleNamespace(
+            audio_url=(
+                "https://app.example.com/api/podcast/"
+                "transcription-artifacts/upload-token"
+            ),
+            file_path="/tmp/upload-token.mp3",
+        )
+
+    async def fake_queue_episode_transcription(**kwargs):
+        queued.update(kwargs)
+        return "pending"
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_REMOTE_URL",
+        "https://gpu-worker.example.com/api/transcribe",
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "worker-key")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
+        "https://app.example.com",
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES", 1234)
+
+    db = object()
+    file = object()
+
+    response = await router.start_mobile_transcription_job(
+        42,
+        request=FakeRequest(),
+        file=file,
+        force=True,
+        user_id="u1",
+        db=db,
+    )
+
+    assert checked == {"db": db, "user_id": "u1", "episode_id": 42}
+    assert staged["file"] is file
+    assert staged["episode_id"] == 42
+    assert staged["user_id"] == "u1"
+    assert staged["base_url"] == "https://app.example.com"
+    assert staged["max_bytes"] == 1234
+    assert queued == {
+        "db": db,
+        "episode_id": 42,
+        "force": True,
+        "remote_url": "https://gpu-worker.example.com/api/transcribe",
+        "api_key": "worker-key",
+        "remote_provider": None,
+        "remote_model": None,
+        "audio_url_override": (
+            "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
+        ),
+        "cleanup_file_path": "/tmp/upload-token.mp3",
+    }
+    assert response.status == "pending"
+    assert response.message == "Uploaded audio queued for transcription."
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_maps_invalid_upload(monkeypatch):
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        _ = kwargs
+        raise router.podcast_transcription_service.MobileTranscriptionUploadError(
+            "Unsupported audio file"
+        )
+
+    async def fake_queue_episode_transcription(**kwargs):
+        raise AssertionError("queue should not be called for invalid upload")
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
+        "https://app.example.com",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.start_mobile_transcription_job(
+            42,
+            request=SimpleNamespace(base_url="https://app.example.com/"),
+            file=object(),
+            force=False,
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "Unsupported audio file"
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_requires_configured_staging_base_url(
+    monkeypatch,
+):
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        raise AssertionError("upload should not be staged without public base URL")
+
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.start_mobile_transcription_job(
+            42,
+            request=SimpleNamespace(base_url="https://spoofed.example.com/"),
+            file=object(),
+            force=False,
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc.value.status_code == 503
+    assert exc.value.detail == "Transcription staging public base URL is not configured"
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_cleans_upload_on_unexpected_queue_error(
+    monkeypatch,
+):
+    cleaned = []
+
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        _ = kwargs
+        return SimpleNamespace(
+            audio_url="https://app.example.com/api/podcast/transcription-artifacts/t",
+            file_path="/tmp/t.mp3",
+        )
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        raise RuntimeError("db is down")
+
+    monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
+        "https://app.example.com",
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "cleanup_transcription_artifact",
+        lambda file_path: cleaned.append(file_path),
+    )
+
+    with pytest.raises(RuntimeError):
+        await router.start_mobile_transcription_job(
+            42,
+            request=SimpleNamespace(base_url="https://app.example.com/"),
+            file=object(),
+            force=False,
+            user_id="u1",
+            db=object(),
+        )
+
+    assert cleaned == ["/tmp/t.mp3"]
+
+
+@pytest.mark.asyncio
+async def test_get_transcription_artifact_disables_response_caching(monkeypatch):
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "resolve_staged_transcription_artifact",
+        lambda token: "C:/tmp/upload-token.mp3",
+    )
+
+    response = await router.get_transcription_artifact("upload-token")
+
+    assert response.headers["cache-control"] == "no-store"

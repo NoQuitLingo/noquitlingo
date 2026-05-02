@@ -10,6 +10,13 @@ export interface PodcastTranscriptAction {
   force: boolean;
 }
 
+export type PodcastTranscriptStartRequirement =
+  | "open"
+  | "wait"
+  | "download-first"
+  | "wait-for-download"
+  | "upload-and-start";
+
 export function getPodcastTranscriptAction(
   status?: string,
 ): PodcastTranscriptAction {
@@ -52,4 +59,32 @@ export function getPodcastTranscriptAction(
     disabled: false,
     force: false,
   };
+}
+
+export function getPodcastTranscriptStartRequirement({
+  action,
+  hasDownloadedAudio,
+  hasActiveDownload,
+}: {
+  action: PodcastTranscriptAction;
+  hasDownloadedAudio: boolean;
+  hasActiveDownload: boolean;
+}): PodcastTranscriptStartRequirement {
+  if (action.kind === "open") {
+    return "open";
+  }
+
+  if (action.disabled || action.kind === "wait") {
+    return "wait";
+  }
+
+  if (hasDownloadedAudio) {
+    return "upload-and-start";
+  }
+
+  if (hasActiveDownload) {
+    return "wait-for-download";
+  }
+
+  return "download-first";
 }

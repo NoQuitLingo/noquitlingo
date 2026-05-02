@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -17,6 +18,16 @@ router = APIRouter()
 def _setting_or_none(value: str | None) -> str | None:
     normalized = (value or "").strip()
     return normalized or None
+
+
+def _staging_base_url() -> str:
+    configured = _setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL)
+    if not configured:
+        raise HTTPException(
+            status_code=503,
+            detail="Transcription staging public base URL is not configured",
+        )
+    return configured
 
 
 @router.post(
@@ -58,6 +69,100 @@ async def start_transcription_job(
         raise HTTPException(status_code=404, detail="Episode not found") from exc
 
     return TranscribeResponse(status=status, message="Transcription queued.")
+
+
+@router.post(
+    "/episode/{episode_id}/mobile-transcription-job",
+    response_model=TranscribeResponse,
+)
+async def start_mobile_transcription_job(
+    episode_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    force: bool = Form(False),
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    artifact = None
+    try:
+        await podcast_transcription_service.ensure_episode_transcription_access(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+        artifact = (
+            await podcast_transcription_service.stage_mobile_transcription_upload(
+                file=file,
+                episode_id=episode_id,
+                user_id=user_id,
+                base_url=_staging_base_url(),
+                max_bytes=settings.TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES,
+            )
+        )
+        status = await podcast_transcription_service.queue_episode_transcription(
+            db=db,
+            episode_id=episode_id,
+            force=force,
+            remote_url=_setting_or_none(settings.TRANSCRIPTION_REMOTE_URL),
+            api_key=_setting_or_none(settings.TRANSCRIPTION_REMOTE_API_KEY),
+            remote_provider=_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER),
+            remote_model=_setting_or_none(settings.TRANSCRIPTION_REMOTE_MODEL),
+            audio_url_override=artifact.audio_url,
+            cleanup_file_path=artifact.file_path,
+        )
+    except podcast_transcription_service.MobileTranscriptionUploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except podcast_transcription_service.TranscriptionAlreadyRunningError as exc:
+        if artifact is not None:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        return TranscribeResponse(
+            status=exc.status,
+            message=f"Transcription already {exc.status}.",
+        )
+    except podcast_transcription_service.EpisodeAccessDeniedError as exc:
+        if artifact is not None:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        raise HTTPException(
+            status_code=403,
+            detail="Podcast episode access denied",
+        ) from exc
+    except podcast_transcription_service.EpisodeNotFoundError as exc:
+        if artifact is not None:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        raise HTTPException(status_code=404, detail="Episode not found") from exc
+    except Exception:
+        if artifact is not None:
+            podcast_transcription_service.cleanup_transcription_artifact(
+                artifact.file_path
+            )
+        raise
+
+    return TranscribeResponse(
+        status=status,
+        message="Uploaded audio queued for transcription.",
+    )
+
+
+@router.get("/transcription-artifacts/{token}")
+async def get_transcription_artifact(token: str):
+    try:
+        file_path = podcast_transcription_service.resolve_staged_transcription_artifact(
+            token
+        )
+    except podcast_transcription_service.TranscriptionArtifactNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Artifact not found") from exc
+
+    return FileResponse(
+        file_path,
+        media_type="application/octet-stream",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post(
