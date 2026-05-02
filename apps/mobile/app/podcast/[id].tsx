@@ -31,6 +31,7 @@ import {
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
+import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -60,8 +61,14 @@ export default function PodcastDetailScreen() {
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
+  const isMountedRef = useRef(true);
+  const activeFeedIdRef = useRef(feedId);
+  activeFeedIdRef.current = feedId;
   const hasAutoRefreshedRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transcriptPollTimersRef = useRef<
+    Record<number, ReturnType<typeof setTimeout>>
+  >({});
 
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -138,12 +145,35 @@ export default function PodcastDetailScreen() {
     router.replace(mobileRoutes.podcastRoot() as never);
   }, [router]);
 
+  const clearTranscriptPollTimers = useCallback(() => {
+    Object.values(transcriptPollTimersRef.current).forEach((timer) => {
+      clearTimeout(timer);
+    });
+    transcriptPollTimersRef.current = {};
+  }, []);
+
+  const isActiveTranscriptPoll = useCallback(
+    (pollFeedId: number) =>
+      isMountedRef.current && activeFeedIdRef.current === pollFeedId,
+    [],
+  );
+
   useEffect(() => {
+    activeFeedIdRef.current = feedId;
     setQuery("");
     setDebouncedQuery("");
     setTranscriptStatus({});
+    clearTranscriptPollTimers();
     hasAutoRefreshedRef.current = false;
-  }, [feedId]);
+  }, [clearTranscriptPollTimers, feedId]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearTranscriptPollTimers();
+    };
+  }, [clearTranscriptPollTimers]);
 
   useEffect(() => {
     if (!Number.isFinite(feedId) || feedId <= 0 || !podcastScopeKey) {
@@ -178,19 +208,29 @@ export default function PodcastDetailScreen() {
   const pollTranscriptStatus = useCallback(
     async (episodeId: number) => {
       try {
+        const pollFeedId = feedId;
         const items = await podcastApi.getEpisodesBatch([episodeId]);
+        if (!isActiveTranscriptPoll(pollFeedId)) {
+          return;
+        }
         const episodeStatus =
-          items?.[0]?.episode?.transcript_status ||
-          items?.[0]?.episode?.transcript_status ||
-          "none";
+          items?.[0]?.episode?.transcript_status || "none";
         const resolved = resolveTranscriptStatus(episodeStatus);
         upsertEpisodeTranscriptStatus(episodeId, resolved);
 
         if (resolved === "pending" || resolved === "processing") {
-          setTimeout(() => {
+          if (transcriptPollTimersRef.current[episodeId]) {
+            clearTimeout(transcriptPollTimersRef.current[episodeId]);
+          }
+          transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
             void pollTranscriptStatus(episodeId);
           }, 5000);
           return;
+        }
+
+        if (transcriptPollTimersRef.current[episodeId]) {
+          clearTimeout(transcriptPollTimersRef.current[episodeId]);
+          delete transcriptPollTimersRef.current[episodeId];
         }
 
         if (resolved === "completed") {
@@ -200,10 +240,18 @@ export default function PodcastDetailScreen() {
           );
         }
       } catch {
-        // Ignore polling errors
+        if (!isActiveTranscriptPoll(feedId)) {
+          return;
+        }
+        if (transcriptPollTimersRef.current[episodeId]) {
+          clearTimeout(transcriptPollTimersRef.current[episodeId]);
+        }
+        transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
+          void pollTranscriptStatus(episodeId);
+        }, 5000);
       }
     },
-    [upsertEpisodeTranscriptStatus],
+    [feedId, isActiveTranscriptPoll, upsertEpisodeTranscriptStatus],
   );
 
   if (error) {
@@ -332,16 +380,18 @@ export default function PodcastDetailScreen() {
   };
 
   const handleIntensiveEpisode = async (episode: PodcastEpisode) => {
+    const actionFeedId = feedId;
     const status = resolveTranscriptStatus(
       transcriptStatus[episode.id] || episode.transcript_status,
     );
+    const action = getPodcastTranscriptAction(status);
 
-    if (status === "completed") {
+    if (action.kind === "open") {
       router.push(mobileRoutes.unifiedPlayer("podcast", episode.id) as never);
       return;
     }
 
-    if (status === "pending" || status === "processing") {
+    if (action.kind === "wait") {
       Alert.alert(
         "Transcription in progress",
         "Please wait for the transcript to complete.",
@@ -350,11 +400,35 @@ export default function PodcastDetailScreen() {
     }
 
     try {
+      upsertEpisodeTranscriptStatus(episode.id, "pending");
+      const response = await podcastApi.startTranscriptionJob(episode.id, {
+        force: action.force,
+      });
+      if (!isActiveTranscriptPoll(actionFeedId)) {
+        return;
+      }
+      const nextStatus = resolveTranscriptStatus(response.status);
+      upsertEpisodeTranscriptStatus(episode.id, nextStatus);
+
+      if (nextStatus === "completed") {
+        router.push(mobileRoutes.unifiedPlayer("podcast", episode.id) as never);
+        return;
+      }
+
+      if (nextStatus === "pending" || nextStatus === "processing") {
+        void pollTranscriptStatus(episode.id);
+      }
+
       Alert.alert(
-        "Desktop only",
-        "Podcast transcript generation currently requires desktop local audio and is not available on mobile yet.",
+        action.kind === "retry" ? "Retry Queued" : "Transcription Queued",
+        "We will notify you here when the transcript is ready.",
       );
-    } catch {
+    } catch (error) {
+      if (!isActiveTranscriptPoll(actionFeedId)) {
+        return;
+      }
+      console.error(error);
+      upsertEpisodeTranscriptStatus(episode.id, "failed");
       Alert.alert("Failed", "Could not start transcription.");
     }
   };

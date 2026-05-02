@@ -6,12 +6,13 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { podcastApi } from "@lumoralingo/api";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Play,
@@ -26,6 +27,7 @@ import {
   ListPlus,
   Minus,
   Plus,
+  BookOpen,
 } from "lucide-react-native";
 import {
   formatDuration,
@@ -54,7 +56,10 @@ import {
   STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
-import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
+import {
+  getPodcastPlayerCollapseFallback,
+  mobileRoutes,
+} from "../../src/navigation/routes";
 import { getPodcastPlayerStatusLabel } from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
@@ -64,6 +69,8 @@ import {
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
+import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
@@ -112,7 +119,14 @@ export default function PodcastPlayerScreen() {
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
     "success" | "error" | "info"
   >("success");
+  const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
+  const [transcriptStatusOverride, setTranscriptStatusOverride] = useState<
+    string | null
+  >(null);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
+  const isMountedRef = useRef(true);
+  const activeEpisodeIdRef = useRef(id);
+  activeEpisodeIdRef.current = id;
   const speedWidth = useRef(
     new Animated.Value(SPEED_COLLAPSED_WIDTH),
   ).current;
@@ -149,6 +163,7 @@ export default function PodcastPlayerScreen() {
     isError: isEpisodeError,
     isFetching: isEpisodeFetching,
     isLoading,
+    refetch: refetchEpisode,
   } = useQuery({
     queryKey: ["podcast", "episode", id],
     queryFn: () => podcastApi.getEpisode(id),
@@ -224,6 +239,58 @@ export default function PodcastPlayerScreen() {
   useEffect(() => {
     setFavoriteOverride(null);
   }, [favoriteIdSet, id]);
+
+  useEffect(() => {
+    setTranscriptStatusOverride(null);
+    setIsTranscriptionStarting(false);
+    activeEpisodeIdRef.current = id;
+  }, [id]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const isActivePlayerRequest = useCallback(
+    (requestEpisodeId: number) =>
+      isMountedRef.current && activeEpisodeIdRef.current === requestEpisodeId,
+    [],
+  );
+
+  useEffect(() => {
+    const resolved = resolveTranscriptStatus(
+      transcriptStatusOverride || episode?.transcript_status,
+    );
+
+    if (resolved !== "pending" && resolved !== "processing") {
+      return;
+    }
+
+    const pollEpisodeId = id;
+    const timer = setInterval(() => {
+      void refetchEpisode().then((result) => {
+        if (!isActivePlayerRequest(pollEpisodeId)) {
+          return;
+        }
+        const nextStatus = result.data?.transcript_status;
+        if (nextStatus) {
+          setTranscriptStatusOverride(resolveTranscriptStatus(nextStatus));
+        }
+      });
+    }, 5000);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [
+    episode?.transcript_status,
+    id,
+    isActivePlayerRequest,
+    refetchEpisode,
+    transcriptStatusOverride,
+  ]);
 
   useEffect(() => {
     Animated.timing(speedWidth, {
@@ -403,6 +470,64 @@ export default function PodcastPlayerScreen() {
     }
   };
 
+  const handleTranscriptAction = async () => {
+    collapseSpeedControl();
+    if (!displayEpisode) return;
+    const actionEpisodeId = id;
+
+    const action = getPodcastTranscriptAction(
+      transcriptStatusOverride || displayEpisode.transcript_status,
+    );
+
+    if (action.kind === "open") {
+      router.push(mobileRoutes.unifiedPlayer("podcast", id) as never);
+      return;
+    }
+
+    if (action.disabled) {
+      Alert.alert(
+        "Transcription in progress",
+        "Please wait for the transcript to complete.",
+      );
+      return;
+    }
+
+    try {
+      setIsTranscriptionStarting(true);
+      setTranscriptStatusOverride("pending");
+      const response = await podcastApi.startTranscriptionJob(id, {
+        force: action.force,
+      });
+      if (!isActivePlayerRequest(actionEpisodeId)) {
+        return;
+      }
+      const nextStatus = resolveTranscriptStatus(response.status);
+      setTranscriptStatusOverride(nextStatus);
+      void refetchEpisode();
+
+      if (nextStatus === "completed") {
+        router.push(mobileRoutes.unifiedPlayer("podcast", id) as never);
+        return;
+      }
+
+      Alert.alert(
+        action.kind === "retry" ? "Retry Queued" : "Transcription Queued",
+        "The transcript will appear here when it is ready.",
+      );
+    } catch (error) {
+      if (!isActivePlayerRequest(actionEpisodeId)) {
+        return;
+      }
+      console.error(error);
+      setTranscriptStatusOverride("failed");
+      Alert.alert("Failed", "Could not start transcription.");
+    } finally {
+      if (isActivePlayerRequest(actionEpisodeId)) {
+        setIsTranscriptionStarting(false);
+      }
+    }
+  };
+
   const handleCollapse = () => {
     collapseSpeedControl();
     if (router.canGoBack()) {
@@ -433,6 +558,17 @@ export default function PodcastPlayerScreen() {
     hasPlaybackTiming,
     isPlaying: isCurrentEpisode && isPlaying,
   });
+  const transcriptAction = getPodcastTranscriptAction(
+    transcriptStatusOverride || displayEpisode.transcript_status,
+  );
+  const isTranscriptBusy =
+    isTranscriptionStarting || transcriptAction.kind === "wait";
+  const transcriptActionStyle =
+    transcriptAction.kind === "open"
+      ? STYLE_TINT_PRIMARY
+      : transcriptAction.kind === "retry"
+        ? STYLE_TINT_DANGER
+        : STYLE_PLAYER_SPEED_OPTION;
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
@@ -484,6 +620,34 @@ export default function PodcastPlayerScreen() {
             Podcast Episode
           </Text>
         </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled: transcriptAction.disabled || isTranscriptionStarting,
+            busy: isTranscriptBusy,
+          }}
+          disabled={transcriptAction.disabled || isTranscriptionStarting}
+          onPress={() => {
+            void handleTranscriptAction();
+          }}
+          className="mb-4 w-full flex-row items-center rounded-2xl border px-4 py-3"
+          style={transcriptActionStyle}
+        >
+          {isTranscriptBusy ? (
+            <ActivityIndicator size="small" color="#1b1f24" />
+          ) : (
+            <BookOpen size={18} color="#1b1f24" />
+          )}
+          <View className="ml-3 flex-1">
+            <Text className="text-text-primary text-xs font-bold uppercase tracking-wide">
+              {transcriptAction.label}
+            </Text>
+            <Text className="text-text-muted text-xs" numberOfLines={1}>
+              {transcriptAction.description}
+            </Text>
+          </View>
+        </TouchableOpacity>
 
         {/* Actions */}
         <View className="w-full mb-6">

@@ -173,6 +173,10 @@ class TranscribeResponse(BaseModel):
     message: str
 
 
+class StartTranscriptionRequest(BaseModel):
+    force: bool = False
+
+
 class SaveTranscriptionResultRequest(BaseModel):
     full_text: str
     segments: List[Dict[str, Any]]

@@ -54,7 +54,10 @@ class Settings(BaseSettings):
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
+    TRANSCRIPTION_REMOTE_URL: str = ""
+    TRANSCRIPTION_REMOTE_PROVIDER: str = ""
     TRANSCRIPTION_REMOTE_API_KEY: str = ""
+    TRANSCRIPTION_REMOTE_MODEL: str = ""
 
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod

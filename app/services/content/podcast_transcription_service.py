@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.db import AsyncSessionLocal
-from app.models.content.podcast_orm import PodcastEpisode
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
 from app.services.transcription import AudioInput
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,37 @@ class TranscriptionAlreadyRunningError(ValueError):
     def __init__(self, status: str):
         self.status = status
         super().__init__(f"Transcription already {status}. Use force=true to restart.")
+
+
+class EpisodeAccessDeniedError(PermissionError):
+    pass
+
+
+async def ensure_episode_transcription_access(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    episode_id: int,
+) -> None:
+    stmt = (
+        select(PodcastEpisode.id)
+        .join(
+            PodcastFeedSubscription,
+            PodcastFeedSubscription.feed_id == PodcastEpisode.feed_id,
+        )
+        .where(
+            PodcastEpisode.id == episode_id,
+            PodcastFeedSubscription.user_id == user_id,
+        )
+    )
+    result = await db.execute(stmt)
+    if result.scalar_one_or_none() is not None:
+        return
+
+    episode = await db.get(PodcastEpisode, episode_id)
+    if not episode:
+        raise EpisodeNotFoundError("Episode not found")
+    raise EpisodeAccessDeniedError("Podcast episode access denied")
 
 
 async def save_episode_transcription_result(
@@ -62,19 +93,12 @@ async def queue_episode_transcription(
     remote_model: Optional[str] = None,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
 ) -> str:
-    episode = await db.get(PodcastEpisode, episode_id)
+    episode = await db.get(PodcastEpisode, episode_id, with_for_update=True)
     if not episode:
         raise EpisodeNotFoundError("Episode not found")
 
-    if episode.transcript_status in ("processing", "pending") and not force:
+    if episode.transcript_status in ("processing", "pending"):
         raise TranscriptionAlreadyRunningError(episode.transcript_status)
-
-    if episode.transcript_status in ("processing", "pending") and force:
-        logger.warning(
-            "Force restarting transcription for episode %s (was %s)",
-            episode_id,
-            episode.transcript_status,
-        )
 
     episode.transcript_status = "pending"
     await db.commit()

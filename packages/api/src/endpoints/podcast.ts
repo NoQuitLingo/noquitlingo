@@ -95,6 +95,11 @@ export interface PodcastRecentlyPlayedItem {
   last_played_at?: string | null;
 }
 
+export interface PodcastTranscriptionJobResponse {
+  status: string;
+  message: string;
+}
+
 export type ListeningMode = "normal" | "intensive";
 
 export type ListeningSnapshotReason =
@@ -303,6 +308,15 @@ export const podcastApi = {
 
   async removeFavoriteEpisode(episodeId: number) {
     return apiDelete(`/api/podcast/episode/${episodeId}/favorite`);
+  },
+
+  async startTranscriptionJob(
+    episodeId: number,
+    options: { force?: boolean } = {},
+  ) {
+    return apiPost(`/api/podcast/episode/${episodeId}/transcription-job`, {
+      force: options.force ?? false,
+    }) as Promise<PodcastTranscriptionJobResponse>;
   },
 
   async getPlayerContent(episodeId: number) {

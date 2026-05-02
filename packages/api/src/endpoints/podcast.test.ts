@@ -60,4 +60,22 @@ describe("podcastApi", () => {
       },
     );
   });
+
+  it("starts a production-owned podcast transcription job", async () => {
+    apiPostMock.mockResolvedValue({
+      status: "pending",
+      message: "Transcription queued.",
+    });
+
+    const response = await podcastApi.startTranscriptionJob(42, { force: true });
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/transcription-job",
+      { force: true },
+    );
+    expect(response).toEqual({
+      status: "pending",
+      message: "Transcription queued.",
+    });
+  });
 });

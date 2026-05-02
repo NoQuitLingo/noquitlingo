@@ -59,6 +59,7 @@ import {
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
 import { getEpisodeCardPresentation } from "./episodeCardPresentation";
+import { getPodcastTranscriptAction } from "../../features/podcast/transcriptionAction";
 
 interface Props {
   data: FeedDetailResponse;
@@ -296,6 +297,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   const playableEpisode = withFeedImageFallback(item, feedImageUrl);
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptMeta = getTranscriptMeta(mergedTranscriptStatus);
+  const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const TranscriptIcon = transcriptMeta.icon;
 
   const fallbackDuration = item.duration_seconds || 1;
@@ -372,7 +374,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         onIntensiveEpisode(item);
       },
       style: transcriptMeta.actionStyle,
-      disabled: mergedTranscriptStatus === "processing",
+      disabled: transcriptAction.disabled,
     });
   }
 

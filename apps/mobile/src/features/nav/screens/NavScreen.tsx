@@ -81,6 +81,7 @@ import {
   type EpubUnitsWithStatusResponse,
   type LearningMode,
   type SourceCard,
+  type UnitItem,
 } from "../navTypes";
 import {
   ArrowLeft,
