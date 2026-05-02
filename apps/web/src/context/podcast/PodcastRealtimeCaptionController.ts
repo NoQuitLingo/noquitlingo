@@ -35,23 +35,59 @@ interface PodcastRealtimeCaptionControllerOptions {
 
 type AudioContextConstructor = new () => AudioContext;
 
-async function createDefaultAudioGraph(
-  audio: HTMLAudioElement,
-): Promise<RealtimeAudioGraph> {
-  const AudioCtx =
+type CapturableAudioElement = HTMLAudioElement & {
+  captureStream?: () => MediaStream;
+  mozCaptureStream?: () => MediaStream;
+};
+
+type PersistentMediaElementAudioGraph = {
+  audioContext: AudioContext;
+  source: MediaElementAudioSourceNode;
+  processor: ScriptProcessorNode;
+  silentGain: GainNode;
+  handler: AudioChunkHandler | null;
+  activeSession: symbol | null;
+  captureConnected: boolean;
+};
+
+const mediaElementAudioGraphs = new WeakMap<
+  HTMLAudioElement,
+  PersistentMediaElementAudioGraph
+>();
+
+function getAudioContextConstructor(): AudioContextConstructor | null {
+  return (
     window.AudioContext ||
     (window as Window & { webkitAudioContext?: AudioContextConstructor })
-      .webkitAudioContext;
-  if (!AudioCtx) {
-    throw new Error("Couldn't capture local playback audio.");
-  }
+      .webkitAudioContext ||
+    null
+  );
+}
 
-  const audioContext = new AudioCtx();
+async function resumeAudioContext(audioContext: AudioContext): Promise<void> {
   if (audioContext.state === "suspended") {
     await audioContext.resume();
   }
+}
 
-  const source = audioContext.createMediaElementSource(audio);
+function captureMediaElementStream(audio: HTMLAudioElement): MediaStream | null {
+  const capturable = audio as CapturableAudioElement;
+  const capture = capturable.captureStream || capturable.mozCaptureStream;
+  if (!capture) return null;
+
+  try {
+    const stream = capture.call(capturable);
+    return stream.getAudioTracks().length > 0 ? stream : null;
+  } catch {
+    return null;
+  }
+}
+
+function createCapturedStreamAudioGraph(
+  audioContext: AudioContext,
+  mediaStream: MediaStream,
+): RealtimeAudioGraph {
+  const source = audioContext.createMediaStreamSource(mediaStream);
   const processor = audioContext.createScriptProcessor(4096, 1, 1);
   const silentGain = audioContext.createGain();
   silentGain.gain.value = 0;
@@ -62,7 +98,6 @@ async function createDefaultAudioGraph(
     handler?.(input, audioContext.sampleRate);
   };
 
-  source.connect(audioContext.destination);
   source.connect(processor);
   processor.connect(silentGain);
   silentGain.connect(audioContext.destination);
@@ -73,6 +108,7 @@ async function createDefaultAudioGraph(
       handler = next;
     },
     cleanup: async () => {
+      handler = null;
       processor.disconnect();
       silentGain.disconnect();
       source.disconnect();
@@ -81,6 +117,101 @@ async function createDefaultAudioGraph(
       }
     },
   };
+}
+
+function connectPersistentCapture(
+  graph: PersistentMediaElementAudioGraph,
+): void {
+  if (graph.captureConnected) return;
+  graph.source.connect(graph.processor);
+  graph.captureConnected = true;
+}
+
+function disconnectPersistentCapture(
+  graph: PersistentMediaElementAudioGraph,
+): void {
+  if (!graph.captureConnected) return;
+  graph.source.disconnect(graph.processor);
+  graph.captureConnected = false;
+}
+
+async function createPersistentMediaElementAudioGraph(
+  audio: HTMLAudioElement,
+  AudioCtx: AudioContextConstructor,
+): Promise<RealtimeAudioGraph> {
+  let graph = mediaElementAudioGraphs.get(audio);
+
+  if (!graph || graph.audioContext.state === "closed") {
+    const audioContext = new AudioCtx();
+    const source = audioContext.createMediaElementSource(audio);
+    const processor = audioContext.createScriptProcessor(4096, 1, 1);
+    const silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+
+    graph = {
+      audioContext,
+      source,
+      processor,
+      silentGain,
+      handler: null,
+      activeSession: null,
+      captureConnected: false,
+    };
+
+    processor.onaudioprocess = (event) => {
+      const input = event.inputBuffer.getChannelData(0);
+      graph?.handler?.(input, audioContext.sampleRate);
+    };
+
+    // A MediaElementAudioSourceNode permanently routes the element through Web
+    // Audio, so keep the playback path connected for the element lifetime.
+    source.connect(audioContext.destination);
+    processor.connect(silentGain);
+    silentGain.connect(audioContext.destination);
+    mediaElementAudioGraphs.set(audio, graph);
+  }
+
+  await resumeAudioContext(graph.audioContext);
+
+  const sessionId = Symbol("podcast-realtime-caption-session");
+  const release = () => {
+    if (!graph || graph.activeSession !== sessionId) return;
+    graph.handler = null;
+    graph.activeSession = null;
+    disconnectPersistentCapture(graph);
+  };
+
+  return {
+    sampleRate: graph.audioContext.sampleRate,
+    setAudioChunkHandler: (next) => {
+      if (!next) {
+        release();
+        return;
+      }
+      graph.handler = next;
+      graph.activeSession = sessionId;
+      connectPersistentCapture(graph);
+    },
+    cleanup: release,
+  };
+}
+
+async function createDefaultAudioGraph(
+  audio: HTMLAudioElement,
+): Promise<RealtimeAudioGraph> {
+  const AudioCtx = getAudioContextConstructor();
+  if (!AudioCtx) {
+    throw new Error("Couldn't capture local playback audio.");
+  }
+
+  const capturedStream = captureMediaElementStream(audio);
+  if (capturedStream) {
+    const audioContext = new AudioCtx();
+    await resumeAudioContext(audioContext);
+    return createCapturedStreamAudioGraph(audioContext, capturedStream);
+  }
+
+  return createPersistentMediaElementAudioGraph(audio, AudioCtx);
 }
 
 function isSocketOpen(socket: WebSocket | null): socket is WebSocket {
