@@ -10,9 +10,12 @@ export const transcribeAudiobook = async (
   bookId: string,
   trackIndex = 0,
   force = false,
+  transcriptionRemoteUrl?: string,
 ) => {
+  const remoteUrl = transcriptionRemoteUrl?.trim();
   return apiPost(
-    `/api/content/audiobook/${bookId}/transcribe?track=${trackIndex}&force=${force}`,
+    `/api/content/audiobook/${encodeURIComponent(bookId)}/transcribe?track=${trackIndex}`,
+    remoteUrl ? { force, remote_url: remoteUrl } : { force },
   );
 };
 

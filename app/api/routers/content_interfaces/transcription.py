@@ -142,14 +142,17 @@ async def _set_job_state(job_id: str, **updates: Any) -> None:
         _jobs[job_id]["updated_at"] = datetime.now(timezone.utc)
 
 
-async def _run_job(job_id: str, audio_input: AudioInput) -> None:
+async def _run_job(
+    job_id: str,
+    audio_input: AudioInput,
+    remote_url: str | None = None,
+) -> None:
     await _set_job_state(job_id, status=_JobStatus.PROCESSING)
 
     try:
 
         def do_transcription():
-            # Force use of local engine (no remote_url).
-            engine = get_default_engine(remote_url=None)
+            engine = get_default_engine(remote_url=remote_url)
 
             if not engine.is_available():
                 raise RuntimeError(
@@ -178,6 +181,7 @@ async def _run_job(job_id: str, audio_input: AudioInput) -> None:
 async def verify_api_key(
     request: Request,
     x_api_key: Annotated[Optional[str], Header()] = None,
+    authorization: Annotated[Optional[str], Header()] = None,
 ) -> str:
     """
     Verify the API key provided in the header.
@@ -192,13 +196,22 @@ async def verify_api_key(
         # Better security: require user to change it.
         pass
 
+    bearer_api_key = None
+    if authorization:
+        scheme, _, value = authorization.partition(" ")
+        if scheme.lower() == "bearer" and value.strip():
+            bearer_api_key = value.strip()
+
     if x_api_key and x_api_key in allowed_keys:
         return x_api_key
+
+    if bearer_api_key and bearer_api_key in allowed_keys:
+        return bearer_api_key
 
     if _is_local_runtime_request(request):
         return LOCAL_RUNTIME_API_KEY_SENTINEL
 
-    if not x_api_key:
+    if not x_api_key and not bearer_api_key:
         raise HTTPException(status_code=401, detail="Missing API Key")
 
     raise HTTPException(status_code=403, detail="Invalid API Key")
@@ -301,6 +314,7 @@ async def submit_transcription_job(
     file: UploadFile | None = File(None),
     audio_url: Annotated[Optional[str], Form()] = None,
     local_file_path: Annotated[Optional[str], Form()] = None,
+    remote_url: Annotated[Optional[str], Form()] = None,
     api_key: str = Depends(verify_api_key),
 ):
     """
@@ -312,6 +326,7 @@ async def submit_transcription_job(
 
     requested_audio_url = audio_url
     requested_local_file_path = (local_file_path or "").strip() or None
+    requested_remote_url = (remote_url or "").strip() or None
     input_count = (
         int(file is not None)
         + int(bool(requested_audio_url))
@@ -387,7 +402,7 @@ async def submit_transcription_job(
         source_label,
         api_key[:4],
     )
-    asyncio.create_task(_run_job(job_id, audio_input))
+    asyncio.create_task(_run_job(job_id, audio_input, remote_url=requested_remote_url))
 
     return {"job_id": job_id, "status": _JobStatus.PENDING}
 

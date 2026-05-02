@@ -24,6 +24,7 @@ interface RunPodcastLocalTranscriptionFlowInput {
   resolveLocalFilePath?: (episodeId: number) => Promise<string | null>;
   runLocalTranscription?: (
     localFilePath: string,
+    transcriptionRemoteUrl?: string,
   ) => Promise<PodcastLocalTranscriptionResult>;
   saveTranscriptionResult?: (payload: {
     episodeId: number;
@@ -31,6 +32,7 @@ interface RunPodcastLocalTranscriptionFlowInput {
     segments: Record<string, unknown>[];
   }) => Promise<unknown>;
   onStage?: (stage: PodcastLocalTranscriptionStage) => void;
+  transcriptionRemoteUrl?: string;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -114,6 +116,7 @@ async function pollLocalTranscriptionJob(
 
 export async function runDesktopLocalTranscription(
   localFilePath: string,
+  transcriptionRemoteUrl?: string,
 ): Promise<PodcastLocalTranscriptionResult> {
   if (!isDesktopRuntime()) {
     throw new Error("Local podcast transcription requires desktop runtime.");
@@ -121,6 +124,10 @@ export async function runDesktopLocalTranscription(
 
   const formData = new FormData();
   formData.append("local_file_path", localFilePath);
+  const remoteUrl = transcriptionRemoteUrl?.trim();
+  if (remoteUrl) {
+    formData.append("remote_url", remoteUrl);
+  }
 
   const runtimeOrigin = await resolveLocalTranscriptionRuntimeOrigin();
   const submitResponse = await fetch(`${runtimeOrigin}/api/transcribe/jobs`, {
@@ -148,6 +155,7 @@ export async function runPodcastLocalTranscriptionFlow({
   runLocalTranscription = runDesktopLocalTranscription,
   saveTranscriptionResult: persistTranscriptionResult = saveTranscriptionResult,
   onStage,
+  transcriptionRemoteUrl,
 }: RunPodcastLocalTranscriptionFlowInput): Promise<PodcastLocalTranscriptionResult> {
   if (needsDownload) {
     onStage?.("downloading");
@@ -160,7 +168,10 @@ export async function runPodcastLocalTranscriptionFlow({
   }
 
   onStage?.("transcribing");
-  const result = await runLocalTranscription(localFilePath);
+  const remoteUrl = transcriptionRemoteUrl?.trim();
+  const result = remoteUrl
+    ? await runLocalTranscription(localFilePath, remoteUrl)
+    : await runLocalTranscription(localFilePath);
 
   onStage?.("saving");
   await persistTranscriptionResult({

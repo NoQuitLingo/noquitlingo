@@ -51,6 +51,9 @@ async def test_verify_api_key_paths(monkeypatch):
     ok = await router.verify_api_key(remote_request, "k1")
     assert ok == "k1"
 
+    bearer_ok = await router.verify_api_key(remote_request, None, "Bearer k2")
+    assert bearer_ok == "k2"
+
 
 @pytest.mark.asyncio
 async def test_verify_api_key_allows_loopback_local_runtime_without_real_key(
@@ -141,6 +144,49 @@ async def test_run_job_success_and_failure(monkeypatch):
     assert router._jobs["j2"]["status"] == router._JobStatus.FAILED
     assert "boom" in router._jobs["j2"]["error"]
     assert audio2.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_run_job_passes_remote_url_to_engine(monkeypatch):
+    captured = {}
+
+    class _Result:
+        def to_dict(self):
+            return {"text": "remote"}
+
+    class _Engine:
+        def is_available(self):
+            return True
+
+        def transcribe(self, _audio_input):
+            return _Result()
+
+    def fake_get_default_engine(remote_url=None):
+        captured["remote_url"] = remote_url
+        return _Engine()
+
+    async def fake_run_in_threadpool(func):
+        return func()
+
+    monkeypatch.setattr(router, "get_default_engine", fake_get_default_engine)
+    monkeypatch.setattr(router, "run_in_threadpool", fake_run_in_threadpool)
+    router._jobs.clear()
+    router._jobs["j-remote"] = {
+        "job_id": "j-remote",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    audio = _DummyAudioInput()
+    await router._run_job(
+        "j-remote",
+        cast(Any, audio),
+        remote_url="http://worker/api/transcribe",
+    )
+
+    assert captured["remote_url"] == "http://worker/api/transcribe"
+    assert router._jobs["j-remote"]["result"] == {"text": "remote"}
 
 
 @pytest.mark.asyncio

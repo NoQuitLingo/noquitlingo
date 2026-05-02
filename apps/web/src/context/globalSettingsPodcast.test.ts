@@ -13,4 +13,9 @@ describe("DEFAULT_SETTINGS podcast focus listening", () => {
     expect(DEFAULT_SETTINGS.backendOverrideEnabled).toBe(false);
     expect(DEFAULT_SETTINGS.backendBaseUrl).toBe("");
   });
+
+  it("defaults AI service endpoint overrides to empty urls", () => {
+    expect(DEFAULT_SETTINGS.realtimeCaptionWsUrl).toBe("");
+    expect(DEFAULT_SETTINGS.transcriptionRemoteUrl).toBe("");
+  });
 });

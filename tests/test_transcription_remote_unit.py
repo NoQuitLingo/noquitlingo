@@ -4,8 +4,12 @@ from pathlib import Path
 
 import pytest
 
+import app.services.transcription as transcription_module
 from app.services.transcription.base import TranscriptionError
-from app.services.transcription.remote import RemoteTranscriptionEngine
+from app.services.transcription.remote import (
+    RemoteTranscriptionEngine,
+    build_remote_transcription_headers,
+)
 from app.services.transcription.schemas import AudioInput
 
 
@@ -87,6 +91,36 @@ def test_async_job_and_legacy_paths(monkeypatch):
     assert out2.language == "en"
 
 
+def test_remote_transcription_headers_include_authorization_bearer():
+    assert build_remote_transcription_headers("k") == {
+        "Authorization": "Bearer k",
+        "x-api-key": "k",
+    }
+
+    assert build_remote_transcription_headers("") == {}
+
+
+def test_get_default_engine_uses_env_key_for_remote_url(monkeypatch):
+    monkeypatch.setattr(
+        transcription_module.settings,
+        "TRANSCRIPTION_REMOTE_API_KEY",
+        "env-key",
+    )
+
+    engine = transcription_module.get_default_engine(
+        remote_url="http://worker/api/transcribe"
+    )
+    assert isinstance(engine, RemoteTranscriptionEngine)
+    assert engine.api_key == "env-key"
+
+    explicit = transcription_module.get_default_engine(
+        remote_url="http://worker/api/transcribe",
+        api_key="explicit-key",
+    )
+    assert isinstance(explicit, RemoteTranscriptionEngine)
+    assert explicit.api_key == "explicit-key"
+
+
 def test_async_job_error_paths(monkeypatch):
     engine = RemoteTranscriptionEngine("http://worker/transcribe")
     engine._poll_interval_seconds = 0.0
@@ -142,6 +176,7 @@ def test_transcribe_url_and_file_and_wrapped_errors(monkeypatch, tmp_path: Path)
     engine = RemoteTranscriptionEngine("http://localhost:8000/transcribe", api_key="k")
 
     def _fake_job(client, headers, files=None, payload=None):
+        assert headers["Authorization"] == "Bearer k"
         assert headers["x-api-key"] == "k"
         if payload:
             assert payload["audio_url"] == "https://example.com/a.mp3"

@@ -2,6 +2,7 @@ export const VOXTRAL_DEFAULT_WS_URL = "ws://localhost:8001/v1/realtime";
 export const VOXTRAL_DEFAULT_MODEL =
   "mistralai/Voxtral-Mini-4B-Realtime-2602";
 export const VOXTRAL_TARGET_SAMPLE_RATE = 16000;
+export const REALTIME_CAPTION_PROXY_WS_PATH = "/api/realtime-captions/ws";
 
 export interface VoxtralAppendAudioEvent {
   type: "input_audio_buffer.append";
@@ -54,6 +55,24 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
     };
   } catch {
     return { type: "error", message: "Received non-JSON realtime event" };
+  }
+}
+
+export function appendRealtimeCaptionProxyUpstreamUrl(
+  proxyWsUrl: string,
+  upstreamUrl: string | null | undefined,
+): string {
+  const trimmed = upstreamUrl?.trim();
+  if (!trimmed) {
+    return proxyWsUrl;
+  }
+
+  try {
+    const parsed = new URL(proxyWsUrl);
+    parsed.searchParams.set("upstream_url", trimmed);
+    return parsed.toString();
+  } catch {
+    return proxyWsUrl;
   }
 }
 

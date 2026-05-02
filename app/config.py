@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
     TRANSCRIPTION_SERVICE_API_KEYS: list[str] = ["change-me-to-a-secure-random-key"]
 
+    # AI service client settings (for this app calling remote workers)
+    REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
+    REALTIME_CAPTION_API_KEY: str = ""
+    TRANSCRIPTION_REMOTE_API_KEY: str = ""
+
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod
     def parse_api_keys(cls, v):

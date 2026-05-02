@@ -26,6 +26,7 @@ import {
   transcribeAudiobook,
 } from "../../api/audiobook";
 import { apiPut } from "../../api/auth";
+import { useGlobalState } from "../../context/GlobalContext";
 import { getUnfamiliarItems } from "../../api/client";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
@@ -89,6 +90,9 @@ export default function AudiobookPlayerView() {
   );
   const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
   const { addToast } = useToast();
+  const {
+    state: { settings },
+  } = useGlobalState();
 
   // Word explanation
   const {
@@ -261,7 +265,12 @@ export default function AudiobookPlayerView() {
     if (!bookId) return;
     setIsTranscribing(true);
     try {
-      await transcribeAudiobook(bookId, currentTrack, true);
+      await transcribeAudiobook(
+        bookId,
+        currentTrack,
+        true,
+        settings.transcriptionRemoteUrl,
+      );
       addToast(
         "Transcription started. This may take a few minutes.",
         "success",
@@ -276,7 +285,7 @@ export default function AudiobookPlayerView() {
     } finally {
       setIsTranscribing(false);
     }
-  }, [bookId, currentTrack, bundle, addToast]);
+  }, [bookId, currentTrack, bundle, addToast, settings.transcriptionRemoteUrl]);
 
   useEffect(() => {
     if (!bookId) return;

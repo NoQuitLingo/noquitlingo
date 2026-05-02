@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createAppendAudioEvent,
   createCommitAudioEvent,
+  appendRealtimeCaptionProxyUpstreamUrl,
   floatTo16BitPcm,
   parseVoxtralRealtimeEvent,
   resampleLinear,
@@ -59,5 +60,16 @@ describe("voxtralRealtime helpers", () => {
       type: "error",
       message: "Received non-JSON realtime event",
     });
+  });
+
+  it("adds upstream realtime url to backend proxy websocket urls", () => {
+    expect(
+      appendRealtimeCaptionProxyUpstreamUrl(
+        "ws://app.example.com/api/realtime-captions/ws",
+        "ws://127.0.0.1:8001/v1/realtime",
+      ),
+    ).toBe(
+      "ws://app.example.com/api/realtime-captions/ws?upstream_url=ws%3A%2F%2F127.0.0.1%3A8001%2Fv1%2Frealtime",
+    );
   });
 });

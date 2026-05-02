@@ -35,6 +35,7 @@ import {
 } from "../../components/podcast/transcriptActionHint";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import { usePodcast } from "../../context/PodcastContext";
+import { useGlobalState } from "../../context/GlobalContext";
 import * as podcastApi from "../../api/podcast";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
@@ -160,6 +161,9 @@ export default function PodcastDownloadsView() {
     finishedEpisodes,
   } = usePodcast() as PodcastContextValue;
   const { addToast } = useToast();
+  const {
+    state: { settings },
+  } = useGlobalState();
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -681,6 +685,7 @@ export default function PodcastDownloadsView() {
               "info",
             );
           },
+          transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -715,6 +720,7 @@ export default function PodcastDownloadsView() {
       dismissTranscriptActionHint,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
+      settings.transcriptionRemoteUrl,
       startDownload,
       desktopRuntime,
       pollTranscriptStatusRef,

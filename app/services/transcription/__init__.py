@@ -73,7 +73,13 @@ def get_default_engine(
     if normalized_remote_url:
         from .remote import RemoteTranscriptionEngine
 
-        return RemoteTranscriptionEngine(normalized_remote_url, api_key=api_key)
+        resolved_api_key = (api_key or "").strip() or (
+            settings.TRANSCRIPTION_REMOTE_API_KEY or ""
+        ).strip()
+        return RemoteTranscriptionEngine(
+            normalized_remote_url,
+            api_key=resolved_api_key or None,
+        )
 
     # Otherwise return singleton local engine
     if _default_engine is None:

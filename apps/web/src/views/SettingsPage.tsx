@@ -160,6 +160,8 @@ interface WebSettings {
   focusListeningTranscriptRevealOnDemand?: boolean;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
+  realtimeCaptionWsUrl?: string;
+  transcriptionRemoteUrl?: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -706,6 +708,36 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
               ) : null}
+
+              <SettingsRow
+                title="Realtime Caption WS URL"
+                description="Upstream realtime caption service URL. Leave empty to use the backend default."
+              >
+                <input
+                  type="url"
+                  value={settings.realtimeCaptionWsUrl || ""}
+                  onChange={(e) =>
+                    updateSetting("realtimeCaptionWsUrl", e.target.value)
+                  }
+                  placeholder="ws://127.0.0.1:8001/v1/realtime"
+                  className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Transcription Remote URL"
+                description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
+              >
+                <input
+                  type="url"
+                  value={settings.transcriptionRemoteUrl || ""}
+                  onChange={(e) =>
+                    updateSetting("transcriptionRemoteUrl", e.target.value)
+                  }
+                  placeholder="http://127.0.0.1:8000/api/transcribe"
+                  className="bg-bg-elevated border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-primary w-full sm:max-w-xs font-mono"
+                />
+              </SettingsRow>
 
               <SettingsRow
                 title="Shared Wordbooks"

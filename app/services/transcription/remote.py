@@ -18,6 +18,17 @@ from .schemas import AudioInput, TranscriptionResult
 logger = logging.getLogger(__name__)
 
 
+def build_remote_transcription_headers(api_key: Optional[str]) -> dict[str, str]:
+    token = (api_key or "").strip()
+    if not token:
+        return {}
+    return {
+        "Authorization": f"Bearer {token}",
+        # Keep legacy workers compatible while newer workers can use Authorization.
+        "x-api-key": token,
+    }
+
+
 class RemoteTranscriptionEngine(BaseTranscriptionEngine):
     """
     Remote HTTP-based transcription engine.
@@ -72,9 +83,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
             )
 
         try:
-            headers = {}
-            if self.api_key:
-                headers["x-api-key"] = self.api_key
+            headers = build_remote_transcription_headers(self.api_key)
 
             parsed = urlparse(self.remote_url)
             is_local_remote = (parsed.hostname or "").lower() in {

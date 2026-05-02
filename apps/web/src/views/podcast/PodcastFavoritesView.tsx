@@ -27,6 +27,7 @@ import {
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
+import { useGlobalState } from "../../context/GlobalContext";
 import { Dialog, DialogButton, useToast } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
@@ -119,6 +120,9 @@ function formatDate(value?: string | null) {
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
   const {
     playEpisode,
@@ -463,6 +467,7 @@ export default function PodcastFavoritesView() {
               "info",
             );
           },
+          transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -496,6 +501,7 @@ export default function PodcastFavoritesView() {
       dismissTranscriptActionHint,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
+      settings.transcriptionRemoteUrl,
       startDownload,
       pollTranscriptStatus,
     ],

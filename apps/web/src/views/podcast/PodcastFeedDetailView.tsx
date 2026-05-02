@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
+import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -216,6 +217,9 @@ export default function PodcastFeedDetailView() {
     finishedEpisodes,
   } = usePodcast() as PodcastContextValue;
   const { addToast } = useToast();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
 
   const [feed, setFeed] = useState<PodcastFeed | null>(null);
@@ -853,6 +857,7 @@ export default function PodcastFeedDetailView() {
               "info",
             );
           },
+          transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
         });
 
         clearRetranscribingEpisode(episode.id);
@@ -883,6 +888,7 @@ export default function PodcastFeedDetailView() {
       dismissTranscriptActionHint,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
+      settings.transcriptionRemoteUrl,
       startDownload,
     ],
   );

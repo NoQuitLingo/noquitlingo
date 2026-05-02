@@ -152,4 +152,33 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       expect.any(Object),
     );
   });
+
+  it("submits configured remote transcription url with desktop local jobs", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ job_id: "job-remote" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "completed",
+          result: { full_text: "remote text", segments: [] },
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await runDesktopLocalTranscription(
+      "C:/Downloads/podcasts/42.mp3",
+      "http://worker/api/transcribe",
+    );
+
+    const firstBody = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+    expect(firstBody.get("local_file_path")).toBe(
+      "C:/Downloads/podcasts/42.mp3",
+    );
+    expect(firstBody.get("remote_url")).toBe("http://worker/api/transcribe");
+  });
 });
