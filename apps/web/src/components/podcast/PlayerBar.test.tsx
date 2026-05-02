@@ -42,7 +42,7 @@ function mockPodcast(overrides = {}) {
     liveCaptions: {
       status: "idle",
       partialText: "",
-      finalText: "",
+      recentSegments: [],
       isAvailable: true,
     },
     startLiveCaptions: vi.fn(),
@@ -74,7 +74,7 @@ describe("PlayerBar realtime captions", () => {
       liveCaptions: {
         status: "listening",
         partialText: "this is live",
-        finalText: "",
+        recentSegments: [],
         isAvailable: true,
       },
     });
@@ -86,5 +86,26 @@ describe("PlayerBar realtime captions", () => {
     );
 
     expect(html).toContain("this is live");
+  });
+
+  it("renders recent live caption context without a clear action", () => {
+    mockPodcast({
+      liveCaptions: {
+        status: "listening",
+        partialText: "current words",
+        recentSegments: ["previous words"],
+        isAvailable: true,
+      },
+    });
+
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/podcast/feed/10"]}>
+        <PlayerBar />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain("previous words");
+    expect(html).toContain("current words");
+    expect(html).not.toContain("Clear");
   });
 });

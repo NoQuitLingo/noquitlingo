@@ -9,7 +9,7 @@ export type LiveCaptionStatus =
 export interface LiveCaptionState {
   status: LiveCaptionStatus;
   partialText: string;
-  finalText: string;
+  recentSegments: string[];
   error?: string;
   isAvailable: boolean;
 }
@@ -27,8 +27,51 @@ export function createInitialLiveCaptionState(): LiveCaptionState {
   return {
     status: "idle",
     partialText: "",
-    finalText: "",
+    recentSegments: [],
     isAvailable: false,
+  };
+}
+
+const MAX_RECENT_CAPTION_SEGMENTS = 2;
+const MAX_PARTIAL_CAPTION_CHARS = 180;
+
+function normalizeCaptionText(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/^\s+/, "");
+}
+
+function limitRecentSegments(segments: string[]): string[] {
+  return segments
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .slice(-MAX_RECENT_CAPTION_SEGMENTS);
+}
+
+function trimPartialCaption(text: string): string {
+  if (text.length <= MAX_PARTIAL_CAPTION_CHARS) return text;
+
+  const tail = text.slice(-MAX_PARTIAL_CAPTION_CHARS);
+  const firstSpace = tail.search(/\s/);
+  return firstSpace > 0 ? tail.slice(firstSpace + 1) : tail;
+}
+
+function splitCompletedCaptionSegments(text: string): {
+  completed: string[];
+  partialText: string;
+} {
+  const completed: string[] = [];
+  let consumedUntil = 0;
+  const segmentPattern = /[^.!?;:]+[.!?;:]+["')\]]?(?=\s|$)/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = segmentPattern.exec(text)) !== null) {
+    const segment = match[0].trim();
+    if (segment) completed.push(segment);
+    consumedUntil = segmentPattern.lastIndex;
+  }
+
+  return {
+    completed,
+    partialText: trimPartialCaption(text.slice(consumedUntil).replace(/^\s+/, "")),
   };
 }
 
@@ -41,29 +84,43 @@ export function reduceLiveCaptionState(
       return { ...state, isAvailable: action.isAvailable };
     case "status":
       return { ...state, status: action.status, error: undefined };
-    case "delta":
+    case "delta": {
+      const nextCaption = splitCompletedCaptionSegments(
+        normalizeCaptionText(`${state.partialText}${action.delta}`),
+      );
       return {
         ...state,
         status: state.status === "paused" ? state.status : "listening",
-        partialText: `${state.partialText}${action.delta}`,
+        partialText: nextCaption.partialText,
+        recentSegments: limitRecentSegments([
+          ...state.recentSegments,
+          ...nextCaption.completed,
+        ]),
         error: undefined,
       };
+    }
     case "done": {
-      const text = (action.text || state.partialText).trim();
+      const finalCaption = splitCompletedCaptionSegments(
+        normalizeCaptionText(action.text || state.partialText),
+      );
+      const completed = [...finalCaption.completed];
+      const trailingText = finalCaption.partialText.trim();
+      if (trailingText) completed.push(trailingText);
       return {
         ...state,
         status: "idle",
         partialText: "",
-        finalText: text
-          ? `${state.finalText}${state.finalText ? "\n" : ""}${text}`
-          : state.finalText,
+        recentSegments: limitRecentSegments([
+          ...state.recentSegments,
+          ...completed,
+        ]),
         error: undefined,
       };
     }
     case "clear":
-      return { ...state, partialText: "", finalText: "", error: undefined };
+      return { ...state, partialText: "", recentSegments: [], error: undefined };
     case "clear-partial":
-      return { ...state, partialText: "" };
+      return { ...state, partialText: "", recentSegments: [] };
     case "error":
       return { ...state, status: "error", error: action.message };
     default:

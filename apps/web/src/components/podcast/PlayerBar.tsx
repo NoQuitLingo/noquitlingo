@@ -38,57 +38,55 @@ const HUB_ANIMATION_MS = 180;
 function LiveCaptionPanel({
   status,
   partialText,
-  finalText,
+  recentSegments,
   error,
   onStop,
-  onClear,
 }: {
   status: string;
   partialText: string;
-  finalText: string;
+  recentSegments: string[];
   error?: string;
   onStop: () => void;
-  onClear: () => void;
 }) {
-  const visible = Boolean(status !== "idle" || partialText || finalText || error);
+  const visible = Boolean(
+    status !== "idle" || partialText || recentSegments.length || error,
+  );
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl border border-border-default bg-bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:block">
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden h-[9.5rem] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-bg-surface/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-accent-primary">
           Live captions · {status}
         </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClear}
-            className="text-[10px] font-mono uppercase text-text-muted hover:text-text-primary"
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            onClick={onStop}
-            className="text-[10px] font-mono uppercase text-text-muted hover:text-semantic-danger"
-          >
-            Stop
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onStop}
+          className="text-[10px] font-mono uppercase text-text-muted hover:text-semantic-danger"
+        >
+          Turn off
+        </button>
       </div>
       {error ? (
         <p className="text-sm text-semantic-danger">{error}</p>
       ) : (
-        <>
-          {finalText ? (
-            <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-muted">
-              {finalText}
+        <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
+          {recentSegments.map((segment, index) => (
+            <p
+              key={`${segment}-${index}`}
+              className={`line-clamp-1 whitespace-pre-wrap text-xs leading-5 ${
+                index === recentSegments.length - 1
+                  ? "text-text-muted"
+                  : "text-text-muted/70"
+              }`}
+            >
+              {segment}
             </p>
-          ) : null}
-          <p className="mt-1 min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
+          ))}
+          <p className="line-clamp-2 min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
             {partialText || "Listening for speech..."}
           </p>
-        </>
+        </div>
       )}
     </div>
   );
@@ -113,7 +111,6 @@ export default function PlayerBar() {
     liveCaptions,
     startLiveCaptions,
     stopLiveCaptions,
-    clearLiveCaptions,
   } = usePodcast();
 
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -130,13 +127,15 @@ export default function PlayerBar() {
   const isAuthRoute = isAuthRoutePath(pathname);
   const liveCaptionsActive =
     liveCaptions.status !== "idle" && liveCaptions.status !== "error";
-  const liveCaptionButtonLabel = liveCaptionsActive ? "Stop CC" : "Live CC";
+  const liveCaptionButtonLabel = liveCaptionsActive ? "CC Off" : "Live CC";
   const showMobileLiveCaptions = Boolean(
     liveCaptions.status !== "idle" ||
       liveCaptions.partialText ||
-      liveCaptions.finalText ||
+      liveCaptions.recentSegments.length ||
       liveCaptions.error,
   );
+  const latestMobileCaption =
+    liveCaptions.recentSegments[liveCaptions.recentSegments.length - 1] || "";
 
   const toggleLiveCaptions = () => {
     if (liveCaptionsActive) {
@@ -213,10 +212,9 @@ export default function PlayerBar() {
       <LiveCaptionPanel
         status={liveCaptions.status}
         partialText={liveCaptions.partialText}
-        finalText={liveCaptions.finalText}
+        recentSegments={liveCaptions.recentSegments}
         error={liveCaptions.error}
         onStop={() => void stopLiveCaptions()}
-        onClear={clearLiveCaptions}
       />
 
       {episode ? (
@@ -552,7 +550,7 @@ export default function PlayerBar() {
                           : "Download episode first to use live captions"
                       }
                     >
-                      {liveCaptionsActive ? "Stop" : "CC"}
+                      {liveCaptionsActive ? "Off" : "CC"}
                     </button>
 
                     <button
@@ -570,24 +568,24 @@ export default function PlayerBar() {
                         <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-accent-primary">
                           Live captions · {liveCaptions.status}
                         </span>
-                        <button
-                          type="button"
-                          onClick={clearLiveCaptions}
-                          className="text-[9px] font-mono uppercase text-text-muted"
-                        >
-                          Clear
-                        </button>
                       </div>
                       {liveCaptions.error ? (
                         <p className="text-xs text-semantic-danger">
                           {liveCaptions.error}
                         </p>
                       ) : (
-                        <p className="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-text-primary">
-                          {liveCaptions.partialText ||
-                            liveCaptions.finalText ||
-                            "Listening for speech..."}
-                        </p>
+                        <div className="space-y-0.5">
+                          {latestMobileCaption && liveCaptions.partialText ? (
+                            <p className="line-clamp-1 whitespace-pre-wrap text-[11px] leading-4 text-text-muted">
+                              {latestMobileCaption}
+                            </p>
+                          ) : null}
+                          <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-5 text-text-primary">
+                            {liveCaptions.partialText ||
+                              latestMobileCaption ||
+                              "Listening for speech..."}
+                          </p>
+                        </div>
                       )}
                     </div>
                   ) : null}

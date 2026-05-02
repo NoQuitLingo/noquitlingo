@@ -1153,7 +1153,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       await controller.stop();
     }
     setLiveCaptions((state) =>
-      reduceLiveCaptionState(state, { type: "status", status: "idle" }),
+      reduceLiveCaptionState(
+        reduceLiveCaptionState(state, { type: "clear" }),
+        { type: "status", status: "idle" },
+      ),
     );
   }, []);
 
