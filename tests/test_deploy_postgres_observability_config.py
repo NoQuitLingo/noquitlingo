@@ -19,3 +19,21 @@ def test_deploy_script_creates_pg_stat_statements_for_existing_databases():
     deploy_script = Path("deploy/scripts/deploy.sh").read_text(encoding="utf-8")
 
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in deploy_script
+
+
+def test_compose_exposes_mobile_transcription_staging_settings():
+    compose = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "TRANSCRIPTION_STAGING_DIR: ${TRANSCRIPTION_STAGING_DIR:-}" in compose
+    assert (
+        "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL: "
+        "${TRANSCRIPTION_STAGING_PUBLIC_BASE_URL:-}"
+    ) in compose
+    assert (
+        "TRANSCRIPTION_STAGING_TTL_SECONDS: "
+        "${TRANSCRIPTION_STAGING_TTL_SECONDS:-21600}"
+    ) in compose
+    assert (
+        "TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES: "
+        "${TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES:-536870912}"
+    ) in compose
