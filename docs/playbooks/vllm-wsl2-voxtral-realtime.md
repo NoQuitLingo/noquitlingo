@@ -36,8 +36,115 @@ vllm serve mistralai/Voxtral-Mini-4B-Realtime-2602 \
   --max-num-seqs 1 \
   --gpu-memory-utilization 0.80 \
   --attention-backend TRITON_ATTN \
-  --compilation_config '{"cudagraph_mode": "PIECEWISE"}'
+  --compilation_config '{"cudagraph_mode": "PIECEWISE"}' \
+  --port 8001
 ```
+
+## Realtime WebSocket Calling Contract
+
+The `Route: /v1/realtime, Endpoint: realtime_endpoint` entry is a WebSocket endpoint, not an HTTP REST endpoint. Calling it with `GET` or `POST` over HTTP returns `404`. From Windows outside WSL2, the tested service is reachable at:
+
+```text
+ws://127.0.0.1:8001/v1/realtime
+```
+
+Sanity check the HTTP server itself with:
+
+```powershell
+Invoke-WebRequest -Uri "http://127.0.0.1:8001/v1/models" -UseBasicParsing
+```
+
+Expected WebSocket flow:
+
+1. Connect to `ws://127.0.0.1:8001/v1/realtime`.
+2. Wait for `{"type":"session.created", ...}` from the server.
+3. Send `session.update` with the exact model id.
+4. Send `input_audio_buffer.commit` to start generation.
+5. Send one or more `input_audio_buffer.append` events with base64 raw PCM audio.
+6. Send `input_audio_buffer.commit` with `final: true` when the audio stream is finished.
+7. Read `transcription.delta` events and then `transcription.done`.
+
+The `session.update` event is required before commit; otherwise the server returns `model_not_validated`.
+
+```json
+{"type":"session.update","model":"mistralai/Voxtral-Mini-4B-Realtime-2602"}
+```
+
+Audio payload contract:
+
+```text
+format: raw PCM bytes, not a WAV/MP3/WebM container
+encoding: signed PCM16 little-endian
+sample rate: 16000 Hz
+channels: mono
+transport: base64 string in the JSON `audio` field
+```
+
+Do not send a whole `.wav`, `.mp3`, `.m4a`, or browser `webm/opus` blob directly. Decode/resample it first to raw `PCM16 / 16kHz / mono`, then base64 encode the raw PCM bytes.
+
+Minimal file transcription smoke test from Windows:
+
+```python
+import asyncio
+import base64
+import json
+import wave
+import audioop
+
+import websockets
+
+MODEL = "mistralai/Voxtral-Mini-4B-Realtime-2602"
+URI = "ws://127.0.0.1:8001/v1/realtime"
+WAV = r"C:\work\lumoralingo\tests\verification\reference.wav"
+
+with wave.open(WAV, "rb") as f:
+    channels = f.getnchannels()
+    width = f.getsampwidth()
+    rate = f.getframerate()
+    pcm = f.readframes(f.getnframes())
+
+if width != 2:
+    pcm = audioop.lin2lin(pcm, width, 2)
+if channels != 1:
+    pcm = audioop.tomono(pcm, 2, 0.5, 0.5)
+if rate != 16000:
+    pcm, _ = audioop.ratecv(pcm, 2, 1, rate, 16000, None)
+
+
+async def main():
+    async with websockets.connect(URI, max_size=None) as ws:
+        print(await ws.recv())
+
+        await ws.send(json.dumps({
+            "type": "session.update",
+            "model": MODEL,
+        }))
+
+        await ws.send(json.dumps({"type": "input_audio_buffer.commit"}))
+
+        chunk_bytes = 16000 // 5 * 2  # 200 ms, 16 kHz, PCM16 mono
+        for i in range(0, len(pcm), chunk_bytes):
+            await ws.send(json.dumps({
+                "type": "input_audio_buffer.append",
+                "audio": base64.b64encode(pcm[i:i + chunk_bytes]).decode("ascii"),
+            }))
+
+        await ws.send(json.dumps({
+            "type": "input_audio_buffer.commit",
+            "final": True,
+        }))
+
+        while True:
+            message = await ws.recv()
+            print(message)
+            if json.loads(message).get("type") in {"transcription.done", "error"}:
+                break
+
+
+asyncio.run(main())
+```
+
+For LAN/mobile callers, do not use `127.0.0.1`; use the Windows host LAN IP and make sure Windows Firewall and any WSL2 port forwarding rules allow `8001`.
 
 ## Driver Check
 
