@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createInitialMobileLiveCaptionState,
+  getMobileLiveCaptionDisplay,
   reduceMobileLiveCaptionState,
 } from "./liveCaptions";
 
@@ -35,11 +36,82 @@ describe("mobile live caption state", () => {
       { type: "delta" as const, delta: "The first" },
       { type: "delta" as const, delta: " sentence" },
       { type: "delta" as const, delta: "" },
-    ].reduce(reduceMobileLiveCaptionState, createInitialMobileLiveCaptionState());
+    ].reduce(
+      reduceMobileLiveCaptionState,
+      createInitialMobileLiveCaptionState(),
+    );
 
     expect(state.status).toBe("listening");
     expect(state.stageVisible).toBe(true);
     expect(state.partialText).toBe("The first sentence");
+  });
+
+  it("promotes completed caption segments while keeping trailing partial text", () => {
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      {
+        type: "delta",
+        delta: "First sentence. Second sentence. trailing words",
+      },
+    );
+
+    expect(state.status).toBe("listening");
+    expect(state.stageVisible).toBe(true);
+    expect(state.recentSegments).toEqual([
+      "First sentence.",
+      "Second sentence.",
+    ]);
+    expect(state.partialText).toBe("trailing words");
+  });
+
+  it("keeps only the two most recent completed caption segments", () => {
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      {
+        type: "delta",
+        delta: "First sentence. Second sentence. Third sentence.",
+      },
+    );
+
+    expect(state.recentSegments).toEqual([
+      "Second sentence.",
+      "Third sentence.",
+    ]);
+    expect(state.partialText).toBe("");
+  });
+
+  it("limits partial caption growth when no completed segment arrives", () => {
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      { type: "delta", delta: "word ".repeat(80) },
+    );
+
+    expect(state.partialText.length).toBeLessThanOrEqual(180);
+  });
+
+  it("keeps the stage visible after done when completed text is available", () => {
+    const state = reduceMobileLiveCaptionState(
+      reduceMobileLiveCaptionState(createInitialMobileLiveCaptionState(), {
+        type: "status",
+        status: "listening",
+      }),
+      { type: "done", text: "Final line." },
+    );
+
+    expect(state.status).toBe("idle");
+    expect(state.stageVisible).toBe(true);
+    expect(state.partialText).toBe("");
+    expect(state.recentSegments).toEqual(["Final line."]);
+  });
+
+  it("uses latest completed caption as the current display fallback", () => {
+    const display = getMobileLiveCaptionDisplay({
+      ...createInitialMobileLiveCaptionState(),
+      recentSegments: ["Older line.", "Latest line."],
+    });
+
+    expect(display.contextSegments).toEqual(["Older line."]);
+    expect(display.currentCaption).toBe("Latest line.");
   });
 
   it("shows unavailable state without enabling the stage", () => {

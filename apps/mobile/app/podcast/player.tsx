@@ -7,6 +7,7 @@ import {
   Animated,
   Easing,
   Alert,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -80,6 +81,7 @@ import { resolveTranscriptStatus } from "../../src/components/podcast/transcript
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import {
   createInitialMobileLiveCaptionState,
+  getMobileLiveCaptionDisplay,
   reduceMobileLiveCaptionState,
   type MobileLiveCaptionState,
 } from "../../src/features/podcast/liveCaptions";
@@ -201,26 +203,44 @@ function LiveCaptionStage({
   episodeTitle: string;
   liveCaptions: MobileLiveCaptionState;
 }) {
-  const previousCaption = liveCaptions.recentSegments.at(-1);
-  const currentCaption = liveCaptions.partialText || "Listening...";
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const { contextSegments, currentCaption } =
+    getMobileLiveCaptionDisplay(liveCaptions);
 
   return (
     <View
-      className="mb-8 w-full min-h-[320px] justify-center rounded-3xl border px-5 py-6"
+      className="mb-8 w-full min-h-[320px] rounded-3xl border px-5 py-6"
       style={[STYLE_BORDER_DEFAULT, { backgroundColor: "#111827" }]}
     >
       <Text className="mb-4 text-center text-[10px] font-bold uppercase tracking-widest text-white/70">
-        Live CC
+        Live captions · {liveCaptions.status}
       </Text>
-      {previousCaption ? (
-        <Text className="mb-3 text-center text-sm leading-5 text-white/60" numberOfLines={2}>
-          {previousCaption}
+      <ScrollView
+        ref={scrollViewRef}
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
+        onContentSizeChange={() => {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {contextSegments.map((segment, index) => (
+          <Text
+            key={`${segment}-${index}`}
+            className="mb-2 text-center text-sm leading-5 text-white/60"
+            numberOfLines={2}
+          >
+            {segment}
+          </Text>
+        ))}
+        <Text className="text-center text-3xl font-bold leading-10 text-white">
+          {currentCaption}
         </Text>
-      ) : null}
-      <Text className="text-center text-3xl font-bold leading-10 text-white" numberOfLines={4}>
-        {currentCaption}
-      </Text>
-      <Text className="mt-5 text-center text-xs text-white/50" numberOfLines={1}>
+      </ScrollView>
+      <Text
+        className="mt-5 text-center text-xs text-white/50"
+        numberOfLines={1}
+      >
         {episodeTitle}
       </Text>
     </View>
