@@ -103,8 +103,8 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
 - Native mobile Live CC belongs in `apps/mobile/app/podcast/player.tsx`; when active, it may replace the large artwork/title stage with a live-caption stage while keeping playback controls stable.
 - Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled PCM to `/api/realtime-captions/ws`.
-- Mobile should only enable the `Live CC` control when the episode has downloaded audio and the current native player reports audio sampling support; otherwise show an unavailable reason such as `Live CC requires downloaded audio.`
-- Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC needs a native PCM transport before it can be enabled.
+- Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the current native transport reports audio sampling support; otherwise show an unavailable reason such as `Live CC requires a playable audio source.`
+- Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the local Expo module `apps/mobile/modules/lumora-live-pcm`, which decodes the playable audio URI (downloaded file preferred, remote URL fallback) with Android media codecs and emits normalized PCM frames while mirroring playback pause/resume/seek/rate changes.
 - Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
 - Intensive Listening should not show Live CC controls; it uses completed transcript segments.
 

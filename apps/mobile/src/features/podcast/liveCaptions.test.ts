@@ -32,12 +32,15 @@ describe("mobile live caption state", () => {
   it("shows unavailable state without enabling the stage", () => {
     const state = reduceMobileLiveCaptionState(
       createInitialMobileLiveCaptionState(),
-      { type: "unavailable", message: "Live CC requires downloaded audio." },
+      {
+        type: "unavailable",
+        message: "Live CC requires a playable audio source.",
+      },
     );
 
     expect(state.status).toBe("unavailable");
     expect(state.stageVisible).toBe(false);
-    expect(state.error).toBe("Live CC requires downloaded audio.");
+    expect(state.error).toBe("Live CC requires a playable audio source.");
   });
 
   it("clears caption text after seeking without closing the active stage", () => {

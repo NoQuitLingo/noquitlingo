@@ -351,6 +351,8 @@ export default function PodcastPlayerScreen() {
     isLoading,
     resume,
   ]);
+  const liveCaptionAudioUri =
+    download?.localPath ?? displayEpisode?.audio_url ?? null;
 
   // Initialize Audio if needed
   useEffect(() => {
@@ -473,8 +475,9 @@ export default function PodcastPlayerScreen() {
   };
 
   const liveCaptionAvailability = getMobileLiveCaptionAvailability({
-    hasDownloadedAudio: Boolean(download),
-    isAudioSamplingAvailable: audioService.isLiveCaptionSamplingAvailable(),
+    hasAudioSource: Boolean(liveCaptionAudioUri),
+    isAudioSamplingAvailable:
+      audioService.isLiveCaptionSamplingAvailable(liveCaptionAudioUri),
   });
   const liveCaptionsActive =
     liveCaptions.status === "connecting" ||
@@ -497,7 +500,10 @@ export default function PodcastPlayerScreen() {
       canStartLiveCaptions: () => liveCaptionAvailability.canStartLiveCaptions,
       unavailableMessage: liveCaptionAvailability.unavailableMessage,
       startAudioSampleStream: (listener) =>
-        audioService.startLiveCaptionSampleStream(listener),
+        audioService.startLiveCaptionSampleStream(
+          listener,
+          liveCaptionAudioUri,
+        ),
       onStatus: (status) => {
         liveCaptionDispatch({ type: "status", status });
       },
@@ -536,6 +542,7 @@ export default function PodcastPlayerScreen() {
   }, [
     liveCaptionAvailability.canStartLiveCaptions,
     liveCaptionAvailability.unavailableMessage,
+    liveCaptionAudioUri,
   ]);
 
   const handleToggleLiveCaptions = useCallback(async () => {
@@ -581,6 +588,7 @@ export default function PodcastPlayerScreen() {
   };
 
   const setPlaybackRate = (rate: number) => {
+    liveCaptionControllerRef.current?.setPlaybackRate(rate);
     void audioService.setRate(rate);
   };
 

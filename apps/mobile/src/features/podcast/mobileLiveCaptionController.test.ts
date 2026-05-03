@@ -46,7 +46,9 @@ function createSample(frames: number[]): MobileLiveCaptionAudioSample {
   };
 }
 
-function createControllerHarness() {
+function createControllerHarness(
+  sampleSubscriptionOverrides: Record<string, unknown> = {},
+) {
   const statuses: string[] = [];
   const deltas: string[] = [];
   const finals: Array<string | undefined> = [];
@@ -66,7 +68,7 @@ function createControllerHarness() {
     }),
     startAudioSampleStream: vi.fn((listener) => {
       sampleListener = listener;
-      return { remove: removeSampleListener };
+      return { remove: removeSampleListener, ...sampleSubscriptionOverrides };
     }),
     canStartLiveCaptions: () => true,
     onStatus: (status) => statuses.push(status),
@@ -175,6 +177,25 @@ describe("mobile live caption controller", () => {
     });
   });
 
+  it("forwards pause and resume controls to native sample streams", async () => {
+    const pauseStream = vi.fn();
+    const resumeStream = vi.fn();
+    const harness = createControllerHarness({
+      pause: pauseStream,
+      resume: resumeStream,
+    });
+
+    const startPromise = harness.controller.start();
+    harness.socket.open();
+    await startPromise;
+
+    harness.controller.pause();
+    harness.controller.resume();
+
+    expect(pauseStream).toHaveBeenCalledOnce();
+    expect(resumeStream).toHaveBeenCalledOnce();
+  });
+
   it("clears partial captions and re-anchors the stream on seek", async () => {
     const harness = createControllerHarness();
 
@@ -189,6 +210,25 @@ describe("mobile live caption controller", () => {
       type: "input_audio_buffer.commit",
       final: false,
     });
+  });
+
+  it("forwards seek and playback-rate changes to native sample streams", async () => {
+    const seekStream = vi.fn();
+    const setPlaybackRate = vi.fn();
+    const harness = createControllerHarness({
+      seek: seekStream,
+      setPlaybackRate,
+    });
+
+    const startPromise = harness.controller.start();
+    harness.socket.open();
+    await startPromise;
+
+    harness.controller.seek(42);
+    harness.controller.setPlaybackRate(1.25);
+
+    expect(seekStream).toHaveBeenCalledWith(42);
+    expect(setPlaybackRate).toHaveBeenCalledWith(1.25);
   });
 
   it("stops by committing the realtime buffer and removing the sample listener", async () => {
@@ -216,7 +256,7 @@ describe("mobile live caption controller", () => {
       createWebSocket: socketFactory,
       startAudioSampleStream: vi.fn(() => null),
       canStartLiveCaptions: () => false,
-      unavailableMessage: "Live CC requires downloaded audio.",
+      unavailableMessage: "Live CC requires a playable audio source.",
       onStatus: vi.fn(),
       onDelta: vi.fn(),
       onDone: vi.fn(),
@@ -228,23 +268,25 @@ describe("mobile live caption controller", () => {
     await controller.start();
 
     expect(socketFactory).not.toHaveBeenCalled();
-    expect(unavailable).toEqual(["Live CC requires downloaded audio."]);
+    expect(unavailable).toEqual([
+      "Live CC requires a playable audio source.",
+    ]);
   });
 
-  it("requires downloaded audio and supported audio sampling before enabling Live CC", () => {
+  it("requires a playable audio source and supported audio sampling before enabling Live CC", () => {
     expect(
       getMobileLiveCaptionAvailability({
-        hasDownloadedAudio: false,
+        hasAudioSource: false,
         isAudioSamplingAvailable: true,
       }),
     ).toEqual({
       canStartLiveCaptions: false,
-      unavailableMessage: "Live CC requires downloaded audio.",
+      unavailableMessage: "Live CC requires a playable audio source.",
     });
 
     expect(
       getMobileLiveCaptionAvailability({
-        hasDownloadedAudio: true,
+        hasAudioSource: true,
         isAudioSamplingAvailable: false,
       }),
     ).toEqual({
@@ -254,7 +296,7 @@ describe("mobile live caption controller", () => {
 
     expect(
       getMobileLiveCaptionAvailability({
-        hasDownloadedAudio: true,
+        hasAudioSource: true,
         isAudioSamplingAvailable: true,
       }),
     ).toEqual({

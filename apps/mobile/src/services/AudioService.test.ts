@@ -4,6 +4,10 @@ import { createAudioPlayer } from "expo-audio";
 import { podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import { InteractionManager, Platform } from "react-native";
+import {
+  isAndroidLiveCaptionPcmStreamAvailable,
+  startAndroidLiveCaptionPcmStream,
+} from "../features/podcast/androidLiveCaptionPcmStream";
 
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
@@ -49,6 +53,11 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
+}));
+
+vi.mock("../features/podcast/androidLiveCaptionPcmStream", () => ({
+  isAndroidLiveCaptionPcmStreamAvailable: vi.fn(),
+  startAndroidLiveCaptionPcmStream: vi.fn(),
 }));
 
 import { audioService } from "./AudioService";
@@ -129,6 +138,7 @@ describe("AudioService playback state", () => {
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
     (Platform as any).OS = "ios";
     usePodcastStore.getState().reset();
+    usePodcastStore.getState().setRate(1);
     (audioService as any).player = player;
     (audioService as any).isLoaded = true;
     (audioService as any).playbackSubscription = null;
@@ -137,6 +147,7 @@ describe("AudioService playback state", () => {
     (audioService as any).sessionSeq = 0;
     (audioService as any).playbackIntent = null;
     (audioService as any).pendingInitialPlayback = false;
+    (audioService as any).currentLocalAudioUri = null;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
     const resumeConfirmationTimer = (audioService as any)
@@ -204,6 +215,77 @@ describe("AudioService playback state", () => {
     expect(player.addListener).not.toHaveBeenCalledWith(
       "audioSampleUpdate",
       expect.any(Function),
+    );
+  });
+
+  it("starts Android Live CC from the native decoded PCM stream", async () => {
+    (Platform as any).OS = "android";
+    const nativeSubscription = { remove: vi.fn() };
+    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
+    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
+      nativeSubscription,
+    );
+    (audioService as any).currentLocalAudioUri = "file:///episode.mp3";
+    usePodcastStore.getState().setIsPlaying(true);
+    usePodcastStore.getState().setRate(1.25);
+    player.currentTime = 12.5;
+    player.currentStatus.currentTime = 12.5;
+    const listener = vi.fn();
+
+    expect(audioService.isLiveCaptionSamplingAvailable()).toBe(true);
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      listener,
+    );
+
+    expect(liveCaptionSubscription).toBe(nativeSubscription);
+    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
+      {
+        isPlaying: true,
+        playbackRate: 1.25,
+        startPositionSeconds: 12.5,
+        uri: "file:///episode.mp3",
+      },
+      listener,
+    );
+    expect(player.setAudioSamplingEnabled).not.toHaveBeenCalled();
+    expect(player.addListener).not.toHaveBeenCalledWith(
+      "audioSampleUpdate",
+      expect.any(Function),
+    );
+  });
+
+  it("starts Android Live CC from a remote audio URL when no download exists", async () => {
+    (Platform as any).OS = "android";
+    const nativeSubscription = { remove: vi.fn() };
+    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
+    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
+      nativeSubscription,
+    );
+    usePodcastStore.getState().setIsPlaying(true);
+    player.currentTime = 18.25;
+    player.currentStatus.currentTime = 18.25;
+    const listener = vi.fn();
+    const remoteAudioUri = "https://cdn.example.test/episode.mp3";
+
+    expect(audioService.isLiveCaptionSamplingAvailable(remoteAudioUri)).toBe(
+      true,
+    );
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      listener,
+      remoteAudioUri,
+    );
+
+    expect(liveCaptionSubscription).toBe(nativeSubscription);
+    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
+      {
+        isPlaying: true,
+        playbackRate: 1,
+        startPositionSeconds: 18.25,
+        uri: remoteAudioUri,
+      },
+      listener,
     );
   });
 

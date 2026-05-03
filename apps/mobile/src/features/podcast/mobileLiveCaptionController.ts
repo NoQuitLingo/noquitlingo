@@ -8,7 +8,7 @@ const WS_OPEN = 1;
 const VOXTRAL_DEFAULT_MODEL = "mistralai/Voxtral-Mini-4B-Realtime-2602";
 const VOXTRAL_TARGET_SAMPLE_RATE = 16000;
 const DEFAULT_SOURCE_SAMPLE_RATE = 44100;
-const DEFAULT_UNAVAILABLE_MESSAGE = "Live CC requires downloaded audio.";
+const DEFAULT_UNAVAILABLE_MESSAGE = "Live CC requires a playable audio source.";
 
 export const MOBILE_REALTIME_CAPTION_PROXY_WS_PATH =
   "/api/realtime-captions/ws";
@@ -20,11 +20,16 @@ export type MobileLiveCaptionControllerStatus = Extract<
 
 export type MobileLiveCaptionAudioSample = {
   channels: Array<{ frames: number[] }>;
+  sampleRate?: number;
   timestamp: number;
 };
 
 export type MobileLiveCaptionSampleSubscription = {
+  pause?: () => void;
   remove: () => void;
+  resume?: () => void;
+  seek?: (seconds: number) => void;
+  setPlaybackRate?: (rate: number) => void;
 };
 
 export type MobileLiveCaptionWebSocket = {
@@ -94,16 +99,16 @@ export function resolveMobileRealtimeCaptionWsUrl({
 }
 
 export function getMobileLiveCaptionAvailability({
-  hasDownloadedAudio,
+  hasAudioSource,
   isAudioSamplingAvailable,
 }: {
-  hasDownloadedAudio: boolean;
+  hasAudioSource: boolean;
   isAudioSamplingAvailable: boolean;
 }): {
   canStartLiveCaptions: boolean;
   unavailableMessage?: string;
 } {
-  if (!hasDownloadedAudio) {
+  if (!hasAudioSource) {
     return {
       canStartLiveCaptions: false,
       unavailableMessage: DEFAULT_UNAVAILABLE_MESSAGE,
@@ -312,18 +317,25 @@ export class MobileLiveCaptionController {
   pause(): void {
     if (!this.socket) return;
     this.paused = true;
+    this.sampleSubscription?.pause?.();
     this.options.onStatus("paused");
   }
 
   resume(): void {
     if (!this.socket) return;
     this.paused = false;
+    this.sampleSubscription?.resume?.();
     this.options.onStatus("listening");
+  }
+
+  setPlaybackRate(rate: number): void {
+    this.sampleSubscription?.setPlaybackRate?.(rate);
   }
 
   seek(_seconds: number): void {
     this.previousSampleTimestamp = null;
     this.options.onClearPartial();
+    this.sampleSubscription?.seek?.(_seconds);
     if (isSocketOpen(this.socket)) {
       this.socket.send(JSON.stringify(createCommitAudioEvent(false)));
     }
@@ -433,6 +445,17 @@ export class MobileLiveCaptionController {
   ): void {
     const timestamp = sample.timestamp;
     if (!Number.isFinite(timestamp) || timestamp < 0) return;
+
+    if (
+      typeof sample.sampleRate === "number" &&
+      Number.isFinite(sample.sampleRate) &&
+      sample.sampleRate >= 8000 &&
+      sample.sampleRate <= 192000
+    ) {
+      this.estimatedSourceSampleRate = sample.sampleRate;
+      this.previousSampleTimestamp = timestamp;
+      return;
+    }
 
     if (this.previousSampleTimestamp !== null) {
       const elapsedSeconds = timestamp - this.previousSampleTimestamp;

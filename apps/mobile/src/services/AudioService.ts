@@ -27,6 +27,10 @@ import {
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
+import {
+  isAndroidLiveCaptionPcmStreamAvailable,
+  startAndroidLiveCaptionPcmStream,
+} from "../features/podcast/androidLiveCaptionPcmStream";
 
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
@@ -66,6 +70,7 @@ class AudioService {
   private audioCommandId = 0;
   private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private resumeConfirmationTimer: ReturnType<typeof setTimeout> | null = null;
+  private currentLocalAudioUri: string | null = null;
 
   async init() {
     try {
@@ -82,9 +87,15 @@ class AudioService {
     }
   }
 
-  isLiveCaptionSamplingAvailable() {
+  isLiveCaptionSamplingAvailable(audioUri?: string | null) {
     if (Platform.OS === "android") {
-      return false;
+      const androidAudioUri = this.currentLocalAudioUri || audioUri;
+      return Boolean(
+        this.player &&
+          this.isLoaded &&
+          androidAudioUri &&
+          isAndroidLiveCaptionPcmStreamAvailable(),
+      );
     }
     return Boolean(
       this.player && this.isLoaded && this.player.isAudioSamplingSupported,
@@ -93,13 +104,32 @@ class AudioService {
 
   async startLiveCaptionSampleStream(
     listener: (sample: AudioSample) => void,
+    audioUri?: string | null,
   ): Promise<{ remove: () => void } | null> {
     const player = this.player;
-    if (!player || !this.isLoaded || !player.isAudioSamplingSupported) {
+    if (!player || !this.isLoaded) {
       return null;
     }
 
     if (Platform.OS === "android") {
+      const uri = this.currentLocalAudioUri || audioUri;
+      if (!uri || !isAndroidLiveCaptionPcmStreamAvailable()) {
+        return null;
+      }
+      return startAndroidLiveCaptionPcmStream(
+        {
+          isPlaying: usePodcastStore.getState().isPlaying,
+          playbackRate: this.normalizePlaybackRate(
+            usePodcastStore.getState().playbackRate,
+          ),
+          startPositionSeconds: this.getPlayerPositionSeconds(player),
+          uri,
+        },
+        listener,
+      );
+    }
+
+    if (!player.isAudioSamplingSupported) {
       return null;
     }
 
@@ -193,6 +223,7 @@ class AudioService {
 
     // Determine URI (Local vs Network)
     let uri = episode.audio_url;
+    let localAudioUri: string | null = null;
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
@@ -208,6 +239,7 @@ class AudioService {
       if (fileInfo.exists) {
         console.log("Playing from local cache:", download.localPath);
         uri = download.localPath;
+        localAudioUri = download.localPath;
       }
     }
 
@@ -235,6 +267,7 @@ class AudioService {
 
       this.player = player;
       this.isLoaded = true;
+      this.currentLocalAudioUri = localAudioUri;
       this.playbackSubscription = player.addListener(
         "playbackStatusUpdate",
         (status) => {
@@ -722,6 +755,7 @@ class AudioService {
     if (player === this.player) {
       this.player = null;
       this.isLoaded = false;
+      this.currentLocalAudioUri = null;
     }
   }
 
