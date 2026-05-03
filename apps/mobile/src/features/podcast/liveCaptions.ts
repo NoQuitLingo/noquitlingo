@@ -59,7 +59,7 @@ export function reduceMobileLiveCaptionState(
   if (action.type === "delta") {
     return {
       ...state,
-      partialText: action.delta,
+      partialText: `${state.partialText}${action.delta}`,
     };
   }
 

@@ -29,6 +29,19 @@ describe("mobile live caption state", () => {
     expect(state.partialText).toBe("current");
   });
 
+  it("accumulates realtime deltas and ignores empty keepalive deltas", () => {
+    const state = [
+      { type: "status" as const, status: "listening" as const },
+      { type: "delta" as const, delta: "The first" },
+      { type: "delta" as const, delta: " sentence" },
+      { type: "delta" as const, delta: "" },
+    ].reduce(reduceMobileLiveCaptionState, createInitialMobileLiveCaptionState());
+
+    expect(state.status).toBe("listening");
+    expect(state.stageVisible).toBe(true);
+    expect(state.partialText).toBe("The first sentence");
+  });
+
   it("shows unavailable state without enabling the stage", () => {
     const state = reduceMobileLiveCaptionState(
       createInitialMobileLiveCaptionState(),
