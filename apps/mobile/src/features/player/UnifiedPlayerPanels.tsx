@@ -1,10 +1,12 @@
-import { Text, TouchableOpacity, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Bookmark, Plus, Repeat, Trash2 } from "lucide-react-native";
 
 import CollocationLevelSwitch, {
   type CollocationDisplayLevel,
 } from "../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
+import { colorTokens } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
   type BookmarkedSentence,
@@ -25,6 +27,26 @@ type SegmentReplayHandler = (
   offsetStart?: boolean,
 ) => Promise<void>;
 
+const transcriptRowStyles = StyleSheet.create({
+  base: {
+    borderLeftWidth: 4,
+  },
+  active: {
+    backgroundColor: colorTokens.bg.surface,
+    borderLeftColor: colorTokens.accent.primaryHex,
+  },
+  inactive: {
+    backgroundColor: "transparent",
+    borderLeftColor: "transparent",
+    opacity: 0.72,
+  },
+  textWrap: {
+    alignItems: "baseline",
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+});
+
 export function FocusUnclearPanel({
   unclearMarkAutoReplayCount,
   focusListeningQuickMarkEnabled,
@@ -38,7 +60,7 @@ export function FocusUnclearPanel({
   onSetUnclearMarkAutoReplayCount,
   onClearUnclearMarks,
   findSegmentForMark,
-  openNativePlayer,
+  onMissingSegment,
   startSegmentReplay,
   removeUnclearMark,
 }: {
@@ -54,7 +76,7 @@ export function FocusUnclearPanel({
   onSetUnclearMarkAutoReplayCount: (value: number) => void;
   onClearUnclearMarks: () => void;
   findSegmentForMark: (mark: UnclearMark) => SegmentItem | null;
-  openNativePlayer: (startAt?: number) => void;
+  onMissingSegment?: (startAt?: number) => void;
   startSegmentReplay: SegmentReplayHandler;
   removeUnclearMark: (markId: string) => void;
 }) {
@@ -196,7 +218,7 @@ export function FocusUnclearPanel({
                   onPress={async () => {
                     const target = findSegmentForMark(mark);
                     if (!target) {
-                      openNativePlayer(
+                      onMissingSegment?.(
                         Math.max(
                           0,
                           mark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS,
@@ -270,7 +292,7 @@ function CollectedSentenceCard({
   activeWordbookSet: Set<string>;
   addToReviewPending: boolean;
   onAddToReview: () => void;
-  onFocus: () => void;
+  onFocus?: () => void;
   onRemove: () => void;
 }) {
   return (
@@ -301,15 +323,17 @@ function CollectedSentenceCard({
             Add to Review
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
-          style={nativeWindFallbacks.primarySoft}
-          onPress={onFocus}
-        >
-          <Text className="text-accent-primary text-[10px] font-bold uppercase">
-            Focus
-          </Text>
-        </TouchableOpacity>
+        {onFocus ? (
+          <TouchableOpacity
+            className="px-2.5 py-1.5 rounded bg-accent-primary/10 border border-accent-primary/30"
+            style={nativeWindFallbacks.primarySoft}
+            onPress={onFocus}
+          >
+            <Text className="text-accent-primary text-[10px] font-bold uppercase">
+              Focus
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           className="px-2.5 py-1.5 rounded bg-bg-base border border-border-default"
           style={nativeWindFallbacks.borderDefault}
@@ -338,7 +362,7 @@ export function StudyBasketPanel({
   onToggleSelectedBookmark,
   onAddCollectedToReview,
   onAddItemToReview,
-  openNativePlayer,
+  onFocusItem,
   onClearStudyBasket,
   onRemoveStudyBasketItem,
 }: {
@@ -352,7 +376,7 @@ export function StudyBasketPanel({
   onToggleSelectedBookmark: () => void;
   onAddCollectedToReview: () => void;
   onAddItemToReview: (item: StudyBasketItem) => void;
-  openNativePlayer: (startAt?: number) => void;
+  onFocusItem?: (item: StudyBasketItem) => void;
   onClearStudyBasket: () => void;
   onRemoveStudyBasketItem: (id: string) => void;
 }) {
@@ -362,7 +386,7 @@ export function StudyBasketPanel({
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Study Basket</Text>
+        <Text className="text-text-primary font-semibold">Basket</Text>
         <Text className="text-text-muted text-xs">{studyBasket.length} items</Text>
       </View>
       <View className="flex-row flex-wrap gap-2 mb-3">
@@ -438,7 +462,7 @@ export function StudyBasketPanel({
           activeWordbookSet={activeWordbookSet}
           addToReviewPending={addToReviewPending}
           onAddToReview={() => onAddItemToReview(item)}
-          onFocus={() => openNativePlayer(item.startTime)}
+          onFocus={onFocusItem ? () => onFocusItem(item) : undefined}
           onRemove={() => onRemoveStudyBasketItem(item.id)}
         />
       ))}
@@ -451,14 +475,14 @@ export function SavedSentencesPanel({
   activeWordbookSet,
   addToReviewPending,
   onAddItemToReview,
-  openNativePlayer,
+  onFocusItem,
   onRemoveBookmark,
 }: {
   bookmarkedSentences: BookmarkedSentence[];
   activeWordbookSet: Set<string>;
   addToReviewPending: boolean;
   onAddItemToReview: (item: BookmarkedSentence) => void;
-  openNativePlayer: (startAt?: number) => void;
+  onFocusItem?: (item: BookmarkedSentence) => void;
   onRemoveBookmark: (id: string) => void;
 }) {
   return (
@@ -487,45 +511,10 @@ export function SavedSentencesPanel({
           activeWordbookSet={activeWordbookSet}
           addToReviewPending={addToReviewPending}
           onAddToReview={() => onAddItemToReview(item)}
-          onFocus={() => openNativePlayer(item.startTime)}
+          onFocus={onFocusItem ? () => onFocusItem(item) : undefined}
           onRemove={() => onRemoveBookmark(item.id)}
         />
       ))}
-    </View>
-  );
-}
-
-export function TranscriptIntroPanel({
-  activeWordbookWordsCount,
-  focusListeningTranscriptRevealOnDemand,
-}: {
-  activeWordbookWordsCount: number;
-  focusListeningTranscriptRevealOnDemand: boolean;
-}) {
-  return (
-    <View
-      className="bg-bg-surface border border-border-default rounded-xl p-4"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">
-          Transcript Segments
-        </Text>
-        <Text className="text-text-muted text-[10px] uppercase">
-          Reveal {focusListeningTranscriptRevealOnDemand ? "on tap" : "always"}
-        </Text>
-      </View>
-      {activeWordbookWordsCount > 0 ? (
-        <Text className="text-text-muted text-xs mb-3">
-          Shared wordbook highlights active for {activeWordbookWordsCount} words.
-        </Text>
-      ) : null}
-      {focusListeningTranscriptRevealOnDemand ? (
-        <Text className="text-text-muted text-xs mb-3">
-          Tap a sentence to reveal it and use quick actions without exposing the
-          full transcript at once.
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -534,53 +523,64 @@ export function UnifiedPlayerSegmentRow({
   segment,
   selected,
   wordbookHighlights,
-  collocationCount,
   focusListeningTranscriptRevealOnDemand,
   onPress,
+  renderText,
 }: {
   segment: SegmentItem;
   selected: boolean;
   wordbookHighlights: Set<string>;
-  collocationCount: number;
   focusListeningTranscriptRevealOnDemand: boolean;
   onPress: () => void;
+  renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
 }) {
   return (
     <TouchableOpacity
-      className={`mb-2 p-3 rounded-lg border ${
-        selected
-          ? "bg-accent-primary/10 border-accent-primary/40"
-          : "bg-bg-elevated border-border-default"
-      }`}
-      style={
-        selected
-          ? nativeWindFallbacks.primarySelected
-          : nativeWindFallbacks.borderDefault
-      }
+      className="mb-1.5 px-3 py-2.5 rounded-lg"
+      style={[
+        transcriptRowStyles.base,
+        selected ? transcriptRowStyles.active : transcriptRowStyles.inactive,
+      ]}
       onPress={onPress}
+      activeOpacity={0.82}
     >
-      <Text className="text-text-muted text-[10px] mb-1">
-        {Math.floor(segment.startTime)}s - {Math.floor(segment.endTime)}s
-      </Text>
-      {collocationCount > 0 ? (
-        <Text className="text-accent-info text-[10px] mb-1 uppercase font-bold">
-          {collocationCount} collocation{collocationCount > 1 ? "s" : ""}
-        </Text>
-      ) : null}
-      {wordbookHighlights.size > 0 ? (
-        <Text className="text-accent-primary text-[10px] mb-1 uppercase font-bold">
-          {wordbookHighlights.size} wordbook match
-          {wordbookHighlights.size > 1 ? "es" : ""}
-        </Text>
-      ) : null}
+      <View className="flex-row items-center justify-between gap-2 mb-0.5">
+        <View className="flex-row items-center gap-2">
+          <Text
+            className={`text-xs font-mono ${
+              selected ? "text-accent-primary font-bold" : "text-text-muted"
+            }`}
+          >
+            {Math.floor(segment.startTime)}s
+          </Text>
+          {selected ? (
+            <View className="h-1.5 w-1.5 rounded-full bg-accent-primary" />
+          ) : null}
+        </View>
+        {selected ? (
+          <Text className="text-text-muted text-[10px] font-mono">
+            {Math.floor(segment.endTime)}s
+          </Text>
+        ) : null}
+      </View>
       {focusListeningTranscriptRevealOnDemand && !selected ? (
         <Text className="text-text-muted text-sm italic">
           Hidden until selected
         </Text>
       ) : (
-        <Text className="text-text-secondary text-sm">
-          {renderHighlightedText(segment.text, wordbookHighlights)}
-        </Text>
+        <View style={transcriptRowStyles.textWrap}>
+          {renderText
+            ? renderText(segment, selected)
+            : (
+                <Text
+                  className={`text-base leading-6 ${
+                    selected ? "text-text-primary" : "text-text-secondary"
+                  }`}
+                >
+                  {renderHighlightedText(segment.text, wordbookHighlights)}
+                </Text>
+              )}
+        </View>
       )}
     </TouchableOpacity>
   );

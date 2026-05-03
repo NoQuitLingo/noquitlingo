@@ -13,7 +13,6 @@ import {
   useFavoriteEpisodeIds,
 } from "@lumoralingo/shared";
 import {
-  PodcastEpisode,
   podcastApi,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
@@ -23,24 +22,14 @@ import { ChevronLeft, RefreshCw } from "lucide-react-native";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import {
   usePodcastStore,
-  useDownloadStore,
   selectCurrentEpisode,
   selectIsPlaying,
 } from "@lumoralingo/store";
-import { downloadService } from "../../src/services/DownloadService";
 import {
   addEpisodeToPlaylist,
   getPlaylists,
 } from "../../src/utils/podcastPlaylists";
-import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
-import {
-  getPodcastTranscriptAction,
-  getPodcastTranscriptStartRequirement,
-} from "../../src/features/podcast/transcriptionAction";
-import {
-  getScopedPodcastActiveDownload,
-  getScopedPodcastDownload,
-} from "../../src/features/podcast/downloadScope";
+import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -75,15 +64,9 @@ export default function PodcastDetailScreen() {
   activeFeedIdRef.current = feedId;
   const hasAutoRefreshedRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const transcriptPollTimersRef = useRef<
-    Record<number, ReturnType<typeof setTimeout>>
-  >({});
-
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
-  const downloadMap = useDownloadStore((state) => state.downloads);
-  const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
 
   const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
     usePodcastMutations(podcastQueryOptions);
@@ -156,35 +139,33 @@ export default function PodcastDetailScreen() {
     router.replace(mobileRoutes.podcastRoot() as never);
   }, [router]);
 
-  const clearTranscriptPollTimers = useCallback(() => {
-    Object.values(transcriptPollTimersRef.current).forEach((timer) => {
-      clearTimeout(timer);
-    });
-    transcriptPollTimersRef.current = {};
-  }, []);
-
   const isActiveTranscriptPoll = useCallback(
-    (pollFeedId: number) =>
-      isMountedRef.current && activeFeedIdRef.current === pollFeedId,
-    [],
+    () => isMountedRef.current && activeFeedIdRef.current === feedId,
+    [feedId],
   );
+
+  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
+    feedId,
+    podcastScopeKey,
+    transcriptStatusByEpisodeId: transcriptStatus,
+    upsertEpisodeTranscriptStatus,
+    isStillActive: isActiveTranscriptPoll,
+  });
 
   useEffect(() => {
     activeFeedIdRef.current = feedId;
     setQuery("");
     setDebouncedQuery("");
     setTranscriptStatus({});
-    clearTranscriptPollTimers();
     hasAutoRefreshedRef.current = false;
-  }, [clearTranscriptPollTimers, feedId]);
+  }, [feedId]);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      clearTranscriptPollTimers();
     };
-  }, [clearTranscriptPollTimers]);
+  }, []);
 
   useEffect(() => {
     if (!Number.isFinite(feedId) || feedId <= 0 || !podcastScopeKey) {
@@ -215,55 +196,6 @@ export default function PodcastDetailScreen() {
     hasAutoRefreshedRef.current = true;
     void handleRefreshFeed(true);
   }, [data?.is_subscribed, handleRefreshFeed]);
-
-  const pollTranscriptStatus = useCallback(
-    async (episodeId: number) => {
-      try {
-        const pollFeedId = feedId;
-        const items = await podcastApi.getEpisodesBatch([episodeId]);
-        if (!isActiveTranscriptPoll(pollFeedId)) {
-          return;
-        }
-        const episodeStatus =
-          items?.[0]?.episode?.transcript_status || "none";
-        const resolved = resolveTranscriptStatus(episodeStatus);
-        upsertEpisodeTranscriptStatus(episodeId, resolved);
-
-        if (resolved === "pending" || resolved === "processing") {
-          if (transcriptPollTimersRef.current[episodeId]) {
-            clearTimeout(transcriptPollTimersRef.current[episodeId]);
-          }
-          transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-            void pollTranscriptStatus(episodeId);
-          }, 5000);
-          return;
-        }
-
-        if (transcriptPollTimersRef.current[episodeId]) {
-          clearTimeout(transcriptPollTimersRef.current[episodeId]);
-          delete transcriptPollTimersRef.current[episodeId];
-        }
-
-        if (resolved === "completed") {
-          Alert.alert(
-            "Transcript Ready",
-            "You can now open intensive listening mode.",
-          );
-        }
-      } catch {
-        if (!isActiveTranscriptPoll(feedId)) {
-          return;
-        }
-        if (transcriptPollTimersRef.current[episodeId]) {
-          clearTimeout(transcriptPollTimersRef.current[episodeId]);
-        }
-        transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-          void pollTranscriptStatus(episodeId);
-        }, 5000);
-      }
-    },
-    [feedId, isActiveTranscriptPoll, upsertEpisodeTranscriptStatus],
-  );
 
   if (error) {
     return (
@@ -390,112 +322,6 @@ export default function PodcastDetailScreen() {
     }
   };
 
-  const handleIntensiveEpisode = async (episode: PodcastEpisode) => {
-    const actionFeedId = feedId;
-    const status = resolveTranscriptStatus(
-      transcriptStatus[episode.id] || episode.transcript_status,
-    );
-    const action = getPodcastTranscriptAction(status);
-
-    if (action.kind === "open") {
-      router.push(mobileRoutes.unifiedPlayer("podcast", episode.id) as never);
-      return;
-    }
-
-    if (action.kind === "wait") {
-      Alert.alert(
-        "Transcription in progress",
-        "Please wait for the transcript to complete.",
-      );
-      return;
-    }
-
-    if (!podcastScopeKey) {
-      Alert.alert("Preparing account", "Podcast downloads are still loading.");
-      return;
-    }
-
-    let downloadedAudio = getScopedPodcastDownload(
-      downloadMap,
-      episode.id,
-      podcastScopeKey,
-    );
-    const activeDownload = getScopedPodcastActiveDownload(
-      activeDownloadMap,
-      episode.id,
-      podcastScopeKey,
-    );
-    const startRequirement = getPodcastTranscriptStartRequirement({
-      action,
-      hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
-      hasActiveDownload: Boolean(activeDownload),
-    });
-
-    if (startRequirement === "wait-for-download") {
-      Alert.alert(
-        "Download in progress",
-        "Transcription will be available after the audio download finishes.",
-      );
-      return;
-    }
-
-    try {
-      if (startRequirement === "download-first") {
-        Alert.alert(
-          "Downloading audio",
-          "We need the downloaded audio file so the transcript matches playback timing.",
-        );
-        await downloadService.downloadEpisode(episode);
-        if (!isActiveTranscriptPoll(actionFeedId)) {
-          return;
-        }
-        downloadedAudio = getScopedPodcastDownload(
-          useDownloadStore.getState().downloads,
-          episode.id,
-          podcastScopeKey,
-        );
-      }
-
-      if (!downloadedAudio?.localPath) {
-        throw new Error("Downloaded podcast audio is unavailable");
-      }
-
-      upsertEpisodeTranscriptStatus(episode.id, "pending");
-      const response = await podcastApi.startMobileTranscriptionJob(episode.id, {
-        fileUri: downloadedAudio.localPath,
-        fileName: `${episode.id}.mp3`,
-        mimeType: "audio/mpeg",
-        force: action.force,
-      });
-      if (!isActiveTranscriptPoll(actionFeedId)) {
-        return;
-      }
-      const nextStatus = resolveTranscriptStatus(response.status);
-      upsertEpisodeTranscriptStatus(episode.id, nextStatus);
-
-      if (nextStatus === "completed") {
-        router.push(mobileRoutes.unifiedPlayer("podcast", episode.id) as never);
-        return;
-      }
-
-      if (nextStatus === "pending" || nextStatus === "processing") {
-        void pollTranscriptStatus(episode.id);
-      }
-
-      Alert.alert(
-        action.kind === "retry" ? "Retry Queued" : "Transcription Queued",
-        "We will notify you here when the transcript is ready.",
-      );
-    } catch (error) {
-      if (!isActiveTranscriptPoll(actionFeedId)) {
-        return;
-      }
-      console.error(error);
-      upsertEpisodeTranscriptStatus(episode.id, "failed");
-      Alert.alert("Failed", "Could not start transcription.");
-    }
-  };
-
   const currentEpisodeId = currentEpisode?.id ?? null;
 
   return (
@@ -564,7 +390,9 @@ export default function PodcastDetailScreen() {
             ) as never,
           );
         }}
-        onIntensiveEpisode={handleIntensiveEpisode}
+        onIntensiveEpisode={(episode) => {
+          void openIntensiveListening(episode);
+        }}
         favoriteEpisodeIds={favoriteIdSet}
         favoriteLoading={favoriteLoading}
         onToggleFavorite={handleToggleFavorite}

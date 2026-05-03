@@ -10,6 +10,13 @@ export interface PodcastTranscriptAction {
   force: boolean;
 }
 
+export interface ResolveCanonicalPodcastTranscriptActionOptions {
+  episodeId: number;
+  localStatus?: string;
+  fetchEpisodeStatus: (episodeId: number) => Promise<string | undefined>;
+  upsertEpisodeTranscriptStatus?: (episodeId: number, status: string) => void;
+}
+
 export type PodcastTranscriptStartRequirement =
   | "open"
   | "wait"
@@ -26,7 +33,7 @@ export function getPodcastTranscriptAction(
     return {
       kind: "open",
       label: "Transcript Ready",
-      description: "Open intensive listening",
+      description: "Open Intensive Listening",
       disabled: false,
       force: false,
     };
@@ -36,7 +43,7 @@ export function getPodcastTranscriptAction(
     return {
       kind: "wait",
       label: "Transcribing",
-      description: "Transcript generation is in progress",
+      description: "Transcription in progress",
       disabled: true,
       force: false,
     };
@@ -55,7 +62,7 @@ export function getPodcastTranscriptAction(
   return {
     kind: "start",
     label: "Generate Transcript",
-    description: "Create transcript for intensive listening",
+    description: "Create transcript for Intensive Listening",
     disabled: false,
     force: false,
   };
@@ -87,4 +94,35 @@ export function getPodcastTranscriptStartRequirement({
   }
 
   return "download-first";
+}
+
+export function isPodcastTranscriptActionPressDisabled(
+  _action: PodcastTranscriptAction,
+) {
+  return false;
+}
+
+export async function resolveCanonicalPodcastTranscriptAction({
+  episodeId,
+  localStatus,
+  fetchEpisodeStatus,
+  upsertEpisodeTranscriptStatus,
+}: ResolveCanonicalPodcastTranscriptActionOptions) {
+  const localAction = getPodcastTranscriptAction(localStatus);
+  if (localAction.kind === "open") {
+    return localAction;
+  }
+
+  try {
+    const canonicalStatus = await fetchEpisodeStatus(episodeId);
+    if (!canonicalStatus) {
+      return localAction;
+    }
+
+    const resolvedStatus = resolveTranscriptStatus(canonicalStatus);
+    upsertEpisodeTranscriptStatus?.(episodeId, resolvedStatus);
+    return getPodcastTranscriptAction(resolvedStatus);
+  } catch {
+    return localAction;
+  }
 }

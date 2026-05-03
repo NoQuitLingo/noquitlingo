@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
-import { podcastApi } from "@lumoralingo/api";
+import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { useDownloadStore } from "@lumoralingo/store";
 import { downloadService } from "../../../services/DownloadService";
 import { usePodcastFavorites, usePodcastMutations } from "@lumoralingo/shared";
@@ -45,6 +45,7 @@ import {
 } from "../downloadScope";
 import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
+import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
   CloudOff,
@@ -259,6 +260,9 @@ export function PodcastHomeScreen() {
   const [exporting, setExporting] = useState(false);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
   const [recentlyPlayedLoading, setRecentlyPlayedLoading] = useState(false);
+  const [transcriptStatus, setTranscriptStatus] = useState<
+    Record<number, string>
+  >({});
   const [importStatusText, setImportStatusText] = useState("");
   const [importReport, setImportReport] = useState<{
     imported: number;
@@ -267,8 +271,32 @@ export function PodcastHomeScreen() {
     total: number;
     errors?: Array<{ title?: string; rss_url: string; error: string }>;
   } | null>(null);
+  const isMountedRef = useRef(true);
   const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
     useState<PodcastFeedAccessCounts>({});
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const upsertEpisodeTranscriptStatus = useCallback(
+    (episodeId: number, status: string) => {
+      setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
+    },
+    [],
+  );
+
+  const isPodcastHomeActive = useCallback(() => isMountedRef.current, []);
+
+  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
+    podcastScopeKey: downloadScopeKey,
+    transcriptStatusByEpisodeId: transcriptStatus,
+    upsertEpisodeTranscriptStatus,
+    isStillActive: isPodcastHomeActive,
+  });
 
   const downloads = useMemo(
     () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
@@ -525,8 +553,8 @@ export function PodcastHomeScreen() {
     );
   };
 
-  const handleOpenIntensive = (episodeId: number) => {
-    router.push(`/podcast/intensive?episodeId=${episodeId}`);
+  const handleOpenIntensive = (episode: PodcastEpisode) => {
+    void openIntensiveListening(episode);
   };
 
   const handleCreatePlaylist = async () => {
@@ -1043,7 +1071,7 @@ export function PodcastHomeScreen() {
                       icon={<ListPlus size={16} color={colorTokens.text.muted} />}
                     />
                     <IconButton
-                      onPress={() => handleOpenIntensive(item.episode.id)}
+                      onPress={() => handleOpenIntensive(item.episode)}
                       icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
                       style={statusToViewStyle("primary")}
                     />
@@ -1162,7 +1190,7 @@ export function PodcastHomeScreen() {
                         icon={<ListPlus size={16} color={colorTokens.text.muted} />}
                       />
                       <IconButton
-                        onPress={() => handleOpenIntensive(item.episode.id)}
+                        onPress={() => handleOpenIntensive(item.episode)}
                         icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
                         style={statusToViewStyle("primary")}
                       />
@@ -1257,7 +1285,7 @@ export function PodcastHomeScreen() {
                       icon={<ListPlus size={16} color={colorTokens.text.muted} />}
                     />
                     <IconButton
-                      onPress={() => handleOpenIntensive(item.episode.id)}
+                      onPress={() => handleOpenIntensive(item.episode)}
                       icon={<BookOpen size={16} color={colorTokens.accent.primaryHex} />}
                       style={statusToViewStyle("primary")}
                     />

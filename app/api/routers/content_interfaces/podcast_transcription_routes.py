@@ -14,20 +14,32 @@ from app.services.content import podcast_transcription_service
 
 router = APIRouter()
 
+DEFAULT_LOCAL_STAGING_PUBLIC_BASE_URL = "http://127.0.0.1:8000"
+
 
 def _setting_or_none(value: str | None) -> str | None:
     normalized = (value or "").strip()
     return normalized or None
 
 
+def _uses_remote_transcription_executor() -> bool:
+    remote_url = _setting_or_none(settings.TRANSCRIPTION_REMOTE_URL)
+    provider = (_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER) or "").lower()
+    return bool(remote_url) or provider not in {"", "faster_whisper"}
+
+
 def _staging_base_url() -> str:
     configured = _setting_or_none(settings.TRANSCRIPTION_STAGING_PUBLIC_BASE_URL)
-    if not configured:
-        raise HTTPException(
-            status_code=503,
-            detail="Transcription staging public base URL is not configured",
-        )
-    return configured
+    if configured:
+        return configured
+
+    if not _uses_remote_transcription_executor():
+        return DEFAULT_LOCAL_STAGING_PUBLIC_BASE_URL
+
+    raise HTTPException(
+        status_code=503,
+        detail="Transcription staging public base URL is not configured",
+    )
 
 
 @router.post(

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPodcastPlayerCollapseFallback,
   mobileRoutes,
+  shouldHideGlobalPlayerBar,
 } from "./routes";
 import {
   getMobileAuthGuardRedirect,
@@ -24,6 +25,15 @@ describe("mobile podcast routes", () => {
         returnTo: "/podcast/7",
       },
     });
+  });
+
+  it("does not expose the legacy native podcast intensive route", () => {
+    expect("podcastIntensive" in mobileRoutes).toBe(false);
+  });
+
+  it("hides the global mini player on unified player routes", () => {
+    expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {

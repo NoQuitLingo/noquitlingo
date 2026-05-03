@@ -416,6 +416,12 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
 
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
     monkeypatch.setattr(
+        router.settings,
+        "TRANSCRIPTION_REMOTE_URL",
+        "https://gpu-worker.example.com/api/transcribe",
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
         fake_ensure_episode_transcription_access,
@@ -440,6 +446,69 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
 
     assert exc.value.status_code == 503
     assert exc.value.detail == "Transcription staging public base URL is not configured"
+
+
+@pytest.mark.asyncio
+async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
+    monkeypatch,
+):
+    staged = {}
+    queued = {}
+
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_stage_mobile_transcription_upload(**kwargs):
+        staged.update(kwargs)
+        return SimpleNamespace(
+            audio_url=(
+                "http://127.0.0.1:8000/api/podcast/"
+                "transcription-artifacts/upload-token"
+            ),
+            file_path="/tmp/upload-token.mp3",
+        )
+
+    async def fake_queue_episode_transcription(**kwargs):
+        queued.update(kwargs)
+        return "pending"
+
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "stage_mobile_transcription_upload",
+        fake_stage_mobile_transcription_upload,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+
+    response = await router.start_mobile_transcription_job(
+        42,
+        request=SimpleNamespace(base_url="http://192.168.0.10:8000/"),
+        file=object(),
+        force=False,
+        user_id="u1",
+        db=object(),
+    )
+
+    assert staged["base_url"] == "http://127.0.0.1:8000"
+    assert queued["audio_url_override"] == (
+        "http://127.0.0.1:8000/api/podcast/transcription-artifacts/upload-token"
+    )
+    assert response.status == "pending"
 
 
 @pytest.mark.asyncio

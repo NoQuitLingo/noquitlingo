@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createInitialMobileLiveCaptionState,
+  reduceMobileLiveCaptionState,
+} from "./liveCaptions";
+
+describe("mobile live caption state", () => {
+  it("turns the stage on when listening starts", () => {
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      { type: "status", status: "listening" },
+    );
+
+    expect(state.status).toBe("listening");
+    expect(state.stageVisible).toBe(true);
+  });
+
+  it("keeps recent final captions separate from partial text", () => {
+    const state = reduceMobileLiveCaptionState(
+      reduceMobileLiveCaptionState(createInitialMobileLiveCaptionState(), {
+        type: "done",
+        text: "The previous sentence.",
+      }),
+      { type: "delta", delta: "current" },
+    );
+
+    expect(state.recentSegments).toEqual(["The previous sentence."]);
+    expect(state.partialText).toBe("current");
+  });
+
+  it("shows unavailable state without enabling the stage", () => {
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      { type: "unavailable", message: "Live CC requires downloaded audio." },
+    );
+
+    expect(state.status).toBe("unavailable");
+    expect(state.stageVisible).toBe(false);
+    expect(state.error).toBe("Live CC requires downloaded audio.");
+  });
+});

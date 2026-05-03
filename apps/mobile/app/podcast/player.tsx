@@ -6,13 +6,19 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { podcastApi } from "@lumoralingo/api";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronDown,
   Play,
@@ -56,10 +62,7 @@ import {
   STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
-import {
-  getPodcastPlayerCollapseFallback,
-  mobileRoutes,
-} from "../../src/navigation/routes";
+import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
 import { getPodcastPlayerStatusLabel } from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
@@ -70,10 +73,13 @@ import {
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
+import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import {
-  getPodcastTranscriptAction,
-  getPodcastTranscriptStartRequirement,
-} from "../../src/features/podcast/transcriptionAction";
+  createInitialMobileLiveCaptionState,
+  reduceMobileLiveCaptionState,
+  type MobileLiveCaptionState,
+} from "../../src/features/podcast/liveCaptions";
+import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
@@ -104,6 +110,77 @@ const formatPlaybackRateLabel = (rate: number) => {
   return `${normalizedRate.toFixed(fractionDigits)}x`;
 };
 
+function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
+  return (
+    <>
+      <View
+        className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden"
+        style={STYLE_BORDER_DEFAULT}
+      >
+        {episode.image_url ? (
+          <Image
+            source={{ uri: episode.image_url }}
+            resizeMode="cover"
+            className="w-full h-full"
+          />
+        ) : (
+          <View
+            className="h-full w-full items-center justify-center"
+            style={STYLE_PLAYER_COVER_FALLBACK}
+          >
+            <Music size={44} color="#6b7280" />
+          </View>
+        )}
+      </View>
+
+      <View className="w-full mb-8">
+        <Text
+          className="text-text-primary text-2xl font-bold font-serif text-center mb-2"
+          numberOfLines={2}
+        >
+          {episode.title}
+        </Text>
+        <Text className="text-text-secondary text-sm text-center" numberOfLines={1}>
+          Podcast Episode
+        </Text>
+      </View>
+    </>
+  );
+}
+
+function LiveCaptionStage({
+  episodeTitle,
+  liveCaptions,
+}: {
+  episodeTitle: string;
+  liveCaptions: MobileLiveCaptionState;
+}) {
+  const previousCaption = liveCaptions.recentSegments.at(-1);
+  const currentCaption = liveCaptions.partialText || "Listening...";
+
+  return (
+    <View
+      className="mb-8 w-full min-h-[320px] justify-center rounded-3xl border px-5 py-6"
+      style={[STYLE_BORDER_DEFAULT, { backgroundColor: "#111827" }]}
+    >
+      <Text className="mb-4 text-center text-[10px] font-bold uppercase tracking-widest text-white/70">
+        Live CC
+      </Text>
+      {previousCaption ? (
+        <Text className="mb-3 text-center text-sm leading-5 text-white/60" numberOfLines={2}>
+          {previousCaption}
+        </Text>
+      ) : null}
+      <Text className="text-center text-3xl font-bold leading-10 text-white" numberOfLines={4}>
+        {currentCaption}
+      </Text>
+      <Text className="mt-5 text-center text-xs text-white/50" numberOfLines={1}>
+        {episodeTitle}
+      </Text>
+    </View>
+  );
+}
+
 export default function PodcastPlayerScreen() {
   const { episodeId, resume, returnTo } = useLocalSearchParams<{
     episodeId: string;
@@ -123,6 +200,12 @@ export default function PodcastPlayerScreen() {
     "success" | "error" | "info"
   >("success");
   const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
+  // Live CC stays unavailable until mobile has a real audio transport for captions.
+  const [liveCaptions] = useReducer(
+    reduceMobileLiveCaptionState,
+    undefined,
+    createInitialMobileLiveCaptionState,
+  );
   const [transcriptStatusOverride, setTranscriptStatusOverride] = useState<
     string | null
   >(null);
@@ -261,6 +344,24 @@ export default function PodcastPlayerScreen() {
       isMountedRef.current && activeEpisodeIdRef.current === requestEpisodeId,
     [],
   );
+
+  const { openIntensiveListening } = usePodcastIntensiveListeningAction({
+    podcastScopeKey: scopeKey,
+    transcriptStatusByEpisodeId:
+      transcriptStatusOverride !== null
+        ? { [id]: transcriptStatusOverride }
+        : undefined,
+    upsertEpisodeTranscriptStatus: (episodeId, status) => {
+      if (episodeId === id) {
+        setTranscriptStatusOverride(status);
+      }
+    },
+    isStillActive: isActivePlayerRequest,
+    onStartingChange: setIsTranscriptionStarting,
+    onTranscriptStatusPolled: () => {
+      void refetchEpisode();
+    },
+  });
 
   useEffect(() => {
     const resolved = resolveTranscriptStatus(
@@ -476,98 +577,7 @@ export default function PodcastPlayerScreen() {
   const handleTranscriptAction = async () => {
     collapseSpeedControl();
     if (!displayEpisode) return;
-    const actionEpisodeId = id;
-
-    const action = getPodcastTranscriptAction(
-      transcriptStatusOverride || displayEpisode.transcript_status,
-    );
-
-    if (action.kind === "open") {
-      router.push(mobileRoutes.unifiedPlayer("podcast", id) as never);
-      return;
-    }
-
-    if (action.disabled) {
-      Alert.alert(
-        "Transcription in progress",
-        "Please wait for the transcript to complete.",
-      );
-      return;
-    }
-
-    if (!scopeKey) {
-      Alert.alert("Preparing account", "Podcast downloads are still loading.");
-      return;
-    }
-
-    let downloadedAudio = download;
-    const startRequirement = getPodcastTranscriptStartRequirement({
-      action,
-      hasDownloadedAudio: Boolean(downloadedAudio?.localPath),
-      hasActiveDownload: Boolean(activeDownload),
-    });
-
-    if (startRequirement === "wait-for-download") {
-      Alert.alert(
-        "Download in progress",
-        "Transcription will be available after the audio download finishes.",
-      );
-      return;
-    }
-
-    try {
-      setIsTranscriptionStarting(true);
-      if (startRequirement === "download-first") {
-        await downloadService.downloadEpisode(displayEpisode);
-        if (!isActivePlayerRequest(actionEpisodeId)) {
-          return;
-        }
-        downloadedAudio = getScopedPodcastDownload(
-          useDownloadStore.getState().downloads,
-          id,
-          scopeKey,
-        );
-      }
-
-      if (!downloadedAudio?.localPath) {
-        throw new Error("Downloaded podcast audio is unavailable");
-      }
-
-      setTranscriptStatusOverride("pending");
-      const response = await podcastApi.startMobileTranscriptionJob(id, {
-        fileUri: downloadedAudio.localPath,
-        fileName: `${id}.mp3`,
-        mimeType: "audio/mpeg",
-        force: action.force,
-      });
-      if (!isActivePlayerRequest(actionEpisodeId)) {
-        return;
-      }
-      const nextStatus = resolveTranscriptStatus(response.status);
-      setTranscriptStatusOverride(nextStatus);
-      void refetchEpisode();
-
-      if (nextStatus === "completed") {
-        router.push(mobileRoutes.unifiedPlayer("podcast", id) as never);
-        return;
-      }
-
-      Alert.alert(
-        action.kind === "retry" ? "Retry Queued" : "Transcription Queued",
-        "The transcript will appear here when it is ready.",
-      );
-    } catch (error) {
-      if (!isActivePlayerRequest(actionEpisodeId)) {
-        return;
-      }
-      console.error(error);
-      setTranscriptStatusOverride("failed");
-      Alert.alert("Failed", "Could not start transcription.");
-    } finally {
-      if (isActivePlayerRequest(actionEpisodeId)) {
-        setIsTranscriptionStarting(false);
-      }
-    }
+    await openIntensiveListening(displayEpisode);
   };
 
   const handleCollapse = () => {
@@ -626,42 +636,14 @@ export default function PodcastPlayerScreen() {
       </View>
 
       <View className="flex-1 justify-center items-center px-8">
-        {/* Artwork */}
-        <View
-          className="w-64 h-64 rounded-2xl bg-bg-surface border border-border-default shadow-xl mb-8 overflow-hidden"
-          style={STYLE_BORDER_DEFAULT}
-        >
-          {displayEpisode.image_url ? (
-            <Image
-              source={{ uri: displayEpisode.image_url }}
-              resizeMode="cover"
-              className="w-full h-full"
-            />
-          ) : (
-            <View
-              className="h-full w-full items-center justify-center"
-              style={STYLE_PLAYER_COVER_FALLBACK}
-            >
-              <Music size={44} color="#6b7280" />
-            </View>
-          )}
-        </View>
-
-        {/* Info */}
-        <View className="w-full mb-8">
-          <Text
-            className="text-text-primary text-2xl font-bold font-serif text-center mb-2"
-            numberOfLines={2}
-          >
-            {displayEpisode.title}
-          </Text>
-          <Text
-            className="text-text-secondary text-sm text-center"
-            numberOfLines={1}
-          >
-            Podcast Episode
-          </Text>
-        </View>
+        {liveCaptions.stageVisible ? (
+          <LiveCaptionStage
+            episodeTitle={displayEpisode.title}
+            liveCaptions={liveCaptions}
+          />
+        ) : (
+          <ArtworkTitleStage episode={displayEpisode} />
+        )}
 
         <TouchableOpacity
           accessibilityRole="button"

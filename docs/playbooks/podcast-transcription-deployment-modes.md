@@ -37,6 +37,8 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 
 Critical rule: `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by whoever executes ASR, not necessarily by the mobile app.
 
+Default rule: when no remote transcription worker/provider is configured, mobile upload transcription defaults to `http://127.0.0.1:8000` for local single-backend ASR. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+
 ## Mode A: All-Local Single Backend
 
 Use this when a real user runs LumoraLingo on their own computer, exposes it to their phone through a tunnel, and the same backend process also runs ASR.
@@ -57,6 +59,7 @@ TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=
 TRANSCRIPTION_REMOTE_API_KEY=
 
+# Optional in this mode; this is the built-in default when unset.
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=http://127.0.0.1:8000
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```

@@ -59,7 +59,10 @@ import {
   STYLE_TINT_SUCCESS,
 } from "./podcastStyles";
 import { getEpisodeCardPresentation } from "./episodeCardPresentation";
-import { getPodcastTranscriptAction } from "../../features/podcast/transcriptionAction";
+import {
+  getPodcastTranscriptAction,
+  isPodcastTranscriptActionPressDisabled,
+} from "../../features/podcast/transcriptionAction";
 
 interface Props {
   data: FeedDetailResponse;
@@ -374,7 +377,7 @@ const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
         onIntensiveEpisode(item);
       },
       style: transcriptMeta.actionStyle,
-      disabled: transcriptAction.disabled,
+      disabled: isPodcastTranscriptActionPressDisabled(transcriptAction),
     });
   }
 

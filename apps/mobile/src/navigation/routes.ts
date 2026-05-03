@@ -90,8 +90,6 @@ export const mobileRoutes = Object.freeze({
       ...(returnTo ? { returnTo } : {}),
     },
   }),
-  podcastIntensive: (episodeId: string | number) =>
-    withQuery("/podcast/intensive", { episodeId }),
   audiobookLibrary: () => "/audiobook",
   audiobookDetail: (bookId: string) => `/audiobook/${toPathSegment(bookId)}`,
   audiobookPlayer: (bookId: string) =>
@@ -128,5 +126,5 @@ export const isTabNavigatorPath = (pathname: string) =>
 
 export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
-  pathname.includes("/podcast/intensive") ||
+  pathname.startsWith("/player/") ||
   pathname.startsWith("/auth/");

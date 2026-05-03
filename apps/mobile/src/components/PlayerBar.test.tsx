@@ -5,6 +5,16 @@ import { usePodcastStore } from "@lumoralingo/store";
 
 vi.stubGlobal("React", React);
 
+const routerMock = vi.hoisted(() => ({
+  push: vi.fn(),
+}));
+
+const audioServiceMock = vi.hoisted(() => ({
+  pause: vi.fn(),
+  resume: vi.fn(),
+  unload: vi.fn(),
+}));
+
 vi.mock("react-native", async () => {
   const React = await import("react");
 
@@ -28,7 +38,7 @@ vi.mock("react-native", async () => {
 
 vi.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => routerMock,
 }));
 
 vi.mock("lucide-react-native", () => ({
@@ -39,11 +49,7 @@ vi.mock("lucide-react-native", () => ({
 }));
 
 vi.mock("../services/AudioService", () => ({
-  audioService: {
-    pause: vi.fn(),
-    resume: vi.fn(),
-    unload: vi.fn(),
-  },
+  audioService: audioServiceMock,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -90,6 +96,10 @@ describe("PlayerBar podcast loading state", () => {
       store.setIsPlaying(false);
       store.setBuffering(true);
     });
+    routerMock.push.mockClear();
+    audioServiceMock.pause.mockClear();
+    audioServiceMock.resume.mockClear();
+    audioServiceMock.unload.mockClear();
   });
 
   it("shows loading instead of paused while the current episode is buffering", () => {
@@ -131,5 +141,23 @@ describe("PlayerBar podcast loading state", () => {
     expect(tree.root.findAllByType("ActivityIndicator").length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("closes without triggering playback or opening the player", () => {
+    const tree = renderTree(<PlayerBar />);
+
+    const closeButton = tree.root.findByProps({
+      accessibilityLabel: "Close podcast mini player",
+    });
+
+    act(() => {
+      closeButton.props.onPress();
+    });
+
+    expect(audioServiceMock.unload).toHaveBeenCalledTimes(1);
+    expect(audioServiceMock.pause).not.toHaveBeenCalled();
+    expect(audioServiceMock.resume).not.toHaveBeenCalled();
+    expect(routerMock.push).not.toHaveBeenCalled();
+    expect(usePodcastStore.getState().currentEpisode).toBeNull();
   });
 });

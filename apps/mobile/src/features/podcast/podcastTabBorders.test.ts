@@ -10,7 +10,6 @@ const sourcePaths = [
   "app/podcast/playlists.tsx",
   "app/podcast/playlist/[playlistId].tsx",
   "app/podcast/opml.tsx",
-  "app/podcast/intensive.tsx",
   "src/components/podcast/PodcastDetailView.tsx",
 ];
 
