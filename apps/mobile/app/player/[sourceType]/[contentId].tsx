@@ -6,6 +6,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -56,6 +57,7 @@ import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
 import {
   type BookmarkedSentence,
+  type LookupItem,
   type PodcastReviewUnclearMark,
   type SegmentItem,
   type StudyBasketItem,
@@ -73,9 +75,7 @@ import {
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   CollocationPanel,
-  FocusUnclearPanel,
-  SavedSentencesPanel,
-  StudyBasketPanel,
+  StudyBasketDrawerContent,
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { getMobilePlayerModeLabel } from "../../../src/features/player/mobilePlayerLabels";
@@ -93,6 +93,9 @@ interface UnfamiliarItemsResponse {
   }>;
 }
 
+const OPTIMISTIC_AUDIO_STATE_MS = 900;
+const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
+
 export default function UnifiedPlayerRoute() {
   const router = useRouter();
   const { sourceType, contentId } = useLocalSearchParams<{
@@ -104,6 +107,7 @@ export default function UnifiedPlayerRoute() {
     null,
   );
   const [isAudioReady, setIsAudioReady] = useState(false);
+  const [audioLoadFailed, setAudioLoadFailed] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
   const [audioPositionMillis, setAudioPositionMillis] = useState(0);
@@ -115,6 +119,8 @@ export default function UnifiedPlayerRoute() {
     endSeconds: number;
   } | null>(null);
   const [showSessionTools, setShowSessionTools] = useState(false);
+  const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
+  const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
 
   const soundRef = useRef<Audio.Sound | null>(null);
   const replayTransitionRef = useRef(false);
@@ -125,7 +131,16 @@ export default function UnifiedPlayerRoute() {
   const wasAudioPlayingBeforeInspectRef = useRef(false);
   const inspectorOpenRef = useRef(false);
   const audioPositionSecondsRef = useRef(0);
+  const audioDurationMillisRef = useRef(1);
   const isAudioPlayingRef = useRef(false);
+  const optimisticPlaybackRef = useRef<{
+    isPlaying: boolean;
+    until: number;
+  } | null>(null);
+  const optimisticSeekRef = useRef<{
+    positionMillis: number;
+    until: number;
+  } | null>(null);
 
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
@@ -224,6 +239,12 @@ export default function UnifiedPlayerRoute() {
       source_type: normalizedSourceType,
       content_id: contentId,
     });
+  }, [contentId, normalizedSourceType]);
+
+  useEffect(() => {
+    setLookupItems([]);
+    setShowSessionTools(false);
+    setShowStudyBasketDrawer(false);
   }, [contentId, normalizedSourceType]);
 
   useEffect(() => {
@@ -402,10 +423,26 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, currentAudioSeconds],
   );
   const actionSegment = selectedSegment ?? activeSegment;
+  const visualActiveSegmentId = selectedSegmentId ?? activeSegment?.id ?? null;
+
+  useEffect(() => {
+    if (!selectedSegmentId) return;
+    if (!selectedSegment) {
+      setSelectedSegmentId(null);
+      return;
+    }
+    if (activeSegment?.id === selectedSegmentId) {
+      setSelectedSegmentId(null);
+    }
+  }, [activeSegment?.id, selectedSegment, selectedSegmentId]);
 
   useEffect(() => {
     audioPositionSecondsRef.current = currentAudioSeconds;
   }, [currentAudioSeconds]);
+
+  useEffect(() => {
+    audioDurationMillisRef.current = audioDurationMillis;
+  }, [audioDurationMillis]);
 
   useEffect(() => {
     isAudioPlayingRef.current = isAudioPlaying;
@@ -433,9 +470,22 @@ export default function UnifiedPlayerRoute() {
   const seekAudio = useCallback(
     async (seconds: number, reason: "manual" | "replay" = "manual") => {
       if (!soundRef.current) return;
-      const maxMillis = Math.max(audioDurationMillis, 1);
+      const maxMillis = Math.max(audioDurationMillisRef.current, 1);
       const nextMillis = clamp(seconds * 1000, 0, maxMillis);
-      await soundRef.current.setPositionAsync(nextMillis);
+      setAudioPositionMillis(nextMillis);
+      audioPositionSecondsRef.current = nextMillis / 1000;
+      setIsAudioBuffering(false);
+      optimisticSeekRef.current = {
+        positionMillis: nextMillis,
+        until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
+      };
+
+      try {
+        await soundRef.current.setPositionAsync(nextMillis);
+      } catch (seekError) {
+        optimisticSeekRef.current = null;
+        console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
+      }
       if (reason === "manual") {
         setActiveReplayInfo(null);
         trackEvent({
@@ -448,7 +498,7 @@ export default function UnifiedPlayerRoute() {
         });
       }
     },
-    [audioDurationMillis, contentId, normalizedSourceType],
+    [contentId, normalizedSourceType],
   );
 
   const toggleAudioPlay = useCallback(async () => {
@@ -456,7 +506,19 @@ export default function UnifiedPlayerRoute() {
       return;
     }
     if (isAudioPlaying) {
-      await soundRef.current.pauseAsync();
+      setIsAudioPlaying(false);
+      isAudioPlayingRef.current = false;
+      setIsAudioBuffering(false);
+      optimisticPlaybackRef.current = {
+        isPlaying: false,
+        until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
+      };
+      await soundRef.current.pauseAsync().catch((pauseError) => {
+        optimisticPlaybackRef.current = null;
+        setIsAudioPlaying(true);
+        isAudioPlayingRef.current = true;
+        console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
+      });
       trackEvent({
         event_name: "unified_player_pause",
         module: "player",
@@ -468,7 +530,19 @@ export default function UnifiedPlayerRoute() {
       return;
     }
 
-    await soundRef.current.playAsync();
+    setIsAudioPlaying(true);
+    isAudioPlayingRef.current = true;
+    setIsAudioBuffering(false);
+    optimisticPlaybackRef.current = {
+      isPlaying: true,
+      until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
+    };
+    await soundRef.current.playAsync().catch((playError) => {
+      optimisticPlaybackRef.current = null;
+      setIsAudioPlaying(false);
+      isAudioPlayingRef.current = false;
+      console.warn("[UnifiedPlayer] Failed to play audio:", playError);
+    });
     trackEvent({
       event_name: "unified_player_play",
       module: "player",
@@ -496,10 +570,14 @@ export default function UnifiedPlayerRoute() {
       }
 
       setIsAudioReady(false);
+      setAudioLoadFailed(false);
       setIsAudioBuffering(true);
       setAudioPositionMillis(0);
       setAudioDurationMillis(1);
+      audioDurationMillisRef.current = 1;
       setIsAudioPlaying(false);
+      optimisticPlaybackRef.current = null;
+      optimisticSeekRef.current = null;
 
       try {
         const { sound } = await Audio.Sound.createAsync(
@@ -508,9 +586,47 @@ export default function UnifiedPlayerRoute() {
           (status) => {
             if (!status.isLoaded) return;
             if (cancelled) return;
-            setIsAudioPlaying(status.isPlaying);
-            setIsAudioBuffering(status.isBuffering);
-            setAudioPositionMillis(status.positionMillis);
+            const now = Date.now();
+            const playbackOverride = optimisticPlaybackRef.current;
+            if (playbackOverride) {
+              if (
+                playbackOverride.isPlaying === status.isPlaying ||
+                now > playbackOverride.until
+              ) {
+                optimisticPlaybackRef.current = null;
+                setIsAudioPlaying(status.isPlaying);
+                isAudioPlayingRef.current = status.isPlaying;
+              } else {
+                setIsAudioPlaying(playbackOverride.isPlaying);
+                isAudioPlayingRef.current = playbackOverride.isPlaying;
+              }
+            } else {
+              setIsAudioPlaying(status.isPlaying);
+              isAudioPlayingRef.current = status.isPlaying;
+            }
+            const keepOptimisticControlState =
+              Boolean(playbackOverride && now <= playbackOverride.until) ||
+              Boolean(optimisticSeekRef.current && now <= optimisticSeekRef.current.until);
+            setIsAudioBuffering(
+              keepOptimisticControlState ? false : status.isBuffering,
+            );
+            const seekOverride = optimisticSeekRef.current;
+            if (seekOverride) {
+              const reachedSeekTarget =
+                Math.abs(status.positionMillis - seekOverride.positionMillis) < 450;
+              if (reachedSeekTarget || now > seekOverride.until) {
+                optimisticSeekRef.current = null;
+                setAudioPositionMillis(status.positionMillis);
+                audioPositionSecondsRef.current = status.positionMillis / 1000;
+              } else {
+                setAudioPositionMillis(seekOverride.positionMillis);
+                audioPositionSecondsRef.current = seekOverride.positionMillis / 1000;
+              }
+            } else {
+              setAudioPositionMillis(status.positionMillis);
+              audioPositionSecondsRef.current = status.positionMillis / 1000;
+            }
+            audioDurationMillisRef.current = status.durationMillis || 1;
             setAudioDurationMillis(status.durationMillis || 1);
           },
         );
@@ -526,6 +642,7 @@ export default function UnifiedPlayerRoute() {
       } catch {
         if (cancelled) return;
         setIsAudioReady(false);
+        setAudioLoadFailed(true);
         setIsAudioBuffering(false);
       }
     };
@@ -723,6 +840,50 @@ export default function UnifiedPlayerRoute() {
     return next;
   }, [activeWordbookSet, adjustedSegments]);
 
+  const trackLookupItem = useCallback(
+    (lookupText: string, segment: SegmentItem) => {
+      if (!normalizedSourceType || !contentId) return;
+      const normalized = lookupText.toLowerCase().trim();
+      if (!normalized) return;
+
+      const kind: LookupItem["kind"] = normalized.includes(" ")
+        ? "phrase"
+        : "word";
+      const key = `${kind}:${normalized}`;
+      const sourceId = `${normalizedSourceType}:${contentId}:${Math.max(0, segment.segmentIndex)}`;
+
+      setLookupItems((prev) => {
+        const existingIndex = prev.findIndex((item) => item.key === key);
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          const existing = next[existingIndex];
+          next[existingIndex] = {
+            ...existing,
+            sentence: segment.text || existing.sentence,
+            sentenceIndex: segment.segmentIndex,
+            sourceId,
+            count: existing.count + 1,
+          };
+          return next;
+        }
+
+        return [
+          {
+            key,
+            kind,
+            text: normalized,
+            sentence: segment.text || "",
+            sentenceIndex: segment.segmentIndex,
+            sourceId,
+            count: 1,
+          },
+          ...prev,
+        ];
+      });
+    },
+    [contentId, normalizedSourceType],
+  );
+
   const renderInteractiveSegmentText = useCallback(
     (segment: SegmentItem, active: boolean) => {
       const rawCollocations = getCollocations(segment.text) || [];
@@ -779,6 +940,7 @@ export default function UnifiedPlayerRoute() {
                   return next;
                 });
               }
+              trackLookupItem(lookupText, segment);
               handleWordClick(lookupText, segment.text);
             }}
             style={getNativeSentenceTokenStyle(span.variant)}
@@ -795,6 +957,7 @@ export default function UnifiedPlayerRoute() {
       globalStudyPhraseSet,
       globalStudyWordSet,
       handleWordClick,
+      trackLookupItem,
     ],
   );
 
@@ -1260,6 +1423,44 @@ export default function UnifiedPlayerRoute() {
     });
   };
 
+  const toggleSegmentBookmark = useCallback(
+    (targetSegment: SegmentItem) => {
+      const exists = bookmarkedSentences.some(
+        (item) => item.id === targetSegment.id,
+      );
+
+      setBookmarkedSentences((prev) => {
+        if (prev.some((item) => item.id === targetSegment.id)) {
+          return prev.filter((item) => item.id !== targetSegment.id);
+        }
+        return [
+          {
+            id: targetSegment.id,
+            text: targetSegment.text,
+            startTime: targetSegment.startTime,
+            endTime: targetSegment.endTime,
+            segmentIndex: targetSegment.segmentIndex,
+          },
+          ...prev,
+        ];
+      });
+
+      trackEvent({
+        event_name: "unified_player_bookmark_toggle",
+        module: "player",
+        action: exists ? "bookmark_remove" : "bookmark_add",
+        source_type: normalizedSourceType || undefined,
+        content_id: contentId,
+        position_seconds: targetSegment.startTime,
+        attributes: {
+          segment_id: targetSegment.id,
+          segment_index: targetSegment.segmentIndex,
+        },
+      });
+    },
+    [bookmarkedSentences, contentId, normalizedSourceType, setBookmarkedSentences],
+  );
+
   const onMarkAsKnown = useCallback(
     async (word: string) => {
       const normalized = word.toLowerCase().trim();
@@ -1300,6 +1501,10 @@ export default function UnifiedPlayerRoute() {
   const selectedSegmentBookmarked = actionSegment
     ? bookmarkedSentences.some((item) => item.id === actionSegment.id)
     : false;
+  const bookmarkedSegmentIds = useMemo(
+    () => new Set(bookmarkedSentences.map((item) => item.id)),
+    [bookmarkedSentences],
+  );
   const focusListeningActive = false;
   const shouldHideTranscriptUntilSelected = shouldHideMobileUnifiedPlayerTranscript({
     focusListeningActive,
@@ -1318,6 +1523,9 @@ export default function UnifiedPlayerRoute() {
   const showToolsModal = showSessionTools && modalToolSections.length > 0;
   const fallbackTitle =
     normalizedSourceType === "podcast" ? "Intensive Listening" : "Audiobook";
+  const canShowAudioControls = Boolean(playbackUrl) && !audioLoadFailed;
+  const isAudioPreparing = canShowAudioControls && !isAudioReady;
+  const isAudioControlBusy = isAudioPreparing || isAudioBuffering;
 
   if (!normalizedSourceType || !contentId) {
     return (
@@ -1500,20 +1708,20 @@ export default function UnifiedPlayerRoute() {
         renderItem={({ item: segment }) => (
           <UnifiedPlayerSegmentRow
             segment={segment}
-            selected={
-              segment.id === selectedSegmentId || segment.id === activeSegment?.id
-            }
+            selected={segment.id === visualActiveSegmentId}
+            isBookmarked={bookmarkedSegmentIds.has(segment.id)}
             wordbookHighlights={
               activeWordbookHighlightsBySegmentId[segment.id] ||
-              new Set<string>()
+              EMPTY_WORD_HIGHLIGHTS
             }
             focusListeningTranscriptRevealOnDemand={
               shouldHideTranscriptUntilSelected
             }
             onPress={() => {
               setSelectedSegmentId(segment.id);
-              void seekAudio(segment.startTime);
+                void seekAudio(segment.startTime);
             }}
+            onToggleBookmark={toggleSegmentBookmark}
             renderText={renderInteractiveSegmentText}
           />
         )}
@@ -1528,7 +1736,7 @@ export default function UnifiedPlayerRoute() {
             Now Playing
           </Text>
           <Text className="text-text-primary text-sm font-semibold" numberOfLines={1}>
-            {activeSegment?.text || actionSegment?.text || "Select a transcript line to focus."}
+            {actionSegment?.text || activeSegment?.text || "Select a transcript line to focus."}
           </Text>
         </View>
 
@@ -1547,21 +1755,22 @@ export default function UnifiedPlayerRoute() {
           </Text>
         </View>
 
-        {isAudioReady ? (
+        {canShowAudioControls ? (
           <View className="flex-row items-center justify-center gap-5">
             <TouchableOpacity
               className="w-11 h-11 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
+              disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds - 15)}
             >
-              <SkipBack size={18} color="#4b5563" />
+              <SkipBack size={18} color={isAudioReady ? "#4b5563" : "#9ca3af"} />
             </TouchableOpacity>
             <TouchableOpacity
               className="w-14 h-14 rounded-full bg-accent-primary items-center justify-center"
               onPress={() => void toggleAudioPlay()}
-              disabled={isAudioBuffering}
+              disabled={!isAudioReady || isAudioControlBusy}
             >
-              {isAudioBuffering ? (
+              {isAudioControlBusy ? (
                 <ActivityIndicator size="small" color="#ffffff" />
               ) : isAudioPlaying ? (
                 <Pause size={22} color="#ffffff" />
@@ -1572,9 +1781,10 @@ export default function UnifiedPlayerRoute() {
             <TouchableOpacity
               className="w-11 h-11 rounded-full bg-bg-elevated border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
+              disabled={!isAudioReady}
               onPress={() => void seekAudio(currentAudioSeconds + 15)}
             >
-              <SkipForward size={18} color="#4b5563" />
+              <SkipForward size={18} color={isAudioReady ? "#4b5563" : "#9ca3af"} />
             </TouchableOpacity>
           </View>
         ) : (
@@ -1584,11 +1794,11 @@ export default function UnifiedPlayerRoute() {
         )}
       </View>
 
-      {!showToolsModal ? (
+      {!showStudyBasketDrawer ? (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Open basket drawer"
-          onPress={() => setShowSessionTools(true)}
+          onPress={() => setShowStudyBasketDrawer(true)}
           className="rounded-l-2xl border border-r-0 border-border-default bg-bg-surface px-2 py-2 shadow-lg"
           style={[
             nativeWindFallbacks.borderDefault,
@@ -1609,36 +1819,125 @@ export default function UnifiedPlayerRoute() {
       ) : null}
 
       <Modal
+        visible={showStudyBasketDrawer}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowStudyBasketDrawer(false)}
+      >
+        <View
+          className="flex-1 justify-end"
+          style={{ backgroundColor: "rgba(27, 31, 36, 0.28)" }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close study basket"
+            onPress={() => setShowStudyBasketDrawer(false)}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <View
+            className="bg-bg-base rounded-t-3xl border-x border-t border-border-default overflow-hidden"
+            style={[
+              nativeWindFallbacks.borderDefault,
+              nativeWindFallbacks.borderTopDefault,
+              { maxHeight: "80%", width: "100%", zIndex: 1 },
+            ]}
+          >
+            <View
+              className="flex-row items-center justify-between px-3 py-3 border-b border-border-default"
+              style={nativeWindFallbacks.borderBottomDefault}
+            >
+              <View className="flex-1 pr-3">
+                <Text className="text-text-primary font-bold">Study Basket</Text>
+                <Text className="text-text-muted text-xs" numberOfLines={1}>
+                  Lookups, saved lines, and unclear marks
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowStudyBasketDrawer(false)}
+                className="h-9 w-9 rounded-full bg-bg-surface border border-border-default items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <ArrowLeft size={16} color="#4b5563" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={{
+                paddingHorizontal: 12,
+                paddingTop: 12,
+                paddingBottom: 20,
+              }}
+            >
+              <StudyBasketDrawerContent
+                lookupItems={lookupItems}
+                bookmarkedSentences={bookmarkedSentences}
+                unclearMarks={unclearMarks}
+                onFocusLookup={(item) => {
+                  const target = adjustedSegments.find(
+                    (segment) => segment.segmentIndex === item.sentenceIndex,
+                  );
+                  if (!target) return;
+                  setSelectedSegmentId(target.id);
+                  void seekAudio(target.startTime);
+                }}
+                onRemoveLookup={(key) =>
+                  setLookupItems((prev) => prev.filter((item) => item.key !== key))
+                }
+                onFocusBookmark={(item) => {
+                  setSelectedSegmentId(item.id);
+                  void seekAudio(item.startTime);
+                }}
+                onRemoveBookmark={(id) =>
+                  setBookmarkedSentences((prev) =>
+                    prev.filter((entry) => entry.id !== id),
+                  )
+                }
+                onPlayUnclearMark={(mark) => {
+                  const target = findSegmentForMark(mark);
+                  if (!target) {
+                    Alert.alert("No segment", "Select a transcript segment to replay.");
+                    return;
+                  }
+                  void startSegmentReplay(target, target.id);
+                }}
+                onRemoveUnclearMark={removeUnclearMark}
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={showToolsModal}
         transparent
         animationType="fade"
         onRequestClose={() => setShowSessionTools(false)}
       >
         <View
-          className="flex-1 flex-row justify-end"
+          className="flex-1 items-center justify-center px-4"
           style={{ backgroundColor: "rgba(27, 31, 36, 0.28)" }}
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close basket drawer"
+            accessibilityLabel="Close session controls"
             onPress={() => setShowSessionTools(false)}
-            style={{ flex: 1 }}
+            style={StyleSheet.absoluteFillObject}
           />
-          <SafeAreaView
-            className="bg-bg-base rounded-l-3xl border-l border-border-default overflow-hidden"
+          <View
+            className="rounded-3xl border border-border-default bg-bg-base overflow-hidden"
             style={[
-              nativeWindFallbacks.borderLeftDefault,
-              { height: "100%", maxWidth: 360, width: "86%" },
+              nativeWindFallbacks.borderDefault,
+              { maxWidth: 380, width: "100%", zIndex: 1 },
             ]}
           >
             <View
               className="flex-row items-center justify-between px-4 py-3 border-b border-border-default"
               style={nativeWindFallbacks.borderBottomDefault}
             >
-              <View>
-                <Text className="text-text-primary font-bold">Basket</Text>
-                <Text className="text-text-muted text-xs">
-                  Lookups, saved lines, unclear marks, and session controls
+              <View className="flex-1 pr-3">
+                <Text className="text-text-primary font-bold">Session</Text>
+                <Text className="text-text-muted text-xs" numberOfLines={1}>
+                  Additional listening controls
                 </Text>
               </View>
               <TouchableOpacity
@@ -1650,150 +1949,21 @@ export default function UnifiedPlayerRoute() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }}>
-              {modalToolSections.includes("subtitleOffset") ? (
-                <View
-                  className="bg-bg-surface border border-border-default rounded-xl p-4 mb-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <View className="flex-row items-center justify-between mb-2">
-                    <Text className="text-text-primary font-semibold">
-                      Subtitle Offset
-                    </Text>
-                    <Settings2 size={14} color="#6b7280" />
-                  </View>
-                  <Text className="text-text-muted text-xs mb-3">
-                    Current: {subtitleOffsetSeconds >= 0 ? "+" : ""}
-                    {subtitleOffsetSeconds.toFixed(1)}s
-                  </Text>
-                  <View className="flex-row gap-2">
-                    <TouchableOpacity
-                      className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() =>
-                        setSubtitleOffsetSeconds(
-                          clamp(subtitleOffsetSeconds - 0.1, -5, 5),
-                        )
-                      }
-                    >
-                      <Text className="text-text-secondary text-xs font-bold uppercase">
-                        -0.1s
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() => setSubtitleOffsetSeconds(0)}
-                    >
-                      <Text className="text-text-secondary text-xs font-bold uppercase">
-                        Reset
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      className="px-3 py-2 rounded-lg bg-bg-elevated border border-border-default"
-                      style={nativeWindFallbacks.borderDefault}
-                      onPress={() =>
-                        setSubtitleOffsetSeconds(
-                          clamp(subtitleOffsetSeconds + 0.1, -5, 5),
-                        )
-                      }
-                    >
-                      <Text className="text-text-secondary text-xs font-bold uppercase">
-                        +0.1s
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : null}
-
-              {modalToolSections.includes("focusUnclear") ? (
-                <FocusUnclearPanel
-                  unclearMarkAutoReplayCount={unclearMarkAutoReplayCount}
-                  focusListeningQuickMarkEnabled={focusListeningQuickMarkEnabled}
-                  normalizedSourceType={normalizedSourceType}
-                  unclearMarks={unclearMarks}
-                  enqueuePodcastReviewPending={enqueuePodcastReviewMutation.isPending}
-                  onEnqueuePodcastReview={() => enqueuePodcastReviewMutation.mutate()}
-                  onMarkUnclear={markUnclear}
-                  onFocusReplay={async () => {
-                    const targetSegment = actionSegment;
-                    if (!targetSegment) {
-                      Alert.alert("No selection", "Select a sentence first.");
-                      return;
-                    }
-                    await startSegmentReplay(targetSegment, targetSegment.id, false);
-                  }}
-                  onReplayNextUnclear={replayNextUnclear}
-                  onSetUnclearMarkAutoReplayCount={setUnclearMarkAutoReplayCount}
-                  onClearUnclearMarks={clearUnclearMarks}
-                  findSegmentForMark={findSegmentForMark}
-                  onMissingSegment={
-                    normalizedSourceType === "audiobook" ? openAudiobookPlayer : undefined
-                  }
-                  startSegmentReplay={startSegmentReplay}
-                  removeUnclearMark={removeUnclearMark}
-                />
-              ) : null}
-
+            <ScrollView
+              contentContainerStyle={{
+                paddingHorizontal: 12,
+                paddingTop: 12,
+                paddingBottom: 8,
+              }}
+            >
               {modalToolSections.includes("collocations") ? (
                 <CollocationPanel
                   collocationDisplayLevel={collocationDisplayLevel}
                   onChange={setCollocationDisplayLevel}
                 />
               ) : null}
-
-              {modalToolSections.includes("studyBasket") ? (
-                <StudyBasketPanel
-                  studyBasket={studyBasket}
-                  bookmarkedSentencesCount={bookmarkedSentences.length}
-                  selectedSegmentBookmarked={selectedSegmentBookmarked}
-                  activeWordbookSet={activeWordbookSet}
-                  addToReviewPending={addToReviewMutation.isPending}
-                  addCollectedToReviewPending={addCollectedToReviewMutation.isPending}
-                  onAddSelectionToBasket={addSelectionToBasket}
-                  onToggleSelectedBookmark={toggleSelectedBookmark}
-                  onAddCollectedToReview={() => addCollectedToReviewMutation.mutate()}
-                  onAddItemToReview={(item) =>
-                    addToReviewMutation.mutate({
-                      text: item.text,
-                      segmentIndex: item.segmentIndex,
-                    })
-                  }
-                  onFocusItem={(item) => {
-                    setSelectedSegmentId(item.id);
-                    void seekAudio(item.startTime);
-                  }}
-                  onClearStudyBasket={() => setStudyBasket([])}
-                  onRemoveStudyBasketItem={(id) =>
-                    setStudyBasket((prev) => prev.filter((entry) => entry.id !== id))
-                  }
-                />
-              ) : null}
-
-              {modalToolSections.includes("savedSentences") ? (
-                <SavedSentencesPanel
-                  bookmarkedSentences={bookmarkedSentences}
-                  activeWordbookSet={activeWordbookSet}
-                  addToReviewPending={addToReviewMutation.isPending}
-                  onAddItemToReview={(item) =>
-                    addToReviewMutation.mutate({
-                      text: item.text,
-                      segmentIndex: item.segmentIndex,
-                    })
-                  }
-                  onFocusItem={(item) => {
-                    setSelectedSegmentId(item.id);
-                    void seekAudio(item.startTime);
-                  }}
-                  onRemoveBookmark={(id) =>
-                    setBookmarkedSentences((prev) =>
-                      prev.filter((entry) => entry.id !== id),
-                    )
-                  }
-                />
-              ) : null}
             </ScrollView>
-          </SafeAreaView>
+          </View>
         </View>
       </Modal>
 

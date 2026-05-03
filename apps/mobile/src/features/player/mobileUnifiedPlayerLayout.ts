@@ -3,14 +3,9 @@ import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 export type MobileUnifiedPlayerPrimarySection = "playback";
 
 export type MobileUnifiedPlayerToolSection =
-  | "subtitleOffset"
-  | "focusUnclear"
-  | "collocations"
-  | "studyBasket"
-  | "savedSentences";
+  | "collocations";
 
 export function getMobileUnifiedPlayerLayout({
-  sourceType,
   showSessionTools,
 }: {
   sourceType: UnifiedSourceType;
@@ -21,13 +16,7 @@ export function getMobileUnifiedPlayerLayout({
   modalToolSections: MobileUnifiedPlayerToolSection[];
 } {
   const toolSections: MobileUnifiedPlayerToolSection[] = showSessionTools
-    ? [
-        "subtitleOffset",
-        "focusUnclear",
-        "collocations",
-        "studyBasket",
-        "savedSentences",
-      ]
+    ? ["collocations"]
     : [];
 
   return {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Bookmark, Plus, Repeat, Trash2 } from "lucide-react-native";
 
@@ -10,6 +10,7 @@ import { colorTokens } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
   type BookmarkedSentence,
+  type LookupItem,
   type SegmentItem,
   type StudyBasketItem,
   type UnifiedSourceType,
@@ -46,6 +47,186 @@ const transcriptRowStyles = StyleSheet.create({
     flexWrap: "wrap",
   },
 });
+
+function formatStudyBasketTime(seconds: number | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+function EmptyBasketSection({ children }: { children: string }) {
+  return <Text className="text-text-muted text-xs">{children}</Text>;
+}
+
+export function StudyBasketDrawerContent({
+  lookupItems,
+  bookmarkedSentences,
+  unclearMarks,
+  onFocusLookup,
+  onRemoveLookup,
+  onFocusBookmark,
+  onRemoveBookmark,
+  onPlayUnclearMark,
+  onRemoveUnclearMark,
+}: {
+  lookupItems: LookupItem[];
+  bookmarkedSentences: BookmarkedSentence[];
+  unclearMarks: UnclearMark[];
+  onFocusLookup: (item: LookupItem) => void;
+  onRemoveLookup: (key: string) => void;
+  onFocusBookmark: (item: BookmarkedSentence) => void;
+  onRemoveBookmark: (id: string) => void;
+  onPlayUnclearMark: (mark: UnclearMark) => void;
+  onRemoveUnclearMark: (id: string) => void;
+}) {
+  return (
+    <View className="gap-4">
+      <Text className="text-text-muted text-xs leading-5">
+        Collect lookup history, saved lines, and unclear marks while you study.
+      </Text>
+
+      <View>
+        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
+          Lookups ({lookupItems.length})
+        </Text>
+        {lookupItems.length === 0 ? (
+          <EmptyBasketSection>
+            Click words/collocations in active subtitle lines.
+          </EmptyBasketSection>
+        ) : null}
+        {lookupItems.map((item) => (
+          <View
+            key={item.key}
+            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-1 min-w-0">
+                <Text
+                  className="text-text-primary text-sm font-medium"
+                  numberOfLines={1}
+                >
+                  {item.text}
+                  {item.count > 1 ? ` x${item.count}` : ""}
+                </Text>
+                <Text
+                  className="text-text-muted text-[10px] mt-1"
+                  numberOfLines={2}
+                >
+                  {item.sentence || "(No context sentence)"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+                onPress={() => onRemoveLookup(item.key)}
+              >
+                <Trash2 size={12} color="#B8B8B8" />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => onFocusLookup(item)}
+            >
+              <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                Focus
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+
+      <View>
+        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
+          Saved Sentences ({bookmarkedSentences.length})
+        </Text>
+        {bookmarkedSentences.length === 0 ? (
+          <EmptyBasketSection>
+            Bookmark useful subtitle sentences first.
+          </EmptyBasketSection>
+        ) : null}
+        {bookmarkedSentences.map((item) => (
+          <View
+            key={item.id}
+            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <View className="flex-row items-start justify-between gap-2">
+              <Text className="flex-1 text-text-secondary text-sm leading-5">
+                {item.text}
+              </Text>
+              <TouchableOpacity
+                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+                onPress={() => onRemoveBookmark(item.id)}
+              >
+                <Trash2 size={12} color="#B8B8B8" />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => onFocusBookmark(item)}
+            >
+              <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                Focus
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+
+      <View>
+        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
+          Unclear Marks ({unclearMarks.length})
+        </Text>
+        {unclearMarks.length === 0 ? (
+          <EmptyBasketSection>
+            Mark unclear moments in Focus mode first.
+          </EmptyBasketSection>
+        ) : null}
+        {unclearMarks.map((mark) => (
+          <View
+            key={mark.id}
+            className="mb-2 rounded-lg border border-border-default bg-bg-surface p-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="text-text-muted text-[11px] font-mono">
+                {formatStudyBasketTime(mark.markTime)}
+              </Text>
+              <TouchableOpacity
+                className="h-8 px-2 rounded border border-border-default bg-bg-elevated items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+                onPress={() => onRemoveUnclearMark(mark.id)}
+              >
+                <Trash2 size={12} color="#B8B8B8" />
+              </TouchableOpacity>
+            </View>
+            <Text className="mt-1 text-text-secondary text-sm leading-5">
+              {mark.text || "(No transcript text)"}
+            </Text>
+            <TouchableOpacity
+              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-bg-elevated"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => onPlayUnclearMark(mark)}
+            >
+              <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                Play
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export function FocusUnclearPanel({
   unclearMarkAutoReplayCount,
@@ -519,19 +700,23 @@ export function SavedSentencesPanel({
   );
 }
 
-export function UnifiedPlayerSegmentRow({
+export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   segment,
   selected,
+  isBookmarked,
   wordbookHighlights,
   focusListeningTranscriptRevealOnDemand,
   onPress,
+  onToggleBookmark,
   renderText,
 }: {
   segment: SegmentItem;
   selected: boolean;
+  isBookmarked?: boolean;
   wordbookHighlights: Set<string>;
   focusListeningTranscriptRevealOnDemand: boolean;
   onPress: () => void;
+  onToggleBookmark?: (segment: SegmentItem) => void;
   renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
 }) {
   return (
@@ -557,11 +742,37 @@ export function UnifiedPlayerSegmentRow({
             <View className="h-1.5 w-1.5 rounded-full bg-accent-primary" />
           ) : null}
         </View>
-        {selected ? (
-          <Text className="text-text-muted text-[10px] font-mono">
-            {Math.floor(segment.endTime)}s
-          </Text>
-        ) : null}
+        <View className="flex-row items-center gap-2">
+          {selected ? (
+            <Text className="text-text-muted text-[10px] font-mono">
+              {Math.floor(segment.endTime)}s
+            </Text>
+          ) : null}
+          {onToggleBookmark ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                isBookmarked ? "Remove saved sentence" : "Save sentence"
+              }
+              className="h-7 w-7 rounded-md border bg-bg-surface border-border-default items-center justify-center"
+              style={
+                isBookmarked
+                  ? nativeWindFallbacks.primarySoft
+                  : nativeWindFallbacks.borderDefault
+              }
+              onPress={(event) => {
+                event.stopPropagation();
+                onToggleBookmark(segment);
+              }}
+            >
+              <Bookmark
+                size={13}
+                color={isBookmarked ? "#1b1f24" : "#6b7280"}
+                fill={isBookmarked ? "#1b1f24" : "none"}
+              />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
       {focusListeningTranscriptRevealOnDemand && !selected ? (
         <Text className="text-text-muted text-sm italic">
@@ -583,5 +794,39 @@ export function UnifiedPlayerSegmentRow({
         </View>
       )}
     </TouchableOpacity>
+  );
+}, areUnifiedPlayerSegmentRowPropsEqual);
+
+function areUnifiedPlayerSegmentRowPropsEqual(
+  prev: {
+    segment: SegmentItem;
+    selected: boolean;
+    isBookmarked?: boolean;
+    wordbookHighlights: Set<string>;
+    focusListeningTranscriptRevealOnDemand: boolean;
+    onPress: () => void;
+    onToggleBookmark?: (segment: SegmentItem) => void;
+    renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
+  },
+  next: {
+    segment: SegmentItem;
+    selected: boolean;
+    isBookmarked?: boolean;
+    wordbookHighlights: Set<string>;
+    focusListeningTranscriptRevealOnDemand: boolean;
+    onPress: () => void;
+    onToggleBookmark?: (segment: SegmentItem) => void;
+    renderText?: (segment: SegmentItem, selected: boolean) => ReactNode;
+  },
+) {
+  return (
+    prev.segment === next.segment &&
+    prev.selected === next.selected &&
+    prev.isBookmarked === next.isBookmarked &&
+    prev.wordbookHighlights === next.wordbookHighlights &&
+    prev.focusListeningTranscriptRevealOnDemand ===
+      next.focusListeningTranscriptRevealOnDemand &&
+    prev.onToggleBookmark === next.onToggleBookmark &&
+    prev.renderText === next.renderText
   );
 }

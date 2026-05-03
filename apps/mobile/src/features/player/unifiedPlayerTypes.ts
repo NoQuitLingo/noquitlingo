@@ -8,6 +8,16 @@ export type SegmentItem = {
   segmentIndex: number;
 };
 
+export type LookupItem = {
+  key: string;
+  kind: "word" | "phrase";
+  text: string;
+  sentence: string;
+  sentenceIndex: number;
+  sourceId: string;
+  count: number;
+};
+
 export type UnclearMark = {
   id: string;
   text: string;

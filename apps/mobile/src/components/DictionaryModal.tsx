@@ -3,8 +3,10 @@ import {
   View,
   Text,
   Modal,
+  Pressable,
   TouchableOpacity,
   ScrollView,
+  StyleSheet,
   ActivityIndicator,
 } from "react-native";
 import {
@@ -346,10 +348,17 @@ export function DictionaryModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end bg-black/70">
+      <View className="flex-1 justify-end">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close dictionary popup"
+          onPress={onClose}
+          style={StyleSheet.absoluteFillObject}
+          className="bg-black/70"
+        />
         <View
           className="bg-bg-elevated h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
-          style={nativeWindFallbacks.borderTopDefault}
+          style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }]}
         >
           {/* Modal Header */}
           <View
