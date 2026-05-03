@@ -37,3 +37,11 @@ def test_compose_exposes_mobile_transcription_staging_settings():
         "TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES: "
         "${TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES:-536870912}"
     ) in compose
+
+
+def test_nginx_allows_mobile_transcription_uploads():
+    nginx_conf = Path("deploy/nginx/nginx.conf").read_text(encoding="utf-8")
+
+    assert "client_max_body_size 600M;" in nginx_conf
+    assert "client_body_timeout 300s;" in nginx_conf
+    assert "client_body_timeout 10s;" not in nginx_conf
