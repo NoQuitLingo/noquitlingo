@@ -51,7 +51,7 @@ export const addWavHeaderToBase64 = (
 export const stripWavHeaderFromBase64 = (wavBase64: string): string => {
   const buffer = Buffer.from(wavBase64, "base64");
   // WAV header is usually 44 bytes.
-  // We can verify "RIFF" and "WAVE" but for simplicity we assume 44 bytes if recorded via expo-av with known settings.
+  // We can verify "RIFF" and "WAVE" but the mobile voice recorder writes the standard 44-byte WAV header.
   if (buffer.length <= 44) return "";
   return buffer.slice(44).toString("base64");
 };

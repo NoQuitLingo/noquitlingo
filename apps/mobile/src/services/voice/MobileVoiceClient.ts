@@ -1,4 +1,11 @@
-import { Audio } from "expo-av";
+import {
+  createAudioPlayer,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioRecorder,
+  type AudioStatus,
+} from "expo-audio";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { createBackendResolver } from "@lumoralingo/shared";
 import { authService } from "@lumoralingo/api";
@@ -11,6 +18,10 @@ import {
 } from "expo-file-system/legacy";
 import { addWavHeaderToBase64, OUTPUT_SAMPLE_RATE } from "./audioUtils";
 import { Platform } from "react-native";
+import {
+  createMobileAudioRecorder,
+  MOBILE_VOICE_RECORDING_OPTIONS,
+} from "../../utils/mobileAudio";
 
 interface VoiceConfig {
   voiceName: string;
@@ -32,48 +43,23 @@ interface VoiceEvent {
 
 export class MobileVoiceClient {
   private ws: WebSocket | null = null;
-  private recording: Audio.Recording | null = null;
+  private recording: AudioRecorder | null = null;
   private isConnected = false;
   private listeners: VoiceCallback[] = [];
   private audioQueue: string[] = []; // Paths to play
   private isPlaying = false;
-  private currentSound: Audio.Sound | null = null;
-
-  // Configuration for recording (Cross-platform)
-  // We use AAC for Android (efficient, supported by Gemini) and PCM for iOS (standard)
-  // Actually, let's use AAC/M4A for both to save bandwidth if Gemini supports it.
-  // Gemini Live supports: audio/pcm, audio/wav, audio/mp3, audio/mpeg, audio/aac, audio/ogg, audio/flac.
-  private recordingOptions: Audio.RecordingOptions = {
-    android: {
-      extension: ".m4a",
-      outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-      audioEncoder: Audio.AndroidAudioEncoder.AAC,
-      sampleRate: 16000,
-      numberOfChannels: 1,
-      bitRate: 32000,
-    },
-    ios: {
-      extension: ".wav", // iOS likes WAV/PCM
-      audioQuality: Audio.IOSAudioQuality.MEDIUM,
-      sampleRate: 16000,
-      numberOfChannels: 1,
-      bitRate: 32000,
-      linearPCMBitDepth: 16,
-      linearPCMIsBigEndian: false,
-      linearPCMIsFloat: false,
-    },
-    web: {},
-  };
+  private currentSound: AudioPlayer | null = null;
+  private currentSoundSubscription: { remove: () => void } | null = null;
 
   async connect(config: VoiceConfig) {
     if (this.ws) this.disconnect();
 
     try {
-      await Audio.requestPermissionsAsync();
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: true,
+      await requestRecordingPermissionsAsync();
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
       });
 
       const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
@@ -124,7 +110,7 @@ export class MobileVoiceClient {
 
   disconnect() {
     if (this.recording) {
-      void this.recording.stopAndUnloadAsync().catch(() => {
+      void this.recording.stop().catch(() => {
         // ignore cleanup failures during disconnect
       });
       this.recording = null;
@@ -147,9 +133,11 @@ export class MobileVoiceClient {
       this.stopPlayback();
       this.sendInterrupt(); // Tell backend to shut up
 
-      const { recording } = await Audio.Recording.createAsync(
-        this.recordingOptions,
+      const recording = createMobileAudioRecorder(
+        MOBILE_VOICE_RECORDING_OPTIONS,
       );
+      await recording.prepareToRecordAsync();
+      recording.record();
       this.recording = recording;
       console.log("Recording started");
     } catch (e) {
@@ -163,8 +151,8 @@ export class MobileVoiceClient {
 
     try {
       console.log("Stopping recording...");
-      await this.recording.stopAndUnloadAsync();
-      const uri = this.recording.getURI();
+      await this.recording.stop();
+      const uri = this.recording.uri;
 
       if (uri) {
         // Read file
@@ -258,20 +246,31 @@ export class MobileVoiceClient {
 
     try {
       this.emit("audio_start", null);
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: path },
-        { shouldPlay: true },
-      );
+      const sound = createAudioPlayer({ uri: path }, { updateInterval: 250 });
       this.currentSound = sound;
 
-      sound.setOnPlaybackStatusUpdate(async (status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          await sound.unloadAsync();
-          // Cleanup file
-          deleteAsync(path, { idempotent: true });
-          this.playNext();
-        }
-      });
+      const subscription = sound.addListener(
+        "playbackStatusUpdate",
+        async (status: AudioStatus) => {
+          if (status.isLoaded && status.didJustFinish) {
+            if (this.currentSound !== sound) {
+              subscription.remove();
+              return;
+            }
+            subscription.remove();
+            this.currentSoundSubscription = null;
+            sound.pause();
+            sound.remove();
+            if (this.currentSound === sound) {
+              this.currentSound = null;
+            }
+            void deleteAsync(path, { idempotent: true });
+            this.playNext();
+          }
+        },
+      );
+      this.currentSoundSubscription = subscription;
+      sound.play();
     } catch (e) {
       console.error("Playback Failed", e);
       this.playNext(); // Skip error
@@ -281,12 +280,14 @@ export class MobileVoiceClient {
   stopPlayback() {
     this.audioQueue = [];
     if (this.currentSound) {
-      void this.currentSound.stopAsync().catch(() => {
-        // ignore stop race while tearing down playback
-      });
-      void this.currentSound.unloadAsync().catch(() => {
-        // ignore unload race while tearing down playback
-      });
+      this.currentSoundSubscription?.remove();
+      this.currentSoundSubscription = null;
+      try {
+        this.currentSound.pause();
+        this.currentSound.remove();
+      } catch {
+        // ignore teardown race while tearing down playback
+      }
       this.currentSound = null;
     }
     this.isPlaying = false;

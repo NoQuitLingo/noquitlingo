@@ -1,13 +1,18 @@
-import { Audio } from "expo-av";
+import {
+  createAudioPlayer,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import { authService } from "@lumoralingo/api";
 import { getApiBaseUrl } from "../lib/platform-init";
 
 export async function stopTtsPlayback(
-  sound: Audio.Sound | null,
+  sound: AudioPlayer | null,
 ): Promise<void> {
   if (!sound) return;
   try {
-    await sound.unloadAsync();
+    sound.pause();
+    sound.remove();
   } catch {
     // Ignore cleanup errors from already-unloaded sounds.
   }
@@ -15,8 +20,8 @@ export async function stopTtsPlayback(
 
 export async function playAuthenticatedTts(
   text: string,
-  previousSound: Audio.Sound | null,
-): Promise<Audio.Sound> {
+  previousSound: AudioPlayer | null,
+): Promise<AudioPlayer> {
   const trimmed = text.trim();
   if (!trimmed) {
     throw new Error("TTS text is required");
@@ -40,17 +45,19 @@ export async function playAuthenticatedTts(
     ? { uri: url, headers: { Authorization: `Bearer ${token}` } }
     : { uri: url };
 
-  const { sound } = await Audio.Sound.createAsync(source, {
-    shouldPlay: true,
-  });
+  const sound = createAudioPlayer(source, { updateInterval: 500 });
 
-  sound.setOnPlaybackStatusUpdate((status) => {
-    if (!status.isLoaded || !status.didJustFinish) return;
-    sound.setOnPlaybackStatusUpdate(null);
-    void sound.unloadAsync().catch(() => {
-      // ignore cleanup failures
-    });
-  });
+  const subscription = sound.addListener(
+    "playbackStatusUpdate",
+    (status: AudioStatus) => {
+      if (!status.isLoaded || !status.didJustFinish) return;
+      subscription.remove();
+      void stopTtsPlayback(sound).catch(() => {
+        // ignore cleanup failures
+      });
+    },
+  );
+  sound.play();
 
   return sound;
 }

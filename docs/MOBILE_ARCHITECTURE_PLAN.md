@@ -87,7 +87,7 @@
 
 | Service             | Status   | Location                                  | Notes                     |
 | ------------------- | -------- | ----------------------------------------- | ------------------------- |
-| AudioService        | **DONE** | `src/services/AudioService.ts`            | expo-av 后台播放          |
+| AudioService        | **DONE** | `src/services/AudioService.ts`            | expo-audio 后台播放       |
 | DownloadService     | **DONE** | `src/services/DownloadService.ts`         | expo-file-system 离线下载 |
 | NotificationService | **DONE** | `src/services/NotificationService.ts`     | 每日提醒通知              |
 | MobileVoiceClient   | **DONE** | `src/services/voice/MobileVoiceClient.ts` | WebSocket PTT 语音        |
@@ -653,14 +653,14 @@ npx expo run:android
 
 #### Audio Strategy 2025
 
-- **Current**: We use `expo-av` for simplicity. It handles playback well but lacks native Lock Screen / Notification Center controls (Play/Pause/Next buttons outside the app).
+- **Current**: We use `expo-audio` for playback and recording. Podcast playback uses native lock-screen controls through `AudioPlayer.setActiveForLockScreen`.
 - **Recommendation**: For a production-grade Podcast experience, migrate to **`react-native-track-player`**. This library provides full OS integration for media controls but requires custom native code (config plugins), which reinforces the need for Development Builds.
 
 ### 4.1 Expo Library Selection Guidelines
 
 选择第三方库时遵循以下优先级:
 
-1. **Expo SDK 优先**: 优先使用 `expo-*` 包 (如 `expo-av`, `expo-file-system`)
+1. **Expo SDK 优先**: 优先使用 `expo-*` 包 (如 `expo-audio`, `expo-file-system`)
 2. **React Native Directory**: 查阅 [reactnative.directory](https://reactnative.directory/) 确认兼容性
 3. **Development Build**: 需要原生代码的库必须使用 Development Build，不能在 Expo Go 中运行
 4. **版本兼容**: 使用 `npx expo install` 而非 `npm install`，确保版本兼容
@@ -675,7 +675,7 @@ npx npm-home --github react-native-track-player
 
 **当前项目使用的 Expo SDK 库**:
 
-- `expo-av` - 音频播放 (Podcast)
+- `expo-audio` - 音频播放/录音 (Podcast、Voice、TTS)
 - `expo-font` - 自定义字体
 - `@react-native-async-storage/async-storage` - 本地存储
 - `react-native-webview` - WebView (阅读器)
@@ -752,8 +752,8 @@ export const playSound = async (url: string) => {
     const audio = new Audio(url);
     await audio.play();
   } else {
-    // React Native - let expo-av handle it
-    throw new Error("Use expo-av directly in mobile");
+    // React Native - let expo-audio handle it
+    throw new Error("Use expo-audio directly in mobile");
   }
 };
 ```
@@ -1030,7 +1030,7 @@ export default function AUIDemo() {
 
 **文件位置**: `apps/mobile/app/voice-lab.tsx`
 
-**技术栈**: expo-av + WebSocket + 各厂商 API
+**技术栈**: expo-audio + WebSocket + 各厂商 API
 
 **实现步骤**:
 

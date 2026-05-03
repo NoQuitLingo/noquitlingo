@@ -36,9 +36,9 @@ We use a **Push-to-Talk (PTT)** model for stability on Expo.
 
 | Component      | Details                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------ |
-| **Input**      | Record AAC (Android) or WAV (iOS) via `expo-av`                                            |
+| **Input**      | Record AAC (Android) or WAV (iOS) via `expo-audio`                                         |
 | **Transport**  | Send Base64 encoded audio chunks over WebSocket to `app/services/voice_session.py`         |
-| **Output**     | Receive PCM, wrap in WAV header (using `audioUtils.ts`), and play via `expo-av` queue      |
+| **Output**     | Receive PCM, wrap in WAV header (using `audioUtils.ts`), and play via `expo-audio` queue   |
 | **MIME Types** | Backend supports dynamic `mime_type` ("audio/aac", "audio/wav") for cross-platform formats |
 
 ## 4. Shared State Persistence

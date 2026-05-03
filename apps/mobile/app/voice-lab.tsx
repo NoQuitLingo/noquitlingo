@@ -11,7 +11,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Audio } from "expo-av";
+import {
+  createAudioPlayer,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  type AudioPlayer,
+  type AudioRecorder,
+  type AudioStatus,
+} from "expo-audio";
 import {
   authFetch,
   authService,
@@ -38,6 +45,10 @@ import {
   Zap,
 } from "lucide-react-native";
 import { getApiBaseUrl } from "../src/lib/platform-init";
+import {
+  createMobileAudioRecorder,
+  MOBILE_VOICE_RECORDING_OPTIONS,
+} from "../src/utils/mobileAudio";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
 
@@ -58,28 +69,6 @@ const SUPPORTED_PROVIDERS: Provider[] = [
   "elevenlabs",
   "dashscope",
 ];
-
-const RECORDING_OPTIONS: Audio.RecordingOptions = {
-  android: {
-    extension: ".m4a",
-    outputFormat: Audio.AndroidOutputFormat.MPEG_4,
-    audioEncoder: Audio.AndroidAudioEncoder.AAC,
-    sampleRate: 16000,
-    numberOfChannels: 1,
-    bitRate: 32000,
-  },
-  ios: {
-    extension: ".wav",
-    audioQuality: Audio.IOSAudioQuality.MEDIUM,
-    sampleRate: 16000,
-    numberOfChannels: 1,
-    bitRate: 32000,
-    linearPCMBitDepth: 16,
-    linearPCMIsBigEndian: false,
-    linearPCMIsFloat: false,
-  },
-  web: {},
-};
 
 function getVoiceId(voice: VoiceOption | undefined): string {
   if (!voice) {
@@ -124,8 +113,11 @@ export default function VoiceLabRoute() {
   const [liveStatus, setLiveStatus] = useState("offline");
   const [liveLogs, setLiveLogs] = useState<string[]>([]);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const playbackSoundRef = useRef<Audio.Sound | null>(null);
+  const recordingRef = useRef<AudioRecorder | null>(null);
+  const playbackSoundRef = useRef<AudioPlayer | null>(null);
+  const playbackStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
+    null,
+  );
   const playbackPathRef = useRef<string | null>(null);
   const liveSocketRef = useRef<WebSocket | null>(null);
 
@@ -171,7 +163,7 @@ export default function VoiceLabRoute() {
       return;
     }
     try {
-      await recordingRef.current.stopAndUnloadAsync();
+      await recordingRef.current.stop();
     } catch {
       // Ignore teardown errors when the recorder is already stopped.
     }
@@ -181,7 +173,10 @@ export default function VoiceLabRoute() {
   const cleanupPlayback = async () => {
     if (playbackSoundRef.current) {
       try {
-        await playbackSoundRef.current.unloadAsync();
+        playbackStatusSubscriptionRef.current?.remove();
+        playbackStatusSubscriptionRef.current = null;
+        playbackSoundRef.current.pause();
+        playbackSoundRef.current.remove();
       } catch {
         // Ignore teardown errors from already-unloaded sounds.
       }
@@ -236,9 +231,9 @@ export default function VoiceLabRoute() {
 
     setLoadingTts(true);
     try {
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
       });
       await cleanupPlayback();
 
@@ -267,20 +262,27 @@ export default function VoiceLabRoute() {
         encoding: EncodingType.Base64,
       });
 
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: filePath },
-        { shouldPlay: true },
-      );
+      const sound = createAudioPlayer({ uri: filePath }, { updateInterval: 500 });
 
       playbackSoundRef.current = sound;
       playbackPathRef.current = filePath;
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (!status.isLoaded || !status.didJustFinish) {
-          return;
-        }
-        sound.setOnPlaybackStatusUpdate(null);
-        void cleanupPlayback();
-      });
+      const subscription = sound.addListener(
+        "playbackStatusUpdate",
+        (status: AudioStatus) => {
+          if (!status.isLoaded || !status.didJustFinish) {
+            return;
+          }
+          if (playbackSoundRef.current !== sound) {
+            subscription.remove();
+            return;
+          }
+          subscription.remove();
+          playbackStatusSubscriptionRef.current = null;
+          void cleanupPlayback();
+        },
+      );
+      playbackStatusSubscriptionRef.current = subscription;
+      sound.play();
     } catch (error) {
       Alert.alert("TTS failed", await getErrorMessage(error));
     } finally {
@@ -320,15 +322,18 @@ export default function VoiceLabRoute() {
   const startRecording = async () => {
     try {
       await cleanupRecording();
-      await Audio.requestPermissionsAsync();
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
+      await requestRecordingPermissionsAsync();
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
       });
 
-      const { recording } =
-        await Audio.Recording.createAsync(RECORDING_OPTIONS);
+      const recording = createMobileAudioRecorder(
+        MOBILE_VOICE_RECORDING_OPTIONS,
+      );
+      await recording.prepareToRecordAsync();
+      recording.record();
       recordingRef.current = recording;
       setRecordingState("recording");
       setTranscript("");
@@ -345,8 +350,8 @@ export default function VoiceLabRoute() {
     }
 
     try {
-      await recordingRef.current.stopAndUnloadAsync();
-      const uri = recordingRef.current.getURI();
+      await recordingRef.current.stop();
+      const uri = recordingRef.current.uri;
       recordingRef.current = null;
 
       if (!uri) {

@@ -44,7 +44,7 @@ import {
 } from "../../src/utils/ttsAudio";
 import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { ChevronLeft, ListChecks } from "lucide-react-native";
-import { Audio } from "expo-av";
+import type { AudioPlayer } from "expo-audio";
 import {
   attachLookupId,
   filterOutMasteredLookupItems,
@@ -346,7 +346,7 @@ function ReadingScreen() {
   const [lightboxCaption, setLightboxCaption] = useState<string | null>(null);
 
   // Audio Ref
-  const audioRef = useRef<Audio.Sound | null>(null);
+  const audioRef = useRef<AudioPlayer | null>(null);
 
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
   const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);

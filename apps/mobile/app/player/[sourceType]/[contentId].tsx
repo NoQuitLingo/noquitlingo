@@ -23,7 +23,11 @@ import {
   reviewApi,
 } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
-import { Audio } from "expo-av";
+import {
+  createAudioPlayer,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import {
   filterCollocationsByLevel,
   useCollocationLoader,
@@ -122,7 +126,10 @@ export default function UnifiedPlayerRoute() {
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
   const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
 
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const soundRef = useRef<AudioPlayer | null>(null);
+  const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
+    null,
+  );
   const replayTransitionRef = useRef(false);
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
   const podcastSessionStartInFlightRef = useRef(false);
@@ -453,7 +460,11 @@ export default function UnifiedPlayerRoute() {
       inspectorOpenRef.current = true;
       wasAudioPlayingBeforeInspectRef.current = isAudioPlaying;
       if (isAudioPlaying) {
-        void soundRef.current?.pauseAsync().catch(() => undefined);
+        try {
+          soundRef.current?.pause();
+        } catch {
+          // Ignore transient player teardown races while the inspector opens.
+        }
       }
       return;
     }
@@ -462,7 +473,11 @@ export default function UnifiedPlayerRoute() {
       inspectorOpenRef.current = false;
       if (wasAudioPlayingBeforeInspectRef.current) {
         wasAudioPlayingBeforeInspectRef.current = false;
-        void soundRef.current?.playAsync().catch(() => undefined);
+        try {
+          soundRef.current?.play();
+        } catch {
+          // Ignore transient player teardown races while the inspector closes.
+        }
       }
     }
   }, [isAudioPlaying, selectedWord]);
@@ -481,7 +496,7 @@ export default function UnifiedPlayerRoute() {
       };
 
       try {
-        await soundRef.current.setPositionAsync(nextMillis);
+        await soundRef.current.seekTo(nextMillis / 1000);
       } catch (seekError) {
         optimisticSeekRef.current = null;
         console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
@@ -513,12 +528,14 @@ export default function UnifiedPlayerRoute() {
         isPlaying: false,
         until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
       };
-      await soundRef.current.pauseAsync().catch((pauseError) => {
+      try {
+        soundRef.current.pause();
+      } catch (pauseError) {
         optimisticPlaybackRef.current = null;
         setIsAudioPlaying(true);
         isAudioPlayingRef.current = true;
         console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
-      });
+      }
       trackEvent({
         event_name: "unified_player_pause",
         module: "player",
@@ -537,12 +554,14 @@ export default function UnifiedPlayerRoute() {
       isPlaying: true,
       until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
     };
-    await soundRef.current.playAsync().catch((playError) => {
+    try {
+      soundRef.current.play();
+    } catch (playError) {
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(false);
       isAudioPlayingRef.current = false;
       console.warn("[UnifiedPlayer] Failed to play audio:", playError);
-    });
+    }
     trackEvent({
       event_name: "unified_player_play",
       module: "player",
@@ -565,7 +584,14 @@ export default function UnifiedPlayerRoute() {
       }
 
       if (soundRef.current) {
-        await soundRef.current.unloadAsync().catch(() => undefined);
+        soundStatusSubscriptionRef.current?.remove();
+        soundStatusSubscriptionRef.current = null;
+        try {
+          soundRef.current.pause();
+          soundRef.current.remove();
+        } catch {
+          // Ignore teardown races from already-removed players.
+        }
         soundRef.current = null;
       }
 
@@ -580,65 +606,82 @@ export default function UnifiedPlayerRoute() {
       optimisticSeekRef.current = null;
 
       try {
-        const { sound } = await Audio.Sound.createAsync(
+        const sound = createAudioPlayer(
           { uri: playbackUrl },
-          { shouldPlay: false, progressUpdateIntervalMillis: 200 },
-          (status) => {
+          { updateInterval: 200 },
+        );
+        const subscription = sound.addListener(
+          "playbackStatusUpdate",
+          (status: AudioStatus) => {
             if (!status.isLoaded) return;
             if (cancelled) return;
+            setIsAudioReady(true);
             const now = Date.now();
             const playbackOverride = optimisticPlaybackRef.current;
             if (playbackOverride) {
               if (
-                playbackOverride.isPlaying === status.isPlaying ||
+                playbackOverride.isPlaying === status.playing ||
                 now > playbackOverride.until
               ) {
                 optimisticPlaybackRef.current = null;
-                setIsAudioPlaying(status.isPlaying);
-                isAudioPlayingRef.current = status.isPlaying;
+                setIsAudioPlaying(status.playing);
+                isAudioPlayingRef.current = status.playing;
               } else {
                 setIsAudioPlaying(playbackOverride.isPlaying);
                 isAudioPlayingRef.current = playbackOverride.isPlaying;
               }
             } else {
-              setIsAudioPlaying(status.isPlaying);
-              isAudioPlayingRef.current = status.isPlaying;
+              setIsAudioPlaying(status.playing);
+              isAudioPlayingRef.current = status.playing;
             }
             const keepOptimisticControlState =
               Boolean(playbackOverride && now <= playbackOverride.until) ||
-              Boolean(optimisticSeekRef.current && now <= optimisticSeekRef.current.until);
+              Boolean(
+                optimisticSeekRef.current &&
+                  now <= optimisticSeekRef.current.until,
+              );
             setIsAudioBuffering(
               keepOptimisticControlState ? false : status.isBuffering,
             );
             const seekOverride = optimisticSeekRef.current;
+            const positionMillis = status.currentTime * 1000;
             if (seekOverride) {
               const reachedSeekTarget =
-                Math.abs(status.positionMillis - seekOverride.positionMillis) < 450;
+                Math.abs(positionMillis - seekOverride.positionMillis) < 450;
               if (reachedSeekTarget || now > seekOverride.until) {
                 optimisticSeekRef.current = null;
-                setAudioPositionMillis(status.positionMillis);
-                audioPositionSecondsRef.current = status.positionMillis / 1000;
+                setAudioPositionMillis(positionMillis);
+                audioPositionSecondsRef.current = status.currentTime;
               } else {
                 setAudioPositionMillis(seekOverride.positionMillis);
-                audioPositionSecondsRef.current = seekOverride.positionMillis / 1000;
+                audioPositionSecondsRef.current =
+                  seekOverride.positionMillis / 1000;
               }
             } else {
-              setAudioPositionMillis(status.positionMillis);
-              audioPositionSecondsRef.current = status.positionMillis / 1000;
+              setAudioPositionMillis(positionMillis);
+              audioPositionSecondsRef.current = status.currentTime;
             }
-            audioDurationMillisRef.current = status.durationMillis || 1;
-            setAudioDurationMillis(status.durationMillis || 1);
+            const durationMillis = status.duration * 1000 || 1;
+            audioDurationMillisRef.current = durationMillis;
+            setAudioDurationMillis(durationMillis);
           },
         );
 
         if (cancelled) {
-          await sound.unloadAsync().catch(() => undefined);
+          subscription.remove();
+          try {
+            sound.pause();
+            sound.remove();
+          } catch {
+            // Ignore teardown races from already-removed players.
+          }
           return;
         }
 
         soundRef.current = sound;
-        setIsAudioReady(true);
-        setIsAudioBuffering(false);
+        soundStatusSubscriptionRef.current = subscription;
+        setIsAudioReady(sound.isLoaded);
+        setIsAudioBuffering(!sound.isLoaded);
       } catch {
         if (cancelled) return;
         setIsAudioReady(false);
@@ -653,8 +696,15 @@ export default function UnifiedPlayerRoute() {
       cancelled = true;
       const sound = soundRef.current;
       soundRef.current = null;
+      soundStatusSubscriptionRef.current?.remove();
+      soundStatusSubscriptionRef.current = null;
       if (sound) {
-        void sound.unloadAsync().catch(() => undefined);
+        try {
+          sound.pause();
+          sound.remove();
+        } catch {
+          // Ignore teardown races from already-removed players.
+        }
       }
     };
   }, [contentId, normalizedSourceType, playbackUrl]);
@@ -1213,7 +1263,7 @@ export default function UnifiedPlayerRoute() {
       });
 
       await seekAudio(replayStart, "replay");
-      await soundRef.current.playAsync();
+      soundRef.current.play();
 
       trackEvent({
         event_name: "unified_player_replay_start",
@@ -1276,16 +1326,17 @@ export default function UnifiedPlayerRoute() {
     }
 
     setActiveReplayInfo(null);
-    void soundRef.current
-      ?.pauseAsync()
-      .catch(() => undefined)
-      .finally(() => {
-        void seekAudio(replayStart, "replay").finally(() => {
-          setTimeout(() => {
-            replayTransitionRef.current = false;
-          }, 120);
-        });
+    try {
+      soundRef.current?.pause();
+    } catch {
+      // Ignore transient teardown races while ending replay.
+    } finally {
+      void seekAudio(replayStart, "replay").finally(() => {
+        setTimeout(() => {
+          replayTransitionRef.current = false;
+        }, 120);
       });
+    }
   }, [
     activeReplayInfo,
     adjustedSegments,

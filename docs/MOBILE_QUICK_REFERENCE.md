@@ -206,14 +206,13 @@ export function useFeedback() {
 // apps/mobile/app/_layout.tsx
 import { setFeedbackAdapter } from "@lumoralingo/shared";
 import * as Haptics from "expo-haptics";
-import { Audio } from "expo-av";
+import { createAudioPlayer } from "expo-audio";
 
 setFeedbackAdapter({
   vibrate: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
   playSound: async (id) => {
-    const sound = new Audio.Sound();
-    await sound.loadAsync(require(`./assets/sounds/${id}.mp3`));
-    await sound.playAsync();
+    const sound = createAudioPlayer(require(`./assets/sounds/${id}.mp3`));
+    sound.play();
   },
 });
 ```
@@ -337,7 +336,7 @@ npm install expo-file-system
 
 | 库                            | 用途       | Expo Go 兼容 |
 | ----------------------------- | ---------- | ------------ |
-| `expo-av`                     | 音频播放   | ✅           |
+| `expo-audio`                  | 音频播放/录音 | ✅        |
 | `expo-font`                   | 自定义字体 | ✅           |
 | `@react-native-async-storage` | 本地存储   | ✅           |
 | `react-native-webview`        | WebView    | ✅           |

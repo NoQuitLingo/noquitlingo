@@ -4,7 +4,7 @@ import { useReviewQueue, useWordExplainer } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { RotateCcw, CheckCircle, Zap, Volume2, BookOpen, RefreshCw, X, Brain, Sparkles, Loader2, SkipForward } from "lucide-react-native";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Audio } from 'expo-av';
+import type { AudioPlayer } from "expo-audio";
 import {
   playAuthenticatedTts,
   stopTtsPlayback,
@@ -168,7 +168,7 @@ export default function ReviewScreen() {
   const { autoPronounce } = useSettingsStore();
 
   // Audio Logic
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const soundRef = useRef<AudioPlayer | null>(null);
 
   const playAudio = useCallback(async (text: string) => {
     try {

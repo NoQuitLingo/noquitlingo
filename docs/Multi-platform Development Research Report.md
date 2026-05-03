@@ -52,7 +52,7 @@ Expo 的“持续原生生成（Continuous Native Generation）”模式是目�
 
 * **零原生代码维护**：团队无需在 git 中提交 ios 或 android 目录。所有的原生配置（权限、SDK 集成、URL Scheme）都通过 app.json 和 Config Plugins 管理。这使得 Web 开发人员可以像配置 Webpack 一样配置原生 App，极大地降低了心智负担 1。  
 * **JSI 与高性能音频**：Expo 深度集成了 JSI（JavaScript Interface），允许 JS 直接调用 C++ 宿主函数。这意味着我们可以集成像 react-native-fast-tflite 19 这样的高性能库，直接在端侧运行 AI 模型（VAD），而性能损失几乎可以忽略不计。这是 Capacitor 无法比拟的优势。  
-* **生态系统成熟度**：Expo 提供了 expo-av、expo-filesystem 等一系列经过实战检验的标准库，且对第三方库（如 VAD、WebRTC）的兼容性已通过 Config Plugin 体系得到完美解决 20。
+* **生态系统成熟度**：Expo 提供了 expo-audio、expo-filesystem 等一系列经过实战检验的标准库，且对第三方库（如 VAD、WebRTC）的兼容性已通过 Config Plugin 体系得到完美解决 20。
 
 **结论**：为了满足“Agentic Tutor”对低延迟音频和端侧智能的硬性需求，**Expo (Managed Workflow with Prebuild)** 是唯一成熟且高性能的选择。
 
@@ -119,7 +119,7 @@ Expo 的“持续原生生成（Continuous Native Generation）”模式是目�
 
 #### **3.1.1 为什么不能用文件上传？**
 
-expo-av 等标准库通常将录音保存为 .m4a 或 .wav 文件。文件上传意味着必须等用户说完一整句话，停止录音，然后才开始上传。这是造成延迟的主要原因。
+expo-audio 等标准库通常将录音保存为 .m4a 或 .wav 文件。文件上传意味着必须等用户说完一整句话，停止录音，然后才开始上传。这是造成延迟的主要原因。
 
 #### **3.1.2 实时 PCM 流方案**
 
@@ -173,7 +173,7 @@ JSON
 
 #### **3.3.2 播放器选型与实现**
 
-* **播放器**：expo-av 足够胜任。它提供了 setOnPlaybackStatusUpdate 回调，可以以较高频率（如每 50ms）报告当前的播放进度 positionMillis 5。  
+* **播放器**：expo-audio 足够胜任。它提供 `playbackStatusUpdate` 事件，可以高频报告当前播放进度 `currentTime`。
 * **高亮同步（性能优化）**：  
   * **问题**：如果在 JS 线程中每 50ms setState 一次来更新高亮，会导致 React 频繁 Re-render，在低端安卓机上可能引起卡顿和音频爆音。  
   * **解决方案**：使用 **React Native Reanimated** 的 SharedValue。将 positionMillis 存储为共享值，并在 UI 线程（UI Thread）上根据该值直接驱动文本颜色的变化，完全绕过 JS 桥接。这是一个成熟且高性能的方案 36。

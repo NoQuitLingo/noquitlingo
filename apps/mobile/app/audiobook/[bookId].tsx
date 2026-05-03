@@ -11,7 +11,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { Audio } from "expo-av";
+import {
+  createAudioPlayer,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -72,7 +76,10 @@ export default function AudiobookPlayerScreen() {
   const [isBuffering, setIsBuffering] = useState(false);
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(1);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const soundRef = useRef<AudioPlayer | null>(null);
+  const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!bookId) return;
@@ -259,27 +266,31 @@ export default function AudiobookPlayerScreen() {
       if (!data || !bookId) return;
 
       if (soundRef.current) {
-        await soundRef.current.unloadAsync();
+        soundStatusSubscriptionRef.current?.remove();
+        soundStatusSubscriptionRef.current = null;
+        soundRef.current.pause();
+        soundRef.current.remove();
         soundRef.current = null;
       }
 
       const audioUrl = resolveAudioUrl(data, bookId, track);
 
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioUrl },
-        { shouldPlay: false, progressUpdateIntervalMillis: 250 },
-        (status) => {
+      const sound = createAudioPlayer({ uri: audioUrl }, { updateInterval: 250 });
+      const subscription = sound.addListener(
+        "playbackStatusUpdate",
+        (status: AudioStatus) => {
           if (!status.isLoaded) return;
-          setPositionMillis(status.positionMillis);
-          setDurationMillis(status.durationMillis || 1);
-          setIsPlaying(status.isPlaying);
+          setPositionMillis(status.currentTime * 1000);
+          setDurationMillis(status.duration * 1000 || 1);
+          setIsPlaying(status.playing);
           setIsBuffering(status.isBuffering);
         },
       );
 
       soundRef.current = sound;
+      soundStatusSubscriptionRef.current = subscription;
       if (Number.isFinite(initialSeekSeconds) && initialSeekSeconds >= 0) {
-        await sound.setPositionAsync(initialSeekSeconds * 1000);
+        await sound.seekTo(initialSeekSeconds);
         setPositionMillis(initialSeekSeconds * 1000);
       } else {
         setPositionMillis(0);
@@ -292,7 +303,14 @@ export default function AudiobookPlayerScreen() {
 
     return () => {
       if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => {});
+        soundStatusSubscriptionRef.current?.remove();
+        soundStatusSubscriptionRef.current = null;
+        try {
+          soundRef.current.pause();
+          soundRef.current.remove();
+        } catch {
+          // Ignore teardown races from already-removed players.
+        }
         soundRef.current = null;
       }
     };
@@ -301,7 +319,7 @@ export default function AudiobookPlayerScreen() {
   const togglePlay = async () => {
     if (!soundRef.current) return;
     if (isPlaying) {
-      await soundRef.current.pauseAsync();
+      soundRef.current.pause();
       trackEvent({
         event_name: "audiobook_pause",
         module: "audiobook",
@@ -311,7 +329,7 @@ export default function AudiobookPlayerScreen() {
         position_seconds: currentTime,
       });
     } else {
-      await soundRef.current.playAsync();
+      soundRef.current.play();
       trackEvent({
         event_name: "audiobook_play",
         module: "audiobook",
@@ -360,7 +378,7 @@ export default function AudiobookPlayerScreen() {
   const seekTo = async (seconds: number) => {
     if (!soundRef.current) return;
     const nextMillis = Math.max(0, Math.min(seconds * 1000, durationMillis));
-    await soundRef.current.setPositionAsync(nextMillis);
+    await soundRef.current.seekTo(nextMillis / 1000);
     trackEvent({
       event_name: "audiobook_seek",
       module: "audiobook",
