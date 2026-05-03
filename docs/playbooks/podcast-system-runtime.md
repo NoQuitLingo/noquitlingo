@@ -96,9 +96,19 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - `apps/web/src/context/PodcastContext.tsx` should treat native `audio` events (`play`/`pause`/`waiting`/`stalled`) as source-of-truth for UI state.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
 
+## Podcast Live CC
+
+- Product naming stays aligned with web: use `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`; do not introduce separate mobile-only names such as `Study`, `Listen`, or `Prepared Transcript` in user-facing UI.
+- Live CC belongs to normal podcast playback, not to Intensive Listening.
+- Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
+- Native mobile Live CC belongs in `apps/mobile/app/podcast/player.tsx`; when active, it may replace the large artwork/title stage with a live-caption stage while keeping playback controls stable.
+- Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
+- Intensive Listening should not show Live CC controls; it uses completed transcript segments.
+
 ## AI Transcription (Intensive Listening)
 
 - Design doc: `docs/podcast-ai-transcription-design.md`.
+- Mobile Live CC / Intensive alignment design: `docs/plans/2026-05-03-mobile-podcast-live-cc-intensive-alignment-design.md`.
 - Deployment modes: `docs/playbooks/podcast-transcription-deployment-modes.md`.
 - Architecture: client-server, optional remote transcription.
 - Engines in `app/services/transcription/`:
@@ -125,7 +135,9 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
-- Mobile intensive flow: `apps/mobile/app/podcast/intensive.tsx` (entry in `apps/mobile/src/components/podcast/PodcastDetailView.tsx`).
+- Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
+- The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
+- Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
 
 ## Audio Format Support
 

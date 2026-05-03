@@ -46,10 +46,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Keep self-hosted and Aliyun keys separate:
   - `transcriptionRemoteApiKey` (self-hosted)
   - `transcriptionRemoteAliyunApiKey` (Aliyun official)
-- Mobile podcast intensive transcription should pass provider-specific params through `podcastApi.transcribeEpisode`:
-  - self-hosted: `remote_url`, `api_key`
-  - Aliyun official: `remote_provider=aliyun_official`, `remote_model`
-  - local override: `remote_provider=faster_whisper`
+- Mobile podcast intensive transcription should call backend-owned `podcastApi.startMobileTranscriptionJob` with the downloaded audio file; mobile must not hold transcription provider keys or call workers/providers directly.
+- Provider-specific transcription routing belongs to backend configuration (`TRANSCRIPTION_REMOTE_URL`, `TRANSCRIPTION_REMOTE_PROVIDER`, `TRANSCRIPTION_REMOTE_MODEL`, API keys) and the podcast transcription service.
+- Mobile podcast user-facing naming should stay web-aligned: `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`. Do not introduce mobile-only top-level labels such as `Study`, `Listen`, or `Prepared Transcript`.
 
 ## Mobile Podcast and Player Routes
 
@@ -59,6 +58,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   - storage util: `apps/mobile/src/utils/podcastPlaylists.ts`
 - OPML tools: `apps/mobile/app/podcast/opml.tsx`.
 - Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
+- Podcast Intensive Listening should use `/player/podcast/{episodeId}` as the canonical mobile route; old `/podcast/intensive` should not be a visible product route.
+- Normal podcast playback remains in `apps/mobile/app/podcast/player.tsx`; native mobile `Live CC` belongs there and can replace the large artwork/title stage with live captions while active.
+- Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
 ## Debug Route Parity
 
