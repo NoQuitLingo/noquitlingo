@@ -39,4 +39,22 @@ describe("mobile live caption state", () => {
     expect(state.stageVisible).toBe(false);
     expect(state.error).toBe("Live CC requires downloaded audio.");
   });
+
+  it("clears caption text after seeking without closing the active stage", () => {
+    const state = reduceMobileLiveCaptionState(
+      reduceMobileLiveCaptionState(
+        reduceMobileLiveCaptionState(createInitialMobileLiveCaptionState(), {
+          type: "status",
+          status: "listening",
+        }),
+        { type: "delta", delta: "Before seek" },
+      ),
+      { type: "clear-partial" },
+    );
+
+    expect(state.status).toBe("listening");
+    expect(state.stageVisible).toBe(true);
+    expect(state.partialText).toBe("");
+    expect(state.recentSegments).toEqual([]);
+  });
 });

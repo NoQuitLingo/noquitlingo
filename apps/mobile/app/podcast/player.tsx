@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -63,7 +64,10 @@ import {
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
 import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
-import { getPodcastPlayerStatusLabel } from "../../src/features/podcast/playerControls";
+import {
+  getPodcastLiveCaptionButtonText,
+  getPodcastPlayerStatusLabel,
+} from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -79,7 +83,13 @@ import {
   reduceMobileLiveCaptionState,
   type MobileLiveCaptionState,
 } from "../../src/features/podcast/liveCaptions";
+import {
+  MobileLiveCaptionController,
+  getMobileLiveCaptionAvailability,
+  resolveMobileRealtimeCaptionWsUrl,
+} from "../../src/features/podcast/mobileLiveCaptionController";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
+import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import {
   addEpisodeToPlaylist,
@@ -148,6 +158,42 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
   );
 }
 
+function LiveCaptionGlyph({ active }: { active: boolean }) {
+  const color = active ? "#1b1f24" : "#6b7280";
+
+  return (
+    <View
+      style={{
+        width: 18,
+        height: 14,
+        borderRadius: 4,
+        borderWidth: 1.5,
+        borderColor: color,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          width: 10,
+          height: 1.5,
+          borderRadius: 999,
+          backgroundColor: color,
+          marginBottom: 2,
+        }}
+      />
+      <View
+        style={{
+          width: 7,
+          height: 1.5,
+          borderRadius: 999,
+          backgroundColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
 function LiveCaptionStage({
   episodeTitle,
   liveCaptions,
@@ -200,8 +246,7 @@ export default function PodcastPlayerScreen() {
     "success" | "error" | "info"
   >("success");
   const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
-  // Live CC stays unavailable until mobile has a real audio transport for captions.
-  const [liveCaptions] = useReducer(
+  const [liveCaptions, liveCaptionDispatch] = useReducer(
     reduceMobileLiveCaptionState,
     undefined,
     createInitialMobileLiveCaptionState,
@@ -217,6 +262,9 @@ export default function PodcastPlayerScreen() {
     new Animated.Value(SPEED_COLLAPSED_WIDTH),
   ).current;
   const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveCaptionControllerRef = useRef<MobileLiveCaptionController | null>(
+    null,
+  );
   const scopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey, enabled: Boolean(scopeKey) }),
@@ -330,12 +378,19 @@ export default function PodcastPlayerScreen() {
     setTranscriptStatusOverride(null);
     setIsTranscriptionStarting(false);
     activeEpisodeIdRef.current = id;
+    const controller = liveCaptionControllerRef.current;
+    liveCaptionControllerRef.current = null;
+    void controller?.dispose();
+    liveCaptionDispatch({ type: "clear" });
   }, [id]);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      const controller = liveCaptionControllerRef.current;
+      liveCaptionControllerRef.current = null;
+      void controller?.dispose();
     };
   }, []);
 
@@ -417,11 +472,104 @@ export default function PodcastPlayerScreen() {
     setIsSpeedExpanded(false);
   };
 
+  const liveCaptionAvailability = getMobileLiveCaptionAvailability({
+    hasDownloadedAudio: Boolean(download),
+    isAudioSamplingAvailable: audioService.isLiveCaptionSamplingAvailable(),
+  });
+  const liveCaptionsActive =
+    liveCaptions.status === "connecting" ||
+    liveCaptions.status === "listening" ||
+    liveCaptions.status === "paused";
+
+  const stopMobileLiveCaptions = useCallback(async () => {
+    const controller = liveCaptionControllerRef.current;
+    liveCaptionControllerRef.current = null;
+    if (controller) {
+      await controller.stop();
+    }
+    liveCaptionDispatch({ type: "clear" });
+  }, []);
+
+  const startMobileLiveCaptions = useCallback(async () => {
+    const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
+    const controller = new MobileLiveCaptionController({
+      wsUrl: resolveMobileRealtimeCaptionWsUrl({ apiBaseUrl }),
+      canStartLiveCaptions: () => liveCaptionAvailability.canStartLiveCaptions,
+      unavailableMessage: liveCaptionAvailability.unavailableMessage,
+      startAudioSampleStream: (listener) =>
+        audioService.startLiveCaptionSampleStream(listener),
+      onStatus: (status) => {
+        liveCaptionDispatch({ type: "status", status });
+      },
+      onDelta: (delta) => {
+        liveCaptionDispatch({ type: "delta", delta });
+      },
+      onDone: (text) => {
+        liveCaptionDispatch({ type: "done", text: text || "" });
+        liveCaptionControllerRef.current = null;
+      },
+      onError: (message) => {
+        liveCaptionDispatch({ type: "error", message });
+        void liveCaptionControllerRef.current?.dispose();
+        liveCaptionControllerRef.current = null;
+      },
+      onUnavailable: (message) => {
+        liveCaptionDispatch({ type: "unavailable", message });
+      },
+      onClearPartial: () => {
+        liveCaptionDispatch({ type: "clear-partial" });
+      },
+    });
+
+    liveCaptionControllerRef.current = controller;
+    try {
+      await controller.start();
+    } catch (error) {
+      liveCaptionControllerRef.current = null;
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Live captions unavailable. Try again later.";
+      liveCaptionDispatch({ type: "error", message });
+      Alert.alert("Live CC", message);
+    }
+  }, [
+    liveCaptionAvailability.canStartLiveCaptions,
+    liveCaptionAvailability.unavailableMessage,
+  ]);
+
+  const handleToggleLiveCaptions = useCallback(async () => {
+    collapseSpeedControl();
+    if (liveCaptionsActive || liveCaptionControllerRef.current) {
+      await stopMobileLiveCaptions();
+      return;
+    }
+
+    if (!liveCaptionAvailability.canStartLiveCaptions) {
+      const message =
+        liveCaptionAvailability.unavailableMessage ||
+        "Live captions are unavailable on this device.";
+      liveCaptionDispatch({ type: "unavailable", message });
+      Alert.alert("Live CC", message);
+      return;
+    }
+
+    await startMobileLiveCaptions();
+  }, [
+    liveCaptionAvailability.canStartLiveCaptions,
+    liveCaptionAvailability.unavailableMessage,
+    liveCaptionsActive,
+    startMobileLiveCaptions,
+    stopMobileLiveCaptions,
+  ]);
+
   const togglePlay = () => {
     collapseSpeedControl();
     if (isPlaying) {
+      liveCaptionControllerRef.current?.pause();
       void audioService.pause();
     } else {
+      liveCaptionControllerRef.current?.resume();
       void audioService.resume();
     }
   };
@@ -429,6 +577,7 @@ export default function PodcastPlayerScreen() {
   const seek = async (millis: number) => {
     collapseSpeedControl();
     await audioService.seek(millis);
+    liveCaptionControllerRef.current?.seek(millis / 1000);
   };
 
   const setPlaybackRate = (rate: number) => {
@@ -621,6 +770,9 @@ export default function PodcastPlayerScreen() {
       : transcriptAction.kind === "retry"
         ? STYLE_TINT_DANGER
         : STYLE_PLAYER_SPEED_OPTION;
+  const liveCaptionButtonLabel = getPodcastLiveCaptionButtonText();
+  const liveCaptionButtonUnavailable =
+    !liveCaptionsActive && !liveCaptionAvailability.canStartLiveCaptions;
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
@@ -675,87 +827,117 @@ export default function PodcastPlayerScreen() {
 
         {/* Actions */}
         <View className="w-full mb-6">
-          <View className="flex-row justify-end gap-2">
-            <View style={{ width: SPEED_EXPANDED_WIDTH, alignItems: "flex-end" }}>
+          <View className="flex-row flex-wrap justify-end gap-1">
+            <Animated.View
+              className="h-10 flex-row items-center overflow-hidden rounded-full border"
+              style={[
+                { width: speedWidth },
+                isSpeedExpanded
+                  ? STYLE_PLAYER_SPEED_ACTIVE
+                  : STYLE_PLAYER_SPEED_OPTION,
+              ]}
+            >
               <Animated.View
-                className="h-10 flex-row items-center overflow-hidden rounded-full border"
-                style={[
-                  { width: speedWidth },
-                  isSpeedExpanded
-                    ? STYLE_PLAYER_SPEED_ACTIVE
-                    : STYLE_PLAYER_SPEED_OPTION,
-                ]}
+                style={{ width: speedSideWidth, opacity: speedSideOpacity }}
               >
-                <Animated.View
-                  style={{ width: speedSideWidth, opacity: speedSideOpacity }}
-                >
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Decrease playback speed"
-                    accessibilityState={{ disabled: !canDecreaseSpeed }}
-                    disabled={!isSpeedExpanded || !canDecreaseSpeed}
-                    onPress={() => stepPlaybackRate(-1)}
-                    style={{
-                      width: SPEED_SIDE_BUTTON_WIDTH,
-                      height: 40,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Minus
-                      size={15}
-                      color={
-                        canDecreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
-                      }
-                    />
-                  </TouchableOpacity>
-                </Animated.View>
-
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: isSpeedExpanded }}
-                  onPress={() => setIsSpeedExpanded((current) => !current)}
-                  className="h-full flex-1 flex-row items-center justify-center gap-2"
+                  accessibilityLabel="Decrease playback speed"
+                  accessibilityState={{ disabled: !canDecreaseSpeed }}
+                  disabled={!isSpeedExpanded || !canDecreaseSpeed}
+                  onPress={() => stepPlaybackRate(-1)}
+                  style={{
+                    width: SPEED_SIDE_BUTTON_WIDTH,
+                    height: 40,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                 >
-                  <Gauge
+                  <Minus
                     size={15}
-                    color={isSpeedExpanded ? "#ffffff" : "#6b7280"}
+                    color={
+                      canDecreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
+                    }
                   />
-                  <Text
-                    className={`font-mono text-xs font-bold ${
-                      isSpeedExpanded ? "text-white" : "text-text-primary"
-                    }`}
-                  >
-                    {playbackRateLabel}
-                  </Text>
                 </TouchableOpacity>
-
-                <Animated.View
-                  style={{ width: speedSideWidth, opacity: speedSideOpacity }}
-                >
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Increase playback speed"
-                    accessibilityState={{ disabled: !canIncreaseSpeed }}
-                    disabled={!isSpeedExpanded || !canIncreaseSpeed}
-                    onPress={() => stepPlaybackRate(1)}
-                    style={{
-                      width: SPEED_SIDE_BUTTON_WIDTH,
-                      height: 40,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Plus
-                      size={15}
-                      color={
-                        canIncreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
-                      }
-                    />
-                  </TouchableOpacity>
-                </Animated.View>
               </Animated.View>
-            </View>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isSpeedExpanded }}
+                onPress={() => setIsSpeedExpanded((current) => !current)}
+                className="h-full flex-1 flex-row items-center justify-center gap-2"
+              >
+                <Gauge
+                  size={15}
+                  color={isSpeedExpanded ? "#ffffff" : "#6b7280"}
+                />
+                <Text
+                  className={`font-mono text-xs font-bold ${
+                    isSpeedExpanded ? "text-white" : "text-text-primary"
+                  }`}
+                >
+                  {playbackRateLabel}
+                </Text>
+              </TouchableOpacity>
+
+              <Animated.View
+                style={{ width: speedSideWidth, opacity: speedSideOpacity }}
+              >
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase playback speed"
+                  accessibilityState={{ disabled: !canIncreaseSpeed }}
+                  disabled={!isSpeedExpanded || !canIncreaseSpeed}
+                  onPress={() => stepPlaybackRate(1)}
+                  style={{
+                    width: SPEED_SIDE_BUTTON_WIDTH,
+                    height: 40,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Plus
+                    size={15}
+                    color={
+                      canIncreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
+                    }
+                  />
+                </TouchableOpacity>
+              </Animated.View>
+            </Animated.View>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                liveCaptionsActive ? "Turn off Live CC" : "Live CC"
+              }
+              accessibilityState={{
+                selected: liveCaptionsActive,
+                disabled: liveCaptionButtonUnavailable,
+                busy: liveCaptions.status === "connecting",
+              }}
+              onPress={() => {
+                void handleToggleLiveCaptions();
+              }}
+              className="h-10 rounded-full border px-3 flex-row items-center justify-center gap-1"
+              style={
+                liveCaptionsActive ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION
+              }
+            >
+              {liveCaptions.status === "connecting" ? (
+                <ActivityIndicator size="small" color="#1b1f24" />
+              ) : (
+                <LiveCaptionGlyph active={liveCaptionsActive} />
+              )}
+              <Text
+                className={`font-mono text-xs font-bold ${
+                  liveCaptionsActive ? "text-text-primary" : "text-text-muted"
+                }`}
+              >
+                {liveCaptionButtonLabel}
+              </Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               accessibilityRole="button"

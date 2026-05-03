@@ -1,6 +1,7 @@
 import {
   createAudioPlayer,
   setAudioModeAsync,
+  type AudioSample,
   type AudioMetadata,
   type AudioPlayer,
   type AudioStatus,
@@ -78,6 +79,53 @@ class AudioService {
       });
     } catch (e) {
       console.error("AudioService init failed:", e);
+    }
+  }
+
+  isLiveCaptionSamplingAvailable() {
+    if (Platform.OS === "android") {
+      return false;
+    }
+    return Boolean(
+      this.player && this.isLoaded && this.player.isAudioSamplingSupported,
+    );
+  }
+
+  async startLiveCaptionSampleStream(
+    listener: (sample: AudioSample) => void,
+  ): Promise<{ remove: () => void } | null> {
+    const player = this.player;
+    if (!player || !this.isLoaded || !player.isAudioSamplingSupported) {
+      return null;
+    }
+
+    if (Platform.OS === "android") {
+      return null;
+    }
+
+    try {
+      player.setAudioSamplingEnabled(true);
+      const subscription = player.addListener("audioSampleUpdate", listener);
+      let removed = false;
+      return {
+        remove: () => {
+          if (removed) return;
+          removed = true;
+          subscription.remove();
+          player.setAudioSamplingEnabled(false);
+        },
+      };
+    } catch (error) {
+      try {
+        player.setAudioSamplingEnabled(false);
+      } catch {
+        // Ignore cleanup failures after sampling setup errors.
+      }
+      console.warn(
+        "[AudioService] Failed to start Live CC audio sampling:",
+        this.describeSyncError(error),
+      );
+      return null;
     }
   }
 

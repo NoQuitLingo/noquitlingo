@@ -647,6 +647,7 @@ React Native + Expo + NativeWind architecture. Covers audio background tasks, We
   - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
   - Mobile style guardrail command is `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
   - Mobile podcast playlists/OPML routes and unified player deep-link shape (`/player/[sourceType]/[contentId]`) must remain aligned.
+  - Mobile podcast Live CC belongs only to normal playback (`apps/mobile/app/podcast/player.tsx`); current non-Android transport uses `expo-audio` sample events through `AudioService.startLiveCaptionSampleStream` + `mobileLiveCaptionController.ts`, while Android must stay disabled until a native decoded-PCM transport exists because Expo Android sampling is Visualizer-backed waveform data; Intensive Listening remains transcript-backed and must not show Live CC controls.
   - Mobile review debug routes (`/performance/debug`, `/performance/memory-debug`) remain exposed via stats tab.
 
 ## Playbooks (Detailed Tool Guides)

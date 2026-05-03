@@ -11,6 +11,10 @@ export type PodcastPlayerPrimaryAction = {
 
 export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
 
+export function getPodcastLiveCaptionButtonText(): "CC" {
+  return "CC";
+}
+
 export function getPodcastSeekMillisFromTrackLocation({
   locationX,
   trackWidth,

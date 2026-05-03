@@ -24,16 +24,10 @@ describe("mobile unified player layout", () => {
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual([
-      "subtitleOffset",
-      "focusUnclear",
-      "collocations",
-      "studyBasket",
-      "savedSentences",
-    ]);
+    expect(layout.modalToolSections).toEqual(["collocations"]);
   });
 
-  it("keeps study tools out of the transcript stream for non-podcast players too", () => {
+  it("keeps bottom-sheet study basket sections out of the transcript stream", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "audiobook",
       showSessionTools: true,
@@ -41,13 +35,7 @@ describe("mobile unified player layout", () => {
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual([
-      "subtitleOffset",
-      "focusUnclear",
-      "collocations",
-      "studyBasket",
-      "savedSentences",
-    ]);
+    expect(layout.modalToolSections).toEqual(["collocations"]);
   });
 
   it("does not hide intensive listening transcripts just because reveal-on-demand is enabled", () => {

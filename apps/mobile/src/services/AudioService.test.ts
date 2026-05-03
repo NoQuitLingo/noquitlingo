@@ -3,7 +3,7 @@ import { usePodcastStore } from "@lumoralingo/store";
 import { createAudioPlayer } from "expo-audio";
 import { podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { InteractionManager } from "react-native";
+import { InteractionManager, Platform } from "react-native";
 
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
@@ -69,6 +69,7 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
     clearLockScreenControls: vi.fn(),
     currentTime: currentStatus.currentTime,
     duration: currentStatus.duration,
+    isAudioSamplingSupported: true,
     shouldCorrectPitch: false,
     pause: vi.fn(() => {
       player.playing = false;
@@ -82,6 +83,7 @@ function createMockPlayer(overrides: Record<string, any> = {}) {
     remove: vi.fn(),
     seekTo: vi.fn().mockResolvedValue(undefined),
     setActiveForLockScreen: vi.fn(),
+    setAudioSamplingEnabled: vi.fn(),
     setPlaybackRate: vi.fn(),
     updateLockScreenMetadata: vi.fn(),
     ...playerOverrides,
@@ -125,6 +127,7 @@ describe("AudioService playback state", () => {
     });
     player = createMockPlayer();
     vi.mocked(createAudioPlayer).mockReturnValue(player as any);
+    (Platform as any).OS = "ios";
     usePodcastStore.getState().reset();
     (audioService as any).player = player;
     (audioService as any).isLoaded = true;
@@ -150,6 +153,58 @@ describe("AudioService playback state", () => {
     await audioService.pause();
 
     expect(usePodcastStore.getState().isPlaying).toBe(false);
+  });
+
+  it("subscribes the active audio player to sample events for Live CC", async () => {
+    const subscription = { remove: vi.fn() };
+    player.addListener = vi.fn(() => subscription);
+    const listener = vi.fn();
+
+    const liveCaptionSubscription =
+      await audioService.startLiveCaptionSampleStream(listener);
+
+    expect(player.setAudioSamplingEnabled).toHaveBeenCalledWith(true);
+    expect(player.addListener).toHaveBeenCalledWith("audioSampleUpdate", listener);
+
+    liveCaptionSubscription?.remove();
+
+    expect(subscription.remove).toHaveBeenCalledOnce();
+    expect(player.setAudioSamplingEnabled).toHaveBeenLastCalledWith(false);
+  });
+
+  it("does not start a Live CC sample stream when sampling is unavailable", async () => {
+    player.isAudioSamplingSupported = false;
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      vi.fn(),
+    );
+
+    expect(liveCaptionSubscription).toBeNull();
+    expect(player.addListener).not.toHaveBeenCalledWith(
+      "audioSampleUpdate",
+      expect.any(Function),
+    );
+  });
+
+  it("does not treat Expo visualizer samples as Android Live CC PCM", () => {
+    (Platform as any).OS = "android";
+
+    expect(audioService.isLiveCaptionSamplingAvailable()).toBe(false);
+  });
+
+  it("does not request Android recording permission for the current Live CC path", async () => {
+    (Platform as any).OS = "android";
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      vi.fn(),
+    );
+
+    expect(liveCaptionSubscription).toBeNull();
+    expect(player.setAudioSamplingEnabled).not.toHaveBeenCalled();
+    expect(player.addListener).not.toHaveBeenCalledWith(
+      "audioSampleUpdate",
+      expect.any(Function),
+    );
   });
 
   it("keeps the UI paused while the native pause command is pending", async () => {

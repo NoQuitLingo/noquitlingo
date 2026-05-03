@@ -18,6 +18,7 @@ export type MobileLiveCaptionAction =
   | { type: "status"; status: Extract<MobileLiveCaptionStatus, "connecting" | "listening" | "paused" | "idle"> }
   | { type: "delta"; delta: string }
   | { type: "done"; text: string }
+  | { type: "clear-partial" }
   | { type: "unavailable"; message: string }
   | { type: "error"; message: string }
   | { type: "clear" };
@@ -66,10 +67,22 @@ export function reduceMobileLiveCaptionState(
     const text = action.text.trim();
     return {
       ...state,
+      status: "idle",
+      stageVisible: false,
       partialText: "",
       recentSegments: text
         ? [...state.recentSegments, text].slice(-MAX_RECENT_SEGMENTS)
         : state.recentSegments,
+      error: undefined,
+    };
+  }
+
+  if (action.type === "clear-partial") {
+    return {
+      ...state,
+      partialText: "",
+      recentSegments: [],
+      error: undefined,
     };
   }
 

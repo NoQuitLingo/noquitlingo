@@ -4,6 +4,7 @@ import {
   getPodcastSeekMillisFromTrackLocation,
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
+  getPodcastLiveCaptionButtonText,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "./playerControls";
 
@@ -25,6 +26,10 @@ describe("podcast player controls", () => {
     expect(PODCAST_PLAYBACK_SPEED_OPTIONS).toEqual([
       0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
     ]);
+  });
+
+  it("uses compact mobile Live CC text so the action row fits", () => {
+    expect(getPodcastLiveCaptionButtonText()).toBe("CC");
   });
 
   it("shows loading before episode data and playback timing are ready", () => {

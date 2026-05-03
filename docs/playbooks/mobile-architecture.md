@@ -60,6 +60,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
 - Podcast Intensive Listening should use `/player/podcast/{episodeId}` as the canonical mobile route; old `/podcast/intensive` should not be a visible product route.
 - Normal podcast playback remains in `apps/mobile/app/podcast/player.tsx`; native mobile `Live CC` belongs there and can replace the large artwork/title stage with live captions while active.
+- Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to downloaded audio plus native sampling support. Android `expo-audio` sampling is Visualizer-backed waveform data rather than decoded PCM, so Android Live CC must stay disabled until a native PCM transport exists.
 - Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
 ## Debug Route Parity
