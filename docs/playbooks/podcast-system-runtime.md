@@ -99,6 +99,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## AI Transcription (Intensive Listening)
 
 - Design doc: `docs/podcast-ai-transcription-design.md`.
+- Deployment modes: `docs/playbooks/podcast-transcription-deployment-modes.md`.
 - Architecture: client-server, optional remote transcription.
 - Engines in `app/services/transcription/`:
   - `remote.py` (remote GPU worker HTTP client)
