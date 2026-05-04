@@ -39,7 +39,7 @@ pnpm dist:desktop:win                  # Desktop installer (Windows)
 ## Develop constraints
 - Do not load an already loaded skill.
 - Do not use SubAgent to implement features or change any code unless the user explicitly asks for it.
-- Do not use git worktree.
+- Do not use git worktree. Unless the user explicitly asks for it, and use Worktree_* tools rather than git worktree commands directly if you have Worktree_* tools available.
 
 
 ## Architecture (Monorepo)
