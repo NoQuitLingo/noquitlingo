@@ -20,6 +20,16 @@ def build_realtime_upstream_headers(api_key: str | None = None) -> dict[str, str
     return {"Authorization": f"Bearer {token}"}
 
 
+def build_realtime_upstream_connect_options() -> dict[str, object]:
+    proxy = settings.PROXY_URL.strip() or True
+    headers = build_realtime_upstream_headers()
+    return {
+        "additional_headers": headers or None,
+        "max_size": None,
+        "proxy": proxy,
+    }
+
+
 def resolve_realtime_upstream_url(upstream_url: str | None) -> str:
     candidate = (upstream_url or "").strip() or settings.REALTIME_CAPTION_DEFAULT_WS_URL
     parsed = urlparse(candidate)
@@ -69,12 +79,10 @@ async def realtime_caption_proxy(
         await websocket.close(code=1008, reason=str(exc.detail))
         return
 
-    headers = build_realtime_upstream_headers()
     try:
         async with connect_websocket(
             upstream,
-            additional_headers=headers or None,
-            max_size=None,
+            **build_realtime_upstream_connect_options(),
         ) as upstream_ws:
             client_task = asyncio.create_task(
                 _client_to_upstream(websocket, upstream_ws)

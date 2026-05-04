@@ -114,8 +114,8 @@ class Settings(BaseSettings):
     USE_HTTPS: bool = False  # Set to True if running over HTTPS
 
     # Network Settings
-    # Optional proxy for outbound requests (RSS, Audio download)
-    # Format: http://user:pass@host:port or http://host:port
+    # Optional proxy for outbound requests (RSS, audio download, realtime captions)
+    # Format: http://user:pass@host:port, http://host:port, or socks5h://host:port
     PROXY_URL: str = ""
     # Outbound TLS verification for HTTP clients (set false only for trusted local dev proxies)
     OUTBOUND_SSL_VERIFY: bool = True
