@@ -8,6 +8,10 @@ import {
   isAndroidLiveCaptionPcmStreamAvailable,
   startAndroidLiveCaptionPcmStream,
 } from "../features/podcast/androidLiveCaptionPcmStream";
+import {
+  isMedia3AudioAvailable,
+  startMedia3PcmTap,
+} from "../features/podcast/media3Audio";
 
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
@@ -305,6 +309,101 @@ describe("AudioService playback state", () => {
       },
       listener,
     );
+  });
+
+  it("prefers the Media3 PCM tap for Live CC during Media3 playback", async () => {
+    (Platform as any).OS = "android";
+    const tapSubscription = {
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPlaybackRate: vi.fn(),
+    };
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
+    vi.mocked(startMedia3PcmTap).mockResolvedValue(tapSubscription);
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).currentPlaybackAudioUri =
+      "https://cdn.example.test/media3.mp3";
+    const listener = vi.fn();
+
+    expect(audioService.isLiveCaptionSamplingAvailable()).toBe(true);
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      listener,
+    );
+
+    expect(liveCaptionSubscription).not.toBeNull();
+    expect(startMedia3PcmTap).toHaveBeenCalledOnce();
+    expect(startAndroidLiveCaptionPcmStream).not.toHaveBeenCalled();
+
+    const tapListener = vi.mocked(startMedia3PcmTap).mock.calls[0]?.[0];
+    tapListener?.({
+      byteLength: 8,
+      channelCount: 1,
+      droppedPacketCount: 0,
+      frameCount: 4,
+      mediaEndTime: 14.1,
+      mediaStartTime: 14,
+      pcm16Base64: "AAAA",
+      sampleRate: 16000,
+      sequence: 1,
+      sourceGeneration: 1,
+      tapGeneration: 1,
+    });
+
+    expect(listener).toHaveBeenCalledWith({
+      channelCount: 1,
+      mediaEndTime: 14.1,
+      mediaStartTime: 14,
+      pcm16Base64: "AAAA",
+      sampleRate: 16000,
+    });
+
+    liveCaptionSubscription?.seek?.(15);
+    expect(tapSubscription.seek).toHaveBeenCalledWith(15);
+    liveCaptionSubscription?.remove();
+    expect(tapSubscription.remove).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to the Android side decoder when the Media3 PCM tap is unavailable", async () => {
+    (Platform as any).OS = "android";
+    const nativeSubscription = { remove: vi.fn() };
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    vi.mocked(startMedia3PcmTap).mockResolvedValue(null);
+    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
+    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
+      nativeSubscription,
+    );
+    usePodcastStore.getState().setIsPlaying(true);
+    usePodcastStore.getState().setRate(1.5);
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackPositionSeconds = 20;
+    (audioService as any).currentPlaybackAudioUri =
+      "https://cdn.example.test/media3.mp3";
+    const listener = vi.fn();
+
+    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
+      listener,
+      undefined,
+      -2,
+    );
+
+    expect(liveCaptionSubscription).not.toBeNull();
+    expect(startMedia3PcmTap).toHaveBeenCalledOnce();
+    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
+      {
+        isPlaying: true,
+        playbackRate: 1.5,
+        startPositionSeconds: 18,
+        uri: "https://cdn.example.test/media3.mp3",
+      },
+      listener,
+    );
+
+    liveCaptionSubscription?.remove();
+    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
   });
 
   it("keeps the UI paused while the native pause command is pending", async () => {
