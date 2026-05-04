@@ -1,0 +1,223 @@
+import React from "react";
+import {
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Gauge, Minus, Plus, Radio, X } from "lucide-react-native";
+
+import {
+  STYLE_BORDER_DEFAULT,
+  STYLE_PLAYER_FLOATING_SURFACE,
+  STYLE_PLAYER_SPEED_OPTION,
+  STYLE_TINT_DANGER,
+  STYLE_TINT_PRIMARY,
+} from "../../components/podcast/podcastStyles";
+import type { PodcastPlayerAdjustmentMode } from "./playerControls";
+
+type AdjustmentMode = Exclude<PodcastPlayerAdjustmentMode, null>;
+
+interface PodcastPlayerAdjustmentModalProps {
+  visible: boolean;
+  mode: AdjustmentMode;
+  playbackRateLabel: string;
+  canDecreaseSpeed: boolean;
+  canIncreaseSpeed: boolean;
+  captionLookaheadLabel: string;
+  canDecreaseCaptionLookahead: boolean;
+  canIncreaseCaptionLookahead: boolean;
+  liveCaptionsOpen: boolean;
+  liveCaptionStatus: string;
+  onClose: () => void;
+  onDecreaseSpeed: () => void;
+  onIncreaseSpeed: () => void;
+  onDecreaseCaptionLookahead: () => void;
+  onIncreaseCaptionLookahead: () => void;
+  onStopLiveCaptions: () => void;
+}
+
+interface StepperProps {
+  canDecrease: boolean;
+  canIncrease: boolean;
+  decreaseTestID: string;
+  increaseTestID: string;
+  label: string;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}
+
+function AdjustmentStepper({
+  canDecrease,
+  canIncrease,
+  decreaseTestID,
+  increaseTestID,
+  label,
+  onDecrease,
+  onIncrease,
+}: StepperProps) {
+  return (
+    <View
+      className="flex-row items-center justify-between rounded-2xl border bg-bg-base px-3 py-3"
+      style={STYLE_BORDER_DEFAULT}
+    >
+      <TouchableOpacity
+        testID={decreaseTestID}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canDecrease }}
+        disabled={!canDecrease}
+        onPress={onDecrease}
+        className="h-10 w-10 items-center justify-center rounded-full border"
+        style={canDecrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
+      >
+        <Minus size={17} color={canDecrease ? "#1b1f24" : "#9ca3af"} />
+      </TouchableOpacity>
+      <Text className="font-mono text-lg font-bold text-text-primary">
+        {label}
+      </Text>
+      <TouchableOpacity
+        testID={increaseTestID}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canIncrease }}
+        disabled={!canIncrease}
+        onPress={onIncrease}
+        className="h-10 w-10 items-center justify-center rounded-full border"
+        style={canIncrease ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
+      >
+        <Plus size={17} color={canIncrease ? "#1b1f24" : "#9ca3af"} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+export function PodcastPlayerAdjustmentModal({
+  visible,
+  mode,
+  playbackRateLabel,
+  canDecreaseSpeed,
+  canIncreaseSpeed,
+  captionLookaheadLabel,
+  canDecreaseCaptionLookahead,
+  canIncreaseCaptionLookahead,
+  liveCaptionsOpen,
+  liveCaptionStatus,
+  onClose,
+  onDecreaseSpeed,
+  onIncreaseSpeed,
+  onDecreaseCaptionLookahead,
+  onIncreaseCaptionLookahead,
+  onStopLiveCaptions,
+}: PodcastPlayerAdjustmentModalProps) {
+  const isSpeedMode = mode === "speed";
+  const title = isSpeedMode ? "Playback speed" : "Live CC";
+  const description = isSpeedMode
+    ? "Fine-tune the current speed in 0.1x steps."
+    : "Tune caption timing without moving the main controls.";
+
+  if (!visible) {
+    return null;
+  }
+
+  return (
+    <View
+      testID="player-adjustment-overlay"
+      pointerEvents="box-none"
+      style={styles.overlay}
+    >
+      <TouchableOpacity
+        accessible={false}
+        importantForAccessibility="no"
+        onPress={onClose}
+        style={StyleSheet.absoluteFillObject}
+      />
+      <View className="px-4 pb-6" pointerEvents="box-none" style={styles.sheetWrap}>
+        <View className="rounded-3xl border bg-bg-surface p-4" style={STYLE_PLAYER_FLOATING_SURFACE}>
+          <View className="mb-4 flex-row items-start justify-between gap-3">
+            <View className="flex-1">
+              <View className="mb-2 flex-row items-center gap-2">
+                {isSpeedMode ? (
+                  <Gauge size={17} color="#1b1f24" />
+                ) : (
+                  <Radio size={17} color="#1b1f24" />
+                )}
+                <Text className="text-lg font-bold text-text-primary">
+                  {title}
+                </Text>
+              </View>
+              <Text className="text-sm leading-5 text-text-muted">
+                {description}
+              </Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Close player settings"
+              onPress={onClose}
+              className="h-9 w-9 items-center justify-center rounded-full bg-bg-base"
+            >
+              <X size={18} color="#6b7280" />
+            </TouchableOpacity>
+          </View>
+
+          {isSpeedMode ? (
+            <AdjustmentStepper
+              canDecrease={canDecreaseSpeed}
+              canIncrease={canIncreaseSpeed}
+              decreaseTestID="playback-speed-decrease"
+              increaseTestID="playback-speed-increase"
+              label={playbackRateLabel}
+              onDecrease={onDecreaseSpeed}
+              onIncrease={onIncreaseSpeed}
+            />
+          ) : (
+            <>
+              <View
+                className="mb-3 rounded-2xl border px-3 py-3"
+                style={liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT}
+              >
+                <Text className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                  Status
+                </Text>
+                <Text className="mt-1 text-sm font-semibold text-text-primary">
+                  {liveCaptionsOpen ? liveCaptionStatus : "Off"}
+                </Text>
+              </View>
+              <AdjustmentStepper
+                canDecrease={canDecreaseCaptionLookahead}
+                canIncrease={canIncreaseCaptionLookahead}
+                decreaseTestID="caption-offset-decrease"
+                increaseTestID="caption-offset-increase"
+                label={captionLookaheadLabel}
+                onDecrease={onDecreaseCaptionLookahead}
+                onIncrease={onIncreaseCaptionLookahead}
+              />
+              {liveCaptionsOpen ? (
+                <TouchableOpacity
+                  testID="live-caption-stop-button"
+                  accessibilityRole="button"
+                  accessibilityLabel="Stop Live CC"
+                  onPress={onStopLiveCaptions}
+                  className="mt-3 items-center rounded-2xl border px-4 py-3"
+                  style={STYLE_TINT_DANGER}
+                >
+                  <Text className="text-xs font-bold uppercase tracking-widest text-semantic-danger">
+                    Stop Live CC
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: "flex-end",
+  },
+  sheetWrap: {
+    width: "100%",
+  },
+});

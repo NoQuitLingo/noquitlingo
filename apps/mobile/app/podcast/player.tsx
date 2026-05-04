@@ -32,8 +32,6 @@ import {
   Gauge,
   Heart,
   ListPlus,
-  Minus,
-  Plus,
   BookOpen,
 } from "lucide-react-native";
 import {
@@ -71,6 +69,7 @@ import {
   shouldCollapsePodcastAdjustmentOnPlayToggle,
   type PodcastPlayerAdjustmentMode,
 } from "../../src/features/podcast/playerControls";
+import { PodcastPlayerAdjustmentModal } from "../../src/features/podcast/PodcastPlayerAdjustmentModal";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
@@ -105,7 +104,7 @@ import {
 const PLAYER_ICON_COLOR = "#ffffff";
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 2;
-const SPEED_STEP = 0.25;
+const SPEED_STEP = 0.1;
 const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
@@ -115,9 +114,6 @@ type AdjustmentMode = PodcastPlayerAdjustmentMode;
 
 const normalizePlaybackRate = (rate: number) =>
   Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 100) / 100));
-
-const snapPlaybackRateToStep = (rate: number) =>
-  normalizePlaybackRate(Math.round(rate / SPEED_STEP) * SPEED_STEP);
 
 const formatPlaybackRateLabel = (rate: number) => {
   const normalizedRate = normalizePlaybackRate(rate);
@@ -220,80 +216,6 @@ function LiveCaptionGlyph({
           backgroundColor: color,
         }}
       />
-    </View>
-  );
-}
-
-function AdjustmentDroplet({
-  activeIndex,
-  canDecrease,
-  canIncrease,
-  label,
-  onDecrease,
-  onIncrease,
-  title,
-}: {
-  activeIndex: 0 | 1;
-  canDecrease: boolean;
-  canIncrease: boolean;
-  label: string;
-  onDecrease: () => void;
-  onIncrease: () => void;
-  title: string;
-}) {
-  return (
-    <View style={styles.adjustmentAnchorRow} pointerEvents="box-none">
-      {[0, 1, 2, 3, 4].map((index) => (
-        <View
-          key={index}
-          style={[
-            styles.adjustmentAnchorCell,
-            index === 0 ? styles.adjustmentAnchorFirstCell : null,
-          ]}
-          pointerEvents={index === activeIndex ? "auto" : "none"}
-        >
-          {index === activeIndex ? (
-            <View style={styles.adjustmentDroplet}>
-              <Text style={styles.adjustmentTitle}>{title}</Text>
-              <View style={styles.adjustmentControls}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !canDecrease }}
-                  disabled={!canDecrease}
-                  onPress={onDecrease}
-                  style={styles.adjustmentStepper}
-                >
-                  <Minus
-                    size={16}
-                    color={canDecrease ? "#ffffff" : "rgba(255,255,255,0.38)"}
-                  />
-                </TouchableOpacity>
-                <Text style={styles.adjustmentValue}>{label}</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: !canIncrease }}
-                  disabled={!canIncrease}
-                  onPress={onIncrease}
-                  style={styles.adjustmentStepper}
-                >
-                  <Plus
-                    size={16}
-                    color={canIncrease ? "#ffffff" : "rgba(255,255,255,0.38)"}
-                  />
-                </TouchableOpacity>
-              </View>
-              <View
-                style={[
-                  styles.adjustmentTail,
-                  activeIndex === 0
-                    ? styles.adjustmentTailFirst
-                    : styles.adjustmentTailCentered,
-                ]}
-              />
-            </View>
-          ) : null}
-        </View>
-      ))}
     </View>
   );
 }
@@ -825,10 +747,9 @@ export default function PodcastPlayerScreen() {
   };
 
   const currentPlaybackRate = normalizePlaybackRate(playbackRate);
-  const steppedPlaybackRate = snapPlaybackRateToStep(currentPlaybackRate);
   const playbackRateLabel = formatPlaybackRateLabel(currentPlaybackRate);
-  const canDecreaseSpeed = steppedPlaybackRate > SPEED_MIN + 0.001;
-  const canIncreaseSpeed = steppedPlaybackRate < SPEED_MAX - 0.001;
+  const canDecreaseSpeed = currentPlaybackRate > SPEED_MIN + 0.001;
+  const canIncreaseSpeed = currentPlaybackRate < SPEED_MAX - 0.001;
   const captionLookaheadLabel = formatCaptionLookaheadLabel(
     captionLookaheadSeconds,
   );
@@ -838,10 +759,12 @@ export default function PodcastPlayerScreen() {
     captionLookaheadSeconds < CAPTION_LOOKAHEAD_MAX - 0.001;
 
   const stepPlaybackRate = (direction: -1 | 1) => {
-    const nextRate = snapPlaybackRateToStep(
-      steppedPlaybackRate + direction * SPEED_STEP,
-    );
-    if (Math.abs(nextRate - steppedPlaybackRate) < 0.001) {
+    const nextStep =
+      direction === 1
+        ? Math.ceil((currentPlaybackRate + 0.001) / SPEED_STEP) * SPEED_STEP
+        : Math.floor((currentPlaybackRate - 0.001) / SPEED_STEP) * SPEED_STEP;
+    const nextRate = normalizePlaybackRate(nextStep);
+    if (Math.abs(nextRate - currentPlaybackRate) < 0.001) {
       return;
     }
     setPlaybackRate(nextRate);
@@ -856,6 +779,12 @@ export default function PodcastPlayerScreen() {
     }
     setCaptionLookaheadSeconds(nextLookahead);
     scheduleLiveCaptionReanchor(nextLookahead);
+  };
+
+  const handleStopLiveCaptionsFromModal = () => {
+    collapseAdjustmentControl();
+    cancelPendingLiveCaptionReanchor();
+    void stopMobileLiveCaptions();
   };
 
   const handleAddToPlaylist = async () => {
@@ -1077,28 +1006,6 @@ export default function PodcastPlayerScreen() {
 
         {/* Actions */}
         <View className="w-full mb-6">
-          {activeAdjustment === "speed" ? (
-            <AdjustmentDroplet
-              activeIndex={0}
-              canDecrease={canDecreaseSpeed}
-              canIncrease={canIncreaseSpeed}
-              label={playbackRateLabel}
-              onDecrease={() => stepPlaybackRate(-1)}
-              onIncrease={() => stepPlaybackRate(1)}
-              title="Speed"
-            />
-          ) : activeAdjustment === "caption-offset" ? (
-            <AdjustmentDroplet
-              activeIndex={1}
-              canDecrease={canDecreaseCaptionLookahead}
-              canIncrease={canIncreaseCaptionLookahead}
-              label={captionLookaheadLabel}
-              onDecrease={() => stepCaptionLookahead(-1)}
-              onIncrease={() => stepCaptionLookahead(1)}
-              title="CC offset"
-            />
-          ) : null}
-
           <View style={styles.actionRow}>
             <TouchableOpacity
               accessibilityRole="button"
@@ -1308,6 +1215,26 @@ export default function PodcastPlayerScreen() {
         onCreatePlaylist={handleCreatePlaylistFromModal}
         onSelectPlaylist={handleSelectPlaylist}
       />
+      {activeAdjustment ? (
+        <PodcastPlayerAdjustmentModal
+          visible={true}
+          mode={activeAdjustment}
+          playbackRateLabel={playbackRateLabel}
+          canDecreaseSpeed={canDecreaseSpeed}
+          canIncreaseSpeed={canIncreaseSpeed}
+          captionLookaheadLabel={captionLookaheadLabel}
+          canDecreaseCaptionLookahead={canDecreaseCaptionLookahead}
+          canIncreaseCaptionLookahead={canIncreaseCaptionLookahead}
+          liveCaptionsOpen={liveCaptionsOpen}
+          liveCaptionStatus={liveCaptions.status}
+          onClose={collapseAdjustmentControl}
+          onDecreaseSpeed={() => stepPlaybackRate(-1)}
+          onIncreaseSpeed={() => stepPlaybackRate(1)}
+          onDecreaseCaptionLookahead={() => stepCaptionLookahead(-1)}
+          onIncreaseCaptionLookahead={() => stepCaptionLookahead(1)}
+          onStopLiveCaptions={handleStopLiveCaptionsFromModal}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -1323,85 +1250,5 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     paddingHorizontal: 6,
-  },
-  adjustmentAnchorRow: {
-    flexDirection: "row",
-    gap: 6,
-    marginBottom: 4,
-    minHeight: 62,
-    overflow: "visible",
-    width: "100%",
-  },
-  adjustmentAnchorCell: {
-    alignItems: "center",
-    flex: 1,
-    minWidth: 0,
-    overflow: "visible",
-  },
-  adjustmentAnchorFirstCell: {
-    alignItems: "flex-start",
-  },
-  adjustmentDroplet: {
-    alignItems: "center",
-    backgroundColor: "#1c1c1e",
-    borderColor: "#1c1c1e",
-    borderRadius: 22,
-    borderWidth: 1,
-    minWidth: 132,
-    paddingBottom: 8,
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    position: "relative",
-    shadowColor: "#111827",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    elevation: 7,
-  },
-  adjustmentTitle: {
-    color: "rgba(255,255,255,0.58)",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-    marginBottom: 3,
-    textTransform: "uppercase",
-  },
-  adjustmentControls: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 6,
-  },
-  adjustmentStepper: {
-    alignItems: "center",
-    borderColor: "rgba(255,255,255,0.16)",
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 28,
-    justifyContent: "center",
-    width: 30,
-  },
-  adjustmentValue: {
-    color: "#ffffff",
-    fontFamily: "monospace",
-    fontSize: 14,
-    fontWeight: "800",
-    minWidth: 42,
-    textAlign: "center",
-  },
-  adjustmentTail: {
-    backgroundColor: "#1c1c1e",
-    borderBottomRightRadius: 6,
-    bottom: -6,
-    height: 16,
-    position: "absolute",
-    transform: [{ rotate: "45deg" }],
-    width: 16,
-  },
-  adjustmentTailCentered: {
-    left: "50%",
-    marginLeft: -8,
-  },
-  adjustmentTailFirst: {
-    left: 20,
   },
 });
