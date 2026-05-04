@@ -4,7 +4,7 @@
 
 Mobile Podcast `Live CC` needs realtime captions during ordinary podcast playback. The realtime-caption upstream currently receives JSON `input_audio_buffer.append` messages whose `audio` field contains base64 encoded `PCM16 little-endian / 16 kHz / mono` chunks over the existing `/api/realtime-captions/ws` proxy.
 
-The current Android workaround uses a local Expo module (`apps/mobile/modules/lumora-live-pcm`) that opens the playable audio URI with `MediaExtractor + MediaCodec`, decodes PCM, and mirrors the normal `expo-audio` podcast player's pause/resume/seek/rate state. This works best for downloaded/local files. Remote URLs remain fragile because the player and caption decoder open and buffer the same source independently.
+The original Android workaround used a separate local Expo side decoder that opened the playable audio URI with `MediaExtractor + MediaCodec`, decoded PCM, and mirrored the normal `expo-audio` podcast player's pause/resume/seek/rate state. That worked best for downloaded/local files, while remote URLs remained fragile because the player and caption decoder opened and buffered the same source independently.
 
 `expo-audio` Android sampling is not suitable for ASR because it is Visualizer-backed waveform data rather than decoded PCM. Third-party microphone/PCM playback modules also do not solve the core problem because they cannot tap the current podcast player's decoded audio.
 
@@ -22,7 +22,7 @@ The production Android playback switch is gated by a Phase 0 technical spike pro
 
 The existing JS realtime-caption WebSocket controller remains the v1 transport boundary. Native emits already-resampled PCM16 base64 chunks to JS, and JS sends the existing upstream JSON append/commit protocol. Android v1 Live CC is only guaranteed while the podcast screen/app JS runtime is active; background playback can continue without background Live CC.
 
-The current `lumora-live-pcm` side decoder remains as a feature-flag fallback until Media3 playback and Media3 Live CC have reached parity.
+The legacy side decoder has been retired after Media3 playback and Media3 Live CC reached parity in manual testing.
 
 ## Goals
 
@@ -33,7 +33,7 @@ The current `lumora-live-pcm` side decoder remains as a feature-flag fallback un
 - Support remote, cached, and downloaded podcast audio through one Android Media3 stack.
 - Preserve Android background playback, media notification, lock-screen controls, media buttons, and audio focus behavior when switching playback stacks.
 - Keep Live CC output ephemeral; do not persist it as canonical transcript segments.
-- Keep feature-flag fallback to the existing Android path until parity is proven.
+- Keep feature gating on the Android Media3 path until the rollout is ready for non-dev builds.
 
 ## Non-Goals
 
@@ -378,7 +378,7 @@ audioService.setRate(...);
 audioService.startLiveCaptionSampleStream(...);
 ```
 
-Android `startLiveCaptionSampleStream` will subscribe to `LumoraPodcastPlayer` PCM chunk events when Media3 Live CC is enabled. Before full parity, the feature flag can fall back to the existing `lumora-live-pcm` side decoder. The fallback path must unload or disable Media3 playback first if it would otherwise create duplicate active playback state.
+Android `startLiveCaptionSampleStream` subscribes to Media3 PCM chunk events when Media3 Live CC is enabled. There is no separate side-decoder fallback; if the Media3 tap is unavailable, Android Live CC is unavailable.
 
 Adapter behavior that must remain stable:
 
@@ -504,11 +504,11 @@ Phase 1 latency follow-up:
 
 - Manual testing showed ordinary playback and Live CC controls are functional, but realtime captions can lag heard audio by roughly 1-3 seconds.
 - Local Voxtral realtime measurement with a 2.4s reference WAV produced final transcription around 3.1-3.4s; first delta events were empty, so most visible text latency comes from ASR/model finalization rather than the mobile PCM transport alone.
-- Android Media3 normal playback now prefers the existing side-decoder PCM stream for Live CC with a small fixed ASR lookahead (`1.2s`) so captions are fed slightly ahead of audible playback to compensate model latency.
-- If the side decoder is unavailable, Live CC falls back to the Media3 sink tap.
+- Android Media3 normal playback now uses the Media3 sink tap for Live CC so captions come from the same decoded playback pipeline.
+- The separate side decoder fallback has been removed.
 - Media3 sink tap chunks no longer write playback progress; progress authority remains native playback status events.
-- Follow-up manual testing still showed captions lagging by 1-2 sentences, so the Android side decoder now emits native `PCM16 / 16kHz / mono` base64 chunks directly instead of sending large `Double` frame arrays over the JS bridge for JS-side resampling. This keeps the lookahead path from building a bridge/JS backlog.
-- The ASR lookahead was increased to `4.0s` after manual testing confirmed the side-decoder path was active but captions still felt slightly late; retune this constant downward if captions become visibly early.
+- Follow-up manual testing confirmed the Media3 PCM tap can emit native `PCM16 / 16kHz / mono` base64 chunks directly instead of sending large `Double` frame arrays over the JS bridge for JS-side resampling. This keeps the path from building a bridge/JS backlog.
+- The player/controller caption offset UI remains available, but `AudioService` no longer applies side-decoder lookahead behavior.
 
 ### Phase 2: CacheDataSource / SimpleCache
 
@@ -554,7 +554,7 @@ Scope:
 - Emit native `PCM16 / 16 kHz / mono` chunks with source/tap generations.
 - Update JS controller to send pre-encoded PCM chunks without JS resampling.
 - Implement discontinuity handling and ASR restart/clear behavior.
-- Keep old side decoder fallback available for comparison.
+- Do not reintroduce a separate side decoder fallback for comparison.
 
 Acceptance criteria:
 
@@ -562,15 +562,15 @@ Acceptance criteria:
 - Pause/resume/seek/rate/source changes do not leak stale audio or stale captions.
 - Bridge throughput does not cause audio stutter or unbounded memory growth.
 
-### Phase 5: Retire old Android side decoder
+### Phase 5: Retire Legacy Android PCM Decoder
 
-Delete `apps/mobile/modules/lumora-live-pcm` only after Media3 playback and Live CC reach parity.
+The separate Android side-decoder module is deleted after Media3 playback and Live CC reached parity.
 
 Scope:
 
 - Remove side-decoder dependency and imports.
 - Remove fallback-specific tests.
-- Keep tests proving Android no longer uses Visualizer-backed sampling or side-decoder PCM.
+- Keep tests proving Android no longer uses Visualizer-backed sampling or separate side-decoder PCM.
 
 Acceptance criteria:
 
@@ -590,7 +590,7 @@ Automated JS/TypeScript tests:
 - Unit-test Live CC controller support for legacy Float32 samples and Media3 pre-encoded PCM chunks.
 - Unit-test stale `sourceGeneration` / `tapGeneration` chunks and deltas are dropped.
 - Unit-test native module TypeScript wrapper event normalization.
-- Add tests that Android no longer starts `lumora-live-pcm` once Media3 tap is enabled.
+- Add tests that Android no longer starts a separate side decoder once Media3 tap is enabled.
 
 Native build and instrumentation tests:
 

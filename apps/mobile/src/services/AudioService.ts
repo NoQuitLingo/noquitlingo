@@ -27,10 +27,6 @@ import {
 } from "../lib/persistenceScope";
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import {
-  isAndroidLiveCaptionPcmStreamAvailable,
-  startAndroidLiveCaptionPcmStream,
-} from "../features/podcast/androidLiveCaptionPcmStream";
-import {
   isMedia3AudioAvailable,
   startMedia3PcmTap,
   startMedia3Audio,
@@ -45,9 +41,6 @@ import type {
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
-const ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS = 4.0;
-const ANDROID_LIVE_CAPTION_LOOKAHEAD_MIN_SECONDS = -3.0;
-const ANDROID_LIVE_CAPTION_LOOKAHEAD_MAX_SECONDS = 8.0;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
@@ -126,12 +119,7 @@ class AudioService {
             isMedia3AudioAvailable(),
         );
       }
-      return Boolean(
-        this.player &&
-          this.isLoaded &&
-          androidAudioUri &&
-          isAndroidLiveCaptionPcmStreamAvailable(),
-      );
+      return false;
     }
     return Boolean(
       this.player && this.isLoaded && this.player.isAudioSamplingSupported,
@@ -141,14 +129,10 @@ class AudioService {
   async startLiveCaptionSampleStream(
     listener: (sample: MobileLiveCaptionAudioInput) => void,
     audioUri?: string | null,
-    captionLookaheadSeconds = ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS,
+    _captionLookaheadSeconds?: number,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     if (Platform.OS === "android" && this.media3PlaybackSession && this.isLoaded) {
-      return this.startMedia3PlaybackLiveCaptionSampleStream(
-        listener,
-        audioUri,
-        captionLookaheadSeconds,
-      );
+      return this.startMedia3PlaybackLiveCaptionSampleStream(listener);
     }
 
     const player = this.player;
@@ -165,54 +149,7 @@ class AudioService {
           player,
         );
       }
-      if (!uri || !isAndroidLiveCaptionPcmStreamAvailable()) {
-        return null;
-      }
-      let lookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(
-        captionLookaheadSeconds,
-      );
-      const sideDecoderSubscription = await startAndroidLiveCaptionPcmStream(
-        {
-          isPlaying: usePodcastStore.getState().isPlaying,
-          playbackRate: this.normalizePlaybackRate(
-            usePodcastStore.getState().playbackRate,
-          ),
-          startPositionSeconds: this.getLiveCaptionLookaheadPositionSeconds(
-            this.getPlayerPositionSeconds(player),
-            lookaheadSeconds,
-          ),
-          uri,
-        },
-        listener,
-      );
-      if (!sideDecoderSubscription) {
-        return null;
-      }
-
-      return {
-        pause: () => sideDecoderSubscription.pause?.(),
-        remove: () => sideDecoderSubscription.remove(),
-        resume: () => sideDecoderSubscription.resume?.(),
-        seek: (seconds) => {
-          sideDecoderSubscription.seek?.(
-            this.getLiveCaptionLookaheadPositionSeconds(seconds, lookaheadSeconds),
-          );
-        },
-        setCaptionLookaheadSeconds: (seconds) => {
-          lookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(seconds);
-          sideDecoderSubscription.seek?.(
-            this.getLiveCaptionLookaheadPositionSeconds(
-              this.getPlayerPositionSeconds(player),
-              lookaheadSeconds,
-            ),
-          );
-        },
-        setPlaybackRate: (rate) => {
-          sideDecoderSubscription.setPlaybackRate?.(
-            this.normalizePlaybackRate(rate),
-          );
-        },
-      };
+      return null;
     }
 
     if (!player.isAudioSamplingSupported) {
@@ -382,15 +319,12 @@ class AudioService {
 
   private async startMedia3PlaybackLiveCaptionSampleStream(
     listener: (sample: MobileLiveCaptionAudioInput) => void,
-    audioUri?: string | null,
-    captionLookaheadSeconds = ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     const media3Session = this.media3PlaybackSession;
     if (!media3Session || !isMedia3AudioAvailable()) {
       return null;
     }
 
-    const uri = this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
     const tapSubscription = await startMedia3PcmTap((chunk) => {
       listener({
         channelCount: 1,
@@ -417,72 +351,6 @@ class AudioService {
         },
       };
     }
-
-    if (!uri || !isAndroidLiveCaptionPcmStreamAvailable()) {
-      return null;
-    }
-
-    console.warn(
-      "[AudioService] Media3 PCM tap unavailable; falling back to Android side decoder",
-    );
-
-    let lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds(
-      captionLookaheadSeconds,
-    );
-    const startPositionSeconds = this.getLiveCaptionLookaheadPositionSeconds(
-      this.media3PlaybackPositionSeconds,
-      lookaheadSeconds,
-    );
-    const sideDecoderSubscription = await startAndroidLiveCaptionPcmStream(
-      {
-        isPlaying: usePodcastStore.getState().isPlaying,
-        playbackRate: this.normalizePlaybackRate(
-          usePodcastStore.getState().playbackRate,
-        ),
-        startPositionSeconds,
-        uri,
-      },
-      listener,
-    );
-
-    if (sideDecoderSubscription) {
-      console.log("[AudioService] Live CC using Android side decoder", {
-        lookaheadSeconds,
-        startPositionSeconds,
-      });
-      return {
-        pause: () => sideDecoderSubscription.pause?.(),
-        remove: () => sideDecoderSubscription.remove(),
-        resume: () => sideDecoderSubscription.resume?.(),
-        seek: (seconds) => {
-          sideDecoderSubscription.seek?.(
-            this.getLiveCaptionLookaheadPositionSeconds(
-              seconds,
-              lookaheadSeconds,
-            ),
-          );
-        },
-        setCaptionLookaheadSeconds: (seconds) => {
-          lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds(seconds);
-          sideDecoderSubscription.seek?.(
-            this.getLiveCaptionLookaheadPositionSeconds(
-              this.media3PlaybackPositionSeconds,
-              lookaheadSeconds,
-            ),
-          );
-        },
-        setPlaybackRate: (rate) => {
-          sideDecoderSubscription.setPlaybackRate?.(
-            this.normalizePlaybackRate(rate),
-          );
-        },
-      };
-    }
-
-    console.warn(
-      "[AudioService] Android side decoder unavailable after Media3 PCM tap fallback",
-    );
-
     return null;
   }
 
@@ -1338,50 +1206,6 @@ class AudioService {
     return Number.isFinite(positionMillis) && positionMillis > 0
       ? positionMillis / 1000
       : undefined;
-  }
-
-  private getAndroidLiveCaptionLookaheadSeconds(requestedSeconds: number) {
-    const requestedLookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(
-      requestedSeconds,
-    );
-    if (requestedLookaheadSeconds <= 0) {
-      return requestedLookaheadSeconds;
-    }
-    if (this.media3PlaybackDurationSeconds <= 0) {
-      return requestedLookaheadSeconds;
-    }
-
-    const remainingSeconds =
-      this.media3PlaybackDurationSeconds - this.media3PlaybackPositionSeconds;
-    return Math.max(
-      0,
-      Math.min(requestedLookaheadSeconds, remainingSeconds),
-    );
-  }
-
-  private normalizeLiveCaptionLookaheadSeconds(seconds: number) {
-    if (!Number.isFinite(seconds)) {
-      return ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS;
-    }
-    return Math.min(
-      ANDROID_LIVE_CAPTION_LOOKAHEAD_MAX_SECONDS,
-      Math.max(
-        ANDROID_LIVE_CAPTION_LOOKAHEAD_MIN_SECONDS,
-        Math.round(seconds * 2) / 2,
-      ),
-    );
-  }
-
-  private getLiveCaptionLookaheadPositionSeconds(
-    positionSeconds: number,
-    lookaheadSeconds: number,
-  ) {
-    const targetPosition = Math.max(0, positionSeconds + lookaheadSeconds);
-    if (this.media3PlaybackDurationSeconds <= 0) {
-      return targetPosition;
-    }
-
-    return Math.min(targetPosition, this.media3PlaybackDurationSeconds);
   }
 
   private applyPlaybackRate(player: AudioPlayer, rate: number) {

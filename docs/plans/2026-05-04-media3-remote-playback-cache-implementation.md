@@ -277,7 +277,7 @@ Expected: playback resumes without error; cache does not break seek.
 
 Enable Live CC during remote playback.
 
-Expected: `Live CC using Android side decoder` still appears and captions remain aligned with the current `4.0s` lookahead.
+Expected: `Live CC using Media3 PCM tap` appears and captions remain aligned with audible playback.
 
 **Step 4: Downloaded/local playback**
 

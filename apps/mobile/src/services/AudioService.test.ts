@@ -5,10 +5,6 @@ import { podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 import { InteractionManager, Platform } from "react-native";
 import {
-  isAndroidLiveCaptionPcmStreamAvailable,
-  startAndroidLiveCaptionPcmStream,
-} from "../features/podcast/androidLiveCaptionPcmStream";
-import {
   isMedia3AudioAvailable,
   startMedia3PcmTap,
 } from "../features/podcast/media3Audio";
@@ -57,11 +53,6 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
-}));
-
-vi.mock("../features/podcast/androidLiveCaptionPcmStream", () => ({
-  isAndroidLiveCaptionPcmStreamAvailable: vi.fn(),
-  startAndroidLiveCaptionPcmStream: vi.fn(),
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({
@@ -236,81 +227,6 @@ describe("AudioService playback state", () => {
     );
   });
 
-  it("starts Android Live CC from the native decoded PCM stream", async () => {
-    (Platform as any).OS = "android";
-    const nativeSubscription = { remove: vi.fn() };
-    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
-    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
-      nativeSubscription,
-    );
-    (audioService as any).currentLocalAudioUri = "file:///episode.mp3";
-    usePodcastStore.getState().setIsPlaying(true);
-    usePodcastStore.getState().setRate(1.25);
-    player.currentTime = 12.5;
-    player.currentStatus.currentTime = 12.5;
-    const listener = vi.fn();
-
-    expect(audioService.isLiveCaptionSamplingAvailable()).toBe(true);
-
-    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
-      listener,
-    );
-
-    expect(liveCaptionSubscription).not.toBeNull();
-    liveCaptionSubscription?.remove();
-    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
-    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
-      {
-        isPlaying: true,
-        playbackRate: 1.25,
-        startPositionSeconds: 16.5,
-        uri: "file:///episode.mp3",
-      },
-      listener,
-    );
-    expect(player.setAudioSamplingEnabled).not.toHaveBeenCalled();
-    expect(player.addListener).not.toHaveBeenCalledWith(
-      "audioSampleUpdate",
-      expect.any(Function),
-    );
-  });
-
-  it("starts Android Live CC from a remote audio URL when no download exists", async () => {
-    (Platform as any).OS = "android";
-    const nativeSubscription = { remove: vi.fn() };
-    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
-    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
-      nativeSubscription,
-    );
-    usePodcastStore.getState().setIsPlaying(true);
-    player.currentTime = 18.25;
-    player.currentStatus.currentTime = 18.25;
-    const listener = vi.fn();
-    const remoteAudioUri = "https://cdn.example.test/episode.mp3";
-
-    expect(audioService.isLiveCaptionSamplingAvailable(remoteAudioUri)).toBe(
-      true,
-    );
-
-    const liveCaptionSubscription = await audioService.startLiveCaptionSampleStream(
-      listener,
-      remoteAudioUri,
-    );
-
-    expect(liveCaptionSubscription).not.toBeNull();
-    liveCaptionSubscription?.remove();
-    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
-    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
-      {
-        isPlaying: true,
-        playbackRate: 1,
-        startPositionSeconds: 22.25,
-        uri: remoteAudioUri,
-      },
-      listener,
-    );
-  });
-
   it("prefers the Media3 PCM tap for Live CC during Media3 playback", async () => {
     (Platform as any).OS = "android";
     const tapSubscription = {
@@ -321,7 +237,6 @@ describe("AudioService playback state", () => {
       setPlaybackRate: vi.fn(),
     };
     vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
-    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
     vi.mocked(startMedia3PcmTap).mockResolvedValue(tapSubscription);
     (audioService as any).media3PlaybackSession = { remove: vi.fn() };
     (audioService as any).currentPlaybackAudioUri =
@@ -336,7 +251,6 @@ describe("AudioService playback state", () => {
 
     expect(liveCaptionSubscription).not.toBeNull();
     expect(startMedia3PcmTap).toHaveBeenCalledOnce();
-    expect(startAndroidLiveCaptionPcmStream).not.toHaveBeenCalled();
 
     const tapListener = vi.mocked(startMedia3PcmTap).mock.calls[0]?.[0];
     tapListener?.({
@@ -367,15 +281,10 @@ describe("AudioService playback state", () => {
     expect(tapSubscription.remove).toHaveBeenCalledOnce();
   });
 
-  it("falls back to the Android side decoder when the Media3 PCM tap is unavailable", async () => {
+  it("does not fall back when the Media3 PCM tap is unavailable", async () => {
     (Platform as any).OS = "android";
-    const nativeSubscription = { remove: vi.fn() };
     vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
     vi.mocked(startMedia3PcmTap).mockResolvedValue(null);
-    vi.mocked(isAndroidLiveCaptionPcmStreamAvailable).mockReturnValue(true);
-    vi.mocked(startAndroidLiveCaptionPcmStream).mockResolvedValue(
-      nativeSubscription,
-    );
     usePodcastStore.getState().setIsPlaying(true);
     usePodcastStore.getState().setRate(1.5);
     (audioService as any).media3PlaybackSession = { remove: vi.fn() };
@@ -390,20 +299,8 @@ describe("AudioService playback state", () => {
       -2,
     );
 
-    expect(liveCaptionSubscription).not.toBeNull();
+    expect(liveCaptionSubscription).toBeNull();
     expect(startMedia3PcmTap).toHaveBeenCalledOnce();
-    expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
-      {
-        isPlaying: true,
-        playbackRate: 1.5,
-        startPositionSeconds: 18,
-        uri: "https://cdn.example.test/media3.mp3",
-      },
-      listener,
-    );
-
-    liveCaptionSubscription?.remove();
-    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
   });
 
   it("keeps the UI paused while the native pause command is pending", async () => {
