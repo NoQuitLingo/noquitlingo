@@ -41,3 +41,4 @@ test.db-wal
 .agents
 .opencode
 opencode.json
+.ocx/
