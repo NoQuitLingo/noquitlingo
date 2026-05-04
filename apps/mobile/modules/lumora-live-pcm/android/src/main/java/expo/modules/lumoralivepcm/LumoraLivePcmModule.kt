@@ -373,6 +373,8 @@ class LumoraLivePcmModule : Module() {
         )
         val mediaStartUs = presentationUs + framesToDurationUs(offset, TARGET_SAMPLE_RATE)
         val mediaEndUs = mediaStartUs + framesToDurationUs(chunkFrames, TARGET_SAMPLE_RATE)
+        waitForPresentation(mediaEndUs)
+        if (stopped || paused || pendingSeekUs != null) return
         emitPcm16Chunk(chunkBytes, mediaStartUs, mediaEndUs, chunkFrames)
         offset += chunkFrames
       }

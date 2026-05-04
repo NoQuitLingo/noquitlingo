@@ -2,6 +2,7 @@ export interface SettingsState {
   theme: "dark" | "light";
   ttsRate: number;
   podcastSpeed: number;
+  podcastLiveCaptionLookaheadSeconds: number;
   podcastKeymapMode: "standard" | "vim";
   voiceId: string;
   notificationsEnabled: boolean;
@@ -21,6 +22,7 @@ export interface SettingsState {
   setTheme: (theme: "dark" | "light") => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
+  setPodcastLiveCaptionLookaheadSeconds: (seconds: number) => void;
   setPodcastKeymapMode: (mode: "standard" | "vim") => void;
   setVoiceId: (id: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;

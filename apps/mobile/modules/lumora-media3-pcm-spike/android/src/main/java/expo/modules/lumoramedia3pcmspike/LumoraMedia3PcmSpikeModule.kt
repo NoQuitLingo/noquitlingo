@@ -20,19 +20,27 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingDeque
@@ -183,6 +191,42 @@ internal data class Media3SpikePlaybackCallbacks(
   val emitStatus: (Map<String, Any?>) -> Unit
 )
 
+private object Media3PodcastPlaybackCache {
+  private const val CACHE_SIZE_BYTES = 512L * 1024L * 1024L
+  private const val CACHE_DIRECTORY_NAME = "media3/podcast-playback-cache"
+
+  @Volatile private var cache: SimpleCache? = null
+
+  @OptIn(markerClass = [UnstableApi::class])
+  fun getOrCreate(context: Context): SimpleCache? {
+    cache?.let { return it }
+    return synchronized(this) {
+      cache?.let { return it }
+      try {
+        val directory = File(context.cacheDir, CACHE_DIRECTORY_NAME)
+        if (!directory.exists()) {
+          directory.mkdirs()
+        }
+        SimpleCache(
+          directory,
+          LeastRecentlyUsedCacheEvictor(CACHE_SIZE_BYTES),
+          StandaloneDatabaseProvider(context)
+        ).also { cache = it }
+      } catch (_: Throwable) {
+        null
+      }
+    }
+  }
+
+  fun cacheKeyForUri(uri: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+      .digest(uri.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte ->
+      (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+    }
+  }
+}
+
 private object LumoraMedia3PcmSpikePlaybackBridge {
   const val ACTION_START_SERVICE = "expo.modules.lumoramedia3pcmspike.START_SERVICE"
 
@@ -325,7 +369,11 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
       .build()
-    val activePlayer = ExoPlayer.Builder(serviceContext, renderersFactory)
+    val activePlayer = ExoPlayer.Builder(
+      serviceContext,
+      renderersFactory,
+      buildMediaSourceFactory(serviceContext, request)
+    )
       .setAudioAttributes(audioAttributes, true)
       .setHandleAudioBecomingNoisy(true)
       .build()
@@ -453,6 +501,48 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
     }
   }
 
+  private fun isRemoteUri(uri: String): Boolean {
+    val scheme = Uri.parse(uri).scheme ?: return false
+    return scheme.equals("http", ignoreCase = true) ||
+      scheme.equals("https", ignoreCase = true)
+  }
+
+  @OptIn(markerClass = [UnstableApi::class])
+  private fun buildMediaSourceFactory(
+    context: Context,
+    request: Media3SpikePlaybackRequest
+  ): DefaultMediaSourceFactory {
+    val upstreamFactory = DefaultDataSource.Factory(context)
+    if (!isRemoteUri(request.uri)) {
+      callbacks?.emitProbeEvent?.invoke(
+        "cache_bypassed",
+        mapOf("sourceGeneration" to request.sourceGeneration)
+      )
+      return DefaultMediaSourceFactory(upstreamFactory)
+    }
+
+    val cache = Media3PodcastPlaybackCache.getOrCreate(context)
+    if (cache == null) {
+      callbacks?.emitProbeEvent?.invoke(
+        "cache_unavailable",
+        mapOf("sourceGeneration" to request.sourceGeneration)
+      )
+      return DefaultMediaSourceFactory(upstreamFactory)
+    }
+
+    callbacks?.emitProbeEvent?.invoke(
+      "cache_enabled",
+      mapOf("sourceGeneration" to request.sourceGeneration)
+    )
+
+    val cacheDataSourceFactory = CacheDataSource.Factory()
+      .setCache(cache)
+      .setUpstreamDataSourceFactory(upstreamFactory)
+      .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    return DefaultMediaSourceFactory(cacheDataSourceFactory)
+  }
+
   private fun buildMediaItem(request: Media3SpikePlaybackRequest): MediaItem {
     val metadataBuilder = MediaMetadata.Builder()
       .setTitle(request.title?.takeIf { it.isNotBlank() } ?: "Podcast Episode")
@@ -464,10 +554,17 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
       ?.let { metadataBuilder.setArtworkUri(Uri.parse(it)) }
     request.durationMs?.let { metadataBuilder.setDurationMs(it) }
 
-    return MediaItem.Builder()
+    val mediaItemBuilder = MediaItem.Builder()
       .setUri(request.uri)
       .setMediaMetadata(metadataBuilder.build())
-      .build()
+
+    if (isRemoteUri(request.uri)) {
+      mediaItemBuilder.setCustomCacheKey(
+        Media3PodcastPlaybackCache.cacheKeyForUri(request.uri)
+      )
+    }
+
+    return mediaItemBuilder.build()
   }
 
   private fun startStatusUpdates() {

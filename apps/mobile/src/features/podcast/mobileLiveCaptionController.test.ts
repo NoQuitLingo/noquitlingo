@@ -212,11 +212,13 @@ describe("mobile live caption controller", () => {
     });
   });
 
-  it("forwards seek and playback-rate changes to native sample streams", async () => {
+  it("forwards seek, caption offset, and playback-rate changes to native streams", async () => {
     const seekStream = vi.fn();
+    const setCaptionLookaheadSeconds = vi.fn();
     const setPlaybackRate = vi.fn();
     const harness = createControllerHarness({
       seek: seekStream,
+      setCaptionLookaheadSeconds,
       setPlaybackRate,
     });
 
@@ -225,9 +227,11 @@ describe("mobile live caption controller", () => {
     await startPromise;
 
     harness.controller.seek(42);
+    harness.controller.setCaptionLookaheadSeconds(4.5);
     harness.controller.setPlaybackRate(1.25);
 
     expect(seekStream).toHaveBeenCalledWith(42);
+    expect(setCaptionLookaheadSeconds).toHaveBeenCalledWith(4.5);
     expect(setPlaybackRate).toHaveBeenCalledWith(1.25);
   });
 

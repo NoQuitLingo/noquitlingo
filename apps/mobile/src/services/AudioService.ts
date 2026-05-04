@@ -46,12 +46,15 @@ const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
 const ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS = 4.0;
+const ANDROID_LIVE_CAPTION_LOOKAHEAD_MIN_SECONDS = -3.0;
+const ANDROID_LIVE_CAPTION_LOOKAHEAD_MAX_SECONDS = 8.0;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
 };
-const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = __DEV__;
-const ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC = __DEV__;
+const IS_REACT_NATIVE_DEV = typeof __DEV__ !== "undefined" && __DEV__;
+const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
+const ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC = IS_REACT_NATIVE_DEV;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
@@ -138,9 +141,14 @@ class AudioService {
   async startLiveCaptionSampleStream(
     listener: (sample: MobileLiveCaptionAudioInput) => void,
     audioUri?: string | null,
+    captionLookaheadSeconds = ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     if (Platform.OS === "android" && this.media3PlaybackSession && this.isLoaded) {
-      return this.startMedia3PlaybackLiveCaptionSampleStream(listener, audioUri);
+      return this.startMedia3PlaybackLiveCaptionSampleStream(
+        listener,
+        audioUri,
+        captionLookaheadSeconds,
+      );
     }
 
     const player = this.player;
@@ -160,17 +168,51 @@ class AudioService {
       if (!uri || !isAndroidLiveCaptionPcmStreamAvailable()) {
         return null;
       }
-      return startAndroidLiveCaptionPcmStream(
+      let lookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(
+        captionLookaheadSeconds,
+      );
+      const sideDecoderSubscription = await startAndroidLiveCaptionPcmStream(
         {
           isPlaying: usePodcastStore.getState().isPlaying,
           playbackRate: this.normalizePlaybackRate(
             usePodcastStore.getState().playbackRate,
           ),
-          startPositionSeconds: this.getPlayerPositionSeconds(player),
+          startPositionSeconds: this.getLiveCaptionLookaheadPositionSeconds(
+            this.getPlayerPositionSeconds(player),
+            lookaheadSeconds,
+          ),
           uri,
         },
         listener,
       );
+      if (!sideDecoderSubscription) {
+        return null;
+      }
+
+      return {
+        pause: () => sideDecoderSubscription.pause?.(),
+        remove: () => sideDecoderSubscription.remove(),
+        resume: () => sideDecoderSubscription.resume?.(),
+        seek: (seconds) => {
+          sideDecoderSubscription.seek?.(
+            this.getLiveCaptionLookaheadPositionSeconds(seconds, lookaheadSeconds),
+          );
+        },
+        setCaptionLookaheadSeconds: (seconds) => {
+          lookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(seconds);
+          sideDecoderSubscription.seek?.(
+            this.getLiveCaptionLookaheadPositionSeconds(
+              this.getPlayerPositionSeconds(player),
+              lookaheadSeconds,
+            ),
+          );
+        },
+        setPlaybackRate: (rate) => {
+          sideDecoderSubscription.setPlaybackRate?.(
+            this.normalizePlaybackRate(rate),
+          );
+        },
+      };
     }
 
     if (!player.isAudioSamplingSupported) {
@@ -263,6 +305,13 @@ class AudioService {
           });
         },
         onEvent: (event) => {
+          if (this.isMedia3CacheProbeEvent(event.type)) {
+            console.log("[AudioService] Media3 playback cache", {
+              sourceGeneration: event.sourceGeneration,
+              type: event.type,
+            });
+            return;
+          }
           if (event.type === "tap_worker_error" || event.type === "player_error") {
             console.warn("[AudioService] Media3 PCM spike event:", event);
           }
@@ -334,6 +383,7 @@ class AudioService {
   private async startMedia3PlaybackLiveCaptionSampleStream(
     listener: (sample: MobileLiveCaptionAudioInput) => void,
     audioUri?: string | null,
+    captionLookaheadSeconds = ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     const media3Session = this.media3PlaybackSession;
     if (!media3Session || !isMedia3PcmSpikeAvailable()) {
@@ -342,7 +392,9 @@ class AudioService {
 
     const uri = this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
     if (uri && isAndroidLiveCaptionPcmStreamAvailable()) {
-      const lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds();
+      let lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds(
+        captionLookaheadSeconds,
+      );
       const startPositionSeconds = this.getLiveCaptionLookaheadPositionSeconds(
         this.media3PlaybackPositionSeconds,
         lookaheadSeconds,
@@ -372,6 +424,15 @@ class AudioService {
             sideDecoderSubscription.seek?.(
               this.getLiveCaptionLookaheadPositionSeconds(
                 seconds,
+                lookaheadSeconds,
+              ),
+            );
+          },
+          setCaptionLookaheadSeconds: (seconds) => {
+            lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds(seconds);
+            sideDecoderSubscription.seek?.(
+              this.getLiveCaptionLookaheadPositionSeconds(
+                this.media3PlaybackPositionSeconds,
                 lookaheadSeconds,
               ),
             );
@@ -493,14 +554,13 @@ class AudioService {
 
     // Update Store
     store.setEpisode(episode);
-    const metadataDurationSeconds = Number(episode.duration_seconds ?? 0);
-    const initialDurationMillis =
-      Number.isFinite(metadataDurationSeconds) && metadataDurationSeconds > 0
-        ? metadataDurationSeconds * 1000
-        : Math.max(1, resolvedStartPosition * 1000 || 1);
+    const initialDurationMillis = this.getDurationMillis(episode.duration_seconds);
+    const initialPositionMillis = resolvedStartPosition * 1000;
     store.setProgress(
-      Math.min(resolvedStartPosition * 1000, initialDurationMillis),
-      initialDurationMillis,
+      initialDurationMillis > 0
+        ? Math.min(initialPositionMillis, initialDurationMillis)
+        : 0,
+      initialDurationMillis > 0 ? initialDurationMillis : 1,
     );
     store.setBuffering(true);
     store.setIsPlaying(false);
@@ -677,6 +737,13 @@ class AudioService {
       },
       {
         onEvent: (event) => {
+          if (this.isMedia3CacheProbeEvent(event.type)) {
+            console.log("[AudioService] Media3 playback cache", {
+              sourceGeneration: event.sourceGeneration,
+              type: event.type,
+            });
+            return;
+          }
           if (event.type === "tap_worker_error" || event.type === "player_error") {
             console.warn("[AudioService] Media3 playback event:", event);
           }
@@ -736,6 +803,14 @@ class AudioService {
       Platform.OS === "android" &&
       ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND &&
       isMedia3PcmSpikeAvailable()
+    );
+  }
+
+  private isMedia3CacheProbeEvent(type: string) {
+    return (
+      type === "cache_enabled" ||
+      type === "cache_bypassed" ||
+      type === "cache_unavailable"
     );
   }
 
@@ -894,14 +969,19 @@ class AudioService {
 
   async seek(millis: number) {
     if (this.media3PlaybackSession) {
-      const durationMillis = this.media3PlaybackDurationSeconds * 1000 || millis;
-      const safeMillis = Math.max(0, Math.min(millis, durationMillis));
+      const currentStore = usePodcastStore.getState();
+      const durationMillis =
+        this.media3PlaybackDurationSeconds * 1000 ||
+        (currentStore.duration > 1 ? currentStore.duration : 0);
+      const safeMillis = durationMillis > 0
+        ? Math.max(0, Math.min(millis, durationMillis))
+        : Math.max(0, millis);
       const safeSeconds = safeMillis / 1000;
       this.media3PlaybackPositionSeconds = safeSeconds;
       this.media3PlaybackSession.seek(safeSeconds);
-      usePodcastStore.getState().setProgress(
-        safeMillis,
-        Math.max(durationMillis, safeMillis, 1),
+      currentStore.setProgress(
+        durationMillis > 0 ? safeMillis : 0,
+        durationMillis || 1,
       );
       return;
     }
@@ -1055,8 +1135,14 @@ class AudioService {
 
     if (status.isLoaded) {
       const wasPlaying = store.isPlaying;
-      const positionMillis = status.currentTime * 1000;
-      const durationMillis = Math.max(1, status.duration * 1000 || 1);
+      const reportedPositionMillis = status.currentTime * 1000;
+      const reportedDurationMillis = this.getDurationMillis(status.duration);
+      const fallbackDurationMillis = store.duration > 1 ? store.duration : 0;
+      const knownDurationMillis = reportedDurationMillis || fallbackDurationMillis;
+      const positionMillis = knownDurationMillis
+        ? Math.min(reportedPositionMillis, knownDurationMillis)
+        : 0;
+      const durationMillis = knownDurationMillis || 1;
       const isInitialPlaybackPending =
         this.pendingInitialPlayback && !status.didJustFinish;
       const hasConfirmedInitialPlayback =
@@ -1140,12 +1226,20 @@ class AudioService {
     const positionSeconds = Number.isFinite(status.currentTime)
       ? Math.max(0, status.currentTime)
       : 0;
-    const durationSeconds = Number.isFinite(status.duration)
+    const reportedDurationSeconds = Number.isFinite(status.duration)
       ? Math.max(0, status.duration)
-      : this.media3PlaybackDurationSeconds;
-    const positionMillis = positionSeconds * 1000;
-    const durationMillis = Math.max(1, durationSeconds * 1000 || 1);
-    const isInitialPlaybackPending = this.pendingInitialPlayback && !status.didJustFinish;
+      : 0;
+    const fallbackDurationSeconds =
+      this.media3PlaybackDurationSeconds ||
+      (store.duration > 1 ? store.duration / 1000 : 0);
+    const durationSeconds = reportedDurationSeconds || fallbackDurationSeconds;
+    const reportedPositionMillis = positionSeconds * 1000;
+    const durationMillis = durationSeconds > 0 ? durationSeconds * 1000 : 1;
+    const positionMillis = durationSeconds > 0
+      ? Math.min(reportedPositionMillis, durationMillis)
+      : 0;
+    const isInitialPlaybackPending =
+      this.pendingInitialPlayback && !status.didJustFinish;
     const hasConfirmedInitialPlayback =
       this.pendingInitialPlayback &&
       (status.didJustFinish || (status.playing && !status.isBuffering));
@@ -1162,7 +1256,9 @@ class AudioService {
     }
 
     this.media3PlaybackPositionSeconds = positionSeconds;
-    this.media3PlaybackDurationSeconds = durationSeconds;
+    if (durationSeconds > 0) {
+      this.media3PlaybackDurationSeconds = durationSeconds;
+    }
     store.setProgress(positionMillis, durationMillis);
     store.setIsPlaying(effectiveIsPlaying);
     store.setBuffering(
@@ -1236,16 +1332,35 @@ class AudioService {
       : undefined;
   }
 
-  private getAndroidLiveCaptionLookaheadSeconds() {
+  private getAndroidLiveCaptionLookaheadSeconds(requestedSeconds: number) {
+    const requestedLookaheadSeconds = this.normalizeLiveCaptionLookaheadSeconds(
+      requestedSeconds,
+    );
+    if (requestedLookaheadSeconds <= 0) {
+      return requestedLookaheadSeconds;
+    }
     if (this.media3PlaybackDurationSeconds <= 0) {
-      return ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS;
+      return requestedLookaheadSeconds;
     }
 
     const remainingSeconds =
       this.media3PlaybackDurationSeconds - this.media3PlaybackPositionSeconds;
     return Math.max(
       0,
-      Math.min(ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS, remainingSeconds),
+      Math.min(requestedLookaheadSeconds, remainingSeconds),
+    );
+  }
+
+  private normalizeLiveCaptionLookaheadSeconds(seconds: number) {
+    if (!Number.isFinite(seconds)) {
+      return ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS;
+    }
+    return Math.min(
+      ANDROID_LIVE_CAPTION_LOOKAHEAD_MAX_SECONDS,
+      Math.max(
+        ANDROID_LIVE_CAPTION_LOOKAHEAD_MIN_SECONDS,
+        Math.round(seconds * 2) / 2,
+      ),
     );
   }
 
@@ -1345,6 +1460,11 @@ class AudioService {
     if (!this.pendingSyncTimer) return;
     clearTimeout(this.pendingSyncTimer);
     this.pendingSyncTimer = null;
+  }
+
+  private getDurationMillis(durationSeconds: unknown) {
+    const seconds = Number(durationSeconds ?? 0);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
   }
 
   private getEffectiveIsPlaying(statusIsPlaying: boolean) {

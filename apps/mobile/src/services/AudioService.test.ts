@@ -60,6 +60,12 @@ vi.mock("../features/podcast/androidLiveCaptionPcmStream", () => ({
   startAndroidLiveCaptionPcmStream: vi.fn(),
 }));
 
+vi.mock("../features/podcast/media3PcmSpike", () => ({
+  isMedia3PcmSpikeAvailable: vi.fn(() => false),
+  startMedia3PcmSpike: vi.fn(),
+  startMedia3PcmTap: vi.fn(),
+}));
+
 import { audioService } from "./AudioService";
 
 function createMockPlayer(overrides: Record<string, any> = {}) {
@@ -148,6 +154,14 @@ describe("AudioService playback state", () => {
     (audioService as any).playbackIntent = null;
     (audioService as any).pendingInitialPlayback = false;
     (audioService as any).currentLocalAudioUri = null;
+    (audioService as any).currentPlaybackAudioUri = null;
+    (audioService as any).media3PlaybackDurationSeconds = 0;
+    (audioService as any).media3PlaybackGeneration = 0;
+    (audioService as any).media3PlaybackPositionSeconds = 0;
+    (audioService as any).media3PlaybackSession = null;
+    (audioService as any).media3SpikeLiveCaptionControls = null;
+    (audioService as any).media3SpikeLiveCaptionPlayer = null;
+    (audioService as any).media3SpikeLiveCaptionPositionSeconds = null;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
     const resumeConfirmationTimer = (audioService as any)
@@ -238,12 +252,14 @@ describe("AudioService playback state", () => {
       listener,
     );
 
-    expect(liveCaptionSubscription).toBe(nativeSubscription);
+    expect(liveCaptionSubscription).not.toBeNull();
+    liveCaptionSubscription?.remove();
+    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
     expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
       {
         isPlaying: true,
         playbackRate: 1.25,
-        startPositionSeconds: 12.5,
+        startPositionSeconds: 16.5,
         uri: "file:///episode.mp3",
       },
       listener,
@@ -277,12 +293,14 @@ describe("AudioService playback state", () => {
       remoteAudioUri,
     );
 
-    expect(liveCaptionSubscription).toBe(nativeSubscription);
+    expect(liveCaptionSubscription).not.toBeNull();
+    liveCaptionSubscription?.remove();
+    expect(nativeSubscription.remove).toHaveBeenCalledOnce();
     expect(startAndroidLiveCaptionPcmStream).toHaveBeenCalledWith(
       {
         isPlaying: true,
         playbackRate: 1,
-        startPositionSeconds: 18.25,
+        startPositionSeconds: 22.25,
         uri: remoteAudioUri,
       },
       listener,
@@ -785,6 +803,57 @@ describe("AudioService playback state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps the progress bar empty while resuming before duration is known", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Resume pending duration episode",
+        audio_url: "https://example.com/resume-pending-duration.mp3",
+        position_seconds: 37.5,
+      } as any);
+
+      expect(usePodcastStore.getState().position).toBe(0);
+      expect(usePodcastStore.getState().duration).toBe(1);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(player.seekTo).toHaveBeenCalledWith(37.5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fill Media3 progress from a resume position before duration is known", async () => {
+    (audioService as any).media3PlaybackSession = { remove: vi.fn() };
+    (audioService as any).media3PlaybackGeneration = 1;
+
+    await (audioService as any).onMedia3PlaybackStatusUpdate(
+      {
+        currentTime: 147.408,
+        didJustFinish: false,
+        duration: 0,
+        durationMillis: 0,
+        isBuffering: true,
+        isLoaded: true,
+        playbackState: 2,
+        playing: false,
+        positionMillis: 147_408,
+        reason: "started",
+        sourceGeneration: 1,
+      },
+      1,
+    );
+
+    expect(usePodcastStore.getState().position).toBe(0);
+    expect(usePodcastStore.getState().duration).toBe(1);
+    expect((audioService as any).media3PlaybackPositionSeconds).toBe(147.408);
   });
 
   it("resumes a podcast from its saved position_seconds when no explicit start position is provided", async () => {

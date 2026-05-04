@@ -4,10 +4,9 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
-  Animated,
-  Easing,
   Alert,
   ScrollView,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -48,6 +47,7 @@ import {
   selectIsPlaying,
   selectProgress,
   useDownloadStore,
+  useSettingsStore,
 } from "@lumoralingo/store";
 import { audioService } from "../../src/services/AudioService";
 import { downloadService } from "../../src/services/DownloadService";
@@ -104,11 +104,12 @@ const PLAYER_ICON_COLOR = "#ffffff";
 const SPEED_MIN = 0.5;
 const SPEED_MAX = 2;
 const SPEED_STEP = 0.25;
-const SPEED_CENTER_WIDTH = 84;
-const SPEED_SIDE_BUTTON_WIDTH = 34;
-const SPEED_COLLAPSED_WIDTH = SPEED_CENTER_WIDTH;
-const SPEED_EXPANDED_WIDTH =
-  SPEED_CENTER_WIDTH + SPEED_SIDE_BUTTON_WIDTH * 2;
+const CAPTION_LOOKAHEAD_MIN = -3;
+const CAPTION_LOOKAHEAD_MAX = 8;
+const CAPTION_LOOKAHEAD_STEP = 0.5;
+const CAPTION_LOOKAHEAD_DEFAULT = 4;
+
+type AdjustmentMode = "speed" | "caption-offset" | null;
 
 const normalizePlaybackRate = (rate: number) =>
   Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 100) / 100));
@@ -120,6 +121,25 @@ const formatPlaybackRateLabel = (rate: number) => {
   const normalizedRate = normalizePlaybackRate(rate);
   const fractionDigits = Number.isInteger(normalizedRate * 10) ? 1 : 2;
   return `${normalizedRate.toFixed(fractionDigits)}x`;
+};
+
+const normalizeCaptionLookahead = (seconds: number) => {
+  if (!Number.isFinite(seconds)) return CAPTION_LOOKAHEAD_DEFAULT;
+  const snapped =
+    Math.round(seconds / CAPTION_LOOKAHEAD_STEP) * CAPTION_LOOKAHEAD_STEP;
+  return Math.max(
+    CAPTION_LOOKAHEAD_MIN,
+    Math.min(CAPTION_LOOKAHEAD_MAX, Math.round(snapped * 10) / 10),
+  );
+};
+
+const formatCaptionLookaheadLabel = (seconds: number) => {
+  const normalizedSeconds = normalizeCaptionLookahead(seconds);
+  const formatted = Number.isInteger(normalizedSeconds)
+    ? normalizedSeconds.toFixed(0)
+    : normalizedSeconds.toFixed(1);
+  if (normalizedSeconds > 0) return `+${formatted}s`;
+  return `${formatted}s`;
 };
 
 function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
@@ -160,8 +180,14 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
   );
 }
 
-function LiveCaptionGlyph({ active }: { active: boolean }) {
-  const color = active ? "#1b1f24" : "#6b7280";
+function LiveCaptionGlyph({
+  active,
+  color: colorOverride,
+}: {
+  active: boolean;
+  color?: string;
+}) {
+  const color = colorOverride || (active ? "#1b1f24" : "#6b7280");
 
   return (
     <View
@@ -192,6 +218,80 @@ function LiveCaptionGlyph({ active }: { active: boolean }) {
           backgroundColor: color,
         }}
       />
+    </View>
+  );
+}
+
+function AdjustmentDroplet({
+  activeIndex,
+  canDecrease,
+  canIncrease,
+  label,
+  onDecrease,
+  onIncrease,
+  title,
+}: {
+  activeIndex: 0 | 1;
+  canDecrease: boolean;
+  canIncrease: boolean;
+  label: string;
+  onDecrease: () => void;
+  onIncrease: () => void;
+  title: string;
+}) {
+  return (
+    <View style={styles.adjustmentAnchorRow} pointerEvents="box-none">
+      {[0, 1, 2, 3, 4].map((index) => (
+        <View
+          key={index}
+          style={[
+            styles.adjustmentAnchorCell,
+            index === 0 ? styles.adjustmentAnchorFirstCell : null,
+          ]}
+          pointerEvents={index === activeIndex ? "auto" : "none"}
+        >
+          {index === activeIndex ? (
+            <View style={styles.adjustmentDroplet}>
+              <Text style={styles.adjustmentTitle}>{title}</Text>
+              <View style={styles.adjustmentControls}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canDecrease }}
+                  disabled={!canDecrease}
+                  onPress={onDecrease}
+                  style={styles.adjustmentStepper}
+                >
+                  <Minus
+                    size={16}
+                    color={canDecrease ? "#ffffff" : "rgba(255,255,255,0.38)"}
+                  />
+                </TouchableOpacity>
+                <Text style={styles.adjustmentValue}>{label}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canIncrease }}
+                  disabled={!canIncrease}
+                  onPress={onIncrease}
+                  style={styles.adjustmentStepper}
+                >
+                  <Plus
+                    size={16}
+                    color={canIncrease ? "#ffffff" : "rgba(255,255,255,0.38)"}
+                  />
+                </TouchableOpacity>
+              </View>
+              <View
+                style={[
+                  styles.adjustmentTail,
+                  activeIndex === 0
+                    ? styles.adjustmentTailFirst
+                    : styles.adjustmentTailCentered,
+                ]}
+              />
+            </View>
+          ) : null}
+        </View>
+      ))}
     </View>
   );
 }
@@ -256,7 +356,8 @@ export default function PodcastPlayerScreen() {
   const router = useRouter();
   const id = parseInt(episodeId, 10);
   const collapseTarget = getPodcastPlayerCollapseFallback(returnTo);
-  const [isSpeedExpanded, setIsSpeedExpanded] = useState(false);
+  const [activeAdjustment, setActiveAdjustment] =
+    useState<AdjustmentMode>(null);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
   const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
@@ -278,10 +379,12 @@ export default function PodcastPlayerScreen() {
   const isMountedRef = useRef(true);
   const activeEpisodeIdRef = useRef(id);
   activeEpisodeIdRef.current = id;
-  const speedWidth = useRef(
-    new Animated.Value(SPEED_COLLAPSED_WIDTH),
-  ).current;
   const playlistCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveCaptionReanchorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const liveCaptionControllerGenerationRef = useRef(0);
+  const liveCaptionReanchorGenerationRef = useRef(0);
   const liveCaptionControllerRef = useRef<MobileLiveCaptionController | null>(
     null,
   );
@@ -330,6 +433,14 @@ export default function PodcastPlayerScreen() {
   const { position, duration } = usePodcastStore(selectProgress);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
+  const captionLookaheadSeconds = useSettingsStore((state) =>
+    normalizeCaptionLookahead(
+      state.podcastLiveCaptionLookaheadSeconds ?? CAPTION_LOOKAHEAD_DEFAULT,
+    ),
+  );
+  const setCaptionLookaheadSeconds = useSettingsStore(
+    (state) => state.setPodcastLiveCaptionLookaheadSeconds,
+  );
   const { addFavorite, removeFavorite } = usePodcastMutations(
     podcastQueryOptions,
   );
@@ -400,6 +511,12 @@ export default function PodcastPlayerScreen() {
     setTranscriptStatusOverride(null);
     setIsTranscriptionStarting(false);
     activeEpisodeIdRef.current = id;
+    liveCaptionControllerGenerationRef.current += 1;
+    liveCaptionReanchorGenerationRef.current += 1;
+    if (liveCaptionReanchorTimerRef.current) {
+      clearTimeout(liveCaptionReanchorTimerRef.current);
+      liveCaptionReanchorTimerRef.current = null;
+    }
     const controller = liveCaptionControllerRef.current;
     liveCaptionControllerRef.current = null;
     void controller?.dispose();
@@ -410,6 +527,12 @@ export default function PodcastPlayerScreen() {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      liveCaptionControllerGenerationRef.current += 1;
+      liveCaptionReanchorGenerationRef.current += 1;
+      if (liveCaptionReanchorTimerRef.current) {
+        clearTimeout(liveCaptionReanchorTimerRef.current);
+        liveCaptionReanchorTimerRef.current = null;
+      }
       const controller = liveCaptionControllerRef.current;
       liveCaptionControllerRef.current = null;
       void controller?.dispose();
@@ -474,15 +597,6 @@ export default function PodcastPlayerScreen() {
   ]);
 
   useEffect(() => {
-    Animated.timing(speedWidth, {
-      toValue: isSpeedExpanded ? SPEED_EXPANDED_WIDTH : SPEED_COLLAPSED_WIDTH,
-      duration: 200,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [isSpeedExpanded, speedWidth]);
-
-  useEffect(() => {
     return () => {
       if (playlistCloseTimer.current) {
         clearTimeout(playlistCloseTimer.current);
@@ -490,8 +604,8 @@ export default function PodcastPlayerScreen() {
     };
   }, []);
 
-  const collapseSpeedControl = () => {
-    setIsSpeedExpanded(false);
+  const collapseAdjustmentControl = () => {
+    setActiveAdjustment(null);
   };
 
   const liveCaptionAvailability = getMobileLiveCaptionAvailability({
@@ -505,8 +619,17 @@ export default function PodcastPlayerScreen() {
     liveCaptions.status === "paused";
   const liveCaptionsOpen = liveCaptionsActive || liveCaptions.stageVisible;
 
+  const cancelPendingLiveCaptionReanchor = useCallback(() => {
+    liveCaptionReanchorGenerationRef.current += 1;
+    if (liveCaptionReanchorTimerRef.current) {
+      clearTimeout(liveCaptionReanchorTimerRef.current);
+      liveCaptionReanchorTimerRef.current = null;
+    }
+  }, []);
+
   const stopMobileLiveCaptions = useCallback(async () => {
     const controller = liveCaptionControllerRef.current;
+    liveCaptionControllerGenerationRef.current += 1;
     liveCaptionControllerRef.current = null;
     if (controller) {
       await controller.stop();
@@ -514,9 +637,20 @@ export default function PodcastPlayerScreen() {
     liveCaptionDispatch({ type: "clear" });
   }, []);
 
-  const startMobileLiveCaptions = useCallback(async () => {
+  const startMobileLiveCaptions = useCallback(async (lookaheadSeconds?: number) => {
+    const effectiveLookaheadSeconds = normalizeCaptionLookahead(
+      lookaheadSeconds ?? captionLookaheadSeconds,
+    );
     const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
-    const controller = new MobileLiveCaptionController({
+    const controllerGeneration = liveCaptionControllerGenerationRef.current + 1;
+    liveCaptionControllerGenerationRef.current = controllerGeneration;
+    let controller!: MobileLiveCaptionController;
+    const isCurrentLiveCaptionController = () =>
+      liveCaptionControllerGenerationRef.current === controllerGeneration &&
+      liveCaptionControllerRef.current === controller &&
+      isActivePlayerRequest(id);
+
+    controller = new MobileLiveCaptionController({
       wsUrl: resolveMobileRealtimeCaptionWsUrl({ apiBaseUrl }),
       canStartLiveCaptions: () => liveCaptionAvailability.canStartLiveCaptions,
       unavailableMessage: liveCaptionAvailability.unavailableMessage,
@@ -524,25 +658,33 @@ export default function PodcastPlayerScreen() {
         audioService.startLiveCaptionSampleStream(
           listener,
           liveCaptionAudioUri,
+          effectiveLookaheadSeconds,
         ),
       onStatus: (status) => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "status", status });
       },
       onDelta: (delta) => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "delta", delta });
       },
       onDone: (text) => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "done", text: text || "" });
       },
       onError: (message) => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "error", message });
-        void liveCaptionControllerRef.current?.dispose();
+        liveCaptionControllerGenerationRef.current += 1;
         liveCaptionControllerRef.current = null;
+        void controller.dispose();
       },
       onUnavailable: (message) => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "unavailable", message });
       },
       onClearPartial: () => {
+        if (!isCurrentLiveCaptionController()) return;
         liveCaptionDispatch({ type: "clear-partial" });
       },
     });
@@ -551,23 +693,80 @@ export default function PodcastPlayerScreen() {
     try {
       await controller.start();
     } catch (error) {
-      liveCaptionControllerRef.current = null;
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "Live captions unavailable. Try again later.";
-      liveCaptionDispatch({ type: "error", message });
-      Alert.alert("Live CC", message);
+      if (isCurrentLiveCaptionController()) {
+        liveCaptionControllerGenerationRef.current += 1;
+        liveCaptionControllerRef.current = null;
+        setActiveAdjustment(null);
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "Live captions unavailable. Try again later.";
+        liveCaptionDispatch({ type: "error", message });
+        Alert.alert("Live CC", message);
+      }
     }
   }, [
+    id,
+    isActivePlayerRequest,
     liveCaptionAvailability.canStartLiveCaptions,
     liveCaptionAvailability.unavailableMessage,
     liveCaptionAudioUri,
+    captionLookaheadSeconds,
   ]);
 
+  const hardReanchorMobileLiveCaptions = useCallback(
+    async (lookaheadSeconds: number, generation: number) => {
+      if (!isActivePlayerRequest(id)) return;
+
+      const controller = liveCaptionControllerRef.current;
+      liveCaptionControllerRef.current = null;
+      if (controller) {
+        await controller.dispose();
+      }
+
+      if (
+        generation !== liveCaptionReanchorGenerationRef.current ||
+        !isActivePlayerRequest(id)
+      ) {
+        return;
+      }
+
+      liveCaptionDispatch({ type: "clear" });
+      await startMobileLiveCaptions(lookaheadSeconds);
+    },
+    [id, isActivePlayerRequest, startMobileLiveCaptions],
+  );
+
+  const scheduleLiveCaptionReanchor = useCallback(
+    (lookaheadSeconds: number) => {
+      if (!liveCaptionControllerRef.current && !liveCaptionsOpen) {
+        return;
+      }
+
+      const generation = liveCaptionReanchorGenerationRef.current + 1;
+      liveCaptionReanchorGenerationRef.current = generation;
+      if (liveCaptionReanchorTimerRef.current) {
+        clearTimeout(liveCaptionReanchorTimerRef.current);
+      }
+      liveCaptionReanchorTimerRef.current = setTimeout(() => {
+        liveCaptionReanchorTimerRef.current = null;
+        if (generation !== liveCaptionReanchorGenerationRef.current) {
+          return;
+        }
+        void hardReanchorMobileLiveCaptions(lookaheadSeconds, generation);
+      }, 220);
+    },
+    [hardReanchorMobileLiveCaptions, liveCaptionsOpen],
+  );
+
   const handleToggleLiveCaptions = useCallback(async () => {
-    collapseSpeedControl();
     if (liveCaptionsOpen || liveCaptionControllerRef.current) {
+      if (activeAdjustment !== "caption-offset") {
+        setActiveAdjustment("caption-offset");
+        return;
+      }
+      collapseAdjustmentControl();
+      cancelPendingLiveCaptionReanchor();
       await stopMobileLiveCaptions();
       return;
     }
@@ -581,8 +780,12 @@ export default function PodcastPlayerScreen() {
       return;
     }
 
+    cancelPendingLiveCaptionReanchor();
+    setActiveAdjustment("caption-offset");
     await startMobileLiveCaptions();
   }, [
+    activeAdjustment,
+    cancelPendingLiveCaptionReanchor,
     liveCaptionAvailability.canStartLiveCaptions,
     liveCaptionAvailability.unavailableMessage,
     liveCaptionsOpen,
@@ -591,7 +794,7 @@ export default function PodcastPlayerScreen() {
   ]);
 
   const togglePlay = () => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     if (isPlaying) {
       liveCaptionControllerRef.current?.pause();
       void audioService.pause();
@@ -602,7 +805,7 @@ export default function PodcastPlayerScreen() {
   };
 
   const seek = async (millis: number) => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     await audioService.seek(millis);
     liveCaptionControllerRef.current?.seek(millis / 1000);
   };
@@ -617,14 +820,13 @@ export default function PodcastPlayerScreen() {
   const playbackRateLabel = formatPlaybackRateLabel(currentPlaybackRate);
   const canDecreaseSpeed = steppedPlaybackRate > SPEED_MIN + 0.001;
   const canIncreaseSpeed = steppedPlaybackRate < SPEED_MAX - 0.001;
-  const speedSideOpacity = speedWidth.interpolate({
-    inputRange: [SPEED_COLLAPSED_WIDTH, SPEED_EXPANDED_WIDTH],
-    outputRange: [0, 1],
-  });
-  const speedSideWidth = speedWidth.interpolate({
-    inputRange: [SPEED_COLLAPSED_WIDTH, SPEED_EXPANDED_WIDTH],
-    outputRange: [0, SPEED_SIDE_BUTTON_WIDTH],
-  });
+  const captionLookaheadLabel = formatCaptionLookaheadLabel(
+    captionLookaheadSeconds,
+  );
+  const canDecreaseCaptionLookahead =
+    captionLookaheadSeconds > CAPTION_LOOKAHEAD_MIN + 0.001;
+  const canIncreaseCaptionLookahead =
+    captionLookaheadSeconds < CAPTION_LOOKAHEAD_MAX - 0.001;
 
   const stepPlaybackRate = (direction: -1 | 1) => {
     const nextRate = snapPlaybackRateToStep(
@@ -636,8 +838,19 @@ export default function PodcastPlayerScreen() {
     setPlaybackRate(nextRate);
   };
 
+  const stepCaptionLookahead = (direction: -1 | 1) => {
+    const nextLookahead = normalizeCaptionLookahead(
+      captionLookaheadSeconds + direction * CAPTION_LOOKAHEAD_STEP,
+    );
+    if (Math.abs(nextLookahead - captionLookaheadSeconds) < 0.001) {
+      return;
+    }
+    setCaptionLookaheadSeconds(nextLookahead);
+    scheduleLiveCaptionReanchor(nextLookahead);
+  };
+
   const handleAddToPlaylist = async () => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     if (playlistCloseTimer.current) {
       clearTimeout(playlistCloseTimer.current);
       playlistCloseTimer.current = null;
@@ -726,7 +939,7 @@ export default function PodcastPlayerScreen() {
     const nextFavorite = !isFavorite;
 
     try {
-      collapseSpeedControl();
+      collapseAdjustmentControl();
       setFavoriteLoading(true);
       setFavoriteOverride(nextFavorite);
       if (nextFavorite) {
@@ -743,7 +956,7 @@ export default function PodcastPlayerScreen() {
   };
 
   const handleDownload = () => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     if (download) {
       downloadService.deleteDownload(id);
     } else if (displayEpisode) {
@@ -752,13 +965,13 @@ export default function PodcastPlayerScreen() {
   };
 
   const handleTranscriptAction = async () => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     if (!displayEpisode) return;
     await openIntensiveListening(displayEpisode);
   };
 
   const handleCollapse = () => {
-    collapseSpeedControl();
+    collapseAdjustmentControl();
     if (router.canGoBack()) {
       router.back();
       return;
@@ -855,90 +1068,66 @@ export default function PodcastPlayerScreen() {
 
         {/* Actions */}
         <View className="w-full mb-6">
-          <View className="flex-row flex-wrap justify-end gap-1">
-            <Animated.View
-              className="h-10 flex-row items-center overflow-hidden rounded-full border"
+          {activeAdjustment === "speed" ? (
+            <AdjustmentDroplet
+              activeIndex={0}
+              canDecrease={canDecreaseSpeed}
+              canIncrease={canIncreaseSpeed}
+              label={playbackRateLabel}
+              onDecrease={() => stepPlaybackRate(-1)}
+              onIncrease={() => stepPlaybackRate(1)}
+              title="Speed"
+            />
+          ) : activeAdjustment === "caption-offset" ? (
+            <AdjustmentDroplet
+              activeIndex={1}
+              canDecrease={canDecreaseCaptionLookahead}
+              canIncrease={canIncreaseCaptionLookahead}
+              label={captionLookaheadLabel}
+              onDecrease={() => stepCaptionLookahead(-1)}
+              onIncrease={() => stepCaptionLookahead(1)}
+              title="CC offset"
+            />
+          ) : null}
+
+          <View style={styles.actionRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ expanded: activeAdjustment === "speed" }}
+              onPress={() => {
+                setActiveAdjustment((current) =>
+                  current === "speed" ? null : "speed",
+                );
+              }}
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
               style={[
-                { width: speedWidth },
-                isSpeedExpanded
+                styles.actionButton,
+                activeAdjustment === "speed"
                   ? STYLE_PLAYER_SPEED_ACTIVE
                   : STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <Animated.View
-                style={{ width: speedSideWidth, opacity: speedSideOpacity }}
+              <Gauge
+                size={15}
+                color={activeAdjustment === "speed" ? "#ffffff" : "#6b7280"}
+              />
+              <Text
+                className={`font-mono text-[11px] font-bold ${
+                  activeAdjustment === "speed" ? "text-white" : "text-text-primary"
+                }`}
               >
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Decrease playback speed"
-                  accessibilityState={{ disabled: !canDecreaseSpeed }}
-                  disabled={!isSpeedExpanded || !canDecreaseSpeed}
-                  onPress={() => stepPlaybackRate(-1)}
-                  style={{
-                    width: SPEED_SIDE_BUTTON_WIDTH,
-                    height: 40,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Minus
-                    size={15}
-                    color={
-                      canDecreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
-                    }
-                  />
-                </TouchableOpacity>
-              </Animated.View>
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isSpeedExpanded }}
-                onPress={() => setIsSpeedExpanded((current) => !current)}
-                className="h-full flex-1 flex-row items-center justify-center gap-2"
-              >
-                <Gauge
-                  size={15}
-                  color={isSpeedExpanded ? "#ffffff" : "#6b7280"}
-                />
-                <Text
-                  className={`font-mono text-xs font-bold ${
-                    isSpeedExpanded ? "text-white" : "text-text-primary"
-                  }`}
-                >
-                  {playbackRateLabel}
-                </Text>
-              </TouchableOpacity>
-
-              <Animated.View
-                style={{ width: speedSideWidth, opacity: speedSideOpacity }}
-              >
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Increase playback speed"
-                  accessibilityState={{ disabled: !canIncreaseSpeed }}
-                  disabled={!isSpeedExpanded || !canIncreaseSpeed}
-                  onPress={() => stepPlaybackRate(1)}
-                  style={{
-                    width: SPEED_SIDE_BUTTON_WIDTH,
-                    height: 40,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Plus
-                    size={15}
-                    color={
-                      canIncreaseSpeed ? "#ffffff" : "rgba(255,255,255,0.45)"
-                    }
-                  />
-                </TouchableOpacity>
-              </Animated.View>
-            </Animated.View>
+                {playbackRateLabel}
+              </Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={
-                liveCaptionsOpen ? "Turn off Live CC" : "Live CC"
+                liveCaptionsOpen && activeAdjustment === "caption-offset"
+                  ? "Turn off Live CC"
+                  : liveCaptionsOpen
+                    ? "Adjust Live CC offset"
+                    : "Live CC"
               }
               accessibilityState={{
                 selected: liveCaptionsOpen,
@@ -948,19 +1137,40 @@ export default function PodcastPlayerScreen() {
               onPress={() => {
                 void handleToggleLiveCaptions();
               }}
-              className="h-10 rounded-full border px-3 flex-row items-center justify-center gap-1"
-              style={
-                liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION
-              }
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+              style={[
+                styles.actionButton,
+                activeAdjustment === "caption-offset"
+                  ? STYLE_PLAYER_SPEED_ACTIVE
+                  : liveCaptionsOpen
+                    ? STYLE_TINT_PRIMARY
+                    : STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               {liveCaptions.status === "connecting" ? (
-                <ActivityIndicator size="small" color="#1b1f24" />
+                <ActivityIndicator
+                  size="small"
+                  color={
+                    activeAdjustment === "caption-offset" ? "#ffffff" : "#1b1f24"
+                  }
+                />
               ) : (
-                <LiveCaptionGlyph active={liveCaptionsOpen} />
+                <LiveCaptionGlyph
+                  active={
+                    liveCaptionsOpen || activeAdjustment === "caption-offset"
+                  }
+                  color={
+                    activeAdjustment === "caption-offset" ? "#ffffff" : undefined
+                  }
+                />
               )}
               <Text
-                className={`font-mono text-xs font-bold ${
-                    liveCaptionsOpen ? "text-text-primary" : "text-text-muted"
+                className={`font-mono text-[11px] font-bold ${
+                  activeAdjustment === "caption-offset"
+                    ? "text-white"
+                    : liveCaptionsOpen
+                      ? "text-text-primary"
+                      : "text-text-muted"
                 }`}
               >
                 {liveCaptionButtonLabel}
@@ -974,8 +1184,11 @@ export default function PodcastPlayerScreen() {
               onPress={() => {
                 void handleToggleFavorite();
               }}
-              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
-              style={isFavorite ? STYLE_TINT_DANGER : STYLE_PLAYER_SPEED_OPTION}
+              className="h-11 rounded-full border flex-row items-center justify-center"
+              style={[
+                styles.actionButton,
+                isFavorite ? STYLE_TINT_DANGER : STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               {favoriteLoading ? (
                 <ActivityIndicator
@@ -996,8 +1209,8 @@ export default function PodcastPlayerScreen() {
               onPress={() => {
                 void handleAddToPlaylist();
               }}
-              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
-              style={STYLE_TINT_PRIMARY}
+              className="h-11 rounded-full border flex-row items-center justify-center"
+              style={[styles.actionButton, STYLE_TINT_PRIMARY]}
             >
               <ListPlus size={16} color="#1b1f24" />
             </TouchableOpacity>
@@ -1006,8 +1219,11 @@ export default function PodcastPlayerScreen() {
               accessibilityRole="button"
               accessibilityState={{ busy: !!activeDownload }}
               onPress={handleDownload}
-              className="h-10 rounded-full border px-4 flex-row items-center justify-center gap-2"
-              style={download ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION}
+              className="h-11 rounded-full border flex-row items-center justify-center"
+              style={[
+                styles.actionButton,
+                download ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               {download ? (
                 <CheckCircle color="#1b1f24" size={18} />
@@ -1086,3 +1302,97 @@ export default function PodcastPlayerScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  actionRow: {
+    flexDirection: "row",
+    gap: 6,
+    overflow: "visible",
+    width: "100%",
+  },
+  actionButton: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 6,
+  },
+  adjustmentAnchorRow: {
+    flexDirection: "row",
+    gap: 6,
+    marginBottom: 4,
+    minHeight: 62,
+    overflow: "visible",
+    width: "100%",
+  },
+  adjustmentAnchorCell: {
+    alignItems: "center",
+    flex: 1,
+    minWidth: 0,
+    overflow: "visible",
+  },
+  adjustmentAnchorFirstCell: {
+    alignItems: "flex-start",
+  },
+  adjustmentDroplet: {
+    alignItems: "center",
+    backgroundColor: "#1c1c1e",
+    borderColor: "#1c1c1e",
+    borderRadius: 22,
+    borderWidth: 1,
+    minWidth: 132,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    position: "relative",
+    shadowColor: "#111827",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    elevation: 7,
+  },
+  adjustmentTitle: {
+    color: "rgba(255,255,255,0.58)",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    marginBottom: 3,
+    textTransform: "uppercase",
+  },
+  adjustmentControls: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 6,
+  },
+  adjustmentStepper: {
+    alignItems: "center",
+    borderColor: "rgba(255,255,255,0.16)",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 28,
+    justifyContent: "center",
+    width: 30,
+  },
+  adjustmentValue: {
+    color: "#ffffff",
+    fontFamily: "monospace",
+    fontSize: 14,
+    fontWeight: "800",
+    minWidth: 42,
+    textAlign: "center",
+  },
+  adjustmentTail: {
+    backgroundColor: "#1c1c1e",
+    borderBottomRightRadius: 6,
+    bottom: -6,
+    height: 16,
+    position: "absolute",
+    transform: [{ rotate: "45deg" }],
+    width: 16,
+  },
+  adjustmentTailCentered: {
+    left: "50%",
+    marginLeft: -8,
+  },
+  adjustmentTailFirst: {
+    left: 20,
+  },
+});

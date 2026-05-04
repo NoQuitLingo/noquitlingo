@@ -41,6 +41,7 @@ export type MobileLiveCaptionSampleSubscription = {
   remove: () => void;
   resume?: () => void;
   seek?: (seconds: number) => void;
+  setCaptionLookaheadSeconds?: (seconds: number) => void;
   setPlaybackRate?: (rate: number) => void;
 };
 
@@ -352,6 +353,15 @@ export class MobileLiveCaptionController {
 
   setPlaybackRate(rate: number): void {
     this.sampleSubscription?.setPlaybackRate?.(rate);
+  }
+
+  setCaptionLookaheadSeconds(seconds: number): void {
+    this.previousSampleTimestamp = null;
+    this.options.onClearPartial();
+    this.sampleSubscription?.setCaptionLookaheadSeconds?.(seconds);
+    if (isSocketOpen(this.socket)) {
+      this.socket.send(JSON.stringify(createCommitAudioEvent(false)));
+    }
   }
 
   seek(_seconds: number): void {
