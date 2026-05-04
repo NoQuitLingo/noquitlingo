@@ -212,6 +212,17 @@ describe("AudioService playback state", () => {
     expect(audioService.isLiveCaptionSamplingAvailable()).toBe(false);
   });
 
+  it("allows Android Media3 PCM tap Live CC in release-like builds", () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+
+    expect(
+      audioService.isLiveCaptionSamplingAvailable(
+        "https://cdn.example.test/podcast.mp3",
+      ),
+    ).toBe(true);
+  });
+
   it("does not request Android recording permission for the current Live CC path", async () => {
     (Platform as any).OS = "android";
 

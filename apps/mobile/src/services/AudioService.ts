@@ -47,7 +47,7 @@ const LOCK_SCREEN_OPTIONS = {
 };
 const IS_REACT_NATIVE_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
-const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = IS_REACT_NATIVE_DEV;
+const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
