@@ -24,6 +24,18 @@ export type MobileLiveCaptionAudioSample = {
   timestamp: number;
 };
 
+export type MobileLiveCaptionPcm16Chunk = {
+  channelCount: 1;
+  mediaEndTime?: number;
+  mediaStartTime?: number;
+  pcm16Base64: string;
+  sampleRate: 16000;
+};
+
+export type MobileLiveCaptionAudioInput =
+  | MobileLiveCaptionAudioSample
+  | MobileLiveCaptionPcm16Chunk;
+
 export type MobileLiveCaptionSampleSubscription = {
   pause?: () => void;
   remove: () => void;
@@ -48,7 +60,7 @@ type MobileLiveCaptionControllerOptions = {
   defaultSourceSampleRate?: number;
   createWebSocket?: (url: string) => MobileLiveCaptionWebSocket;
   startAudioSampleStream: (
-    listener: (sample: MobileLiveCaptionAudioSample) => void,
+    listener: (sample: MobileLiveCaptionAudioInput) => void,
   ) =>
     | MobileLiveCaptionSampleSubscription
     | null
@@ -218,9 +230,13 @@ function int16ArrayToBase64(input: Int16Array): string {
 }
 
 function createAppendAudioEvent(pcm: Int16Array) {
+  return createAppendAudioBase64Event(int16ArrayToBase64(pcm));
+}
+
+function createAppendAudioBase64Event(audio: string) {
   return {
     type: "input_audio_buffer.append",
-    audio: int16ArrayToBase64(pcm),
+    audio,
   };
 }
 
@@ -261,6 +277,12 @@ function mixAudioSampleToMono(
     output[i] = sum / channels.length;
   }
   return output;
+}
+
+function isPcm16Chunk(
+  input: MobileLiveCaptionAudioInput,
+): input is MobileLiveCaptionPcm16Chunk {
+  return typeof (input as MobileLiveCaptionPcm16Chunk).pcm16Base64 === "string";
 }
 
 export class MobileLiveCaptionController {
@@ -342,6 +364,7 @@ export class MobileLiveCaptionController {
   }
 
   async stop(): Promise<void> {
+    this.disposed = true;
     if (isSocketOpen(this.socket)) {
       this.socket.send(JSON.stringify(createCommitAudioEvent(true)));
     }
@@ -356,6 +379,12 @@ export class MobileLiveCaptionController {
 
     const socket = this.socket;
     this.socket = null;
+    if (socket) {
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onopen = null;
+      socket.onclose = null;
+    }
     if (canCloseSocket(socket)) {
       socket.close(1000, "mobile podcast live captions stopped");
     }
@@ -394,7 +423,7 @@ export class MobileLiveCaptionController {
       socket.send(JSON.stringify(createCommitAudioEvent(false)));
 
       const subscription = await this.options.startAudioSampleStream((sample) => {
-        this.handleAudioSample(sample);
+        this.handleAudioInput(sample);
       });
       if (!subscription) {
         this.options.onUnavailable(this.options.unavailableMessage);
@@ -420,6 +449,28 @@ export class MobileLiveCaptionController {
         reject(new Error("Realtime caption server unavailable."));
       };
     });
+  }
+
+  private handleAudioInput(input: MobileLiveCaptionAudioInput): void {
+    if (this.disposed) return;
+
+    if (isPcm16Chunk(input)) {
+      this.handlePcm16Chunk(input);
+      return;
+    }
+
+    this.handleAudioSample(input);
+  }
+
+  private handlePcm16Chunk(chunk: MobileLiveCaptionPcm16Chunk): void {
+    if (this.paused || !isSocketOpen(this.socket)) return;
+    if (!chunk.pcm16Base64) return;
+
+    this.estimatedSourceSampleRate = VOXTRAL_TARGET_SAMPLE_RATE;
+    if (typeof chunk.mediaEndTime === "number" && Number.isFinite(chunk.mediaEndTime)) {
+      this.previousSampleTimestamp = chunk.mediaEndTime;
+    }
+    this.socket.send(JSON.stringify(createAppendAudioBase64Event(chunk.pcm16Base64)));
   }
 
   private handleAudioSample(sample: MobileLiveCaptionAudioSample): void {
@@ -473,6 +524,8 @@ export class MobileLiveCaptionController {
   }
 
   private handleMessage(raw: string): void {
+    if (this.disposed) return;
+
     const event = parseVoxtralRealtimeEvent(raw);
     if (event.type === "transcription.delta") {
       this.options.onDelta(
@@ -484,7 +537,6 @@ export class MobileLiveCaptionController {
       this.options.onDone(
         typeof event.text === "string" ? event.text : undefined,
       );
-      void this.dispose();
       return;
     }
     if (event.type === "error") {

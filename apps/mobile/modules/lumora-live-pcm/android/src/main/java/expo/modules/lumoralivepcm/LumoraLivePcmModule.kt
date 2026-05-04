@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Base64
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -42,7 +43,7 @@ class LumoraLivePcmModule : Module() {
           startPositionUs = (startPositionSeconds * MICROS_PER_SECOND).toLong(),
           initialPlaybackRate = playbackRate,
           initiallyPlaying = isPlaying,
-          emitSample = ::emitSample
+          emitPcm16Chunk = ::emitPcm16Chunk
         ).also { it.start() }
       }
     }
@@ -89,12 +90,32 @@ class LumoraLivePcmModule : Module() {
     )
   }
 
+  private fun emitPcm16Chunk(
+    bytes: ByteArray,
+    mediaStartUs: Long,
+    mediaEndUs: Long,
+    frameCount: Int
+  ) {
+    sendEvent(
+      "onAudioSample",
+      mapOf(
+        "byteLength" to bytes.size,
+        "channelCount" to 1,
+        "frameCount" to frameCount,
+        "mediaEndTime" to (mediaEndUs.toDouble() / MICROS_PER_SECOND),
+        "mediaStartTime" to (mediaStartUs.toDouble() / MICROS_PER_SECOND),
+        "pcm16Base64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
+        "sampleRate" to TARGET_SAMPLE_RATE
+      )
+    )
+  }
+
   private inner class PcmStreamer(
     private val uri: String,
     private val startPositionUs: Long,
     initialPlaybackRate: Double,
     initiallyPlaying: Boolean,
-    private val emitSample: (List<Double>, Double, Int) -> Unit
+    private val emitPcm16Chunk: (ByteArray, Long, Long, Int) -> Unit
   ) {
     private val executor = Executors.newSingleThreadExecutor()
     private val controlLock = Object()
@@ -236,8 +257,8 @@ class LumoraLivePcmModule : Module() {
                 lastPresentationUs = max(startUs, presentationUs)
                 if (presentationUs >= startUs - SEEK_PREROLL_TOLERANCE_US) {
                   waitForPresentation(presentationUs)
-                  val frames = pcm16ToMonoFrames(outputBuffer, bufferInfo, channelCount)
-                  emitFrames(frames, presentationUs, sampleRate)
+                  val samples = pcm16ToMonoSamples(outputBuffer, bufferInfo, channelCount)
+                  emitSamples(samples, presentationUs, sampleRate)
                 }
               }
               decoder.releaseOutputBuffer(outputIndex, false)
@@ -305,46 +326,88 @@ class LumoraLivePcmModule : Module() {
       }
     }
 
-    private fun pcm16ToMonoFrames(
+    private fun pcm16ToMonoSamples(
       buffer: ByteBuffer,
       info: MediaCodec.BufferInfo,
       channelCount: Int
-    ): List<Double> {
+    ): ShortArray {
       val channels = max(1, channelCount)
       val pcmBuffer = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
       pcmBuffer.position(info.offset)
       pcmBuffer.limit(info.offset + info.size)
       val totalSamples = info.size / BYTES_PER_PCM_16_SAMPLE
       val frameCount = totalSamples / channels
-      val frames = ArrayList<Double>(frameCount)
+      val samples = ShortArray(frameCount)
 
       for (frameIndex in 0 until frameCount) {
-        var sum = 0.0
+        var sum = 0
         for (channelIndex in 0 until channels) {
           if (pcmBuffer.remaining() < BYTES_PER_PCM_16_SAMPLE) break
-          sum += pcmBuffer.short / PCM_16_SCALE
+          sum += pcmBuffer.short.toInt()
         }
-        frames.add((sum / channels).coerceIn(-1.0, 1.0))
+        samples[frameIndex] = (sum / channels).coerceIn(
+          Short.MIN_VALUE.toInt(),
+          Short.MAX_VALUE.toInt()
+        ).toShort()
       }
 
-      return frames
+      return samples
     }
 
-    private fun emitFrames(frames: List<Double>, presentationUs: Long, sampleRate: Int) {
-      if (frames.isEmpty()) return
+    private fun emitSamples(samples: ShortArray, presentationUs: Long, sampleRate: Int) {
+      if (samples.isEmpty()) return
+      val pcm16Mono = resamplePcm16MonoToTarget(samples, sampleRate)
+      val totalFrames = pcm16Mono.size / BYTES_PER_PCM_16_SAMPLE
+      if (totalFrames <= 0) return
+
       var offset = 0
-      while (offset < frames.size && !stopped) {
-        val end = min(offset + MAX_EVENT_FRAMES, frames.size)
-        val chunk = ArrayList<Double>(end - offset)
-        for (index in offset until end) {
-          chunk.add(frames[index])
-        }
-        val timestampSeconds =
-          (presentationUs + ((offset.toDouble() / sampleRate) * MICROS_PER_SECOND).toLong()) /
-            MICROS_PER_SECOND
-        emitSample(chunk, timestampSeconds.toDouble(), sampleRate)
-        offset = end
+      while (offset < totalFrames && !stopped) {
+        val chunkFrames = min(MAX_EVENT_FRAMES, totalFrames - offset)
+        val chunkBytes = ByteArray(chunkFrames * BYTES_PER_PCM_16_SAMPLE)
+        System.arraycopy(
+          pcm16Mono,
+          offset * BYTES_PER_PCM_16_SAMPLE,
+          chunkBytes,
+          0,
+          chunkBytes.size
+        )
+        val mediaStartUs = presentationUs + framesToDurationUs(offset, TARGET_SAMPLE_RATE)
+        val mediaEndUs = mediaStartUs + framesToDurationUs(chunkFrames, TARGET_SAMPLE_RATE)
+        emitPcm16Chunk(chunkBytes, mediaStartUs, mediaEndUs, chunkFrames)
+        offset += chunkFrames
       }
+    }
+
+    private fun resamplePcm16MonoToTarget(samples: ShortArray, sampleRate: Int): ByteArray {
+      val safeSampleRate = sampleRate.takeIf { it > 0 } ?: TARGET_SAMPLE_RATE
+      val outputFrameCount = if (safeSampleRate == TARGET_SAMPLE_RATE) {
+        samples.size
+      } else {
+        max(1, ((samples.size.toLong() * TARGET_SAMPLE_RATE) / safeSampleRate).toInt())
+      }
+      val output = ByteArray(outputFrameCount * BYTES_PER_PCM_16_SAMPLE)
+
+      for (outputFrame in 0 until outputFrameCount) {
+        val inputFrame = if (safeSampleRate == TARGET_SAMPLE_RATE) {
+          outputFrame
+        } else {
+          min(
+            samples.size - 1,
+            ((outputFrame.toLong() * safeSampleRate) / TARGET_SAMPLE_RATE).toInt()
+          )
+        }
+        val sample = samples[inputFrame].toInt()
+        val outputOffset = outputFrame * BYTES_PER_PCM_16_SAMPLE
+        output[outputOffset] = (sample and 0xff).toByte()
+        output[outputOffset + 1] = ((sample shr 8) and 0xff).toByte()
+      }
+
+      return output
+    }
+
+    private fun framesToDurationUs(frameCount: Int, sampleRate: Int): Long {
+      if (frameCount <= 0 || sampleRate <= 0) return 0L
+      return (frameCount.toLong() * MICROS_PER_SECOND_LONG) / sampleRate
     }
   }
 
@@ -358,12 +421,13 @@ class LumoraLivePcmModule : Module() {
   companion object {
     private const val BUFFER_TIMEOUT_US = 10_000L
     private const val BYTES_PER_PCM_16_SAMPLE = 2
-    private const val MAX_EVENT_FRAMES = 2048
+    private const val MAX_EVENT_FRAMES = 1600
     private const val MAX_PRESENTATION_SKEW_MS = 4L
     private const val MICROS_PER_SECOND = 1_000_000.0
+    private const val MICROS_PER_SECOND_LONG = 1_000_000L
     private const val PAUSE_WAIT_MS = 50L
-    private const val PCM_16_SCALE = 32768.0
     private const val PRESENTATION_WAIT_CHUNK_MS = 20L
     private const val SEEK_PREROLL_TOLERANCE_US = 100_000L
+    private const val TARGET_SAMPLE_RATE = 16_000
   }
 }

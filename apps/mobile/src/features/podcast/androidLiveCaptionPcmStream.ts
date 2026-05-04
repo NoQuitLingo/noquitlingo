@@ -2,7 +2,9 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 
 import type {
+  MobileLiveCaptionAudioInput,
   MobileLiveCaptionAudioSample,
+  MobileLiveCaptionPcm16Chunk,
   MobileLiveCaptionSampleSubscription,
 } from "./mobileLiveCaptionController";
 
@@ -19,7 +21,11 @@ export type AndroidLiveCaptionPcmStreamOptions = {
 type EventSubscription = { remove: () => void };
 
 type NativeAudioSampleEvent = {
+  channelCount?: number;
   channels?: Array<{ frames?: number[] }>;
+  mediaEndTime?: number;
+  mediaStartTime?: number;
+  pcm16Base64?: string;
   frames?: number[];
   sampleRate?: number;
   timestamp?: number;
@@ -44,9 +50,23 @@ const nativeModule =
     ? requireOptionalNativeModule<LumoraLivePcmNativeModule>(NATIVE_MODULE_NAME)
     : null;
 
-function normalizeSample(
-  event: NativeAudioSampleEvent,
-): MobileLiveCaptionAudioSample {
+function normalizeSample(event: NativeAudioSampleEvent): MobileLiveCaptionAudioInput {
+  if (typeof event.pcm16Base64 === "string") {
+    return {
+      channelCount: 1,
+      mediaEndTime:
+        typeof event.mediaEndTime === "number" && Number.isFinite(event.mediaEndTime)
+          ? event.mediaEndTime
+          : undefined,
+      mediaStartTime:
+        typeof event.mediaStartTime === "number" && Number.isFinite(event.mediaStartTime)
+          ? event.mediaStartTime
+          : undefined,
+      pcm16Base64: event.pcm16Base64,
+      sampleRate: 16000,
+    } satisfies MobileLiveCaptionPcm16Chunk;
+  }
+
   const channels =
     event.channels
       ?.map((channel) => ({
@@ -76,7 +96,7 @@ export function isAndroidLiveCaptionPcmStreamAvailable(): boolean {
 
 export async function startAndroidLiveCaptionPcmStream(
   options: AndroidLiveCaptionPcmStreamOptions,
-  listener: (sample: MobileLiveCaptionAudioSample) => void,
+  listener: (sample: MobileLiveCaptionAudioInput) => void,
 ): Promise<MobileLiveCaptionSampleSubscription | null> {
   if (!isAndroidLiveCaptionPcmStreamAvailable() || !nativeModule) return null;
 

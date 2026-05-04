@@ -119,7 +119,7 @@ describe("mobile live caption controller", () => {
     });
   });
 
-  it("forwards caption deltas and final captions from the realtime socket", async () => {
+  it("forwards caption deltas and final captions without closing the realtime stream", async () => {
     const harness = createControllerHarness();
 
     const startPromise = harness.controller.start();
@@ -131,7 +131,7 @@ describe("mobile live caption controller", () => {
 
     expect(harness.deltas).toEqual(["hello"]);
     expect(harness.finals).toEqual(["Final line."]);
-    expect(harness.removeSampleListener).toHaveBeenCalledOnce();
+    expect(harness.removeSampleListener).not.toHaveBeenCalled();
   });
 
   it("accepts OpenAI-style realtime transcript event names", async () => {

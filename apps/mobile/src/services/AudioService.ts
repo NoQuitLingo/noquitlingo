@@ -1,7 +1,6 @@
 import {
   createAudioPlayer,
   setAudioModeAsync,
-  type AudioSample,
   type AudioMetadata,
   type AudioPlayer,
   type AudioStatus,
@@ -31,14 +30,28 @@ import {
   isAndroidLiveCaptionPcmStreamAvailable,
   startAndroidLiveCaptionPcmStream,
 } from "../features/podcast/androidLiveCaptionPcmStream";
+import {
+  isMedia3PcmSpikeAvailable,
+  startMedia3PcmTap,
+  startMedia3PcmSpike,
+  type Media3PcmPlaybackStatus,
+  type Media3PcmSpikeSession,
+} from "../features/podcast/media3PcmSpike";
+import type {
+  MobileLiveCaptionAudioInput,
+  MobileLiveCaptionSampleSubscription,
+} from "../features/podcast/mobileLiveCaptionController";
 
 const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
+const ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS = 4.0;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
   showSeekForward: true,
 };
+const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = __DEV__;
+const ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC = __DEV__;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
@@ -71,6 +84,14 @@ class AudioService {
   private pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
   private resumeConfirmationTimer: ReturnType<typeof setTimeout> | null = null;
   private currentLocalAudioUri: string | null = null;
+  private currentPlaybackAudioUri: string | null = null;
+  private media3PlaybackDurationSeconds = 0;
+  private media3PlaybackGeneration = 0;
+  private media3PlaybackPositionSeconds = 0;
+  private media3PlaybackSession: Media3PcmSpikeSession | null = null;
+  private media3SpikeLiveCaptionControls: Media3PcmSpikeSession | null = null;
+  private media3SpikeLiveCaptionPlayer: AudioPlayer | null = null;
+  private media3SpikeLiveCaptionPositionSeconds: number | null = null;
 
   async init() {
     try {
@@ -89,7 +110,19 @@ class AudioService {
 
   isLiveCaptionSamplingAvailable(audioUri?: string | null) {
     if (Platform.OS === "android") {
-      const androidAudioUri = this.currentLocalAudioUri || audioUri;
+      const androidAudioUri =
+        this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
+      if (this.media3PlaybackSession) {
+        return Boolean(this.isLoaded && androidAudioUri && isMedia3PcmSpikeAvailable());
+      }
+      if (ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC) {
+        return Boolean(
+          this.player &&
+            this.isLoaded &&
+            androidAudioUri &&
+            isMedia3PcmSpikeAvailable(),
+        );
+      }
       return Boolean(
         this.player &&
           this.isLoaded &&
@@ -103,9 +136,13 @@ class AudioService {
   }
 
   async startLiveCaptionSampleStream(
-    listener: (sample: AudioSample) => void,
+    listener: (sample: MobileLiveCaptionAudioInput) => void,
     audioUri?: string | null,
-  ): Promise<{ remove: () => void } | null> {
+  ): Promise<MobileLiveCaptionSampleSubscription | null> {
+    if (Platform.OS === "android" && this.media3PlaybackSession && this.isLoaded) {
+      return this.startMedia3PlaybackLiveCaptionSampleStream(listener, audioUri);
+    }
+
     const player = this.player;
     if (!player || !this.isLoaded) {
       return null;
@@ -113,6 +150,13 @@ class AudioService {
 
     if (Platform.OS === "android") {
       const uri = this.currentLocalAudioUri || audioUri;
+      if (ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC && uri) {
+        return this.startMedia3SpikeLiveCaptionSampleStream(
+          listener,
+          uri,
+          player,
+        );
+      }
       if (!uri || !isAndroidLiveCaptionPcmStreamAvailable()) {
         return null;
       }
@@ -159,6 +203,255 @@ class AudioService {
     }
   }
 
+  private async startMedia3SpikeLiveCaptionSampleStream(
+    listener: (sample: MobileLiveCaptionAudioInput) => void,
+    uri: string,
+    player: AudioPlayer,
+  ): Promise<MobileLiveCaptionSampleSubscription | null> {
+    if (!isMedia3PcmSpikeAvailable()) {
+      return null;
+    }
+
+    const store = usePodcastStore.getState();
+    const wasPlaying = store.isPlaying;
+    const startPositionSeconds = this.getPlayerPositionSeconds(player);
+    this.media3SpikeLiveCaptionControls?.remove();
+    this.media3SpikeLiveCaptionControls = null;
+    this.media3SpikeLiveCaptionPlayer = player;
+    this.media3SpikeLiveCaptionPositionSeconds = startPositionSeconds;
+
+    try {
+      player.pause();
+    } catch (error) {
+      console.warn(
+        "[AudioService] Failed to pause expo-audio for Media3 spike:",
+        this.describeSyncError(error),
+      );
+    }
+    store.setIsPlaying(wasPlaying);
+    store.setBuffering(false);
+
+    let media3SpikeChunkCount = 0;
+    const spikeSession = await startMedia3PcmSpike(
+      {
+        isPlaying: wasPlaying,
+        playbackRate: this.normalizePlaybackRate(store.playbackRate),
+        startPositionSeconds,
+        uri,
+      },
+      {
+        onChunk: (chunk) => {
+          media3SpikeChunkCount += 1;
+          const chunkPositionSeconds = Math.max(0, chunk.mediaEndTime);
+          this.media3SpikeLiveCaptionPositionSeconds = chunkPositionSeconds;
+          const currentStore = usePodcastStore.getState();
+          const nextPositionMillis = chunkPositionSeconds * 1000;
+          const nextDurationMillis =
+            currentStore.duration > 1
+              ? currentStore.duration
+              : Math.max(nextPositionMillis, 1);
+          currentStore.setProgress(
+            Math.min(nextPositionMillis, nextDurationMillis),
+            nextDurationMillis,
+          );
+          listener({
+            channelCount: 1,
+            mediaEndTime: chunk.mediaEndTime,
+            mediaStartTime: chunk.mediaStartTime,
+            pcm16Base64: chunk.pcm16Base64,
+            sampleRate: 16000,
+          });
+        },
+        onEvent: (event) => {
+          if (event.type === "tap_worker_error" || event.type === "player_error") {
+            console.warn("[AudioService] Media3 PCM spike event:", event);
+          }
+        },
+      },
+    );
+
+    if (!spikeSession) {
+      this.clearMedia3SpikeLiveCaptionState(spikeSession);
+      if (wasPlaying) {
+        try {
+          player.play();
+        } catch (error) {
+          console.warn(
+            "[AudioService] Failed to restore expo-audio after Media3 spike startup error:",
+            this.describeSyncError(error),
+          );
+        }
+      }
+      return null;
+    }
+
+    this.media3SpikeLiveCaptionControls = spikeSession;
+    let removed = false;
+    return {
+      pause: () => {
+        spikeSession.pause();
+        usePodcastStore.getState().setIsPlaying(false);
+        usePodcastStore.getState().setBuffering(false);
+      },
+      remove: () => {
+        if (removed) return;
+        removed = true;
+        const restorePositionSeconds = this.media3SpikeLiveCaptionPositionSeconds;
+        const shouldResumeExpoPlayer = usePodcastStore.getState().isPlaying;
+        console.log("[AudioService] Media3 PCM spike final stats", {
+          chunkCount: media3SpikeChunkCount,
+          stats: spikeSession.getStats(),
+        });
+        spikeSession.remove();
+        this.clearMedia3SpikeLiveCaptionState(spikeSession);
+        this.restoreExpoPlaybackAfterMedia3Spike(
+          player,
+          restorePositionSeconds,
+          shouldResumeExpoPlayer,
+        );
+      },
+      resume: () => {
+        spikeSession.resume();
+        usePodcastStore.getState().setIsPlaying(true);
+        usePodcastStore.getState().setBuffering(false);
+      },
+      seek: (seconds) => {
+        const safeSeconds = Math.max(0, seconds);
+        this.media3SpikeLiveCaptionPositionSeconds = safeSeconds;
+        spikeSession.seek(safeSeconds);
+        const currentStore = usePodcastStore.getState();
+        currentStore.setProgress(
+          safeSeconds * 1000,
+          Math.max(currentStore.duration, safeSeconds * 1000, 1),
+        );
+      },
+      setPlaybackRate: (rate) => {
+        spikeSession.setPlaybackRate(this.normalizePlaybackRate(rate));
+      },
+    };
+  }
+
+  private async startMedia3PlaybackLiveCaptionSampleStream(
+    listener: (sample: MobileLiveCaptionAudioInput) => void,
+    audioUri?: string | null,
+  ): Promise<MobileLiveCaptionSampleSubscription | null> {
+    const media3Session = this.media3PlaybackSession;
+    if (!media3Session || !isMedia3PcmSpikeAvailable()) {
+      return null;
+    }
+
+    const uri = this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
+    if (uri && isAndroidLiveCaptionPcmStreamAvailable()) {
+      const lookaheadSeconds = this.getAndroidLiveCaptionLookaheadSeconds();
+      const startPositionSeconds = this.getLiveCaptionLookaheadPositionSeconds(
+        this.media3PlaybackPositionSeconds,
+        lookaheadSeconds,
+      );
+      const sideDecoderSubscription = await startAndroidLiveCaptionPcmStream(
+        {
+          isPlaying: usePodcastStore.getState().isPlaying,
+          playbackRate: this.normalizePlaybackRate(
+            usePodcastStore.getState().playbackRate,
+          ),
+          startPositionSeconds,
+          uri,
+        },
+        listener,
+      );
+
+      if (sideDecoderSubscription) {
+        console.log("[AudioService] Live CC using Android side decoder", {
+          lookaheadSeconds,
+          startPositionSeconds,
+        });
+        return {
+          pause: () => sideDecoderSubscription.pause?.(),
+          remove: () => sideDecoderSubscription.remove(),
+          resume: () => sideDecoderSubscription.resume?.(),
+          seek: (seconds) => {
+            sideDecoderSubscription.seek?.(
+              this.getLiveCaptionLookaheadPositionSeconds(
+                seconds,
+                lookaheadSeconds,
+              ),
+            );
+          },
+          setPlaybackRate: (rate) => {
+            sideDecoderSubscription.setPlaybackRate?.(
+              this.normalizePlaybackRate(rate),
+            );
+          },
+        };
+      }
+
+      console.warn(
+        "[AudioService] Android side decoder unavailable; falling back to Media3 PCM tap",
+      );
+    }
+
+    console.log("[AudioService] Live CC using Media3 PCM tap");
+    const tapSubscription = await startMedia3PcmTap((chunk) => {
+      listener({
+        channelCount: 1,
+        mediaEndTime: chunk.mediaEndTime,
+        mediaStartTime: chunk.mediaStartTime,
+        pcm16Base64: chunk.pcm16Base64,
+        sampleRate: 16000,
+      });
+    });
+
+    if (!tapSubscription) return null;
+
+    return {
+      pause: () => tapSubscription.pause?.(),
+      remove: () => tapSubscription.remove(),
+      resume: () => tapSubscription.resume?.(),
+      seek: (seconds) => {
+        const safeSeconds = Math.max(0, seconds);
+        this.media3PlaybackPositionSeconds = safeSeconds;
+        tapSubscription.seek?.(safeSeconds);
+      },
+      setPlaybackRate: (rate) => {
+        tapSubscription.setPlaybackRate?.(this.normalizePlaybackRate(rate));
+      },
+    };
+  }
+
+  private clearMedia3SpikeLiveCaptionState(
+    controls: Media3PcmSpikeSession | null,
+  ) {
+    if (controls && this.media3SpikeLiveCaptionControls !== controls) {
+      return;
+    }
+    this.media3SpikeLiveCaptionControls = null;
+    this.media3SpikeLiveCaptionPlayer = null;
+    this.media3SpikeLiveCaptionPositionSeconds = null;
+  }
+
+  private restoreExpoPlaybackAfterMedia3Spike(
+    player: AudioPlayer,
+    positionSeconds: number | null,
+    shouldPlay: boolean,
+  ) {
+    this.runDeferredAudioCommand(async () => {
+      if (player !== this.player || !this.isLoaded) return;
+      if (typeof positionSeconds === "number" && Number.isFinite(positionSeconds)) {
+        await player.seekTo(Math.max(0, positionSeconds));
+      }
+      if (shouldPlay) {
+        this.pendingInitialPlayback = true;
+        this.playbackIntent = true;
+        usePodcastStore.getState().setBuffering(true);
+        usePodcastStore.getState().setIsPlaying(false);
+        player.play();
+        this.scheduleResumeConfirmation(++this.audioCommandId, player);
+      } else {
+        usePodcastStore.getState().setIsPlaying(false);
+        usePodcastStore.getState().setBuffering(false);
+      }
+    });
+  }
+
   async playEpisode(
     episode: PodcastEpisode,
     startPosition?: number,
@@ -175,7 +468,10 @@ class AudioService {
         : Math.max(0, Number.isFinite(savedPosition) ? savedPosition : 0);
 
     // If playing same episode, just toggle or ensure playing
-    if (store.currentEpisode?.id === episode.id && this.player) {
+    if (
+      store.currentEpisode?.id === episode.id &&
+      (this.player || this.media3PlaybackSession)
+    ) {
       if (
         episode.image_url &&
         episode.image_url !== store.currentEpisode.image_url
@@ -215,7 +511,7 @@ class AudioService {
     if (playbackGeneration !== this.playerGeneration) return;
 
     // Unload existing after yielding so route transitions and taps stay responsive.
-    if (this.player) {
+    if (this.player || this.media3PlaybackSession) {
       await this.unload();
     }
     if (playbackGeneration !== this.playerGeneration) return;
@@ -259,6 +555,21 @@ class AudioService {
     this.sessionSeq = 0;
     this.lastApiSyncTimestamp = Date.now();
 
+    if (this.shouldUseMedia3PodcastBackend()) {
+      const startedMedia3 = await this.startMedia3PodcastPlayback({
+        episode,
+        listeningMode,
+        localAudioUri,
+        playbackGeneration,
+        playbackRate,
+        resolvedStartPosition,
+        uri,
+      });
+      if (startedMedia3 || playbackGeneration !== this.playerGeneration) {
+        return;
+      }
+    }
+
     let createdPlayer: AudioPlayer | null = null;
 
     try {
@@ -268,6 +579,7 @@ class AudioService {
       this.player = player;
       this.isLoaded = true;
       this.currentLocalAudioUri = localAudioUri;
+      this.currentPlaybackAudioUri = uri;
       this.playbackSubscription = player.addListener(
         "playbackStatusUpdate",
         (status) => {
@@ -321,6 +633,112 @@ class AudioService {
     }
   }
 
+  private async startMedia3PodcastPlayback({
+    episode,
+    listeningMode,
+    localAudioUri,
+    playbackGeneration,
+    playbackRate,
+    resolvedStartPosition,
+    uri,
+  }: {
+    episode: PodcastEpisode;
+    listeningMode: ListeningMode;
+    localAudioUri: string | null;
+    playbackGeneration: number;
+    playbackRate: number;
+    resolvedStartPosition: number;
+    uri: string;
+  }): Promise<boolean> {
+    if (!isMedia3PcmSpikeAvailable()) {
+      return false;
+    }
+
+    const richEpisode = episode as PodcastEpisodeMetadata;
+    const session = await startMedia3PcmSpike(
+      {
+        artist:
+          this.cleanMetadataText(richEpisode.feed_title) ||
+          this.cleanMetadataText(richEpisode.podcast_title) ||
+          this.cleanMetadataText(richEpisode.feed?.title) ||
+          this.cleanMetadataText(richEpisode.author) ||
+          DEFAULT_PODCAST_ARTIST,
+        artworkUrl: this.normalizeLockScreenArtworkUrl(
+          this.cleanMetadataText(richEpisode.image_url) ||
+            this.cleanMetadataText(richEpisode.feed?.image_url),
+        ),
+        durationSeconds: Number(episode.duration_seconds ?? 0) || undefined,
+        emitPcm: false,
+        isPlaying: true,
+        playbackRate,
+        startPositionSeconds: resolvedStartPosition,
+        title: this.cleanMetadataText(richEpisode.title) || "Podcast Episode",
+        uri,
+      },
+      {
+        onEvent: (event) => {
+          if (event.type === "tap_worker_error" || event.type === "player_error") {
+            console.warn("[AudioService] Media3 playback event:", event);
+          }
+        },
+        onStatus: (status) => {
+          void this.onMedia3PlaybackStatusUpdate(status, playbackGeneration);
+        },
+      },
+    );
+
+    if (!session) {
+      return false;
+    }
+
+    if (playbackGeneration !== this.playerGeneration) {
+      session.remove();
+      return true;
+    }
+
+    this.media3PlaybackSession = session;
+    this.media3PlaybackGeneration = playbackGeneration;
+    this.media3PlaybackPositionSeconds = resolvedStartPosition;
+    this.media3PlaybackDurationSeconds = Number(episode.duration_seconds ?? 0) || 0;
+    this.currentLocalAudioUri = localAudioUri;
+    this.currentPlaybackAudioUri = uri;
+    this.isLoaded = true;
+    this.player = null;
+
+    try {
+      const res = await podcastApi.session.startV2(episode.id, listeningMode);
+      if (playbackGeneration !== this.playerGeneration) return true;
+      if (res && res.session_id) {
+        this.sessionId = res.session_id;
+        this.sessionToken = res.session_token;
+        this.sessionSeq = 0;
+        await this.commitListeningSnapshot(
+          "manual",
+          this.media3PlaybackPositionSeconds,
+          true,
+          false,
+        ).catch((snapshotError) => {
+          console.warn(
+            "[AudioService] Failed to anchor v2 session:",
+            this.describeSyncError(snapshotError),
+          );
+        });
+      }
+    } catch (e) {
+      console.error("[AudioService] Failed to start v2 session:", e);
+    }
+
+    return true;
+  }
+
+  private shouldUseMedia3PodcastBackend() {
+    return (
+      Platform.OS === "android" &&
+      ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND &&
+      isMedia3PcmSpikeAvailable()
+    );
+  }
+
   updateEpisodeMetadata(episode: PodcastEpisode) {
     const currentEpisode = usePodcastStore.getState().currentEpisode;
     if (!this.player || currentEpisode?.id !== episode.id) {
@@ -338,6 +756,33 @@ class AudioService {
   }
 
   async pause() {
+    if (this.media3PlaybackSession) {
+      const store = usePodcastStore.getState();
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = false;
+      this.clearResumeConfirmationTimer();
+      store.setIsPlaying(false);
+      store.setBuffering(false);
+      this.media3PlaybackSession.pause();
+      this.scheduleSessionSync(this.media3PlaybackPositionSeconds, "pause", false);
+      return;
+    }
+
+    if (this.media3SpikeLiveCaptionControls) {
+      this.media3SpikeLiveCaptionControls.pause();
+      const store = usePodcastStore.getState();
+      store.setIsPlaying(false);
+      store.setBuffering(false);
+      if (this.media3SpikeLiveCaptionPositionSeconds !== null) {
+        this.scheduleSessionSync(
+          this.media3SpikeLiveCaptionPositionSeconds,
+          "pause",
+          false,
+        );
+      }
+      return;
+    }
+
     if (this.player && this.isLoaded) {
       const commandId = ++this.audioCommandId;
       const player = this.player;
@@ -368,6 +813,23 @@ class AudioService {
 
   async resume() {
     const store = usePodcastStore.getState();
+
+    if (this.media3PlaybackSession) {
+      this.clearResumeConfirmationTimer();
+      this.pendingInitialPlayback = true;
+      this.playbackIntent = true;
+      store.setBuffering(true);
+      store.setIsPlaying(false);
+      this.media3PlaybackSession.resume();
+      return;
+    }
+
+    if (this.media3SpikeLiveCaptionControls) {
+      this.media3SpikeLiveCaptionControls.resume();
+      store.setBuffering(false);
+      store.setIsPlaying(true);
+      return;
+    }
 
     if (!this.player || !this.isLoaded) {
       const currentEpisode = store.currentEpisode;
@@ -431,6 +893,30 @@ class AudioService {
   }
 
   async seek(millis: number) {
+    if (this.media3PlaybackSession) {
+      const durationMillis = this.media3PlaybackDurationSeconds * 1000 || millis;
+      const safeMillis = Math.max(0, Math.min(millis, durationMillis));
+      const safeSeconds = safeMillis / 1000;
+      this.media3PlaybackPositionSeconds = safeSeconds;
+      this.media3PlaybackSession.seek(safeSeconds);
+      usePodcastStore.getState().setProgress(
+        safeMillis,
+        Math.max(durationMillis, safeMillis, 1),
+      );
+      return;
+    }
+
+    if (this.media3SpikeLiveCaptionControls) {
+      const currentStore = usePodcastStore.getState();
+      const durationMillis = currentStore.duration || millis;
+      const safeMillis = Math.max(0, Math.min(millis, durationMillis));
+      const safeSeconds = safeMillis / 1000;
+      this.media3SpikeLiveCaptionPositionSeconds = safeSeconds;
+      this.media3SpikeLiveCaptionControls.seek(safeSeconds);
+      currentStore.setProgress(safeMillis, Math.max(durationMillis, safeMillis, 1));
+      return;
+    }
+
     if (this.player && this.isLoaded) {
       const durationMillis =
         this.getPlayerDurationSeconds(this.player) * 1000 || millis;
@@ -445,12 +931,44 @@ class AudioService {
     usePodcastStore.getState().setRate(safeRate);
     useSettingsStore.getState().setPodcastSpeed(safeRate);
 
+    if (this.media3PlaybackSession) {
+      this.media3PlaybackSession.setPlaybackRate(safeRate);
+      return;
+    }
+
+    if (this.media3SpikeLiveCaptionControls) {
+      this.media3SpikeLiveCaptionControls.setPlaybackRate(safeRate);
+      return;
+    }
+
     if (this.player && this.isLoaded) {
       this.applyPlaybackRate(this.player, safeRate);
     }
   }
 
   async unload() {
+    if (this.media3PlaybackSession) {
+      const shouldEndSession = Boolean(this.sessionId);
+      const finalPosition = this.media3PlaybackPositionSeconds;
+      this.clearPendingSessionSync();
+      this.media3PlaybackSession.remove();
+      this.media3PlaybackSession = null;
+      this.media3PlaybackDurationSeconds = 0;
+      this.media3PlaybackGeneration = 0;
+      this.media3PlaybackPositionSeconds = 0;
+      this.currentLocalAudioUri = null;
+      this.currentPlaybackAudioUri = null;
+      this.isLoaded = false;
+      this.pendingInitialPlayback = false;
+      this.playbackIntent = null;
+      this.clearResumeConfirmationTimer();
+
+      if (shouldEndSession) {
+        await this.endSession(finalPosition, false);
+      }
+      return;
+    }
+
     if (this.player) {
       const player = this.player;
       this.clearPendingSessionSync();
@@ -481,6 +999,15 @@ class AudioService {
   }
 
   async checkpoint() {
+    if (this.media3PlaybackSession && this.isLoaded && this.sessionId) {
+      try {
+        await this.syncSession(this.media3PlaybackPositionSeconds);
+      } catch (e) {
+        console.warn("[AudioService] Checkpoint failed:", e);
+      }
+      return;
+    }
+
     if (this.player && this.isLoaded && this.sessionId) {
       try {
         await this.syncSession(this.getPlayerPositionSeconds(this.player));
@@ -520,6 +1047,9 @@ class AudioService {
   ) => {
     if (player && player !== this.player) return;
     if (playerGeneration !== this.playerGeneration) return;
+    if (player && player === this.media3SpikeLiveCaptionPlayer) {
+      return;
+    }
 
     const store = usePodcastStore.getState();
 
@@ -598,6 +1128,76 @@ class AudioService {
     }
   };
 
+  private onMedia3PlaybackStatusUpdate = async (
+    status: Media3PcmPlaybackStatus,
+    playerGeneration = this.media3PlaybackGeneration,
+  ) => {
+    if (!this.media3PlaybackSession) return;
+    if (playerGeneration !== this.media3PlaybackGeneration) return;
+
+    const store = usePodcastStore.getState();
+    const wasPlaying = store.isPlaying;
+    const positionSeconds = Number.isFinite(status.currentTime)
+      ? Math.max(0, status.currentTime)
+      : 0;
+    const durationSeconds = Number.isFinite(status.duration)
+      ? Math.max(0, status.duration)
+      : this.media3PlaybackDurationSeconds;
+    const positionMillis = positionSeconds * 1000;
+    const durationMillis = Math.max(1, durationSeconds * 1000 || 1);
+    const isInitialPlaybackPending = this.pendingInitialPlayback && !status.didJustFinish;
+    const hasConfirmedInitialPlayback =
+      this.pendingInitialPlayback &&
+      (status.didJustFinish || (status.playing && !status.isBuffering));
+    const effectiveIsPlaying =
+      isInitialPlaybackPending && !hasConfirmedInitialPlayback
+        ? false
+        : this.getEffectiveIsPlaying(status.playing);
+    const isWaitingForInitialPlayback =
+      isInitialPlaybackPending && !hasConfirmedInitialPlayback;
+
+    if (hasConfirmedInitialPlayback) {
+      this.pendingInitialPlayback = false;
+      this.clearResumeConfirmationTimer();
+    }
+
+    this.media3PlaybackPositionSeconds = positionSeconds;
+    this.media3PlaybackDurationSeconds = durationSeconds;
+    store.setProgress(positionMillis, durationMillis);
+    store.setIsPlaying(effectiveIsPlaying);
+    store.setBuffering(
+      Boolean((status.isBuffering || isWaitingForInitialPlayback) && !effectiveIsPlaying),
+    );
+
+    if (effectiveIsPlaying) {
+      const now = Date.now();
+      if (
+        this.sessionId &&
+        now - this.lastApiSyncTimestamp > PODCAST_SESSION_HEARTBEAT_MS
+      ) {
+        this.syncSession(positionSeconds, "heartbeat", true);
+        this.lastApiSyncTimestamp = now;
+      }
+
+      if (now - this.lastLocalSaveTimestamp > 1000) {
+        this.saveLocalPodcastPosition(store.currentEpisode, positionSeconds);
+        this.lastLocalSaveTimestamp = now;
+      }
+    } else if (wasPlaying && !effectiveIsPlaying) {
+      this.saveLocalPodcastPosition(store.currentEpisode, positionSeconds);
+      this.scheduleSessionSync(positionSeconds, "pause", false);
+    }
+
+    const isNearEnd = durationSeconds > 0 && positionSeconds >= durationSeconds - 3;
+    if (status.didJustFinish || isNearEnd) {
+      store.setIsPlaying(false);
+      this.clearResumeConfirmationTimer();
+      if (this.sessionId) {
+        await this.endSession(durationSeconds || positionSeconds, true);
+      }
+    }
+  };
+
   private deferNativeAudioWork() {
     return new Promise<void>((resolve) => {
       InteractionManager.runAfterInteractions(() => {
@@ -634,6 +1234,31 @@ class AudioService {
     return Number.isFinite(positionMillis) && positionMillis > 0
       ? positionMillis / 1000
       : undefined;
+  }
+
+  private getAndroidLiveCaptionLookaheadSeconds() {
+    if (this.media3PlaybackDurationSeconds <= 0) {
+      return ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS;
+    }
+
+    const remainingSeconds =
+      this.media3PlaybackDurationSeconds - this.media3PlaybackPositionSeconds;
+    return Math.max(
+      0,
+      Math.min(ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS, remainingSeconds),
+    );
+  }
+
+  private getLiveCaptionLookaheadPositionSeconds(
+    positionSeconds: number,
+    lookaheadSeconds: number,
+  ) {
+    const targetPosition = Math.max(0, positionSeconds + lookaheadSeconds);
+    if (this.media3PlaybackDurationSeconds <= 0) {
+      return targetPosition;
+    }
+
+    return Math.min(targetPosition, this.media3PlaybackDurationSeconds);
   }
 
   private applyPlaybackRate(player: AudioPlayer, rate: number) {
@@ -756,6 +1381,7 @@ class AudioService {
       this.player = null;
       this.isLoaded = false;
       this.currentLocalAudioUri = null;
+      this.currentPlaybackAudioUri = null;
     }
   }
 

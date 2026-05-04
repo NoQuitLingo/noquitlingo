@@ -503,6 +503,7 @@ export default function PodcastPlayerScreen() {
     liveCaptions.status === "connecting" ||
     liveCaptions.status === "listening" ||
     liveCaptions.status === "paused";
+  const liveCaptionsOpen = liveCaptionsActive || liveCaptions.stageVisible;
 
   const stopMobileLiveCaptions = useCallback(async () => {
     const controller = liveCaptionControllerRef.current;
@@ -532,7 +533,6 @@ export default function PodcastPlayerScreen() {
       },
       onDone: (text) => {
         liveCaptionDispatch({ type: "done", text: text || "" });
-        liveCaptionControllerRef.current = null;
       },
       onError: (message) => {
         liveCaptionDispatch({ type: "error", message });
@@ -567,7 +567,7 @@ export default function PodcastPlayerScreen() {
 
   const handleToggleLiveCaptions = useCallback(async () => {
     collapseSpeedControl();
-    if (liveCaptionsActive || liveCaptionControllerRef.current) {
+    if (liveCaptionsOpen || liveCaptionControllerRef.current) {
       await stopMobileLiveCaptions();
       return;
     }
@@ -585,7 +585,7 @@ export default function PodcastPlayerScreen() {
   }, [
     liveCaptionAvailability.canStartLiveCaptions,
     liveCaptionAvailability.unavailableMessage,
-    liveCaptionsActive,
+    liveCaptionsOpen,
     startMobileLiveCaptions,
     stopMobileLiveCaptions,
   ]);
@@ -800,7 +800,7 @@ export default function PodcastPlayerScreen() {
         : STYLE_PLAYER_SPEED_OPTION;
   const liveCaptionButtonLabel = getPodcastLiveCaptionButtonText();
   const liveCaptionButtonUnavailable =
-    !liveCaptionsActive && !liveCaptionAvailability.canStartLiveCaptions;
+    !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
 
   return (
     <SafeAreaView className="flex-1 bg-bg-base" style={surfaceStyles.page}>
@@ -938,10 +938,10 @@ export default function PodcastPlayerScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={
-                liveCaptionsActive ? "Turn off Live CC" : "Live CC"
+                liveCaptionsOpen ? "Turn off Live CC" : "Live CC"
               }
               accessibilityState={{
-                selected: liveCaptionsActive,
+                selected: liveCaptionsOpen,
                 disabled: liveCaptionButtonUnavailable,
                 busy: liveCaptions.status === "connecting",
               }}
@@ -950,17 +950,17 @@ export default function PodcastPlayerScreen() {
               }}
               className="h-10 rounded-full border px-3 flex-row items-center justify-center gap-1"
               style={
-                liveCaptionsActive ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION
+                liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION
               }
             >
               {liveCaptions.status === "connecting" ? (
                 <ActivityIndicator size="small" color="#1b1f24" />
               ) : (
-                <LiveCaptionGlyph active={liveCaptionsActive} />
+                <LiveCaptionGlyph active={liveCaptionsOpen} />
               )}
               <Text
                 className={`font-mono text-xs font-bold ${
-                  liveCaptionsActive ? "text-text-primary" : "text-text-muted"
+                    liveCaptionsOpen ? "text-text-primary" : "text-text-muted"
                 }`}
               >
                 {liveCaptionButtonLabel}
