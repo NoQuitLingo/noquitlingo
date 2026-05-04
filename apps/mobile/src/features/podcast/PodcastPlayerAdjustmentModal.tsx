@@ -90,6 +90,15 @@ function AdjustmentStepper({
   );
 }
 
+const liveCaptionStatusLabels: Record<string, string> = {
+  idle: "Off",
+  connecting: "Connecting",
+  listening: "Listening",
+  paused: "Paused",
+  unavailable: "Unavailable",
+  error: "Needs attention",
+};
+
 export function PodcastPlayerAdjustmentModal({
   visible,
   mode,
@@ -109,10 +118,13 @@ export function PodcastPlayerAdjustmentModal({
   onStopLiveCaptions,
 }: PodcastPlayerAdjustmentModalProps) {
   const isSpeedMode = mode === "speed";
-  const title = isSpeedMode ? "Playback speed" : "Live CC";
+  const title = isSpeedMode ? "Playback speed" : "Live CC timing";
   const description = isSpeedMode
     ? "Fine-tune the current speed in 0.1x steps."
-    : "Tune caption timing without moving the main controls.";
+    : "Nudge captions earlier or later while listening.";
+  const liveCaptionStatusLabel = liveCaptionsOpen
+    ? liveCaptionStatusLabels[liveCaptionStatus] || liveCaptionStatus
+    : "Off";
 
   if (!visible) {
     return null;
@@ -174,12 +186,25 @@ export function PodcastPlayerAdjustmentModal({
                 className="mb-3 rounded-2xl border px-3 py-3"
                 style={liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_BORDER_DEFAULT}
               >
-                <Text className="text-xs font-bold uppercase tracking-widest text-text-muted">
-                  Status
-                </Text>
-                <Text className="mt-1 text-sm font-semibold text-text-primary">
-                  {liveCaptionsOpen ? liveCaptionStatus : "Off"}
-                </Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <View className="flex-1">
+                    <Text className="text-xs font-bold uppercase tracking-widest text-text-muted">
+                      Timing offset
+                    </Text>
+                    <Text className="mt-1 text-sm font-semibold text-text-primary">
+                      Current lead: {captionLookaheadLabel}
+                    </Text>
+                  </View>
+                  <View
+                    testID="live-caption-status-pill"
+                    className="rounded-full border px-3 py-1"
+                    style={liveCaptionsOpen ? STYLE_PLAYER_SPEED_OPTION : STYLE_BORDER_DEFAULT}
+                  >
+                    <Text className="text-[10px] font-bold uppercase tracking-wide text-text-muted">
+                      {liveCaptionStatusLabel}
+                    </Text>
+                  </View>
+                </View>
               </View>
               <AdjustmentStepper
                 canDecrease={canDecreaseCaptionLookahead}
@@ -190,17 +215,25 @@ export function PodcastPlayerAdjustmentModal({
                 onDecrease={onDecreaseCaptionLookahead}
                 onIncrease={onIncreaseCaptionLookahead}
               />
+              <View
+                className="mt-3 rounded-2xl border bg-bg-base px-3 py-3"
+                style={STYLE_BORDER_DEFAULT}
+              >
+                <Text className="text-center text-xs font-semibold text-text-muted">
+                  Captions late? Tap +. Early? Tap -.
+                </Text>
+              </View>
               {liveCaptionsOpen ? (
                 <TouchableOpacity
                   testID="live-caption-stop-button"
                   accessibilityRole="button"
-                  accessibilityLabel="Stop Live CC"
+                  accessibilityLabel="Turn off Live CC"
                   onPress={onStopLiveCaptions}
                   className="mt-3 items-center rounded-2xl border px-4 py-3"
                   style={STYLE_TINT_DANGER}
                 >
                   <Text className="text-xs font-bold uppercase tracking-widest text-semantic-danger">
-                    Stop Live CC
+                    Turn off Live CC
                   </Text>
                 </TouchableOpacity>
               ) : null}

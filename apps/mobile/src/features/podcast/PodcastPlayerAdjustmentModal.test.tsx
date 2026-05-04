@@ -137,6 +137,17 @@ describe("PodcastPlayerAdjustmentModal", () => {
       />,
     );
 
+    expect(
+      tree.root.findAll(
+        (instance) => instance.props.testID === "live-caption-status-pill",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAll((instance) =>
+        instance.children.includes("Captions late? Tap +. Early? Tap -."),
+      ),
+    ).toHaveLength(1);
+
     act(() => {
       tree.root
         .find((instance) => instance.props.testID === "caption-offset-increase")
