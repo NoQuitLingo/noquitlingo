@@ -68,6 +68,8 @@ import { getPodcastPlayerCollapseFallback } from "../../src/navigation/routes";
 import {
   getPodcastLiveCaptionButtonText,
   getPodcastPlayerStatusLabel,
+  shouldCollapsePodcastAdjustmentOnPlayToggle,
+  type PodcastPlayerAdjustmentMode,
 } from "../../src/features/podcast/playerControls";
 import { PodcastSeekBar } from "../../src/features/podcast/PodcastSeekBar";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
@@ -109,7 +111,7 @@ const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
 
-type AdjustmentMode = "speed" | "caption-offset" | null;
+type AdjustmentMode = PodcastPlayerAdjustmentMode;
 
 const normalizePlaybackRate = (rate: number) =>
   Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(rate * 100) / 100));
@@ -794,7 +796,14 @@ export default function PodcastPlayerScreen() {
   ]);
 
   const togglePlay = () => {
-    collapseAdjustmentControl();
+    if (
+      shouldCollapsePodcastAdjustmentOnPlayToggle({
+        activeAdjustment,
+        liveCaptionsOpen,
+      })
+    ) {
+      collapseAdjustmentControl();
+    }
     if (isPlaying) {
       liveCaptionControllerRef.current?.pause();
       void audioService.pause();

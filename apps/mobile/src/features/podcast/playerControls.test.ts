@@ -5,6 +5,7 @@ import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
   getPodcastLiveCaptionButtonText,
+  shouldCollapsePodcastAdjustmentOnPlayToggle,
   PODCAST_PLAYBACK_SPEED_OPTIONS,
 } from "./playerControls";
 
@@ -30,6 +31,31 @@ describe("podcast player controls", () => {
 
   it("uses compact mobile Live CC text so the action row fits", () => {
     expect(getPodcastLiveCaptionButtonText()).toBe("CC");
+  });
+
+  it("keeps the Live CC offset control open across play/pause toggles", () => {
+    expect(
+      shouldCollapsePodcastAdjustmentOnPlayToggle({
+        activeAdjustment: "caption-offset",
+        liveCaptionsOpen: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("collapses non-CC adjustments when play/pause toggles", () => {
+    expect(
+      shouldCollapsePodcastAdjustmentOnPlayToggle({
+        activeAdjustment: "speed",
+        liveCaptionsOpen: true,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldCollapsePodcastAdjustmentOnPlayToggle({
+        activeAdjustment: "caption-offset",
+        liveCaptionsOpen: false,
+      }),
+    ).toBe(true);
   });
 
   it("shows loading before episode data and playback timing are ready", () => {

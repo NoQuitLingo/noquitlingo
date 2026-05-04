@@ -11,6 +11,8 @@ export type PodcastPlayerPrimaryAction = {
 
 export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
 
+export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
+
 export function getPodcastLiveCaptionButtonText(): "CC" {
   return "CC";
 }
@@ -55,6 +57,16 @@ export function getPodcastPlayerStatusLabel({
   }
 
   return isPlaying ? "NOW PLAYING" : "PAUSED";
+}
+
+export function shouldCollapsePodcastAdjustmentOnPlayToggle({
+  activeAdjustment,
+  liveCaptionsOpen,
+}: {
+  activeAdjustment: PodcastPlayerAdjustmentMode;
+  liveCaptionsOpen: boolean;
+}): boolean {
+  return !(activeAdjustment === "caption-offset" && liveCaptionsOpen);
 }
 
 export function getPodcastPlayerPrimaryActions({
