@@ -57,6 +57,16 @@ export type Media3PcmPlaybackStatus = {
   sourceGeneration: number;
 };
 
+export type Media3PodcastPlaybackCacheInfo = {
+  available: boolean;
+  cacheInitialized?: boolean;
+  cleared?: boolean;
+  directoryName?: string;
+  error?: string;
+  maxSizeBytes: number;
+  sizeBytes: number;
+};
+
 export type Media3PcmSpikeOptions = {
   artist?: string;
   artworkUrl?: string;
@@ -95,6 +105,12 @@ type LumoraMedia3PcmSpikeNativeModule = {
       | typeof PROBE_EVENT,
     listener: (event: unknown) => void,
   ) => EventSubscription;
+  clearPlaybackCache?: () =>
+    | Promise<Media3PodcastPlaybackCacheInfo>
+    | Media3PodcastPlaybackCacheInfo;
+  getPlaybackCacheInfo?: () =>
+    | Promise<Media3PodcastPlaybackCacheInfo>
+    | Media3PodcastPlaybackCacheInfo;
   getStats?: () => Media3PcmSpikeStats;
   isAvailable?: () => boolean;
   pause?: () => void;
@@ -111,12 +127,93 @@ const nativeModule =
     ? requireOptionalNativeModule<LumoraMedia3PcmSpikeNativeModule>(NATIVE_MODULE_NAME)
     : null;
 
+const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
+  available: false,
+  error: "Android Media3 playback cache controls are unavailable in this build.",
+  maxSizeBytes: 0,
+  sizeBytes: 0,
+};
+
+function normalizeCacheBytes(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, value)
+    : 0;
+}
+
+function normalizePlaybackCacheInfo(
+  value: unknown,
+  fallback: Media3PodcastPlaybackCacheInfo,
+): Media3PodcastPlaybackCacheInfo {
+  if (!value || typeof value !== "object") {
+    return fallback;
+  }
+
+  const payload = value as Record<string, unknown>;
+  return {
+    available: payload.available !== false,
+    cacheInitialized:
+      typeof payload.cacheInitialized === "boolean"
+        ? payload.cacheInitialized
+        : undefined,
+    cleared:
+      typeof payload.cleared === "boolean" ? payload.cleared : undefined,
+    directoryName:
+      typeof payload.directoryName === "string" ? payload.directoryName : undefined,
+    error: typeof payload.error === "string" ? payload.error : undefined,
+    maxSizeBytes: normalizeCacheBytes(payload.maxSizeBytes),
+    sizeBytes: normalizeCacheBytes(payload.sizeBytes),
+  };
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export function isMedia3PcmSpikeAvailable(): boolean {
   if (Platform.OS !== "android" || !nativeModule) return false;
   try {
     return nativeModule.isAvailable?.() !== false;
   } catch {
     return false;
+  }
+}
+
+export async function getMedia3PodcastPlaybackCacheInfo(): Promise<Media3PodcastPlaybackCacheInfo> {
+  if (Platform.OS !== "android" || !nativeModule?.getPlaybackCacheInfo) {
+    return unavailablePlaybackCacheInfo;
+  }
+
+  try {
+    const info = await nativeModule.getPlaybackCacheInfo();
+    return normalizePlaybackCacheInfo(info, unavailablePlaybackCacheInfo);
+  } catch (error) {
+    return {
+      ...unavailablePlaybackCacheInfo,
+      error: errorMessage(error, "Failed to read playback cache info."),
+    };
+  }
+}
+
+export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPlaybackCacheInfo> {
+  if (Platform.OS !== "android" || !nativeModule?.clearPlaybackCache) {
+    return {
+      ...unavailablePlaybackCacheInfo,
+      cleared: false,
+    };
+  }
+
+  try {
+    const info = await nativeModule.clearPlaybackCache();
+    return normalizePlaybackCacheInfo(info, {
+      ...unavailablePlaybackCacheInfo,
+      cleared: false,
+    });
+  } catch (error) {
+    return {
+      ...unavailablePlaybackCacheInfo,
+      cleared: false,
+      error: errorMessage(error, "Failed to clear playback cache."),
+    };
   }
 }
 

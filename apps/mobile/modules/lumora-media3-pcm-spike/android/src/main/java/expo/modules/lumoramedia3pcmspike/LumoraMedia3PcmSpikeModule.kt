@@ -128,6 +128,14 @@ class LumoraMedia3PcmSpikeModule : Module() {
       LumoraMedia3PcmSpikePlaybackBridge.getStats()
     }
 
+    AsyncFunction("getPlaybackCacheInfo") {
+      Media3PodcastPlaybackCache.info(resolveContext().applicationContext)
+    }
+
+    AsyncFunction("clearPlaybackCache") {
+      Media3PodcastPlaybackCache.clear(resolveContext().applicationContext)
+    }
+
     AsyncFunction("stop") {
       runOnMain {
         LumoraMedia3PcmSpikePlaybackBridge.stop(resolveContext().applicationContext)
@@ -224,6 +232,69 @@ private object Media3PodcastPlaybackCache {
     return digest.joinToString("") { byte ->
       (byte.toInt() and 0xff).toString(16).padStart(2, '0')
     }
+  }
+
+  fun info(context: Context): Map<String, Any?> {
+    val directory = File(context.cacheDir, CACHE_DIRECTORY_NAME)
+    val activeCache = cache
+    val sizeBytes = try {
+      activeCache?.cacheSpace ?: directorySizeBytes(directory)
+    } catch (_: Throwable) {
+      directorySizeBytes(directory)
+    }
+    return mapOf(
+      "available" to true,
+      "cacheInitialized" to (activeCache != null),
+      "directoryName" to CACHE_DIRECTORY_NAME,
+      "maxSizeBytes" to CACHE_SIZE_BYTES,
+      "sizeBytes" to max(0L, sizeBytes)
+    )
+  }
+
+  @OptIn(markerClass = [UnstableApi::class])
+  fun clear(context: Context): Map<String, Any?> {
+    synchronized(this) {
+      val directory = File(context.cacheDir, CACHE_DIRECTORY_NAME)
+      val activeCache = cache
+      if (activeCache != null) {
+        return try {
+          activeCache.keys.toList().forEach { key -> activeCache.removeResource(key) }
+          info(context).plus("cleared" to true)
+        } catch (error: Throwable) {
+          info(context).plus(
+            mapOf(
+              "cleared" to false,
+              "error" to (error.message ?: "Failed to clear playback cache.")
+            )
+          )
+        }
+      }
+
+      return try {
+        if (directory.exists()) {
+          try {
+            SimpleCache.delete(directory, StandaloneDatabaseProvider(context))
+          } catch (_: Throwable) {
+            directory.deleteRecursively()
+          }
+        }
+        directory.mkdirs()
+        info(context).plus("cleared" to true)
+      } catch (error: Throwable) {
+        info(context).plus(
+          mapOf(
+            "cleared" to false,
+            "error" to (error.message ?: "Failed to clear playback cache.")
+          )
+        )
+      }
+    }
+  }
+
+  private fun directorySizeBytes(file: File): Long {
+    if (!file.exists()) return 0L
+    if (file.isFile) return file.length()
+    return file.listFiles()?.sumOf { child -> directorySizeBytes(child) } ?: 0L
   }
 }
 

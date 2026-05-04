@@ -40,6 +40,11 @@ import {
   readMobileAccountRegistry,
   removeMobileAccountById,
 } from "../src/lib/platform-init";
+import {
+  clearMedia3PodcastPlaybackCache,
+  getMedia3PodcastPlaybackCacheInfo,
+  type Media3PodcastPlaybackCacheInfo,
+} from "../src/features/podcast/media3PcmSpike";
 import { mobileRoutes } from "../src/navigation/routes";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
@@ -79,7 +84,50 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
+  cacheProgressFill: {
+    backgroundColor: "#1b1f24",
+    borderRadius: 999,
+    height: "100%",
+  },
+  cacheProgressTrack: {
+    backgroundColor: "#e8ebf0",
+    borderRadius: 999,
+    height: 8,
+    overflow: "hidden",
+  },
+  disabledControl: {
+    opacity: 0.5,
+  },
 });
+
+const formatCacheBytes = (bytes: number | null | undefined) => {
+  const safeBytes = Math.max(0, Number(bytes) || 0);
+  if (safeBytes === 0) return "0 B";
+
+  const units = ["B", "KB", "MB", "GB"];
+  const unitIndex = Math.min(
+    units.length - 1,
+    Math.floor(Math.log(safeBytes) / Math.log(1024)),
+  );
+  const value = safeBytes / 1024 ** unitIndex;
+  const fractionDigits = unitIndex === 0 || value >= 10 ? 0 : 1;
+  return `${value.toFixed(fractionDigits)} ${units[unitIndex]}`;
+};
+
+const getPlaybackCacheUsagePercent = (
+  info: Media3PodcastPlaybackCacheInfo | null,
+) => {
+  if (!info?.available || info.maxSizeBytes <= 0) return 0;
+  return Math.min(100, Math.max(0, (info.sizeBytes / info.maxSizeBytes) * 100));
+};
+
+const getPlaybackCacheSummary = (
+  info: Media3PodcastPlaybackCacheInfo | null,
+) => {
+  if (!info) return "Checking...";
+  if (!info.available) return "Unavailable";
+  return `${formatCacheBytes(info.sizeBytes)} / ${formatCacheBytes(info.maxSizeBytes)}`;
+};
 
 export default function SettingsScreen() {
   const { logout, user, changePassword, isLoading, refreshUser } =
@@ -128,10 +176,16 @@ export default function SettingsScreen() {
   const [removingAccountId, setRemovingAccountId] = useState<string | null>(
     null,
   );
+  const [playbackCacheInfo, setPlaybackCacheInfo] =
+    useState<Media3PodcastPlaybackCacheInfo | null>(null);
+  const [playbackCacheBusy, setPlaybackCacheBusy] = useState(false);
+  const [playbackCacheMessage, setPlaybackCacheMessage] = useState("");
 
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeAccount =
     accounts.find((account) => account.id === activeAccountId) || null;
+  const playbackCacheAvailable = playbackCacheInfo?.available === true;
+  const playbackCacheUsagePercent = getPlaybackCacheUsagePercent(playbackCacheInfo);
 
   const refreshAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -151,12 +205,46 @@ export default function SettingsScreen() {
     );
   };
 
+  const refreshPlaybackCacheInfo = async (showBusy = true) => {
+    if (showBusy) {
+      setPlaybackCacheBusy(true);
+    }
+    setPlaybackCacheMessage("");
+    try {
+      const info = await getMedia3PodcastPlaybackCacheInfo();
+      setPlaybackCacheInfo(info);
+      if (!info.available && info.error) {
+        setPlaybackCacheMessage(info.error);
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to read playback cache info.";
+      setPlaybackCacheInfo({
+        available: false,
+        error: message,
+        maxSizeBytes: 0,
+        sizeBytes: 0,
+      });
+      setPlaybackCacheMessage(message);
+    } finally {
+      if (showBusy) {
+        setPlaybackCacheBusy(false);
+      }
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
       try {
-        await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+        await Promise.all([
+          refreshWordbooks(),
+          syncActiveWordbookWords(),
+          refreshPlaybackCacheInfo(false),
+        ]);
         await refreshAccounts();
       } catch (error) {
         if (!cancelled) {
@@ -293,6 +381,43 @@ export default function SettingsScreen() {
 
   const cyclePodcastKeymapMode = () => {
     setPodcastKeymapMode(podcastKeymapMode === "vim" ? "standard" : "vim");
+  };
+
+  const handleClearPlaybackCache = () => {
+    Alert.alert(
+      "Clear Playback Cache",
+      "Remove cached remote podcast audio from this device? Downloaded episodes stay untouched.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setPlaybackCacheBusy(true);
+              setPlaybackCacheMessage("");
+              try {
+                const info = await clearMedia3PodcastPlaybackCache();
+                setPlaybackCacheInfo(info);
+                setPlaybackCacheMessage(
+                  info.cleared
+                    ? "Playback cache cleared. Podcast downloads were not changed."
+                    : info.error || "Playback cache could not be cleared.",
+                );
+              } catch (error) {
+                const message =
+                  error instanceof Error
+                    ? error.message
+                    : "Failed to clear playback cache.";
+                setPlaybackCacheMessage(message);
+              } finally {
+                setPlaybackCacheBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
   };
 
   const deriveWordbookNameFromFile = (fileName: string) => {
@@ -867,6 +992,95 @@ export default function SettingsScreen() {
             value={`${podcastSpeed}x`}
             onPress={cyclePodcastSpeed}
           />
+          <View className="p-4 rounded-xl" style={styles.rowShell}>
+            <View className="flex-row items-start justify-between gap-3">
+              <View className="flex-1">
+                <View className="flex-row items-center">
+                  <Cloud size={20} color="#6b7280" />
+                  <Text className="text-text-primary ml-3 font-semibold">
+                    Playback Cache
+                  </Text>
+                </View>
+                <Text className="text-text-muted text-xs leading-5 mt-2">
+                  Remote podcast audio cached by Android Media3 playback.
+                  Downloaded episodes use separate offline storage.
+                </Text>
+              </View>
+              <Text className="text-text-secondary text-xs font-bold text-right mt-1">
+                {playbackCacheBusy
+                  ? "Checking..."
+                  : getPlaybackCacheSummary(playbackCacheInfo)}
+              </Text>
+            </View>
+
+            <View className="mt-4" style={styles.cacheProgressTrack}>
+              <View
+                style={[
+                  styles.cacheProgressFill,
+                  { width: `${playbackCacheUsagePercent}%` },
+                ]}
+              />
+            </View>
+
+            <View className="flex-row gap-2 mt-4">
+              <TouchableOpacity
+                onPress={() => {
+                  void refreshPlaybackCacheInfo();
+                }}
+                disabled={playbackCacheBusy}
+                className="flex-1 rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                style={[
+                  nativeWindFallbacks.borderSubtle,
+                  playbackCacheBusy ? styles.disabledControl : null,
+                ]}
+              >
+                <View className="flex-row items-center justify-center">
+                  {playbackCacheBusy ? (
+                    <ActivityIndicator size="small" color="#1b1f24" />
+                  ) : (
+                    <RefreshCw size={14} color="#1b1f24" />
+                  )}
+                  <Text className="ml-2 text-text-primary text-xs font-bold uppercase">
+                    Refresh
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleClearPlaybackCache}
+                disabled={playbackCacheBusy || !playbackCacheAvailable}
+                className="flex-1 rounded-xl border border-border-subtle bg-bg-base px-3 py-3"
+                style={[
+                  nativeWindFallbacks.borderSubtle,
+                  playbackCacheBusy || !playbackCacheAvailable
+                    ? styles.disabledControl
+                    : null,
+                ]}
+              >
+                <View className="flex-row items-center justify-center">
+                  <Trash2
+                    size={14}
+                    color={playbackCacheAvailable ? "#FF0055" : "#6b7280"}
+                  />
+                  <Text
+                    className={`ml-2 text-xs font-bold uppercase ${
+                      playbackCacheAvailable
+                        ? "text-accent-danger"
+                        : "text-text-muted"
+                    }`}
+                  >
+                    Clear
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            {playbackCacheMessage ? (
+              <Text className="text-text-muted text-xs leading-5 mt-3">
+                {playbackCacheMessage}
+              </Text>
+            ) : null}
+          </View>
         </Section>
 
         <TouchableOpacity
