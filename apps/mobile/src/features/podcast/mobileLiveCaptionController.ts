@@ -52,7 +52,7 @@ export type MobileLiveCaptionWebSocket = {
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   onerror: (() => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null;
 };
 
 type MobileLiveCaptionControllerOptions = {
@@ -286,6 +286,17 @@ function isPcm16Chunk(
   return typeof (input as MobileLiveCaptionPcm16Chunk).pcm16Base64 === "string";
 }
 
+function describeRealtimeClose(event?: { code?: number; reason?: string }) {
+  const reason = event?.reason?.trim();
+  if (reason) {
+    return `Realtime caption connection closed: ${reason}`;
+  }
+  if (typeof event?.code === "number" && event.code !== 1000) {
+    return `Realtime caption connection closed unexpectedly (code ${event.code}).`;
+  }
+  return "Realtime caption connection closed unexpectedly.";
+}
+
 export class MobileLiveCaptionController {
   private readonly options: Required<
     Pick<
@@ -414,9 +425,10 @@ export class MobileLiveCaptionController {
     this.socket = socket;
 
     socket.onmessage = (event) => this.handleMessage(String(event.data));
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (!this.disposed) {
-        this.options.onStatus("idle");
+        this.options.onError(describeRealtimeClose(event));
+        void this.dispose();
       }
     };
 

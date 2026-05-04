@@ -602,6 +602,7 @@ export default function PodcastPlayerScreen() {
         liveCaptionControllerGenerationRef.current += 1;
         liveCaptionControllerRef.current = null;
         void controller.dispose();
+        Alert.alert("Live CC", message);
       },
       onUnavailable: (message) => {
         if (!isCurrentLiveCaptionController()) return;

@@ -17,7 +17,7 @@ class FakeWebSocket implements MobileLiveCaptionWebSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null = null;
 
   send(data: string) {
     this.sent.push(data);
@@ -27,6 +27,12 @@ class FakeWebSocket implements MobileLiveCaptionWebSocket {
     this.closed = true;
     this.readyState = 3;
     this.onclose?.();
+  }
+
+  closeFromServer(code = 1011, reason = "upstream failed") {
+    this.closed = true;
+    this.readyState = 3;
+    this.onclose?.({ code, reason });
   }
 
   open() {
@@ -132,6 +138,21 @@ describe("mobile live caption controller", () => {
     expect(harness.deltas).toEqual(["hello"]);
     expect(harness.finals).toEqual(["Final line."]);
     expect(harness.removeSampleListener).not.toHaveBeenCalled();
+  });
+
+  it("reports unexpected realtime socket closes as Live CC errors", async () => {
+    const harness = createControllerHarness();
+
+    const startPromise = harness.controller.start();
+    harness.socket.open();
+    await startPromise;
+
+    harness.socket.closeFromServer(1011, "Realtime caption proxy failed");
+
+    expect(harness.errors).toEqual([
+      "Realtime caption connection closed: Realtime caption proxy failed",
+    ]);
+    expect(harness.removeSampleListener).toHaveBeenCalledOnce();
   });
 
   it("accepts OpenAI-style realtime transcript event names", async () => {
