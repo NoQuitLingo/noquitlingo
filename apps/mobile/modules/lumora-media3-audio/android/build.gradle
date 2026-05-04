@@ -3,11 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'expo.modules.lumoramedia3pcmspike'
+group = 'expo.modules.lumoramedia3audio'
 version = '0.1.0'
 
 android {
-  namespace "expo.modules.lumoramedia3pcmspike"
+  namespace "expo.modules.lumoramedia3audio"
   defaultConfig {
     versionCode 1
     versionName "0.1.0"

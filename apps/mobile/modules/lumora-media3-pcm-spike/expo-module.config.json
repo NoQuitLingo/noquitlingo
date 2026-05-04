@@ -1,6 +1,0 @@
-{
-  "platforms": ["android"],
-  "android": {
-    "modules": ["expo.modules.lumoramedia3pcmspike.LumoraMedia3PcmSpikeModule"]
-  }
-}

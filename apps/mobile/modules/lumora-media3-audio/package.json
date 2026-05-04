@@ -1,5 +1,5 @@
 {
-  "name": "lumora-media3-pcm-spike",
+  "name": "lumora-media3-audio",
   "version": "0.1.0",
   "main": "index.ts",
   "private": true

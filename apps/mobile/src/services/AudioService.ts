@@ -31,12 +31,12 @@ import {
   startAndroidLiveCaptionPcmStream,
 } from "../features/podcast/androidLiveCaptionPcmStream";
 import {
-  isMedia3PcmSpikeAvailable,
+  isMedia3AudioAvailable,
   startMedia3PcmTap,
-  startMedia3PcmSpike,
+  startMedia3Audio,
   type Media3PcmPlaybackStatus,
-  type Media3PcmSpikeSession,
-} from "../features/podcast/media3PcmSpike";
+  type Media3AudioSession,
+} from "../features/podcast/media3Audio";
 import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
@@ -54,7 +54,7 @@ const LOCK_SCREEN_OPTIONS = {
 };
 const IS_REACT_NATIVE_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
-const ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC = IS_REACT_NATIVE_DEV;
+const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = IS_REACT_NATIVE_DEV;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
 
 type PodcastEpisodeMetadata = PodcastEpisode & {
@@ -91,10 +91,10 @@ class AudioService {
   private media3PlaybackDurationSeconds = 0;
   private media3PlaybackGeneration = 0;
   private media3PlaybackPositionSeconds = 0;
-  private media3PlaybackSession: Media3PcmSpikeSession | null = null;
-  private media3SpikeLiveCaptionControls: Media3PcmSpikeSession | null = null;
-  private media3SpikeLiveCaptionPlayer: AudioPlayer | null = null;
-  private media3SpikeLiveCaptionPositionSeconds: number | null = null;
+  private media3PlaybackSession: Media3AudioSession | null = null;
+  private media3TapLiveCaptionControls: Media3AudioSession | null = null;
+  private media3TapLiveCaptionPlayer: AudioPlayer | null = null;
+  private media3TapLiveCaptionPositionSeconds: number | null = null;
 
   async init() {
     try {
@@ -116,14 +116,14 @@ class AudioService {
       const androidAudioUri =
         this.currentLocalAudioUri || this.currentPlaybackAudioUri || audioUri;
       if (this.media3PlaybackSession) {
-        return Boolean(this.isLoaded && androidAudioUri && isMedia3PcmSpikeAvailable());
+        return Boolean(this.isLoaded && androidAudioUri && isMedia3AudioAvailable());
       }
-      if (ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC) {
+      if (ENABLE_ANDROID_MEDIA3_PCM_TAP_CC) {
         return Boolean(
           this.player &&
             this.isLoaded &&
             androidAudioUri &&
-            isMedia3PcmSpikeAvailable(),
+            isMedia3AudioAvailable(),
         );
       }
       return Boolean(
@@ -158,8 +158,8 @@ class AudioService {
 
     if (Platform.OS === "android") {
       const uri = this.currentLocalAudioUri || audioUri;
-      if (ENABLE_ANDROID_MEDIA3_PCM_SPIKE_CC && uri) {
-        return this.startMedia3SpikeLiveCaptionSampleStream(
+      if (ENABLE_ANDROID_MEDIA3_PCM_TAP_CC && uri) {
+        return this.startMedia3TapLiveCaptionSampleStream(
           listener,
           uri,
           player,
@@ -245,36 +245,36 @@ class AudioService {
     }
   }
 
-  private async startMedia3SpikeLiveCaptionSampleStream(
+  private async startMedia3TapLiveCaptionSampleStream(
     listener: (sample: MobileLiveCaptionAudioInput) => void,
     uri: string,
     player: AudioPlayer,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
-    if (!isMedia3PcmSpikeAvailable()) {
+    if (!isMedia3AudioAvailable()) {
       return null;
     }
 
     const store = usePodcastStore.getState();
     const wasPlaying = store.isPlaying;
     const startPositionSeconds = this.getPlayerPositionSeconds(player);
-    this.media3SpikeLiveCaptionControls?.remove();
-    this.media3SpikeLiveCaptionControls = null;
-    this.media3SpikeLiveCaptionPlayer = player;
-    this.media3SpikeLiveCaptionPositionSeconds = startPositionSeconds;
+    this.media3TapLiveCaptionControls?.remove();
+    this.media3TapLiveCaptionControls = null;
+    this.media3TapLiveCaptionPlayer = player;
+    this.media3TapLiveCaptionPositionSeconds = startPositionSeconds;
 
     try {
       player.pause();
     } catch (error) {
       console.warn(
-        "[AudioService] Failed to pause expo-audio for Media3 spike:",
+        "[AudioService] Failed to pause expo-audio for Media3 tap:",
         this.describeSyncError(error),
       );
     }
     store.setIsPlaying(wasPlaying);
     store.setBuffering(false);
 
-    let media3SpikeChunkCount = 0;
-    const spikeSession = await startMedia3PcmSpike(
+    let media3TapChunkCount = 0;
+    const tapSession = await startMedia3Audio(
       {
         isPlaying: wasPlaying,
         playbackRate: this.normalizePlaybackRate(store.playbackRate),
@@ -283,9 +283,9 @@ class AudioService {
       },
       {
         onChunk: (chunk) => {
-          media3SpikeChunkCount += 1;
+          media3TapChunkCount += 1;
           const chunkPositionSeconds = Math.max(0, chunk.mediaEndTime);
-          this.media3SpikeLiveCaptionPositionSeconds = chunkPositionSeconds;
+          this.media3TapLiveCaptionPositionSeconds = chunkPositionSeconds;
           const currentStore = usePodcastStore.getState();
           const nextPositionMillis = chunkPositionSeconds * 1000;
           const nextDurationMillis =
@@ -313,20 +313,20 @@ class AudioService {
             return;
           }
           if (event.type === "tap_worker_error" || event.type === "player_error") {
-            console.warn("[AudioService] Media3 PCM spike event:", event);
+            console.warn("[AudioService] Media3 PCM tap event:", event);
           }
         },
       },
     );
 
-    if (!spikeSession) {
-      this.clearMedia3SpikeLiveCaptionState(spikeSession);
+    if (!tapSession) {
+      this.clearMedia3TapLiveCaptionState(tapSession);
       if (wasPlaying) {
         try {
           player.play();
         } catch (error) {
           console.warn(
-            "[AudioService] Failed to restore expo-audio after Media3 spike startup error:",
+            "[AudioService] Failed to restore expo-audio after Media3 tap startup error:",
             this.describeSyncError(error),
           );
         }
@@ -334,40 +334,40 @@ class AudioService {
       return null;
     }
 
-    this.media3SpikeLiveCaptionControls = spikeSession;
+    this.media3TapLiveCaptionControls = tapSession;
     let removed = false;
     return {
       pause: () => {
-        spikeSession.pause();
+        tapSession.pause();
         usePodcastStore.getState().setIsPlaying(false);
         usePodcastStore.getState().setBuffering(false);
       },
       remove: () => {
         if (removed) return;
         removed = true;
-        const restorePositionSeconds = this.media3SpikeLiveCaptionPositionSeconds;
+        const restorePositionSeconds = this.media3TapLiveCaptionPositionSeconds;
         const shouldResumeExpoPlayer = usePodcastStore.getState().isPlaying;
-        console.log("[AudioService] Media3 PCM spike final stats", {
-          chunkCount: media3SpikeChunkCount,
-          stats: spikeSession.getStats(),
+        console.log("[AudioService] Media3 PCM tap final stats", {
+          chunkCount: media3TapChunkCount,
+          stats: tapSession.getStats(),
         });
-        spikeSession.remove();
-        this.clearMedia3SpikeLiveCaptionState(spikeSession);
-        this.restoreExpoPlaybackAfterMedia3Spike(
+        tapSession.remove();
+        this.clearMedia3TapLiveCaptionState(tapSession);
+        this.restoreExpoPlaybackAfterMedia3Tap(
           player,
           restorePositionSeconds,
           shouldResumeExpoPlayer,
         );
       },
       resume: () => {
-        spikeSession.resume();
+        tapSession.resume();
         usePodcastStore.getState().setIsPlaying(true);
         usePodcastStore.getState().setBuffering(false);
       },
       seek: (seconds) => {
         const safeSeconds = Math.max(0, seconds);
-        this.media3SpikeLiveCaptionPositionSeconds = safeSeconds;
-        spikeSession.seek(safeSeconds);
+        this.media3TapLiveCaptionPositionSeconds = safeSeconds;
+        tapSession.seek(safeSeconds);
         const currentStore = usePodcastStore.getState();
         currentStore.setProgress(
           safeSeconds * 1000,
@@ -375,7 +375,7 @@ class AudioService {
         );
       },
       setPlaybackRate: (rate) => {
-        spikeSession.setPlaybackRate(this.normalizePlaybackRate(rate));
+        tapSession.setPlaybackRate(this.normalizePlaybackRate(rate));
       },
     };
   }
@@ -386,7 +386,7 @@ class AudioService {
     captionLookaheadSeconds = ANDROID_LIVE_CAPTION_ASR_LOOKAHEAD_SECONDS,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
     const media3Session = this.media3PlaybackSession;
-    if (!media3Session || !isMedia3PcmSpikeAvailable()) {
+    if (!media3Session || !isMedia3AudioAvailable()) {
       return null;
     }
 
@@ -478,18 +478,18 @@ class AudioService {
     };
   }
 
-  private clearMedia3SpikeLiveCaptionState(
-    controls: Media3PcmSpikeSession | null,
+  private clearMedia3TapLiveCaptionState(
+    controls: Media3AudioSession | null,
   ) {
-    if (controls && this.media3SpikeLiveCaptionControls !== controls) {
+    if (controls && this.media3TapLiveCaptionControls !== controls) {
       return;
     }
-    this.media3SpikeLiveCaptionControls = null;
-    this.media3SpikeLiveCaptionPlayer = null;
-    this.media3SpikeLiveCaptionPositionSeconds = null;
+    this.media3TapLiveCaptionControls = null;
+    this.media3TapLiveCaptionPlayer = null;
+    this.media3TapLiveCaptionPositionSeconds = null;
   }
 
-  private restoreExpoPlaybackAfterMedia3Spike(
+  private restoreExpoPlaybackAfterMedia3Tap(
     player: AudioPlayer,
     positionSeconds: number | null,
     shouldPlay: boolean,
@@ -710,12 +710,12 @@ class AudioService {
     resolvedStartPosition: number;
     uri: string;
   }): Promise<boolean> {
-    if (!isMedia3PcmSpikeAvailable()) {
+    if (!isMedia3AudioAvailable()) {
       return false;
     }
 
     const richEpisode = episode as PodcastEpisodeMetadata;
-    const session = await startMedia3PcmSpike(
+    const session = await startMedia3Audio(
       {
         artist:
           this.cleanMetadataText(richEpisode.feed_title) ||
@@ -802,7 +802,7 @@ class AudioService {
     return (
       Platform.OS === "android" &&
       ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND &&
-      isMedia3PcmSpikeAvailable()
+      isMedia3AudioAvailable()
     );
   }
 
@@ -843,14 +843,14 @@ class AudioService {
       return;
     }
 
-    if (this.media3SpikeLiveCaptionControls) {
-      this.media3SpikeLiveCaptionControls.pause();
+    if (this.media3TapLiveCaptionControls) {
+      this.media3TapLiveCaptionControls.pause();
       const store = usePodcastStore.getState();
       store.setIsPlaying(false);
       store.setBuffering(false);
-      if (this.media3SpikeLiveCaptionPositionSeconds !== null) {
+      if (this.media3TapLiveCaptionPositionSeconds !== null) {
         this.scheduleSessionSync(
-          this.media3SpikeLiveCaptionPositionSeconds,
+          this.media3TapLiveCaptionPositionSeconds,
           "pause",
           false,
         );
@@ -899,8 +899,8 @@ class AudioService {
       return;
     }
 
-    if (this.media3SpikeLiveCaptionControls) {
-      this.media3SpikeLiveCaptionControls.resume();
+    if (this.media3TapLiveCaptionControls) {
+      this.media3TapLiveCaptionControls.resume();
       store.setBuffering(false);
       store.setIsPlaying(true);
       return;
@@ -986,13 +986,13 @@ class AudioService {
       return;
     }
 
-    if (this.media3SpikeLiveCaptionControls) {
+    if (this.media3TapLiveCaptionControls) {
       const currentStore = usePodcastStore.getState();
       const durationMillis = currentStore.duration || millis;
       const safeMillis = Math.max(0, Math.min(millis, durationMillis));
       const safeSeconds = safeMillis / 1000;
-      this.media3SpikeLiveCaptionPositionSeconds = safeSeconds;
-      this.media3SpikeLiveCaptionControls.seek(safeSeconds);
+      this.media3TapLiveCaptionPositionSeconds = safeSeconds;
+      this.media3TapLiveCaptionControls.seek(safeSeconds);
       currentStore.setProgress(safeMillis, Math.max(durationMillis, safeMillis, 1));
       return;
     }
@@ -1016,8 +1016,8 @@ class AudioService {
       return;
     }
 
-    if (this.media3SpikeLiveCaptionControls) {
-      this.media3SpikeLiveCaptionControls.setPlaybackRate(safeRate);
+    if (this.media3TapLiveCaptionControls) {
+      this.media3TapLiveCaptionControls.setPlaybackRate(safeRate);
       return;
     }
 
@@ -1127,7 +1127,7 @@ class AudioService {
   ) => {
     if (player && player !== this.player) return;
     if (playerGeneration !== this.playerGeneration) return;
-    if (player && player === this.media3SpikeLiveCaptionPlayer) {
+    if (player && player === this.media3TapLiveCaptionPlayer) {
       return;
     }
 

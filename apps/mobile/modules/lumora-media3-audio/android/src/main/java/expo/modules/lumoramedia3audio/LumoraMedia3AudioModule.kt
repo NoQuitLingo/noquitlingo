@@ -1,4 +1,4 @@
-package expo.modules.lumoramedia3pcmspike
+package expo.modules.lumoramedia3audio
 
 import android.content.Context
 import android.content.Intent
@@ -50,11 +50,11 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
 
-class LumoraMedia3PcmSpikeModule : Module() {
+class LumoraMedia3AudioModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
 
   override fun definition() = ModuleDefinition {
-    Name("LumoraMedia3PcmSpike")
+    Name("LumoraMedia3Audio")
 
     Events("onPcmChunk", "onProbeEvent", "onPlaybackStatus")
 
@@ -72,9 +72,9 @@ class LumoraMedia3PcmSpikeModule : Module() {
       val emitPcm = options.getBoolean("emitPcm", true)
 
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.start(
+        LumoraMedia3AudioPlaybackBridge.start(
           context = resolveContext().applicationContext,
-          request = Media3SpikePlaybackRequest(
+            request = Media3AudioPlaybackRequest(
             uri = uri,
             startPositionMs = (startPositionSeconds * MILLIS_PER_SECOND).toLong(),
             playbackRate = playbackRate,
@@ -94,38 +94,38 @@ class LumoraMedia3PcmSpikeModule : Module() {
 
     Function("pause") {
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.pause()
+        LumoraMedia3AudioPlaybackBridge.pause()
       }
     }
 
     Function("resume") {
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.resume()
+        LumoraMedia3AudioPlaybackBridge.resume()
       }
     }
 
     Function("seekTo") { seconds: Double ->
       val positionMs = (max(0.0, seconds) * MILLIS_PER_SECOND).toLong()
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.seekTo(positionMs)
+        LumoraMedia3AudioPlaybackBridge.seekTo(positionMs)
       }
     }
 
     Function("setPlaybackRate") { rate: Double ->
       val clampedRate = rate.coerceIn(0.25, 4.0).toFloat()
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.setPlaybackRate(clampedRate)
+        LumoraMedia3AudioPlaybackBridge.setPlaybackRate(clampedRate)
       }
     }
 
     Function("setPcmEnabled") { enabled: Boolean ->
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.setPcmEnabled(enabled)
+        LumoraMedia3AudioPlaybackBridge.setPcmEnabled(enabled)
       }
     }
 
     Function("getStats") {
-      LumoraMedia3PcmSpikePlaybackBridge.getStats()
+      LumoraMedia3AudioPlaybackBridge.getStats()
     }
 
     AsyncFunction("getPlaybackCacheInfo") {
@@ -138,13 +138,13 @@ class LumoraMedia3PcmSpikeModule : Module() {
 
     AsyncFunction("stop") {
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.stop(resolveContext().applicationContext)
+        LumoraMedia3AudioPlaybackBridge.stop(resolveContext().applicationContext)
       }
     }
 
     OnDestroy {
       runOnMain {
-        LumoraMedia3PcmSpikePlaybackBridge.stop(resolveContext().applicationContext)
+        LumoraMedia3AudioPlaybackBridge.stop(resolveContext().applicationContext)
       }
     }
   }
@@ -157,7 +157,7 @@ class LumoraMedia3PcmSpikeModule : Module() {
     }
   }
 
-  private fun createCallbacks() = Media3SpikePlaybackCallbacks(
+  private fun createCallbacks() = Media3AudioPlaybackCallbacks(
     emitChunk = { payload -> sendEvent("onPcmChunk", payload) },
     emitProbeEvent = ::emitProbeEvent,
     emitStatus = { payload -> sendEvent("onPlaybackStatus", payload) }
@@ -180,7 +180,7 @@ class LumoraMedia3PcmSpikeModule : Module() {
   }
 }
 
-internal data class Media3SpikePlaybackRequest(
+internal data class Media3AudioPlaybackRequest(
   val uri: String,
   val startPositionMs: Long,
   val playbackRate: Double,
@@ -193,7 +193,7 @@ internal data class Media3SpikePlaybackRequest(
   val sourceGeneration: Int = 0
 )
 
-internal data class Media3SpikePlaybackCallbacks(
+internal data class Media3AudioPlaybackCallbacks(
   val emitChunk: (Map<String, Any?>) -> Unit,
   val emitProbeEvent: (String, Map<String, Any?>) -> Unit,
   val emitStatus: (Map<String, Any?>) -> Unit
@@ -298,18 +298,18 @@ private object Media3PodcastPlaybackCache {
   }
 }
 
-private object LumoraMedia3PcmSpikePlaybackBridge {
-  const val ACTION_START_SERVICE = "expo.modules.lumoramedia3pcmspike.START_SERVICE"
+private object LumoraMedia3AudioPlaybackBridge {
+  const val ACTION_START_SERVICE = "expo.modules.lumoramedia3audio.START_SERVICE"
 
-  private var callbacks: Media3SpikePlaybackCallbacks? = null
-  private var currentService: LumoraMedia3PcmSpikePlaybackService? = null
+  private var callbacks: Media3AudioPlaybackCallbacks? = null
+  private var currentService: LumoraMedia3AudioPlaybackService? = null
   private var nextSourceGeneration = 0
-  private var pendingRequest: Media3SpikePlaybackRequest? = null
+  private var pendingRequest: Media3AudioPlaybackRequest? = null
 
   fun start(
     context: Context,
-    request: Media3SpikePlaybackRequest,
-    callbacks: Media3SpikePlaybackCallbacks
+    request: Media3AudioPlaybackRequest,
+    callbacks: Media3AudioPlaybackCallbacks
   ) {
     this.callbacks = callbacks
     pendingRequest = request.copy(sourceGeneration = ++nextSourceGeneration)
@@ -318,19 +318,19 @@ private object LumoraMedia3PcmSpikePlaybackBridge {
     currentService?.consumePendingRequest()
   }
 
-  fun attachService(service: LumoraMedia3PcmSpikePlaybackService) {
+  fun attachService(service: LumoraMedia3AudioPlaybackService) {
     currentService = service
     callbacks?.let { service.setCallbacks(it) }
     service.consumePendingRequest()
   }
 
-  fun detachService(service: LumoraMedia3PcmSpikePlaybackService) {
+  fun detachService(service: LumoraMedia3AudioPlaybackService) {
     if (currentService === service) {
       currentService = null
     }
   }
 
-  fun takePendingRequest(): Media3SpikePlaybackRequest? {
+  fun takePendingRequest(): Media3AudioPlaybackRequest? {
     val request = pendingRequest
     pendingRequest = null
     return request
@@ -363,11 +363,11 @@ private object LumoraMedia3PcmSpikePlaybackBridge {
     pendingRequest = null
     currentService?.stopFromBridge()
     currentService = null
-    context.stopService(Intent(context, LumoraMedia3PcmSpikePlaybackService::class.java))
+    context.stopService(Intent(context, LumoraMedia3AudioPlaybackService::class.java))
   }
 
   private fun ensureServiceStarted(context: Context, shouldPlay: Boolean) {
-    val intent = Intent(context, LumoraMedia3PcmSpikePlaybackService::class.java)
+    val intent = Intent(context, LumoraMedia3AudioPlaybackService::class.java)
       .setAction(ACTION_START_SERVICE)
     if (shouldPlay && Build.VERSION.SDK_INT >= 26) {
       context.startForegroundService(intent)
@@ -377,7 +377,7 @@ private object LumoraMedia3PcmSpikePlaybackBridge {
   }
 }
 
-class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
+class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val statusRunnable = object : Runnable {
     override fun run() {
@@ -387,7 +387,7 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
       }
     }
   }
-  private var callbacks: Media3SpikePlaybackCallbacks? = null
+  private var callbacks: Media3AudioPlaybackCallbacks? = null
   private var listener: Player.Listener? = null
   private var mediaSession: MediaSession? = null
   private var player: ExoPlayer? = null
@@ -396,11 +396,11 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
 
   override fun onCreate() {
     super.onCreate()
-    LumoraMedia3PcmSpikePlaybackBridge.attachService(this)
+    LumoraMedia3AudioPlaybackBridge.attachService(this)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == LumoraMedia3PcmSpikePlaybackBridge.ACTION_START_SERVICE) {
+    if (intent?.action == LumoraMedia3AudioPlaybackBridge.ACTION_START_SERVICE) {
       consumePendingRequest()
       return START_STICKY
     }
@@ -411,17 +411,17 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
     return mediaSession
   }
 
-  internal fun setCallbacks(callbacks: Media3SpikePlaybackCallbacks) {
+  internal fun setCallbacks(callbacks: Media3AudioPlaybackCallbacks) {
     this.callbacks = callbacks
   }
 
   internal fun consumePendingRequest() {
-    val request = LumoraMedia3PcmSpikePlaybackBridge.takePendingRequest() ?: return
+    val request = LumoraMedia3AudioPlaybackBridge.takePendingRequest() ?: return
     startPlayback(request)
   }
 
   @OptIn(markerClass = [UnstableApi::class])
-  private fun startPlayback(request: Media3SpikePlaybackRequest) {
+  private fun startPlayback(request: Media3AudioPlaybackRequest) {
     releasePlayback(emitStopped = false)
 
     val serviceContext = applicationContext
@@ -454,7 +454,7 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
     activePlayer.setMediaItem(buildMediaItem(request), request.startPositionMs)
 
     val activeSession = MediaSession.Builder(this, activePlayer)
-      .setId("lumora-media3-pcm-spike")
+      .setId("lumora-media3-audio")
       .build()
     addSession(activeSession)
 
@@ -508,7 +508,7 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
 
   override fun onDestroy() {
     releasePlayback(emitStopped = false)
-    LumoraMedia3PcmSpikePlaybackBridge.detachService(this)
+    LumoraMedia3AudioPlaybackBridge.detachService(this)
     super.onDestroy()
   }
 
@@ -581,7 +581,7 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
   @OptIn(markerClass = [UnstableApi::class])
   private fun buildMediaSourceFactory(
     context: Context,
-    request: Media3SpikePlaybackRequest
+    request: Media3AudioPlaybackRequest
   ): DefaultMediaSourceFactory {
     val upstreamFactory = DefaultDataSource.Factory(context)
     if (!isRemoteUri(request.uri)) {
@@ -614,7 +614,7 @@ class LumoraMedia3PcmSpikePlaybackService : MediaSessionService() {
     return DefaultMediaSourceFactory(cacheDataSourceFactory)
   }
 
-  private fun buildMediaItem(request: Media3SpikePlaybackRequest): MediaItem {
+  private fun buildMediaItem(request: Media3AudioPlaybackRequest): MediaItem {
     val metadataBuilder = MediaMetadata.Builder()
       .setTitle(request.title?.takeIf { it.isNotBlank() } ?: "Podcast Episode")
       .setArtist(request.artist?.takeIf { it.isNotBlank() } ?: "LumoraLingo Podcast")

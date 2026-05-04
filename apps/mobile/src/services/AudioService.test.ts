@@ -60,9 +60,9 @@ vi.mock("../features/podcast/androidLiveCaptionPcmStream", () => ({
   startAndroidLiveCaptionPcmStream: vi.fn(),
 }));
 
-vi.mock("../features/podcast/media3PcmSpike", () => ({
-  isMedia3PcmSpikeAvailable: vi.fn(() => false),
-  startMedia3PcmSpike: vi.fn(),
+vi.mock("../features/podcast/media3Audio", () => ({
+  isMedia3AudioAvailable: vi.fn(() => false),
+  startMedia3Audio: vi.fn(),
   startMedia3PcmTap: vi.fn(),
 }));
 
@@ -159,9 +159,9 @@ describe("AudioService playback state", () => {
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3PlaybackPositionSeconds = 0;
     (audioService as any).media3PlaybackSession = null;
-    (audioService as any).media3SpikeLiveCaptionControls = null;
-    (audioService as any).media3SpikeLiveCaptionPlayer = null;
-    (audioService as any).media3SpikeLiveCaptionPositionSeconds = null;
+    (audioService as any).media3TapLiveCaptionControls = null;
+    (audioService as any).media3TapLiveCaptionPlayer = null;
+    (audioService as any).media3TapLiveCaptionPositionSeconds = null;
     (audioService as any).playerGeneration = 0;
     (audioService as any).audioCommandId = 0;
     const resumeConfirmationTimer = (audioService as any)

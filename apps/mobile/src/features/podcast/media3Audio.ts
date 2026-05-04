@@ -1,12 +1,12 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 
-const NATIVE_MODULE_NAME = "LumoraMedia3PcmSpike";
+const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
 const PCM_CHUNK_EVENT = "onPcmChunk";
 const PLAYBACK_STATUS_EVENT = "onPlaybackStatus";
 const PROBE_EVENT = "onProbeEvent";
 
-export type Media3PcmSpikeChunk = {
+export type Media3PcmChunk = {
   byteLength: number;
   channelCount: 1;
   droppedPacketCount: number;
@@ -20,7 +20,7 @@ export type Media3PcmSpikeChunk = {
   tapGeneration: number;
 };
 
-export type Media3PcmSpikeEvent = {
+export type Media3AudioEvent = {
   [key: string]: unknown;
   message?: string;
   playbackState?: number;
@@ -32,7 +32,7 @@ export type Media3PcmSpikeEvent = {
   type: string;
 };
 
-export type Media3PcmSpikeStats = {
+export type Media3AudioStats = {
   copiedByteCount: number;
   droppedPacketCount: number;
   emittedChunkCount: number;
@@ -67,7 +67,7 @@ export type Media3PodcastPlaybackCacheInfo = {
   sizeBytes: number;
 };
 
-export type Media3PcmSpikeOptions = {
+export type Media3AudioOptions = {
   artist?: string;
   artworkUrl?: string;
   durationSeconds?: number;
@@ -79,14 +79,14 @@ export type Media3PcmSpikeOptions = {
   uri: string;
 };
 
-export type Media3PcmSpikeListeners = {
-  onChunk?: (chunk: Media3PcmSpikeChunk) => void;
-  onEvent?: (event: Media3PcmSpikeEvent) => void;
+export type Media3AudioListeners = {
+  onChunk?: (chunk: Media3PcmChunk) => void;
+  onEvent?: (event: Media3AudioEvent) => void;
   onStatus?: (status: Media3PcmPlaybackStatus) => void;
 };
 
-export type Media3PcmSpikeSession = {
-  getStats: () => Media3PcmSpikeStats | null;
+export type Media3AudioSession = {
+  getStats: () => Media3AudioStats | null;
   pause: () => void;
   remove: () => void;
   resume: () => void;
@@ -97,7 +97,7 @@ export type Media3PcmSpikeSession = {
 
 type EventSubscription = { remove: () => void };
 
-type LumoraMedia3PcmSpikeNativeModule = {
+type LumoraMedia3AudioNativeModule = {
   addListener: (
     eventName:
       | typeof PCM_CHUNK_EVENT
@@ -111,20 +111,20 @@ type LumoraMedia3PcmSpikeNativeModule = {
   getPlaybackCacheInfo?: () =>
     | Promise<Media3PodcastPlaybackCacheInfo>
     | Media3PodcastPlaybackCacheInfo;
-  getStats?: () => Media3PcmSpikeStats;
+  getStats?: () => Media3AudioStats;
   isAvailable?: () => boolean;
   pause?: () => void;
   resume?: () => void;
   seekTo?: (seconds: number) => void;
   setPcmEnabled?: (enabled: boolean) => void;
   setPlaybackRate?: (rate: number) => void;
-  start: (options: Media3PcmSpikeOptions) => Promise<void> | void;
+  start: (options: Media3AudioOptions) => Promise<void> | void;
   stop: () => Promise<void> | void;
 };
 
 const nativeModule =
   Platform.OS === "android"
-    ? requireOptionalNativeModule<LumoraMedia3PcmSpikeNativeModule>(NATIVE_MODULE_NAME)
+    ? requireOptionalNativeModule<LumoraMedia3AudioNativeModule>(NATIVE_MODULE_NAME)
     : null;
 
 const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
@@ -169,7 +169,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function isMedia3PcmSpikeAvailable(): boolean {
+export function isMedia3AudioAvailable(): boolean {
   if (Platform.OS !== "android" || !nativeModule) return false;
   try {
     return nativeModule.isAvailable?.() !== false;
@@ -217,17 +217,17 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
   }
 }
 
-export async function startMedia3PcmSpike(
-  options: Media3PcmSpikeOptions,
-  listeners: Media3PcmSpikeListeners = {},
-): Promise<Media3PcmSpikeSession | null> {
-  if (!isMedia3PcmSpikeAvailable() || !nativeModule) return null;
+export async function startMedia3Audio(
+  options: Media3AudioOptions,
+  listeners: Media3AudioListeners = {},
+): Promise<Media3AudioSession | null> {
+  if (!isMedia3AudioAvailable() || !nativeModule) return null;
 
   const chunkSubscription = nativeModule.addListener(PCM_CHUNK_EVENT, (event) => {
-    listeners.onChunk?.(event as Media3PcmSpikeChunk);
+    listeners.onChunk?.(event as Media3PcmChunk);
   });
   const probeSubscription = nativeModule.addListener(PROBE_EVENT, (event) => {
-    listeners.onEvent?.(event as Media3PcmSpikeEvent);
+    listeners.onEvent?.(event as Media3AudioEvent);
   });
   const statusSubscription = nativeModule.addListener(
     PLAYBACK_STATUS_EVENT,
@@ -270,12 +270,12 @@ export async function startMedia3PcmSpike(
 }
 
 export async function startMedia3PcmTap(
-  listener: (chunk: Media3PcmSpikeChunk) => void,
+  listener: (chunk: Media3PcmChunk) => void,
 ): Promise<MobilePcmTapSubscription | null> {
-  if (!isMedia3PcmSpikeAvailable() || !nativeModule) return null;
+  if (!isMedia3AudioAvailable() || !nativeModule) return null;
 
   const chunkSubscription = nativeModule.addListener(PCM_CHUNK_EVENT, (event) => {
-    listener(event as Media3PcmSpikeChunk);
+    listener(event as Media3PcmChunk);
   });
   nativeModule.setPcmEnabled?.(true);
 

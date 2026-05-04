@@ -4,7 +4,7 @@
 
   <application>
     <service
-      android:name="expo.modules.lumoramedia3pcmspike.LumoraMedia3PcmSpikePlaybackService"
+      android:name="expo.modules.lumoramedia3audio.LumoraMedia3AudioPlaybackService"
       android:exported="true"
       android:foregroundServiceType="mediaPlayback">
       <intent-filter>

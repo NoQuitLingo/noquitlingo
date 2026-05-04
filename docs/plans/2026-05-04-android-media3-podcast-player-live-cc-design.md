@@ -448,8 +448,8 @@ Acceptance criteria:
 
 Validated Phase 0 findings from the Android dev-client spike:
 
-- A temporary Expo module (`LumoraMedia3PcmSpike`) can play podcast audio through Media3 and emit realtime-caption PCM from the playback pipeline.
-- The old `expo-audio` player must be paused while the spike player is active, then restored to the latest Media3 position when CC stops; double playback causes invalid verification.
+- The Expo module (`LumoraMedia3Audio`) can play podcast audio through Media3 and emit realtime-caption PCM from the playback pipeline.
+- The old `expo-audio` player must be paused while the Media3 player is active, then restored to the latest Media3 position when CC stops; double playback causes invalid verification.
 - `AudioSink.handleBuffer()` receives timestamps with Media3 `outputStreamOffsetUs` applied. The tap must subtract the current output stream offset before emitting `mediaStartTime` / `mediaEndTime`; otherwise a position near `6s` can appear as `1000006s` and fill the progress bar.
 - Copy only the byte range actually consumed by the delegate sink after each `handleBuffer()` call. Do not copy the full remaining buffer before delegation.
 - Keep render-thread work to copy + enqueue. Downmix/resample/base64 work belongs on the tap worker.
@@ -485,12 +485,12 @@ Acceptance criteria:
 
 Phase 1 first implementation slice:
 
-- The Phase 0 spike now registers `LumoraMedia3PcmSpikePlaybackService : MediaSessionService` in the Android manifest.
+- The Media3 audio module now registers `LumoraMedia3AudioPlaybackService : MediaSessionService` in the Android manifest.
 - `ExoPlayer`, `MediaSession`, player listener, and PCM tap ownership moved from the Expo module object into the service.
 - The Expo module now acts as a controller/bridge for `start`, `pause`, `resume`, `seek`, `setPlaybackRate`, `getStats`, and `stop`.
-- The service is currently used only by the Android dev Live CC spike path; normal Podcast playback still stays on `expo-audio` until full parity is implemented.
-- The service starts as a foreground service only when the requested spike playback is playing; paused startup uses ordinary service start to avoid foreground-service timeout risk.
-- Verified compile target: `./gradlew.bat :lumora-media3-pcm-spike:compileDebugKotlin`.
+- The service is currently used by Android dev Podcast playback and Live CC paths, with `expo-audio` retained as fallback.
+- The service starts as a foreground service only when the requested playback is playing; paused startup uses ordinary service start to avoid foreground-service timeout risk.
+- Verified compile target: `./gradlew.bat :lumora-media3-audio:compileDebugKotlin`.
 
 Phase 1 second implementation slice:
 

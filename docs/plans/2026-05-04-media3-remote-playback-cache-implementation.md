@@ -15,7 +15,7 @@
 ## Task 1: Add Media3 Cache Dependencies
 
 **Files:**
-- Modify: `apps/mobile/modules/lumora-media3-pcm-spike/android/build.gradle`
+- Modify: `apps/mobile/modules/lumora-media3-audio/android/build.gradle`
 
 **Step 1: Add dependencies**
 
@@ -35,7 +35,7 @@ dependencies {
 Run:
 
 ```powershell
-.\gradlew.bat :lumora-media3-pcm-spike:compileDebugKotlin
+.\gradlew.bat :lumora-media3-audio:compileDebugKotlin
 ```
 
 Expected: Gradle resolves the new artifacts. Kotlin may still fail until Task 2 imports/code exist; dependency resolution errors must be fixed here.
@@ -43,7 +43,7 @@ Expected: Gradle resolves the new artifacts. Kotlin may still fail until Task 2 
 ## Task 2: Create Cache Singleton
 
 **Files:**
-- Modify: `apps/mobile/modules/lumora-media3-pcm-spike/android/src/main/java/expo/modules/lumoramedia3pcmspike/LumoraMedia3PcmSpikeModule.kt`
+- Modify: `apps/mobile/modules/lumora-media3-audio/android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt`
 
 **Step 1: Add imports**
 
@@ -107,11 +107,11 @@ Do not call `release()` from `stopFromBridge()` or service `onDestroy()`. This a
 ## Task 3: Route Remote Sources Through CacheDataSource
 
 **Files:**
-- Modify: `apps/mobile/modules/lumora-media3-pcm-spike/android/src/main/java/expo/modules/lumoramedia3pcmspike/LumoraMedia3PcmSpikeModule.kt`
+- Modify: `apps/mobile/modules/lumora-media3-audio/android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt`
 
 **Step 1: Add remote URI detection**
 
-Add helper functions in `LumoraMedia3PcmSpikePlaybackService`:
+Add helper functions in `LumoraMedia3AudioPlaybackService`:
 
 ```kotlin
 private fun isRemoteUri(uri: String): Boolean {
@@ -123,13 +123,13 @@ private fun isRemoteUri(uri: String): Boolean {
 
 **Step 2: Build cached media source factory**
 
-Add this helper in `LumoraMedia3PcmSpikePlaybackService`:
+Add this helper in `LumoraMedia3AudioPlaybackService`:
 
 ```kotlin
 @OptIn(markerClass = [UnstableApi::class])
 private fun buildMediaSourceFactory(
   context: Context,
-  request: Media3SpikePlaybackRequest,
+  request: Media3AudioPlaybackRequest,
 ): DefaultMediaSourceFactory {
   val upstreamFactory = DefaultDataSource.Factory(context)
   if (!isRemoteUri(request.uri)) {
@@ -201,7 +201,7 @@ Do not log `request.uri`.
 ## Task 4: Add Sanitized Cache Probe Events
 
 **Files:**
-- Modify: `apps/mobile/modules/lumora-media3-pcm-spike/android/src/main/java/expo/modules/lumoramedia3pcmspike/LumoraMedia3PcmSpikeModule.kt`
+- Modify: `apps/mobile/modules/lumora-media3-audio/android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt`
 
 **Step 1: Emit cache mode events**
 
@@ -241,7 +241,7 @@ Never include the full remote URI, query string, or authorization-related values
 Run:
 
 ```powershell
-.\gradlew.bat :lumora-media3-pcm-spike:compileDebugKotlin
+.\gradlew.bat :lumora-media3-audio:compileDebugKotlin
 ```
 
 Expected: `BUILD SUCCESSFUL`.

@@ -1,4 +1,4 @@
-export type LumoraMedia3PcmSpikeChunkEvent = {
+export type LumoraMedia3AudioChunkEvent = {
   byteLength: number;
   channelCount: 1;
   droppedPacketCount: number;
@@ -12,7 +12,7 @@ export type LumoraMedia3PcmSpikeChunkEvent = {
   tapGeneration: number;
 };
 
-export type LumoraMedia3PcmSpikeProbeEvent = {
+export type LumoraMedia3AudioProbeEvent = {
   message?: string;
   playbackState?: number;
   positionMs?: number;
@@ -23,7 +23,7 @@ export type LumoraMedia3PcmSpikeProbeEvent = {
   type: string;
 };
 
-export type LumoraMedia3PcmSpikeStats = {
+export type LumoraMedia3AudioStats = {
   copiedByteCount: number;
   droppedPacketCount: number;
   emittedChunkCount: number;
@@ -34,7 +34,7 @@ export type LumoraMedia3PcmSpikeStats = {
   unsupportedPacketCount: number;
 };
 
-export type LumoraMedia3PcmSpikePlaybackStatusEvent = {
+export type LumoraMedia3AudioPlaybackStatusEvent = {
   currentTime: number;
   didJustFinish: boolean;
   duration: number;
@@ -48,8 +48,18 @@ export type LumoraMedia3PcmSpikePlaybackStatusEvent = {
   sourceGeneration: number;
 };
 
-export type LumoraMedia3PcmSpikeModuleEvents = {
-  onPcmChunk: (params: LumoraMedia3PcmSpikeChunkEvent) => void;
-  onPlaybackStatus: (params: LumoraMedia3PcmSpikePlaybackStatusEvent) => void;
-  onProbeEvent: (params: LumoraMedia3PcmSpikeProbeEvent) => void;
+export type LumoraMedia3AudioPlaybackCacheInfo = {
+  available: boolean;
+  cacheInitialized?: boolean;
+  cleared?: boolean;
+  directoryName?: string;
+  error?: string;
+  maxSizeBytes: number;
+  sizeBytes: number;
+};
+
+export type LumoraMedia3AudioModuleEvents = {
+  onPcmChunk: (params: LumoraMedia3AudioChunkEvent) => void;
+  onPlaybackStatus: (params: LumoraMedia3AudioPlaybackStatusEvent) => void;
+  onProbeEvent: (params: LumoraMedia3AudioProbeEvent) => void;
 };

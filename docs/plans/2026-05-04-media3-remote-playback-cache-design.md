@@ -30,8 +30,8 @@ A future iteration can pass an explicit scoped cache key from JS, using account/
 
 ```text
 AudioService
-  -> startMedia3PcmSpike(uri)
-    -> LumoraMedia3PcmSpikePlaybackService
+  -> startMedia3Audio(uri)
+    -> LumoraMedia3AudioPlaybackService
       -> build MediaItem
       -> if remote URL:
            DefaultDataSource -> CacheDataSource -> SimpleCache
@@ -54,7 +54,7 @@ Downloaded/local episodes still enter the same service as local URIs but bypass 
 Automated checks:
 
 - `pnpm --filter @lumoralingo/mobile exec tsc --noEmit`
-- `./gradlew.bat :lumora-media3-pcm-spike:compileDebugKotlin`
+- `./gradlew.bat :lumora-media3-audio:compileDebugKotlin`
 
 Manual checks:
 

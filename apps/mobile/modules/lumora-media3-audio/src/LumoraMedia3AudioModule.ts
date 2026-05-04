@@ -1,12 +1,15 @@
 import { NativeModule, requireNativeModule } from 'expo-modules-core';
 
 import type {
-  LumoraMedia3PcmSpikeModuleEvents,
-  LumoraMedia3PcmSpikeStats,
-} from './LumoraMedia3PcmSpike.types';
+  LumoraMedia3AudioModuleEvents,
+  LumoraMedia3AudioPlaybackCacheInfo,
+  LumoraMedia3AudioStats,
+} from './LumoraMedia3Audio.types';
 
-declare class LumoraMedia3PcmSpikeModule extends NativeModule<LumoraMedia3PcmSpikeModuleEvents> {
-  getStats(): LumoraMedia3PcmSpikeStats;
+declare class LumoraMedia3AudioModule extends NativeModule<LumoraMedia3AudioModuleEvents> {
+  clearPlaybackCache(): Promise<LumoraMedia3AudioPlaybackCacheInfo>;
+  getPlaybackCacheInfo(): Promise<LumoraMedia3AudioPlaybackCacheInfo>;
+  getStats(): LumoraMedia3AudioStats;
   isAvailable(): boolean;
   pause(): void;
   resume(): void;
@@ -27,4 +30,4 @@ declare class LumoraMedia3PcmSpikeModule extends NativeModule<LumoraMedia3PcmSpi
   stop(): Promise<void>;
 }
 
-export default requireNativeModule<LumoraMedia3PcmSpikeModule>('LumoraMedia3PcmSpike');
+export default requireNativeModule<LumoraMedia3AudioModule>('LumoraMedia3Audio');

@@ -44,7 +44,7 @@ import {
   clearMedia3PodcastPlaybackCache,
   getMedia3PodcastPlaybackCacheInfo,
   type Media3PodcastPlaybackCacheInfo,
-} from "../src/features/podcast/media3PcmSpike";
+} from "../src/features/podcast/media3Audio";
 import { mobileRoutes } from "../src/navigation/routes";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
