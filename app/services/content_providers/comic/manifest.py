@@ -5,6 +5,7 @@ from zipfile import ZipFile
 
 from app.services.content_providers.comic.archive_reader import list_zip_pages
 from app.services.content_providers.comic.comic_info import parse_comic_info_xml
+from app.services.content_providers.comic.image_metadata import read_image_dimensions
 from app.services.content_providers.comic.types import (
     ComicArchiveFingerprint,
     ComicManifest,
@@ -41,10 +42,21 @@ def _cover_index(pages: list[ComicPageEntry]) -> int | None:
     return pages[0].index if pages else None
 
 
+def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple[int, int]]:
+    dimensions: dict[str, tuple[int, int]] = {}
+    with ZipFile(path) as zf:
+        for page in pages:
+            size = read_image_dimensions(zf.read(page.entry_name))
+            if size is not None:
+                dimensions[page.entry_name] = size
+    return dimensions
+
+
 def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
     metadata = _load_comic_info(archive_path)
     raw_pages = list_zip_pages(archive_path)
     cover_index = _cover_index(raw_pages)
+    dimensions = _page_dimensions(archive_path, raw_pages)
     pages = tuple(
         ComicPageEntry(
             index=page.index,
@@ -52,8 +64,8 @@ def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> 
             asset_path=page.asset_path,
             media_type=page.media_type,
             byte_size=page.byte_size,
-            width=page.width,
-            height=page.height,
+            width=dimensions[page.entry_name][0] if page.entry_name in dimensions else None,
+            height=dimensions[page.entry_name][1] if page.entry_name in dimensions else None,
             roles=tuple((*page.roles, "cover")) if page.index == cover_index else page.roles,
         )
         for page in raw_pages

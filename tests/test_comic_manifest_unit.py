@@ -1,5 +1,16 @@
+from io import BytesIO
+
+from PIL import Image
+
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
+
+
+def _png(width: int, height: int) -> bytes:
+    image = Image.new("RGB", (width, height), color="white")
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def test_build_comic_manifest_uses_comic_info_title_and_cover_role(tmp_path):
@@ -41,3 +52,13 @@ def test_build_comic_manifest_falls_back_to_archive_stem_and_first_page(tmp_path
     assert manifest.title == "fallback"
     assert manifest.cover_asset_path == "pages/0"
     assert manifest.pages[0].entry_name == "2.jpg"
+
+
+def test_build_comic_manifest_includes_page_dimensions(tmp_path):
+    image_bytes = _png(320, 480)
+    archive = write_comic_zip_fixture(tmp_path / "comic.cbz", {"1.png": image_bytes})
+
+    manifest = build_comic_manifest(archive_path=archive, filename="comic.cbz", item_id="id")
+
+    assert manifest.pages[0].width == 320
+    assert manifest.pages[0].height == 480
