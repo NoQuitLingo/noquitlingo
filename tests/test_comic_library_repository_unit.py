@@ -55,3 +55,15 @@ def test_invalid_archive_catalog_item_does_not_resolve_for_opening(tmp_path):
 
     assert repo.resolve_item_reference(book["id"]) is None
     assert repo.resolve_item_reference("bad.cbz") is None
+
+
+def test_list_books_keeps_zero_page_archive_with_error_metadata(tmp_path):
+    write_comic_zip_fixture(tmp_path / "main" / "empty.cbz", {"notes.txt": b"no images"})
+    repo = ComicLibraryRepository(main_dir=tmp_path / "main", local_dir=tmp_path / "local")
+
+    books = repo.list_books()
+
+    assert books[0]["filename"] == "empty.cbz"
+    assert books[0]["page_count"] == 0
+    assert books[0]["metadata"]["error"]
+    assert repo.resolve_item_reference(books[0]["id"]) is None

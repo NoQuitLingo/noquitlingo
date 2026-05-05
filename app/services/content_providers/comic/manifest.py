@@ -3,9 +3,9 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
-from app.services.content_providers.comic.archive_reader import list_zip_pages
+from app.services.content_providers.comic.archive_reader import ComicArchiveError, list_zip_pages
 from app.services.content_providers.comic.comic_info import parse_comic_info_xml
-from app.services.content_providers.comic.image_metadata import read_image_dimensions
+from app.services.content_providers.comic.image_metadata import read_image_dimensions_from_stream
 from app.services.content_providers.comic.types import (
     ComicArchiveFingerprint,
     ComicManifest,
@@ -46,7 +46,8 @@ def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple
     dimensions: dict[str, tuple[int, int]] = {}
     with ZipFile(path) as zf:
         for page in pages:
-            size = read_image_dimensions(zf.read(page.entry_name))
+            with zf.open(page.entry_name) as stream:
+                size = read_image_dimensions_from_stream(stream)
             if size is not None:
                 dimensions[page.entry_name] = size
     return dimensions
@@ -54,6 +55,8 @@ def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple
 
 def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
     raw_pages = list_zip_pages(archive_path)
+    if not raw_pages:
+        raise ComicArchiveError("Comic archive contains no supported image pages")
     metadata = _load_comic_info(archive_path)
     cover_index = _cover_index(raw_pages)
     dimensions = _page_dimensions(archive_path, raw_pages)

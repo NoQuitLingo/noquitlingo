@@ -2,6 +2,9 @@ from io import BytesIO
 
 from PIL import Image
 
+import pytest
+
+from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 
@@ -31,9 +34,9 @@ def test_build_comic_manifest_uses_comic_info_title_and_cover_role(tmp_path):
 
     assert manifest.title == "Comic Title"
     assert manifest.page_count == 2
-    assert manifest.cover_asset_path == "pages/0"
-    assert manifest.pages[0].entry_name == "cover.jpg"
-    assert "cover" in manifest.pages[0].roles
+    assert manifest.cover_asset_path == "pages/1"
+    assert manifest.pages[1].entry_name == "cover.jpg"
+    assert "cover" in manifest.pages[1].roles
     assert manifest.metadata.reading_direction == "rtl"
 
 
@@ -62,3 +65,26 @@ def test_build_comic_manifest_includes_page_dimensions(tmp_path):
 
     assert manifest.pages[0].width == 320
     assert manifest.pages[0].height == 480
+
+
+def test_build_comic_manifest_selects_cover_without_reordering_pages(tmp_path):
+    archive = write_comic_zip_fixture(
+        tmp_path / "comic.cbz",
+        {"001.jpg": b"one", "folder.jpg": b"folder"},
+    )
+
+    manifest = build_comic_manifest(archive_path=archive, filename="comic.cbz", item_id="id")
+
+    assert [page.entry_name for page in manifest.pages] == ["001.jpg", "folder.jpg"]
+    assert manifest.cover_asset_path == "pages/1"
+    assert manifest.pages[1].roles == ("cover",)
+
+
+def test_build_comic_manifest_rejects_archives_without_supported_pages(tmp_path):
+    archive = write_comic_zip_fixture(
+        tmp_path / "empty.cbz",
+        {"ComicInfo.xml": b"<ComicInfo><Title>Empty</Title></ComicInfo>"},
+    )
+
+    with pytest.raises(ComicArchiveError):
+        build_comic_manifest(archive_path=archive, filename="empty.cbz", item_id="id")

@@ -44,7 +44,7 @@ def test_comic_provider_catalog_includes_manifest_metadata_and_thumbnail(tmp_pat
 
     assert item["title"] == "Comic Title"
     assert item["page_count"] == 2
-    assert item["cover_asset_path"] == "pages/0"
+    assert item["cover_asset_path"] == "pages/1"
     assert item["thumbnail_url"].startswith("/api/content/asset?source_id=comic:")
     assert item["metadata"]["title"] == "Comic Title"
 

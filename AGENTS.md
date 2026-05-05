@@ -428,7 +428,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Provider**: `app/services/content_providers/comic/provider.py` currently supports ZIP/CBZ archives only; do not add RAR/7z/PDF/MOBI/OCR without a dependency and threat-model review.
 - **Manifest contract**: `ComicManifest` is the single backend source of truth for comic catalog, units, bundle, asset, and progress metadata. Build it through `app/services/content_providers/comic/manifest.py` and cache it through `manifest_cache.py` instead of re-listing archive pages ad hoc.
 - **Asset path contract**: clients must treat comic page assets as opaque `pages/{index}` paths. Do not expose raw archive entry names in client-facing asset URLs.
-- **Metadata contract**: catalog and bundle metadata should come from the manifest, including ComicInfo metadata, cover asset path, page count, page refs, byte sizes, optional page dimensions, and reading direction.
+- **Metadata contract**: catalog and bundle metadata should come from the manifest. Catalog items expose ComicInfo metadata, cover asset path, page count, and thumbnail URL; bundle metadata additionally exposes page refs with byte sizes, optional dimensions, roles, and reading direction.
 - **Invalid archive contract**: invalid ZIP/CBZ files remain visible in catalog with `page_count=0` and `metadata.error`, but they must not resolve for units, bundle, asset, or progress access.
 
 ### EPUB Provider Boundaries
