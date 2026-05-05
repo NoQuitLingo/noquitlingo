@@ -220,6 +220,52 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     ) == ("book", "cover.png")
 
 
+@pytest.mark.asyncio
+async def test_get_content_bundle_supports_comic(monkeypatch):
+    async def _fake_get_content(source_type, **params):
+        assert source_type.value == "comic"
+        assert params == {"filename": "comic.cbz", "unit_index": 0}
+        return ContentBundle(
+            id="comic:comic-id:0",
+            source_type=source_type,
+            title="Comic",
+            blocks=[],
+            metadata={"content_profile": "image_pages", "progress_unit": "page"},
+        )
+
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+
+    result = await router.get_content_bundle("comic:comic-id:0", user_id="u1", db=object())
+
+    assert result["id"] == "comic:comic-id:0"
+    assert result["source_type"] == "comic"
+    assert result["metadata"]["progress_unit"] == "page"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_supports_comic(monkeypatch):
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+        def get_image(self, filename, image_path):
+            assert filename == "comic.cbz"
+            assert image_path == "pages/0"
+            return b"page", "image/jpeg"
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    response = await router.get_content_asset("comic:comic-id:0", "pages/0", user_id="u1", db=object())
+
+    assert response.body == b"page"
+    assert response.media_type == "image/jpeg"
+
+
 def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert user_id == "u1"

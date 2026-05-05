@@ -11,6 +11,8 @@ from app.models.content.content_schemas import SourceType
 from app.services.content import source_subscription_service
 from app.services.content import content_bundle_overlay_service
 from app.services.content.content_service import content_service
+from app.services.content_providers.comic.archive_reader import ComicArchiveError
+from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.core.log_collector import (
     LogCategory,
@@ -132,6 +134,18 @@ async def get_content_bundle(
     if not parsed:
         raise HTTPException(status_code=400, detail="Invalid source_id format")
 
+    if parsed.source_type == SourceType.COMIC.value:
+        provider = ComicProvider()
+        resolved = provider.resolve_item_reference(parsed.item_id)
+        if not resolved:
+            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+        bundle = await content_service.get_content(
+            SourceType.COMIC,
+            filename=resolved,
+            unit_index=parsed.unit_index,
+        )
+        return _build_core_bundle_payload(bundle, include_sentences=False)
+
     if parsed.source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -157,20 +171,35 @@ async def get_content_asset(
     db: AsyncSession = Depends(get_db),
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
-    try:
-        asset_path = resolve_document_href("", path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
     parsed = parse_source_id(source_id)
     if not parsed:
         raise HTTPException(status_code=400, detail="Invalid source_id format")
+
+    if parsed.source_type == SourceType.COMIC.value:
+        provider = ComicProvider()
+        resolved = provider.resolve_item_reference(parsed.item_id)
+        if not resolved:
+            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+        try:
+            image_data, content_type = provider.get_image(resolved, path)
+        except ComicArchiveError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(
+            content=image_data,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     if parsed.source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported source_type for asset endpoint: {parsed.source_type}",
         )
+
+    try:
+        asset_path = resolve_document_href("", path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
         db,
