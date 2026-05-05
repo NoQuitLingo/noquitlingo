@@ -19,12 +19,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Headphones,
+  Images,
   Loader2,
   Radio,
 } from "lucide-react";
 
 import {
   getContinueItems,
+  getComicCatalog,
   getDiscoverSources,
   getDownloads,
   getEpubCatalog,
@@ -69,6 +71,7 @@ import {
 import { buildSourceModes } from "./navDashboard/sourceModes";
 import type {
   CollectionId,
+  ComicCatalogItem,
   ContinueApiItem,
   ContinueItem,
   DashboardView,
@@ -118,6 +121,12 @@ const COLLECTION_META: Record<
     subtitle: "Narrated books",
     description: "原生音频或时间轴字幕统一在来源内切换。",
     icon: Headphones,
+  },
+  "visual-reading": {
+    title: "Visual Reading",
+    subtitle: "Image-based stories and comics",
+    description: "Image-based stories and comics with saved page progress.",
+    icon: Images,
   },
 };
 
@@ -193,6 +202,7 @@ export default function NavDashboard() {
   const [epubCoverByItemId, setEpubCoverByItemId] = useState<
     Record<string, string>
   >({});
+  const [comicCatalog, setComicCatalog] = useState<ComicCatalogItem[]>([]);
   const [continueRecords, setContinueRecords] = useState<ContinueApiItem[]>([]);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const [discoverSources, setDiscoverSources] = useState<SourceDiscoverItem[]>(
@@ -450,6 +460,33 @@ export default function NavDashboard() {
           setEpubCoverByItemId(buildEpubCoverMap(catalogItems));
         });
 
+        void getComicCatalog()
+          .then((catalogResp) => {
+            if (
+              !isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              return;
+            }
+            setComicCatalog(
+              Array.isArray(catalogResp?.items)
+                ? (catalogResp.items as ComicCatalogItem[])
+                : [],
+            );
+          })
+          .catch(() => {
+            if (
+              isCurrentDashboardRequest(
+                requestVersion,
+                dashboardRequestVersionRef.current,
+              )
+            ) {
+              setComicCatalog([]);
+            }
+          });
+
         void bootstrap.podcastFeeds.then((podcastItems) => {
           if (
             !isCurrentDashboardRequest(
@@ -630,6 +667,7 @@ export default function NavDashboard() {
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     return buildCollectionSources({
+      comicCatalog,
       downloads,
       epubCoverByItemId,
       epubDetails,
@@ -638,6 +676,7 @@ export default function NavDashboard() {
       subscriptions,
     });
   }, [
+    comicCatalog,
     downloads,
     epubCoverByItemId,
     epubDetails,
@@ -664,7 +703,7 @@ export default function NavDashboard() {
       (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
         id,
         ...COLLECTION_META[id],
-        count: collectionSources[id].length,
+        count: collectionSources[id]?.length || 0,
       })),
     [collectionSources],
   );
@@ -674,6 +713,10 @@ export default function NavDashboard() {
       reading: pickRandomPreviewSources(collectionSources.reading, 3),
       podcast: pickRandomPreviewSources(collectionSources.podcast, 3),
       audiobook: pickRandomPreviewSources(collectionSources.audiobook, 3),
+      "visual-reading": pickRandomPreviewSources(
+        collectionSources["visual-reading"],
+        3,
+      ),
     }),
     [collectionSources, sourcePreviewRefreshKey],
   );
@@ -756,7 +799,9 @@ export default function NavDashboard() {
         reading: collectionSources.reading.length,
         podcast: collectionSources.podcast.length,
         audiobook: collectionSources.audiobook.length,
+        "visual-reading": collectionSources["visual-reading"].length,
       },
+      hasDefaultVisibleCollection: true,
     });
   const isNoHistoryHomeState =
     hasSourceData && !isHomeFullyEmpty && continueItems.length === 0;
@@ -892,7 +937,7 @@ export default function NavDashboard() {
   };
 
   const handleNoHistoryPrimaryStart = useCallback(
-    (sourceType: CollectionId) => {
+    (sourceType: "reading" | "podcast" | "audiobook") => {
       if (sourceType === "podcast") {
         openPodcastHub();
         return;
@@ -913,8 +958,15 @@ export default function NavDashboard() {
   }, [scrollToTop]);
 
   const openSource = (source: SourceCard) => {
+    if (source.isProblem) {
+      return;
+    }
     if (source.sourceType === "podcast") {
       openPodcastHub();
+      return;
+    }
+    if (source.sourceType === "comic") {
+      navigate(`/comic/${encodeURIComponent(source.itemId)}`);
       return;
     }
     setSearchParams({ collection: source.collectionId, source: source.id });
@@ -1165,6 +1217,19 @@ export default function NavDashboard() {
                                         candidate.itemId === legacyItemId,
                                     );
                                   }
+                                  if (
+                                    !source &&
+                                    sourceCardId.startsWith("comic:")
+                                  ) {
+                                    const legacyItemId = sourceCardId.slice(
+                                      "comic:".length,
+                                    );
+                                    source = sourceList.find(
+                                      (candidate) =>
+                                        candidate.sourceType === "comic" &&
+                                        candidate.itemId === legacyItemId,
+                                    );
+                                  }
                                   if (source) openSource(source);
                                 }}
                                 className="inline-flex items-center gap-1 rounded-full border border-border-default bg-bg-elevated px-2 py-0.5 text-[10px] font-semibold text-text-secondary sm:px-2.5 sm:py-1 sm:text-[11px]"
@@ -1360,26 +1425,60 @@ export default function NavDashboard() {
                     Retry Sources
                   </button>
                 </div>
+              ) : activeCollectionId === "visual-reading" &&
+                collectionSources["visual-reading"].length === 0 ? (
+                <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
+                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-primary/10 text-accent-primary">
+                    <Images className="h-6 w-6" />
+                  </div>
+                  <p className="text-base font-bold text-text-primary">
+                    Add local ZIP or CBZ comics to start visual reading.
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-text-muted">
+                    LumoraLingo currently supports local ZIP/CBZ comic archives and will save your page progress across sessions.
+                  </p>
+                  <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                    Supported formats: .cbz, .zip
+                  </p>
+                </div>
               ) : (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                  {collectionSources[activeCollectionId].map((source) => (
-                    <button
-                      key={source.id}
-                      type="button"
-                      onClick={() => openSource(source)}
-                      className="group text-left"
-                    >
-                      <CoverCard item={source} />
-                      <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
-                        <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
-                          {source.title}
-                        </p>
-                        <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
-                          {source.subtitle}
-                        </p>
+                  {collectionSources[activeCollectionId].map((source) => {
+                    const cardBody = (
+                      <>
+                        <CoverCard item={source} />
+                        <div className="mt-3 min-h-[60px] [@media(max-width:360px)]:min-h-[72px] sm:min-h-[44px]">
+                          <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary [@media(max-width:360px)]:line-clamp-3 [@media(max-width:360px)]:text-[11px] sm:text-sm sm:line-clamp-1">
+                            {source.title}
+                          </p>
+                          <p className="line-clamp-1 text-[11px] text-text-muted [@media(max-width:360px)]:hidden sm:text-xs">
+                            {source.subtitle}
+                          </p>
+                          {source.isProblem ? (
+                            <p className="mt-1 line-clamp-2 text-[11px] text-semantic-warning">
+                              {source.problemDetail ||
+                                "LumoraLingo found this archive but cannot read it."}
+                            </p>
+                          ) : null}
+                        </div>
+                      </>
+                    );
+
+                    return source.isProblem ? (
+                      <div key={source.id} className="group text-left opacity-90">
+                        {cardBody}
                       </div>
-                    </button>
-                  ))}
+                    ) : (
+                      <button
+                        key={source.id}
+                        type="button"
+                        onClick={() => openSource(source)}
+                        className="group text-left"
+                      >
+                        {cardBody}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </main>

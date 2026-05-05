@@ -4,6 +4,12 @@ export default defineConfig({
   main: {
     build: {
       outDir: "out/main",
+      rollupOptions: {
+        input: {
+          index: "src/main/index.ts",
+          managedBackendEnv: "src/main/managedBackendEnv.ts",
+        },
+      },
     },
   },
   preload: {

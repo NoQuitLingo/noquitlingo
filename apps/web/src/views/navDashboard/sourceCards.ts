@@ -2,6 +2,7 @@ import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { titleGlyph, withTone } from "./coverCard";
 import type {
   CollectionId,
+  ComicCatalogItem,
   DownloadItem,
   EpubCatalogItem,
   EpubDetail,
@@ -38,6 +39,7 @@ export const buildEpubCoverMap = (
 };
 
 export const buildCollectionSources = ({
+  comicCatalog,
   downloads,
   epubCoverByItemId,
   epubDetails,
@@ -45,6 +47,7 @@ export const buildCollectionSources = ({
   shelfBySubscription,
   subscriptions,
 }: {
+  comicCatalog?: ComicCatalogItem[];
   downloads: DownloadItem[];
   epubCoverByItemId: Record<string, string>;
   epubDetails: Record<string, EpubDetail>;
@@ -160,9 +163,40 @@ export const buildCollectionSources = ({
       }));
     });
 
+  const comicSources = (comicCatalog || []).map((item, index) => {
+    const itemId = safeTitle(item.id || item.filename, `comic-${index}`);
+    const format = safeTitle(item.format, "comic").toUpperCase();
+    const pageCount = Number.isFinite(item.page_count) ? item.page_count || 0 : 0;
+    const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+    const error = typeof metadata.error === "string" ? metadata.error.trim() : "";
+    const isProblem = pageCount <= 0 || Boolean(error);
+
+    return {
+      id: `comic:${itemId}`,
+      sourceType: "comic" as const,
+      itemId,
+      collectionId: "visual-reading" as const,
+      title: safeTitle(item.title || item.filename, "Untitled comic"),
+      subtitle: isProblem ? "Unreadable archive" : `${format} comic`,
+      summary: isProblem
+        ? "LumoraLingo found this archive, but it cannot be opened as a readable ZIP/CBZ comic."
+        : "Image-based story with saved page progress.",
+      stat: isProblem
+        ? "Needs attention"
+        : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
+      coverGlyph: titleGlyph(item.title || item.filename),
+      coverTone: withTone(index + 3),
+      coverImage: resolveCoverImageUrl(item.thumbnail_url),
+      isProblem,
+      problemLabel: isProblem ? "Unreadable archive" : undefined,
+      problemDetail: error || undefined,
+    };
+  });
+
   return {
     reading: readingSources,
     podcast: podcastSources,
     audiobook: audiobookSources,
+    "visual-reading": comicSources,
   };
 };

@@ -11,6 +11,7 @@ from app.models.content.podcast_orm import (
 from app.models.orm import ContentProgress
 from app.services.content import continue_items_service
 from app.services.content.continue_items_service import (
+    _build_comic_continue_items,
     _build_podcast_continue_item,
     sort_continue_items,
 )
@@ -228,3 +229,61 @@ async def test_epub_continue_scans_past_filtered_recent_progress(
     items = await continue_items_service._build_epub_continue_items(db_session, user_id)
 
     assert [item["source_id"] for item in items] == ["epub:valid-book:0"]
+
+
+@pytest.mark.asyncio
+async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
+    db_session, monkeypatch
+):
+    user_id = "comic_continue_user"
+    source_id = "comic:comic-id:0"
+
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="comic",
+            source_id=source_id,
+            anchor_kind="page",
+            anchor_index=11,
+            updated_at=datetime(2026, 5, 5, 9, 30, tzinfo=UTC),
+        )
+    )
+    await db_session.commit()
+
+    class FakeComicProvider:
+        def list_books(self):
+            return [
+                {
+                    "id": "comic-id",
+                    "filename": "sample.cbz",
+                    "title": "Sample Comic",
+                    "format": "cbz",
+                    "page_count": 184,
+                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+                    "metadata": {},
+                }
+            ]
+
+    monkeypatch.setattr(continue_items_service, "ComicProvider", FakeComicProvider)
+
+    items = await _build_comic_continue_items(db_session, user_id)
+
+    assert items == [
+        {
+            "id": "comic:comic-id",
+            "source_type": "comic",
+            "content_id": "comic-id",
+            "source_id": source_id,
+            "mode": "visual_reading",
+            "title": "Sample Comic",
+            "subtitle": "Resume Visual Reading - Page 12/184",
+            "chapter_title": None,
+            "cover_image_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+            "progress_percent": 7,
+            "native_progress_label": "Page 12/184",
+            "updated_at": "2026-05-05T09:30:00",
+            "path": "/comic/comic-id",
+            "source_collection_id": "visual-reading",
+            "source_card_id": "comic:comic-id",
+        }
+    ]

@@ -60,6 +60,9 @@ async def get_performance_data(
             voice_seconds = totals["voice_seconds"]
             review_seconds = totals["review_seconds"]
             podcast_seconds = totals["podcast_seconds"]
+            visual_reading_seconds = totals.get("visual_reading_seconds", 0)
+            visual_reading_pages = totals.get("visual_reading_pages", 0)
+            visual_reading_sources = totals.get("visual_reading_sources", 0)
 
             total_study_seconds = (
                 sentence_seconds
@@ -88,6 +91,9 @@ async def get_performance_data(
                     "breakdown": {
                         "reading_mode": reading_words,
                         "sentence_study": sentence_words,
+                        "visual_reading_seconds": visual_reading_seconds,
+                        "visual_reading_pages": visual_reading_pages,
+                        "visual_reading_sources": visual_reading_sources,
                     },
                 },
             }

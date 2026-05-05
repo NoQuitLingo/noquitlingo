@@ -86,6 +86,18 @@ const AudiobookPlayerView = lazy(() =>
   })),
 );
 
+// Visual Reading
+const ComicLibraryView = lazy(() =>
+  import("./views/comic").then((mod) => ({
+    default: mod.ComicLibraryView,
+  })),
+);
+const ComicReaderView = lazy(() =>
+  import("./views/comic").then((mod) => ({
+    default: mod.ComicReaderView,
+  })),
+);
+
 // Unified Player
 const UnifiedPlayerView = lazy(
   () => import("./views/player/UnifiedPlayerView"),
@@ -419,6 +431,24 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <AudiobookPlayerView />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Visual Reading routes */}
+        <Route
+          path="/comic"
+          element={
+            <ProtectedRoute>
+              <ComicLibraryView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comic/:itemId"
+          element={
+            <ProtectedRoute>
+              <ComicReaderView />
             </ProtectedRoute>
           }
         />

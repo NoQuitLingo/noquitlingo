@@ -13,7 +13,7 @@ from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.models.orm import ContentActivityDaily, ReviewItem, ReviewLog, VoiceSession
+from app.models.orm import ContentActivityDaily, ContentProgress, ReviewItem, ReviewLog, VoiceSession
 
 
 async def fetch_overall_totals(
@@ -135,6 +135,43 @@ async def fetch_overall_totals(
         .scalar_subquery()
     )
 
+    visual_reading_seconds_scalar = (
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "comic",
+                ContentActivityDaily.mode == "reading",
+            )
+        )
+        .scalar_subquery()
+    )
+    visual_reading_pages_scalar = (
+        select(func.coalesce(func.sum(ContentProgress.anchor_index + 1), 0))
+        .where(
+            and_(
+                ContentProgress.updated_at >= cutoff,
+                ContentProgress.user_id == user_id,
+                ContentProgress.source_type == "comic",
+                ContentProgress.anchor_kind == "page",
+            )
+        )
+        .scalar_subquery()
+    )
+    visual_reading_sources_scalar = (
+        select(func.count(func.distinct(ContentProgress.source_id)))
+        .where(
+            and_(
+                ContentProgress.updated_at >= cutoff,
+                ContentProgress.user_id == user_id,
+                ContentProgress.source_type == "comic",
+                ContentProgress.anchor_kind == "page",
+            )
+        )
+        .scalar_subquery()
+    )
+
     stmt = select(
         sentence_time_scalar.label("s_time"),
         sentence_words_scalar.label("s_words"),
@@ -146,26 +183,38 @@ async def fetch_overall_totals(
         voice_time_scalar.label("v_time"),
         review_time_scalar.label("rv_time"),
         (podcast_v1_scalar + podcast_v2_scalar).label("p_time"),
+        visual_reading_seconds_scalar.label("vr_time"),
+        visual_reading_pages_scalar.label("vr_pages"),
+        visual_reading_sources_scalar.label("vr_sources"),
     )
 
     res = await session.execute(stmt)
     row = res.first()
     if row is None:
-        row = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        row = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
-    review_ms = row[8] or 0
+    def _row_value(index: int) -> int:
+        try:
+            return int(row[index] or 0)
+        except (IndexError, TypeError, ValueError):
+            return 0
+
+    review_ms = _row_value(8)
 
     return {
-        "sentence_seconds": row[0] or 0,
-        "sentence_words": row[1] or 0,
-        "sentence_articles": row[2] or 0,
-        "reading_seconds": row[3] or 0,
-        "reading_words": row[4] or 0,
-        "reading_active_days": row[5] or 0,
-        "reading_articles": row[6] or 0,
-        "voice_seconds": row[7] or 0,
+        "sentence_seconds": _row_value(0),
+        "sentence_words": _row_value(1),
+        "sentence_articles": _row_value(2),
+        "reading_seconds": _row_value(3),
+        "reading_words": _row_value(4),
+        "reading_active_days": _row_value(5),
+        "reading_articles": _row_value(6),
+        "voice_seconds": _row_value(7),
         "review_seconds": review_ms // 1000,
-        "podcast_seconds": row[9] or 0,
+        "podcast_seconds": _row_value(9),
+        "visual_reading_seconds": _row_value(10),
+        "visual_reading_pages": _row_value(11),
+        "visual_reading_sources": _row_value(12),
     }
 
 

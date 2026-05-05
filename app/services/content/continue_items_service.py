@@ -21,6 +21,7 @@ from app.services.content.podcast_progress_service import (
     calculate_progress_percent,
 )
 from app.services.content_providers.audiobook_provider import AudiobookProvider
+from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub_provider import EpubProvider
 from app.core.datetime_utils import parse_datetime_string
 from app.services.core.source_id import parse_source_id
@@ -575,6 +576,96 @@ async def _build_audiobook_continue_item(
     }
 
 
+def _comic_catalog_by_id() -> dict[str, dict[str, Any]]:
+    try:
+        books = ComicProvider().list_books()
+    except Exception:
+        return {}
+
+    by_id: dict[str, dict[str, Any]] = {}
+    for book in books:
+        item_id = book.get("id")
+        metadata = book.get("metadata") if isinstance(book.get("metadata"), dict) else {}
+        if not item_id or metadata.get("error"):
+            continue
+        try:
+            page_count = int(book.get("page_count") or 0)
+        except (TypeError, ValueError):
+            page_count = 0
+        if page_count <= 0:
+            continue
+        by_id[str(item_id)] = book
+    return by_id
+
+
+async def _build_comic_continue_items(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    result = await db.execute(
+        select(ContentProgress)
+        .where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == "comic",
+            ContentProgress.anchor_kind == "page",
+        )
+        .order_by(ContentProgress.updated_at.desc())
+        .limit(3)
+    )
+    progress_rows = result.scalars().all()
+    if not progress_rows:
+        return []
+
+    catalog_by_id = _comic_catalog_by_id()
+    if not catalog_by_id:
+        return []
+
+    items: list[dict[str, Any]] = []
+    for progress in progress_rows:
+        parsed = parse_source_id(progress.source_id or "")
+        if not parsed or parsed.source_type != "comic":
+            continue
+
+        book = catalog_by_id.get(parsed.item_id)
+        if not book:
+            continue
+
+        try:
+            page_count = int(book.get("page_count") or 0)
+        except (TypeError, ValueError):
+            page_count = 0
+        if page_count <= 0:
+            continue
+
+        current_page = max(1, min(page_count, int(progress.anchor_index or 0) + 1))
+        progress_percent = int(
+            max(0, min(100, round((current_page / page_count) * 100)))
+        )
+        native_progress_label = f"Page {current_page}/{page_count}"
+
+        items.append(
+            {
+                "id": f"comic:{parsed.item_id}",
+                "source_type": "comic",
+                "content_id": parsed.item_id,
+                "source_id": progress.source_id,
+                "mode": "visual_reading",
+                "title": book.get("title") or f"Comic {parsed.item_id}",
+                "subtitle": f"Resume Visual Reading - {native_progress_label}",
+                "chapter_title": None,
+                "cover_image_url": book.get("thumbnail_url"),
+                "progress_percent": progress_percent,
+                "native_progress_label": native_progress_label,
+                "updated_at": _iso(progress.updated_at),
+                "path": f"/comic/{quote(parsed.item_id, safe='')}",
+                "source_collection_id": "visual-reading",
+                "source_card_id": f"comic:{parsed.item_id}",
+            }
+        )
+
+    return items
+
+
 async def build_continue_items(
     db: AsyncSession,
     user_id: str,
@@ -588,6 +679,8 @@ async def build_continue_items(
     audiobook_item = await _build_audiobook_continue_item(db=db, user_id=user_id)
     if audiobook_item:
         items.append(audiobook_item)
+
+    items.extend(await _build_comic_continue_items(db=db, user_id=user_id))
 
     return items
 

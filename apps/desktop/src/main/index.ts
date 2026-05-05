@@ -56,6 +56,7 @@ import {
   normalizeContentDownloadDirFromSettings,
   type StartupIssue,
 } from "./managedBackend";
+import { buildManagedBackendContentEnv } from "./managedBackendEnv";
 import { createManagedDictionaryServiceController } from "./managedDictionaryService";
 
 const DEV_URL = "http://127.0.0.1:5173";
@@ -168,13 +169,9 @@ function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
 }
 
 function getManagedBackendEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
   const snapshot = readDesktopSettingsSnapshot();
   const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
-  if (contentDownloadDir) {
-    env.CONTENT_DOWNLOAD_DIR = contentDownloadDir;
-    env.LOCAL_AUDIOBOOK_LIBRARY_DIR = join(contentDownloadDir, "audiobooks");
-  }
+  const env = buildManagedBackendContentEnv(process.env, contentDownloadDir);
   env.DICTIONARY_QUERY_MODE = "remote";
   env.DICTIONARY_SERVICE_MANAGED = "false";
   env.DICTIONARY_SERVICE_BASE_URL =

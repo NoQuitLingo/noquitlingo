@@ -51,6 +51,18 @@ async def test_get_performance_data_success_and_none_row():
 
 
 @pytest.mark.asyncio
+async def test_get_performance_data_exposes_visual_reading_page_stats():
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 30, 40, 12, 1)
+    session = _FakeSession(results=[_ExecResult(first=row)])
+
+    out = await performance.get_performance_data(days=7, user_id="u1", db=session)
+
+    assert out["reading_stats"]["breakdown"]["visual_reading_seconds"] == 40
+    assert out["reading_stats"]["breakdown"]["visual_reading_pages"] == 12
+    assert out["reading_stats"]["breakdown"]["visual_reading_sources"] == 1
+
+
+@pytest.mark.asyncio
 async def test_get_performance_data_exception_path():
     out = await performance.get_performance_data(
         db=_FakeSession(error=RuntimeError("db"))

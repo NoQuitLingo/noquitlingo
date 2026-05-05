@@ -1,8 +1,8 @@
 import type { ComponentType } from "react";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook";
-export type SourceType = "epub" | "podcast" | "audiobook";
+export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
 
 export type SubscriptionSourceType = "reading" | "podcast" | "audiobook";
 
@@ -32,6 +32,16 @@ export interface EpubCatalogItem {
   id?: string;
   filename?: string;
   thumbnail_url?: string | null;
+}
+
+export interface ComicCatalogItem {
+  id?: string;
+  filename?: string;
+  title?: string;
+  format?: string;
+  page_count?: number;
+  thumbnail_url?: string | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 export interface UnitItem {
@@ -68,7 +78,7 @@ export interface PodcastTrendingRaw {
 
 export interface ContinueApiItem {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook";
+  source_type: "epub" | "podcast" | "audiobook" | "comic";
   content_id: string;
   source_id?: string;
   mode:
@@ -77,12 +87,14 @@ export interface ContinueApiItem {
     | "podcast_normal"
     | "podcast_intensive"
     | "audiobook_casual"
-    | "audiobook_timeline";
+    | "audiobook_timeline"
+    | "visual_reading";
   title: string;
   subtitle?: string;
   chapter_title?: string | null;
   cover_image_url?: string | null;
   progress_percent?: number | null;
+  native_progress_label?: string | null;
   updated_at?: string | null;
   path: string;
   source_collection_id?: CollectionId;
@@ -101,6 +113,9 @@ export interface SourceCard {
   coverGlyph: string;
   coverTone: string;
   coverImage?: string;
+  isProblem?: boolean;
+  problemLabel?: string;
+  problemDetail?: string;
 }
 
 export interface ContinueItem {

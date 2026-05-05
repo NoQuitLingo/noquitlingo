@@ -32,7 +32,7 @@ class ContentProgressResponse(BaseModel):
 
 
 class ContentActivityRequest(BaseModel):
-    source_type: Literal["epub"]
+    source_type: Literal["epub", "comic"]
     source_id: str
     mode: Literal["reading", "sentence_study"]
     local_date: date

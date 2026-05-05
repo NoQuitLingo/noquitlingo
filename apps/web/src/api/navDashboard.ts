@@ -12,6 +12,10 @@ export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
 };
 
+export const getComicCatalog = async () => {
+  return apiGet("/api/content/catalog/comic");
+};
+
 export const getContinueItems = async () => {
   return apiGet("/api/content/continue");
 };

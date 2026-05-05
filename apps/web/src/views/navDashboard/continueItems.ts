@@ -2,6 +2,7 @@ import { getContinueDisplayText } from "@lumoralingo/shared";
 import {
   BookOpen,
   Headphones,
+  Images,
   Radio,
   Subtitles,
   Target,
@@ -22,13 +23,16 @@ export const buildContinueItems = (
     else if (record.mode === "audiobook_timeline") icon = Subtitles;
     else if (record.mode === "audiobook_casual") icon = Headphones;
     else if (record.mode === "reading") icon = BookOpen;
+    else if (record.mode === "visual_reading") icon = Images;
 
     const typeLabel =
       record.source_type === "epub"
         ? "Reading"
         : record.source_type === "podcast"
           ? "Podcast"
-          : "Audiobook";
+          : record.source_type === "comic"
+            ? "Visual Reading"
+            : "Audiobook";
 
     const modeBadge =
       record.mode === "sentence_study"
@@ -39,6 +43,8 @@ export const buildContinueItems = (
             ? "Timeline"
             : record.mode === "audiobook_casual"
               ? "Casual"
+              : record.mode === "visual_reading"
+                ? "Comic"
               : undefined;
 
     let chapterBadge: string | undefined;

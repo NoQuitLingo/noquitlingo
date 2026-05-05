@@ -257,19 +257,36 @@ async def test_resolve_comic_unit_metadata_returns_page_total(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_record_content_activity_rejects_comic_source():
-    with pytest.raises(HTTPException) as exc:
-        await service.record_content_activity(
-            cast(Any, object()),
-            user_id="user-1",
-            source_type="comic",
-            source_id="comic:comic-id:0",
-            mode="reading",
-            local_date=date(2026, 4, 30),
-            active_seconds_delta=30,
+async def test_record_content_activity_accepts_comic_source(monkeypatch):
+    row = SimpleNamespace(active_seconds=30, source_id="comic:comic-id:0")
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="comic:comic-id:0",
+            progress_unit="page",
+            total=184,
         )
 
-    assert exc.value.status_code == 400
+    class _CacheService:
+        async def bump_version_throttled(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    activity = await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        mode="reading",
+        local_date=date(2026, 4, 30),
+        active_seconds_delta=30,
+    )
+
+    assert activity.source_id == "comic:comic-id:0"
+    assert db.commit_calls == 1
 
 
 def test_fixed_layout_progress_unit_normalizes_to_page():
@@ -433,6 +450,91 @@ async def test_save_content_progress_upsert_does_not_regress_existing_anchor(mon
     assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
     assert "WHERE content_progress.anchor_kind !=" in sql
     assert "content_progress.anchor_index <" in sql
+
+
+@pytest.mark.asyncio
+async def test_save_comic_content_progress_allows_backward_resume(monkeypatch):
+    row = SimpleNamespace(
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor_kind="page",
+        anchor_index=3,
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="comic:comic-id:0",
+            progress_unit="page",
+            total=12,
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor=ContentAnchor(kind="page", index=3),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "ON CONFLICT ON CONSTRAINT uq_content_progress_user_source" in sql
+    assert "content_progress.anchor_index <" not in sql
+
+
+@pytest.mark.asyncio
+async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatch):
+    row = SimpleNamespace(
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor_kind="page",
+        anchor_index=4,
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+    enqueued = []
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="comic:comic-id:0",
+            progress_unit="page",
+            total=5,
+            title="Comic",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    async def _upsert_reading_chapter_item(**kwargs):
+        enqueued.append(kwargs)
+        return object(), False
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(
+        service.content_review_service,
+        "upsert_reading_chapter_item",
+        _upsert_reading_chapter_item,
+    )
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor=ContentAnchor(kind="page", index=4),
+    )
+
+    assert enqueued == []
 
 
 @pytest.mark.asyncio

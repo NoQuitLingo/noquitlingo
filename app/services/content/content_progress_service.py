@@ -18,7 +18,7 @@ from app.services.learning import content_review_service
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic"}
-SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub"}
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 
@@ -216,18 +216,25 @@ async def save_content_progress(
         created_at=now,
         updated_at=now,
     )
-    stmt = stmt.on_conflict_do_update(
-        constraint="uq_content_progress_user_source",
-        set_={
-            "anchor_kind": anchor.kind,
-            "anchor_index": anchor.index,
-            "updated_at": now,
-        },
-        where=or_(
-            ContentProgress.anchor_kind != anchor.kind,
-            ContentProgress.anchor_index < anchor.index,
-        ),
-    ).returning(ContentProgress)
+    update_values = {
+        "anchor_kind": anchor.kind,
+        "anchor_index": anchor.index,
+        "updated_at": now,
+    }
+    if source_type == SourceType.COMIC.value:
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_content_progress_user_source",
+            set_=update_values,
+        ).returning(ContentProgress)
+    else:
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_content_progress_user_source",
+            set_=update_values,
+            where=or_(
+                ContentProgress.anchor_kind != anchor.kind,
+                ContentProgress.anchor_index < anchor.index,
+            ),
+        ).returning(ContentProgress)
     result = await db.execute(stmt)
     progress = result.scalar_one_or_none()
     if progress is None:
@@ -243,7 +250,7 @@ async def save_content_progress(
         return existing
     await db.commit()
     await cache_service.bump_version("content", user_id)
-    if anchor.index + 1 >= metadata.total:
+    if source_type == SourceType.EPUB.value and anchor.index + 1 >= metadata.total:
         await content_review_service.upsert_reading_chapter_item(
             db=db,
             user_id=user_id,

@@ -1,6 +1,7 @@
 import { canOpenSentenceStudySourceMode } from "@lumoralingo/shared";
 import {
   Headphones,
+  Images,
   Play,
   Radio,
   Subtitles,
@@ -72,6 +73,20 @@ export const buildSourceModes = ({
         icon: Subtitles,
       },
     ];
+  }
+
+  if (activeSource.sourceType === "comic") {
+    return activeSource.isProblem
+      ? []
+      : [
+          {
+            id: "comic-reader",
+            title: "Visual Reader",
+            description: "Open the comic reader with saved page progress.",
+            path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
+            icon: Images,
+          },
+        ];
   }
 
   return [

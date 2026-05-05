@@ -3,6 +3,7 @@ type ContinueDisplayRecord = {
   title?: unknown;
   subtitle?: unknown;
   chapter_title?: unknown;
+  native_progress_label?: unknown;
 };
 
 const safeText = (value: unknown, fallback: string) => {
@@ -21,11 +22,16 @@ export const getEpubContinueChapterDisplay = (subtitle: unknown) => {
 export const getContinueDisplayText = (record: ContinueDisplayRecord) => {
   const sourceTitle = safeText(record.title, "Untitled");
   const subtitle = safeText(record.subtitle, "Continue learning");
+  const nativeProgressLabel = safeText(record.native_progress_label, "");
   const payloadChapterTitle = safeText(record.chapter_title, "");
   const chapterDisplay =
     record.source_type === "epub"
       ? payloadChapterTitle || getEpubContinueChapterDisplay(record.subtitle)
       : null;
+
+  if (record.source_type === "comic" && nativeProgressLabel) {
+    return { title: sourceTitle, subtitle: nativeProgressLabel };
+  }
 
   return chapterDisplay
     ? { title: chapterDisplay, subtitle: sourceTitle }

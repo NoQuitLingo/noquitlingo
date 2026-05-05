@@ -1,0 +1,88 @@
+import { apiGet, apiPost, apiPut } from "./auth";
+
+export interface ComicCatalogItem {
+  id?: string;
+  filename?: string;
+  title?: string;
+  format?: string;
+  page_count?: number;
+  thumbnail_url?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface ComicPageBlock {
+  type?: string;
+  page_index?: number | null;
+  image_path?: string | null;
+  image_width?: number | null;
+  image_height?: number | null;
+  alt?: string | null;
+}
+
+export interface ComicBundle {
+  id: string;
+  source_type: "comic";
+  title: string;
+  blocks?: ComicPageBlock[];
+  metadata?: {
+    page_count?: number;
+    page_refs?: Array<{
+      index?: number;
+      asset_path?: string;
+      width?: number | null;
+      height?: number | null;
+    }>;
+  };
+}
+
+export interface ComicProgressResponse {
+  source_type: string;
+  source_id: string;
+  anchor: { kind: "page"; index: number } | null;
+  updated_at: string | null;
+}
+
+export const listComics = async () => {
+  return apiGet("/api/content/catalog/comic") as Promise<{
+    source_type: "comic";
+    items?: ComicCatalogItem[];
+  }>;
+};
+
+export const getComicBundle = async (sourceId: string) => {
+  return apiGet(
+    `/api/content/bundle?source_id=${encodeURIComponent(sourceId)}`,
+  ) as Promise<ComicBundle>;
+};
+
+export const getComicProgress = async (sourceId: string) => {
+  return apiGet(
+    `/api/content/progress?source_type=comic&source_id=${encodeURIComponent(sourceId)}`,
+  ) as Promise<ComicProgressResponse>;
+};
+
+export const putComicProgress = async (sourceId: string, pageIndex: number) => {
+  return apiPut("/api/content/progress", {
+    source_type: "comic",
+    source_id: sourceId,
+    anchor: { kind: "page", index: pageIndex },
+  }) as Promise<ComicProgressResponse>;
+};
+
+export const postComicActivity = async (
+  sourceId: string,
+  activeSecondsDelta: number,
+) => {
+  const now = new Date();
+  const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    "0",
+  )}-${String(now.getDate()).padStart(2, "0")}`;
+  return apiPost("/api/content/activity", {
+    source_type: "comic",
+    source_id: sourceId,
+    mode: "reading",
+    local_date: localDate,
+    active_seconds_delta: activeSecondsDelta,
+  }) as Promise<{ status: "ok" }>;
+};
