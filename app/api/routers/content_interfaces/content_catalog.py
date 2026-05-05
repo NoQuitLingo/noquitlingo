@@ -11,6 +11,7 @@ from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
 from app.services.content import source_subscription_service
 from app.services.content import content_catalog_service
+from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()
 
@@ -22,6 +23,10 @@ async def get_content_catalog(
     db: AsyncSession = Depends(get_db),
 ):
     """Return provider catalog for a source type."""
+    if source_type == SourceType.COMIC.value:
+        provider = ComicProvider()
+        return {"source_type": source_type, "items": provider.list_books()}
+
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -66,6 +71,13 @@ async def get_content_units(
     db: AsyncSession = Depends(get_db),
 ):
     """Return units (chapters/articles/tracks) for a catalog item."""
+    if source_type == SourceType.COMIC.value:
+        provider = ComicProvider()
+        resolved = provider.resolve_item_reference(item_id)
+        if not resolved:
+            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+        return provider.get_units(resolved)
+
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -105,6 +117,13 @@ async def get_content_units_with_status(
     db: AsyncSession = Depends(get_db),
 ):
     """Return units plus reading/study status for a catalog item."""
+    if source_type == SourceType.COMIC.value:
+        provider = ComicProvider()
+        resolved = provider.resolve_item_reference(item_id)
+        if not resolved:
+            raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+        return provider.get_units(resolved)
+
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"

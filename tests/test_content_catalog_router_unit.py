@@ -87,6 +87,35 @@ async def test_get_content_catalog_and_units_endpoints(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_get_content_catalog_and_units_supports_comic(monkeypatch):
+    class _Provider:
+        def list_books(self):
+            return [{"id": "comic-id", "filename": "comic.cbz", "title": "Comic", "page_count": 2}]
+
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference in {"comic-id", "comic.cbz"} else None
+
+        def get_units(self, filename):
+            assert filename == "comic.cbz"
+            return {
+                "source_type": "comic",
+                "item_id": "comic-id",
+                "title": "Comic",
+                "total_units": 1,
+                "toc": [],
+                "units": [{"source_id": "comic:comic-id:0", "progress_unit": "page"}],
+            }
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    catalog = await router.get_content_catalog("comic", "u1", cast(Any, _FakeDB([])))
+    assert catalog["items"] == [{"id": "comic-id", "filename": "comic.cbz", "title": "Comic", "page_count": 2}]
+
+    units = await router.get_content_units("comic", "comic-id", "u1", cast(Any, _FakeDB([])))
+    assert units["units"][0]["source_id"] == "comic:comic-id:0"
+
+
+@pytest.mark.asyncio
 async def test_get_content_units_requires_access(monkeypatch):
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         _ = (user_id, item_reference)
