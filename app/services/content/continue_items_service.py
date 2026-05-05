@@ -638,6 +638,8 @@ async def _build_comic_continue_items(
             continue
 
         current_page = max(1, min(page_count, int(progress.anchor_index or 0) + 1))
+        if current_page >= page_count:
+            continue
         progress_percent = int(
             max(0, min(100, round((current_page / page_count) * 100)))
         )

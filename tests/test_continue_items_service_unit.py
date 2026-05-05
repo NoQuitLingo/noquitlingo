@@ -287,3 +287,41 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
             "source_card_id": "comic:comic-id",
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_comic_continue_skips_completed_page_progress(db_session, monkeypatch):
+    user_id = "comic_continue_completed_user"
+    source_id = "comic:completed-comic:0"
+
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="comic",
+            source_id=source_id,
+            anchor_kind="page",
+            anchor_index=3,
+            updated_at=datetime(2026, 5, 5, 9, 31, tzinfo=UTC),
+        )
+    )
+    await db_session.commit()
+
+    class FakeComicProvider:
+        def list_books(self):
+            return [
+                {
+                    "id": "completed-comic",
+                    "filename": "bobby_make_believe.zip",
+                    "title": "bobby_make_believe",
+                    "format": "zip",
+                    "page_count": 4,
+                    "thumbnail_url": None,
+                    "metadata": {},
+                }
+            ]
+
+    monkeypatch.setattr(continue_items_service, "ComicProvider", FakeComicProvider)
+
+    items = await _build_comic_continue_items(db_session, user_id)
+
+    assert items == []
