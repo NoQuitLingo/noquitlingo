@@ -16,12 +16,7 @@ import {
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { apiPost, apiPut } from "../../api/auth";
-import { getContentPlayerBundle } from "../../api/contentPlayer";
-import {
-  getAudiobookProgress,
-  saveAudiobookProgress,
-} from "../../api/audiobook";
-import { getLatestPosition } from "../../utils/localProgress";
+import { saveAudiobookProgress } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -38,7 +33,6 @@ import {
 import type {
   Collocation,
   ContentBlock,
-  ContentBundle,
 } from "../../components/content/types";
 
 // Import the component directly (not the class)
@@ -51,9 +45,7 @@ import {
   SUBTITLE_OFFSET_STEP_SECONDS,
   useSubtitleOffset,
 } from "./useSubtitleOffset";
-import { resolvePodcastAudioSource } from "./podcastAudioSource";
 import { sortUnclearMarks } from "./unclearMarks";
-import { mergePodcastResumePosition } from "./podcastResumePosition";
 import { buildPodcastReviewEnqueuePayload } from "./podcastReviewPayload";
 import {
   playAuthenticatedTts,
@@ -94,6 +86,7 @@ import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
 import { applyLookupToStudyHighlights } from "./studyHighlightSync";
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
+import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 
 interface AudioSegment {
   index: number;
@@ -119,9 +112,6 @@ export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [bundle, setBundle] = useState<ContentBundle | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const {
     globalStudyWordSet,
     globalStudyPhraseSet,
@@ -220,7 +210,6 @@ export default function UnifiedPlayerView() {
   const deferredCollocationLoadUntilMsRef = useRef(0);
   const sentenceNavIndexRef = useRef<number | null>(null);
   const lastSentenceNavAtRef = useRef(0);
-  const loadContentRef = useRef<() => Promise<void>>(async () => {});
   const focusReplayGuardUntilMsRef = useRef(0);
   const focusReplayPrevPlayingRef = useRef(false);
 
@@ -236,6 +225,12 @@ export default function UnifiedPlayerView() {
   const unclearAutoReplayCount = clampReplayCount(
     Number(settings.unclearMarkAutoReplayCount ?? 2),
   );
+
+  const { bundle, loading, error } = useUnifiedPlayerBundle({
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+  });
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -332,10 +327,6 @@ export default function UnifiedPlayerView() {
     });
   }, []);
 
-  useEffect(() => {
-    void loadContentRef.current();
-  }, [sourceType, contentId, audiobookTrackIndex]);
-
   // Lock document scroll – prevents mobile browser address bar
   // show/hide gesture from moving the entire page
   useEffect(() => {
@@ -400,133 +391,6 @@ export default function UnifiedPlayerView() {
     },
     [getSentenceText],
   );
-
-  async function loadContent() {
-    if (!sourceType || !contentId) {
-      setError("Invalid player route parameters");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams();
-      if (sourceType === "audiobook") {
-        // Track parameter for audiobooks
-        params.set("track", String(audiobookTrackIndex));
-      }
-
-      const data = (await getContentPlayerBundle(
-        sourceType,
-        contentId,
-        params,
-      )) as ContentBundle;
-
-      if (sourceType === "podcast") {
-        const episodeId = Number(contentId);
-        if (Number.isFinite(episodeId) && episodeId > 0) {
-          try {
-            const latest = await getLatestPosition(episodeId);
-            data.metadata = {
-              ...(data.metadata || {}),
-              position_seconds: Number(latest.position || 0),
-              is_finished: Boolean(
-                data.metadata?.is_finished || latest.isFinished,
-              ),
-            };
-          } catch (progressError) {
-            console.warn(
-              "[UnifiedPlayer] Failed to load latest podcast position:",
-              progressError,
-            );
-          }
-        }
-      }
-
-      if (sourceType === "audiobook") {
-        try {
-          const progress = (await getAudiobookProgress(
-            String(contentId || ""),
-          )) as {
-            track_index?: number;
-            position_seconds?: number;
-          };
-          const storedTrack = Math.max(0, Number(progress.track_index || 0));
-          if (storedTrack === audiobookTrackIndex) {
-            data.metadata = {
-              ...(data.metadata || {}),
-              current_position: Math.max(
-                0,
-                Number(progress.position_seconds || 0),
-              ),
-            };
-          }
-        } catch (progressError) {
-          console.warn(
-            "[UnifiedPlayer] Failed to load audiobook progress:",
-            progressError,
-          );
-        }
-      }
-
-      if (sourceType === "podcast" && data.audio_url) {
-        const episodeId = Number(contentId);
-        const resolvedAudio = await resolvePodcastAudioSource(
-          episodeId,
-          data.audio_url,
-        );
-        data.audio_url = resolvedAudio.audioUrl;
-        console.log(
-          "[UnifiedPlayer] Podcast audio source:",
-          resolvedAudio.source,
-        );
-      }
-
-      setBundle((prev) => {
-        if (sourceType !== "podcast") {
-          return data;
-        }
-
-        const sameEpisode =
-          prev &&
-          String(prev.id || "") === String(data.id || "") &&
-          String(prev.source_type || "") === String(data.source_type || "");
-
-        if (!sameEpisode) {
-          return data;
-        }
-
-        const preservedPosition = mergePodcastResumePosition(
-          prev?.metadata?.position_seconds,
-          data.metadata?.position_seconds,
-        );
-        const preservedFinished = Boolean(
-          prev?.metadata?.is_finished || data.metadata?.is_finished,
-        );
-
-        return {
-          ...data,
-          metadata: {
-            ...(data.metadata || {}),
-            position_seconds: preservedPosition,
-            is_finished: preservedFinished,
-          },
-        };
-      });
-    } catch (e: unknown) {
-      if (e instanceof Error) {
-        setError(e.message);
-      } else {
-        setError("Unknown error");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  loadContentRef.current = loadContent;
 
   const handleEnqueuePodcastReview = useCallback(async () => {
     if (
@@ -625,6 +489,7 @@ export default function UnifiedPlayerView() {
   const audioActionsRef = useRef(audioActions);
   const audioSnapshotRef = useRef({
     currentTime: 0,
+    duration: 0,
     activeSegmentIndex: -1,
     isPlaying: false,
   });
@@ -634,6 +499,7 @@ export default function UnifiedPlayerView() {
     audioActionsRef.current = audioActions;
     audioSnapshotRef.current = {
       currentTime: audioState.currentTime,
+      duration: audioState.duration,
       activeSegmentIndex: audioState.activeSegmentIndex,
       isPlaying: audioState.isPlaying,
     };
@@ -641,6 +507,7 @@ export default function UnifiedPlayerView() {
   }, [
     audioActions,
     audioState.currentTime,
+    audioState.duration,
     audioState.activeSegmentIndex,
     audioState.isPlaying,
     markPodcastInteraction,
@@ -709,11 +576,12 @@ export default function UnifiedPlayerView() {
     if (!audioState.isPlaying) return;
 
     const timer = window.setInterval(() => {
-      const position = Math.max(0, audioState.currentTime || 0);
+      const snapshot = audioSnapshotRef.current;
+      const position = Math.max(0, snapshot.currentTime || 0);
       void saveAudiobookProgress(String(contentId), {
         track_index: audiobookTrackIndex,
         position_seconds: position,
-        duration_seconds: Math.max(0, Number(audioState.duration || 0)),
+        duration_seconds: Math.max(0, Number(snapshot.duration || 0)),
         is_finished: false,
         last_mode: "timeline",
       }).catch((error: unknown) => {
@@ -729,8 +597,6 @@ export default function UnifiedPlayerView() {
     contentId,
     audiobookTrackIndex,
     audioState.isPlaying,
-    audioState.currentTime,
-    audioState.duration,
   ]);
 
   useEffect(() => {

@@ -1,0 +1,93 @@
+import { canOpenSentenceStudySourceMode } from "@lumoralingo/shared";
+import {
+  Headphones,
+  Play,
+  Radio,
+  Subtitles,
+  Target,
+  TextSelect,
+} from "lucide-react";
+
+import type { EpubDetail, LearningMode, SourceCard } from "./types";
+
+export const buildSourceModes = ({
+  activeSource,
+  epubDetails,
+}: {
+  activeSource: SourceCard | null;
+  epubDetails: Record<string, EpubDetail>;
+}): LearningMode[] => {
+  if (!activeSource) return [];
+
+  if (activeSource.sourceType === "epub") {
+    const detail = epubDetails[activeSource.itemId];
+    const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
+    return [
+      {
+        id: "reading",
+        title: "Immersive Reading",
+        description: "先进入该书文章列表，再选择具体章节开始阅读。",
+        path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
+        icon: TextSelect,
+      },
+      ...(canOpenSentenceStudy
+        ? [
+            {
+              id: "sentence-study",
+              title: "Sentence Mastery",
+              description: "先进入章节列表，逐句拆解学习。",
+              path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
+              icon: Target,
+            },
+          ]
+        : []),
+      ...(detail?.resumeStudySourceId
+        ? [
+            {
+              id: "resume-last",
+              title: "Resume Last Chapter",
+              description: "直接回到最近学习章节。",
+              path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
+              icon: Play,
+            },
+          ]
+        : []),
+    ];
+  }
+
+  if (activeSource.sourceType === "podcast") {
+    return [
+      {
+        id: "channel-feed",
+        title: "Channel Feed",
+        description: "进入来源频道，选择剧集播放。",
+        path: `/podcast/feed/${activeSource.itemId}`,
+        icon: Radio,
+      },
+      {
+        id: "intensive-listening",
+        title: "Interactive Transcript",
+        description: "精听模式；缺字幕可在剧集详情转录。",
+        path: `/podcast/feed/${activeSource.itemId}`,
+        icon: Subtitles,
+      },
+    ];
+  }
+
+  return [
+    {
+      id: "audiobook-player",
+      title: "Casual Listening",
+      description: "进入有声书播放页，按章节听读。",
+      path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+      icon: Headphones,
+    },
+    {
+      id: "timeline-study",
+      title: "Timeline Subtitle Study",
+      description: "时间轴字幕精听；缺字幕可生成转录。",
+      path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+      icon: Subtitles,
+    },
+  ];
+};

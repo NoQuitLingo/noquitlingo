@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  filterRecentlyPlayedItems,
+  formatClockTime,
+  formatDownloadSize,
+  getRecentlyPlayedProgressPercent,
+  groupFavoritesByFeed,
+  normalizeRecentlyPlayedItems,
+  normalizeTopTab,
+  readStringParam,
+  sortFavoritesByFavoriteTime,
+} from "./podcastHomeHelpers";
+
+describe("podcastHomeHelpers", () => {
+  it("normalizes route params and top tabs", () => {
+    expect(readStringParam(["downloads", "search"])).toBe("downloads");
+    expect(readStringParam(undefined)).toBe("");
+    expect(normalizeTopTab("favorites")).toBe("favorites");
+    expect(normalizeTopTab("unknown")).toBe("library");
+  });
+
+  it("formats download sizes and clock durations", () => {
+    expect(formatDownloadSize(1024 * 1024 * 12.34)).toBe("12.3 MB");
+    expect(formatClockTime(65)).toBe("1:05");
+    expect(formatClockTime(-1)).toBe("0:00");
+  });
+
+  it("normalizes and filters recently played items", () => {
+    const normalized = normalizeRecentlyPlayedItems([
+      {
+        episode: { id: 1, title: "", duration_seconds: 10, position_seconds: 8 },
+        feed: { id: 10, title: "" },
+      },
+      {
+        episode: { id: 2, title: "Episode 2", duration_seconds: 10, position_seconds: 6 },
+        feed: { id: 20, title: "Feed 2" },
+      },
+      { episode: { id: 3 } },
+    ]);
+
+    expect(normalized).toHaveLength(2);
+    expect(normalized[0]?.episode.title).toBe("Episode 1");
+    expect(normalized[0]?.feed.title).toBe("Unknown Feed");
+    expect(filterRecentlyPlayedItems(normalized).map((item) => item.episode.id)).toEqual([2]);
+  });
+
+  it("normalizes empty recently played data and preserves null image URLs", () => {
+    expect(normalizeRecentlyPlayedItems(null)).toEqual([]);
+    expect(normalizeRecentlyPlayedItems({ items: [] })).toEqual([]);
+
+    const normalized = normalizeRecentlyPlayedItems([
+      {
+        episode: { id: 1, title: "Episode", image_url: null },
+        feed: { id: 10, title: "Feed", image_url: null },
+      },
+    ]);
+
+    expect(normalized[0]?.episode.image_url).toBeNull();
+    expect(normalized[0]?.feed.image_url).toBeNull();
+  });
+
+  it("computes recently played progress", () => {
+    expect(
+      getRecentlyPlayedProgressPercent({
+        id: 1,
+        title: "Episode",
+        progress_percent: 150,
+      }),
+    ).toBe(100);
+    expect(
+      getRecentlyPlayedProgressPercent({
+        id: 1,
+        title: "Episode",
+        duration_seconds: 200,
+        position_seconds: 33,
+      }),
+    ).toBe(16.5);
+  });
+
+  it("sorts and groups favorites by existing ordering rules", () => {
+    const items = [
+      { favorited_at: "2024-01-01T00:00:00Z", episode: { id: 1 }, feed: { id: 1, title: "B" } },
+      { favorited_at: "2024-02-01T00:00:00Z", episode: { id: 2 }, feed: { id: 2, title: "A" } },
+      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 1, title: "B" } },
+    ];
+
+    expect(sortFavoritesByFavoriteTime(items).map((item) => item.episode.id)).toEqual([3, 2, 1]);
+    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([1, 2]);
+    expect(groupFavoritesByFeed(items)[0]?.data.map((item) => item.episode.id)).toEqual([3, 1]);
+  });
+
+  it("sorts favorites with invalid or missing timestamps as oldest", () => {
+    const items = [
+      { favorited_at: "bad-date", episode: { id: 1 }, feed: { id: 1, title: "B" } },
+      { episode: { id: 2 }, feed: { id: 2, title: "A" } },
+      { favorited_at: "2024-03-01T00:00:00Z", episode: { id: 3 }, feed: { id: 3, title: "C" } },
+    ];
+
+    expect(sortFavoritesByFavoriteTime(items).map((item) => item.episode.id)).toEqual([3, 1, 2]);
+    expect(groupFavoritesByFeed(items).map((group) => group.feedId)).toEqual([3, 2, 1]);
+  });
+});

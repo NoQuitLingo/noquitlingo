@@ -1,11 +1,4 @@
-import {
-  type ComponentType,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
@@ -23,13 +16,10 @@ import {
   podcastApi,
   sourcesApi,
   type ItunesSearchResult,
-  type PodcastFeed,
   type SourceDiscoverItem,
 } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
-  canOpenSentenceStudySourceMode,
-  getContinueDisplayText,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -50,13 +40,10 @@ import { useNavBackHandler } from "../useNavBackHandler";
 import {
   buildRowItems,
   getNoHistoryPrimaryPath,
-  interleave,
-  isBuiltinLocalSource,
   isNavFullyEmpty,
   isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
-  safeTitle,
   titleGlyph,
   withAuthNonce,
 } from "../../../utils/navHelpers";
@@ -84,14 +71,14 @@ import {
   type UnitItem,
 } from "../navTypes";
 import {
+  buildCollectionSources,
+  buildContinueItems,
+  buildDiscoverMarqueeItems,
+  buildSourceModes,
+} from "../navDashboardBuilders";
+import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Headphones,
-  Play,
-  Radio,
-  Subtitles,
-  Target,
 } from "lucide-react-native";
 
 const COLOR_ICON_PRIMARY = "#1b1f24";
@@ -321,140 +308,15 @@ export default function NavScreen() {
   const hasSourceData = Boolean(sourcesQuery.data);
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    const downloadStatusByItemId = new Map<number, string>();
-    for (const item of downloads) {
-      if (
-        typeof item.item_db_id === "number" &&
-        typeof item.status === "string" &&
-        item.status.trim()
-      ) {
-        downloadStatusByItemId.set(item.item_db_id, item.status.trim());
-      }
-    }
-
-    const readingCandidates = subscriptions
-      .filter((sub) => sub.source_type === "reading")
-      .flatMap((sub, subIndex) => {
-        const isBuiltinLocal = isBuiltinLocalSource(sub.source_id);
-        const shelf = (shelfBySubscription[sub.subscription_id] || []).filter(
-          (item) => {
-            if (isBuiltinLocal) return true;
-            const status = downloadStatusByItemId.get(item.item_db_id);
-            return status === "completed";
-          },
-        );
-        return shelf.map((item, itemIndex) => {
-          const detail = epubDetails[item.item_id];
-          const shelfCover =
-            typeof (item as { cover_url?: string | null }).cover_url ===
-            "string"
-              ? resolveAssetUrl(
-                  (item as { cover_url?: string | null }).cover_url,
-                )
-              : undefined;
-          return {
-            id: `epub:${sub.subscription_id}:${item.item_id}`,
-            sourceType: "epub" as const,
-            itemId: item.item_id,
-            collectionId: "reading" as const,
-            title: safeTitle(item.title),
-            subtitle: safeTitle(sub.title, "EPUB source"),
-            summary:
-              item.summary ||
-              "Open chapter lists first, then choose reading or sentence study.",
-            stat: detail
-              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-              : "Tap to load chapter stats",
-            coverGlyph: titleGlyph(item.title),
-            coverImage:
-              shelfCover || epubCoverByItemId[item.item_id] || undefined,
-            toneIndex: subIndex + itemIndex,
-            isBuiltinLocal,
-          };
-        });
-      });
-
-    const readingByItemId = new Map<
-      string,
-      SourceCard & { isBuiltinLocal: boolean }
-    >();
-    for (const candidate of readingCandidates) {
-      const existing = readingByItemId.get(candidate.itemId);
-      if (!existing) {
-        readingByItemId.set(candidate.itemId, candidate);
-        continue;
-      }
-      const existingScore =
-        (existing.coverImage ? 2 : 0) + (existing.isBuiltinLocal ? 1 : 0);
-      const candidateScore =
-        (candidate.coverImage ? 2 : 0) + (candidate.isBuiltinLocal ? 1 : 0);
-      if (candidateScore > existingScore) {
-        readingByItemId.set(candidate.itemId, candidate);
-      }
-    }
-
-    const readingSources = Array.from(readingByItemId.values()).map(
-      ({ isBuiltinLocal: _isBuiltinLocal, ...source }) => source,
-    );
-
-    const podcastSources = podcastFeeds.map((feed, index) => ({
-      id: `podcast:feed:${feed.id}`,
-      sourceType: "podcast" as const,
-      itemId: String(feed.id),
-      collectionId: "podcast" as const,
-      title: safeTitle(feed.title, "Podcast"),
-      subtitle: "Podcast channel",
-      summary:
-        feed.description ||
-        "Enter the source and pick episodes for normal or intensive practice.",
-      stat:
-        typeof feed.episode_count === "number"
-          ? `${feed.episode_count} episodes`
-          : "Subscribed",
-      coverGlyph: titleGlyph(feed.title),
-      coverImage:
-        typeof feed.image_url === "string" && feed.image_url.trim()
-          ? resolveAssetUrl(feed.image_url)
-          : undefined,
-      toneIndex: index + 1,
-    }));
-
-    const audiobookSources = subscriptions
-      .filter((sub) => sub.source_type === "audiobook")
-      .flatMap((sub, subIndex) => {
-        const shelf = shelfBySubscription[sub.subscription_id] || [];
-        return shelf.map((item, itemIndex) => {
-          const shelfCover =
-            typeof (item as { cover_url?: string | null }).cover_url ===
-            "string"
-              ? resolveAssetUrl(
-                  (item as { cover_url?: string | null }).cover_url,
-                )
-              : undefined;
-          return {
-            id: `audiobook:${sub.subscription_id}:${item.item_id}`,
-            sourceType: "audiobook" as const,
-            itemId: item.item_id,
-            collectionId: "audiobook" as const,
-            title: safeTitle(item.title),
-            subtitle: safeTitle(sub.title, "Audiobook"),
-            summary:
-              item.summary ||
-              "Use casual listening or timeline subtitle intensive mode.",
-            stat: "Ready",
-            coverGlyph: titleGlyph(item.title),
-            coverImage:
-              shelfCover || resolveAssetUrl(sub.cover_url) || undefined,
-            toneIndex: subIndex + itemIndex + 2,
-          };
-        });
-      });
-
-    return {
-      reading: readingSources,
-      podcast: podcastSources,
-      audiobook: audiobookSources,
-    };
+    return buildCollectionSources({
+      assetUrlResolver: resolveAssetUrl,
+      downloads,
+      epubCoverByItemId,
+      epubDetails,
+      podcastFeeds,
+      shelfBySubscription,
+      subscriptions,
+    });
   }, [
     downloads,
     epubCoverByItemId,
@@ -502,70 +364,9 @@ export default function NavScreen() {
   }, [activeSource, ensureEpubDetail, view]);
 
   const continueItems = useMemo<ContinueItem[]>(() => {
-    return continueRecords.map((record) => {
-      let icon: ComponentType<{ size?: number; color?: string }> = Target;
-      if (record.mode === "podcast_normal") icon = Radio;
-      else if (record.mode === "podcast_intensive") icon = Subtitles;
-      else if (record.mode === "audiobook_timeline") icon = Subtitles;
-      else if (record.mode === "audiobook_casual") icon = Headphones;
-      else if (record.mode === "reading") icon = BookOpen;
-
-      const typeLabel =
-        record.source_type === "epub"
-          ? "Reading"
-          : record.source_type === "podcast"
-            ? "Podcast"
-            : "Audiobook";
-
-      const modeBadge =
-        record.mode === "sentence_study"
-          ? "Sentence"
-          : record.mode === "podcast_intensive"
-            ? "Intensive"
-            : record.mode === "audiobook_timeline"
-              ? "Timeline"
-              : record.mode === "audiobook_casual"
-                ? "Casual"
-                : undefined;
-
-      let chapterBadge: string | undefined;
-      if (
-        record.source_type === "epub" &&
-        typeof record.source_id === "string"
-      ) {
-        const parts = record.source_id.split(":");
-        if (parts.length >= 3) {
-          const rawIndex = Number(parts[2]);
-          if (Number.isFinite(rawIndex) && rawIndex >= 0) {
-            chapterBadge = `Ch ${Math.floor(rawIndex) + 1}`;
-          }
-        }
-      }
-
-      const displayText = getContinueDisplayText(record);
-
-      return {
-        id: record.id,
-        title: displayText.title,
-        type: typeLabel,
-        subtitle: displayText.subtitle,
-        modeBadge,
-        chapterBadge,
-        ...(typeof record.progress_percent === "number"
-          ? {
-              progress: Math.max(
-                0,
-                Math.min(100, record.progress_percent),
-              ),
-            }
-          : {}),
-        coverGlyph: titleGlyph(record.title),
-        coverImage: resolveAssetUrl(record.cover_image_url) || undefined,
-        path: record.path,
-        icon,
-        sourceCollectionId: record.source_collection_id,
-        sourceId: record.source_card_id,
-      };
+    return buildContinueItems({
+      assetUrlResolver: resolveAssetUrl,
+      continueRecords,
     });
   }, [continueRecords]);
 
@@ -623,87 +424,15 @@ export default function NavScreen() {
     [subscriptions],
   );
 
-  const discoverMarqueeItems = useMemo<DiscoverMarqueeItem[]>(() => {
-    const reading: DiscoverMarqueeItem[] = (
-      discoverRail?.readingSources || []
-    ).map((item) => {
-      const key = `discover:${item.source_id}`;
-      return {
-        key,
-        sourceType: "reading" as const,
-        title: safeTitle(item.title),
-        subtitle: "Reading source",
-        summary:
-          item.summary || "Pick a source and start immersive reading sessions.",
-        coverImage: resolveAssetUrl(item.cover_url) || undefined,
-        meta: item.supports?.slice(0, 2).join(" · ") || "Reading",
-        supports: item.supports,
-        isSubscribed:
-          subscribedDiscoverSourceIds.has(item.source_id) ||
-          Boolean(subscribedNow[key]),
-        payload: {
-          kind: "discover" as const,
-          item,
-        },
-      };
+  const discoverMarqueeItems = useMemo(() => {
+    return buildDiscoverMarqueeItems({
+      assetUrlResolver: resolveAssetUrl,
+      discoverRail,
+      subscribedDiscoverSourceIds,
+      subscribedNow,
     });
-
-    const audiobook: DiscoverMarqueeItem[] = (
-      discoverRail?.audiobookSources || []
-    ).map((item) => {
-      const key = `discover:${item.source_id}`;
-      return {
-        key,
-        sourceType: "audiobook" as const,
-        title: safeTitle(item.title),
-        subtitle: "Audiobook source",
-        summary:
-          item.summary ||
-          "Narrated books with timeline subtitle study when available.",
-        coverImage: resolveAssetUrl(item.cover_url) || undefined,
-        meta: item.supports?.slice(0, 2).join(" · ") || "Audiobook",
-        supports: item.supports,
-        isSubscribed:
-          subscribedDiscoverSourceIds.has(item.source_id) ||
-          Boolean(subscribedNow[key]),
-        payload: {
-          kind: "discover" as const,
-          item,
-        },
-      };
-    });
-
-    const podcasts: DiscoverMarqueeItem[] = (
-      discoverRail?.podcastSources || []
-    ).map((item, index) => {
-      const key = `podcast:${item.itunes_id || item.title || index}`;
-      return {
-        key,
-        sourceType: "podcast" as const,
-        title: safeTitle(item.title, "Podcast"),
-        subtitle: safeTitle(item.author, "Podcast channel"),
-        summary: item.genre
-          ? `Trending in ${item.genre}.`
-          : "Popular podcasts to kick off listening practice.",
-        coverImage: resolveAssetUrl(item.artwork_url) || undefined,
-        meta:
-          typeof item.episode_count === "number" && item.episode_count > 0
-            ? `${item.episode_count} episodes`
-            : "Trending",
-        isSubscribed:
-          Boolean(item.is_subscribed) || Boolean(subscribedNow[key]),
-        payload: {
-          kind: "podcast" as const,
-          item,
-        },
-      };
-    });
-
-    return interleave([reading, podcasts, audiobook]);
   }, [
-    discoverRail?.audiobookSources,
-    discoverRail?.podcastSources,
-    discoverRail?.readingSources,
+    discoverRail,
     subscribedDiscoverSourceIds,
     subscribedNow,
   ]);
@@ -988,79 +717,7 @@ export default function NavScreen() {
   };
 
   const sourceModes = useMemo<LearningMode[]>(() => {
-    if (!activeSource) return [];
-
-    if (activeSource.sourceType === "epub") {
-      const detail = epubDetails[activeSource.itemId];
-      const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
-      return [
-        {
-          id: "reading",
-          title: "Immersive Reading",
-          description: "Open the chapter list, then enter reading mode.",
-          path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
-          icon: BookOpen,
-        },
-        ...(canOpenSentenceStudy
-          ? [
-              {
-                id: "sentence-study",
-                title: "Sentence Mastery",
-                description: "Open chapter list and study sentence by sentence.",
-                path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
-                icon: Target,
-              },
-            ]
-          : []),
-        ...(detail?.resumeStudySourceId
-          ? [
-              {
-                id: "resume-last",
-                title: "Resume Last Chapter",
-                description: "Jump directly to your latest studied chapter.",
-                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
-                icon: Play,
-              },
-            ]
-          : []),
-      ];
-    }
-
-    if (activeSource.sourceType === "podcast") {
-      return [
-        {
-          id: "channel-feed",
-          title: "Channel Feed",
-          description: "Enter the source channel and pick episodes.",
-          path: `/podcast/feed/${activeSource.itemId}`,
-          icon: Radio,
-        },
-        {
-          id: "intensive-listening",
-          title: "Interactive Transcript",
-          description: "Use intensive listening with transcript workflow.",
-          path: `/podcast/feed/${activeSource.itemId}`,
-          icon: Subtitles,
-        },
-      ];
-    }
-
-    return [
-      {
-        id: "audiobook-player",
-        title: "Casual Listening",
-        description: "Open audiobook playback by chapter.",
-        path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
-        icon: Headphones,
-      },
-      {
-        id: "timeline-study",
-        title: "Timeline Subtitle Study",
-        description: "Open timeline intensive subtitle player.",
-        path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
-        icon: Subtitles,
-      },
-    ];
+    return buildSourceModes({ activeSource, epubDetails });
   }, [activeSource, epubDetails]);
 
   const loading =

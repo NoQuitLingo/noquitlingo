@@ -1,0 +1,173 @@
+import type { PodcastFavoriteItem } from "@lumoralingo/api";
+
+export type PodcastTopTab =
+  | "library"
+  | "search"
+  | "downloads"
+  | "favorites"
+  | "playlists";
+
+// UI-narrowed shape: the home screen normalizes unknown API payloads and keeps
+// only fields rendered here, so it intentionally omits fields such as audio_url.
+export interface RecentlyPlayedItem {
+  episode: {
+    id: number;
+    title: string;
+    duration_seconds?: number;
+    image_url?: string | null;
+    position_seconds?: number;
+    progress_percent?: number | null;
+    is_finished?: boolean;
+  };
+  feed: {
+    id: number;
+    title: string;
+    image_url?: string | null;
+  };
+  last_played_at?: string | null;
+}
+
+type FavoritePodcastItem = {
+  favorited_at?: PodcastFavoriteItem["favorited_at"] | null;
+  episode: Pick<PodcastFavoriteItem["episode"], "id">;
+  feed: Pick<PodcastFavoriteItem["feed"], "id" | "title">;
+};
+
+export const readStringParam = (value: string | string[] | undefined) => {
+  if (Array.isArray(value)) {
+    return value[0] ?? "";
+  }
+  return value ?? "";
+};
+
+export const normalizeTopTab = (value: string): PodcastTopTab => {
+  switch (value) {
+    case "search":
+    case "downloads":
+    case "favorites":
+    case "playlists":
+      return value;
+    default:
+      return "library";
+  }
+};
+
+export const formatDownloadSize = (bytes: number) =>
+  `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export const formatClockTime = (seconds: number) => {
+  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+};
+
+export const getProgressPercent = (position: number, duration: number) => {
+  if (!duration || duration <= 0) return 0;
+  return Math.min(100, Math.round((position / duration) * 1000) / 10);
+};
+
+export const getRecentlyPlayedProgressPercent = (
+  episode: RecentlyPlayedItem["episode"],
+) => {
+  if (typeof episode.progress_percent === "number") {
+    return Math.min(100, Math.max(0, episode.progress_percent));
+  }
+  return getProgressPercent(
+    episode.position_seconds || 0,
+    episode.duration_seconds || 0,
+  );
+};
+
+export const normalizeRecentlyPlayedItems = (payload: unknown) => {
+  const list = Array.isArray(payload) ? payload : [];
+  return list
+    .map((item) => {
+      const candidate = item as Partial<RecentlyPlayedItem>;
+      if (!candidate.episode || !candidate.feed || !candidate.episode.id) {
+        return null;
+      }
+      return {
+        episode: {
+          id: candidate.episode.id,
+          title: candidate.episode.title || `Episode ${candidate.episode.id}`,
+          duration_seconds: candidate.episode.duration_seconds,
+          image_url: candidate.episode.image_url,
+          position_seconds: candidate.episode.position_seconds || 0,
+          progress_percent: candidate.episode.progress_percent,
+          is_finished: candidate.episode.is_finished,
+        },
+        feed: {
+          id: candidate.feed.id,
+          title: candidate.feed.title || "Unknown Feed",
+          image_url: candidate.feed.image_url,
+        },
+        last_played_at: candidate.last_played_at,
+      } satisfies RecentlyPlayedItem;
+    })
+    .filter((item) => Boolean(item)) as RecentlyPlayedItem[];
+};
+
+export const filterRecentlyPlayedItems = (items: readonly RecentlyPlayedItem[]) =>
+  items.filter((item) => {
+    const duration = item.episode.duration_seconds || 0;
+    if (!duration) return true;
+    const remaining = Math.max(
+      0,
+      duration - (item.episode.position_seconds || 0),
+    );
+    return remaining > 3;
+  });
+
+const parseFavoriteTime = (value: string | null | undefined) => {
+  const parsed = value ? Date.parse(value) : 0;
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+export const sortFavoritesByFavoriteTime = <T extends FavoritePodcastItem>(
+  items: readonly T[],
+) =>
+  [...items].sort((a, b) => {
+    const left = parseFavoriteTime(a.favorited_at);
+    const right = parseFavoriteTime(b.favorited_at);
+    return right - left;
+  });
+
+export const groupFavoritesByFeed = <T extends FavoritePodcastItem>(
+  items: readonly T[],
+) => {
+  const sortedByFavoriteTime = sortFavoritesByFavoriteTime(items);
+  const groups = new Map<
+    number,
+    {
+      title: string;
+      latestFavoritedAt: number;
+      data: T[];
+    }
+  >();
+
+  for (const item of sortedByFavoriteTime) {
+    const favoritedAt = parseFavoriteTime(item.favorited_at);
+    const group = groups.get(item.feed.id);
+    if (!group) {
+      groups.set(item.feed.id, {
+        title: item.feed.title,
+        latestFavoritedAt: favoritedAt,
+        data: [item],
+      });
+      continue;
+    }
+
+    group.data.push(item);
+    group.latestFavoritedAt = Math.max(group.latestFavoritedAt, favoritedAt);
+  }
+
+  return [...groups.entries()]
+    .map(([feedId, group]) => ({ feedId, ...group }))
+    .sort((a, b) => {
+      if (b.latestFavoritedAt !== a.latestFavoritedAt) {
+        return b.latestFavoritedAt - a.latestFavoritedAt;
+      }
+      return a.title.localeCompare(b.title);
+    });
+};

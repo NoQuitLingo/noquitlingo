@@ -13,21 +13,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   apiGet,
-  audiobookApi,
   contentReviewApi,
-  podcastApi,
   proficiencyApi,
   reviewApi,
 } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
-import {
-  createAudioPlayer,
-  type AudioPlayer,
-  type AudioStatus,
-} from "expo-audio";
 import {
   filterCollocationsByLevel,
   useCollocationLoader,
@@ -36,7 +29,6 @@ import {
   trackEvent,
   trackScreenView,
 } from "../../../src/utils/analyticsTracker";
-import { getApiBaseUrl } from "../../../src/lib/platform-init";
 import {
   extractCustomWordbookHighlights,
   toCustomWordbookSet,
@@ -55,7 +47,6 @@ import {
 } from "lucide-react-native";
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../src/styles/surfaces";
-import { PodcastSessionTracker } from "../../../src/services/PodcastSessionTracker";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
@@ -65,17 +56,17 @@ import {
   type PodcastReviewUnclearMark,
   type SegmentItem,
   type StudyBasketItem,
-  type UnifiedSourceType,
   type UnclearMark,
 } from "../../../src/features/player/unifiedPlayerTypes";
 import { useUnifiedPlayerLocalState } from "../../../src/features/player/useUnifiedPlayerLocalState";
+import { useUnifiedPlayerContent } from "../../../src/features/player/useUnifiedPlayerContent";
+import { useInlineExpoAudioPlayer } from "../../../src/features/player/useInlineExpoAudioPlayer";
+import { usePodcastIntensiveSessionTracking } from "../../../src/features/player/usePodcastIntensiveSessionTracking";
 import {
   clamp,
   DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
   DEFAULT_UNCLEAR_REWIND_SECONDS,
   formatSeconds,
-  normalizeAudioUrl,
-  PODCAST_SESSION_HEARTBEAT_MS,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
   CollocationPanel,
@@ -97,7 +88,6 @@ interface UnfamiliarItemsResponse {
   }>;
 }
 
-const OPTIMISTIC_AUDIO_STATE_MS = 900;
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 
 export default function UnifiedPlayerRoute() {
@@ -110,12 +100,6 @@ export default function UnifiedPlayerRoute() {
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(
     null,
   );
-  const [isAudioReady, setIsAudioReady] = useState(false);
-  const [audioLoadFailed, setAudioLoadFailed] = useState(false);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
-  const [isAudioBuffering, setIsAudioBuffering] = useState(false);
-  const [audioPositionMillis, setAudioPositionMillis] = useState(0);
-  const [audioDurationMillis, setAudioDurationMillis] = useState(1);
   const [activeReplayInfo, setActiveReplayInfo] = useState<{
     targetId: string;
     remainingLoops: number;
@@ -126,45 +110,9 @@ export default function UnifiedPlayerRoute() {
   const [showStudyBasketDrawer, setShowStudyBasketDrawer] = useState(false);
   const [lookupItems, setLookupItems] = useState<LookupItem[]>([]);
 
-  const soundRef = useRef<AudioPlayer | null>(null);
-  const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
-    null,
-  );
   const replayTransitionRef = useRef(false);
-  const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
-  const podcastSessionStartInFlightRef = useRef(false);
-  const podcastSessionFinalizedRef = useRef(false);
-  const podcastWasPlayingRef = useRef(false);
   const wasAudioPlayingBeforeInspectRef = useRef(false);
   const inspectorOpenRef = useRef(false);
-  const audioPositionSecondsRef = useRef(0);
-  const audioDurationMillisRef = useRef(1);
-  const isAudioPlayingRef = useRef(false);
-  const optimisticPlaybackRef = useRef<{
-    isPlaying: boolean;
-    until: number;
-  } | null>(null);
-  const optimisticSeekRef = useRef<{
-    positionMillis: number;
-    until: number;
-  } | null>(null);
-
-  const normalizedSourceType =
-    sourceType === "podcast" || sourceType === "audiobook"
-      ? (sourceType as UnifiedSourceType)
-      : null;
-
-  const {
-    unclearMarks,
-    setUnclearMarks,
-    studyBasket,
-    setStudyBasket,
-    bookmarkedSentences,
-    setBookmarkedSentences,
-  } = useUnifiedPlayerLocalState({
-    sourceType: normalizedSourceType,
-    contentId,
-  });
 
   const podcastSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.podcastSubtitleOffsetSeconds,
@@ -228,9 +176,34 @@ export default function UnifiedPlayerRoute() {
   } = useWordExplainer();
 
   const subtitleOffsetSeconds =
-    normalizedSourceType === "podcast"
+    sourceType === "podcast"
       ? podcastSubtitleOffsetSeconds
       : audiobookSubtitleOffsetSeconds;
+
+  const {
+    normalizedSourceType,
+    loading,
+    error,
+    title,
+    adjustedSegments,
+    playbackUrl,
+  } = useUnifiedPlayerContent({
+    sourceType,
+    contentId,
+    subtitleOffsetSeconds,
+  });
+
+  const {
+    unclearMarks,
+    setUnclearMarks,
+    studyBasket,
+    setStudyBasket,
+    bookmarkedSentences,
+    setBookmarkedSentences,
+  } = useUnifiedPlayerLocalState({
+    sourceType: normalizedSourceType,
+    contentId,
+  });
 
   const setSubtitleOffsetSeconds = (value: number) => {
     if (normalizedSourceType === "podcast") {
@@ -308,88 +281,41 @@ export default function UnifiedPlayerRoute() {
     });
   }, [contentId, normalizedSourceType]);
 
-  const podcastQuery = useQuery({
-    queryKey: ["mobile-unified-player", "podcast", contentId],
-    queryFn: () => podcastApi.getPlayerContent(Number(contentId)),
-    enabled:
-      normalizedSourceType === "podcast" &&
-      Number.isFinite(Number(contentId)) &&
-      Number(contentId) > 0,
+  const resetReplay = useCallback(() => {
+    setActiveReplayInfo(null);
+  }, []);
+
+  const {
+    audioPositionSecondsRef,
+    isAudioPlayingRef,
+    isAudioReady,
+    audioLoadFailed,
+    isAudioPlaying,
+    isAudioBuffering,
+    currentAudioSeconds,
+    totalAudioSeconds,
+    playbackProgressPercent,
+    hasAudioPlayer,
+    pauseAudio,
+    resumeAudio,
+    seekAudio,
+    toggleAudioPlay,
+  } = useInlineExpoAudioPlayer({
+    sourceType: normalizedSourceType,
+    contentId,
+    playbackUrl,
+    onResetReplay: resetReplay,
   });
 
-  const audiobookQuery = useQuery({
-    queryKey: ["mobile-unified-player", "audiobook", contentId],
-    queryFn: () => audiobookApi.getBook(contentId || "", 0),
-    enabled: normalizedSourceType === "audiobook" && Boolean(contentId),
+  usePodcastIntensiveSessionTracking({
+    sourceType: normalizedSourceType,
+    contentId,
+    isAudioPlaying,
+    currentAudioSeconds,
+    totalAudioSeconds,
+    audioPositionSecondsRef,
+    isAudioPlayingRef,
   });
-
-  const loading = podcastQuery.isLoading || audiobookQuery.isLoading;
-  const error = podcastQuery.error || audiobookQuery.error;
-
-  const title =
-    normalizedSourceType === "podcast"
-      ? podcastQuery.data?.title
-      : audiobookQuery.data?.title;
-
-  const segments = useMemo<SegmentItem[]>(() => {
-    if (normalizedSourceType === "podcast") {
-      const items = podcastQuery.data?.blocks || [];
-      return items
-        .filter(
-          (block) =>
-            typeof block.start_time === "number" &&
-            typeof block.end_time === "number" &&
-            typeof block.text === "string" &&
-            block.text.trim().length > 0,
-        )
-        .map((block, index) => ({
-          id: `podcast-${index}`,
-          text: block.text,
-          startTime: block.start_time,
-          endTime: block.end_time,
-          segmentIndex: index,
-        }));
-    }
-
-    const items = audiobookQuery.data?.blocks || [];
-    return items
-      .filter(
-        (block) =>
-          block.type === "audio_segment" &&
-          typeof block.start_time === "number" &&
-          typeof block.end_time === "number",
-      )
-      .map((block, index) => ({
-        id: `audiobook-${index}`,
-        text: block.text || block.sentences?.join(" ") || "",
-        startTime: block.start_time as number,
-        endTime: block.end_time as number,
-        segmentIndex: index,
-      }))
-      .filter((item) => item.text.trim().length > 0);
-  }, [
-    audiobookQuery.data?.blocks,
-    normalizedSourceType,
-    podcastQuery.data?.blocks,
-  ]);
-
-  const adjustedSegments = useMemo(() => {
-    if (subtitleOffsetSeconds === 0) {
-      return segments;
-    }
-    return segments.map((segment) => {
-      const nextStart = Math.max(0, segment.startTime + subtitleOffsetSeconds);
-      const nextEnd = Math.max(
-        nextStart + 0.1,
-        segment.endTime + subtitleOffsetSeconds,
-      );
-      return {
-        ...segment,
-        startTime: nextStart,
-        endTime: nextEnd,
-      };
-    });
-  }, [segments, subtitleOffsetSeconds]);
 
   const selectedSegment = useMemo(
     () =>
@@ -398,28 +324,6 @@ export default function UnifiedPlayerRoute() {
     [adjustedSegments, selectedSegmentId],
   );
 
-  const playbackUrl = useMemo(() => {
-    if (!normalizedSourceType || !contentId) return null;
-    if (normalizedSourceType === "podcast") {
-      return normalizeAudioUrl(podcastQuery.data?.audio_url);
-    }
-
-    const normalized = normalizeAudioUrl(audiobookQuery.data?.audio_url);
-    if (normalized) return normalized;
-    return `${getApiBaseUrl()}/api/content/audiobook/${encodeURIComponent(contentId)}/audio?track=0`;
-  }, [
-    audiobookQuery.data?.audio_url,
-    contentId,
-    normalizedSourceType,
-    podcastQuery.data?.audio_url,
-  ]);
-
-  const currentAudioSeconds = audioPositionMillis / 1000;
-  const totalAudioSeconds = audioDurationMillis / 1000;
-  const playbackProgressPercent =
-    audioDurationMillis > 0
-      ? clamp((audioPositionMillis / audioDurationMillis) * 100, 0, 100)
-      : 0;
   const activeSegment = useMemo(
     () =>
       adjustedSegments.find(
@@ -444,27 +348,11 @@ export default function UnifiedPlayerRoute() {
   }, [activeSegment?.id, selectedSegment, selectedSegmentId]);
 
   useEffect(() => {
-    audioPositionSecondsRef.current = currentAudioSeconds;
-  }, [currentAudioSeconds]);
-
-  useEffect(() => {
-    audioDurationMillisRef.current = audioDurationMillis;
-  }, [audioDurationMillis]);
-
-  useEffect(() => {
-    isAudioPlayingRef.current = isAudioPlaying;
-  }, [isAudioPlaying]);
-
-  useEffect(() => {
     if (selectedWord && !inspectorOpenRef.current) {
       inspectorOpenRef.current = true;
       wasAudioPlayingBeforeInspectRef.current = isAudioPlaying;
       if (isAudioPlaying) {
-        try {
-          soundRef.current?.pause();
-        } catch {
-          // Ignore transient player teardown races while the inspector opens.
-        }
+        void pauseAudio();
       }
       return;
     }
@@ -473,382 +361,10 @@ export default function UnifiedPlayerRoute() {
       inspectorOpenRef.current = false;
       if (wasAudioPlayingBeforeInspectRef.current) {
         wasAudioPlayingBeforeInspectRef.current = false;
-        try {
-          soundRef.current?.play();
-        } catch {
-          // Ignore transient player teardown races while the inspector closes.
-        }
+        void resumeAudio();
       }
     }
-  }, [isAudioPlaying, selectedWord]);
-
-  const seekAudio = useCallback(
-    async (seconds: number, reason: "manual" | "replay" = "manual") => {
-      if (!soundRef.current) return;
-      const maxMillis = Math.max(audioDurationMillisRef.current, 1);
-      const nextMillis = clamp(seconds * 1000, 0, maxMillis);
-      setAudioPositionMillis(nextMillis);
-      audioPositionSecondsRef.current = nextMillis / 1000;
-      setIsAudioBuffering(false);
-      optimisticSeekRef.current = {
-        positionMillis: nextMillis,
-        until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
-      };
-
-      try {
-        await soundRef.current.seekTo(nextMillis / 1000);
-      } catch (seekError) {
-        optimisticSeekRef.current = null;
-        console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
-      }
-      if (reason === "manual") {
-        setActiveReplayInfo(null);
-        trackEvent({
-          event_name: "unified_player_seek",
-          module: "player",
-          action: "seek",
-          source_type: normalizedSourceType || undefined,
-          content_id: contentId,
-          position_seconds: nextMillis / 1000,
-        });
-      }
-    },
-    [contentId, normalizedSourceType],
-  );
-
-  const toggleAudioPlay = useCallback(async () => {
-    if (!soundRef.current || !normalizedSourceType || !contentId) {
-      return;
-    }
-    if (isAudioPlaying) {
-      setIsAudioPlaying(false);
-      isAudioPlayingRef.current = false;
-      setIsAudioBuffering(false);
-      optimisticPlaybackRef.current = {
-        isPlaying: false,
-        until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
-      };
-      try {
-        soundRef.current.pause();
-      } catch (pauseError) {
-        optimisticPlaybackRef.current = null;
-        setIsAudioPlaying(true);
-        isAudioPlayingRef.current = true;
-        console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
-      }
-      trackEvent({
-        event_name: "unified_player_pause",
-        module: "player",
-        action: "pause",
-        source_type: normalizedSourceType,
-        content_id: contentId,
-        position_seconds: currentAudioSeconds,
-      });
-      return;
-    }
-
-    setIsAudioPlaying(true);
-    isAudioPlayingRef.current = true;
-    setIsAudioBuffering(false);
-    optimisticPlaybackRef.current = {
-      isPlaying: true,
-      until: Date.now() + OPTIMISTIC_AUDIO_STATE_MS,
-    };
-    try {
-      soundRef.current.play();
-    } catch (playError) {
-      optimisticPlaybackRef.current = null;
-      setIsAudioPlaying(false);
-      isAudioPlayingRef.current = false;
-      console.warn("[UnifiedPlayer] Failed to play audio:", playError);
-    }
-    trackEvent({
-      event_name: "unified_player_play",
-      module: "player",
-      action: "play",
-      source_type: normalizedSourceType,
-      content_id: contentId,
-      position_seconds: currentAudioSeconds,
-    });
-  }, [contentId, currentAudioSeconds, isAudioPlaying, normalizedSourceType]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const setupAudio = async () => {
-      if (!normalizedSourceType || !contentId || !playbackUrl) {
-        setIsAudioReady(false);
-        setIsAudioBuffering(false);
-        setActiveReplayInfo(null);
-        return;
-      }
-
-      if (soundRef.current) {
-        soundStatusSubscriptionRef.current?.remove();
-        soundStatusSubscriptionRef.current = null;
-        try {
-          soundRef.current.pause();
-          soundRef.current.remove();
-        } catch {
-          // Ignore teardown races from already-removed players.
-        }
-        soundRef.current = null;
-      }
-
-      setIsAudioReady(false);
-      setAudioLoadFailed(false);
-      setIsAudioBuffering(true);
-      setAudioPositionMillis(0);
-      setAudioDurationMillis(1);
-      audioDurationMillisRef.current = 1;
-      setIsAudioPlaying(false);
-      optimisticPlaybackRef.current = null;
-      optimisticSeekRef.current = null;
-
-      try {
-        const sound = createAudioPlayer(
-          { uri: playbackUrl },
-          { updateInterval: 200 },
-        );
-        const subscription = sound.addListener(
-          "playbackStatusUpdate",
-          (status: AudioStatus) => {
-            if (!status.isLoaded) return;
-            if (cancelled) return;
-            setIsAudioReady(true);
-            const now = Date.now();
-            const playbackOverride = optimisticPlaybackRef.current;
-            if (playbackOverride) {
-              if (
-                playbackOverride.isPlaying === status.playing ||
-                now > playbackOverride.until
-              ) {
-                optimisticPlaybackRef.current = null;
-                setIsAudioPlaying(status.playing);
-                isAudioPlayingRef.current = status.playing;
-              } else {
-                setIsAudioPlaying(playbackOverride.isPlaying);
-                isAudioPlayingRef.current = playbackOverride.isPlaying;
-              }
-            } else {
-              setIsAudioPlaying(status.playing);
-              isAudioPlayingRef.current = status.playing;
-            }
-            const keepOptimisticControlState =
-              Boolean(playbackOverride && now <= playbackOverride.until) ||
-              Boolean(
-                optimisticSeekRef.current &&
-                  now <= optimisticSeekRef.current.until,
-              );
-            setIsAudioBuffering(
-              keepOptimisticControlState ? false : status.isBuffering,
-            );
-            const seekOverride = optimisticSeekRef.current;
-            const positionMillis = status.currentTime * 1000;
-            if (seekOverride) {
-              const reachedSeekTarget =
-                Math.abs(positionMillis - seekOverride.positionMillis) < 450;
-              if (reachedSeekTarget || now > seekOverride.until) {
-                optimisticSeekRef.current = null;
-                setAudioPositionMillis(positionMillis);
-                audioPositionSecondsRef.current = status.currentTime;
-              } else {
-                setAudioPositionMillis(seekOverride.positionMillis);
-                audioPositionSecondsRef.current =
-                  seekOverride.positionMillis / 1000;
-              }
-            } else {
-              setAudioPositionMillis(positionMillis);
-              audioPositionSecondsRef.current = status.currentTime;
-            }
-            const durationMillis = status.duration * 1000 || 1;
-            audioDurationMillisRef.current = durationMillis;
-            setAudioDurationMillis(durationMillis);
-          },
-        );
-
-        if (cancelled) {
-          subscription.remove();
-          try {
-            sound.pause();
-            sound.remove();
-          } catch {
-            // Ignore teardown races from already-removed players.
-          }
-          return;
-        }
-
-        soundRef.current = sound;
-        soundStatusSubscriptionRef.current = subscription;
-        setIsAudioReady(sound.isLoaded);
-        setIsAudioBuffering(!sound.isLoaded);
-      } catch {
-        if (cancelled) return;
-        setIsAudioReady(false);
-        setAudioLoadFailed(true);
-        setIsAudioBuffering(false);
-      }
-    };
-
-    void setupAudio();
-
-    return () => {
-      cancelled = true;
-      const sound = soundRef.current;
-      soundRef.current = null;
-      soundStatusSubscriptionRef.current?.remove();
-      soundStatusSubscriptionRef.current = null;
-      if (sound) {
-        try {
-          sound.pause();
-          sound.remove();
-        } catch {
-          // Ignore teardown races from already-removed players.
-        }
-      }
-    };
-  }, [contentId, normalizedSourceType, playbackUrl]);
-
-  useEffect(() => {
-    podcastSessionTrackerRef.current = null;
-    podcastSessionStartInFlightRef.current = false;
-    podcastSessionFinalizedRef.current = false;
-    podcastWasPlayingRef.current = false;
-  }, [contentId, normalizedSourceType]);
-
-  useEffect(() => {
-    if (normalizedSourceType !== "podcast" || !contentId) return;
-    const episodeId = Number(contentId);
-    if (!Number.isFinite(episodeId) || episodeId <= 0) return;
-    if (!isAudioPlaying) return;
-    if (podcastSessionFinalizedRef.current) return;
-    if (
-      podcastSessionTrackerRef.current ||
-      podcastSessionStartInFlightRef.current
-    ) {
-      return;
-    }
-
-    let cancelled = false;
-    podcastSessionStartInFlightRef.current = true;
-    const tracker = new PodcastSessionTracker({
-      episodeId,
-      listeningMode: "intensive",
-      getSnapshot: () => ({
-        positionSeconds: audioPositionSecondsRef.current || 0,
-        playbackRate: 1,
-        isPlaying: isAudioPlayingRef.current,
-      }),
-    });
-
-    void tracker
-      .start()
-      .then(() => {
-        if (cancelled) {
-          void tracker.end(false).catch(() => undefined);
-          return null;
-        }
-        podcastSessionTrackerRef.current = tracker;
-        return tracker.ingest("manual");
-      })
-      .catch((sessionError) => {
-        if (cancelled) return;
-        console.warn(
-          "[UnifiedPlayer] Failed to start podcast session:",
-          sessionError,
-        );
-      })
-      .finally(() => {
-        podcastSessionStartInFlightRef.current = false;
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [contentId, isAudioPlaying, normalizedSourceType]);
-
-  useEffect(() => {
-    if (normalizedSourceType !== "podcast" || !contentId) {
-      podcastWasPlayingRef.current = isAudioPlaying;
-      return;
-    }
-
-    const justPaused = podcastWasPlayingRef.current && !isAudioPlaying;
-    podcastWasPlayingRef.current = isAudioPlaying;
-    if (!justPaused || podcastSessionFinalizedRef.current) return;
-
-    const tracker = podcastSessionTrackerRef.current;
-    if (!tracker) return;
-    void tracker.ingest("pause").catch((sessionError) => {
-      console.warn(
-        "[UnifiedPlayer] Failed to pause podcast session:",
-        sessionError,
-      );
-    });
-  }, [contentId, isAudioPlaying, normalizedSourceType]);
-
-  useEffect(() => {
-    if (normalizedSourceType !== "podcast" || !contentId) return;
-
-    const timer = setInterval(() => {
-      if (!isAudioPlayingRef.current || podcastSessionFinalizedRef.current) {
-        return;
-      }
-      const tracker = podcastSessionTrackerRef.current;
-      if (!tracker) return;
-      void tracker.ingest("heartbeat").catch((sessionError) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to heartbeat podcast session:",
-          sessionError,
-        );
-      });
-    }, PODCAST_SESSION_HEARTBEAT_MS);
-
-    return () => {
-      clearInterval(timer);
-    };
-  }, [contentId, normalizedSourceType]);
-
-  useEffect(() => {
-    if (normalizedSourceType !== "podcast" || !contentId) return;
-    if (podcastSessionFinalizedRef.current) return;
-    if (totalAudioSeconds <= 1) return;
-
-    const reachedEnd =
-      currentAudioSeconds >= totalAudioSeconds - 0.5 && !isAudioPlaying;
-    if (!reachedEnd) return;
-
-    podcastSessionFinalizedRef.current = true;
-    const tracker = podcastSessionTrackerRef.current;
-    podcastSessionTrackerRef.current = null;
-    void tracker?.end(true).catch((sessionError) => {
-      console.warn(
-        "[UnifiedPlayer] Failed to end podcast session:",
-        sessionError,
-      );
-    });
-  }, [
-    contentId,
-    currentAudioSeconds,
-    isAudioPlaying,
-    normalizedSourceType,
-    totalAudioSeconds,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      if (normalizedSourceType !== "podcast") return;
-      if (podcastSessionFinalizedRef.current) return;
-      const tracker = podcastSessionTrackerRef.current;
-      podcastSessionTrackerRef.current = null;
-      void tracker?.end(false).catch((sessionError) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to close podcast session:",
-          sessionError,
-        );
-      });
-    };
-  }, [contentId, normalizedSourceType]);
+  }, [isAudioPlaying, pauseAudio, resumeAudio, selectedWord]);
 
   useEffect(() => {
     if (!adjustedSegments.length) return;
@@ -1241,7 +757,7 @@ export default function UnifiedPlayerRoute() {
         segment.endTime || replayStart + DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS,
       );
 
-      if (!soundRef.current) {
+      if (!hasAudioPlayer()) {
         if (normalizedSourceType === "audiobook") {
           openAudiobookPlayer(replayStart);
         } else {
@@ -1263,7 +779,7 @@ export default function UnifiedPlayerRoute() {
       });
 
       await seekAudio(replayStart, "replay");
-      soundRef.current.play();
+      await resumeAudio();
 
       trackEvent({
         event_name: "unified_player_replay_start",
@@ -1282,7 +798,9 @@ export default function UnifiedPlayerRoute() {
     [
       contentId,
       normalizedSourceType,
+      hasAudioPlayer,
       openAudiobookPlayer,
+      resumeAudio,
       seekAudio,
       unclearMarkAutoReplayCount,
     ],
@@ -1326,22 +844,19 @@ export default function UnifiedPlayerRoute() {
     }
 
     setActiveReplayInfo(null);
-    try {
-      soundRef.current?.pause();
-    } catch {
-      // Ignore transient teardown races while ending replay.
-    } finally {
+    void pauseAudio().finally(() => {
       void seekAudio(replayStart, "replay").finally(() => {
         setTimeout(() => {
           replayTransitionRef.current = false;
         }, 120);
       });
-    }
+    });
   }, [
     activeReplayInfo,
     adjustedSegments,
     currentAudioSeconds,
     isAudioPlaying,
+    pauseAudio,
     seekAudio,
   ]);
 

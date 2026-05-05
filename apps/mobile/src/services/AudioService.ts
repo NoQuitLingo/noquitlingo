@@ -1,7 +1,6 @@
 import {
   createAudioPlayer,
   setAudioModeAsync,
-  type AudioMetadata,
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
@@ -20,11 +19,7 @@ import {
 import { getInfoAsync } from "expo-file-system/legacy";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { InteractionManager, Platform } from "react-native";
-import {
-  getActiveMobilePersistenceScope,
-  migrateLegacyStorageKey,
-  resolveScopedPersistenceKey,
-} from "../lib/persistenceScope";
+import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import {
   isMedia3AudioAvailable,
@@ -37,8 +32,16 @@ import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
 } from "../features/podcast/mobileLiveCaptionController";
+import {
+  buildLockScreenMetadata,
+  buildMedia3PodcastMetadata,
+  buildPodcastMetadataFingerprint,
+  getDurationMillis,
+  getPodcastPositionStorageKey,
+  getStoredPositionSeconds,
+  normalizePlaybackRate,
+} from "./audioServiceHelpers";
 
-const DEFAULT_PODCAST_ARTIST = "LumoraLingo Podcast";
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PLAYBACK_CONFIRMATION_MS = 2000;
 const LOCK_SCREEN_OPTIONS = {
@@ -49,16 +52,6 @@ const IS_REACT_NATIVE_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 const ENABLE_ANDROID_MEDIA3_PODCAST_BACKEND = IS_REACT_NATIVE_DEV;
 const ENABLE_ANDROID_MEDIA3_PCM_TAP_CC = true;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
-
-type PodcastEpisodeMetadata = PodcastEpisode & {
-  author?: string | null;
-  feed?: {
-    image_url?: string | null;
-    title?: string | null;
-  } | null;
-  feed_title?: string | null;
-  podcast_title?: string | null;
-};
 
 class AudioService {
   private player: AudioPlayer | null = null;
@@ -214,7 +207,7 @@ class AudioService {
     const tapSession = await startMedia3Audio(
       {
         isPlaying: wasPlaying,
-        playbackRate: this.normalizePlaybackRate(store.playbackRate),
+        playbackRate: normalizePlaybackRate(store.playbackRate),
         startPositionSeconds,
         uri,
       },
@@ -312,7 +305,7 @@ class AudioService {
         );
       },
       setPlaybackRate: (rate) => {
-        tapSession.setPlaybackRate(this.normalizePlaybackRate(rate));
+        tapSession.setPlaybackRate(normalizePlaybackRate(rate));
       },
     };
   }
@@ -347,7 +340,7 @@ class AudioService {
           tapSubscription.seek?.(safeSeconds);
         },
         setPlaybackRate: (rate) => {
-          tapSubscription.setPlaybackRate?.(this.normalizePlaybackRate(rate));
+          tapSubscription.setPlaybackRate?.(normalizePlaybackRate(rate));
         },
       };
     }
@@ -410,11 +403,15 @@ class AudioService {
       (this.player || this.media3PlaybackSession)
     ) {
       if (
-        episode.image_url &&
-        episode.image_url !== store.currentEpisode.image_url
+        buildPodcastMetadataFingerprint(episode) !==
+        buildPodcastMetadataFingerprint(store.currentEpisode)
       ) {
         store.setEpisode(episode);
-        this.updateEpisodeMetadata(episode);
+        if (this.player) {
+          this.updateEpisodeMetadata(episode);
+        }
+        // Media3 currently accepts metadata only at session start; keep store
+        // metadata fresh, but do not imply native lock-screen metadata changed.
       }
       if (!store.isPlaying) {
         void this.resume();
@@ -430,7 +427,7 @@ class AudioService {
 
     // Update Store
     store.setEpisode(episode);
-    const initialDurationMillis = this.getDurationMillis(episode.duration_seconds);
+    const initialDurationMillis = getDurationMillis(episode.duration_seconds);
     const initialPositionMillis = resolvedStartPosition * 1000;
     store.setProgress(
       initialDurationMillis > 0
@@ -590,25 +587,14 @@ class AudioService {
       return false;
     }
 
-    const richEpisode = episode as PodcastEpisodeMetadata;
+    const media3Metadata = buildMedia3PodcastMetadata(episode);
     const session = await startMedia3Audio(
       {
-        artist:
-          this.cleanMetadataText(richEpisode.feed_title) ||
-          this.cleanMetadataText(richEpisode.podcast_title) ||
-          this.cleanMetadataText(richEpisode.feed?.title) ||
-          this.cleanMetadataText(richEpisode.author) ||
-          DEFAULT_PODCAST_ARTIST,
-        artworkUrl: this.normalizeLockScreenArtworkUrl(
-          this.cleanMetadataText(richEpisode.image_url) ||
-            this.cleanMetadataText(richEpisode.feed?.image_url),
-        ),
-        durationSeconds: Number(episode.duration_seconds ?? 0) || undefined,
+        ...media3Metadata,
         emitPcm: false,
         isPlaying: true,
         playbackRate,
         startPositionSeconds: resolvedStartPosition,
-        title: this.cleanMetadataText(richEpisode.title) || "Podcast Episode",
         uri,
       },
       {
@@ -642,7 +628,7 @@ class AudioService {
     this.media3PlaybackSession = session;
     this.media3PlaybackGeneration = playbackGeneration;
     this.media3PlaybackPositionSeconds = resolvedStartPosition;
-    this.media3PlaybackDurationSeconds = Number(episode.duration_seconds ?? 0) || 0;
+    this.media3PlaybackDurationSeconds = media3Metadata.durationSeconds ?? 0;
     this.currentLocalAudioUri = localAudioUri;
     this.currentPlaybackAudioUri = uri;
     this.isLoaded = true;
@@ -697,7 +683,7 @@ class AudioService {
     }
 
     try {
-      this.player.updateLockScreenMetadata(this.buildLockScreenMetadata(episode));
+      this.player.updateLockScreenMetadata(buildLockScreenMetadata(episode));
     } catch (error) {
       console.warn(
         "[AudioService] Failed to update lock screen metadata:",
@@ -788,7 +774,7 @@ class AudioService {
         if (!this.player) {
           void this.playEpisode(
             currentEpisode,
-            this.getStoredPositionSeconds(store.position),
+            getStoredPositionSeconds(store.position),
           );
         } else {
           const commandId = ++this.audioCommandId;
@@ -801,7 +787,7 @@ class AudioService {
           void this.rebuildCurrentEpisodeAfterStaleResume(
             commandId,
             player,
-            this.getStoredPositionSeconds(store.position),
+            getStoredPositionSeconds(store.position),
           );
         }
       }
@@ -883,7 +869,7 @@ class AudioService {
   }
 
   async setRate(rate: number) {
-    const safeRate = this.normalizePlaybackRate(rate);
+    const safeRate = normalizePlaybackRate(rate);
     usePodcastStore.getState().setRate(safeRate);
     useSettingsStore.getState().setPodcastSpeed(safeRate);
 
@@ -986,16 +972,6 @@ class AudioService {
     return id;
   }
 
-  private async getPodcastPositionStorageKey(episodeId: number) {
-    const legacyKey = `podcast_position_${episodeId}`;
-    const scopedKey = await resolveScopedPersistenceKey(
-      "mobile:podcast:position",
-      episodeId,
-    );
-    await migrateLegacyStorageKey(scopedKey, legacyKey);
-    return scopedKey;
-  }
-
   private onPlaybackStatusUpdate = async (
     status: AudioStatus,
     player = this.player,
@@ -1012,7 +988,7 @@ class AudioService {
     if (status.isLoaded) {
       const wasPlaying = store.isPlaying;
       const reportedPositionMillis = status.currentTime * 1000;
-      const reportedDurationMillis = this.getDurationMillis(status.duration);
+      const reportedDurationMillis = getDurationMillis(status.duration);
       const fallbackDurationMillis = store.duration > 1 ? store.duration : 0;
       const knownDurationMillis = reportedDurationMillis || fallbackDurationMillis;
       const positionMillis = knownDurationMillis
@@ -1187,25 +1163,14 @@ class AudioService {
   }
 
   private getPreferredPlaybackRate() {
-    const storeRate = this.normalizePlaybackRate(
+    const storeRate = normalizePlaybackRate(
       usePodcastStore.getState().playbackRate,
     );
     if (storeRate !== 1) {
       return storeRate;
     }
 
-    return this.normalizePlaybackRate(useSettingsStore.getState().podcastSpeed);
-  }
-
-  private normalizePlaybackRate(rate: number) {
-    if (!Number.isFinite(rate)) return 1;
-    return Math.min(2, Math.max(0.5, rate));
-  }
-
-  private getStoredPositionSeconds(positionMillis: number) {
-    return Number.isFinite(positionMillis) && positionMillis > 0
-      ? positionMillis / 1000
-      : undefined;
+    return normalizePlaybackRate(useSettingsStore.getState().podcastSpeed);
   }
 
   private applyPlaybackRate(player: AudioPlayer, rate: number) {
@@ -1259,7 +1224,7 @@ class AudioService {
     }
 
     const playerPositionSeconds = this.getPlayerPositionSeconds(player);
-    const storedPositionSeconds = this.getStoredPositionSeconds(store.position);
+    const storedPositionSeconds = getStoredPositionSeconds(store.position);
     const startPosition =
       preferredStartPosition ??
       (playerPositionSeconds > 0 ? playerPositionSeconds : storedPositionSeconds);
@@ -1292,11 +1257,6 @@ class AudioService {
     if (!this.pendingSyncTimer) return;
     clearTimeout(this.pendingSyncTimer);
     this.pendingSyncTimer = null;
-  }
-
-  private getDurationMillis(durationSeconds: unknown) {
-    const seconds = Number(durationSeconds ?? 0);
-    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
   }
 
   private getEffectiveIsPlaying(statusIsPlaying: boolean) {
@@ -1342,7 +1302,7 @@ class AudioService {
     positionSeconds: number,
   ) {
     if (!episode) return;
-    this.getPodcastPositionStorageKey(episode.id)
+    getPodcastPositionStorageKey(episode.id)
       .then((storageKey) =>
         AsyncStorage.setItem(storageKey, positionSeconds.toString()),
       )
@@ -1356,7 +1316,7 @@ class AudioService {
     try {
       player.setActiveForLockScreen(
         true,
-        this.buildLockScreenMetadata(episode),
+        buildLockScreenMetadata(episode),
         LOCK_SCREEN_OPTIONS,
       );
     } catch (error) {
@@ -1387,43 +1347,6 @@ class AudioService {
   private getPlayerDurationSeconds(player: AudioPlayer) {
     const duration = player.currentStatus?.duration ?? player.duration;
     return Number.isFinite(duration) ? Math.max(0, duration) : 0;
-  }
-
-  private buildLockScreenMetadata(episode: PodcastEpisode): AudioMetadata {
-    const richEpisode = episode as PodcastEpisodeMetadata;
-    const artworkUrl = this.normalizeLockScreenArtworkUrl(
-      this.cleanMetadataText(richEpisode.image_url) ||
-        this.cleanMetadataText(richEpisode.feed?.image_url),
-    );
-    const metadata: AudioMetadata = {
-      albumTitle: "Podcast",
-      artist:
-        this.cleanMetadataText(richEpisode.feed_title) ||
-        this.cleanMetadataText(richEpisode.podcast_title) ||
-        this.cleanMetadataText(richEpisode.feed?.title) ||
-        this.cleanMetadataText(richEpisode.author) ||
-        DEFAULT_PODCAST_ARTIST,
-      title: this.cleanMetadataText(richEpisode.title) || "Podcast Episode",
-    };
-
-    if (artworkUrl) {
-      metadata.artworkUrl = artworkUrl;
-    }
-
-    return metadata;
-  }
-
-  private cleanMetadataText(value?: string | null) {
-    const trimmed = value?.trim();
-    return trimmed || undefined;
-  }
-
-  private normalizeLockScreenArtworkUrl(value?: string | null) {
-    const trimmed = value?.trim();
-    if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
-      return undefined;
-    }
-    return trimmed;
   }
 
   private async syncSession(
@@ -1505,7 +1428,7 @@ class AudioService {
       seq: this.sessionSeq,
       client_ts_ms: Date.now(),
       position_seconds: Math.max(0, position),
-      playback_rate: this.normalizePlaybackRate(
+      playback_rate: normalizePlaybackRate(
         usePodcastStore.getState().playbackRate,
       ),
       is_playing: isPlaying,

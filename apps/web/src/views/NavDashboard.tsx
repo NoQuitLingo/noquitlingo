@@ -9,8 +9,6 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sourcesApi, type SourceDiscoverItem } from "@lumoralingo/api";
 import {
-  canOpenSentenceStudySourceMode,
-  getContinueDisplayText,
   hasSentenceStudyCapableUnits,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
@@ -22,11 +20,7 @@ import {
   ChevronRight,
   Headphones,
   Loader2,
-  Play,
   Radio,
-  Subtitles,
-  Target,
-  TextSelect,
 } from "lucide-react";
 
 import {
@@ -48,7 +42,6 @@ import MarqueeDiscoverRail, {
   type MarqueeSubscribePayload,
 } from "../components/nav/MarqueeDiscoverRail";
 import NavNoHistoryTaskHero from "../components/nav/NavNoHistoryTaskHero";
-import { resolveCoverImageUrl } from "../utils/mediaUrl";
 import { getNoHistoryPrimaryPath } from "../utils/navNoHistoryRouting";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
@@ -65,147 +58,31 @@ import {
   CoverCard,
   CoverArtwork,
   elevatedCardClass,
-  titleGlyph,
   withTone,
 } from "./navDashboard/coverCard";
-
-type DashboardView = "home" | "collection" | "source";
-type CollectionId = "reading" | "podcast" | "audiobook";
-type SourceType = "epub" | "podcast" | "audiobook";
-
-type SubscriptionSourceType = "reading" | "podcast" | "audiobook";
-
-interface SubscriptionItem {
-  subscription_id: number;
-  source_id: string;
-  source_type: SubscriptionSourceType;
-  title: string;
-  cover_url?: string | null;
-  summary?: string | null;
-}
-
-interface ShelfItem {
-  item_db_id: number;
-  item_id: string;
-  title: string;
-  cover_url?: string | null;
-  summary?: string | null;
-}
-
-interface DownloadItem {
-  item_db_id: number;
-  status: string;
-}
-
-interface EpubCatalogItem {
-  id?: string;
-  filename?: string;
-  thumbnail_url?: string | null;
-}
-
-interface UnitItem {
-  source_id: string;
-  sentence_count?: number;
-  capabilities?: { supports_sentence_study?: boolean };
-  status?: "not_started" | "in_progress" | "completed";
-  content_progress?: {
-    anchor?: { kind: "sentence" | "page"; index: number } | null;
-    current_index?: number | null;
-    total?: number | null;
-    updated_at?: string | null;
-  };
-}
-
-interface PodcastFeedItem {
-  id: number;
-  title?: string;
-  image_url?: string | null;
-  description?: string | null;
-  episode_count?: number;
-}
-
-interface PodcastTrendingRaw {
-  itunes_id: number;
-  title?: string;
-  author?: string;
-  genre?: string;
-  episode_count: number;
-  rss_url?: string;
-  artwork_url?: string;
-  is_subscribed?: boolean;
-}
-
-interface ContinueApiItem {
-  id: string;
-  source_type: "epub" | "podcast" | "audiobook";
-  content_id: string;
-  source_id?: string;
-  mode:
-    | "reading"
-    | "sentence_study"
-    | "podcast_normal"
-    | "podcast_intensive"
-    | "audiobook_casual"
-    | "audiobook_timeline";
-  title: string;
-  subtitle?: string;
-  chapter_title?: string | null;
-  cover_image_url?: string | null;
-  progress_percent?: number | null;
-  updated_at?: string | null;
-  path: string;
-  source_collection_id?: CollectionId;
-  source_card_id?: string;
-}
-
-interface SourceCard {
-  id: string;
-  sourceType: SourceType;
-  itemId: string;
-  collectionId: CollectionId;
-  title: string;
-  subtitle: string;
-  summary: string;
-  stat: string;
-  coverGlyph: string;
-  coverTone: string;
-  coverImage?: string;
-}
-
-interface ContinueItem {
-  id: string;
-  title: string;
-  type: string;
-  subtitle: string;
-  modeBadge?: string;
-  chapterBadge?: string;
-  progress?: number;
-  coverGlyph: string;
-  coverTone: string;
-  coverImage?: string;
-  actionText: string;
-  path: string;
-  icon: ComponentType<{ className?: string }>;
-  sourceCollectionId?: CollectionId;
-  sourceId?: string;
-}
-
-interface LearningMode {
-  id: string;
-  title: string;
-  description: string;
-  path: string;
-  icon: ComponentType<{ className?: string }>;
-}
-
-interface EpubDetail {
-  loading: boolean;
-  resumeSourceId: string | null;
-  resumeStudySourceId: string | null;
-  hasSentenceStudyUnits: boolean;
-  chapterCount: number;
-  studiedCount: number;
-}
+import { buildContinueItems } from "./navDashboard/continueItems";
+import {
+  buildCollectionSources,
+  buildEpubCoverMap,
+  safeTitle,
+} from "./navDashboard/sourceCards";
+import { buildSourceModes } from "./navDashboard/sourceModes";
+import type {
+  CollectionId,
+  ContinueApiItem,
+  ContinueItem,
+  DashboardView,
+  DownloadItem,
+  EpubCatalogItem,
+  EpubDetail,
+  LearningMode,
+  PodcastFeedItem,
+  PodcastTrendingRaw,
+  ShelfItem,
+  SourceCard,
+  SubscriptionItem,
+  UnitItem,
+} from "./navDashboard/types";
 
 const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
 const SHELF_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -242,12 +119,6 @@ const COLLECTION_META: Record<
     description: "原生音频或时间轴字幕统一在来源内切换。",
     icon: Headphones,
   },
-};
-
-const safeTitle = (value: unknown, fallback = "Untitled") => {
-  if (typeof value !== "string") return fallback;
-  const trimmed = value.trim();
-  return trimmed || fallback;
 };
 
 const mergeShelfItemsWithCoverPayload = (
@@ -292,26 +163,6 @@ const mergeShelfItemsWithCoverPayload = (
   });
 
   return changed ? merged : currentItems;
-};
-
-const buildEpubCoverMap = (
-  catalogItems: EpubCatalogItem[],
-): Record<string, string> => {
-  const coverMap: Record<string, string> = {};
-  for (const item of catalogItems) {
-    if (!item || typeof item !== "object") continue;
-    const key =
-      typeof item.filename === "string" && item.filename.trim()
-        ? item.filename.trim()
-        : typeof item.id === "string" && item.id.trim()
-          ? item.id.trim()
-          : "";
-    const thumb = resolveCoverImageUrl(item.thumbnail_url) || "";
-    if (key && thumb) {
-      coverMap[key] = thumb;
-    }
-  }
-  return coverMap;
 };
 
 export default function NavDashboard() {
@@ -778,119 +629,14 @@ export default function NavDashboard() {
   }, []);
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
-    const downloadStatusByItemId = new Map<number, string>();
-    for (const item of downloads) {
-      if (
-        typeof item.item_db_id === "number" &&
-        typeof item.status === "string" &&
-        item.status.trim()
-      ) {
-        downloadStatusByItemId.set(item.item_db_id, item.status.trim());
-      }
-    }
-
-    const readingCandidates = subscriptions
-      .filter((sub) => sub.source_type === "reading")
-      .flatMap((sub, subIndex) => {
-        const isBuiltinLocal = sub.source_id.startsWith("builtin:");
-        const shelf = (shelfBySubscription[sub.subscription_id] || []).filter(
-          (item) => {
-            if (isBuiltinLocal) return true;
-            const status = downloadStatusByItemId.get(item.item_db_id);
-            return status === "completed";
-          },
-        );
-        return shelf.map((item, itemIndex) => {
-          const itemId = item.item_id;
-          const detail = epubDetails[itemId];
-          return {
-            id: `epub:${sub.subscription_id}:${itemId}`,
-            sourceType: "epub" as const,
-            itemId,
-            collectionId: "reading" as const,
-            title: safeTitle(item.title),
-            subtitle: safeTitle(sub.title, "EPUB source"),
-            summary:
-              item.summary ||
-              "可在书内按章节选择文章，支持 Reading 与 Sentence Study。",
-            stat: detail
-              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-              : "Tap to load chapter stats",
-            coverGlyph: titleGlyph(item.title),
-            coverTone: withTone(subIndex + itemIndex),
-            coverImage:
-              resolveCoverImageUrl(item.cover_url) ||
-              epubCoverByItemId[itemId] ||
-              undefined,
-            isBuiltinLocal,
-          };
-        });
-      });
-
-    const readingByItemId = new Map<
-      string,
-      SourceCard & { isBuiltinLocal: boolean }
-    >();
-    for (const candidate of readingCandidates) {
-      const existing = readingByItemId.get(candidate.itemId);
-      if (!existing) {
-        readingByItemId.set(candidate.itemId, candidate);
-        continue;
-      }
-
-      const existingScore =
-        (existing.coverImage ? 2 : 0) + (existing.isBuiltinLocal ? 1 : 0);
-      const candidateScore =
-        (candidate.coverImage ? 2 : 0) + (candidate.isBuiltinLocal ? 1 : 0);
-      if (candidateScore > existingScore) {
-        readingByItemId.set(candidate.itemId, candidate);
-      }
-    }
-    const readingSources = Array.from(readingByItemId.values()).map(
-      ({ isBuiltinLocal: _isBuiltinLocal, ...source }) => source,
-    );
-
-    const podcastSources = podcastFeeds.map((feed, index) => ({
-      id: `podcast:feed:${feed.id}`,
-      sourceType: "podcast" as const,
-      itemId: String(feed.id),
-      collectionId: "podcast" as const,
-      title: safeTitle(feed.title, "Podcast"),
-      subtitle: "Podcast channel",
-      summary: feed.description || "进入来源后选择剧集，精听模式支持转录字幕。",
-      stat:
-        typeof feed.episode_count === "number"
-          ? `${feed.episode_count} episodes`
-          : "Subscribed",
-      coverGlyph: titleGlyph(feed.title),
-      coverTone: withTone(index + 1),
-      coverImage: resolveCoverImageUrl(feed.image_url),
-    }));
-
-    const audiobookSources = subscriptions
-      .filter((sub) => sub.source_type === "audiobook")
-      .flatMap((sub, subIndex) => {
-        const shelf = shelfBySubscription[sub.subscription_id] || [];
-        return shelf.map((item, itemIndex) => ({
-          id: `audiobook:${sub.subscription_id}:${item.item_id}`,
-          sourceType: "audiobook" as const,
-          itemId: item.item_id,
-          collectionId: "audiobook" as const,
-          title: safeTitle(item.title),
-          subtitle: safeTitle(sub.title, "Audiobook"),
-          summary: item.summary || "有字幕可直接时间轴精听，缺字幕可补生成。",
-          stat: "Ready",
-          coverGlyph: titleGlyph(item.title),
-          coverTone: withTone(subIndex + itemIndex + 2),
-          coverImage: resolveCoverImageUrl(item.cover_url),
-        }));
-      });
-
-    return {
-      reading: readingSources,
-      podcast: podcastSources,
-      audiobook: audiobookSources,
-    };
+    return buildCollectionSources({
+      downloads,
+      epubCoverByItemId,
+      epubDetails,
+      podcastFeeds,
+      shelfBySubscription,
+      subscriptions,
+    });
   }, [
     downloads,
     epubCoverByItemId,
@@ -996,68 +742,7 @@ export default function NavDashboard() {
   }, [activeEpubSourceItemId, ensureEpubDetail]);
 
   const continueItems = useMemo<ContinueItem[]>(() => {
-    return continueRecords.map((record, index) => {
-      let icon: ComponentType<{ className?: string }> = Target;
-      if (record.mode === "podcast_normal") icon = Radio;
-      else if (record.mode === "podcast_intensive") icon = Subtitles;
-      else if (record.mode === "audiobook_timeline") icon = Subtitles;
-      else if (record.mode === "audiobook_casual") icon = Headphones;
-      else if (record.mode === "reading") icon = BookOpen;
-
-      const typeLabel =
-        record.source_type === "epub"
-          ? "Reading"
-          : record.source_type === "podcast"
-            ? "Podcast"
-            : "Audiobook";
-
-      const modeBadge =
-        record.mode === "sentence_study"
-          ? "Sentence"
-          : record.mode === "podcast_intensive"
-            ? "Intensive"
-            : record.mode === "audiobook_timeline"
-              ? "Timeline"
-              : record.mode === "audiobook_casual"
-                ? "Casual"
-                : undefined;
-
-      let chapterBadge: string | undefined;
-      if (
-        record.source_type === "epub" &&
-        typeof record.source_id === "string"
-      ) {
-        const parts = record.source_id.split(":");
-        if (parts.length >= 3) {
-          const rawIndex = Number(parts[2]);
-          if (Number.isFinite(rawIndex) && rawIndex >= 0) {
-            chapterBadge = `Ch ${Math.floor(rawIndex) + 1}`;
-          }
-        }
-      }
-
-      const displayText = getContinueDisplayText(record);
-
-      return {
-        id: record.id,
-        title: displayText.title,
-        type: typeLabel,
-        subtitle: displayText.subtitle,
-        modeBadge,
-        chapterBadge,
-        ...(typeof record.progress_percent === "number"
-          ? { progress: Math.max(0, Math.min(100, record.progress_percent)) }
-          : {}),
-        coverGlyph: titleGlyph(record.title),
-        coverTone: withTone(index + 1),
-        coverImage: resolveCoverImageUrl(record.cover_image_url),
-        actionText: "Continue",
-        path: record.path,
-        icon,
-        sourceCollectionId: record.source_collection_id,
-        sourceId: record.source_card_id,
-      };
-    });
+    return buildContinueItems(continueRecords);
   }, [continueRecords]);
 
   const hasSourceData = sourcesLoaded;
@@ -1281,79 +966,7 @@ export default function NavDashboard() {
   );
 
   const sourceModes = useMemo<LearningMode[]>(() => {
-    if (!activeSource) return [];
-
-    if (activeSource.sourceType === "epub") {
-      const detail = epubDetails[activeSource.itemId];
-      const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
-      return [
-        {
-          id: "reading",
-          title: "Immersive Reading",
-          description: "先进入该书文章列表，再选择具体章节开始阅读。",
-          path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
-          icon: TextSelect,
-        },
-        ...(canOpenSentenceStudy
-          ? [
-              {
-                id: "sentence-study",
-                title: "Sentence Mastery",
-                description: "先进入章节列表，逐句拆解学习。",
-                path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
-                icon: Target,
-              },
-            ]
-          : []),
-        ...(detail?.resumeStudySourceId
-          ? [
-              {
-                id: "resume-last",
-                title: "Resume Last Chapter",
-                description: "直接回到最近学习章节。",
-                path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
-                icon: Play,
-              },
-            ]
-          : []),
-      ];
-    }
-
-    if (activeSource.sourceType === "podcast") {
-      return [
-        {
-          id: "channel-feed",
-          title: "Channel Feed",
-          description: "进入来源频道，选择剧集播放。",
-          path: `/podcast/feed/${activeSource.itemId}`,
-          icon: Radio,
-        },
-        {
-          id: "intensive-listening",
-          title: "Interactive Transcript",
-          description: "精听模式；缺字幕可在剧集详情转录。",
-          path: `/podcast/feed/${activeSource.itemId}`,
-          icon: Subtitles,
-        },
-      ];
-    }
-
-    return [
-      {
-        id: "audiobook-player",
-        title: "Casual Listening",
-        description: "进入有声书播放页，按章节听读。",
-        path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
-        icon: Headphones,
-      },
-      {
-        id: "timeline-study",
-        title: "Timeline Subtitle Study",
-        description: "时间轴字幕精听；缺字幕可生成转录。",
-        path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
-        icon: Subtitles,
-      },
-    ];
+    return buildSourceModes({ activeSource, epubDetails });
   }, [activeSource, epubDetails]);
 
   const isPodcastCollectionView =

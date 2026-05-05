@@ -1,0 +1,139 @@
+import type { ComponentType } from "react";
+
+export type DashboardView = "home" | "collection" | "source";
+export type CollectionId = "reading" | "podcast" | "audiobook";
+export type SourceType = "epub" | "podcast" | "audiobook";
+
+export type SubscriptionSourceType = "reading" | "podcast" | "audiobook";
+
+export interface SubscriptionItem {
+  subscription_id: number;
+  source_id: string;
+  source_type: SubscriptionSourceType;
+  title: string;
+  cover_url?: string | null;
+  summary?: string | null;
+}
+
+export interface ShelfItem {
+  item_db_id: number;
+  item_id: string;
+  title: string;
+  cover_url?: string | null;
+  summary?: string | null;
+}
+
+export interface DownloadItem {
+  item_db_id: number;
+  status: string;
+}
+
+export interface EpubCatalogItem {
+  id?: string;
+  filename?: string;
+  thumbnail_url?: string | null;
+}
+
+export interface UnitItem {
+  source_id: string;
+  sentence_count?: number;
+  capabilities?: { supports_sentence_study?: boolean };
+  status?: "not_started" | "in_progress" | "completed";
+  content_progress?: {
+    anchor?: { kind: "sentence" | "page"; index: number } | null;
+    current_index?: number | null;
+    total?: number | null;
+    updated_at?: string | null;
+  };
+}
+
+export interface PodcastFeedItem {
+  id: number;
+  title?: string;
+  image_url?: string | null;
+  description?: string | null;
+  episode_count?: number;
+}
+
+export interface PodcastTrendingRaw {
+  itunes_id: number;
+  title?: string;
+  author?: string;
+  genre?: string;
+  episode_count: number;
+  rss_url?: string;
+  artwork_url?: string;
+  is_subscribed?: boolean;
+}
+
+export interface ContinueApiItem {
+  id: string;
+  source_type: "epub" | "podcast" | "audiobook";
+  content_id: string;
+  source_id?: string;
+  mode:
+    | "reading"
+    | "sentence_study"
+    | "podcast_normal"
+    | "podcast_intensive"
+    | "audiobook_casual"
+    | "audiobook_timeline";
+  title: string;
+  subtitle?: string;
+  chapter_title?: string | null;
+  cover_image_url?: string | null;
+  progress_percent?: number | null;
+  updated_at?: string | null;
+  path: string;
+  source_collection_id?: CollectionId;
+  source_card_id?: string;
+}
+
+export interface SourceCard {
+  id: string;
+  sourceType: SourceType;
+  itemId: string;
+  collectionId: CollectionId;
+  title: string;
+  subtitle: string;
+  summary: string;
+  stat: string;
+  coverGlyph: string;
+  coverTone: string;
+  coverImage?: string;
+}
+
+export interface ContinueItem {
+  id: string;
+  title: string;
+  type: string;
+  subtitle: string;
+  modeBadge?: string;
+  chapterBadge?: string;
+  progress?: number;
+  coverGlyph: string;
+  coverTone: string;
+  coverImage?: string;
+  actionText: string;
+  path: string;
+  icon: ComponentType<{ className?: string }>;
+  sourceCollectionId?: CollectionId;
+  sourceId?: string;
+}
+
+export interface LearningMode {
+  id: string;
+  title: string;
+  description: string;
+  path: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+export interface EpubDetail {
+  loading: boolean;
+  resumeSourceId: string | null;
+  resumeStudySourceId: string | null;
+  hasSentenceStudyUnits: boolean;
+  chapterCount: number;
+  studiedCount: number;
+}

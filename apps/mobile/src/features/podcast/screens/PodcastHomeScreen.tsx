@@ -79,53 +79,22 @@ import {
   PodcastDiscoveryCard,
   type PodcastCardItem,
 } from "../PodcastCards";
+import {
+  filterRecentlyPlayedItems,
+  formatClockTime,
+  formatDownloadSize,
+  getRecentlyPlayedProgressPercent,
+  groupFavoritesByFeed,
+  normalizeRecentlyPlayedItems,
+  normalizeTopTab,
+  readStringParam,
+  sortFavoritesByFavoriteTime,
+  type PodcastTopTab,
+  type RecentlyPlayedItem,
+} from "../podcastHomeHelpers";
 import { colorTokens } from "../../../styles/tokens";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { statusToViewStyle } from "../../../styles/status";
-
-type PodcastTopTab =
-  | "library"
-  | "search"
-  | "downloads"
-  | "favorites"
-  | "playlists";
-
-const readStringParam = (value: string | string[] | undefined) => {
-  if (Array.isArray(value)) {
-    return value[0] ?? "";
-  }
-  return value ?? "";
-};
-
-const normalizeTopTab = (value: string): PodcastTopTab => {
-  switch (value) {
-    case "search":
-    case "downloads":
-    case "favorites":
-    case "playlists":
-      return value;
-    default:
-      return "library";
-  }
-};
-
-interface RecentlyPlayedItem {
-  episode: {
-    id: number;
-    title: string;
-    duration_seconds?: number;
-    image_url?: string;
-    position_seconds?: number;
-    progress_percent?: number | null;
-    is_finished?: boolean;
-  };
-  feed: {
-    id: number;
-    title: string;
-    image_url?: string;
-  };
-  last_played_at?: string | null;
-}
 
 const styles = StyleSheet.create({
   shadowSoft: {
@@ -180,20 +149,6 @@ const topTabMeta: Array<{
   { key: "favorites", label: "Favorites", Icon: Heart },
   { key: "playlists", label: "Playlists", Icon: ListMusic },
 ];
-
-const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
-const formatClockTime = (seconds: number) => {
-  if (!seconds || !Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-};
-
-const getProgressPercent = (position: number, duration: number) => {
-  if (!duration || duration <= 0) return 0;
-  return Math.min(100, Math.round((position / duration) * 1000) / 10);
-};
 
 export function PodcastHomeScreen() {
   const router = useRouter();
@@ -314,11 +269,7 @@ export function PodcastHomeScreen() {
   );
 
   const sortedByFavoriteTime = useMemo(() => {
-    return [...favoriteItems].sort((a, b) => {
-      const left = a.favorited_at ? Date.parse(a.favorited_at) : 0;
-      const right = b.favorited_at ? Date.parse(b.favorited_at) : 0;
-      return right - left;
-    });
+    return sortFavoritesByFavoriteTime(favoriteItems);
   }, [favoriteItems]);
 
   const favoriteEpisodeIdSet = useMemo(
@@ -332,40 +283,8 @@ export function PodcastHomeScreen() {
   );
 
   const groupedByFeed = useMemo(() => {
-    const groups = new Map<
-      number,
-      {
-        title: string;
-        latestFavoritedAt: number;
-        data: (typeof favoriteItems)[number][];
-      }
-    >();
-
-    for (const item of sortedByFavoriteTime) {
-      const favoritedAt = item.favorited_at ? Date.parse(item.favorited_at) : 0;
-      const group = groups.get(item.feed.id);
-      if (!group) {
-        groups.set(item.feed.id, {
-          title: item.feed.title,
-          latestFavoritedAt: favoritedAt,
-          data: [item],
-        });
-        continue;
-      }
-
-      group.data.push(item);
-      group.latestFavoritedAt = Math.max(group.latestFavoritedAt, favoritedAt);
-    }
-
-    return [...groups.entries()]
-      .map(([feedId, group]) => ({ feedId, ...group }))
-      .sort((a, b) => {
-        if (b.latestFavoritedAt !== a.latestFavoritedAt) {
-          return b.latestFavoritedAt - a.latestFavoritedAt;
-        }
-        return a.title.localeCompare(b.title);
-      });
-  }, [favoriteItems, sortedByFavoriteTime]);
+    return groupFavoritesByFeed(favoriteItems);
+  }, [favoriteItems]);
 
   const loadPlaylists = useCallback(async () => {
     const data = await getPlaylists();
@@ -405,40 +324,9 @@ export function PodcastHomeScreen() {
     try {
       setRecentlyPlayedLoading(true);
       const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
-      const list = Array.isArray(payload) ? payload : [];
-      const normalized = list
-        .map((item) => {
-          const candidate = item as Partial<RecentlyPlayedItem>;
-          if (!candidate.episode || !candidate.feed || !candidate.episode.id) {
-            return null;
-          }
-          return {
-            episode: {
-              id: candidate.episode.id,
-              title: candidate.episode.title || `Episode ${candidate.episode.id}`,
-              duration_seconds: candidate.episode.duration_seconds,
-              image_url: candidate.episode.image_url,
-              position_seconds: candidate.episode.position_seconds || 0,
-              progress_percent: candidate.episode.progress_percent,
-              is_finished: candidate.episode.is_finished,
-            },
-            feed: {
-              id: candidate.feed.id,
-              title: candidate.feed.title || "Unknown Feed",
-              image_url: candidate.feed.image_url,
-            },
-            last_played_at: candidate.last_played_at,
-          } satisfies RecentlyPlayedItem;
-        })
-        .filter((item) => Boolean(item)) as RecentlyPlayedItem[];
-
-      const filtered = normalized.filter((item) => {
-          const duration = item.episode.duration_seconds || 0;
-          if (!duration) return true;
-          const remaining = Math.max(0, duration - (item.episode.position_seconds || 0));
-          return remaining > 3;
-        });
-      setRecentlyPlayed(filtered);
+      setRecentlyPlayed(
+        filterRecentlyPlayedItems(normalizeRecentlyPlayedItems(payload)),
+      );
     } catch {
       setRecentlyPlayed([]);
     } finally {
@@ -756,10 +644,7 @@ export function PodcastHomeScreen() {
                 {recentlyPlayed.map((item) => {
                   const position = item.episode.position_seconds || 0;
                   const duration = item.episode.duration_seconds || 0;
-                  const progress =
-                    typeof item.episode.progress_percent === "number"
-                      ? Math.min(100, Math.max(0, item.episode.progress_percent))
-                      : getProgressPercent(position, duration);
+                  const progress = getRecentlyPlayedProgressPercent(item.episode);
                   const remaining = Math.max(0, duration - position);
 
                   return (
@@ -1043,7 +928,7 @@ export function PodcastHomeScreen() {
                       {item.episode.title}
                     </Text>
                     <Text className="mt-1 text-text-muted text-xs">
-                      {formatSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
+                      {formatDownloadSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
                     </Text>
                   </View>
 

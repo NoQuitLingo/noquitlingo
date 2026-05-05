@@ -11,13 +11,11 @@ import {
   RefreshCw,
   Trash2,
   Loader2,
-  Clock,
   Headphones,
   Rss,
   ExternalLink,
   Download,
   CheckCircle2,
-  MinusCircle,
   AlertCircle,
   CloudOff,
   HardDrive,
@@ -32,9 +30,7 @@ import * as podcastApi from "../../api/podcast";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
-import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
-import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   shouldShowSwipeHint,
   type SwipeAction,
@@ -67,6 +63,8 @@ import {
   type EpisodeProgressFilter,
 } from "./podcastFeedProgressFilter";
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
+import PodcastEpisodeListItem from "./PodcastEpisodeListItem";
+import { getEmptyEpisodeMessage, getErrorMessage } from "./podcastFeedFormat";
 
 interface PodcastFeed {
   id: number;
@@ -144,11 +142,6 @@ interface PodcastContextValue {
   finishedEpisodes: Set<number>;
 }
 
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
-
 const PODCAST_ACCESS_COUNT_KEY = "podcast_access_count";
 
 function incrementPodcastAccess(feedId: number): void {
@@ -160,37 +153,6 @@ function incrementPodcastAccess(feedId: number): void {
   } catch {
     // Ignore localStorage errors
   }
-}
-
-function formatDuration(seconds: number | null | undefined) {
-  if (!seconds) return "";
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) {
-    return `${hours}h ${mins}m`;
-  }
-  return `${mins} min`;
-}
-
-function formatDate(dateStr: string | null | undefined) {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatFileSize(bytes: number | null | undefined) {
-  if (!bytes) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (bytes >= 1024 && i < units.length - 1) {
-    bytes /= 1024;
-    i++;
-  }
-  return `${bytes.toFixed(1)} ${units[i]}`;
 }
 
 export default function PodcastFeedDetailView() {
@@ -769,13 +731,10 @@ export default function PodcastFeedDetailView() {
       progressFilter,
     ],
   );
-  const emptyEpisodeMessage = episodeQuery
-    ? "No episodes match this keyword."
-    : progressFilter === "unfinished"
-      ? "No unfinished episodes in this feed."
-      : progressFilter === "finished"
-        ? "No finished episodes in this feed."
-        : "No episodes available in this feed.";
+  const emptyEpisodeMessage = getEmptyEpisodeMessage(
+    episodeQuery,
+    progressFilter,
+  );
   const dismissTranscriptActionHint = useCallback(() => {
     dismissTranscriptLongPressHint();
     setShowTranscriptActionHint(false);
@@ -1571,170 +1530,47 @@ export default function PodcastFeedDetailView() {
               ];
 
               return (
-                <div
+                <PodcastEpisodeListItem
                   key={episode.id}
-                  ref={(node) => {
+                  episode={episode}
+                  feedImageUrl={feed.image_url}
+                  itemRef={(node) => {
                     if (node) {
                       episodeCardRefs.current.set(episode.id, node);
                     } else {
                       episodeCardRefs.current.delete(episode.id);
                     }
                   }}
-                >
-                  <EpisodeSwipeCard
-                    episodeId={episode.id}
-                    actions={mobileActions}
-                    expandedId={swipedEpisodeId}
-                    onExpandedChange={setSwipedEpisodeId}
-                    showSwipeHint={showSwipeHint}
-                    swipeHintText="Swipe left for quick actions"
-                    className={`${
-                      isCurrentEpisode
-                        ? "bg-accent-primary/10 border-accent-primary/30 shadow-[0_0_30px_rgba(var(--color-accent-primary-rgb),0.1)]"
-                        : isFinished
-                          ? "bg-bg-elevated/70 border-border/60 opacity-60 hover:opacity-100"
-                          : "bg-bg-surface/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-bg-surface"
-                    } border`}
-                  >
-                    <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
-                      <PodcastCoverPlayButton
-                        imageUrl={episode.image_url || feed.image_url}
-                        isCurrent={isCurrentEpisode}
-                        isPlaying={isCurrentEpisode && isPlaying}
-                        isLoading={isCurrentEpisode && isLoading}
-                        isFinished={isFinished}
-                        onClick={() => handlePlayEpisode(episode)}
-                        sizeClassName="w-10 h-10 sm:w-12 sm:h-12"
-                        iconClassName="w-4 h-4 sm:w-5 sm:h-5"
-                        fallbackIconClassName="w-4 h-4"
-                      />
-
-                      <div className="flex-1 min-w-0 py-1">
-                        <h3
-                          className={`text-sm sm:text-base font-medium line-clamp-3 mb-1.5 transition-colors leading-snug ${
-                            isCurrentEpisode
-                              ? "text-accent-primary"
-                              : isFinished
-                                ? "text-text-muted line-through decoration-semantic-success/40"
-                                : "text-text-primary group-hover:text-accent-primary/80"
-                          }`}
-                          title={episode.title}
-                        >
-                          {episode.title}
-                          {isOffline && (
-                            <CloudOff className="inline-block w-3 h-3 ml-1.5 text-semantic-success" />
-                          )}
-                        </h3>
-                        <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
-                          {episode.published_at && (
-                            <span className="flex items-center gap-1.5">
-                              <Clock className="w-3 h-3 text-text-muted/40" />
-                              {formatDate(episode.published_at)}
-                            </span>
-                          )}
-                          {episode.duration_seconds && (
-                            <span className="flex items-center gap-1.5">
-                              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                              {formatDuration(episode.duration_seconds)}
-                            </span>
-                          )}
-                          {(episode.file_size ?? 0) > 0 && (
-                            <span className="flex items-center gap-1.5">
-                              <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                              {formatFileSize(episode.file_size)}
-                            </span>
-                          )}
-                          {/* Chapter Indicator */}
-                          {episode.chapters && episode.chapters.length > 0 && (
-                            <span className="text-accent-primary">
-                              {episode.chapters.length} CH
-                            </span>
-                          )}
-                          <span
-                            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-                          >
-                            {transcriptStatusIconKind === "loader" ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : transcriptStatusIconKind === "alert" ? (
-                              <AlertCircle className="w-3 h-3" />
-                            ) : transcriptStatusIconKind === "check" ? (
-                              <CheckCircle2 className="w-3 h-3" />
-                            ) : (
-                              <MinusCircle className="w-3 h-3" />
-                            )}
-                            {transcriptBadgeMeta.label}
-                          </span>
-                          {showTranscriptActionHint &&
-                            transcriptHintEpisodeId === episode.id &&
-                            episodeTranscriptStatus === "completed" && (
-                              <span className="inline-flex items-center rounded-md border border-accent-primary/20 bg-accent-primary/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-accent-primary">
-                                Tap to open. Press and hold to retranscribe.
-                              </span>
-                            )}
-                          {(() => {
-                            if (isFinished) {
-                              // Badge removed in favor of Solid Green Check Button
-                              return null;
-                            }
-                            if (position > 0) {
-                              return (
-                                <span className="text-accent-primary ml-auto">
-                                  {progressPercent}% COMPLETE
-                                </span>
-                              );
-                            }
-                            return null;
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* Desktop Action buttons - hidden on mobile */}
-                      <div className="hidden sm:flex items-center gap-1">
-                        <button
-                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation();
-                            void handleToggleFavorite(episode.id);
-                          }}
-                          disabled={favoriteLoading[episode.id]}
-                          className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
-                            favoriteEpisodeIds.has(episode.id)
-                              ? "text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/30"
-                              : "text-text-muted hover:text-semantic-danger hover:bg-semantic-danger/10 hover:border-semantic-danger/20"
-                          }`}
-                          title={
-                            favoriteEpisodeIds.has(episode.id)
-                              ? "Remove from favorites"
-                              : "Add to favorites"
-                          }
-                        >
-                          <Heart
-                            className="w-5 h-5"
-                            fill={
-                              favoriteEpisodeIds.has(episode.id)
-                                ? "currentColor"
-                                : "none"
-                            }
-                          />
-                        </button>
-                        <button
-                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation();
-                            setPlaylistDialogEpisode(episode);
-                          }}
-                          className="flex-shrink-0 p-3 text-text-muted hover:text-accent-primary hover:bg-accent-primary/10 rounded-xl transition-colors border border-transparent hover:border-accent-primary/20"
-                          title="Add to playlist"
-                        >
-                          <ListPlus className="w-5 h-5" />
-                        </button>
-                        {/* Intensive listening - only show when not downloading or error */}
-                        {!isDownloading &&
-                          !isError &&
-                          renderIntensiveListeningButton(episode)}
-                        {renderDownloadButton(episode)}
-                      </div>
-                    </div>
-                  </EpisodeSwipeCard>
-                </div>
+                  isCurrentEpisode={isCurrentEpisode}
+                  isPlaying={isPlaying}
+                  isLoading={isLoading}
+                  isFinished={isFinished}
+                  isOffline={isOffline}
+                  position={position}
+                  progressPercent={progressPercent}
+                  isDownloading={isDownloading}
+                  isDownloadError={isError}
+                  isFavorite={favoriteEpisodeIds.has(episode.id)}
+                  isFavoriteLoading={favoriteLoading[episode.id]}
+                  mobileActions={mobileActions}
+                  swipedEpisodeId={swipedEpisodeId}
+                  onSwipedEpisodeChange={setSwipedEpisodeId}
+                  showSwipeHint={showSwipeHint}
+                  showTranscriptActionHint={
+                    showTranscriptActionHint &&
+                    transcriptHintEpisodeId === episode.id &&
+                    episodeTranscriptStatus === "completed"
+                  }
+                  transcriptStatusIconKind={transcriptStatusIconKind}
+                  transcriptBadgeMeta={transcriptBadgeMeta}
+                  onPlay={() => handlePlayEpisode(episode)}
+                  onToggleFavorite={() => void handleToggleFavorite(episode.id)}
+                  onOpenPlaylist={() => setPlaylistDialogEpisode(episode)}
+                  intensiveListeningButton={renderIntensiveListeningButton(
+                    episode,
+                  )}
+                  downloadButton={renderDownloadButton(episode)}
+                />
               );
             })}
           </div>

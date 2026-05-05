@@ -1351,6 +1351,81 @@ describe("AudioService playback state", () => {
     );
   });
 
+  it("refreshes same-episode lock screen metadata when fallback feed metadata changes", async () => {
+    usePodcastStore.getState().setEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+    } as any);
+
+    await audioService.playEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+      feed: {
+        image_url: "https://example.com/feed.jpg",
+        title: "Feed title",
+      },
+    } as any);
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({
+        feed: expect.objectContaining({
+          image_url: "https://example.com/feed.jpg",
+          title: "Feed title",
+        }),
+      }),
+    );
+    expect(player.updateLockScreenMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artist: "Feed title",
+        artworkUrl: "https://example.com/feed.jpg",
+      }),
+    );
+  });
+
+  it("keeps Media3 same-episode metadata refresh scoped to store state", async () => {
+    const media3Session = {
+      getStats: vi.fn(() => null),
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPcmEnabled: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      updateMetadata: vi.fn(),
+    };
+    (audioService as any).player = null;
+    (audioService as any).media3PlaybackSession = media3Session;
+    usePodcastStore.getState().setEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+    } as any);
+    usePodcastStore.getState().setIsPlaying(true);
+
+    await audioService.playEpisode({
+      id: 44,
+      title: "Status bar episode",
+      audio_url: "https://example.com/status.mp3",
+      feed: {
+        image_url: "https://example.com/feed.jpg",
+        title: "Feed title",
+      },
+    } as any);
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({
+        feed: expect.objectContaining({
+          image_url: "https://example.com/feed.jpg",
+          title: "Feed title",
+        }),
+      }),
+    );
+    expect(media3Session.updateMetadata).not.toHaveBeenCalled();
+    expect(player.updateLockScreenMetadata).not.toHaveBeenCalled();
+  });
+
   it("does not expose background buffering as a blocking loading state while audio is playing", async () => {
     usePodcastStore.getState().setIsPlaying(true);
     usePodcastStore.getState().setBuffering(false);
