@@ -4009,9 +4009,9 @@ export interface components {
         ContentProgressRequest: {
             /**
              * Source Type
-             * @constant
+             * @enum {string}
              */
-            source_type: "epub";
+            source_type: "epub" | "comic";
             /** Source Id */
             source_id: string;
             anchor: components["schemas"]["ContentAnchor"];

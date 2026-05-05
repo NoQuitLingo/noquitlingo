@@ -10442,7 +10442,10 @@
         "properties": {
           "source_type": {
             "type": "string",
-            "const": "epub",
+            "enum": [
+              "epub",
+              "comic"
+            ],
             "title": "Source Type"
           },
           "source_id": {
