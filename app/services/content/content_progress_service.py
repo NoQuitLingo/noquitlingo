@@ -10,13 +10,15 @@ from app.core.datetime_utils import utc_now
 from app.models.content.content_schemas import ContentAnchor, SourceType
 from app.models.orm import ContentActivityDaily, ContentProgress
 from app.services.content import content_catalog_service, source_subscription_service
+from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.core.cache_service import cache_service
-from app.services.core.source_id import parse_epub_source_id
+from app.services.core.source_id import parse_epub_source_id, parse_source_id
 from app.services.learning import content_review_service
 
 
-SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub"}
+SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic"}
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 
@@ -70,6 +72,14 @@ def _validate_source_type(source_type: str) -> None:
         )
 
 
+def _validate_activity_source_type(source_type: str) -> None:
+    if source_type not in SUPPORTED_ACTIVITY_SOURCE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported activity source_type: {source_type}",
+        )
+
+
 async def get_content_progress(
     db: AsyncSession,
     *,
@@ -95,6 +105,8 @@ async def resolve_content_unit_progress_metadata(
     source_type: str,
     source_id: str,
 ) -> ContentUnitProgressMetadata:
+    if source_type == SourceType.COMIC.value:
+        return await _resolve_comic_unit_progress_metadata(source_id=source_id)
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -145,6 +157,31 @@ async def resolve_content_unit_progress_metadata(
         progress_unit=progress_unit,
         total=total,
         title=article.get("title"),
+    )
+
+
+async def _resolve_comic_unit_progress_metadata(
+    *,
+    source_id: str,
+) -> ContentUnitProgressMetadata:
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != SourceType.COMIC.value:
+        raise HTTPException(status_code=400, detail="Invalid comic source_id")
+    provider = ComicProvider()
+    resolved = provider.resolve_item_reference(parsed.item_id)
+    if not resolved:
+        raise HTTPException(status_code=404, detail="Comic not found or not accessible")
+    units_payload = provider.get_units(resolved)
+    units = units_payload.get("units") or []
+    if parsed.unit_index < 0 or parsed.unit_index >= len(units):
+        raise HTTPException(status_code=404, detail="Content unit not found")
+    unit = units[parsed.unit_index]
+    total = int(unit.get("progress_total") or 0)
+    return ContentUnitProgressMetadata(
+        canonical_source_id=str(unit.get("source_id") or source_id),
+        progress_unit=str(unit.get("progress_unit") or "page"),
+        total=total,
+        title=unit.get("title"),
     )
 
 
@@ -237,7 +274,7 @@ async def record_content_activity(
     local_date: date,
     active_seconds_delta: int,
 ) -> ContentActivityDaily:
-    _validate_source_type(source_type)
+    _validate_activity_source_type(source_type)
     _validate_activity_mode(mode)
     _validate_activity_delta(active_seconds_delta)
     metadata = await resolve_content_unit_progress_metadata(

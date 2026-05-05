@@ -222,6 +222,56 @@ async def test_resolve_epub_unit_metadata_returns_canonical_source_id(monkeypatc
     assert metadata.canonical_source_id == "epub:stable-book-id:2"
 
 
+@pytest.mark.asyncio
+async def test_resolve_comic_unit_metadata_returns_page_total(monkeypatch):
+    class _Provider:
+        def resolve_item_reference(self, item_reference):
+            return "comic.cbz" if item_reference == "comic-id" else None
+
+        def get_units(self, filename):
+            assert filename == "comic.cbz"
+            return {
+                "units": [
+                    {
+                        "source_id": "comic:comic-id:0",
+                        "title": "Comic",
+                        "progress_unit": "page",
+                        "progress_total": 3,
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(service, "ComicProvider", _Provider, raising=False)
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        object(),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+    )
+
+    assert metadata.canonical_source_id == "comic:comic-id:0"
+    assert metadata.progress_unit == "page"
+    assert metadata.total == 3
+    assert metadata.title == "Comic"
+
+
+@pytest.mark.asyncio
+async def test_record_content_activity_rejects_comic_source():
+    with pytest.raises(HTTPException) as exc:
+        await service.record_content_activity(
+            cast(Any, object()),
+            user_id="user-1",
+            source_type="comic",
+            source_id="comic:comic-id:0",
+            mode="reading",
+            local_date=date(2026, 4, 30),
+            active_seconds_delta=30,
+        )
+
+    assert exc.value.status_code == 400
+
+
 def test_fixed_layout_progress_unit_normalizes_to_page():
     assert content_catalog_service.get_article_progress_unit("fixed_layout") == "page"
 

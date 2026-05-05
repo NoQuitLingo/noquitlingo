@@ -19,7 +19,7 @@ class ContentAnchor(BaseModel):
 
 
 class ContentProgressRequest(BaseModel):
-    source_type: Literal["epub"]
+    source_type: Literal["epub", "comic"]
     source_id: str
     anchor: ContentAnchor
 
