@@ -2,6 +2,12 @@ export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 
 export type ComicReaderMode = "paged" | "scroll";
 
+export const COMIC_READER_ROOT_CLASS =
+  "h-safe-viewport-titlebar overflow-hidden bg-bg-base text-text-primary flex flex-col";
+
+export const COMIC_SCROLL_IMAGE_FILL_CLASS =
+  "absolute inset-0 block h-full w-full select-none bg-bg-base object-fill align-top transition-opacity duration-200";
+
 export interface ComicPageShape {
   width?: number | null;
   height?: number | null;
@@ -59,6 +65,20 @@ export const getAutoComicReaderMode = (
   return stackFriendlyCount / ratios.length >= 0.65 ? "scroll" : "paged";
 };
 
+export const isComicReaderMode = (value: unknown): value is ComicReaderMode =>
+  value === "paged" || value === "scroll";
+
+export const getInitialComicReaderMode = ({
+  pages,
+  persistedMode,
+}: {
+  pages: ComicPageShape[];
+  persistedMode?: unknown;
+}): ComicReaderMode => {
+  if (isComicReaderMode(persistedMode)) return persistedMode;
+  return getAutoComicReaderMode(pages);
+};
+
 export const getComicPageIndexFromScrollPosition = ({
   scrollTop,
   viewportHeight,
@@ -73,10 +93,19 @@ export const getComicPageIndexFromScrollPosition = ({
   if (!pages.length) return fallbackIndex;
   const focusY = scrollTop + Math.max(0, viewportHeight) * 0.45;
 
-  const containing = pages.find(
-    (page) => focusY >= page.offsetTop && focusY < page.offsetTop + page.height,
-  );
-  if (containing) return containing.index;
+  let low = 0;
+  let high = pages.length - 1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const page = pages[middle];
+    if (focusY < page.offsetTop) {
+      high = middle - 1;
+    } else if (focusY >= page.offsetTop + page.height) {
+      low = middle + 1;
+    } else {
+      return page.index;
+    }
+  }
 
   let nearest = pages[0];
   let nearestDistance = Math.abs(
@@ -91,3 +120,97 @@ export const getComicPageIndexFromScrollPosition = ({
   }
   return nearest.index;
 };
+
+export const getComicScrollTargetTop = ({
+  pageIndex,
+  pageCount,
+  pages,
+  fallbackOffsetTop = 0,
+}: {
+  pageIndex: number;
+  pageCount: number;
+  pages: ComicScrollPageMetric[];
+  fallbackOffsetTop?: number;
+}) => {
+  const boundedIndex = getBoundedComicPageIndex(pageIndex, pageCount);
+  return (
+    pages.find((page) => page.index === boundedIndex)?.offsetTop ??
+    fallbackOffsetTop
+  );
+};
+
+export const getComicReaderModeStorageKey = (itemId: string) =>
+  `lumoralingo:comic-reader-mode:${itemId}`;
+
+export const getComicPageIndexesToLoad = ({
+  currentIndex,
+  pageCount,
+  radius = 4,
+  before,
+  after,
+  retainBefore,
+  retainAfter,
+  alreadyLoadedIndexes = [],
+}: {
+  currentIndex: number;
+  pageCount: number;
+  radius?: number;
+  before?: number;
+  after?: number;
+  retainBefore?: number;
+  retainAfter?: number;
+  alreadyLoadedIndexes?: number[];
+}) => {
+  if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
+  const boundedCurrent = getBoundedComicPageIndex(currentIndex, pageCount);
+  const boundedBefore = Math.max(0, Math.floor(before ?? radius));
+  const boundedAfter = Math.max(0, Math.floor(after ?? radius));
+  const boundedRetainBefore = Math.max(
+    boundedBefore,
+    Math.floor(retainBefore ?? boundedBefore),
+  );
+  const boundedRetainAfter = Math.max(
+    boundedAfter,
+    Math.floor(retainAfter ?? boundedAfter),
+  );
+  const indexes = new Set<number>();
+
+  const retainStart = Math.max(0, boundedCurrent - boundedRetainBefore);
+  const retainEnd = Math.min(pageCount - 1, boundedCurrent + boundedRetainAfter);
+
+  for (const index of alreadyLoadedIndexes) {
+    const normalized = Math.floor(index);
+    if (
+      Number.isFinite(normalized) &&
+      normalized >= retainStart &&
+      normalized <= retainEnd
+    ) {
+      indexes.add(normalized);
+    }
+  }
+
+  const start = Math.max(0, boundedCurrent - boundedBefore);
+  const end = Math.min(pageCount - 1, boundedCurrent + boundedAfter);
+  for (let index = start; index <= end; index += 1) {
+    indexes.add(index);
+  }
+
+  return Array.from(indexes).sort((a, b) => a - b);
+};
+
+export const getComicPageAspectRatio = (page: ComicPageShape) => {
+  const width = Number(page.width || 0);
+  const height = Number(page.height || 0);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return "1 / 1";
+  }
+  return `${Math.floor(width)} / ${Math.floor(height)}`;
+};
+
+export const shouldFlushComicProgress = ({
+  isHydrated,
+  hasDirtyProgress,
+}: {
+  isHydrated: boolean;
+  hasDirtyProgress: boolean;
+}) => isHydrated && hasDirtyProgress;

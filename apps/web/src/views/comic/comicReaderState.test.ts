@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  COMIC_READER_ROOT_CLASS,
+  COMIC_SCROLL_IMAGE_FILL_CLASS,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getAutoComicReaderMode,
   getBoundedComicPageIndex,
+  getComicPageAspectRatio,
   getComicPageIndexFromScrollPosition,
+  getComicPageIndexesToLoad,
   getComicSourceId,
+  getComicScrollTargetTop,
+  getInitialComicReaderMode,
+  shouldFlushComicProgress,
 } from "./comicReaderState";
 
 describe("comicReaderState", () => {
@@ -54,6 +61,34 @@ describe("comicReaderState", () => {
     ).toBe("paged");
   });
 
+  it("restores a persisted scroll reader mode over automatic page detection", () => {
+    expect(
+      getInitialComicReaderMode({
+        pages: [
+          { width: 900, height: 1400 },
+          { width: 900, height: 1410 },
+          { width: 900, height: 1390 },
+          { width: 900, height: 1420 },
+        ],
+        persistedMode: "scroll",
+      }),
+    ).toBe("scroll");
+  });
+
+  it("falls back to automatic reader mode when persisted mode is invalid", () => {
+    expect(
+      getInitialComicReaderMode({
+        pages: [
+          { width: 1000, height: 980 },
+          { width: 1000, height: 1010 },
+          { width: 1000, height: 1000 },
+          { width: 1000, height: 960 },
+        ],
+        persistedMode: "panel",
+      }),
+    ).toBe("scroll");
+  });
+
   it("tracks the page nearest the scroll viewport focus line", () => {
     expect(
       getComicPageIndexFromScrollPosition({
@@ -67,5 +102,84 @@ describe("comicReaderState", () => {
         fallbackIndex: 0,
       }),
     ).toBe(1);
+  });
+
+  it("loads more upcoming scroll images than previous images", () => {
+    expect(
+      getComicPageIndexesToLoad({
+        currentIndex: 20,
+        pageCount: 120,
+        before: 2,
+        after: 5,
+      }),
+    ).toEqual([18, 19, 20, 21, 22, 23, 24, 25]);
+  });
+
+  it("unloads already loaded scroll images that are far from the current page", () => {
+    expect(
+      getComicPageIndexesToLoad({
+        currentIndex: 20,
+        pageCount: 120,
+        before: 2,
+        after: 5,
+        retainBefore: 4,
+        retainAfter: 8,
+        alreadyLoadedIndexes: [0, 15, 18, 27, 60],
+      }),
+    ).toEqual([18, 19, 20, 21, 22, 23, 24, 25, 27]);
+  });
+
+  it("uses stable aspect ratios for unloaded scroll placeholders", () => {
+    expect(getComicPageAspectRatio({ width: 900, height: 1200 })).toBe("900 / 1200");
+    expect(getComicPageAspectRatio({ width: null, height: null })).toBe("1 / 1");
+  });
+
+  it("fills scroll page boxes with loaded images", () => {
+    expect(COMIC_SCROLL_IMAGE_FILL_CLASS).toContain("h-full");
+    expect(COMIC_SCROLL_IMAGE_FILL_CLASS).toContain("w-full");
+    expect(COMIC_SCROLL_IMAGE_FILL_CLASS).toContain("object-fill");
+    expect(COMIC_SCROLL_IMAGE_FILL_CLASS).not.toContain("h-auto");
+  });
+
+  it("uses titlebar-aware reader height for desktop shell pages", () => {
+    expect(COMIC_READER_ROOT_CLASS).toContain("h-safe-viewport-titlebar");
+    expect(COMIC_READER_ROOT_CLASS).not.toContain("h-safe-viewport ");
+  });
+
+  it("finds scroll targets within the scroll container without document scrolling", () => {
+    const metrics = [
+      { index: 0, offsetTop: 0, height: 500 },
+      { index: 1, offsetTop: 500, height: 500 },
+      { index: 2, offsetTop: 1000, height: 500 },
+    ];
+
+    expect(
+      getComicScrollTargetTop({
+        pageIndex: 2,
+        pageCount: 3,
+        pages: metrics,
+        fallbackOffsetTop: 42,
+      }),
+    ).toBe(1000);
+    expect(
+      getComicScrollTargetTop({
+        pageIndex: 99,
+        pageCount: 3,
+        pages: metrics,
+        fallbackOffsetTop: 42,
+      }),
+    ).toBe(1000);
+  });
+
+  it("does not flush comic progress before hydration or without dirty progress", () => {
+    expect(
+      shouldFlushComicProgress({ isHydrated: false, hasDirtyProgress: true }),
+    ).toBe(false);
+    expect(
+      shouldFlushComicProgress({ isHydrated: true, hasDirtyProgress: false }),
+    ).toBe(false);
+    expect(
+      shouldFlushComicProgress({ isHydrated: true, hasDirtyProgress: true }),
+    ).toBe(true);
   });
 });
