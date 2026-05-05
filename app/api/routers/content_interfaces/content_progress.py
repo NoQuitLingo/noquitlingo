@@ -27,12 +27,16 @@ def _to_progress_response(
             source_id=requested_source_id,
             anchor=None,
             updated_at=None,
+            is_completed=False,
+            completed_at=None,
         )
     return ContentProgressResponse(
         source_type=progress.source_type,
         source_id=progress.source_id,
         anchor=ContentAnchor(kind=progress.anchor_kind, index=progress.anchor_index),
         updated_at=progress.updated_at,
+        is_completed=bool(getattr(progress, "is_completed", False)),
+        completed_at=getattr(progress, "completed_at", None),
     )
 
 

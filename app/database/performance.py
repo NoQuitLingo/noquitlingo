@@ -70,6 +70,7 @@ async def get_performance_data(
                 + voice_seconds
                 + review_seconds
                 + podcast_seconds
+                + visual_reading_seconds
             )
 
             return {
@@ -82,6 +83,7 @@ async def get_performance_data(
                         "voice": voice_seconds,
                         "review": review_seconds,
                         "podcast": podcast_seconds,
+                        "visual_reading": visual_reading_seconds,
                     },
                 },
                 "reading_stats": {

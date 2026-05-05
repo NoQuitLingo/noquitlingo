@@ -538,6 +538,88 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_save_comic_final_page_persists_completion_marker(monkeypatch):
+    row = SimpleNamespace(
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor_kind="page",
+        anchor_index=4,
+        is_completed=True,
+        completed_at=object(),
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="comic:comic-id:0",
+            progress_unit="page",
+            total=5,
+            title="Comic",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor=ContentAnchor(kind="page", index=4),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "is_completed" in sql
+    assert "completed_at" in sql
+
+
+@pytest.mark.asyncio
+async def test_save_comic_reread_keeps_existing_completion_marker(monkeypatch):
+    row = SimpleNamespace(
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor_kind="page",
+        anchor_index=1,
+        is_completed=True,
+        completed_at=object(),
+        updated_at=None,
+    )
+    db = _FakeUpsertDb(row)
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="comic:comic-id:0",
+            progress_unit="page",
+            total=5,
+            title="Comic",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.save_content_progress(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        anchor=ContentAnchor(kind="page", index=1),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "content_progress.is_completed OR" in sql
+    assert "coalesce(content_progress.completed_at" in sql
+
+
+@pytest.mark.asyncio
 async def test_save_content_progress_returns_existing_anchor_for_noop_regression(monkeypatch):
     existing = SimpleNamespace(
         source_type="epub",

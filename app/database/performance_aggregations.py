@@ -61,6 +61,7 @@ async def fetch_overall_totals(
                 ContentActivityDaily.local_date >= cutoff.date(),
                 ContentActivityDaily.user_id == user_id,
                 ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type != "comic",
             )
         )
         .scalar_subquery()
@@ -73,6 +74,7 @@ async def fetch_overall_totals(
                 ContentActivityDaily.local_date >= cutoff.date(),
                 ContentActivityDaily.user_id == user_id,
                 ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type != "comic",
             )
         )
         .scalar_subquery()
@@ -84,6 +86,7 @@ async def fetch_overall_totals(
                 ContentActivityDaily.local_date >= cutoff.date(),
                 ContentActivityDaily.user_id == user_id,
                 ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type != "comic",
             )
         )
         .scalar_subquery()
@@ -230,6 +233,7 @@ def _prune_future_daily_rows(daily_data: list[Dict[str, Any]], *, user_tz: str):
 _STUDY_TIME_FIELDS = (
     "sentence_study",
     "reading",
+    "visual_reading",
     "voice",
     "review",
     "podcast",
@@ -330,6 +334,7 @@ async def fetch_daily_study_data(
                 ContentActivityDaily.local_date >= cutoff.date(),
                 ContentActivityDaily.user_id == user_id,
                 ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type != "comic",
             )
         )
         .group_by("day")
@@ -337,6 +342,27 @@ async def fetch_daily_study_data(
     )
     reading_res = await session.execute(reading_stmt)
     reading_days = {row[0].isoformat(): row[1] or 0 for row in reading_res}
+
+    visual_reading_stmt = (
+        select(
+            ContentActivityDaily.local_date.label("day"),
+            func.sum(ContentActivityDaily.active_seconds),
+        )
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type == "comic",
+            )
+        )
+        .group_by("day")
+        .order_by("day")
+    )
+    visual_reading_res = await session.execute(visual_reading_stmt)
+    visual_reading_days = {
+        row[0].isoformat(): row[1] or 0 for row in visual_reading_res
+    }
 
     voice_stmt = (
         select(
@@ -499,6 +525,7 @@ async def fetch_daily_study_data(
             set(
                 list(sentence_days.keys())
                 + list(reading_days.keys())
+                + list(visual_reading_days.keys())
                 + list(voice_days.keys())
                 + list(review_days.keys())
                 + list(podcast_days.keys())
@@ -510,6 +537,7 @@ async def fetch_daily_study_data(
     for date_str in all_dates:
         s_sec = sentence_days.get(date_str, 0)
         r_sec = reading_days.get(date_str, 0)
+        vr_sec = visual_reading_days.get(date_str, 0)
         v_sec = voice_days.get(date_str, 0)
         rv_sec = review_days.get(date_str, 0)
         p_sec = podcast_days.get(date_str, 0)
@@ -518,10 +546,11 @@ async def fetch_daily_study_data(
                 "date": date_str,
                 "sentence_study": s_sec,
                 "reading": r_sec,
+                "visual_reading": vr_sec,
                 "voice": v_sec,
                 "review": rv_sec,
                 "podcast": p_sec,
-                "total": s_sec + r_sec + v_sec + rv_sec + p_sec,
+                "total": s_sec + r_sec + vr_sec + v_sec + rv_sec + p_sec,
             }
         )
 

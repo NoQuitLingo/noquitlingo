@@ -637,6 +637,9 @@ async def _build_comic_continue_items(
         if page_count <= 0:
             continue
 
+        if bool(getattr(progress, "is_completed", False)):
+            continue
+
         current_page = max(1, min(page_count, int(progress.anchor_index or 0) + 1))
         if current_page >= page_count:
             continue

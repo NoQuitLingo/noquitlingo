@@ -11,6 +11,11 @@ export interface PerformanceData {
   reading_stats: {
     total_words: number;
     articles_count: number;
+    breakdown?: {
+      visual_reading_seconds?: number;
+      visual_reading_pages?: number;
+      visual_reading_sources?: number;
+    };
   };
   memory_curve: {
     actual: { day: number; retention: number | null }[];

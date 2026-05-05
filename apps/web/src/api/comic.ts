@@ -8,6 +8,14 @@ export interface ComicCatalogItem {
   page_count?: number;
   thumbnail_url?: string | null;
   metadata?: Record<string, unknown> | null;
+  source_id?: string;
+  progress?: ComicProgressResponse | null;
+  card_state?: "continue" | "new" | "completed" | "unreadable" | string;
+  last_read_at?: string | null;
+  is_completed?: boolean;
+  completed_at?: string | null;
+  native_progress_label?: string | null;
+  progress_percent?: number | null;
 }
 
 export interface ComicPageBlock {
@@ -40,6 +48,8 @@ export interface ComicProgressResponse {
   source_id: string;
   anchor: { kind: "page"; index: number } | null;
   updated_at: string | null;
+  is_completed?: boolean;
+  completed_at?: string | null;
 }
 
 export const listComics = async () => {

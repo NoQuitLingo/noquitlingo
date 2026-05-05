@@ -11,6 +11,7 @@ from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
 from app.services.content import source_subscription_service
 from app.services.content import content_catalog_service
+from app.services.content import visual_reading_library_service
 from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()
@@ -25,7 +26,12 @@ async def get_content_catalog(
     """Return provider catalog for a source type."""
     if source_type == SourceType.COMIC.value:
         provider = ComicProvider()
-        return {"source_type": source_type, "items": provider.list_books()}
+        items = await visual_reading_library_service.build_visual_reading_catalog(
+            db=db,
+            user_id=user_id,
+            provider=provider,
+        )
+        return {"source_type": source_type, "items": items}
 
     if source_type != SourceType.EPUB.value:
         raise HTTPException(

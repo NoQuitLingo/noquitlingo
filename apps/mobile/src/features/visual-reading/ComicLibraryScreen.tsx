@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,6 +11,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
+import {
+  deriveVisualReadingCardState,
+  getVisualReadingProblemText,
+  getVisualReadingProgressInfo,
+  sortVisualReadingItems,
+  type VisualReadingCardState,
+} from "@lumoralingo/shared";
 import { ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
@@ -25,7 +32,6 @@ import {
   fetchComicCatalogWithProgress,
   type ComicCatalogItemWithProgress,
 } from "./comicApi";
-import { formatComicPageLabel, getBoundedComicPageIndex } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 
 const ICON_COLOR = "#4b5563";
@@ -55,25 +61,15 @@ const getComicTitle = (item: ComicCatalogItemWithProgress) =>
 const getComicFormatLabel = (item: ComicCatalogItemWithProgress) =>
   String(item.format || "zip").trim().toUpperCase();
 
-const getComicProblemText = (item: ComicCatalogItemWithProgress) => {
-  const metadata = item.metadata;
-  if (metadata && typeof metadata.error === "string") return metadata.error;
-  if (Number(item.page_count || 0) <= 0) {
-    return "No readable image pages were found in this archive.";
-  }
-  return null;
+const stateLabel: Record<VisualReadingCardState, string> = {
+  continue: "Continue",
+  new: "New",
+  completed: "Completed",
+  unreadable: "Unreadable",
 };
 
-const getComicProgressInfo = (item: ComicCatalogItemWithProgress) => {
-  const pageCount = Number(item.page_count || 0);
-  const anchor = item.progress?.anchor;
-  if (pageCount <= 0 || anchor?.kind !== "page") return null;
-  const index = getBoundedComicPageIndex(anchor.index, pageCount);
-  return {
-    label: formatComicPageLabel(index, pageCount),
-    percent: Math.max(0, Math.min(100, Math.round(((index + 1) / pageCount) * 100))),
-  };
-};
+const getActionLabel = (state: VisualReadingCardState) =>
+  state === "completed" ? "Reread" : state === "continue" ? "Resume" : "Start reader";
 
 function ComicLibraryCard({
   item,
@@ -87,11 +83,12 @@ function ComicLibraryCard({
   const title = getComicTitle(item);
   const itemId = getComicItemId(item);
   const pageCount = Number(item.page_count || 0);
-  const problemText = getComicProblemText(item);
-  const progress = getComicProgressInfo(item);
+  const state = deriveVisualReadingCardState(item);
+  const problemText = getVisualReadingProblemText(item);
+  const progress = getVisualReadingProgressInfo(item);
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
-  const canOpen = Boolean(itemId) && !problemText;
+  const canOpen = Boolean(itemId) && state !== "unreadable";
 
   return (
     <TouchableOpacity
@@ -124,6 +121,8 @@ function ComicLibraryCard({
               <Text className="text-text-muted mt-1 text-xs" numberOfLines={1}>
                 {problemText
                   ? "Unreadable archive"
+                  : state === "completed"
+                    ? "Completed"
                   : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`}
               </Text>
             </View>
@@ -132,16 +131,16 @@ function ComicLibraryCard({
               style={problemText ? styles.problemBadge : nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                {problemText ? "Problem" : getComicFormatLabel(item)}
+                {stateLabel[state]}
               </Text>
             </View>
           </View>
 
           <Text className="text-text-muted mt-3 text-xs leading-5" numberOfLines={2}>
-            {problemText || "Image-based stories and comics with saved page progress."}
+            {problemText || progress?.label || `${getComicFormatLabel(item)} comic`}
           </Text>
 
-          {progress ? (
+          {progress && state === "continue" ? (
             <View className="mt-3">
               <View className="flex-row items-center justify-between">
                 <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -162,7 +161,7 @@ function ComicLibraryCard({
 
           {canOpen ? (
             <Text className="text-text-primary mt-auto pt-3 text-xs font-bold uppercase">
-              Open reader
+              {getActionLabel(state)}
             </Text>
           ) : null}
         </View>
@@ -192,18 +191,46 @@ export default function ComicLibraryScreen() {
       const itemId = getComicItemId(item);
       if (!itemId) return;
       trackEvent({
-        event_name: "visual_reading_open_comic",
+        event_name:
+          deriveVisualReadingCardState(item) === "continue"
+            ? "visual_reading_resume_comic"
+            : "visual_reading_open_comic",
         module: "visual_reading",
-        action: "open_comic",
+        action:
+          deriveVisualReadingCardState(item) === "continue" ? "resume_comic" : "open_comic",
         source_type: "comic",
         content_id: itemId,
+        attributes: { card_state: deriveVisualReadingCardState(item) },
       });
       router.push(mobileRoutes.comicReader(itemId) as never);
     },
     [router],
   );
 
-  const items = comicsQuery.data || [];
+  const items = useMemo(
+    () => sortVisualReadingItems(comicsQuery.data || []),
+    [comicsQuery.data],
+  );
+  const continueCount = items.filter(
+    (item) => deriveVisualReadingCardState(item) === "continue",
+  ).length;
+  const completedCount = items.filter(
+    (item) => deriveVisualReadingCardState(item) === "completed",
+  ).length;
+  const problemCount = items.filter(
+    (item) => deriveVisualReadingCardState(item) === "unreadable",
+  ).length;
+
+  const retryCatalogLoad = useCallback(() => {
+    trackEvent({
+      event_name: "visual_reading_retry_catalog_load",
+      module: "visual_reading",
+      action: "retry_catalog_load",
+      source_type: "comic",
+      content_id: "visual-reading",
+    });
+    void comicsQuery.refetch();
+  }, [comicsQuery.refetch]);
 
   return (
     <SafeAreaView
@@ -225,13 +252,25 @@ export default function ComicLibraryScreen() {
         </TouchableOpacity>
 
         <View className="mb-5">
-          <View
-            className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="text-text-muted text-[10px] font-bold uppercase">
-              Visual Reading
-            </Text>
+          <View className="flex-row items-center justify-between gap-3">
+            <View
+              className="self-start rounded-full border border-border-default bg-bg-elevated px-3 py-1"
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-text-muted text-[10px] font-bold uppercase">
+                Visual Reading
+              </Text>
+            </View>
+            <TouchableOpacity
+              className="flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={retryCatalogLoad}
+            >
+              <RefreshCw size={13} color={ICON_COLOR} />
+              <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
+                Refresh
+              </Text>
+            </TouchableOpacity>
           </View>
           <Text className="text-text-primary mt-3 text-3xl font-bold tracking-tight">
             Comics
@@ -267,7 +306,7 @@ export default function ComicLibraryScreen() {
             <TouchableOpacity
               className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-bg-elevated px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
-              onPress={() => void comicsQuery.refetch()}
+              onPress={retryCatalogLoad}
             >
               <RefreshCw size={13} color={ICON_COLOR} />
               <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
@@ -289,8 +328,8 @@ export default function ComicLibraryScreen() {
             </Text>
           </View>
         ) : (
-          <FlatList
-            data={items}
+            <FlatList
+              data={items}
             keyExtractor={(item, index) => getComicItemId(item) || `comic-${index}`}
             renderItem={({ item }) => (
               <ComicLibraryCard
@@ -301,8 +340,13 @@ export default function ComicLibraryScreen() {
             )}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 120 }}
+            ListHeaderComponent={
+              <Text className="text-text-muted mb-3 text-xs font-semibold">
+                {continueCount} continue, {completedCount} completed, {problemCount} needing attention
+              </Text>
+            }
             ListFooterComponent={
-              items.some((item) => getComicProblemText(item)) ? (
+              problemCount > 0 ? (
                 <View className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-bg-elevated p-3" style={nativeWindFallbacks.borderDefault}>
                   <AlertTriangle size={15} color={ICON_COLOR} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">

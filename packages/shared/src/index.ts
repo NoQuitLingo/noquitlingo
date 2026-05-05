@@ -12,6 +12,7 @@ export * from "./utils/sentenceStudyCapabilities";
 export * from "./utils/contentReaderMode";
 export * from "./utils/epubToc";
 export * from "./utils/continueDisplay";
+export * from "./utils/visualReadingState";
 
 // Platform adapter
 export * from "./platform";

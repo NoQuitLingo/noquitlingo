@@ -173,6 +173,12 @@ class ContentProgress(Base):
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_kind: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_completed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )

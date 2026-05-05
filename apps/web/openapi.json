@@ -10378,7 +10378,10 @@
         "properties": {
           "source_type": {
             "type": "string",
-            "const": "epub",
+            "enum": [
+              "epub",
+              "comic"
+            ],
             "title": "Source Type"
           },
           "source_id": {
@@ -10495,6 +10498,23 @@
               }
             ],
             "title": "Updated At"
+          },
+          "is_completed": {
+            "type": "boolean",
+            "title": "Is Completed",
+            "default": false
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
           }
         },
         "type": "object",

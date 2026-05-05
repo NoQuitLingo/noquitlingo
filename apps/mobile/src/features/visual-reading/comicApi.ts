@@ -10,6 +10,14 @@ export interface ComicCatalogItem {
   page_count?: number;
   thumbnail_url?: string | null;
   metadata?: Record<string, unknown> | null;
+  source_id?: string;
+  progress?: ContentProgressResponse | null;
+  card_state?: "continue" | "new" | "completed" | "unreadable" | string;
+  last_read_at?: string | null;
+  is_completed?: boolean;
+  completed_at?: string | null;
+  native_progress_label?: string | null;
+  progress_percent?: number | null;
 }
 
 export interface ComicCatalogResponse {
@@ -69,6 +77,7 @@ export const fetchComicCatalogWithProgress = async () => {
       const itemId = String(item.id || item.filename || "").trim();
       if (!itemId || Number(item.page_count || 0) <= 0) return item;
       const sourceId = getComicSourceId(itemId);
+      if (item.progress) return { ...item, source_id: item.source_id || sourceId };
       try {
         return {
           ...item,

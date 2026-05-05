@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,12 +207,17 @@ async def save_content_progress(
         total=metadata.total,
     )
     now = utc_now()
+    is_completed = (
+        source_type == SourceType.COMIC.value and anchor.index + 1 >= metadata.total
+    )
     stmt = pg_insert(ContentProgress).values(
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
         anchor_kind=anchor.kind,
         anchor_index=anchor.index,
+        is_completed=is_completed,
+        completed_at=now if is_completed else None,
         created_at=now,
         updated_at=now,
     )
@@ -224,7 +229,15 @@ async def save_content_progress(
     if source_type == SourceType.COMIC.value:
         stmt = stmt.on_conflict_do_update(
             constraint="uq_content_progress_user_source",
-            set_=update_values,
+            set_={
+                **update_values,
+                "is_completed": ContentProgress.is_completed
+                | stmt.excluded.is_completed,
+                "completed_at": func.coalesce(
+                    ContentProgress.completed_at,
+                    stmt.excluded.completed_at,
+                ),
+            },
         ).returning(ContentProgress)
     else:
         stmt = stmt.on_conflict_do_update(

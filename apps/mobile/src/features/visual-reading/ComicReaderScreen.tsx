@@ -276,6 +276,9 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
   const lastImageAuthRefreshAtRef = useRef(0);
+  const pageCountRef = useRef(0);
+  const completedTrackedRef = useRef(false);
+  const imageFailureTrackedRef = useRef<Set<number>>(new Set());
 
   const pageCount = pages.length;
   const pageLabel = formatComicPageLabel(currentPage, pageCount);
@@ -300,6 +303,10 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
   useEffect(() => {
     readerModeRef.current = readerMode;
   }, [readerMode]);
+
+  useEffect(() => {
+    pageCountRef.current = pageCount;
+  }, [pageCount]);
 
   const expandScrollLoadedPages = useCallback(
     (centerIndex: number) => {
@@ -383,7 +390,24 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       dirtyProgressRef.current = false;
       progressSaveInFlightRef.current = true;
       try {
-        await contentProgressApi.putProgress(buildComicProgressRequest(sourceId, pageIndex));
+        const response = await contentProgressApi.putProgress(
+          buildComicProgressRequest(sourceId, pageIndex),
+        );
+        if (
+          !completedTrackedRef.current &&
+          (response.is_completed ||
+            (pageCountRef.current > 0 && pageIndex + 1 >= pageCountRef.current))
+        ) {
+          completedTrackedRef.current = true;
+          trackEvent({
+            event_name: "visual_reading_complete_comic",
+            module: "visual_reading",
+            action: "complete_comic",
+            source_type: "comic",
+            content_id: itemId,
+            attributes: { page_count: pageCountRef.current },
+          });
+        }
         setSaveWarningCount(0);
         notifyContentProgressChanged({
           sourceType: "comic",
@@ -415,6 +439,20 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     },
     [flushProgress],
   );
+
+  const trackImageLoadFailure = useCallback(() => {
+    const pageIndex = currentPageRef.current;
+    if (imageFailureTrackedRef.current.has(pageIndex)) return;
+    imageFailureTrackedRef.current.add(pageIndex);
+    trackEvent({
+      event_name: "visual_reading_page_image_load_failure",
+      module: "visual_reading",
+      action: "page_image_load_failure",
+      source_type: "comic",
+      content_id: itemId,
+      attributes: { page_index: pageIndex },
+    });
+  }, [itemId]);
 
   const scrollToPage = useCallback(
     (pageIndex: number, animated = true) => {
@@ -470,6 +508,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       if (showPagedError) {
         setImageError(true);
       }
+      trackImageLoadFailure();
 
       const now = Date.now();
       if (now - lastImageAuthRefreshAtRef.current < 10_000) {
@@ -486,7 +525,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
       setImageRetryKey((value) => value + 1);
       setImageError(false);
     },
-    [refreshImageAuthToken],
+    [refreshImageAuthToken, trackImageLoadFailure],
   );
 
   useEffect(() => {
@@ -506,6 +545,8 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     currentPageRef.current = 0;
     lastInteractionAtRef.current = null;
     lastImageAuthRefreshAtRef.current = 0;
+    completedTrackedRef.current = false;
+    imageFailureTrackedRef.current = new Set();
     pendingActivityMsRef.current = 0;
 
     void (async () => {
@@ -531,6 +572,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
         setReaderMode(initialReaderMode);
         currentPageRef.current = startIndex;
         readerModeRef.current = initialReaderMode;
+        completedTrackedRef.current = Boolean(progressPayload?.is_completed);
         if (initialReaderMode === "scroll") {
           setScrollLoadedPageIndexes(
             new Set(
@@ -546,6 +588,14 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
           );
         }
         progressHydratedRef.current = true;
+        trackEvent({
+          event_name: "visual_reading_open_comic",
+          module: "visual_reading",
+          action: "open_comic",
+          source_type: "comic",
+          content_id: itemId,
+          attributes: { restored_page_index: startIndex },
+        });
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Comic could not be opened");
@@ -558,7 +608,7 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [readerModeStorageKey, sourceId]);
+  }, [itemId, readerModeStorageKey, sourceId]);
 
   useEffect(() => {
     trackScreenView("visual_reading_reader", { source_id: sourceId });

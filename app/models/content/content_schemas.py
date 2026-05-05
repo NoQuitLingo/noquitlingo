@@ -29,6 +29,8 @@ class ContentProgressResponse(BaseModel):
     source_id: str
     anchor: Optional[ContentAnchor] = None
     updated_at: Optional[datetime] = None
+    is_completed: bool = False
+    completed_at: Optional[datetime] = None
 
 
 class ContentActivityRequest(BaseModel):

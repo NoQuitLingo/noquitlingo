@@ -121,6 +121,7 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
         [
             _ExecResult([(date(2026, 4, 29), 30)]),
             _ExecResult([(date(2026, 4, 30), 60)]),
+            _ExecResult([(date(2026, 4, 30), 45)]),
             _ExecResult([]),
             _ExecResult([]),
             _ExecResult([]),
@@ -141,6 +142,7 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
             "date": "2026-04-29",
             "sentence_study": 30,
             "reading": 0,
+            "visual_reading": 0,
             "voice": 0,
             "review": 0,
             "podcast": 0,
@@ -150,10 +152,11 @@ async def test_daily_study_data_buckets_content_activity_by_local_date():
             "date": "2026-04-30",
             "sentence_study": 0,
             "reading": 60,
+            "visual_reading": 45,
             "voice": 0,
             "review": 0,
             "podcast": 0,
-            "total": 60,
+            "total": 105,
         },
     ]
     assert payload["meta"]["content_activity_date_source"] == "client_local_date"

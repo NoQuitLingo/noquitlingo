@@ -9,6 +9,8 @@ export interface ContentProgressResponse {
   source_id: string;
   anchor: ContentAnchor | null;
   updated_at: string | null;
+  is_completed?: boolean;
+  completed_at?: string | null;
 }
 
 export interface ContentProgressRequest {

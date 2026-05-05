@@ -3977,9 +3977,9 @@ export interface components {
         ContentActivityRequest: {
             /**
              * Source Type
-             * @constant
+             * @enum {string}
              */
-            source_type: "epub";
+            source_type: "epub" | "comic";
             /** Source Id */
             source_id: string;
             /**
@@ -4009,9 +4009,9 @@ export interface components {
         ContentProgressRequest: {
             /**
              * Source Type
-             * @constant
+             * @enum {string}
              */
-            source_type: "epub";
+            source_type: "epub" | "comic";
             /** Source Id */
             source_id: string;
             anchor: components["schemas"]["ContentAnchor"];
@@ -4025,6 +4025,13 @@ export interface components {
             anchor?: components["schemas"]["ContentAnchor"] | null;
             /** Updated At */
             updated_at?: string | null;
+            /**
+             * Is Completed
+             * @default false
+             */
+            is_completed: boolean;
+            /** Completed At */
+            completed_at?: string | null;
         };
         /** ContentReviewItemResponse */
         ContentReviewItemResponse: {

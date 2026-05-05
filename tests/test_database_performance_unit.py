@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -37,7 +37,7 @@ class _FakeSession:
 
 @pytest.mark.asyncio
 async def test_get_performance_data_success_and_none_row():
-    row = (5000, 120, 2, 60, 80, 3, 1, 90, 3000, 30)
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 30)
     session = _FakeSession(results=[_ExecResult(first=row)])
     out = await performance.get_performance_data(days=7, user_id="u1", db=session)
     assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 3 + 30
@@ -77,8 +77,9 @@ async def test_get_daily_study_time_and_channels_success():
     d2 = datetime(2026, 1, 2, 8, 0, 0)
     session = _FakeSession(
         results=[
-            _ExecResult(rows=[(d1, 3000), (d2, 2000)]),
-            _ExecResult(rows=[(d1, 60)]),
+            _ExecResult(rows=[(date(2026, 1, 1), 3000), (date(2026, 1, 2), 2000)]),
+            _ExecResult(rows=[(date(2026, 1, 1), 60)]),
+            _ExecResult(rows=[(date(2026, 1, 2), 45)]),
             _ExecResult(rows=[(d2, 30)]),
             _ExecResult(rows=[(d1, 2000)]),
             _ExecResult(rows=[(d2, 100)]),
@@ -101,8 +102,9 @@ async def test_get_daily_study_time_and_channels_success():
     )
     assert len(out["daily"]) == 2
     assert out["daily"][0]["date"] == "2026-01-01"
-    assert out["daily"][0]["sentence_study"] == 3
+    assert out["daily"][0]["sentence_study"] == 3000
     assert out["daily"][0]["review"] == 2
+    assert out["daily"][1]["visual_reading"] == 45
     assert out["daily"][1]["voice"] == 30
     assert out["total_seconds"] == sum(day["total"] for day in out["daily"])
     assert out["podcast_channels"][0]["title"] == "Podcast 1"

@@ -15,6 +15,12 @@ class _ExecResult:
     def fetchall(self):
         return list(self._rows)
 
+    def scalars(self):
+        return self
+
+    def all(self):
+        return list(self._rows)
+
 
 class _FakeDB:
     def __init__(self, results):
@@ -118,21 +124,73 @@ async def test_get_content_catalog_and_units_supports_comic(monkeypatch):
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
 
-    catalog = await router.get_content_catalog("comic", "u1", cast(Any, _FakeDB([])))
-    assert catalog["items"] == [
-        {
-            "id": "comic-id",
-            "filename": "comic.cbz",
-            "title": "Comic",
-            "page_count": 2,
-            "cover_asset_path": "pages/0",
-            "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-            "metadata": {"title": "Comic"},
-        }
-    ]
+    catalog = await router.get_content_catalog(
+        "comic", "u1", cast(Any, _FakeDB([_ExecResult([])]))
+    )
+    assert catalog["items"][0]["id"] == "comic-id"
+    assert catalog["items"][0]["source_id"] == "comic:comic-id:0"
+    assert catalog["items"][0]["card_state"] == "new"
+    assert catalog["items"][0]["progress"] is None
 
     units = await router.get_content_units("comic", "comic-id", "u1", cast(Any, _FakeDB([])))
     assert units["units"][0]["source_id"] == "comic:comic-id:0"
+
+
+@pytest.mark.asyncio
+async def test_get_comic_catalog_includes_progress_and_missing_file_history(monkeypatch):
+    updated_at = datetime(2026, 5, 5, 9, 30)
+
+    class _Provider:
+        def list_books(self):
+            return [
+                {
+                    "id": "comic-id",
+                    "filename": "comic.cbz",
+                    "title": "Comic",
+                    "format": "cbz",
+                    "page_count": 4,
+                    "cover_asset_path": "pages/0",
+                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+                    "metadata": {},
+                }
+            ]
+
+    monkeypatch.setattr(router, "ComicProvider", _Provider)
+
+    db = _FakeDB(
+        [
+            _ExecResult(
+                [
+                    SimpleNamespace(
+                        source_id="comic:comic-id:0",
+                        anchor_kind="page",
+                        anchor_index=1,
+                        is_completed=False,
+                        completed_at=None,
+                        updated_at=updated_at,
+                    ),
+                    SimpleNamespace(
+                        source_id="comic:missing-id:0",
+                        anchor_kind="page",
+                        anchor_index=2,
+                        is_completed=False,
+                        completed_at=None,
+                        updated_at=updated_at,
+                    ),
+                ]
+            )
+        ]
+    )
+
+    catalog = await router.get_content_catalog("comic", "u1", cast(Any, db))
+
+    assert catalog["items"][0]["card_state"] == "continue"
+    assert catalog["items"][0]["native_progress_label"] == "Page 2/4"
+    missing = catalog["items"][1]
+    assert missing["id"] == "missing-id"
+    assert missing["card_state"] == "unreadable"
+    assert missing["metadata"]["problem_reason"] == "missing_file"
+    assert missing["progress"]["anchor"] == {"kind": "page", "index": 2}
 
 
 @pytest.mark.asyncio

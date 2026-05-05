@@ -16,6 +16,7 @@ interface DailyStudyItem {
   period_end?: string;
   total: number;
   reading: number;
+  visual_reading?: number;
   sentence_study: number;
   voice: number;
   review?: number;
@@ -66,6 +67,10 @@ const StudyTimeTooltip = ({
         <div className="flex justify-between text-chart-3">
           <span>Sentence</span>
           <span>{Math.round(day.sentence_study / 60)}m</span>
+        </div>
+        <div className="flex justify-between text-chart-5">
+          <span>Visual</span>
+          <span>{Math.round((day.visual_reading || 0) / 60)}m</span>
         </div>
         <div className="flex justify-between text-chart-4">
           <span>Voice</span>
@@ -216,6 +221,12 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                       }}
                     ></div>
                     <div
+                      className="w-full bg-chart-5"
+                      style={{
+                        height: `${((d.visual_reading || 0) / safeTotal) * 100}%`,
+                      }}
+                    ></div>
+                    <div
                       className="w-full bg-chart-4"
                       style={{ height: `${(d.voice / safeTotal) * 100}%` }}
                     ></div>
@@ -267,6 +278,10 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               <span>Sentence</span>
               <span>{Math.round(activeDay.sentence_study / 60)}m</span>
             </div>
+            <div className="flex items-center justify-between text-chart-5">
+              <span>Visual</span>
+              <span>{Math.round((activeDay.visual_reading || 0) / 60)}m</span>
+            </div>
             <div className="flex items-center justify-between text-chart-4">
               <span>Voice</span>
               <span>{Math.round(activeDay.voice / 60)}m</span>
@@ -295,6 +310,12 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
           <div className="w-3 h-3 bg-chart-3"></div>
           <span className="text-text-muted uppercase tracking-wide">
             Sentence
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 bg-chart-5"></div>
+          <span className="text-text-muted uppercase tracking-wide">
+            Visual
           </span>
         </div>
         <div className="flex items-center gap-2">

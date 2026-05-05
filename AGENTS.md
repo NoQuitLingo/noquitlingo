@@ -430,6 +430,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 - **Asset path contract**: clients must treat comic page assets as opaque `pages/{index}` paths. Do not expose raw archive entry names in client-facing asset URLs.
 - **Metadata contract**: catalog and bundle metadata should come from the manifest. Catalog items expose ComicInfo metadata, cover asset path, page count, and thumbnail URL; bundle metadata additionally exposes page refs with byte sizes, optional dimensions, roles, and reading direction.
 - **Invalid archive contract**: invalid ZIP/CBZ files remain visible in catalog with `page_count=0` and `metadata.error`, but they must not resolve for units, bundle, asset, or progress access.
+- **Visual Reading completion/history contract**: comic completion is durable on `content_progress.is_completed` + `completed_at`; reaching the final page sets completion idempotently, rereading may move the saved page backward without clearing completion, Continue hides explicit completed items plus legacy final-page progress, and comic catalog responses should expose `card_state`, progress labels, and missing-file problem items for Web/Mobile libraries.
 
 ### EPUB Provider Boundaries
 

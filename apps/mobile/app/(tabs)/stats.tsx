@@ -57,6 +57,7 @@ interface DailyStudyEntry {
   period_end?: string;
   total: number;
   reading: number;
+  visual_reading?: number;
   sentence_study: number;
   voice: number;
   review?: number;
@@ -88,6 +89,7 @@ const CHART_COLORS = {
   sentence: "#009e73",
   voice: "#cc79a7",
   podcast: "#56b4e9",
+  visual: "#7c3aed",
 };
 
 const CONTRIBUTION_COLORS = [
@@ -328,6 +330,12 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
                     />
                     <View
                       style={{
+                        height: `${((d.visual_reading || 0) / safeTotal) * 100}%`,
+                        backgroundColor: CHART_COLORS.visual,
+                      }}
+                    />
+                    <View
+                      style={{
                         height: `${(d.voice / safeTotal) * 100}%`,
                         backgroundColor: CHART_COLORS.voice,
                       }}
@@ -411,6 +419,20 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
             <View className="w-[48%] flex-row items-center justify-between mb-1">
               <Text
                 className="text-[11px]"
+                style={{ color: CHART_COLORS.visual }}
+              >
+                Visual
+              </Text>
+              <Text
+                className="text-[11px]"
+                style={{ color: CHART_COLORS.visual }}
+              >
+                {Math.round((activeDay.visual_reading || 0) / 60)}m
+              </Text>
+            </View>
+            <View className="w-[48%] flex-row items-center justify-between mb-1">
+              <Text
+                className="text-[11px]"
                 style={{ color: CHART_COLORS.review }}
               >
                 Review
@@ -444,6 +466,7 @@ const DailyTrendChart = ({ dailyData }: { dailyData: DailyStudyEntry[] }) => {
         {[
           { label: "Reading", color: CHART_COLORS.reading },
           { label: "Sentence", color: CHART_COLORS.sentence },
+          { label: "Visual", color: CHART_COLORS.visual },
           { label: "Voice", color: CHART_COLORS.voice },
           { label: "Review", color: CHART_COLORS.review },
           { label: "Podcast", color: CHART_COLORS.podcast },
@@ -1044,6 +1067,8 @@ export default function StatsScreen() {
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
+  const visualReadingPages = reading_stats?.breakdown?.visual_reading_pages || 0;
+  const visualReadingSeconds = reading_stats?.breakdown?.visual_reading_seconds || 0;
 
   return (
     <SafeAreaView
@@ -1175,6 +1200,29 @@ export default function StatsScreen() {
             </Text>
             <Text className="text-text-muted text-xs uppercase tracking-wider">
               Articles
+            </Text>
+          </View>
+
+          <View
+            className="w-[48%] rounded-2xl p-4"
+            style={[styles.surfaceStrong, styles.cardShadow]}
+          >
+            <BookOpen
+              size={20}
+              color={CHART_COLORS.visual}
+              className="mb-2 opacity-80"
+            />
+            <Text className="text-2xl font-mono font-bold text-text-primary">
+              {visualReadingPages}
+            </Text>
+            <Text className="text-text-muted text-xs uppercase tracking-wider">
+              Visual Pages
+            </Text>
+            <Text
+              className="text-[10px] uppercase tracking-wider mt-1"
+              style={{ color: CHART_COLORS.visual }}
+            >
+              {formatSeconds(visualReadingSeconds)}
             </Text>
           </View>
 

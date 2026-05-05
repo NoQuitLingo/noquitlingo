@@ -19,6 +19,7 @@ import {
   putComicProgress,
   type ComicBundle,
 } from "../../api/comic";
+import { trackEvent } from "../../utils/analyticsTracker";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { navigateBackOr } from "../../utils/navigation";
 import {
@@ -254,6 +255,9 @@ export default function ComicReaderView() {
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pageCountRef = useRef(0);
+  const completedTrackedRef = useRef(false);
+  const imageFailureTrackedRef = useRef<Set<number>>(new Set());
 
   const pageCount = pages.length;
 
@@ -264,6 +268,10 @@ export default function ComicReaderView() {
   useEffect(() => {
     readerModeRef.current = readerMode;
   }, [readerMode]);
+
+  useEffect(() => {
+    pageCountRef.current = pageCount;
+  }, [pageCount]);
 
   useEffect(() => {
     scrollPageRefs.current = scrollPageRefs.current.slice(0, pages.length);
@@ -326,7 +334,22 @@ export default function ComicReaderView() {
       dirtyProgressRef.current = false;
       progressSaveInFlightRef.current = true;
       try {
-        await putComicProgress(sourceId, pageIndex);
+        const response = await putComicProgress(sourceId, pageIndex);
+        if (
+          !completedTrackedRef.current &&
+          (response.is_completed ||
+            (pageCountRef.current > 0 && pageIndex + 1 >= pageCountRef.current))
+        ) {
+          completedTrackedRef.current = true;
+          trackEvent({
+            event_name: "visual_reading_complete_comic",
+            module: "visual_reading",
+            action: "complete_comic",
+            source_type: "comic",
+            content_id: itemId,
+            attributes: { page_count: pageCountRef.current },
+          });
+        }
         notifyContentProgressChanged({
           sourceType: "comic",
           contentId: itemId,
@@ -342,6 +365,22 @@ export default function ComicReaderView() {
       }
     },
     [itemId, sourceId],
+  );
+
+  const trackImageLoadFailure = useCallback(
+    (pageIndex: number) => {
+      if (imageFailureTrackedRef.current.has(pageIndex)) return;
+      imageFailureTrackedRef.current.add(pageIndex);
+      trackEvent({
+        event_name: "visual_reading_page_image_load_failure",
+        module: "visual_reading",
+        action: "page_image_load_failure",
+        source_type: "comic",
+        content_id: itemId,
+        attributes: { page_index: pageIndex },
+      });
+    },
+    [itemId],
   );
 
   const scheduleProgressSave = useCallback(
@@ -557,6 +596,8 @@ export default function ComicReaderView() {
     setScrollLoadedPageIndexes(new Set());
     setImageError(false);
     setImageRetryKey(0);
+    completedTrackedRef.current = false;
+    imageFailureTrackedRef.current = new Set();
     scrollPageRefs.current = [];
     scrollPageMetricsRef.current = [];
     progressHydratedRef.current = false;
@@ -611,7 +652,16 @@ export default function ComicReaderView() {
         setCurrentPage(startIndex);
         currentPageRef.current = startIndex;
         readerModeRef.current = initialReaderMode;
+        completedTrackedRef.current = Boolean(progressPayload?.is_completed);
         progressHydratedRef.current = true;
+        trackEvent({
+          event_name: "visual_reading_open_comic",
+          module: "visual_reading",
+          action: "open_comic",
+          source_type: "comic",
+          content_id: itemId,
+          attributes: { restored_page_index: startIndex },
+        });
       } catch (err: unknown) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Comic could not be opened");
@@ -642,7 +692,7 @@ export default function ComicReaderView() {
       void flushProgress(currentPageRef.current, true);
       void flushActivity();
     };
-  }, [flushActivity, flushProgress, readerModeStorageKey, sourceId]);
+  }, [flushActivity, flushProgress, itemId, readerModeStorageKey, sourceId]);
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -942,7 +992,10 @@ export default function ComicReaderView() {
                     alt={currentPageData.alt || pageLabel}
                     draggable={false}
                     decoding="async"
-                    onError={() => setImageError(true)}
+                    onError={() => {
+                      setImageError(true);
+                      trackImageLoadFailure(currentPage);
+                    }}
                     className={
                       fitMode === "width"
                         ? "mx-auto h-auto w-full max-w-5xl rounded-lg bg-bg-base object-contain shadow-2xl"
