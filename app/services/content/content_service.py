@@ -8,6 +8,7 @@ from app.services.content_providers.rss_provider import RssProvider
 from app.services.content_providers.podcast_provider import PodcastProvider
 from app.services.content_providers.plain_text_provider import PlainTextProvider
 from app.services.content_providers.audiobook_provider import AudiobookProvider
+from app.services.content_providers.comic.provider import ComicProvider
 
 
 class ContentService:
@@ -25,6 +26,7 @@ class ContentService:
         self.register_provider(PodcastProvider())
         self.register_provider(PlainTextProvider())
         self.register_provider(AudiobookProvider())
+        self.register_provider(ComicProvider())
 
     def register_provider(self, provider: BaseContentProvider):
         """注册一个新的 Content Provider"""
