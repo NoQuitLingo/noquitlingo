@@ -32,6 +32,14 @@ const withQuery = (pathname: string, query: URLSearchParams) => {
   return text ? `${pathname}?${text}` : pathname;
 };
 
+const encodePathSegment = (value: string) => {
+  try {
+    return encodeURIComponent(decodeURIComponent(value));
+  } catch {
+    return encodeURIComponent(value);
+  }
+};
+
 export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
   const normalizedPath = (path || "").trim();
   if (!normalizedPath) return mobileRoutes.tabHome();
@@ -84,6 +92,18 @@ export const mapBackendRouteToMobile = (path: string, query?: RouteQuery) => {
       return `/sentence-study?book_id=${encodeURIComponent(bookId)}`;
     }
     return "/sentence-study";
+  }
+
+  if (pathname === "/comic") {
+    return withQuery(mobileRoutes.visualReadingLibrary(), params);
+  }
+
+  if (pathname.startsWith("/comic/")) {
+    const itemId = pathname.split("/").pop();
+    if (itemId) {
+      return withQuery(`/comic/${encodePathSegment(itemId)}`, params);
+    }
+    return withQuery(mobileRoutes.visualReadingLibrary(), params);
   }
 
   if (pathname.startsWith("/podcast/feed/")) {

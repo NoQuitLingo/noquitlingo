@@ -1,0 +1,904 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react-native";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  FlatList,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { contentProgressApi } from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
+
+import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
+import { mobileRoutes } from "../../navigation/routes";
+import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
+import { surfaceStyles } from "../../styles/surfaces";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
+import {
+  appendComicAssetRetryParam,
+  buildComicImageSource,
+  buildMobileContentAssetUrl,
+} from "./comicAssetUrl";
+import { getComicBundle, getComicProgress, type ComicBundle } from "./comicApi";
+import {
+  buildComicProgressRequest,
+  formatComicPageLabel,
+  getAdjacentComicPageIndexes,
+  getBoundedComicPageIndex,
+  getComicPageAspectRatio,
+  getComicPageIndexesToLoad,
+  getComicProgressSaveDelay,
+  getComicReaderModeStorageKey,
+  getComicSourceId,
+  getInitialComicReaderMode,
+  shouldFlushComicProgress,
+  type ComicFitMode,
+  type ComicReaderMode,
+} from "./comicReaderState";
+import { useComicImageAuthToken } from "./useComicImageAuthToken";
+
+const IDLE_THRESHOLD_MS = 30_000;
+const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
+const SCROLL_IMAGE_LOAD_BEFORE = 6;
+const SCROLL_IMAGE_LOAD_AFTER = 14;
+const SCROLL_IMAGE_RETAIN_BEFORE = 10;
+const SCROLL_IMAGE_RETAIN_AFTER = 22;
+
+const ICON_PRIMARY = "#1b1f24";
+const ICON_MUTED = "#4b5563";
+
+type ComicPage = {
+  index: number;
+  assetPath: string;
+  width?: number | null;
+  height?: number | null;
+  alt?: string | null;
+};
+
+const styles = StyleSheet.create({
+  canvas: {
+    backgroundColor: rgbaToken("249, 250, 251", 0.94),
+    borderColor: colorTokens.border.default,
+    shadowColor: colorTokens.text.primary,
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 2,
+  },
+  pagePlaceholder: {
+    backgroundColor: colorTokens.bg.elevated,
+  },
+  progressTrack: {
+    backgroundColor: colorTokens.bg.elevated,
+  },
+  progressFill: {
+    backgroundColor: colorTokens.accent.primaryHex,
+  },
+});
+
+const getLocalDateString = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
+  const blockPages = (bundle.blocks || [])
+    .filter((block) => block.type === "image" && block.image_path)
+    .map((block, fallbackIndex) => ({
+      index:
+        typeof block.page_index === "number" && Number.isFinite(block.page_index)
+          ? block.page_index
+          : fallbackIndex,
+      assetPath: String(block.image_path),
+      width: block.image_width,
+      height: block.image_height,
+      alt: block.alt,
+    }));
+
+  if (blockPages.length > 0) {
+    return blockPages.sort((a, b) => a.index - b.index);
+  }
+
+  return (bundle.metadata?.page_refs || [])
+    .filter((page) => page.asset_path)
+    .map((page, fallbackIndex) => ({
+      index:
+        typeof page.index === "number" && Number.isFinite(page.index)
+          ? page.index
+          : fallbackIndex,
+      assetPath: String(page.asset_path),
+      width: page.width,
+      height: page.height,
+      alt: `Page ${fallbackIndex + 1}`,
+    }))
+    .sort((a, b) => a.index - b.index);
+};
+
+const getPageDisplayHeight = (page: ComicPage, width: number) => {
+  const aspectRatio = getComicPageAspectRatio(page);
+  if (!Number.isFinite(aspectRatio) || aspectRatio <= 0) return width;
+  return width / aspectRatio;
+};
+
+function SegmentButton({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      className={`rounded-full px-3 py-1.5 ${selected ? "bg-accent-primary" : ""}`}
+      onPress={onPress}
+    >
+      <Text
+        className={`text-[11px] font-bold uppercase ${
+          selected ? "text-text-inverse" : "text-text-muted"
+        }`}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function PageProgressPill({
+  label,
+  percent,
+}: {
+  label: string;
+  percent: number;
+}) {
+  return (
+    <View
+      className="min-w-[132px] rounded-full border border-border-default bg-bg-base px-3 py-2"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <Text className="text-text-primary text-center text-xs font-bold">{label}</Text>
+      <View className="mt-1 h-1 overflow-hidden rounded-full" style={styles.progressTrack}>
+        <View
+          className="h-full rounded-full"
+          style={[styles.progressFill, { width: `${Math.max(percent, 4)}%` }]}
+        />
+      </View>
+    </View>
+  );
+}
+
+function ScrollComicPage({
+  page,
+  width,
+  sourceId,
+  imageAuthToken,
+  assetRetryKey,
+  isLoaded,
+  onImageError,
+}: {
+  page: ComicPage;
+  width: number;
+  sourceId: string;
+  imageAuthToken: string | null;
+  assetRetryKey: number;
+  isLoaded: boolean;
+  onImageError: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const height = getPageDisplayHeight(page, width);
+  const imageUrl = appendComicAssetRetryParam(
+    buildMobileContentAssetUrl(sourceId, page.assetPath),
+    assetRetryKey,
+  );
+  const imageSource = buildComicImageSource(imageUrl, imageAuthToken);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [assetRetryKey, isLoaded, page.assetPath]);
+
+  return (
+    <View style={{ width, height }}>
+      {isLoaded && imageSource && !failed ? (
+        <Image
+          source={imageSource}
+          style={{ width, height }}
+          contentFit="fill"
+          transition={150}
+          onError={() => {
+            setFailed(true);
+            onImageError();
+          }}
+        />
+      ) : (
+        <View style={[StyleSheet.absoluteFill, styles.pagePlaceholder]} />
+      )}
+    </View>
+  );
+}
+
+export default function ComicReaderScreen({ itemId }: { itemId: string }) {
+  const router = useRouter();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+  const {
+    accessToken: imageAuthToken,
+    refreshAccessToken: refreshImageAuthToken,
+  } = useComicImageAuthToken();
+  const sourceId = useMemo(() => getComicSourceId(itemId), [itemId]);
+  const readerModeStorageKey = useMemo(
+    () => getComicReaderModeStorageKey(itemId),
+    [itemId],
+  );
+
+  const [bundle, setBundle] = useState<ComicBundle | null>(null);
+  const [pages, setPages] = useState<ComicPage[]>([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [readerMode, setReaderMode] = useState<ComicReaderMode>("paged");
+  const [fitMode, setFitMode] = useState<ComicFitMode>("page");
+  const [scrollLoadedPageIndexes, setScrollLoadedPageIndexes] = useState<Set<number>>(
+    new Set(),
+  );
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [imageRetryKey, setImageRetryKey] = useState(0);
+  const [assetRetryKey, setAssetRetryKey] = useState(0);
+  const [saveWarningCount, setSaveWarningCount] = useState(0);
+
+  const flatListRef = useRef<FlatList<ComicPage> | null>(null);
+  const currentPageRef = useRef(0);
+  const readerModeRef = useRef<ComicReaderMode>("paged");
+  const progressHydratedRef = useRef(false);
+  const dirtyProgressRef = useRef(false);
+  const progressSaveInFlightRef = useRef(false);
+  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastInteractionAtRef = useRef<number | null>(null);
+  const pendingActivityMsRef = useRef(0);
+  const lastImageAuthRefreshAtRef = useRef(0);
+
+  const pageCount = pages.length;
+  const pageLabel = formatComicPageLabel(currentPage, pageCount);
+  const progressPercent = pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
+  const canvasWidth = Math.max(260, Math.min(viewportWidth - 32, 960));
+  const currentPageData = pages[currentPage];
+  const currentImageUrl = currentPageData
+    ? appendComicAssetRetryParam(
+        buildMobileContentAssetUrl(sourceId, currentPageData.assetPath),
+        assetRetryKey + imageRetryKey,
+      )
+    : "";
+  const currentImageSource = buildComicImageSource(
+    currentImageUrl,
+    imageAuthToken,
+  );
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  useEffect(() => {
+    readerModeRef.current = readerMode;
+  }, [readerMode]);
+
+  const expandScrollLoadedPages = useCallback(
+    (centerIndex: number) => {
+      setScrollLoadedPageIndexes((previous) => {
+        const nextIndexes = getComicPageIndexesToLoad({
+          currentIndex: centerIndex,
+          pageCount: pages.length,
+          before: SCROLL_IMAGE_LOAD_BEFORE,
+          after: SCROLL_IMAGE_LOAD_AFTER,
+          retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
+          retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
+          alreadyLoadedIndexes: Array.from(previous),
+        });
+        if (
+          nextIndexes.length === previous.size &&
+          nextIndexes.every((index) => previous.has(index))
+        ) {
+          return previous;
+        }
+        return new Set(nextIndexes);
+      });
+    },
+    [pages.length],
+  );
+
+  const recordInteraction = useCallback(() => {
+    const now = Date.now();
+    const previous = lastInteractionAtRef.current;
+    if (previous !== null) {
+      const elapsed = now - previous;
+      if (elapsed > 0 && elapsed <= IDLE_THRESHOLD_MS) {
+        pendingActivityMsRef.current += elapsed;
+      }
+    }
+    lastInteractionAtRef.current = now;
+  }, []);
+
+  const flushActivity = useCallback(async () => {
+    const seconds = Math.min(300, Math.floor(pendingActivityMsRef.current / 1000));
+    if (seconds <= 0) return;
+    pendingActivityMsRef.current = Math.max(
+      0,
+      pendingActivityMsRef.current - seconds * 1000,
+    );
+    try {
+      await contentProgressApi.postActivity({
+        source_type: "comic",
+        source_id: sourceId,
+        mode: "reading",
+        local_date: getLocalDateString(),
+        active_seconds_delta: seconds,
+      });
+    } catch {
+      pendingActivityMsRef.current += seconds * 1000;
+    }
+  }, [sourceId]);
+
+  const flushProgress = useCallback(
+    async (pageIndex = currentPageRef.current) => {
+      if (
+        !shouldFlushComicProgress({
+          isHydrated: progressHydratedRef.current,
+          hasDirtyProgress: dirtyProgressRef.current,
+        })
+      ) {
+        return;
+      }
+      if (progressSaveInFlightRef.current) {
+        if (!progressTimerRef.current) {
+          progressTimerRef.current = setTimeout(() => {
+            progressTimerRef.current = null;
+            void flushProgress(currentPageRef.current);
+          }, getComicProgressSaveDelay(readerModeRef.current));
+        }
+        return;
+      }
+      if (progressTimerRef.current) {
+        clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = null;
+      }
+      dirtyProgressRef.current = false;
+      progressSaveInFlightRef.current = true;
+      try {
+        await contentProgressApi.putProgress(buildComicProgressRequest(sourceId, pageIndex));
+        setSaveWarningCount(0);
+        notifyContentProgressChanged({
+          sourceType: "comic",
+          contentId: itemId,
+          sourceId,
+          status: "progress",
+          origin: "mobile",
+        });
+      } catch {
+        dirtyProgressRef.current = true;
+        setSaveWarningCount((value) => value + 1);
+      } finally {
+        progressSaveInFlightRef.current = false;
+      }
+    },
+    [itemId, sourceId],
+  );
+
+  const scheduleProgressSave = useCallback(
+    (pageIndex: number) => {
+      dirtyProgressRef.current = true;
+      if (progressTimerRef.current) {
+        clearTimeout(progressTimerRef.current);
+      }
+      progressTimerRef.current = setTimeout(() => {
+        progressTimerRef.current = null;
+        void flushProgress(pageIndex);
+      }, getComicProgressSaveDelay(readerModeRef.current));
+    },
+    [flushProgress],
+  );
+
+  const scrollToPage = useCallback(
+    (pageIndex: number, animated = true) => {
+      const bounded = getBoundedComicPageIndex(pageIndex, pages.length);
+      flatListRef.current?.scrollToIndex({ index: bounded, animated });
+    },
+    [pages.length],
+  );
+
+  const goToPage = useCallback(
+    (nextIndex: number) => {
+      const bounded = getBoundedComicPageIndex(nextIndex, pages.length);
+      if (bounded === currentPageRef.current && !imageError) return;
+      currentPageRef.current = bounded;
+      setCurrentPage(bounded);
+      expandScrollLoadedPages(bounded);
+      setImageError(false);
+      setImageRetryKey(0);
+      recordInteraction();
+      scheduleProgressSave(bounded);
+      if (readerModeRef.current === "scroll") {
+        scrollToPage(bounded);
+      }
+    },
+    [expandScrollLoadedPages, imageError, pages.length, recordInteraction, scheduleProgressSave, scrollToPage],
+  );
+
+  const changeReaderMode = useCallback(
+    (nextMode: ComicReaderMode) => {
+      readerModeRef.current = nextMode;
+      setReaderMode(nextMode);
+      setImageError(false);
+      void AsyncStorage.setItem(readerModeStorageKey, nextMode);
+      recordInteraction();
+      if (nextMode === "scroll") {
+        expandScrollLoadedPages(currentPageRef.current);
+        setTimeout(() => scrollToPage(currentPageRef.current, false), 0);
+      }
+    },
+    [expandScrollLoadedPages, readerModeStorageKey, recordInteraction, scrollToPage],
+  );
+
+  const changeFitMode = useCallback(
+    (nextMode: ComicFitMode) => {
+      setFitMode(nextMode);
+      recordInteraction();
+    },
+    [recordInteraction],
+  );
+
+  const handleComicImageLoadError = useCallback(
+    async ({ showPagedError = false }: { showPagedError?: boolean } = {}) => {
+      if (showPagedError) {
+        setImageError(true);
+      }
+
+      const now = Date.now();
+      if (now - lastImageAuthRefreshAtRef.current < 10_000) {
+        return;
+      }
+      lastImageAuthRefreshAtRef.current = now;
+
+      const nextToken = await refreshImageAuthToken();
+      if (!nextToken) {
+        return;
+      }
+
+      setAssetRetryKey((value) => value + 1);
+      setImageRetryKey((value) => value + 1);
+      setImageError(false);
+    },
+    [refreshImageAuthToken],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setBundle(null);
+    setPages([]);
+    setCurrentPage(0);
+    setReaderMode("paged");
+    setScrollLoadedPageIndexes(new Set());
+    setImageError(false);
+    setImageRetryKey(0);
+    setAssetRetryKey(0);
+    progressHydratedRef.current = false;
+    dirtyProgressRef.current = false;
+    currentPageRef.current = 0;
+    lastInteractionAtRef.current = null;
+    lastImageAuthRefreshAtRef.current = 0;
+    pendingActivityMsRef.current = 0;
+
+    void (async () => {
+      try {
+        const [bundlePayload, progressPayload, persistedMode] = await Promise.all([
+          getComicBundle(sourceId),
+          getComicProgress(sourceId).catch(() => null),
+          AsyncStorage.getItem(readerModeStorageKey).catch(() => null),
+        ]);
+        if (cancelled) return;
+        const normalizedPages = normalizeComicPages(bundlePayload);
+        const savedIndex =
+          progressPayload?.anchor?.kind === "page" ? progressPayload.anchor.index : 0;
+        const startIndex = getBoundedComicPageIndex(savedIndex, normalizedPages.length);
+        const initialReaderMode = getInitialComicReaderMode({
+          pages: normalizedPages,
+          persistedMode,
+        });
+
+        setBundle(bundlePayload);
+        setPages(normalizedPages);
+        setCurrentPage(startIndex);
+        setReaderMode(initialReaderMode);
+        currentPageRef.current = startIndex;
+        readerModeRef.current = initialReaderMode;
+        if (initialReaderMode === "scroll") {
+          setScrollLoadedPageIndexes(
+            new Set(
+              getComicPageIndexesToLoad({
+                currentIndex: startIndex,
+                pageCount: normalizedPages.length,
+                before: SCROLL_IMAGE_LOAD_BEFORE,
+                after: SCROLL_IMAGE_LOAD_AFTER,
+                retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
+                retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
+              }),
+            ),
+          );
+        }
+        progressHydratedRef.current = true;
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Comic could not be opened");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [readerModeStorageKey, sourceId]);
+
+  useEffect(() => {
+    trackScreenView("visual_reading_reader", { source_id: sourceId });
+  }, [sourceId]);
+
+  useEffect(() => {
+    activityTimerRef.current = setInterval(() => {
+      void flushActivity();
+    }, ACTIVITY_FLUSH_INTERVAL_MS);
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state.match(/inactive|background/)) {
+        void flushProgress(currentPageRef.current);
+        void flushActivity();
+      }
+    });
+
+    return () => {
+      if (progressTimerRef.current) {
+        clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = null;
+      }
+      if (activityTimerRef.current) {
+        clearInterval(activityTimerRef.current);
+        activityTimerRef.current = null;
+      }
+      subscription.remove();
+      void flushProgress(currentPageRef.current);
+      void flushActivity();
+    };
+  }, [flushActivity, flushProgress]);
+
+  useEffect(() => {
+    if (!currentPageData || !imageAuthToken) return;
+    const adjacentPages = getAdjacentComicPageIndexes(currentPage, pageCount)
+      .filter((index) => index !== currentPage)
+      .map((index) => pages[index])
+      .filter((page): page is ComicPage => Boolean(page));
+    adjacentPages.forEach((page) => {
+      const source = buildComicImageSource(
+        appendComicAssetRetryParam(
+          buildMobileContentAssetUrl(sourceId, page.assetPath),
+          assetRetryKey,
+        ),
+        imageAuthToken,
+      );
+      if (source?.uri) {
+        void Image.prefetch(source.uri).catch(() => undefined);
+      }
+    });
+  }, [assetRetryKey, currentPage, currentPageData, imageAuthToken, pageCount, pages, sourceId]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          Math.abs(gesture.dx) > 24 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dx <= -48) goToPage(currentPageRef.current + 1);
+          else if (gesture.dx >= 48) goToPage(currentPageRef.current - 1);
+        },
+      }),
+    [goToPage],
+  );
+
+  const scrollLayouts = useMemo(() => {
+    let offset = 0;
+    return pages.map((page) => {
+      const length = getPageDisplayHeight(page, canvasWidth);
+      const layout = { length, offset };
+      offset += length;
+      return layout;
+    });
+  }, [canvasWidth, pages]);
+
+  const renderPagedContent = () => {
+    if (!currentPageData || !currentImageSource) return null;
+    const pageImageHeight = getPageDisplayHeight(currentPageData, canvasWidth);
+    const fitWidthHeight = Math.max(120, pageImageHeight);
+    const fitPageHeight = Math.max(240, viewportHeight - 240);
+
+    if (imageError) {
+      return (
+        <View className="items-center justify-center rounded-3xl border border-border-default bg-bg-elevated p-6" style={nativeWindFallbacks.borderDefault}>
+          <Text className="text-text-primary text-base font-bold">
+            Page image failed to load
+          </Text>
+          <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
+          <TouchableOpacity
+            className="mt-4 flex-row items-center rounded-full bg-accent-primary px-4 py-2"
+            onPress={() => {
+              setImageError(false);
+              setImageRetryKey((value) => value + 1);
+              setAssetRetryKey((value) => value + 1);
+              lastImageAuthRefreshAtRef.current = 0;
+              recordInteraction();
+            }}
+          >
+            <RotateCcw size={15} color="#F5F5F7" />
+            <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
+              Retry page
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (fitMode === "width") {
+      return (
+        <ScrollView
+          className="w-full"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ alignItems: "center", paddingVertical: 12 }}
+        >
+          <Image
+            key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
+            source={currentImageSource}
+            style={{ width: canvasWidth - 24, height: fitWidthHeight }}
+            contentFit="contain"
+            transition={150}
+            onError={() => {
+              void handleComicImageLoadError({ showPagedError: true });
+            }}
+          />
+        </ScrollView>
+      );
+    }
+
+    return (
+      <Image
+        key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
+        source={currentImageSource}
+        style={{ width: canvasWidth - 24, height: fitPageHeight }}
+        contentFit="contain"
+        transition={150}
+        onError={() => {
+          void handleComicImageLoadError({ showPagedError: true });
+        }}
+      />
+    );
+  };
+
+  return (
+    <SafeAreaView
+      edges={["top", "left", "right", "bottom"]}
+      className="flex-1 bg-bg-base"
+      style={surfaceStyles.page}
+    >
+      <MobileNavBackdrop />
+
+      <View
+        className="h-14 flex-row items-center justify-between gap-3 border-b border-border-default bg-bg-base px-3"
+        style={nativeWindFallbacks.borderBottomDefault}
+      >
+        <TouchableOpacity
+          className="flex-row items-center rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={() => router.back()}
+        >
+          <ChevronLeft size={16} color={ICON_MUTED} />
+          <Text className="text-text-secondary ml-1 text-xs font-bold uppercase">
+            Back
+          </Text>
+        </TouchableOpacity>
+
+        <View className="min-w-0 flex-1 items-center">
+          <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
+            {bundle?.title || "Visual Reading"}
+          </Text>
+          <Text className="text-text-muted text-[11px] font-semibold uppercase">
+            {loading ? "Loading" : pageLabel}
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          className="rounded-full border border-border-default bg-bg-surface px-3 py-1.5"
+          style={nativeWindFallbacks.borderDefault}
+          onPress={() => changeReaderMode(readerMode === "scroll" ? "paged" : "scroll")}
+        >
+          <Text className="text-text-secondary text-[11px] font-bold uppercase">
+            {readerMode === "scroll" ? "Scroll" : "Page"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <View className="relative min-h-0 flex-1 px-4 py-4">
+        <View
+          className="min-h-0 flex-1 overflow-hidden rounded-[28px] border"
+          style={[styles.canvas, { alignSelf: "center", width: canvasWidth }]}
+        >
+          {loading ? (
+            <View className="flex-1 items-center justify-center p-6">
+              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+              <View className="mt-5 h-56 w-36 rounded-2xl" style={styles.pagePlaceholder} />
+              <Text className="text-text-muted mt-4 text-xs">Loading comic...</Text>
+            </View>
+          ) : error ? (
+            <View className="flex-1 items-center justify-center px-6">
+              <Text className="text-text-primary text-lg font-bold">
+                Comic could not be opened
+              </Text>
+              <Text className="text-text-muted mt-2 text-center text-sm leading-6">
+                {error}
+              </Text>
+              <TouchableOpacity
+                className="mt-5 rounded-full bg-accent-primary px-4 py-2"
+                onPress={() => router.replace(mobileRoutes.visualReadingLibrary() as never)}
+              >
+                <Text className="text-text-inverse text-sm font-semibold">
+                  Back to Visual Reading
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : pageCount === 0 || !currentPageData ? (
+            <View className="flex-1 items-center justify-center px-6">
+              <Text className="text-text-primary text-lg font-bold">
+                Unreadable archive
+              </Text>
+              <Text className="text-text-muted mt-2 text-center text-sm leading-6">
+                LumoraLingo found this comic, but it does not contain readable image pages.
+              </Text>
+            </View>
+          ) : readerMode === "scroll" ? (
+            <FlatList
+              ref={flatListRef}
+              data={pages}
+              keyExtractor={(page) => page.assetPath}
+              renderItem={({ item, index }) => (
+                <ScrollComicPage
+                  page={item}
+                  width={canvasWidth}
+                  sourceId={sourceId}
+                  imageAuthToken={imageAuthToken}
+                  assetRetryKey={assetRetryKey}
+                  isLoaded={scrollLoadedPageIndexes.has(index)}
+                  onImageError={() => {
+                    void handleComicImageLoadError();
+                  }}
+                />
+              )}
+              initialScrollIndex={currentPage}
+              getItemLayout={(_data, index) => ({
+                index,
+                length: scrollLayouts[index]?.length || canvasWidth,
+                offset: scrollLayouts[index]?.offset || 0,
+              })}
+              onScrollToIndexFailed={(info) => {
+                flatListRef.current?.scrollToOffset({
+                  offset: scrollLayouts[info.index]?.offset || info.averageItemLength * info.index,
+                  animated: false,
+                });
+              }}
+              onViewableItemsChanged={({ viewableItems }) => {
+                const first = [...viewableItems]
+                  .filter((entry) => typeof entry.index === "number")
+                  .sort((a, b) => Number(a.index) - Number(b.index))[0];
+                if (typeof first?.index !== "number") return;
+                const nextPage = getBoundedComicPageIndex(first.index, pageCount);
+                if (nextPage === currentPageRef.current) return;
+                currentPageRef.current = nextPage;
+                setCurrentPage(nextPage);
+                expandScrollLoadedPages(nextPage);
+                recordInteraction();
+                scheduleProgressSave(nextPage);
+              }}
+              viewabilityConfig={{ itemVisiblePercentThreshold: 55 }}
+              showsVerticalScrollIndicator={false}
+              removeClippedSubviews
+              windowSize={7}
+            />
+          ) : (
+            <View className="relative flex-1 items-center justify-center" {...panResponder.panHandlers}>
+              <Pressable
+                accessibilityLabel="Previous page"
+                className="absolute bottom-0 left-0 top-0 z-20 w-1/3"
+                disabled={currentPage <= 0}
+                onPress={() => goToPage(currentPage - 1)}
+              />
+              <Pressable
+                accessibilityLabel="Next page"
+                className="absolute bottom-0 right-0 top-0 z-20 w-1/3"
+                disabled={currentPage >= pageCount - 1}
+                onPress={() => goToPage(currentPage + 1)}
+              />
+              {renderPagedContent()}
+            </View>
+          )}
+        </View>
+
+        {!loading && !error && pageCount > 0 ? (
+          <View className="absolute bottom-7 left-7 right-7 flex-row items-end justify-between">
+            <TouchableOpacity
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base"
+              style={nativeWindFallbacks.borderDefault}
+              disabled={currentPage <= 0}
+              onPress={() => goToPage(currentPage - 1)}
+            >
+              <ChevronLeft size={20} color={currentPage <= 0 ? "#9ca3af" : ICON_PRIMARY} />
+            </TouchableOpacity>
+
+            <View className="items-center">
+              {readerMode === "paged" ? (
+                <View
+                  className="mb-2 flex-row rounded-full border border-border-default bg-bg-surface p-1"
+                  style={nativeWindFallbacks.borderDefault}
+                >
+                  <SegmentButton
+                    label="Fit page"
+                    selected={fitMode === "page"}
+                    onPress={() => changeFitMode("page")}
+                  />
+                  <SegmentButton
+                    label="Fit width"
+                    selected={fitMode === "width"}
+                    onPress={() => changeFitMode("width")}
+                  />
+                </View>
+              ) : null}
+              <PageProgressPill label={pageLabel} percent={progressPercent} />
+              {saveWarningCount >= 2 ? (
+                <Text className="text-text-muted mt-1 text-[10px]">
+                  Progress will retry automatically.
+                </Text>
+              ) : null}
+            </View>
+
+            <TouchableOpacity
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-bg-base"
+              style={nativeWindFallbacks.borderDefault}
+              disabled={currentPage >= pageCount - 1}
+              onPress={() => goToPage(currentPage + 1)}
+            >
+              <ChevronRight
+                size={20}
+                color={currentPage >= pageCount - 1 ? "#9ca3af" : ICON_PRIMARY}
+              />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
+    </SafeAreaView>
+  );
+}

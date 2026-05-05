@@ -108,4 +108,28 @@ describe("mobile nav query keys", () => {
     expect(apiMocks.sourcesApi.listDownloads).not.toHaveBeenCalled();
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
+
+  it("fetches comic catalog with source data for Visual Reading", async () => {
+    apiMocks.sourcesApi.listSubscriptions.mockResolvedValue({ items: [] });
+    apiMocks.sourcesApi.listDownloads.mockResolvedValue({ items: [] });
+    apiMocks.sourcesApi.getShelf.mockResolvedValue({ items: [] });
+    apiMocks.podcastApi.getSubscriptions.mockResolvedValue([]);
+    apiMocks.apiGet.mockImplementation((path: string) => {
+      if (path === "/api/content/catalog/epub") {
+        return Promise.resolve({ items: [] });
+      }
+      if (path === "/api/content/catalog/comic") {
+        return Promise.resolve({
+          source_type: "comic",
+          items: [{ id: "comic-id", title: "Comic", page_count: 4 }],
+        });
+      }
+      return Promise.reject(new Error(`Unexpected path ${path}`));
+    });
+
+    await expect(navQueries.fetchMobileNavSourceData()).resolves.toMatchObject({
+      comicCatalogItems: [{ id: "comic-id", title: "Comic", page_count: 4 }],
+    });
+    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/catalog/comic");
+  });
 });

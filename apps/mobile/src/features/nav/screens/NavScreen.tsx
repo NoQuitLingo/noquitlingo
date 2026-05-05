@@ -223,7 +223,7 @@ export default function NavScreen() {
     if (!accountCacheScopeKey) return;
 
     return subscribeContentProgressChanged((event) => {
-      if (event.sourceType !== "podcast") return;
+      if (event.sourceType !== "podcast" && event.sourceType !== "comic") return;
       void refetchContinue();
     });
   }, [accountCacheScopeKey, refetchContinue]);
@@ -304,12 +304,14 @@ export default function NavScreen() {
   const shelfBySubscription = sourcesQuery.data?.shelfBySubscription ?? {};
   const continueRecords = continueQuery.data ?? [];
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
+  const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
   const epubCoverByItemId = sourcesQuery.data?.epubCoverByItemId ?? {};
   const hasSourceData = Boolean(sourcesQuery.data);
 
   const collectionSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     return buildCollectionSources({
       assetUrlResolver: resolveAssetUrl,
+      comicCatalogItems,
       downloads,
       epubCoverByItemId,
       epubDetails,
@@ -318,6 +320,7 @@ export default function NavScreen() {
       subscriptions,
     });
   }, [
+    comicCatalogItems,
     downloads,
     epubCoverByItemId,
     epubDetails,
@@ -341,6 +344,10 @@ export default function NavScreen() {
       reading: pickRandomPreviewSources(collectionSources.reading, 3),
       podcast: pickRandomPreviewSources(collectionSources.podcast, 3),
       audiobook: pickRandomPreviewSources(collectionSources.audiobook, 3),
+      "visual-reading": pickRandomPreviewSources(
+        collectionSources["visual-reading"],
+        3,
+      ),
     }),
     [collectionSources, sourcePreviewRefreshKey],
   );
@@ -378,6 +385,7 @@ export default function NavScreen() {
         reading: collectionSources.reading.length,
         podcast: collectionSources.podcast.length,
         audiobook: collectionSources.audiobook.length,
+        "visual-reading": collectionSources["visual-reading"].length,
       },
     });
 
@@ -634,6 +642,14 @@ export default function NavScreen() {
         (candidate) =>
           candidate.sourceType === "audiobook" &&
           candidate.itemId === legacyItemId,
+      );
+    }
+
+    if (!source && item.sourceId.startsWith("comic:")) {
+      const legacyItemId = item.sourceId.slice("comic:".length);
+      source = sourceList.find(
+        (candidate) =>
+          candidate.sourceType === "comic" && candidate.itemId === legacyItemId,
       );
     }
 
@@ -1050,20 +1066,31 @@ export default function NavScreen() {
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary font-semibold">
-                  No sources yet
+                  {activeCollectionId === "visual-reading"
+                    ? "No comics yet"
+                    : "No sources yet"}
                 </Text>
                 <Text className="text-text-muted text-xs mt-1 leading-5">
-                  Open Sources to subscribe or download this collection.
+                  {activeCollectionId === "visual-reading"
+                    ? "ZIP/CBZ comics from your local library will appear here. Remote comic sources are not part of this phase."
+                    : "Open Sources to subscribe or download this collection."}
                 </Text>
                 <TouchableOpacity
                   className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-bg-elevated"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
-                    openPath("/sources?tab=library", "collection_empty")
+                    openPath(
+                      activeCollectionId === "visual-reading"
+                        ? "/comic"
+                        : "/sources?tab=library",
+                      "collection_empty",
+                    )
                   }
                 >
                   <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Open Sources
+                    {activeCollectionId === "visual-reading"
+                      ? "Open Visual Reading"
+                      : "Open Sources"}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1180,6 +1207,21 @@ export default function NavScreen() {
               subtitle="Select to start"
               rightLabel={`${sourceModes.length} modes`}
             />
+
+            {activeSource.isProblem ? (
+              <View
+                className="mb-4 rounded-2xl border border-border-default bg-bg-surface p-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-primary text-sm font-bold">
+                  Unreadable archive
+                </Text>
+                <Text className="text-text-muted mt-1 text-xs leading-5">
+                  {activeSource.problemText ||
+                    "LumoraLingo found this comic, but it does not contain readable image pages."}
+                </Text>
+              </View>
+            ) : null}
 
             <View className="flex-row flex-wrap -mx-1">
               {sourceModes.map((mode) => {

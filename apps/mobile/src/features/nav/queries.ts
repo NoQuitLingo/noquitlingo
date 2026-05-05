@@ -14,7 +14,7 @@ import { resolveAssetUrl, safeTitle } from "../../utils/navHelpers";
 
 type ContinueApiItem = {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook";
+  source_type: "epub" | "podcast" | "audiobook" | "comic";
   content_id: string;
   source_id?: string;
   mode:
@@ -23,15 +23,17 @@ type ContinueApiItem = {
     | "podcast_normal"
     | "podcast_intensive"
     | "audiobook_casual"
-    | "audiobook_timeline";
+    | "audiobook_timeline"
+    | "visual_reading";
   title: string;
   subtitle?: string;
   chapter_title?: string | null;
   cover_image_url?: string | null;
   progress_percent?: number | null;
+  native_progress_label?: string | null;
   updated_at?: string | null;
   path: string;
-  source_collection_id?: "reading" | "podcast" | "audiobook";
+  source_collection_id?: "reading" | "podcast" | "audiobook" | "visual-reading";
   source_card_id?: string;
 };
 
@@ -49,6 +51,20 @@ type EpubCatalogResponse = {
   items?: EpubCatalogItem[];
 };
 
+type ComicCatalogItem = {
+  id?: string;
+  filename?: string;
+  title?: string;
+  format?: string;
+  page_count?: number;
+  thumbnail_url?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+type ComicCatalogResponse = {
+  items?: ComicCatalogItem[];
+};
+
 export type MobileNavDashboardData = {
   subscriptions: SourceSubscriptionItem[];
   downloads: SourceDownloadItem[];
@@ -56,6 +72,7 @@ export type MobileNavDashboardData = {
   continueRecords: ContinueApiItem[];
   podcastFeeds: PodcastFeed[];
   epubCoverByItemId: Record<string, string>;
+  comicCatalogItems: ComicCatalogItem[];
 };
 
 export type MobileNavSourceData = Omit<
@@ -99,11 +116,12 @@ export async function fetchMobileNavContinueRecords(): Promise<
 }
 
 export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
-  const [subscriptionsResp, downloadsResp, catalogResp, podcastFeedsResp] =
+  const [subscriptionsResp, downloadsResp, catalogResp, comicCatalogResp, podcastFeedsResp] =
     await Promise.all([
       sourcesApi.listSubscriptions(),
       sourcesApi.listDownloads(),
       apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
+      apiGet("/api/content/catalog/comic") as Promise<ComicCatalogResponse>,
       podcastApi.getSubscriptions().catch(() => [] as PodcastFeed[]),
     ]);
 
@@ -114,6 +132,9 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
     ? downloadsResp.items
     : [];
   const catalogItems = Array.isArray(catalogResp?.items) ? catalogResp.items : [];
+  const comicCatalogItems = Array.isArray(comicCatalogResp?.items)
+    ? comicCatalogResp.items
+    : [];
   const podcastFeeds = Array.isArray(podcastFeedsResp) ? podcastFeedsResp : [];
 
   const shelfEntries = await Promise.all(
@@ -162,6 +183,7 @@ export async function fetchMobileNavSourceData(): Promise<MobileNavSourceData> {
     >,
     podcastFeeds,
     epubCoverByItemId,
+    comicCatalogItems,
   };
 }
 

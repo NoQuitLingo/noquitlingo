@@ -1,7 +1,7 @@
 import { getApiBaseUrl } from "../lib/platform-init";
 import { mobileRoutes } from "../navigation/routes";
 
-export type NavCollectionId = "reading" | "podcast" | "audiobook";
+export type NavCollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
 
 export const PODCAST_SOURCE_ENTRY_PATH = mobileRoutes.podcastFromNavSource();
 
@@ -89,18 +89,25 @@ export const buildRowItems = <T>(items: T[], minCount: number, offset = 0) => {
 
 export const isNavFullyEmpty = (input: {
   continueItemsCount: number;
-  collectionCounts: { reading: number; podcast: number; audiobook: number };
+  collectionCounts: {
+    reading: number;
+    podcast: number;
+    audiobook: number;
+    "visual-reading": number;
+  };
 }) => {
   if (input.continueItemsCount > 0) return false;
   return (
     input.collectionCounts.reading === 0 &&
     input.collectionCounts.podcast === 0 &&
-    input.collectionCounts.audiobook === 0
+    input.collectionCounts.audiobook === 0 &&
+    input.collectionCounts["visual-reading"] === 0
   );
 };
 
 export const getNoHistoryPrimaryPath = (sourceType: NavCollectionId) => {
   if (sourceType === "reading") return "/reading";
   if (sourceType === "podcast") return PODCAST_SOURCE_ENTRY_PATH;
-  return mobileRoutes.audiobookLibrary();
+  if (sourceType === "audiobook") return mobileRoutes.audiobookLibrary();
+  return mobileRoutes.visualReadingLibrary();
 };

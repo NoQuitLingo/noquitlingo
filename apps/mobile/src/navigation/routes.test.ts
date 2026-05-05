@@ -11,6 +11,11 @@ import {
 } from "./authGuard";
 
 describe("mobile podcast routes", () => {
+  it("builds native visual reading routes", () => {
+    expect(mobileRoutes.visualReadingLibrary()).toBe("/comic");
+    expect(mobileRoutes.comicReader("comic id")).toBe("/comic/comic%20id");
+  });
+
   it("opens nav podcast sources inside the tab navigator", () => {
     expect(mobileRoutes.podcastFromNavSource()).toBe(
       "/(tabs)/podcast?from=nav&collection=podcast",
@@ -34,6 +39,7 @@ describe("mobile podcast routes", () => {
   it("hides the global mini player on unified player routes", () => {
     expect(shouldHideGlobalPlayerBar("/player/podcast/42")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/player/audiobook/book-1")).toBe(true);
+    expect(shouldHideGlobalPlayerBar("/comic/book-1")).toBe(true);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {

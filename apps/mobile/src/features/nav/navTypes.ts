@@ -12,12 +12,12 @@ import {
 } from "@lumoralingo/api";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook";
-export type SourceType = "epub" | "podcast" | "audiobook";
+export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type SourceType = "epub" | "podcast" | "audiobook" | "comic";
 
 export type ContinueApiItem = {
   id: string;
-  source_type: "epub" | "podcast" | "audiobook";
+  source_type: "epub" | "podcast" | "audiobook" | "comic";
   content_id: string;
   source_id?: string;
   mode:
@@ -26,12 +26,14 @@ export type ContinueApiItem = {
     | "podcast_normal"
     | "podcast_intensive"
     | "audiobook_casual"
-    | "audiobook_timeline";
+    | "audiobook_timeline"
+    | "visual_reading";
   title: string;
   subtitle?: string;
   chapter_title?: string | null;
   cover_image_url?: string | null;
   progress_percent?: number | null;
+  native_progress_label?: string | null;
   updated_at?: string | null;
   path: string;
   source_collection_id?: CollectionId;
@@ -50,6 +52,21 @@ export type EpubCatalogItem = {
 
 export type EpubCatalogResponse = {
   items?: EpubCatalogItem[];
+};
+
+export type ComicCatalogItem = {
+  id?: string;
+  filename?: string;
+  title?: string;
+  format?: string;
+  page_count?: number;
+  thumbnail_url?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+export type ComicCatalogResponse = {
+  source_type?: "comic";
+  items?: ComicCatalogItem[];
 };
 
 export type UnitItem = {
@@ -90,6 +107,8 @@ export type SourceCard = {
   coverGlyph: string;
   coverImage?: string;
   toneIndex: number;
+  isProblem?: boolean;
+  problemText?: string;
 };
 
 export type ContinueItem = {
@@ -170,6 +189,12 @@ export const COLLECTION_META: Record<
     subtitle: "Narrated books",
     description: "Use one source for casual listening and timeline study.",
     icon: Headphones,
+  },
+  "visual-reading": {
+    title: "Visual Reading",
+    subtitle: "Comics and image stories",
+    description: "Image-based stories and comics with saved page progress.",
+    icon: BookOpen,
   },
 };
 

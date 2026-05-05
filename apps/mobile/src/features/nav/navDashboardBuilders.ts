@@ -26,6 +26,7 @@ import {
 } from "../../utils/navHelpers";
 import {
   type CollectionId,
+  type ComicCatalogItem,
   type ContinueApiItem,
   type ContinueItem,
   type DiscoverMarqueeItem,
@@ -42,6 +43,7 @@ export type BuildCollectionSourcesInput = {
   subscriptions: SourceSubscriptionItem[];
   shelfBySubscription: Record<number, SourceShelfItem[]>;
   podcastFeeds: PodcastFeed[];
+  comicCatalogItems: ComicCatalogItem[];
   epubCoverByItemId: Record<string, string>;
   epubDetails: Record<string, EpubDetail>;
   assetUrlResolver: AssetUrlResolver;
@@ -50,6 +52,7 @@ export type BuildCollectionSourcesInput = {
 export function buildCollectionSources({
   assetUrlResolver,
   downloads,
+  comicCatalogItems,
   epubCoverByItemId,
   epubDetails,
   podcastFeeds,
@@ -176,10 +179,46 @@ export function buildCollectionSources({
       });
     });
 
+  const visualReadingSources: SourceCard[] = comicCatalogItems
+    .map((item, index): SourceCard | null => {
+      const itemId = safeTitle(item.id || item.filename, "");
+      if (!itemId) return null;
+
+      const pageCount = Number(item.page_count || 0);
+      const format = safeTitle(item.format, "zip").toUpperCase();
+      const problemText =
+        item.metadata && typeof item.metadata.error === "string"
+          ? item.metadata.error
+          : undefined;
+      const isProblem = pageCount <= 0 || Boolean(problemText);
+
+      return {
+        id: `comic:${itemId}`,
+        sourceType: "comic" as const,
+        itemId,
+        collectionId: "visual-reading" as const,
+        title: safeTitle(item.title || item.filename, "Untitled comic"),
+        subtitle: isProblem ? "Unreadable archive" : `${format} comic`,
+        summary: isProblem
+          ? problemText || "LumoraLingo found this archive, but it has no readable image pages."
+          : "Image-based stories and comics with saved page progress.",
+        stat: isProblem
+          ? "Unreadable archive"
+          : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
+        coverGlyph: titleGlyph(item.title || item.filename),
+        coverImage: assetUrlResolver(item.thumbnail_url) || undefined,
+        toneIndex: index + 3,
+        isProblem,
+        problemText,
+      };
+    })
+    .filter((item): item is SourceCard => Boolean(item));
+
   return {
     reading: readingSources,
     podcast: podcastSources,
     audiobook: audiobookSources,
+    "visual-reading": visualReadingSources,
   };
 }
 
@@ -196,14 +235,18 @@ export function buildContinueItems({
     else if (record.mode === "podcast_intensive") icon = Subtitles;
     else if (record.mode === "audiobook_timeline") icon = Subtitles;
     else if (record.mode === "audiobook_casual") icon = Headphones;
-    else if (record.mode === "reading") icon = BookOpen;
+    else if (record.mode === "reading" || record.mode === "visual_reading") {
+      icon = BookOpen;
+    }
 
     const typeLabel =
       record.source_type === "epub"
         ? "Reading"
         : record.source_type === "podcast"
           ? "Podcast"
-          : "Audiobook";
+          : record.source_type === "comic"
+            ? "Visual Reading"
+            : "Audiobook";
 
     const modeBadge =
       record.mode === "sentence_study"
@@ -214,7 +257,9 @@ export function buildContinueItems({
             ? "Timeline"
             : record.mode === "audiobook_casual"
               ? "Casual"
-              : undefined;
+              : record.mode === "visual_reading"
+                ? "Comic"
+                : undefined;
 
     let chapterBadge: string | undefined;
     if (record.source_type === "epub" && typeof record.source_id === "string") {
@@ -400,6 +445,19 @@ export function buildSourceModes({
         description: "Use intensive listening with transcript workflow.",
         path: `/podcast/feed/${activeSource.itemId}`,
         icon: Subtitles,
+      },
+    ];
+  }
+
+  if (activeSource.sourceType === "comic") {
+    if (activeSource.isProblem) return [];
+    return [
+      {
+        id: "visual-reader",
+        title: "Visual Reader",
+        description: "Open the native image-page reader and keep page progress synced.",
+        path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
+        icon: BookOpen,
       },
     ];
   }

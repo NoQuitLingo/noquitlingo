@@ -1,0 +1,63 @@
+import { isProtectedAssetUrl, resolveAssetUrl } from "../../utils/navHelpers";
+
+export type ComicImageSource = {
+  uri: string;
+  headers?: {
+    Authorization: string;
+  };
+};
+
+const appendAssetToken = (uri: string, accessToken: string) => {
+  try {
+    const parsed = new URL(uri);
+    if (
+      parsed.searchParams.has("token") ||
+      parsed.searchParams.has("access_token")
+    ) {
+      return parsed.toString();
+    }
+    parsed.searchParams.set("token", accessToken);
+    return parsed.toString();
+  } catch {
+    return uri;
+  }
+};
+
+export const buildMobileContentAssetUrl = (
+  sourceId: string,
+  assetPath: string,
+  assetUrlResolver: (value: string) => string | undefined = resolveAssetUrl,
+) => {
+  const query = new URLSearchParams({
+    source_id: sourceId,
+    path: assetPath,
+  });
+  return assetUrlResolver(`/api/content/asset?${query.toString()}`) || "";
+};
+
+export const appendComicAssetRetryParam = (uri: string, retryKey: number) => {
+  if (!uri || retryKey <= 0) return uri;
+  try {
+    const parsed = new URL(uri);
+    parsed.searchParams.set("retry", String(retryKey));
+    return parsed.toString();
+  } catch {
+    const separator = uri.includes("?") ? "&" : "?";
+    return `${uri}${separator}retry=${retryKey}`;
+  }
+};
+
+export const buildComicImageSource = (
+  uri?: string,
+  accessToken?: string | null,
+): ComicImageSource | undefined => {
+  if (!uri) return undefined;
+  if (!isProtectedAssetUrl(uri) || !accessToken) return { uri };
+
+  return {
+    uri: appendAssetToken(uri, accessToken),
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  };
+};
