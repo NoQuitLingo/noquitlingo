@@ -230,7 +230,13 @@ async def test_get_content_bundle_supports_comic(monkeypatch):
             source_type=source_type,
             title="Comic",
             blocks=[],
-            metadata={"content_profile": "image_pages", "progress_unit": "page"},
+            metadata={
+                "content_profile": "image_pages",
+                "progress_unit": "page",
+                "cover_asset_path": "pages/0",
+                "comic_metadata": {"title": "Comic"},
+                "page_refs": [{"asset_path": "pages/0", "width": 320}],
+            },
         )
 
     class _Provider:
@@ -245,6 +251,9 @@ async def test_get_content_bundle_supports_comic(monkeypatch):
     assert result["id"] == "comic:comic-id:0"
     assert result["source_type"] == "comic"
     assert result["metadata"]["progress_unit"] == "page"
+    assert result["metadata"]["cover_asset_path"] == "pages/0"
+    assert result["metadata"]["comic_metadata"]["title"] == "Comic"
+    assert result["metadata"]["page_refs"][0]["width"] == 320
 
 
 @pytest.mark.asyncio

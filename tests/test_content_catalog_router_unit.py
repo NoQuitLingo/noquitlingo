@@ -90,7 +90,17 @@ async def test_get_content_catalog_and_units_endpoints(monkeypatch):
 async def test_get_content_catalog_and_units_supports_comic(monkeypatch):
     class _Provider:
         def list_books(self):
-            return [{"id": "comic-id", "filename": "comic.cbz", "title": "Comic", "page_count": 2}]
+            return [
+                {
+                    "id": "comic-id",
+                    "filename": "comic.cbz",
+                    "title": "Comic",
+                    "page_count": 2,
+                    "cover_asset_path": "pages/0",
+                    "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+                    "metadata": {"title": "Comic"},
+                }
+            ]
 
         def resolve_item_reference(self, item_reference):
             return "comic.cbz" if item_reference in {"comic-id", "comic.cbz"} else None
@@ -109,7 +119,17 @@ async def test_get_content_catalog_and_units_supports_comic(monkeypatch):
     monkeypatch.setattr(router, "ComicProvider", _Provider)
 
     catalog = await router.get_content_catalog("comic", "u1", cast(Any, _FakeDB([])))
-    assert catalog["items"] == [{"id": "comic-id", "filename": "comic.cbz", "title": "Comic", "page_count": 2}]
+    assert catalog["items"] == [
+        {
+            "id": "comic-id",
+            "filename": "comic.cbz",
+            "title": "Comic",
+            "page_count": 2,
+            "cover_asset_path": "pages/0",
+            "thumbnail_url": "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+            "metadata": {"title": "Comic"},
+        }
+    ]
 
     units = await router.get_content_units("comic", "comic-id", "u1", cast(Any, _FakeDB([])))
     assert units["units"][0]["source_id"] == "comic:comic-id:0"
