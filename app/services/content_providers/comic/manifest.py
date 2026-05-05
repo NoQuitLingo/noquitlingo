@@ -53,8 +53,8 @@ def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple
 
 
 def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
-    metadata = _load_comic_info(archive_path)
     raw_pages = list_zip_pages(archive_path)
+    metadata = _load_comic_info(archive_path)
     cover_index = _cover_index(raw_pages)
     dimensions = _page_dimensions(archive_path, raw_pages)
     pages = tuple(

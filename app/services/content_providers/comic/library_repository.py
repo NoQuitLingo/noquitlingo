@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 from app.config import settings
+from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.manifest import build_comic_manifest
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
 from app.services.content_providers.comic.types import ComicManifest
@@ -80,25 +81,56 @@ class ComicLibraryRepository:
             "modified_at": manifest.archive_path.stat().st_mtime,
         }
 
+    def _invalid_catalog_item(
+        self, path: Path, filename: str, exc: ComicArchiveError
+    ) -> dict:
+        stat = path.stat()
+        return {
+            "id": self.compute_book_id(path),
+            "filename": filename,
+            "title": path.stem,
+            "format": path.suffix.lower().lstrip("."),
+            "page_count": 0,
+            "cover_asset_path": None,
+            "thumbnail_url": None,
+            "metadata": {"error": str(exc)},
+            "size_bytes": stat.st_size,
+            "modified_at": stat.st_mtime,
+        }
+
     def list_books(self) -> list[dict]:
         books: list[dict] = []
         for root, prefix in self._iter_roots():
             if not root.exists():
                 continue
             for path in sorted(root.rglob("*"), key=lambda p: str(p).lower()):
-                if path.suffix.lower() not in SUPPORTED_COMIC_ARCHIVE_EXTENSIONS or not path.is_file():
+                if (
+                    path.suffix.lower() not in SUPPORTED_COMIC_ARCHIVE_EXTENSIONS
+                    or not path.is_file()
+                ):
                     continue
                 relative = path.relative_to(root).as_posix()
                 filename = f"{prefix}{relative}"
-                manifest = self.get_manifest(filename)
-                if manifest is not None:
+                try:
+                    manifest = self.get_manifest(filename)
+                except ComicArchiveError as exc:
+                    books.append(self._invalid_catalog_item(path, filename, exc))
+                else:
+                    if manifest is None:
+                        continue
                     books.append(self._catalog_item_from_manifest(manifest))
         return books
 
     def resolve_item_reference(self, item_reference: str) -> str | None:
         if self.resolve_scoped_filepath(item_reference):
+            try:
+                self.get_manifest(item_reference)
+            except ComicArchiveError:
+                return None
             return item_reference
         for book in self.list_books():
+            if isinstance(book.get("metadata"), dict) and book["metadata"].get("error"):
+                continue
             if book.get("id") == item_reference:
                 return str(book.get("filename"))
         return None

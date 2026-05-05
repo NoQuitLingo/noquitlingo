@@ -31,3 +31,27 @@ def test_get_filename_for_book_id_resolves_hash_alias(tmp_path):
 
     assert repo.resolve_item_reference(book["id"]) == "sample.cbz"
     assert repo.resolve_item_reference("sample.cbz") == "sample.cbz"
+
+
+def test_list_books_keeps_invalid_archive_with_error_metadata(tmp_path):
+    comic_path = tmp_path / "main" / "bad.cbz"
+    comic_path.parent.mkdir(parents=True, exist_ok=True)
+    comic_path.write_bytes(b"not a zip")
+    repo = ComicLibraryRepository(main_dir=tmp_path / "main", local_dir=tmp_path / "local")
+
+    books = repo.list_books()
+
+    assert books[0]["filename"] == "bad.cbz"
+    assert books[0]["page_count"] == 0
+    assert books[0]["metadata"]["error"]
+
+
+def test_invalid_archive_catalog_item_does_not_resolve_for_opening(tmp_path):
+    comic_path = tmp_path / "main" / "bad.cbz"
+    comic_path.parent.mkdir(parents=True, exist_ok=True)
+    comic_path.write_bytes(b"not a zip")
+    repo = ComicLibraryRepository(main_dir=tmp_path / "main", local_dir=tmp_path / "local")
+    book = repo.list_books()[0]
+
+    assert repo.resolve_item_reference(book["id"]) is None
+    assert repo.resolve_item_reference("bad.cbz") is None
