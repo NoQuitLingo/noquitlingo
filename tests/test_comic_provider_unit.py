@@ -29,6 +29,26 @@ def test_comic_provider_serves_page_asset(tmp_path):
     assert media_type == "image/jpeg"
 
 
+def test_comic_provider_catalog_includes_manifest_metadata_and_thumbnail(tmp_path):
+    write_comic_zip_fixture(
+        tmp_path / "comic.cbz",
+        {
+            "cover.jpg": b"cover",
+            "2.jpg": b"two",
+            "ComicInfo.xml": b"<ComicInfo><Title>Comic Title</Title></ComicInfo>",
+        },
+    )
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    item = provider.list_books()[0]
+
+    assert item["title"] == "Comic Title"
+    assert item["page_count"] == 2
+    assert item["cover_asset_path"] == "pages/0"
+    assert item["thumbnail_url"].startswith("/api/content/asset?source_id=comic:")
+    assert item["metadata"]["title"] == "Comic Title"
+
+
 def test_content_service_registers_comic_provider():
     service = ContentService()
 

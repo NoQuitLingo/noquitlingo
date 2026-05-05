@@ -4,7 +4,9 @@ import hashlib
 from pathlib import Path
 
 from app.config import settings
-from app.services.content_providers.comic.archive_reader import ComicArchiveError, list_zip_pages
+from app.services.content_providers.comic.manifest import build_comic_manifest
+from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
+from app.services.content_providers.comic.types import ComicManifest
 
 
 SUPPORTED_COMIC_ARCHIVE_EXTENSIONS = {".cbz", ".zip"}
@@ -48,6 +50,36 @@ class ComicLibraryRepository:
                 hasher.update(chunk)
         return hasher.hexdigest()[:16]
 
+    def get_manifest(self, filename: str) -> ComicManifest | None:
+        resolved = self.resolve_scoped_filepath(filename)
+        if not resolved:
+            return None
+        path, _prefix = resolved
+        item_id = self.compute_book_id(path)
+        return comic_manifest_cache.get_or_build(
+            path,
+            lambda: build_comic_manifest(archive_path=path, filename=filename, item_id=item_id),
+        )
+
+    def _catalog_item_from_manifest(self, manifest: ComicManifest) -> dict:
+        thumbnail_url = None
+        if manifest.cover_asset_path:
+            thumbnail_url = (
+                f"/api/content/asset?source_id=comic:{manifest.item_id}:0&path={manifest.cover_asset_path}"
+            )
+        return {
+            "id": manifest.item_id,
+            "filename": manifest.filename,
+            "title": manifest.title,
+            "format": manifest.format,
+            "page_count": manifest.page_count,
+            "cover_asset_path": manifest.cover_asset_path,
+            "thumbnail_url": thumbnail_url,
+            "metadata": manifest.metadata.to_dict(),
+            "size_bytes": manifest.fingerprint.size_bytes,
+            "modified_at": manifest.archive_path.stat().st_mtime,
+        }
+
     def list_books(self) -> list[dict]:
         books: list[dict] = []
         for root, prefix in self._iter_roots():
@@ -58,21 +90,9 @@ class ComicLibraryRepository:
                     continue
                 relative = path.relative_to(root).as_posix()
                 filename = f"{prefix}{relative}"
-                try:
-                    page_count = len(list_zip_pages(path))
-                except ComicArchiveError:
-                    page_count = 0
-                books.append(
-                    {
-                        "id": self.compute_book_id(path),
-                        "filename": filename,
-                        "title": path.stem,
-                        "format": path.suffix.lower().lstrip("."),
-                        "page_count": page_count,
-                        "size_bytes": path.stat().st_size,
-                        "modified_at": path.stat().st_mtime,
-                    }
-                )
+                manifest = self.get_manifest(filename)
+                if manifest is not None:
+                    books.append(self._catalog_item_from_manifest(manifest))
         return books
 
     def resolve_item_reference(self, item_reference: str) -> str | None:

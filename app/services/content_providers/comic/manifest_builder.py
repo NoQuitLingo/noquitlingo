@@ -6,7 +6,8 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
-from app.services.content_providers.comic.archive_reader import list_zip_pages
+from app.services.content_providers.comic.manifest import build_comic_manifest
+from app.services.content_providers.comic.types import ComicManifest
 
 
 def build_comic_capabilities() -> dict[str, bool]:
@@ -25,15 +26,12 @@ def build_comic_capabilities() -> dict[str, bool]:
     }
 
 
-def build_comic_bundle(
+def build_comic_bundle_from_manifest(
+    manifest: ComicManifest,
     *,
-    source_item_id: str,
-    filename: str,
-    title: str,
-    archive_path: Path,
+    title_override: str | None = None,
 ) -> ContentBundle:
-    source_id = f"comic:{source_item_id}:0"
-    pages = list_zip_pages(archive_path)
+    source_id = f"comic:{manifest.item_id}:0"
     page_refs = [
         {
             "page_id": f"{source_id}#p{page.index}",
@@ -43,9 +41,12 @@ def build_comic_bundle(
             "locator": page.entry_name,
             "media_type": page.media_type,
             "asset_path": page.asset_path,
-            "roles": [],
+            "byte_size": page.byte_size,
+            "width": page.width,
+            "height": page.height,
+            "roles": list(page.roles),
         }
-        for page in pages
+        for page in manifest.pages
     ]
     blocks = [
         ContentBlock(
@@ -56,21 +57,39 @@ def build_comic_bundle(
             image_path=page.asset_path,
             alt=f"Page {page.index + 1}",
         )
-        for page in pages
+        for page in manifest.pages
     ]
     return ContentBundle(
         id=source_id,
         source_type=SourceType.COMIC,
-        title=title,
+        title=title_override or manifest.title,
         blocks=blocks,
         sentences=[],
         full_text="",
         metadata={
-            "filename": filename,
+            "filename": manifest.filename,
             "content_profile": "image_pages",
             "progress_unit": "page",
-            "page_count": len(pages),
+            "page_count": manifest.page_count,
+            "cover_asset_path": manifest.cover_asset_path,
+            "reading_direction": manifest.metadata.reading_direction,
+            "comic_metadata": manifest.metadata.to_dict(),
             "capabilities": build_comic_capabilities(),
             "page_refs": page_refs,
         },
     )
+
+
+def build_comic_bundle(
+    *,
+    source_item_id: str,
+    filename: str,
+    title: str,
+    archive_path: Path,
+) -> ContentBundle:
+    manifest = build_comic_manifest(
+        archive_path=archive_path,
+        filename=filename,
+        item_id=source_item_id,
+    )
+    return build_comic_bundle_from_manifest(manifest, title_override=title)

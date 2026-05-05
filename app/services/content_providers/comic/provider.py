@@ -1,12 +1,13 @@
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
-from app.services.content_providers.comic.archive_reader import read_zip_page_bytes
+from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.library_repository import ComicLibraryRepository
 from app.services.content_providers.comic.manifest_builder import (
-    build_comic_bundle,
+    build_comic_bundle_from_manifest,
     build_comic_capabilities,
 )
 
@@ -29,41 +30,29 @@ class ComicProvider(BaseContentProvider):
         return self.repository.resolve_item_reference(item_reference)
 
     def get_book_id(self, filename: str) -> str | None:
-        resolved = self.repository.resolve_scoped_filepath(filename)
-        if not resolved:
+        manifest = self.repository.get_manifest(filename)
+        if manifest is None:
             return None
-        path, _prefix = resolved
-        return self.repository.compute_book_id(path)
+        return manifest.item_id
 
     def get_units(self, filename: str) -> dict[str, Any]:
-        resolved = self.repository.resolve_scoped_filepath(filename)
-        if not resolved:
+        manifest = self.repository.get_manifest(filename)
+        if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
-        path, _prefix = resolved
-        item_id = self.get_book_id(filename) or filename
-        title = path.stem
-        page_count = len(
-            build_comic_bundle(
-                source_item_id=item_id,
-                filename=filename,
-                title=title,
-                archive_path=path,
-            ).blocks
-        )
         return {
             "source_type": SourceType.COMIC.value,
-            "item_id": item_id,
-            "title": title,
+            "item_id": manifest.item_id,
+            "title": manifest.title,
             "total_units": 1,
             "toc": [],
             "units": [
                 {
                     "index": 0,
-                    "title": title,
-                    "preview": f"{page_count} pages",
-                    "source_id": f"comic:{item_id}:0",
+                    "title": manifest.title,
+                    "preview": f"{manifest.page_count} pages",
+                    "source_id": f"comic:{manifest.item_id}:0",
                     "sentence_count": 0,
-                    "progress_total": page_count,
+                    "progress_total": manifest.page_count,
                     "content_profile": "image_pages",
                     "progress_unit": "page",
                     "capabilities": self.get_capabilities(),
@@ -78,21 +67,17 @@ class ComicProvider(BaseContentProvider):
             raise ValueError("Comic filename is required")
         if unit_index != 0:
             raise IndexError("Comic MVP supports only unit index 0")
-        resolved = self.repository.resolve_scoped_filepath(str(filename))
-        if not resolved:
+        manifest = self.repository.get_manifest(str(filename))
+        if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
-        path, _prefix = resolved
-        item_id = self.get_book_id(str(filename)) or str(filename)
-        return build_comic_bundle(
-            source_item_id=item_id,
-            filename=str(filename),
-            title=path.stem,
-            archive_path=path,
-        )
+        return build_comic_bundle_from_manifest(manifest)
 
     def get_image(self, filename: str, image_path: str) -> tuple[bytes, str]:
-        resolved = self.repository.resolve_scoped_filepath(filename)
-        if not resolved:
+        manifest = self.repository.get_manifest(filename)
+        if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
-        path, _prefix = resolved
-        return read_zip_page_bytes(path, image_path)
+        page = next((page for page in manifest.pages if page.asset_path == image_path), None)
+        if page is None:
+            raise ComicArchiveError("Invalid comic page asset path")
+        with ZipFile(manifest.archive_path) as zf:
+            return zf.read(page.entry_name), page.media_type

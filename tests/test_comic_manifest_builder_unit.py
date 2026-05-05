@@ -1,5 +1,8 @@
+import pytest
+
 from app.models.content.content_schemas import BlockType
 from app.services.content_providers.comic.manifest_builder import build_comic_bundle
+from app.services.content_providers.comic.provider import ComicProvider
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
 
 
@@ -29,3 +32,19 @@ def test_build_comic_bundle_exposes_image_blocks_and_page_refs(tmp_path):
     assert bundle.metadata["capabilities"]["has_images"] is True
     assert bundle.metadata["capabilities"]["supports_sentence_study"] is False
     assert bundle.metadata["page_refs"][0]["asset_path"] == "pages/0"
+
+
+@pytest.mark.asyncio
+async def test_build_comic_bundle_uses_manifest_metadata(tmp_path):
+    write_comic_zip_fixture(
+        tmp_path / "comic.cbz",
+        {"cover.jpg": b"cover", "ComicInfo.xml": b"<ComicInfo><Title>Title</Title></ComicInfo>"},
+    )
+    provider = ComicProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+    item = provider.list_books()[0]
+
+    bundle = await provider.fetch(filename=item["filename"], unit_index=0)
+
+    assert bundle.title == "Title"
+    assert bundle.metadata["cover_asset_path"] == "pages/0"
+    assert bundle.metadata["comic_metadata"]["title"] == "Title"
