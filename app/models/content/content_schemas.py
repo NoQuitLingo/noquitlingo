@@ -10,6 +10,7 @@ class SourceType(str, Enum):
     RSS = "rss"
     PLAIN_TEXT = "plain_text"
     AUDIOBOOK = "audiobook"
+    COMIC = "comic"
 
 
 class ContentAnchor(BaseModel):

@@ -10,8 +10,10 @@ class Settings(BaseSettings):
     # Unified content download root (used by source-subscription downloads)
     CONTENT_DOWNLOAD_DIR: str = ""
     EPUB_LIBRARY_DIR: str = ""
+    COMIC_LIBRARY_DIR: str = ""
     LOCAL_RESOURCES_DIR: str = ""
     LOCAL_EPUB_LIBRARY_DIR: str = ""
+    LOCAL_COMIC_LIBRARY_DIR: str = ""
     LOCAL_AUDIOBOOK_LIBRARY_DIR: str = ""
 
     # LLM Settings
@@ -247,6 +249,16 @@ class Settings(BaseSettings):
         return path
 
     @property
+    def comic_library_dir(self) -> Path:
+        override = self.COMIC_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.content_download_dir / "comics"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
     def local_resources_dir(self) -> Path:
         raw = self.LOCAL_RESOURCES_DIR.strip()
         if raw:
@@ -263,6 +275,16 @@ class Settings(BaseSettings):
             path = Path(override).expanduser()
         else:
             path = self.local_resources_dir / "epub"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def local_comic_library_dir(self) -> Path:
+        override = self.LOCAL_COMIC_LIBRARY_DIR.strip()
+        if override:
+            path = Path(override).expanduser()
+        else:
+            path = self.local_resources_dir / "comics"
         path.mkdir(parents=True, exist_ok=True)
         return path
 
