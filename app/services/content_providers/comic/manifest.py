@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
+
+from app.services.content_providers.comic.archive_reader import list_zip_pages
+from app.services.content_providers.comic.comic_info import parse_comic_info_xml
+from app.services.content_providers.comic.types import (
+    ComicArchiveFingerprint,
+    ComicManifest,
+    ComicMetadata,
+    ComicPageEntry,
+)
+
+
+COVER_TOKENS = ("cover", "front", "folder")
+
+
+def build_fingerprint(path: Path) -> ComicArchiveFingerprint:
+    stat = path.stat()
+    return ComicArchiveFingerprint(
+        resolved_path=str(path.resolve()),
+        size_bytes=stat.st_size,
+        modified_ns=stat.st_mtime_ns,
+    )
+
+
+def _load_comic_info(path: Path) -> ComicMetadata:
+    with ZipFile(path) as zf:
+        for info in zf.infolist():
+            if PurePosixPath(info.filename).name.lower() == "comicinfo.xml":
+                return parse_comic_info_xml(zf.read(info.filename))
+    return ComicMetadata()
+
+
+def _cover_index(pages: list[ComicPageEntry]) -> int | None:
+    for page in pages:
+        basename = PurePosixPath(page.entry_name).name.lower()
+        if any(token in basename for token in COVER_TOKENS):
+            return page.index
+    return pages[0].index if pages else None
+
+
+def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
+    metadata = _load_comic_info(archive_path)
+    raw_pages = list_zip_pages(archive_path)
+    cover_index = _cover_index(raw_pages)
+    pages = tuple(
+        ComicPageEntry(
+            index=page.index,
+            entry_name=page.entry_name,
+            asset_path=page.asset_path,
+            media_type=page.media_type,
+            byte_size=page.byte_size,
+            width=page.width,
+            height=page.height,
+            roles=tuple((*page.roles, "cover")) if page.index == cover_index else page.roles,
+        )
+        for page in raw_pages
+    )
+    title = metadata.title or metadata.series or archive_path.stem
+    cover_asset_path = f"pages/{cover_index}" if cover_index is not None else None
+    return ComicManifest(
+        item_id=item_id,
+        filename=filename,
+        title=title,
+        archive_path=archive_path,
+        fingerprint=build_fingerprint(archive_path),
+        format=archive_path.suffix.lower().lstrip("."),
+        page_count=len(pages),
+        pages=pages,
+        cover_asset_path=cover_asset_path,
+        metadata=metadata,
+    )

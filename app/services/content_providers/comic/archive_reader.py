@@ -14,10 +14,17 @@ class ComicArchiveError(ValueError):
 
 
 SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"}
+COVER_FILENAME_TOKENS = ("cover", "front", "folder")
 
 
 def _natural_key(value: str) -> list[object]:
     return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", value)]
+
+
+def _page_sort_key(value: str) -> tuple[int, list[object]]:
+    basename = PurePosixPath(value).name.lower()
+    cover_priority = 0 if any(token in basename for token in COVER_FILENAME_TOKENS) else 1
+    return cover_priority, _natural_key(value)
 
 
 def _normalize_entry_name(name: str) -> str:
@@ -52,7 +59,7 @@ def list_zip_pages(archive_path: Path) -> list[ComicPageEntry]:
         raise ComicArchiveError("Comic archive is not a valid ZIP/CBZ file")
     try:
         with ZipFile(archive_path) as zf:
-            names: list[str] = []
+            entries: dict[str, int] = {}
             for info in zf.infolist():
                 if info.is_dir():
                     continue
@@ -62,17 +69,18 @@ def list_zip_pages(archive_path: Path) -> list[ComicPageEntry]:
                     continue
                 if _media_type_for_entry(normalized) is None:
                     continue
-                names.append(normalized)
+                entries.setdefault(normalized, info.file_size)
     except BadZipFile as exc:
         raise ComicArchiveError("Comic archive is not a valid ZIP/CBZ file") from exc
 
-    names = sorted(dict.fromkeys(names), key=_natural_key)
+    names = sorted(entries, key=_page_sort_key)
     return [
         ComicPageEntry(
             index=index,
             entry_name=name,
             asset_path=f"pages/{index}",
             media_type=_media_type_for_entry(name) or "application/octet-stream",
+            byte_size=entries[name],
         )
         for index, name in enumerate(names)
     ]

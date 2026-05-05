@@ -1,0 +1,43 @@
+from app.services.content_providers.comic.manifest import build_comic_manifest
+from tests.helpers.comic_fixtures import write_comic_zip_fixture
+
+
+def test_build_comic_manifest_uses_comic_info_title_and_cover_role(tmp_path):
+    archive = write_comic_zip_fixture(
+        tmp_path / "sample.cbz",
+        {
+            "002.jpg": b"two",
+            "cover.jpg": b"cover",
+            "ComicInfo.xml": b"<ComicInfo><Title>Comic Title</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>",
+        },
+    )
+
+    manifest = build_comic_manifest(
+        archive_path=archive,
+        filename="sample.cbz",
+        item_id="id",
+    )
+
+    assert manifest.title == "Comic Title"
+    assert manifest.page_count == 2
+    assert manifest.cover_asset_path == "pages/0"
+    assert manifest.pages[0].entry_name == "cover.jpg"
+    assert "cover" in manifest.pages[0].roles
+    assert manifest.metadata.reading_direction == "rtl"
+
+
+def test_build_comic_manifest_falls_back_to_archive_stem_and_first_page(tmp_path):
+    archive = write_comic_zip_fixture(
+        tmp_path / "fallback.cbz",
+        {"2.jpg": b"two", "10.jpg": b"ten"},
+    )
+
+    manifest = build_comic_manifest(
+        archive_path=archive,
+        filename="fallback.cbz",
+        item_id="id",
+    )
+
+    assert manifest.title == "fallback"
+    assert manifest.cover_asset_path == "pages/0"
+    assert manifest.pages[0].entry_name == "2.jpg"
