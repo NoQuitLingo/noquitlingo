@@ -8,6 +8,9 @@ export const COMIC_READER_ROOT_CLASS =
 export const COMIC_SCROLL_IMAGE_FILL_CLASS =
   "absolute inset-0 block h-full w-full select-none bg-bg-base object-fill align-top transition-opacity duration-200";
 
+export const COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS =
+  "absolute inset-0 animate-pulse bg-bg-elevated transition-opacity duration-200";
+
 export interface ComicPageShape {
   width?: number | null;
   height?: number | null;
@@ -197,6 +200,47 @@ export const getComicPageIndexesToLoad = ({
 
   return Array.from(indexes).sort((a, b) => a - b);
 };
+
+export const shouldRefreshComicScrollLoadWindow = ({
+  currentIndex,
+  pageCount,
+  loadedIndexes,
+  refreshBefore,
+  refreshAfter,
+}: {
+  currentIndex: number;
+  pageCount: number;
+  loadedIndexes: number[];
+  refreshBefore: number;
+  refreshAfter: number;
+}) => {
+  if (!Number.isFinite(pageCount) || pageCount <= 0) return false;
+  const boundedCurrent = getBoundedComicPageIndex(currentIndex, pageCount);
+  const normalizedLoadedIndexes = loadedIndexes
+    .map((index) => Math.floor(index))
+    .filter(
+      (index) => Number.isFinite(index) && index >= 0 && index < pageCount,
+    )
+    .sort((a, b) => a - b);
+
+  if (!normalizedLoadedIndexes.length) return true;
+  if (!normalizedLoadedIndexes.includes(boundedCurrent)) return true;
+
+  const firstLoaded = normalizedLoadedIndexes[0];
+  const lastLoaded = normalizedLoadedIndexes[normalizedLoadedIndexes.length - 1];
+  return (
+    boundedCurrent - firstLoaded <= Math.max(0, Math.floor(refreshBefore)) ||
+    lastLoaded - boundedCurrent <= Math.max(0, Math.floor(refreshAfter))
+  );
+};
+
+export const getComicProgressSaveDelay = (
+  readerMode: ComicReaderMode,
+  {
+    pagedDelayMs = 900,
+    scrollDelayMs = 2_400,
+  }: { pagedDelayMs?: number; scrollDelayMs?: number } = {},
+) => (readerMode === "scroll" ? scrollDelayMs : pagedDelayMs);
 
 export const getComicPageAspectRatio = (page: ComicPageShape) => {
   const width = Number(page.width || 0);

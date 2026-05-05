@@ -10,9 +10,11 @@ import {
   getComicPageAspectRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
+  getComicProgressSaveDelay,
   getComicSourceId,
   getComicScrollTargetTop,
   getInitialComicReaderMode,
+  shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
 } from "./comicReaderState";
 
@@ -127,6 +129,46 @@ describe("comicReaderState", () => {
         alreadyLoadedIndexes: [0, 15, 18, 27, 60],
       }),
     ).toEqual([18, 19, 20, 21, 22, 23, 24, 25, 27]);
+  });
+
+  it("keeps the current scroll image window while the reader remains away from its edges", () => {
+    expect(
+      shouldRefreshComicScrollLoadWindow({
+        currentIndex: 20,
+        pageCount: 120,
+        loadedIndexes: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34],
+        refreshBefore: 3,
+        refreshAfter: 7,
+      }),
+    ).toBe(false);
+  });
+
+  it("refreshes the current scroll image window near edges or unloaded pages", () => {
+    const loadedIndexes = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
+    expect(
+      shouldRefreshComicScrollLoadWindow({
+        currentIndex: 25,
+        pageCount: 120,
+        loadedIndexes,
+        refreshBefore: 3,
+        refreshAfter: 7,
+      }),
+    ).toBe(true);
+    expect(
+      shouldRefreshComicScrollLoadWindow({
+        currentIndex: 60,
+        pageCount: 120,
+        loadedIndexes,
+        refreshBefore: 3,
+        refreshAfter: 7,
+      }),
+    ).toBe(true);
+  });
+
+  it("uses a longer save delay while scrolling to keep network work out of the scroll path", () => {
+    const pagedDelay = getComicProgressSaveDelay("paged");
+    const scrollDelay = getComicProgressSaveDelay("scroll");
+    expect(scrollDelay).toBeGreaterThan(pagedDelay);
   });
 
   it("uses stable aspect ratios for unloaded scroll placeholders", () => {

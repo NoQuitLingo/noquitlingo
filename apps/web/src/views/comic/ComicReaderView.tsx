@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
@@ -15,28 +24,32 @@ import { navigateBackOr } from "../../utils/navigation";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
+  COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
+  getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
   getComicSourceId,
   getComicScrollTargetTop,
   getInitialComicReaderMode,
+  shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
   type ComicScrollPageMetric,
   type ComicReaderMode,
 } from "./comicReaderState";
 
 const IDLE_THRESHOLD_MS = 30_000;
-const PROGRESS_DEBOUNCE_MS = 900;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
 const SCROLL_IMAGE_LOAD_BEFORE = 6;
 const SCROLL_IMAGE_LOAD_AFTER = 14;
 const SCROLL_IMAGE_RETAIN_BEFORE = 10;
 const SCROLL_IMAGE_RETAIN_AFTER = 22;
+const SCROLL_IMAGE_REFRESH_BEFORE = 3;
+const SCROLL_IMAGE_REFRESH_AFTER = 7;
 
 type FitMode = "page" | "width";
 
@@ -93,6 +106,119 @@ const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
     .sort((a, b) => a.index - b.index);
 };
 
+interface ComicScrollPagesProps {
+  pages: ComicPage[];
+  pageCount: number;
+  sourceId: string;
+  loadedPageIndexes: Set<number>;
+  onPageElement: (index: number, element: HTMLDivElement | null) => void;
+  onImageLoad: (
+    page: ComicPage,
+    index: number,
+    event: SyntheticEvent<HTMLImageElement>,
+  ) => void;
+}
+
+interface ComicScrollPageProps {
+  page: ComicPage;
+  index: number;
+  pageCount: number;
+  sourceId: string;
+  isLoaded: boolean;
+  onPageElement: (index: number, element: HTMLDivElement | null) => void;
+  onImageLoad: (
+    page: ComicPage,
+    index: number,
+    event: SyntheticEvent<HTMLImageElement>,
+  ) => void;
+}
+
+const ComicScrollPage = memo(function ComicScrollPage({
+  page,
+  index,
+  pageCount,
+  sourceId,
+  isLoaded,
+  onPageElement,
+  onImageLoad,
+}: ComicScrollPageProps) {
+  const [imageReady, setImageReady] = useState(false);
+
+  useEffect(() => {
+    setImageReady(false);
+  }, [isLoaded, page.assetPath]);
+
+  return (
+    <div
+      ref={(element) => onPageElement(index, element)}
+      className="m-0 p-0 leading-none"
+    >
+      {isLoaded ? (
+        <div
+          className="relative w-full overflow-hidden bg-bg-base"
+          style={{ aspectRatio: getComicPageAspectRatio(page) }}
+        >
+          {!imageReady ? (
+            <div
+              aria-hidden="true"
+              className={COMIC_SCROLL_IMAGE_PLACEHOLDER_CLASS}
+            />
+          ) : null}
+          <img
+            src={buildContentAssetUrl(sourceId, page.assetPath)}
+            alt={page.alt || formatComicPageLabel(index, pageCount)}
+            width={page.width || undefined}
+            height={page.height || undefined}
+            draggable={false}
+            decoding="async"
+            loading="lazy"
+            onLoad={(event) => {
+              setImageReady(true);
+              onImageLoad(page, index, event);
+            }}
+            className={`${COMIC_SCROLL_IMAGE_FILL_CLASS} ${
+              imageReady ? "opacity-100" : "opacity-0"
+            }`}
+          />
+        </div>
+      ) : (
+        <div
+          className="relative w-full bg-bg-base"
+          style={{ aspectRatio: getComicPageAspectRatio(page) }}
+        >
+          <div aria-hidden="true" className="absolute inset-0 bg-bg-base" />
+        </div>
+      )}
+    </div>
+  );
+});
+
+const ComicScrollPages = memo(function ComicScrollPages({
+  pages,
+  pageCount,
+  sourceId,
+  loadedPageIndexes,
+  onPageElement,
+  onImageLoad,
+}: ComicScrollPagesProps) {
+  return (
+    <div className="mx-auto w-full max-w-5xl bg-bg-base leading-none">
+      {pages.map((page, index) => (
+        <ComicScrollPage
+          key={page.assetPath}
+          page={page}
+          index={index}
+          pageCount={pageCount}
+          sourceId={sourceId}
+          isLoaded={loadedPageIndexes.has(index)}
+          onPageElement={onPageElement}
+          onImageLoad={onImageLoad}
+        />
+      ))}
+    </div>
+  );
+});
+
 export default function ComicReaderView() {
   const navigate = useNavigate();
   const { itemId = "" } = useParams();
@@ -109,8 +235,6 @@ export default function ComicReaderView() {
   const [scrollLoadedPageIndexes, setScrollLoadedPageIndexes] = useState<
     Set<number>
   >(new Set());
-  const [scrollImageReadyPageIndexes, setScrollImageReadyPageIndexes] =
-    useState<Set<number>>(new Set());
   const [fitMode, setFitMode] = useState<FitMode>("page");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +249,7 @@ export default function ComicReaderView() {
   const scrollRafRef = useRef<number | null>(null);
   const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
+  const progressSaveInFlightRef = useRef(false);
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
@@ -144,21 +269,6 @@ export default function ComicReaderView() {
     scrollPageRefs.current = scrollPageRefs.current.slice(0, pages.length);
     scrollPageMetricsRef.current = [];
   }, [pages.length]);
-
-  useEffect(() => {
-    setScrollImageReadyPageIndexes((readyIndexes) => {
-      const retainedReadyIndexes = Array.from(readyIndexes).filter((index) =>
-        scrollLoadedPageIndexes.has(index),
-      );
-      if (
-        retainedReadyIndexes.length === readyIndexes.size &&
-        retainedReadyIndexes.every((index) => readyIndexes.has(index))
-      ) {
-        return readyIndexes;
-      }
-      return new Set(retainedReadyIndexes);
-    });
-  }, [scrollLoadedPageIndexes]);
 
   const recordInteraction = useCallback(() => {
     const now = Date.now();
@@ -200,11 +310,21 @@ export default function ComicReaderView() {
       ) {
         return;
       }
+      if (progressSaveInFlightRef.current) {
+        if (!progressTimerRef.current) {
+          progressTimerRef.current = setTimeout(() => {
+            progressTimerRef.current = null;
+            void flushProgress(currentPageRef.current);
+          }, getComicProgressSaveDelay(readerModeRef.current));
+        }
+        return;
+      }
       if (progressTimerRef.current) {
         clearTimeout(progressTimerRef.current);
         progressTimerRef.current = null;
       }
       dirtyProgressRef.current = false;
+      progressSaveInFlightRef.current = true;
       try {
         await putComicProgress(sourceId, pageIndex);
         notifyContentProgressChanged({
@@ -217,20 +337,23 @@ export default function ComicReaderView() {
       } catch (err) {
         dirtyProgressRef.current = true;
         console.error("[ComicReader] Progress save failed", err);
+      } finally {
+        progressSaveInFlightRef.current = false;
       }
     },
     [itemId, sourceId],
   );
 
   const scheduleProgressSave = useCallback(
-    (pageIndex: number) => {
+    (_pageIndex: number) => {
       dirtyProgressRef.current = true;
       if (progressTimerRef.current) {
         clearTimeout(progressTimerRef.current);
       }
       progressTimerRef.current = setTimeout(() => {
-        void flushProgress(pageIndex);
-      }, PROGRESS_DEBOUNCE_MS);
+        progressTimerRef.current = null;
+        void flushProgress(currentPageRef.current);
+      }, getComicProgressSaveDelay(readerModeRef.current));
     },
     [flushProgress],
   );
@@ -238,6 +361,18 @@ export default function ComicReaderView() {
   const expandScrollLoadedPages = useCallback(
     (centerIndex: number) => {
       setScrollLoadedPageIndexes((previous) => {
+        const previousIndexes = Array.from(previous);
+        if (
+          !shouldRefreshComicScrollLoadWindow({
+            currentIndex: centerIndex,
+            pageCount: pages.length,
+            loadedIndexes: previousIndexes,
+            refreshBefore: SCROLL_IMAGE_REFRESH_BEFORE,
+            refreshAfter: SCROLL_IMAGE_REFRESH_AFTER,
+          })
+        ) {
+          return previous;
+        }
         const nextIndexes = getComicPageIndexesToLoad({
           currentIndex: centerIndex,
           pageCount: pages.length,
@@ -245,7 +380,7 @@ export default function ComicReaderView() {
           after: SCROLL_IMAGE_LOAD_AFTER,
           retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
           retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
-          alreadyLoadedIndexes: Array.from(previous),
+          alreadyLoadedIndexes: previousIndexes,
         });
         if (
           nextIndexes.length === previous.size &&
@@ -317,7 +452,7 @@ export default function ComicReaderView() {
 
     if (nextPage === currentPageRef.current) return;
     currentPageRef.current = nextPage;
-    setCurrentPage(nextPage);
+    startTransition(() => setCurrentPage(nextPage));
     expandScrollLoadedPages(nextPage);
     recordInteraction();
     scheduleProgressSave(nextPage);
@@ -336,6 +471,28 @@ export default function ComicReaderView() {
       updatePageFromScroll();
     });
   }, [updatePageFromScroll]);
+
+  const setScrollPageElement = useCallback(
+    (index: number, element: HTMLDivElement | null) => {
+      scrollPageRefs.current[index] = element;
+    },
+    [],
+  );
+
+  const handleScrollImageLoad = useCallback(
+    (
+      page: ComicPage,
+      _index: number,
+      _event: SyntheticEvent<HTMLImageElement>,
+    ) => {
+      if (!page.width || !page.height) {
+        scrollPageMetricsRef.current = [];
+        refreshScrollPageMetrics();
+      }
+      handleScroll();
+    },
+    [handleScroll, refreshScrollPageMetrics],
+  );
 
   const goToPage = useCallback(
     (nextIndex: number) => {
@@ -398,7 +555,6 @@ export default function ComicReaderView() {
     setReaderMode("paged");
     readerModeRef.current = "paged";
     setScrollLoadedPageIndexes(new Set());
-    setScrollImageReadyPageIndexes(new Set());
     setImageError(false);
     setImageRetryKey(0);
     scrollPageRefs.current = [];
@@ -704,71 +860,14 @@ export default function ComicReaderView() {
                 onScroll={handleScroll}
                 className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-y-contain"
               >
-                <div className="mx-auto w-full max-w-5xl bg-bg-base leading-none">
-                  {pages.map((page, index) => {
-                    const shouldLoadImage = scrollLoadedPageIndexes.has(index);
-                    const isImageReady = scrollImageReadyPageIndexes.has(index);
-                    const placeholder = (
-                      <div
-                        aria-hidden="true"
-                        className={
-                          shouldLoadImage && !isImageReady
-                            ? "absolute inset-0 animate-pulse bg-bg-elevated"
-                            : "absolute inset-0 bg-bg-base"
-                        }
-                      />
-                    );
-                    return (
-                      <div
-                        key={page.assetPath}
-                        ref={(element) => {
-                          scrollPageRefs.current[index] = element;
-                        }}
-                        className="m-0 p-0 leading-none"
-                      >
-                        {shouldLoadImage ? (
-                          <div
-                            className="relative w-full overflow-hidden bg-bg-base"
-                            style={{ aspectRatio: getComicPageAspectRatio(page) }}
-                          >
-                            {!isImageReady ? placeholder : null}
-                            <img
-                              src={buildContentAssetUrl(sourceId, page.assetPath)}
-                              alt={page.alt || formatComicPageLabel(index, pageCount)}
-                              width={page.width || undefined}
-                              height={page.height || undefined}
-                              draggable={false}
-                              decoding="async"
-                              loading={Math.abs(index - currentPage) <= 2 ? "eager" : "lazy"}
-                              onLoad={() => {
-                                setScrollImageReadyPageIndexes((readyIndexes) => {
-                                  if (readyIndexes.has(index)) return readyIndexes;
-                                  const nextReadyIndexes = new Set(readyIndexes);
-                                  nextReadyIndexes.add(index);
-                                  return nextReadyIndexes;
-                                });
-                                if (!page.width || !page.height) {
-                                  refreshScrollPageMetrics();
-                                }
-                                handleScroll();
-                              }}
-                              className={`${COMIC_SCROLL_IMAGE_FILL_CLASS} ${
-                                isImageReady ? "opacity-100" : "opacity-0"
-                              }`}
-                            />
-                          </div>
-                        ) : (
-                          <div
-                            className="relative w-full bg-bg-base"
-                            style={{ aspectRatio: getComicPageAspectRatio(page) }}
-                          >
-                            {placeholder}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                <ComicScrollPages
+                  pages={pages}
+                  pageCount={pageCount}
+                  sourceId={sourceId}
+                  loadedPageIndexes={scrollLoadedPageIndexes}
+                  onPageElement={setScrollPageElement}
+                  onImageLoad={handleScrollImageLoad}
+                />
               </div>
 
               <div className="pointer-events-none absolute inset-x-4 bottom-4 z-30 flex items-center justify-between">
