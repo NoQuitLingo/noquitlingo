@@ -948,7 +948,7 @@ const ReaderView = ({
                   <span className="text-text-muted sm:hidden">matches</span>
                 </div>
               ) : (
-                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted whitespace-nowrap">
                   No wordbook imported
                 </span>
               )}
