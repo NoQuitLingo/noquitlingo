@@ -33,6 +33,11 @@ interface DownloadState {
     scopeId?: string,
   ) => void;
   removeDownload: (episodeId: number, scopeId?: string) => void;
+  updateDownloadEpisode: (
+    episodeId: number,
+    update: Partial<PodcastEpisode>,
+    scopeId?: string,
+  ) => void;
   updateActiveDownload: (
     episodeId: number,
     update: Partial<ActiveDownload>,
@@ -111,6 +116,28 @@ export const useDownloadStore = create<DownloadState>()(
             }
           }
           return { downloads: newDownloads };
+        }),
+
+      updateDownloadEpisode: (episodeId, update, scopeId) =>
+        set((state) => {
+          let changed = false;
+          const nextDownloads = { ...state.downloads };
+          for (const [key, item] of Object.entries(nextDownloads)) {
+            if (!entryMatchesScope(item, episodeId, scopeId)) {
+              continue;
+            }
+
+            changed = true;
+            nextDownloads[key] = {
+              ...item,
+              episode: {
+                ...item.episode,
+                ...update,
+              },
+            };
+          }
+
+          return changed ? { downloads: nextDownloads } : state;
         }),
 
       updateActiveDownload: (episodeId, update, scopeId) =>

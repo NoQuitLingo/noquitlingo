@@ -74,6 +74,8 @@ class AudioService {
   private resumeConfirmationTimer: ReturnType<typeof setTimeout> | null = null;
   private currentLocalAudioUri: string | null = null;
   private currentPlaybackAudioUri: string | null = null;
+  private currentPlaybackScopeId: string | null = null;
+  private hasMarkedCurrentEpisodeFinished = false;
   private media3PlaybackDurationSeconds = 0;
   private media3PlaybackGeneration = 0;
   private media3PlaybackPositionSeconds = 0;
@@ -423,6 +425,8 @@ class AudioService {
     ++this.audioCommandId;
     this.clearPendingSessionSync();
     this.clearResumeConfirmationTimer();
+    this.currentPlaybackScopeId = null;
+    this.hasMarkedCurrentEpisodeFinished = false;
     store.setRate(playbackRate);
 
     // Update Store
@@ -456,6 +460,7 @@ class AudioService {
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
+    this.currentPlaybackScopeId = downloadScope.scopeId;
     const download = getScopedPodcastDownload(
       downloadState.downloads,
       episode.id,
@@ -900,6 +905,7 @@ class AudioService {
       this.media3PlaybackPositionSeconds = 0;
       this.currentLocalAudioUri = null;
       this.currentPlaybackAudioUri = null;
+      this.currentPlaybackScopeId = null;
       this.isLoaded = false;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
@@ -1050,16 +1056,18 @@ class AudioService {
       // Mark as finished if very close to end (3-second buffer for playback rate edge cases)
       // This prevents 95% stuck issue when using 1.5x or 2x speed
       const positionSec = status.currentTime;
-      const durationSec = status.duration || 1;
-      const isNearEnd = positionSec >= durationSec - 3;
+      const durationSec = knownDurationMillis > 0 ? knownDurationMillis / 1000 : 0;
+      const isNearEnd = durationSec > 0 && positionSec >= durationSec - 3;
+      const finishedPositionSec = durationSec || positionSec;
 
       if (status.didJustFinish || isNearEnd) {
         store.setIsPlaying(false);
         this.clearResumeConfirmationTimer();
         this.clearLockScreenControls();
+        this.markCurrentEpisodeFinished(finishedPositionSec);
         // End session if not already handled
         if (this.sessionId) {
-          await this.endSession(durationSec, true); // Use full duration when finished
+          await this.endSession(finishedPositionSec, true);
         }
         // Here we could auto-play next logic
       }
@@ -1140,6 +1148,7 @@ class AudioService {
     if (status.didJustFinish || isNearEnd) {
       store.setIsPlaying(false);
       this.clearResumeConfirmationTimer();
+      this.markCurrentEpisodeFinished(durationSeconds || positionSeconds);
       if (this.sessionId) {
         await this.endSession(durationSeconds || positionSeconds, true);
       }
@@ -1294,6 +1303,7 @@ class AudioService {
       this.isLoaded = false;
       this.currentLocalAudioUri = null;
       this.currentPlaybackAudioUri = null;
+      this.currentPlaybackScopeId = null;
     }
   }
 
@@ -1347,6 +1357,50 @@ class AudioService {
   private getPlayerDurationSeconds(player: AudioPlayer) {
     const duration = player.currentStatus?.duration ?? player.duration;
     return Number.isFinite(duration) ? Math.max(0, duration) : 0;
+  }
+
+  private markCurrentEpisodeFinished(positionSeconds: number) {
+    if (this.hasMarkedCurrentEpisodeFinished) return;
+
+    const store = usePodcastStore.getState();
+    const episode = store.currentEpisode;
+    if (!episode?.id) return;
+
+    this.hasMarkedCurrentEpisodeFinished = true;
+    const safePositionSeconds = Math.max(
+      0,
+      Number.isFinite(positionSeconds) ? positionSeconds : 0,
+    );
+    const safeDurationSeconds = Math.max(
+      safePositionSeconds,
+      Number(episode.duration_seconds || 0),
+    );
+    const finishedEpisode = {
+      ...episode,
+      duration_seconds: safeDurationSeconds || episode.duration_seconds,
+      position_seconds: safePositionSeconds,
+      progress_percent: 100,
+      is_finished: true,
+    };
+
+    store.setEpisode(finishedEpisode);
+    this.saveLocalPodcastPosition(finishedEpisode, safePositionSeconds);
+    useDownloadStore.getState().updateDownloadEpisode(
+      episode.id,
+      {
+        duration_seconds: finishedEpisode.duration_seconds,
+        position_seconds: safePositionSeconds,
+        progress_percent: 100,
+        is_finished: true,
+      },
+      this.currentPlaybackScopeId || undefined,
+    );
+    notifyContentProgressChanged({
+      sourceType: "podcast",
+      contentId: String(episode.id),
+      status: "finished",
+      origin: "mobile",
+    });
   }
 
   private async syncSession(
@@ -1448,7 +1502,6 @@ class AudioService {
   private async endSession(position: number, isFinished: boolean) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
-    const episodeId = usePodcastStore.getState().currentEpisode?.id;
     if (!sessionId || !sessionToken) return;
     try {
       await this.commitListeningSnapshot("end", position, false, isFinished);
@@ -1456,14 +1509,6 @@ class AudioService {
         this.sessionId = null; // Clear session so we don't update again
         this.sessionToken = null;
         this.sessionSeq = 0;
-      }
-      if (isFinished && episodeId != null) {
-        notifyContentProgressChanged({
-          sourceType: "podcast",
-          contentId: String(episodeId),
-          status: "finished",
-          origin: "mobile",
-        });
       }
     } catch (e) {
       console.error("[AudioService] End session failed:", e);

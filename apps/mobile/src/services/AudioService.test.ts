@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { usePodcastStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 import { createAudioPlayer } from "expo-audio";
 import { podcastApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
@@ -140,6 +140,7 @@ describe("AudioService playback state", () => {
     (Platform as any).OS = "ios";
     usePodcastStore.getState().reset();
     usePodcastStore.getState().setRate(1);
+    useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     (audioService as any).player = player;
     (audioService as any).isLoaded = true;
     (audioService as any).playbackSubscription = null;
@@ -150,6 +151,8 @@ describe("AudioService playback state", () => {
     (audioService as any).pendingInitialPlayback = false;
     (audioService as any).currentLocalAudioUri = null;
     (audioService as any).currentPlaybackAudioUri = null;
+    (audioService as any).currentPlaybackScopeId = null;
+    (audioService as any).hasMarkedCurrentEpisodeFinished = false;
     (audioService as any).media3PlaybackDurationSeconds = 0;
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3PlaybackPositionSeconds = 0;
@@ -1002,6 +1005,88 @@ describe("AudioService playback state", () => {
       status: "finished",
       origin: "mobile",
     });
+  });
+
+  it("marks downloaded episodes finished locally even without a server session", async () => {
+    const episode = {
+      id: 42,
+      guid: "episode-42",
+      title: "Offline finished episode",
+      audio_url: "file:///podcasts/42.mp3",
+      transcript_status: "not_started",
+      duration_seconds: 60,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const scopeId = "account=demo|backend=local";
+    usePodcastStore.getState().setEpisode(episode);
+    useDownloadStore.getState().addDownload(
+      episode,
+      "file:///podcasts/42.mp3",
+      1024,
+      scopeId,
+    );
+    (audioService as any).currentPlaybackScopeId = scopeId;
+    (audioService as any).sessionId = null;
+    (audioService as any).sessionToken = null;
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 60,
+      didJustFinish: true,
+      duration: 60,
+      isLoaded: true,
+      isBuffering: false,
+      playing: false,
+    });
+
+    const downloads = Object.values(useDownloadStore.getState().downloads);
+    expect(downloads).toHaveLength(1);
+    expect(downloads[0]?.episode.is_finished).toBe(true);
+    expect(downloads[0]?.episode.position_seconds).toBe(60);
+    expect(downloads[0]?.episode.progress_percent).toBe(100);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(true);
+    expect((podcastApi.session as any).endV2).not.toHaveBeenCalled();
+    expect(notifyContentProgressChanged).toHaveBeenCalledWith({
+      sourceType: "podcast",
+      contentId: "42",
+      status: "finished",
+      origin: "mobile",
+    });
+  });
+
+  it("does not mark downloaded episodes finished from near-end logic before duration is known", async () => {
+    const episode = {
+      id: 42,
+      guid: "episode-42",
+      title: "Pending duration episode",
+      audio_url: "file:///podcasts/42.mp3",
+      transcript_status: "not_started",
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const scopeId = "account=demo|backend=local";
+    usePodcastStore.getState().setEpisode(episode);
+    useDownloadStore.getState().addDownload(
+      episode,
+      "file:///podcasts/42.mp3",
+      1024,
+      scopeId,
+    );
+    (audioService as any).currentPlaybackScopeId = scopeId;
+
+    await (audioService as any).onPlaybackStatusUpdate({
+      currentTime: 0,
+      didJustFinish: false,
+      duration: undefined,
+      isLoaded: true,
+      isBuffering: false,
+      playing: false,
+    });
+
+    const downloads = Object.values(useDownloadStore.getState().downloads);
+    expect(downloads[0]?.episode.is_finished).toBe(false);
+    expect(usePodcastStore.getState().currentEpisode?.is_finished).toBe(false);
+    expect(notifyContentProgressChanged).not.toHaveBeenCalled();
   });
 
   it("does not fall back to legacy podcast session endpoints when v2 start fails", async () => {

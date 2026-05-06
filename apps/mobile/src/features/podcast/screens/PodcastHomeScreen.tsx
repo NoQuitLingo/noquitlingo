@@ -48,6 +48,7 @@ import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
+  CheckCircle,
   CloudOff,
   Download,
   Heart,
@@ -899,6 +900,7 @@ export function PodcastHomeScreen() {
             }
             renderItem={({ item }) => {
               const isFavorite = favoriteEpisodeIdSet.has(item.episode.id);
+              const isFinished = !!item.episode.is_finished;
 
               return (
                 <TouchableOpacity
@@ -919,17 +921,37 @@ export function PodcastHomeScreen() {
                       className="absolute inset-0 items-center justify-center"
                       style={{ backgroundColor: DOWNLOAD_COVER_OVERLAY_COLOR }}
                     >
-                      <PlayCircle size={16} color={colorTokens.text.inverse} />
+                      {isFinished ? (
+                        <CheckCircle size={16} color={colorTokens.semantic.success} />
+                      ) : (
+                        <PlayCircle size={16} color={colorTokens.text.inverse} />
+                      )}
                     </View>
                   </TouchableOpacity>
 
                   <View className="flex-1">
-                    <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
+                    <Text
+                      className={`text-sm font-bold ${isFinished ? "text-text-muted" : "text-text-primary"}`}
+                      numberOfLines={1}
+                    >
                       {item.episode.title}
                     </Text>
-                    <Text className="mt-1 text-text-muted text-xs">
-                      {formatDownloadSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
-                    </Text>
+                    <View className="mt-1 flex-row flex-wrap items-center gap-2">
+                      <Text className="text-text-muted text-xs">
+                        {formatDownloadSize(item.size)} • {formatDuration((item.episode.duration_seconds || 0) / 60)}m
+                      </Text>
+                      {isFinished ? (
+                        <View
+                          className="flex-row items-center rounded-md border px-2 py-0.5"
+                          style={statusToViewStyle("success")}
+                        >
+                          <CheckCircle size={10} color={colorTokens.semantic.success} />
+                          <Text className="ml-1 text-semantic-success text-[10px] font-mono uppercase">
+                            Completed
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
 
                   <View className="ml-2 flex-row items-center gap-1.5">
