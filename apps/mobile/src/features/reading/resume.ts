@@ -33,13 +33,16 @@ interface ReaderLoadRestorePlan {
   waitForInteractions: boolean;
 }
 
-interface ReaderBootstrapOptions {
-  isInitialContentReady: boolean;
-  shouldWaitForStableInitialLoad: boolean;
-  isAccessTokenReady: boolean;
-  isLookupBootstrapReady: boolean;
-  isSettingsHydrated: boolean;
+interface ReaderCollocationLoadingOptions {
+  readerBootstrapReady: boolean;
+  resumeAnchor: ReaderResumeAnchor | null;
+  restorePhase: ReaderRestorePhase;
 }
+
+const INITIAL_READER_COLLOCATION_COUNT = 6;
+const READER_COLLOCATION_BEFORE = 2;
+const READER_COLLOCATION_AFTER = 6;
+const READER_COLLOCATION_PREFETCH_COUNT = 6;
 
 const normalizeSentenceIndex = (value: number | null): number | null => {
   if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -48,6 +51,17 @@ const normalizeSentenceIndex = (value: number | null): number | null => {
 
   const normalized = Math.floor(value);
   return normalized >= 0 ? normalized : null;
+};
+
+const normalizeSentenceIndexForLength = (
+  value: number | null | undefined,
+  length: number,
+): number | null => {
+  if (length <= 0 || typeof value !== "number" || !Number.isFinite(value)) {
+    return null;
+  }
+
+  return Math.min(Math.max(Math.floor(value), 0), length - 1);
 };
 
 const getDefaultRestoreSettleScheduler = (): ReaderRestoreSettleScheduler => ({
@@ -74,26 +88,74 @@ export const getResumeAnchor = (
   return parseResumeAnchor(metadata ?? null);
 };
 
-export const shouldWaitForStableInitialReaderLoad = (
-  resumeAnchor: ReaderResumeAnchor | null,
-): boolean => resumeAnchor !== null;
+export const getReaderCollocationSentencesAroundIndex = (
+  sentences: string[],
+  sentenceIndex: number | null | undefined,
+): string[] => {
+  const normalizedIndex = normalizeSentenceIndexForLength(
+    sentenceIndex,
+    sentences.length,
+  );
+  if (normalizedIndex === null) {
+    return [];
+  }
 
-export const isReaderBootstrapReady = ({
-  isInitialContentReady,
-  shouldWaitForStableInitialLoad,
-  isAccessTokenReady,
-  isLookupBootstrapReady,
-  isSettingsHydrated,
-}: ReaderBootstrapOptions): boolean => {
-  if (!isInitialContentReady || !isSettingsHydrated) {
+  const start = Math.max(0, normalizedIndex - READER_COLLOCATION_BEFORE);
+  const end = Math.min(
+    sentences.length,
+    normalizedIndex + READER_COLLOCATION_AFTER + 1,
+  );
+  return sentences.slice(start, end);
+};
+
+export const getReaderCollocationPrefetchSentences = (
+  sentences: string[],
+  sentenceIndex: number | null | undefined,
+): string[] => {
+  const normalizedIndex = normalizeSentenceIndexForLength(
+    sentenceIndex,
+    sentences.length,
+  );
+  if (normalizedIndex === null) {
+    return [];
+  }
+
+  const start = Math.min(
+    sentences.length,
+    normalizedIndex + READER_COLLOCATION_AFTER + 1,
+  );
+  return sentences.slice(start, start + READER_COLLOCATION_PREFETCH_COUNT);
+};
+
+export const getInitialReaderCollocationSentences = (
+  sentences: string[],
+  resumeAnchor: ReaderResumeAnchor | null,
+): string[] => {
+  if (resumeAnchor?.kind === "sentence") {
+    return getReaderCollocationSentencesAroundIndex(sentences, resumeAnchor.index);
+  }
+
+  if (resumeAnchor?.kind === "page") {
+    return [];
+  }
+
+  return sentences.slice(0, INITIAL_READER_COLLOCATION_COUNT);
+};
+
+export const canStartReaderCollocationLoading = ({
+  readerBootstrapReady,
+  resumeAnchor,
+  restorePhase,
+}: ReaderCollocationLoadingOptions): boolean => {
+  if (!readerBootstrapReady) {
     return false;
   }
 
-  if (!shouldWaitForStableInitialLoad) {
+  if (resumeAnchor?.kind !== "sentence") {
     return true;
   }
 
-  return isAccessTokenReady && isLookupBootstrapReady;
+  return restorePhase === "restoring" || restorePhase === "restored";
 };
 
 export const shouldSuppressAnchorReportForRestore = (
@@ -103,7 +165,7 @@ export const shouldSuppressAnchorReportForRestore = (
 export const scheduleReaderRestoreSettled = (
   onSettled: () => void,
   scheduler: ReaderRestoreSettleScheduler = getDefaultRestoreSettleScheduler(),
-  delayMs = 180,
+  _delayMs = 180,
 ): (() => void) => {
   let settled = false;
   const settle = () => {
@@ -114,14 +176,14 @@ export const scheduleReaderRestoreSettled = (
     onSettled();
   };
 
-  const timer = scheduler.setTimeout(() => {
-    scheduler.requestAnimationFrame(() => {
-      scheduler.requestAnimationFrame(settle);
-    });
-  }, delayMs);
+  scheduler.requestAnimationFrame(() => {
+    scheduler.requestAnimationFrame(settle);
+  });
+
+  const fallbackTimer = scheduler.setTimeout(settle, 500);
 
   return () => {
-    scheduler.clearTimeout(timer);
+    scheduler.clearTimeout(fallbackTimer);
   };
 };
 

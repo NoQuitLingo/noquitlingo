@@ -45,6 +45,9 @@ export interface UseCollocationLoaderReturn {
 
   /** Check if currently loading */
   isLoading: boolean;
+
+  /** Incremented whenever cached collocation results change. */
+  cacheVersion: number;
 }
 
 /**
@@ -93,6 +96,10 @@ export function useCollocationLoader(
   // Track pending requests to avoid duplicates
   const pendingRef = useRef<Set<string>>(new Set());
 
+  // Track background prefetch requests separately. A prefetch request warms the
+  // backend cache only, so it must not make foreground loads skip the sentence.
+  const prefetchedRef = useRef<Set<string>>(new Set());
+
   // Loading state
   const [isLoading, setIsLoading] = useState(false);
 
@@ -130,7 +137,9 @@ export function useCollocationLoader(
    */
   const loadCollocations = useCallback(
     async (sentences: string[]): Promise<void> => {
-      if (!enabled || !sentences?.length) return;
+      if (!enabled || !sentences?.length) {
+        return;
+      }
 
       // Filter out already loaded/pending sentences
       const toLoad = sentences.filter((s) => {
@@ -199,15 +208,25 @@ export function useCollocationLoader(
     (sentences: string[]): void => {
       if (!enabled || !sentences?.length) return;
 
-      // Filter out already loaded sentences
+      // Filter out already loaded, foreground-pending, or already-prefetched sentences.
       const toFetch = sentences
         .filter((s) => {
           const hash = hashSentence(s);
-          return s && s.trim() && !cacheRef.current.has(hash);
+          return (
+            s &&
+            s.trim() &&
+            !cacheRef.current.has(hash) &&
+            !pendingRef.current.has(hash) &&
+            !prefetchedRef.current.has(hash)
+          );
         })
         .slice(0, prefetchAhead);
 
       if (!toFetch.length) return;
+
+      toFetch.forEach((sentence) => {
+        prefetchedRef.current.add(hashSentence(sentence));
+      });
 
       // Fire-and-forget to backend
       sentenceStudyApi.prefetchCollocations(toFetch);
@@ -222,5 +241,6 @@ export function useCollocationLoader(
     prefetchCollocations,
     isLoaded,
     isLoading,
+    cacheVersion: version,
   };
 }

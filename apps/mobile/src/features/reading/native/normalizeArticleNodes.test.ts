@@ -109,6 +109,41 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
+  it("splits long paragraphs into small virtualized list cells", () => {
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Long paragraph sentence ${index}.`,
+    );
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [{ type: "paragraph", block_id: "b-long", sentences }],
+        sentence_count: sentences.length,
+      }),
+    );
+
+    const paragraphNodes = normalized.nodes.filter(
+      (node) => node.kind === "paragraph",
+    );
+    expect(paragraphNodes.map((node) => node.nodeId)).toEqual([
+      "paragraph:0:0",
+      "paragraph:0:1",
+      "paragraph:0:2",
+    ]);
+    expect(
+      paragraphNodes.map((node) =>
+        node.kind === "paragraph" ? node.sentences.length : 0,
+      ),
+    ).toEqual([4, 4, 3]);
+    expect(normalized.sentenceToNodeIndex).toMatchObject({
+      0: 1,
+      3: 1,
+      4: 2,
+      7: 2,
+      8: 3,
+      10: 3,
+    });
+  });
+
   it("keeps non-paragraph metadata available for native blocks", () => {
     const normalized = normalizeArticleNodes(makeArticle());
 

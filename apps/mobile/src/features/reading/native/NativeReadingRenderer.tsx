@@ -3,12 +3,13 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
 import type { Collocation } from "@lumoralingo/shared";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
+import { LegendList } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
 import {
@@ -23,7 +24,12 @@ import type { NativeReadingNode, SentenceAnchorRegistry } from "./types";
 interface NativeReadingRendererProps {
   nodes: NativeReadingNode[];
   sentenceToNodeIndex: Record<number, number>;
-  initialSentenceIndex?: number | null;
+  collocationVersion?: number;
+  richSentenceWindow?: {
+    centerIndex: number | null;
+    before: number;
+    after: number;
+  } | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
@@ -56,6 +62,28 @@ type PendingJump = {
   animated: boolean;
 };
 
+const READING_LIST_DRAW_DISTANCE = 1800;
+
+const getEstimatedReadingItemSize = (
+  _index: number,
+  item: NativeReadingNode,
+): number => {
+  switch (item.kind) {
+    case "article-header":
+      return 260;
+    case "heading":
+      return 92;
+    case "subtitle":
+      return 74;
+    case "image":
+      return 360;
+    case "paragraph":
+      return Math.max(104, item.sentences.length * 82 + 12);
+    default:
+      return 160;
+  }
+};
+
 export const NativeReadingRenderer = forwardRef<
   NativeReadingRendererHandle,
   NativeReadingRendererProps
@@ -63,7 +91,8 @@ export const NativeReadingRenderer = forwardRef<
   {
     nodes,
     sentenceToNodeIndex,
-    initialSentenceIndex,
+    collocationVersion = 0,
+    richSentenceWindow,
     sourceId,
     baseUrl = "",
     accessToken,
@@ -89,10 +118,50 @@ export const NativeReadingRenderer = forwardRef<
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollOffsetRef = useRef(0);
   const lastVisibleSentenceRef = useRef<number | null>(null);
-  const initialScrollIndex =
-    typeof initialSentenceIndex === "number"
-      ? sentenceToNodeIndex[initialSentenceIndex]
-      : undefined;
+  const listExtraData = useMemo(
+    () => ({
+      getCollocations,
+      collocationVersion,
+      highlightSet,
+      knownWords,
+      richSentenceWindow,
+      showHighlights,
+      studyPhraseSet,
+      studyWordSet,
+      unclearSentenceMap,
+    }),
+    [
+      getCollocations,
+      collocationVersion,
+      highlightSet,
+      knownWords,
+      richSentenceWindow,
+      showHighlights,
+      studyPhraseSet,
+      studyWordSet,
+      unclearSentenceMap,
+    ],
+  );
+
+  const getItemOffset = useCallback((itemIndex: number) => {
+    const cachedOffset = itemOffsetsRef.current.get(itemIndex);
+    if (typeof cachedOffset === "number") {
+      return cachedOffset;
+    }
+
+    const offset = listRef.current?.getState?.()?.positionAtIndex?.(itemIndex);
+    if (typeof offset === "number" && Number.isFinite(offset)) {
+      itemOffsetsRef.current.set(itemIndex, offset);
+      return offset;
+    }
+
+    return cachedOffset ?? null;
+  }, []);
+
+  const getCurrentItemOffsets = useCallback(
+    () => new Map(itemOffsetsRef.current),
+    [],
+  );
 
   const getSentenceAbsoluteOffset = useCallback((sentenceIndex: number) => {
     const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
@@ -100,13 +169,13 @@ export const NativeReadingRenderer = forwardRef<
       return null;
     }
 
-    const itemOffset = itemOffsetsRef.current.get(plan.itemIndex);
-    if (typeof itemOffset !== "number") {
+    const itemOffset = getItemOffset(plan.itemIndex);
+    if (itemOffset === null) {
       return null;
     }
 
     return Math.max(itemOffset + plan.offsetWithinItem, 0);
-  }, []);
+  }, [getItemOffset]);
 
   useEffect(() => {
     const registry = createSentenceAnchorRegistry();
@@ -116,6 +185,7 @@ export const NativeReadingRenderer = forwardRef<
       },
     );
     registryRef.current = registry;
+    itemOffsetsRef.current = new Map();
     pendingJumpRef.current = null;
   }, [sentenceToNodeIndex]);
 
@@ -151,7 +221,6 @@ export const NativeReadingRenderer = forwardRef<
       listRef.current?.scrollToIndex({
         index: plan.itemIndex,
         animated,
-        viewPosition: 0,
       });
 
       if (!performFineAdjustment(sentenceIndex, animated)) {
@@ -178,7 +247,7 @@ export const NativeReadingRenderer = forwardRef<
 
       const activeSentenceIndex = getActiveSentenceIndex(
         registryRef.current,
-        itemOffsetsRef.current,
+        getCurrentItemOffsets(),
         scrollOffsetRef.current,
         32,
       );
@@ -195,11 +264,11 @@ export const NativeReadingRenderer = forwardRef<
         performFineAdjustment(sentenceIndex, pendingJump.animated);
       }
     },
-    [onVisibleSentenceChange, performFineAdjustment],
+    [getCurrentItemOffsets, onVisibleSentenceChange, performFineAdjustment],
   );
 
   const renderItem = useCallback(
-    ({ item, index }: { item: NativeReadingNode; index: number }) => {
+    ({ item }: { item: NativeReadingNode; index: number }) => {
       if (item.kind === "article-header") {
         return (
           <View
@@ -280,6 +349,7 @@ export const NativeReadingRenderer = forwardRef<
           <View key={item.nodeId}>
             <NativeParagraphBlock
               node={item}
+              richSentenceWindow={richSentenceWindow}
               showHighlights={showHighlights}
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
@@ -348,32 +418,27 @@ export const NativeReadingRenderer = forwardRef<
       sourceId,
       studyPhraseSet,
       studyWordSet,
+      richSentenceWindow,
     ],
   );
 
-  const CellRendererComponent = useCallback((props: any) => {
-    const flattenedStyle = StyleSheet.flatten(props.style) || {};
-    const absoluteOffset =
-      typeof flattenedStyle.top === "number"
-        ? flattenedStyle.top
-        : typeof flattenedStyle.left === "number"
-          ? flattenedStyle.left
-          : undefined;
-
-    if (typeof props.index === "number" && typeof absoluteOffset === "number") {
-      itemOffsetsRef.current.set(props.index, absoluteOffset);
-    }
-
-    return <View {...props} />;
-  }, []);
-
   return (
-    <FlashList
+    <LegendList
       ref={listRef}
       data={nodes}
-      initialScrollIndex={initialScrollIndex}
-      CellRendererComponent={CellRendererComponent}
-      keyExtractor={(item) => item.nodeId}
+      dataVersion={[
+        collocationVersion,
+        richSentenceWindow?.centerIndex ?? "all",
+        richSentenceWindow?.before ?? 0,
+        richSentenceWindow?.after ?? 0,
+      ].join(":")}
+      extraData={listExtraData}
+      recycleItems
+      maintainVisibleContentPosition
+      drawDistance={READING_LIST_DRAW_DISTANCE}
+      getEstimatedItemSize={getEstimatedReadingItemSize}
+      keyExtractor={(item: NativeReadingNode) => item.nodeId}
+      getItemType={(item: NativeReadingNode) => item.kind}
       renderItem={renderItem}
       scrollEventThrottle={16}
       onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
@@ -381,7 +446,7 @@ export const NativeReadingRenderer = forwardRef<
 
         const activeSentenceIndex = getActiveSentenceIndex(
           registryRef.current,
-          itemOffsetsRef.current,
+          getCurrentItemOffsets(),
           scrollOffsetRef.current,
           32,
         );
@@ -395,21 +460,6 @@ export const NativeReadingRenderer = forwardRef<
         }
       }}
       onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
-        const activeSentenceIndex = getActiveSentenceIndex(
-          registryRef.current,
-          itemOffsetsRef.current,
-          scrollOffsetRef.current,
-          32,
-        );
-
-        if (activeSentenceIndex !== null) {
-          if (activeSentenceIndex !== lastVisibleSentenceRef.current) {
-            lastVisibleSentenceRef.current = activeSentenceIndex;
-            onVisibleSentenceChange?.(activeSentenceIndex);
-          }
-          return;
-        }
-
         const firstParagraph = viewableItems.find(
           (entry) => entry?.item?.kind === "paragraph",
         )?.item;
@@ -423,6 +473,18 @@ export const NativeReadingRenderer = forwardRef<
           }
         }
       }}
+      style={styles.list}
+      contentContainerStyle={styles.contentContainer}
     />
   );
+});
+
+const styles = StyleSheet.create({
+  list: {
+    backgroundColor: "#f4f5f7",
+  },
+  contentContainer: {
+    backgroundColor: "#f4f5f7",
+    paddingBottom: 72,
+  },
 });

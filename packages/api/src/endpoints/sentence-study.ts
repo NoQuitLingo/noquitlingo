@@ -92,13 +92,9 @@ export const sentenceStudyApi = {
   async detectCollocationsBatch(
     sentences: string[],
   ): Promise<{ results: Record<string, any[]> }> {
-    try {
-      return await apiPost("/api/sentence-study/detect-collocations-batch", {
-        sentences: sentences.slice(0, 10),
-      });
-    } catch {
-      return { results: {} };
-    }
+    return await apiPost("/api/sentence-study/detect-collocations-batch", {
+      sentences: sentences.slice(0, 10),
+    });
   },
 
   // Prefetch collocations (fire-and-forget)

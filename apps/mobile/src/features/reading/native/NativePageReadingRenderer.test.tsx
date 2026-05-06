@@ -2,9 +2,12 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-let latestFlashListProps: any;
-const flashListApi = {
+let latestLegendListProps: any;
+const legendListApi = {
   scrollToIndex: vi.fn(),
+  getState: vi.fn(() => ({
+    positionAtIndex: (index: number) => index * 240,
+  })),
 };
 
 const { mockImageGetSize, mockImagePrefetch } = vi.hoisted(() => ({
@@ -39,28 +42,18 @@ vi.mock("react-native", async () => {
   };
 });
 
-vi.mock("@shopify/flash-list", async () => {
+vi.mock("./LegendListAdapter", async () => {
   const React = await import("react");
 
-  const FlashList = React.forwardRef<any, any>((props, ref) => {
-    latestFlashListProps = props;
-    React.useImperativeHandle(ref, () => flashListApi);
+  const LegendList = React.forwardRef<any, any>((props, ref) => {
+    latestLegendListProps = props;
+    React.useImperativeHandle(ref, () => legendListApi);
 
     return React.createElement(
-      "FlashList",
-      { testID: "page-flash-list" },
+      "LegendList",
+      { testID: "page-legend-list" },
       (props.data || []).map((item: any, index: number) => {
         const child = props.renderItem({ item, index });
-
-        if (props.CellRendererComponent) {
-          return React.createElement(props.CellRendererComponent, {
-            key: item.nodeId || index,
-            index,
-            style: { top: index * 240 },
-            children: child,
-          });
-        }
-
         return React.createElement(
           React.Fragment,
           { key: item.nodeId || index },
@@ -70,7 +63,7 @@ vi.mock("@shopify/flash-list", async () => {
     );
   });
 
-  return { FlashList };
+  return { LegendList };
 });
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,7 +71,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const originalConsoleError = console.error;
 const consoleErrorSpy = vi
   .spyOn(console, "error")
-  .mockImplementation((...args: Parameters<typeof console.error>) => {
+  .mockImplementation((...args: unknown[]) => {
     if (
       typeof args[0] === "string" &&
       args[0].includes("react-test-renderer is deprecated")
@@ -86,7 +79,7 @@ const consoleErrorSpy = vi
       return;
     }
 
-    originalConsoleError(...args);
+    originalConsoleError(...(args as any[]));
   });
 
 afterAll(() => {
@@ -96,7 +89,7 @@ afterAll(() => {
 beforeEach(() => {
   mockImageGetSize.mockReset();
   mockImagePrefetch.mockReset();
-  flashListApi.scrollToIndex.mockReset();
+  legendListApi.scrollToIndex.mockReset();
 });
 
 import {
@@ -106,7 +99,7 @@ import {
 import type { NativeReadingNode } from "./types";
 
 const renderTree = (element: React.ReactElement) => {
-  let tree!: ReturnType<typeof create>;
+  let tree!: any;
   act(() => {
     tree = create(element);
   });
@@ -180,8 +173,8 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    expect(latestFlashListProps.data).toHaveLength(2);
-    expect(latestFlashListProps.data[1]).toMatchObject({
+    expect(latestLegendListProps.data).toHaveLength(2);
+    expect(latestLegendListProps.data[1]).toMatchObject({
       kind: "image",
       pageIndex: 4,
       imageWidth: 1200,
@@ -261,7 +254,22 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    expect(latestFlashListProps.initialScrollIndex).toBe(2);
+    expect(latestLegendListProps.initialScrollIndex).toBe(2);
+    expect(latestLegendListProps.maintainVisibleContentPosition).toBe(true);
+  });
+
+  it("enables LegendList recycling and page item size estimates", () => {
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+      />,
+    );
+
+    expect(latestLegendListProps.recycleItems).toBe(true);
+    expect(latestLegendListProps.getEstimatedItemSize(0, latestLegendListProps.data[0], "article-header")).toBeGreaterThan(0);
+    expect(latestLegendListProps.getEstimatedItemSize(1, latestLegendListProps.data[1], "image")).toBeGreaterThan(0);
   });
 
   it("jumps to dense page indexes through its imperative handle", () => {
@@ -280,10 +288,9 @@ describe("NativePageReadingRenderer", () => {
       rendererRef.current?.jumpToPage(1, { animated: false });
     });
 
-    expect(flashListApi.scrollToIndex).toHaveBeenCalledWith({
+    expect(legendListApi.scrollToIndex).toHaveBeenCalledWith({
       animated: false,
       index: 2,
-      viewPosition: 0,
     });
   });
 
@@ -345,7 +352,7 @@ describe("NativePageReadingRenderer", () => {
     ).toHaveLength(1);
   });
 
-  it("renders multiple loaded image sections in one FlashList surface", () => {
+  it("renders multiple loaded image sections in one LegendList surface", () => {
     renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
@@ -380,7 +387,7 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
-    const imageRows = latestFlashListProps.data.filter(
+    const imageRows = latestLegendListProps.data.filter(
       (item: any) => item.kind === "image",
     );
     expect(imageRows.map((item: any) => item.sectionSourceId)).toEqual([
@@ -482,14 +489,14 @@ describe("NativePageReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlashListProps.onViewableItemsChanged?.({
+      latestLegendListProps.onViewableItemsChanged?.({
         viewableItems: [{ index: 0, item: pageNodes[0] }],
       });
     });
     expect(onVisiblePageChange).not.toHaveBeenCalled();
 
     act(() => {
-      latestFlashListProps.onViewableItemsChanged?.({
+      latestLegendListProps.onViewableItemsChanged?.({
         viewableItems: [{ index: 2, item: pageNodes[2] }],
       });
     });
@@ -510,10 +517,10 @@ describe("NativePageReadingRenderer", () => {
     );
 
     act(() => {
-      latestFlashListProps.onScroll?.({
+      latestLegendListProps.onScroll?.({
         nativeEvent: { contentOffset: { y: 260 } },
       });
-      latestFlashListProps.onViewableItemsChanged?.({
+      latestLegendListProps.onViewableItemsChanged?.({
         viewableItems: [
           { index: 1, item: pageNodes[1] },
           { index: 2, item: pageNodes[2] },

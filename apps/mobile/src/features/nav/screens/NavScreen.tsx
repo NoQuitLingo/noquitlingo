@@ -85,6 +85,15 @@ const COLOR_ICON_PRIMARY = "#1b1f24";
 const COLOR_ICON_MUTED = "#4b5563";
 const COLOR_ICON_SUBTLE = "#6b7280";
 
+const deferNavSideEffect = (callback: () => void) => {
+  const run = () => setTimeout(callback, 0);
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(run);
+    return;
+  }
+  run();
+};
+
 export default function NavScreen() {
   const router = useRouter();
   const segments = useSegments();
@@ -556,19 +565,21 @@ export default function NavScreen() {
   const openPath = useCallback(
     (path: string, origin?: string) => {
       const mobilePath = mapBackendRouteToMobile(path);
-      trackEvent({
-        event_name: "nav_open_route",
-        module: "nav",
-        action: "open_route",
-        source_type: "mobile_nav",
-        content_id: mobilePath,
-        attributes: {
-          path: mobilePath,
-          origin: origin || "nav",
-          original_path: path,
-        },
-      });
       router.push(mobilePath as never);
+      deferNavSideEffect(() => {
+        trackEvent({
+          event_name: "nav_open_route",
+          module: "nav",
+          action: "open_route",
+          source_type: "mobile_nav",
+          content_id: mobilePath,
+          attributes: {
+            path: mobilePath,
+            origin: origin || "nav",
+            original_path: path,
+          },
+        });
+      });
     },
     [router],
   );
@@ -859,19 +870,22 @@ export default function NavScreen() {
                           style={{ width: continueCardWidth }}
                         >
                           <TouchableOpacity
+                            activeOpacity={0.72}
                             onPress={() => {
-                              trackEvent({
-                                event_name: "nav_continue_open",
-                                module: "nav",
-                                action: "open_continue_item",
-                                source_type: item.type,
-                                content_id: item.id,
-                                attributes: {
-                                  mode_badge: item.modeBadge,
-                                  path,
-                                },
-                              });
                               openPath(item.path, "continue_card");
+                              deferNavSideEffect(() => {
+                                trackEvent({
+                                  event_name: "nav_continue_open",
+                                  module: "nav",
+                                  action: "open_continue_item",
+                                  source_type: item.type,
+                                  content_id: item.id,
+                                  attributes: {
+                                    mode_badge: item.modeBadge,
+                                    path,
+                                  },
+                                });
+                              });
                             }}
                           >
                             <CoverCard

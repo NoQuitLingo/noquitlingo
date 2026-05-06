@@ -76,12 +76,14 @@ import {
 } from "../../src/features/reading/readingHeader";
 import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
 import {
+  canStartReaderCollocationLoading,
+  getInitialReaderCollocationSentences,
+  getReaderCollocationPrefetchSentences,
+  getReaderCollocationSentencesAroundIndex,
   getReaderLoadRestorePlan,
   getResumeAnchor,
-  isReaderBootstrapReady,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
-  shouldWaitForStableInitialReaderLoad,
   type ReaderRestorePhase,
 } from "../../src/features/reading/resume";
 import { normalizeArticleNodes } from "../../src/features/reading/native/normalizeArticleNodes";
@@ -102,25 +104,9 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 
-type PersistApi = {
-  hasHydrated?: () => boolean;
-  onHydrate?: (listener: (state: unknown) => void) => () => void;
-  onFinishHydration?: (listener: (state: unknown) => void) => () => void;
-};
-
 type InteractionHandle = {
   cancel?: () => void;
 };
-
-const settingsPersist = (
-  useSettingsStore as typeof useSettingsStore & { persist?: PersistApi }
-).persist;
-
-const getIsSettingsHydrated = () => settingsPersist?.hasHydrated?.() ?? true;
-
-function hashSentenceForCache(sentence: string): string {
-  return `${sentence.slice(0, 50).replace(/\s+/g, "_")}_${sentence.length}`;
-}
 
 function ReadingScreen() {
   const { id, review_item_id, review_mode } = useLocalSearchParams<{
@@ -140,6 +126,12 @@ function ReadingScreen() {
 
   // Hooks
   const { article, isLoading, tracker, refetch } = useArticleReader(id);
+  const {
+    onPageView: trackPageView,
+    onSentenceView: trackSentenceView,
+    onWordClick: trackWordClick,
+    setContentSource: setTrackerContentSource,
+  } = tracker;
 
   const autoAddLookupToReview = useSettingsStore(
     (state) => state.autoAddLookupToReview,
@@ -157,7 +149,12 @@ function ReadingScreen() {
   const activeWordbookWords = useSettingsStore(
     (state) => state.activeWordbookWords,
   );
-  const { collocationsMap, loadCollocations } = useCollocationLoader({
+  const {
+    getCollocations,
+    loadCollocations,
+    prefetchCollocations,
+    cacheVersion: collocationCacheVersion,
+  } = useCollocationLoader({
     enabled: !!article,
   });
   const readingSentenceStudySourceId = useMemo(
@@ -176,7 +173,6 @@ function ReadingScreen() {
     () => new Set(),
   );
   const [lookupLoadFailed, setLookupLoadFailed] = useState(false);
-  const [isLookupBootstrapReady, setIsLookupBootstrapReady] = useState(false);
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
@@ -187,14 +183,12 @@ function ReadingScreen() {
     [],
   );
   const [accessToken, setAccessToken] = useState("");
-  const [isAccessTokenReady, setIsAccessTokenReady] = useState(false);
-  const [rawCollocationsBySentence, setRawCollocationsBySentence] = useState<
-    Record<string, any[]>
-  >({});
-  const [isInitialContentReady, setIsInitialContentReady] = useState(false);
-  const [isSettingsHydrated, setIsSettingsHydrated] = useState(
-    getIsSettingsHydrated,
-  );
+  const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
+    number | null
+  >(null);
+  const [isRichWindowExpanded, setIsRichWindowExpanded] = useState(false);
+  const [restorePhase, setRestorePhaseState] =
+    useState<ReaderRestorePhase>("idle");
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
 
   const returnToReadingReview = useCallback(() => {
@@ -356,6 +350,11 @@ function ReadingScreen() {
   const restorePhaseRef = useRef<ReaderRestorePhase>("idle");
   const restoreSettleCancelRef = useRef<(() => void) | null>(null);
 
+  const setRestorePhase = useCallback((phase: ReaderRestorePhase) => {
+    restorePhaseRef.current = phase;
+    setRestorePhaseState((previous) => (previous === phase ? previous : phase));
+  }, []);
+
   // Cleanup audio on unmount
   useEffect(() => {
     return () => {
@@ -499,6 +498,8 @@ function ReadingScreen() {
   );
 
   const explainer = useWordExplainer({ onLookupLogged: handleLookupLogged });
+  const explainWordClick = explainer.handleWordClick;
+  const prefetchContextExplanation = explainer.prefetchContextExplanation;
 
   const renderArticle = useMemo(
     () =>
@@ -513,40 +514,13 @@ function ReadingScreen() {
   const isPageReader = readerChromeState.readerMode === "page";
 
   const resumeAnchor = useMemo(
-    () => getResumeAnchor(renderArticle),
-    [renderArticle],
+    () => getResumeAnchor(article),
+    [article],
   );
   const resumeSentenceIndex =
     resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
   const resumePageIndex =
     resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
-  const shouldWaitForStableInitialLoad = useMemo(
-    () => shouldWaitForStableInitialReaderLoad(resumeAnchor),
-    [resumeAnchor],
-  );
-
-  useEffect(() => {
-    setIsInitialContentReady(false);
-    setRawCollocationsBySentence({});
-  }, [article?.source_id]);
-
-  useEffect(() => {
-    // Wait for persisted settings before the first WebView paint so a late
-    // hydration pass cannot replace the HTML source mid-resume.
-    setIsSettingsHydrated(getIsSettingsHydrated());
-
-    const unsubscribeHydrate = settingsPersist?.onHydrate?.(() => {
-      setIsSettingsHydrated(false);
-    });
-    const unsubscribeFinish = settingsPersist?.onFinishHydration?.(() => {
-      setIsSettingsHydrated(true);
-    });
-
-    return () => {
-      unsubscribeHydrate?.();
-      unsubscribeFinish?.();
-    };
-  }, []);
 
   useEffect(() => {
     setLookupVisible(false);
@@ -554,25 +528,24 @@ function ReadingScreen() {
     setLookupItems([]);
     setMasteredLookupTexts(new Set());
     setLookupLoadFailed(false);
-    setIsLookupBootstrapReady(false);
     setSuppressedLookupTexts([]);
     setReviewSignals({});
-    setIsAccessTokenReady(false);
+    setVisibleSentenceIndex(null);
+    setIsRichWindowExpanded(false);
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
     lastKnownSentenceIndexRef.current = null;
     resumedSourceRef.current = null;
-    restorePhaseRef.current = "idle";
+    setRestorePhase("idle");
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = null;
-  }, [articleSourceId]);
+  }, [articleSourceId, setRestorePhase]);
 
   useEffect(() => {
     let cancelled = false;
 
     if (!articleSourceId) {
       setAccessToken("");
-      setIsAccessTokenReady(true);
       return () => {
         cancelled = true;
       };
@@ -588,10 +561,6 @@ function ReadingScreen() {
         if (!cancelled) {
           setAccessToken("");
         }
-      } finally {
-        if (!cancelled) {
-          setIsAccessTokenReady(true);
-        }
       }
     };
 
@@ -603,90 +572,131 @@ function ReadingScreen() {
   }, [articleSourceId]);
 
   useEffect(() => {
-    let cancelled = false;
-
     if (!articleSourceId) {
-      setIsLookupBootstrapReady(true);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
 
-    const hydrateLookupItems = async () => {
-      await loadLookupItems(articleSourceId);
-      if (!cancelled) {
-        setIsLookupBootstrapReady(true);
-      }
-    };
+    if (!article) {
+      return;
+    }
 
-    void hydrateLookupItems();
+    void loadLookupItems(articleSourceId);
+  }, [article, articleSourceId, loadLookupItems]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [articleSourceId, loadLookupItems]);
+  const readerBootstrapReady = Boolean(article);
+
+  const fallbackReason = isLoading && !article
+    ? "article-loading"
+    : !article
+      ? "missing-article"
+      : "ready";
 
   useEffect(() => {
+    const normalizedSourceId = articleSourceId.trim();
+    if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
+      setIsRichWindowExpanded(false);
+      return;
+    }
+
+    setIsRichWindowExpanded(false);
     let cancelled = false;
-
-    const hydrateCollocationsSnapshot = async () => {
-      if (!allSentences.length) {
-        setRawCollocationsBySentence({});
-        setIsInitialContentReady(true);
-        return;
+    const handle = InteractionManager.runAfterInteractions(() => {
+      const expand = () => {
+        if (cancelled) return;
+        setIsRichWindowExpanded(true);
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(expand);
+      } else {
+        setTimeout(expand, 0);
       }
-
-      await loadCollocations(allSentences);
-      if (cancelled) return;
-
-      const next: Record<string, any[]> = {};
-      allSentences.forEach((sentence) => {
-        const key = hashSentenceForCache(sentence);
-        next[sentence] = collocationsMap.get(key) || [];
-      });
-      setRawCollocationsBySentence(next);
-      setIsInitialContentReady(true);
-    };
-
-    const withTimeout = async () => {
-      if (shouldWaitForStableInitialLoad) {
-        await hydrateCollocationsSnapshot();
-        return;
-      }
-
-      const timeout = new Promise<void>((resolve) => {
-        setTimeout(resolve, 800);
-      });
-
-      await Promise.race([hydrateCollocationsSnapshot(), timeout]);
-
-      if (!cancelled) {
-        setIsInitialContentReady(true);
-      }
-    };
-
-    void withTimeout();
+    });
 
     return () => {
       cancelled = true;
+      handle.cancel?.();
     };
+  }, [articleSourceId, isPageReader, readerBootstrapReady]);
+
+  const loadResumeCollocationWindow = useCallback(() => {
+    if (
+      isPageReader ||
+      !allSentences.length ||
+      resumeAnchor?.kind !== "sentence"
+    ) {
+      return;
+    }
+
+    const loadSentences = getInitialReaderCollocationSentences(
+      allSentences,
+      resumeAnchor,
+    );
+    if (loadSentences.length > 0) {
+      void loadCollocations(loadSentences);
+    }
+
+    const prefetchSentences = getReaderCollocationPrefetchSentences(
+      allSentences,
+      resumeAnchor.index,
+    );
+    if (prefetchSentences.length > 0) {
+      prefetchCollocations(prefetchSentences);
+    }
   }, [
     allSentences,
+    isPageReader,
     loadCollocations,
-    collocationsMap,
-    shouldWaitForStableInitialLoad,
+    prefetchCollocations,
+    resumeAnchor,
   ]);
 
-  const collocationsBySentence = useMemo(() => {
-    const result: Record<string, any[]> = {};
-    Object.entries(rawCollocationsBySentence).forEach(([sentence, loaded]) => {
-      result[sentence] = filterCollocationsByLevel(
-        loaded,
-        collocationDisplayLevel,
-      );
-    });
-    return result;
-  }, [rawCollocationsBySentence, collocationDisplayLevel]);
+  useEffect(() => {
+    if (isPageReader || !allSentences.length) {
+      return;
+    }
+
+    if (
+      !canStartReaderCollocationLoading({
+        readerBootstrapReady,
+        resumeAnchor,
+        restorePhase,
+      })
+    ) {
+      return;
+    }
+
+    const loadSentences =
+      visibleSentenceIndex === null
+        ? getInitialReaderCollocationSentences(allSentences, resumeAnchor)
+        : getReaderCollocationSentencesAroundIndex(
+            allSentences,
+            visibleSentenceIndex,
+          );
+
+    if (loadSentences.length > 0) {
+      void loadCollocations(loadSentences);
+    }
+
+    const prefetchCenterIndex =
+      visibleSentenceIndex ??
+      (resumeAnchor?.kind === "sentence" ? resumeAnchor.index : 0);
+    const prefetchSentences = getReaderCollocationPrefetchSentences(
+      allSentences,
+      prefetchCenterIndex,
+    );
+    if (prefetchSentences.length > 0) {
+      prefetchCollocations(prefetchSentences);
+    }
+  }, [
+    allSentences,
+    isPageReader,
+    loadCollocations,
+    prefetchCollocations,
+    readerBootstrapReady,
+    resumeAnchor,
+    restorePhase,
+    visibleSentenceIndex,
+  ]);
 
   const activeWordbookSet = useMemo(
     () => toCustomWordbookSet(activeWordbookWords),
@@ -715,8 +725,16 @@ function ReadingScreen() {
   ]);
 
   const normalizedArticleNodes = useMemo(
-    () => normalizeArticleNodes(renderArticle),
-    [renderArticle],
+    () => normalizeArticleNodes(article),
+    [article],
+  );
+  const richSentenceWindow = useMemo(
+    () => ({
+      centerIndex: visibleSentenceIndex ?? resumeSentenceIndex ?? 0,
+      before: isRichWindowExpanded ? 1 : 0,
+      after: isRichWindowExpanded ? 3 : 0,
+    }),
+    [isRichWindowExpanded, resumeSentenceIndex, visibleSentenceIndex],
   );
 
   const currentPageSection = useMemo<NativePageReadingSection>(
@@ -847,17 +865,21 @@ function ReadingScreen() {
     : adjacentTocSections.next;
 
   const getSentenceCollocations = useCallback(
-    (sentence: string) => collocationsBySentence[sentence] || [],
-    [collocationsBySentence],
+    (sentence: string) =>
+      filterCollocationsByLevel(
+        getCollocations(sentence) || [],
+        collocationDisplayLevel,
+      ),
+    [collocationDisplayLevel, getCollocations],
   );
 
   const markRestoreSettled = useCallback(() => {
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
-      restorePhaseRef.current = "restored";
+      setRestorePhase("restored");
       restoreSettleCancelRef.current = null;
     });
-  }, []);
+  }, [setRestorePhase]);
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
@@ -868,18 +890,25 @@ function ReadingScreen() {
     ) {
       return;
     }
-    restorePhaseRef.current = "restorePending";
-  }, [articleSourceId, resumeAnchor]);
+    setRestorePhase("restorePending");
+  }, [articleSourceId, resumeAnchor, setRestorePhase]);
 
   const handleVisibleSentenceChange = useCallback(
     (sentenceIndex: number) => {
-      lastKnownSentenceIndexRef.current = sentenceIndex;
-      if (shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
+      const suppressForRestore = shouldSuppressAnchorReportForRestore(
+        restorePhaseRef.current,
+      );
+      if (suppressForRestore) {
         return;
       }
-      tracker.onSentenceView(sentenceIndex);
+
+      lastKnownSentenceIndexRef.current = sentenceIndex;
+      setVisibleSentenceIndex((previous) =>
+        previous === sentenceIndex ? previous : sentenceIndex,
+      );
+      trackSentenceView(sentenceIndex);
     },
-    [tracker],
+    [trackSentenceView],
   );
 
   const handleVisiblePageChange = useCallback(
@@ -888,14 +917,23 @@ function ReadingScreen() {
         return;
       }
       if (sourceId) {
-        tracker.setContentSource(sourceId, "epub");
+        setTrackerContentSource(sourceId, "epub");
       }
-      tracker.onPageView(pageIndex);
+      trackPageView(pageIndex);
     },
-    [tracker],
+    [setTrackerContentSource, trackPageView],
   );
 
-  const handleWordClick = (word: string, sentence: string) => {
+  const playTtsAudio = useCallback(async (text: string) => {
+    if (!text) return;
+    try {
+      audioRef.current = await playAuthenticatedTts(text, audioRef.current);
+    } catch (e) {
+      console.error("TTS playback failed", e);
+    }
+  }, []);
+
+  const handleWordClick = useCallback((word: string, sentence: string) => {
     const normalizedText = word.toLowerCase().trim();
     const normalizedSourceId = articleSourceId.trim();
     const sentenceIndex = resolveSentenceIndex(sentence);
@@ -908,7 +946,7 @@ function ReadingScreen() {
       content_id: id,
       attributes: { word },
     });
-    tracker.onWordClick();
+    trackWordClick();
     lastKnownSentenceIndexRef.current = sentenceIndex;
 
     if (autoPronounce) {
@@ -958,7 +996,7 @@ function ReadingScreen() {
         });
 
       if (markerModePrefetchExplanation) {
-        explainer.prefetchContextExplanation(
+        prefetchContextExplanation(
           optimisticLookupInput.text,
           sentence,
           "default",
@@ -969,7 +1007,7 @@ function ReadingScreen() {
 
     setModalVisible(true);
 
-    explainer.handleWordClick(word, sentence, undefined, {
+    explainWordClick(word, sentence, undefined, {
       sourceType: "epub",
       sourceId: normalizedSourceId || null,
     });
@@ -984,9 +1022,21 @@ function ReadingScreen() {
         }),
       );
     }
-  };
+  }, [
+    articleSourceId,
+    autoPronounce,
+    effectiveMarkerModeEnabled,
+    explainWordClick,
+    id,
+    isContentReviewMode,
+    markerModePrefetchExplanation,
+    playTtsAudio,
+    prefetchContextExplanation,
+    resolveSentenceIndex,
+    trackWordClick,
+  ]);
 
-  const handleSentenceClick = (text: string, unclearInfo?: any) => {
+  const handleSentenceClick = useCallback((text: string, unclearInfo?: any) => {
     trackEvent({
       event_name: "reading_sentence_tap",
       module: "reading",
@@ -997,7 +1047,14 @@ function ReadingScreen() {
     setSelectedSentence(text);
     setSelectedUnclearInfo(unclearInfo || null);
     setInspectorVisible(true);
-  };
+  }, [id]);
+
+  const handleRendererSentencePress = useCallback(
+    (text: string, _sentenceIndex: number, unclearInfo?: unknown) => {
+      handleSentenceClick(text, unclearInfo);
+    },
+    [handleSentenceClick],
+  );
 
   const handleImagePress = useCallback(
     (imageUrl: string, alt?: string, caption?: string) => {
@@ -1011,15 +1068,6 @@ function ReadingScreen() {
     },
     [],
   );
-
-  const playTtsAudio = useCallback(async (text: string) => {
-    if (!text) return;
-    try {
-      audioRef.current = await playAuthenticatedTts(text, audioRef.current);
-    } catch (e) {
-      console.error("TTS playback failed", e);
-    }
-  }, []);
 
   const handleMarkAsKnown = useCallback(async (word: string) => {
     const lowerWord = word.toLowerCase().trim().replace(/\s+/g, " ");
@@ -1110,14 +1158,6 @@ function ReadingScreen() {
     [lookupItems, refetch],
   );
 
-  const readerBootstrapReady = isReaderBootstrapReady({
-    isInitialContentReady,
-    shouldWaitForStableInitialLoad,
-    isAccessTokenReady,
-    isLookupBootstrapReady,
-    isSettingsHydrated,
-  });
-
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
     if (isPageReader || !readerBootstrapReady || !normalizedSourceId) {
@@ -1137,12 +1177,18 @@ function ReadingScreen() {
 
     const applyRestore = () => {
       pendingInitialResumeRef.current = null;
-      restorePhaseRef.current = "restoring";
+      setRestorePhase("restoring");
+      loadResumeCollocationWindow();
       rendererRef.current?.jumpToSentence(restorePlan.sentenceIndex, {
         animated: restorePlan.behavior !== "auto",
       });
 
       lastKnownSentenceIndexRef.current = restorePlan.sentenceIndex;
+      setVisibleSentenceIndex((previous) =>
+        previous === restorePlan.sentenceIndex
+          ? previous
+          : restorePlan.sentenceIndex,
+      );
 
       if (
         resumeSentenceIndex !== null &&
@@ -1170,10 +1216,12 @@ function ReadingScreen() {
   }, [
     articleSourceId,
     isPageReader,
+    loadResumeCollocationWindow,
     markRestoreSettled,
     readerBootstrapReady,
     resumeAnchor,
     resumeSentenceIndex,
+    setRestorePhase,
   ]);
 
   useEffect(() => {
@@ -1188,7 +1236,7 @@ function ReadingScreen() {
       return;
     }
 
-    restorePhaseRef.current = "restoring";
+    setRestorePhase("restoring");
     resumedSourceRef.current = normalizedSourceId;
     markRestoreSettled();
   }, [
@@ -1197,9 +1245,10 @@ function ReadingScreen() {
     markRestoreSettled,
     readerBootstrapReady,
     resumePageIndex,
+    setRestorePhase,
   ]);
 
-  if (isLoading || !article || !readerBootstrapReady) {
+  if (fallbackReason !== "ready") {
     return (
       <View
         className="flex-1 justify-center items-center bg-bg-base"
@@ -1341,7 +1390,8 @@ function ReadingScreen() {
             ref={rendererRef}
             nodes={normalizedArticleNodes.nodes}
             sentenceToNodeIndex={normalizedArticleNodes.sentenceToNodeIndex}
-            initialSentenceIndex={resumeSentenceIndex}
+            collocationVersion={collocationCacheVersion}
+            richSentenceWindow={richSentenceWindow}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
@@ -1353,9 +1403,7 @@ function ReadingScreen() {
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             getCollocations={getSentenceCollocations}
             onWordPress={handleWordClick}
-            onSentencePress={(text, _sentenceIndex, unclearInfo) =>
-              handleSentenceClick(text, unclearInfo)
-            }
+            onSentencePress={handleRendererSentencePress}
             onImagePress={handleImagePress}
             onVisibleSentenceChange={handleVisibleSentenceChange}
           />

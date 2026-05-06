@@ -26,6 +26,8 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
   sentences: string[];
   sentenceStartIndex: number;
   sentenceEndIndex: number;
+  paragraphChunkIndex?: number;
+  paragraphChunkCount?: number;
 }
 
 export interface NativeImageNode extends NativeReadingNodeBase {

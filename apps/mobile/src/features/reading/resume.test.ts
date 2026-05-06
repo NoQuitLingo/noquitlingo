@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  canStartReaderCollocationLoading,
   getReaderLoadRestorePlan,
+  getReaderCollocationSentencesAroundIndex,
+  getReaderCollocationPrefetchSentences,
+  getInitialReaderCollocationSentences,
   getResumeAnchor,
-  isReaderBootstrapReady,
   scheduleReaderRestoreSettled,
   shouldSuppressAnchorReportForRestore,
-  shouldWaitForStableInitialReaderLoad,
 } from "./resume";
 
 describe("getResumeAnchor", () => {
@@ -40,24 +42,6 @@ describe("getResumeAnchor", () => {
         metadata: { resume_anchor: { kind: "sentence", index: "bad" } },
       } as any),
     ).toBeNull();
-  });
-});
-
-describe("shouldWaitForStableInitialReaderLoad", () => {
-  it("waits for stable initial html when resuming from a saved sentence", () => {
-    expect(
-      shouldWaitForStableInitialReaderLoad({ kind: "sentence", index: 8 }),
-    ).toBe(true);
-  });
-
-  it("waits for stable initial html when resuming from a saved page", () => {
-    expect(shouldWaitForStableInitialReaderLoad({ kind: "page", index: 2 })).toBe(
-      true,
-    );
-  });
-
-  it("keeps progressive first paint when opening from the top", () => {
-    expect(shouldWaitForStableInitialReaderLoad(null)).toBe(false);
   });
 });
 
@@ -155,7 +139,7 @@ describe("shouldSuppressAnchorReportForRestore", () => {
 });
 
 describe("scheduleReaderRestoreSettled", () => {
-  it("keeps restore suppression through a post-layout delay and two animation frames", () => {
+  it("settles after two animation frames without waiting for a timer", () => {
     let phase = "restoring";
     const timers = new Map<number, () => void>();
     const frames: Array<() => void> = [];
@@ -182,76 +166,119 @@ describe("scheduleReaderRestoreSettled", () => {
       scheduler,
     );
 
-    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 180);
-    expect(phase).toBe("restoring");
-
-    timers.get(1)?.();
+    expect(scheduler.requestAnimationFrame).toHaveBeenCalledTimes(1);
     expect(phase).toBe("restoring");
 
     frames.shift()?.();
     expect(phase).toBe("restoring");
+    expect(scheduler.requestAnimationFrame).toHaveBeenCalledTimes(2);
 
     frames.shift()?.();
     expect(phase).toBe("restored");
   });
+
+  it("settles with a timeout fallback if animation frames do not run", () => {
+    let phase = "restoring";
+    const timers = new Map<number, () => void>();
+    let nextTimerId = 1;
+    const scheduler = {
+      setTimeout: vi.fn((callback: () => void, _delay?: number) => {
+        const id = nextTimerId++;
+        timers.set(id, callback);
+        return id;
+      }),
+      clearTimeout: vi.fn((id: number) => {
+        timers.delete(id);
+      }),
+      requestAnimationFrame: vi.fn((_callback: () => void) => 1),
+    };
+
+    scheduleReaderRestoreSettled(
+      () => {
+        phase = "restored";
+      },
+      scheduler,
+    );
+
+    expect(phase).toBe("restoring");
+    expect(scheduler.setTimeout).toHaveBeenCalledWith(expect.any(Function), 500);
+
+    timers.get(1)?.();
+
+    expect(phase).toBe("restored");
+  });
 });
 
-describe("isReaderBootstrapReady", () => {
-  it("waits for settings hydration before the resumed reader first paint", () => {
+describe("canStartReaderCollocationLoading", () => {
+  it("starts immediately for non-resume opens", () => {
     expect(
-      isReaderBootstrapReady({
-        isInitialContentReady: true,
-        shouldWaitForStableInitialLoad: true,
-        isAccessTokenReady: true,
-        isLookupBootstrapReady: true,
-        isSettingsHydrated: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("unblocks the resumed reader once settings hydration finishes", () => {
-    expect(
-      isReaderBootstrapReady({
-        isInitialContentReady: true,
-        shouldWaitForStableInitialLoad: true,
-        isAccessTokenReady: true,
-        isLookupBootstrapReady: true,
-        isSettingsHydrated: true,
+      canStartReaderCollocationLoading({
+        readerBootstrapReady: true,
+        resumeAnchor: null,
+        restorePhase: "idle",
       }),
     ).toBe(true);
   });
 
-  it("still waits for lookup and token bootstrap during resume", () => {
+  it("waits for resumed sentence restoration to settle", () => {
     expect(
-      isReaderBootstrapReady({
-        isInitialContentReady: true,
-        shouldWaitForStableInitialLoad: true,
-        isAccessTokenReady: false,
-        isLookupBootstrapReady: true,
-        isSettingsHydrated: true,
+      canStartReaderCollocationLoading({
+        readerBootstrapReady: true,
+        resumeAnchor: { kind: "sentence", index: 8 },
+        restorePhase: "restorePending",
       }),
     ).toBe(false);
-
     expect(
-      isReaderBootstrapReady({
-        isInitialContentReady: true,
-        shouldWaitForStableInitialLoad: true,
-        isAccessTokenReady: true,
-        isLookupBootstrapReady: false,
-        isSettingsHydrated: true,
+      canStartReaderCollocationLoading({
+        readerBootstrapReady: true,
+        resumeAnchor: { kind: "sentence", index: 8 },
+        restorePhase: "restoring",
+      }),
+    ).toBe(true);
+    expect(
+      canStartReaderCollocationLoading({
+        readerBootstrapReady: true,
+        resumeAnchor: { kind: "sentence", index: 8 },
+        restorePhase: "restored",
+      }),
+    ).toBe(true);
+  });
+
+  it("waits for reader bootstrap before starting collocation work", () => {
+    expect(
+      canStartReaderCollocationLoading({
+        readerBootstrapReady: false,
+        resumeAnchor: null,
+        restorePhase: "idle",
       }),
     ).toBe(false);
   });
+});
 
-  it("keeps non-resume opens blocked only on initial content and settings hydration", () => {
+describe("reader collocation loading windows", () => {
+  const sentences = Array.from({ length: 80 }, (_, index) => `Sentence ${index}`);
+
+  it("limits resumed initial collocation loading to a single small resume chunk", () => {
     expect(
-      isReaderBootstrapReady({
-        isInitialContentReady: true,
-        shouldWaitForStableInitialLoad: false,
-        isAccessTokenReady: false,
-        isLookupBootstrapReady: false,
-        isSettingsHydrated: true,
+      getInitialReaderCollocationSentences(sentences, {
+        kind: "sentence",
+        index: 40,
       }),
-    ).toBe(true);
+    ).toEqual(sentences.slice(38, 47));
+  });
+
+  it("uses a small top-window for non-resume opens", () => {
+    expect(getInitialReaderCollocationSentences(sentences, null)).toEqual(
+      sentences.slice(0, 6),
+    );
+  });
+
+  it("loads around the visible sentence and prefetches only the next window", () => {
+    expect(getReaderCollocationSentencesAroundIndex(sentences, 20)).toEqual(
+      sentences.slice(18, 27),
+    );
+    expect(getReaderCollocationPrefetchSentences(sentences, 20)).toEqual(
+      sentences.slice(27, 33),
+    );
   });
 });

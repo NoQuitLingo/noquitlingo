@@ -8,6 +8,8 @@ import { formatReadingMetaLine } from "../readingHeader";
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
 
+const PARAGRAPH_SENTENCES_PER_NODE = 4;
+
 const normalizeHeadingText = (value: string): string =>
   value.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -67,30 +69,43 @@ export const normalizeArticleNodes = (
         return;
       }
 
-      const nodeIndex = nodes.length;
-      const sentenceStartIndex = sentenceIndex;
-      const sentenceEndIndex = sentenceIndex + sentences.length - 1;
+      const chunkCount = Math.ceil(sentences.length / PARAGRAPH_SENTENCES_PER_NODE);
+      for (let chunkIndex = 0; chunkIndex < chunkCount; chunkIndex += 1) {
+        const chunkStart = chunkIndex * PARAGRAPH_SENTENCES_PER_NODE;
+        const chunkSentences = sentences.slice(
+          chunkStart,
+          chunkStart + PARAGRAPH_SENTENCES_PER_NODE,
+        );
+        const nodeIndex = nodes.length;
+        const sentenceStartIndex = sentenceIndex + chunkStart;
+        const sentenceEndIndex = sentenceStartIndex + chunkSentences.length - 1;
 
-      nodes.push({
-        kind: "paragraph",
-        nodeId: `paragraph:${blockIndex}`,
-        blockIndex,
-        blockId: block.block_id,
-        anchorId: block.anchor_id,
-        sentences,
-        sentenceStartIndex,
-        sentenceEndIndex,
-      });
+        nodes.push({
+          kind: "paragraph",
+          nodeId:
+            chunkCount === 1
+              ? `paragraph:${blockIndex}`
+              : `paragraph:${blockIndex}:${chunkIndex}`,
+          blockIndex,
+          blockId: block.block_id,
+          anchorId: block.anchor_id,
+          sentences: chunkSentences,
+          sentenceStartIndex,
+          sentenceEndIndex,
+          paragraphChunkIndex: chunkIndex,
+          paragraphChunkCount: chunkCount,
+        });
 
-      for (
-        let index = sentenceStartIndex;
-        index <= sentenceEndIndex;
-        index += 1
-      ) {
-        sentenceToNodeIndex[index] = nodeIndex;
+        for (
+          let index = sentenceStartIndex;
+          index <= sentenceEndIndex;
+          index += 1
+        ) {
+          sentenceToNodeIndex[index] = nodeIndex;
+        }
       }
 
-      sentenceIndex = sentenceEndIndex + 1;
+      sentenceIndex += sentences.length;
       return;
     }
 

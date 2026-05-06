@@ -8,9 +8,9 @@ import React, {
   useState,
 } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
+import { LegendList } from "./LegendListAdapter";
 import { NativeImageBlock } from "./NativeImageBlock";
 import type {
   NativeArticleHeaderNode,
@@ -89,6 +89,27 @@ const CONTINUATION_NODE: ContinuationNode = {
 };
 const NEXT_SECTION_SCROLL_TRIGGER_DISTANCE = 220;
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
+const PAGE_READING_DRAW_DISTANCE = 1800;
+
+const getPageReadingItemType = (item: NativePageReadingItem): string => item.kind;
+
+const getEstimatedPageReadingItemSize = (
+  _index: number,
+  item: NativePageReadingItem,
+): number => {
+  switch (item.kind) {
+    case "article-header":
+      return 220;
+    case "continuation":
+      return 260;
+    case "empty":
+      return 180;
+    case "image":
+      return 620;
+    default:
+      return 240;
+  }
+};
 
 const clampDensePageIndex = (pageIndex: number, totalPages: number): number => {
   if (totalPages <= 0 || !Number.isFinite(pageIndex)) {
@@ -305,6 +326,27 @@ export const NativePageReadingRenderer = forwardRef<
       ? pageListOffset + initialDensePageIndex
       : undefined;
 
+  const getItemOffset = useCallback((itemIndex: number) => {
+    const offset = listRef.current?.getState?.()?.positionAtIndex?.(itemIndex);
+    if (typeof offset === "number" && Number.isFinite(offset)) {
+      itemOffsetsRef.current.set(itemIndex, offset);
+      return offset;
+    }
+
+    return itemOffsetsRef.current.get(itemIndex) ?? null;
+  }, []);
+
+  const getCurrentItemOffsets = useCallback(() => {
+    const offsets = new Map<number, number>();
+    data.forEach((_item, index) => {
+      const offset = getItemOffset(index);
+      if (offset !== null) {
+        offsets.set(index, offset);
+      }
+    });
+    return offsets;
+  }, [data, getItemOffset]);
+
   useEffect(() => {
     setCurrentDensePageIndex(initialDensePageIndex);
   }, [initialPageIndex, sourceId]);
@@ -405,7 +447,6 @@ export const NativePageReadingRenderer = forwardRef<
       listRef.current?.scrollToIndex({
         index: pageListOffset + nextPageIndex,
         animated: options?.animated ?? true,
-        viewPosition: 0,
       });
     },
     [imagePages.length, pageListOffset, publishDensePageIndex],
@@ -418,7 +459,7 @@ export const NativePageReadingRenderer = forwardRef<
       const densePageIndex = getActiveDensePageIndex({
         viewableItems,
         imagePages,
-        itemOffsets: itemOffsetsRef.current,
+        itemOffsets: getCurrentItemOffsets(),
         scrollOffset: scrollOffsetRef.current,
         fallbackPageListOffset: pageListOffset,
       });
@@ -434,7 +475,7 @@ export const NativePageReadingRenderer = forwardRef<
 
       publishDensePageIndex(densePageIndex);
     },
-    [imagePages, pageListOffset, publishDensePageIndex],
+    [getCurrentItemOffsets, imagePages, pageListOffset, publishDensePageIndex],
   );
 
   const renderItem = useCallback(
@@ -539,22 +580,6 @@ export const NativePageReadingRenderer = forwardRef<
     ],
   );
 
-  const CellRendererComponent = useCallback((props: any) => {
-    const flattenedStyle = StyleSheet.flatten(props.style) || {};
-    const absoluteOffset =
-      typeof flattenedStyle.top === "number"
-        ? flattenedStyle.top
-        : typeof flattenedStyle.left === "number"
-          ? flattenedStyle.left
-          : undefined;
-
-    if (typeof props.index === "number" && typeof absoluteOffset === "number") {
-      itemOffsetsRef.current.set(props.index, absoluteOffset);
-    }
-
-    return <View {...props} />;
-  }, []);
-
   const handleScroll = useCallback(
     (event: {
       nativeEvent: {
@@ -575,7 +600,7 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       const viewportHeight = event.nativeEvent.layoutMeasurement?.height;
-      const continuationOffset = itemOffsetsRef.current.get(continuationIndex);
+      const continuationOffset = getItemOffset(continuationIndex);
       if (typeof viewportHeight !== "number" || typeof continuationOffset !== "number") {
         return;
       }
@@ -599,6 +624,7 @@ export const NativePageReadingRenderer = forwardRef<
     },
     [
       continuationIndex,
+      getItemOffset,
       nextSectionSourceId,
       onLoadNextSection,
       onNavigateToSection,
@@ -607,13 +633,17 @@ export const NativePageReadingRenderer = forwardRef<
 
   return (
     <View style={styles.container}>
-      <FlashList
+      <LegendList
         ref={listRef}
         data={data}
         keyExtractor={(item) => item.nodeId}
         renderItem={renderItem}
         initialScrollIndex={initialScrollIndex}
-        CellRendererComponent={CellRendererComponent}
+        recycleItems
+        maintainVisibleContentPosition
+        drawDistance={PAGE_READING_DRAW_DISTANCE}
+        getItemType={getPageReadingItemType}
+        getEstimatedItemSize={getEstimatedPageReadingItemSize}
         scrollEventThrottle={16}
         onScroll={handleScroll}
         refreshing={false}

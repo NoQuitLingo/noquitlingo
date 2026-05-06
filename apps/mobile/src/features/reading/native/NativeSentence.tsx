@@ -7,6 +7,7 @@ import type { NativeSentenceTokenVariant } from "./types";
 interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
+  rich?: boolean;
   showHighlights?: boolean;
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
@@ -53,6 +54,8 @@ const sentenceTokenRowStyle = {
   flexWrap: "wrap" as const,
 };
 
+const sentenceContainerStyle = { marginBottom: 18 };
+
 export const getNativeSentenceTokenStyle = (
   variant: NativeSentenceTokenVariant,
 ): Record<string, unknown> => {
@@ -92,9 +95,10 @@ export const getNativeSentenceTokenStyle = (
   }
 };
 
-export function NativeSentence({
+export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
+  rich = true,
   showHighlights = true,
   highlightSet,
   studyWordSet,
@@ -105,6 +109,23 @@ export function NativeSentence({
   onWordPress,
   onSentencePress,
 }: NativeSentenceProps) {
+  if (!rich) {
+    return (
+      <Pressable
+        testID={`sentence-${sentenceIndex}`}
+        onLayout={(event) =>
+          onSentenceLayout?.(sentenceIndex, event.nativeEvent.layout.y)
+        }
+        onPress={
+          onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
+        }
+        style={sentenceContainerStyle}
+      >
+        <Text style={sentenceTextStyle}>{text}</Text>
+      </Pressable>
+    );
+  }
+
   const spans = buildNativeSentenceTokenSpans({
     text,
     showHighlights,
@@ -124,35 +145,35 @@ export function NativeSentence({
       onPress={
         onSentencePress ? () => onSentencePress(text, sentenceIndex) : undefined
       }
-      style={{ marginBottom: 18 }}
+      style={sentenceContainerStyle}
     >
       <View style={sentenceTokenRowStyle}>
-          {spans.map((span) => {
-            if (!span.lookupText) {
-              return (
-                <Text key={span.key} style={sentenceTextStyle}>
-                  {span.text}
-                </Text>
-              );
-            }
-
+        {spans.map((span) => {
+          if (!span.lookupText) {
             return (
-              <Pressable
-                key={span.key}
-                testID={`token-${sentenceIndex}-${span.lookupText}`}
-                onPress={(event) => {
-                  event?.stopPropagation?.();
-                  onWordPress?.(span.lookupText!, text, sentenceIndex);
-                }}
-                style={getNativeSentenceTokenStyle(span.variant)}
-              >
-                <Text style={tokenTextStyle}>{span.text}</Text>
-              </Pressable>
+              <Text key={span.key} style={sentenceTextStyle}>
+                {span.text}
+              </Text>
             );
-          })}
+          }
+
+          return (
+            <Pressable
+              key={span.key}
+              testID={`token-${sentenceIndex}-${span.lookupText}`}
+              onPress={(event) => {
+                event?.stopPropagation?.();
+                onWordPress?.(span.lookupText!, text, sentenceIndex);
+              }}
+              style={getNativeSentenceTokenStyle(span.variant)}
+            >
+              <Text style={tokenTextStyle}>{span.text}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </Pressable>
   );
-}
+});
 
 export type { NativeSentenceProps };
