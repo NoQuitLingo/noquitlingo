@@ -117,6 +117,8 @@ export const NativeReadingRenderer = forwardRef<
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
   const pendingJumpRef = useRef<PendingJump | null>(null);
   const scrollOffsetRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
   const lastVisibleSentenceRef = useRef<number | null>(null);
   const listExtraData = useMemo(
     () => ({
@@ -143,9 +145,9 @@ export const NativeReadingRenderer = forwardRef<
     ],
   );
 
-  const getItemOffset = useCallback((itemIndex: number) => {
+  const getItemOffset = useCallback((itemIndex: number, refresh = false) => {
     const cachedOffset = itemOffsetsRef.current.get(itemIndex);
-    if (typeof cachedOffset === "number") {
+    if (typeof cachedOffset === "number" && !refresh) {
       return cachedOffset;
     }
 
@@ -162,6 +164,34 @@ export const NativeReadingRenderer = forwardRef<
     () => new Map(itemOffsetsRef.current),
     [],
   );
+
+  const reportActiveSentence = useCallback(() => {
+    const viewportHeight = viewportHeightRef.current;
+    const contentHeight = contentHeightRef.current;
+    const scrollRemaining =
+      contentHeight - scrollOffsetRef.current - viewportHeight;
+    const isScrolledToBottom =
+      viewportHeight > 0 &&
+      contentHeight > viewportHeight + 1 &&
+      scrollRemaining <= 2;
+    const activeSentenceIndex = getActiveSentenceIndex(
+      registryRef.current,
+      getCurrentItemOffsets(),
+      scrollOffsetRef.current,
+      isScrolledToBottom ? viewportHeight : 32,
+    );
+
+    if (
+      activeSentenceIndex !== null &&
+      activeSentenceIndex !== lastVisibleSentenceRef.current
+    ) {
+      lastVisibleSentenceRef.current = activeSentenceIndex;
+      onVisibleSentenceChange?.(activeSentenceIndex);
+      return true;
+    }
+
+    return activeSentenceIndex !== null;
+  }, [getCurrentItemOffsets, onVisibleSentenceChange]);
 
   const getSentenceAbsoluteOffset = useCallback((sentenceIndex: number) => {
     const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
@@ -244,27 +274,19 @@ export const NativeReadingRenderer = forwardRef<
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number) => {
       registerSentenceLayout(registryRef.current, sentenceIndex, localY);
-
-      const activeSentenceIndex = getActiveSentenceIndex(
-        registryRef.current,
-        getCurrentItemOffsets(),
-        scrollOffsetRef.current,
-        32,
-      );
-      if (
-        activeSentenceIndex !== null &&
-        activeSentenceIndex !== lastVisibleSentenceRef.current
-      ) {
-        lastVisibleSentenceRef.current = activeSentenceIndex;
-        onVisibleSentenceChange?.(activeSentenceIndex);
+      const plan = getSentenceScrollPlan(registryRef.current, sentenceIndex);
+      if (plan) {
+        getItemOffset(plan.itemIndex);
       }
+
+      reportActiveSentence();
 
       const pendingJump = pendingJumpRef.current;
       if (pendingJump?.sentenceIndex === sentenceIndex) {
         performFineAdjustment(sentenceIndex, pendingJump.animated);
       }
     },
-    [getCurrentItemOffsets, onVisibleSentenceChange, performFineAdjustment],
+    [getItemOffset, performFineAdjustment, reportActiveSentence],
   );
 
   const renderItem = useCallback(
@@ -441,25 +463,35 @@ export const NativeReadingRenderer = forwardRef<
       getItemType={(item: NativeReadingNode) => item.kind}
       renderItem={renderItem}
       scrollEventThrottle={16}
-      onScroll={(event: { nativeEvent: { contentOffset: { y: number } } }) => {
-        scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-
-        const activeSentenceIndex = getActiveSentenceIndex(
-          registryRef.current,
-          getCurrentItemOffsets(),
-          scrollOffsetRef.current,
-          32,
-        );
-
-        if (
-          activeSentenceIndex !== null &&
-          activeSentenceIndex !== lastVisibleSentenceRef.current
-        ) {
-          lastVisibleSentenceRef.current = activeSentenceIndex;
-          onVisibleSentenceChange?.(activeSentenceIndex);
+      onScroll={(event: {
+        nativeEvent: {
+          contentOffset: { y: number };
+          contentSize?: { height?: number };
+          layoutMeasurement?: { height?: number };
+        };
+      }) => {
+        const { contentOffset, contentSize, layoutMeasurement } =
+          event.nativeEvent;
+        scrollOffsetRef.current = contentOffset.y;
+        if (typeof layoutMeasurement?.height === "number") {
+          viewportHeightRef.current = layoutMeasurement.height;
         }
+        if (typeof contentSize?.height === "number") {
+          contentHeightRef.current = contentSize.height;
+        }
+        reportActiveSentence();
       }}
       onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
+        viewableItems.forEach((entry) => {
+          if (typeof entry?.index === "number") {
+            getItemOffset(entry.index, true);
+          }
+        });
+
+        if (reportActiveSentence()) {
+          return;
+        }
+
         const firstParagraph = viewableItems.find(
           (entry) => entry?.item?.kind === "paragraph",
         )?.item;

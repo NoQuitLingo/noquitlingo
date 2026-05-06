@@ -61,6 +61,17 @@ describe("getNativeSentenceTokenStyle", () => {
     );
   });
 
+  it("allows multi-word interactive tokens to shrink instead of clipping trailing words", () => {
+    expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
+      flexShrink: 1,
+      maxWidth: "100%",
+    });
+    expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
+      flexShrink: 1,
+      maxWidth: "100%",
+    });
+  });
+
   it("keeps queried phrase highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
       paddingHorizontal: 4,

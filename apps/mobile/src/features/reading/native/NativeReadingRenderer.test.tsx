@@ -173,7 +173,7 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenCalledWith(0);
   });
 
-  it("does not scan every list item position when viewability changes", () => {
+  it("hydrates only the viewable item offset when viewability changes", () => {
     const manyNodes: NativeReadingNode[] = Array.from(
       { length: 24 },
       (_, index) => ({
@@ -210,46 +210,58 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(onVisibleSentenceChange).toHaveBeenCalledWith(10);
-    expect(positionAtIndex).not.toHaveBeenCalled();
+    expect(positionAtIndex).toHaveBeenCalledTimes(1);
+    expect(positionAtIndex).toHaveBeenCalledWith(10);
   });
 
-  it("does not read list item positions for every rendered sentence layout", () => {
-    const manyNodes: NativeReadingNode[] = Array.from(
-      { length: 24 },
-      (_, index) => ({
-        kind: "paragraph",
-        nodeId: `paragraph:${index}`,
-        blockIndex: index,
-        sentenceStartIndex: index,
-        sentenceEndIndex: index,
-        sentences: [`Sentence ${index}.`],
-      }),
-    );
-    const sentenceToNodeIndex = Object.fromEntries(
-      manyNodes.map((node, index) => [
-        String(node.kind === "paragraph" ? node.sentenceStartIndex : index),
-        index,
-      ]),
-    );
-
+  it("hydrates a paragraph item offset once for multiple sentence layouts", () => {
     const tree = renderTree(
       <NativeReadingRenderer
-        nodes={manyNodes}
-        sentenceToNodeIndex={sentenceToNodeIndex}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
         getCollocations={() => []}
       />,
     );
 
     positionAtIndex.mockClear();
     act(() => {
-      for (let index = 0; index < manyNodes.length; index += 1) {
-        tree.root
-          .find((instance) => instance.props.testID === `sentence-${index}`)
-          .props.onLayout({ nativeEvent: { layout: { y: index * 80 } } });
-      }
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
     });
 
-    expect(positionAtIndex).not.toHaveBeenCalled();
+    expect(positionAtIndex).toHaveBeenCalledTimes(1);
+    expect(positionAtIndex).toHaveBeenCalledWith(1);
+  });
+
+  it("refreshes viewable item offsets after rich sentence layout changes", () => {
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+    });
+    expect(positionAtIndex).toHaveBeenCalledWith(1);
+
+    positionAtIndex.mockClear();
+    act(() => {
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 1, item: nodes[1] }],
+      });
+    });
+
+    expect(positionAtIndex).toHaveBeenCalledTimes(1);
+    expect(positionAtIndex).toHaveBeenCalledWith(1);
   });
 
   it("enables LegendList recycling and dynamic size estimates", () => {
@@ -262,8 +274,12 @@ describe("NativeReadingRenderer", () => {
     );
 
     expect(latestLegendListProps.recycleItems).toBe(true);
-    expect(latestLegendListProps.getEstimatedItemSize(0, nodes[0], "heading")).toBeGreaterThan(0);
-    expect(latestLegendListProps.getEstimatedItemSize(1, nodes[1], "paragraph")).toBeGreaterThan(0);
+    expect(
+      latestLegendListProps.getEstimatedItemSize(0, nodes[0], "heading"),
+    ).toBeGreaterThan(0);
+    expect(
+      latestLegendListProps.getEstimatedItemSize(1, nodes[1], "paragraph"),
+    ).toBeGreaterThan(0);
   });
 
   it("provides item types so heterogeneous reading cells recycle separately", () => {
@@ -290,7 +306,9 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestLegendListProps.extraData.getCollocations).toBe(getCollocations);
+    expect(latestLegendListProps.extraData.getCollocations).toBe(
+      getCollocations,
+    );
   });
 
   it("keeps draw distance bounded so first paint stays cheap", () => {
@@ -306,9 +324,9 @@ describe("NativeReadingRenderer", () => {
     expect(latestLegendListProps.drawDistance).toBeLessThanOrEqual(2500);
   });
 
-  it("updates visible sentence from the first viewable paragraph", () => {
+  it("updates visible sentence from measured sentence anchors during scroll", () => {
     const onVisibleSentenceChange = vi.fn();
-    renderTree(
+    const tree = renderTree(
       <NativeReadingRenderer
         nodes={nodes}
         sentenceToNodeIndex={{ 0: 1, 1: 1 }}
@@ -318,12 +336,100 @@ describe("NativeReadingRenderer", () => {
     );
 
     act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+    });
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 295 } },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+  });
+
+  it("does not let viewability overwrite measured sentence progress with paragraph start", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      latestLegendListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 295 } },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+    onVisibleSentenceChange.mockClear();
+
+    act(() => {
       latestLegendListProps.onViewableItemsChanged?.({
         viewableItems: [{ index: 1, item: nodes[1] }],
       });
     });
 
-    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(0);
+    expect(onVisibleSentenceChange).not.toHaveBeenCalled();
+  });
+
+  it("reports the last visible sentence when scrolled to the bottom like web", () => {
+    const bottomNodes: NativeReadingNode[] = [
+      nodes[0],
+      {
+        kind: "paragraph",
+        nodeId: "paragraph:bottom",
+        blockIndex: 1,
+        sentenceStartIndex: 0,
+        sentenceEndIndex: 2,
+        sentences: ["First sentence.", "Middle sentence.", "Final sentence."],
+      },
+    ];
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={bottomNodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-2")
+        .props.onLayout({ nativeEvent: { layout: { y: 176 } } });
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 250 },
+          contentSize: { height: 550 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
   });
 
   it("does not report the same viewable paragraph twice", () => {

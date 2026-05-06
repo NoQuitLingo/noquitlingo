@@ -26,6 +26,8 @@ interface NativeSentenceProps {
 const baseInteractiveTokenStyle = {
   paddingHorizontal: 2,
   borderRadius: 2,
+  flexShrink: 1,
+  maxWidth: "100%" as const,
 };
 
 const studyHighlightStyle = {
