@@ -21,14 +21,14 @@ export interface ContentBlock {
 }
 
 export interface ArticleDetail {
-  id: number;
+  id: number | string;
   title: string;
   author: string;
   content: string;
   created_at: string;
   updated_at: string;
   book_code: string;
-  source_id: string;
+  source_id?: string;
   status: "not_started" | "in_progress" | "completed";
   blocks: ContentBlock[];
   sentence_count: number;
@@ -71,6 +71,13 @@ export async function mergePendingReadingProgress(
   };
 }
 
+export function resolveReadingTrackerArticleId(
+  routeArticleId: string,
+  article?: ArticleDetail | null,
+): string {
+  return String(article?.source_id || article?.id || routeArticleId || "").trim();
+}
+
 export function useArticleReader(articleId: string) {
   // 1. Fetch Article Data
   const query = useQuery({
@@ -111,6 +118,10 @@ export function useArticleReader(articleId: string) {
   });
 
   const article = query.data;
+  const trackerArticleId = useMemo(
+    () => resolveReadingTrackerArticleId(articleId, article),
+    [article, articleId],
+  );
 
   // 2. Prepare Sentences for Tracker
   const sentences = useMemo(() => {
@@ -126,7 +137,7 @@ export function useArticleReader(articleId: string) {
 
   // 3. Initialize Tracker
   const tracker = useReadingTracker({
-    articleId: article?.source_id || "",
+    articleId: trackerArticleId,
     articleTitle: article?.title || "",
     sentences,
     sourceType: "epub", // Assuming EPUB for now

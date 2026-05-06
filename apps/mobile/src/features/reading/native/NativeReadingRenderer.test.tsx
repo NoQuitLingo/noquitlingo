@@ -353,6 +353,41 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
   });
 
+  it("publishes the active sentence on repeated scrolls so progress saves debounce like web", () => {
+    const onVisibleSentenceChange = vi.fn();
+    const tree = renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-0")
+        .props.onLayout({ nativeEvent: { layout: { y: 0 } } });
+      tree.root
+        .find((instance) => instance.props.testID === "sentence-1")
+        .props.onLayout({ nativeEvent: { layout: { y: 88 } } });
+    });
+    onVisibleSentenceChange.mockClear();
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 295 } },
+      });
+      latestLegendListProps.onScroll?.({
+        nativeEvent: { contentOffset: { y: 296 } },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenCalledTimes(2);
+    expect(onVisibleSentenceChange).toHaveBeenNthCalledWith(1, 1);
+    expect(onVisibleSentenceChange).toHaveBeenNthCalledWith(2, 1);
+  });
+
   it("does not let viewability overwrite measured sentence progress with paragraph start", () => {
     const onVisibleSentenceChange = vi.fn();
     const tree = renderTree(

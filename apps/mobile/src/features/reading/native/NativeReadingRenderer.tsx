@@ -165,7 +165,7 @@ export const NativeReadingRenderer = forwardRef<
     [],
   );
 
-  const reportActiveSentence = useCallback(() => {
+  const reportActiveSentence = useCallback((forcePublish = false) => {
     const viewportHeight = viewportHeightRef.current;
     const contentHeight = contentHeightRef.current;
     const scrollRemaining =
@@ -183,7 +183,7 @@ export const NativeReadingRenderer = forwardRef<
 
     if (
       activeSentenceIndex !== null &&
-      activeSentenceIndex !== lastVisibleSentenceRef.current
+      (forcePublish || activeSentenceIndex !== lastVisibleSentenceRef.current)
     ) {
       lastVisibleSentenceRef.current = activeSentenceIndex;
       onVisibleSentenceChange?.(activeSentenceIndex);
@@ -479,7 +479,7 @@ export const NativeReadingRenderer = forwardRef<
         if (typeof contentSize?.height === "number") {
           contentHeightRef.current = contentSize.height;
         }
-        reportActiveSentence();
+        reportActiveSentence(true);
       }}
       onViewableItemsChanged={({ viewableItems }: { viewableItems: any[] }) => {
         viewableItems.forEach((entry) => {

@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setPlatformAdapter } from "../platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../utils/accountRegistry";
-import { mergePendingReadingProgress } from "./useArticleReader";
+import {
+  mergePendingReadingProgress,
+  resolveReadingTrackerArticleId,
+} from "./useArticleReader";
 
 describe("mergePendingReadingProgress", () => {
   const storageData = new Map<string, string>();
@@ -82,5 +85,32 @@ describe("mergePendingReadingProgress", () => {
         resume_anchor: { kind: "page", index: 4 },
       },
     });
+  });
+});
+
+describe("resolveReadingTrackerArticleId", () => {
+  it("falls back to the bundle id because content bundles do not expose source_id", () => {
+    expect(
+      resolveReadingTrackerArticleId("epub:route:0", {
+        id: "epub:bundle:0",
+        title: "Chapter",
+        author: "Author",
+        content: "",
+        created_at: "",
+        updated_at: "",
+        book_code: "book",
+        status: "in_progress",
+        blocks: [],
+        sentence_count: 0,
+        word_count: 0,
+        metadata: { filename: "book.epub" },
+      } as any),
+    ).toBe("epub:bundle:0");
+  });
+
+  it("uses the route source id when the bundle has no usable id", () => {
+    expect(resolveReadingTrackerArticleId("epub:route:0", null)).toBe(
+      "epub:route:0",
+    );
   });
 });
