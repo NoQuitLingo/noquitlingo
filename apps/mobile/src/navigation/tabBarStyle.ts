@@ -24,8 +24,9 @@ export function createFloatingTabBarOptions(
     safeAreaInsets: { bottom: 0 },
     tabBarStyle: {
       position: "absolute",
-      left: 16,
-      right: 16,
+      left: 0,
+      right: 0,
+      marginHorizontal: 16,
       bottom,
       height: 60,
       paddingHorizontal: 6,

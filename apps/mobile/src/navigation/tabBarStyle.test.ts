@@ -12,8 +12,9 @@ describe("createFloatingTabBarOptions", () => {
 
     expect(options.tabBarStyle).toMatchObject({
       position: "absolute",
-      left: 16,
-      right: 16,
+      left: 0,
+      right: 0,
+      marginHorizontal: 16,
       bottom: 24,
       height: 60,
       borderTopWidth: 0,
