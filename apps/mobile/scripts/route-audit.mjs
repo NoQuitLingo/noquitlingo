@@ -7,6 +7,7 @@ const EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx"]);
 const TEST_FILE_RE = /(?:^|[.\-/])(test|spec)\.[jt]sx?$/;
 const VITEST_IMPORT_RE =
   /(?:import\s+(?:type\s+)?[^;]*\s+from\s+["']vitest["']|import\s+["']vitest["']|require\(["']vitest["']\))/;
+const STACK_SCREEN_NAME_RE = /<Stack\.Screen\b[^>]*\bname=["']([^"']+)["'][^>]*>/g;
 const LARGE_ROUTE_WARNING_LINES = 500;
 
 function normalize(filePath) {
@@ -44,6 +45,44 @@ function walk(dirPath, acc) {
   }
 }
 
+function getRouteName(relAppPath) {
+  const ext = path.extname(relAppPath);
+  const withoutExt = normalize(relAppPath.slice(0, -ext.length));
+  const basename = path.basename(withoutExt);
+  const dirname = normalize(path.dirname(withoutExt));
+
+  if (basename === "_layout") {
+    return dirname === "." ? "" : dirname;
+  }
+
+  return withoutExt;
+}
+
+function getRouteNames(root, files) {
+  const routeNames = new Set();
+  const appRoot = path.join(root, APP_DIR);
+
+  for (const absPath of files) {
+    const relAppPath = normalize(path.relative(appRoot, absPath));
+    const routeName = getRouteName(relAppPath);
+
+    if (routeName) {
+      routeNames.add(routeName);
+    }
+  }
+
+  return routeNames;
+}
+
+function resolveScreenName(relAppPath, screenName) {
+  const dirname = normalize(path.dirname(relAppPath));
+  if (dirname === ".") {
+    return screenName;
+  }
+
+  return `${dirname}/${screenName}`;
+}
+
 export function auditRoutes({ root = process.cwd() } = {}) {
   const files = [];
   const errors = [];
@@ -51,9 +90,11 @@ export function auditRoutes({ root = process.cwd() } = {}) {
   const appRoot = path.join(root, APP_DIR);
 
   walk(appRoot, files);
+  const routeNames = getRouteNames(root, files);
 
   for (const absPath of files) {
     const relPath = normalize(path.relative(root, absPath));
+    const relAppPath = normalize(path.relative(appRoot, absPath));
     const segments = relPath.split("/");
     const text = fs.readFileSync(absPath, "utf8");
 
@@ -65,6 +106,17 @@ export function auditRoutes({ root = process.cwd() } = {}) {
 
     if (VITEST_IMPORT_RE.test(text)) {
       errors.push(`${relPath}: do not import vitest from route files`);
+    }
+
+    for (const match of text.matchAll(STACK_SCREEN_NAME_RE)) {
+      const screenName = match[1];
+      const resolvedScreenName = resolveScreenName(relAppPath, screenName);
+
+      if (!routeNames.has(screenName) && !routeNames.has(resolvedScreenName)) {
+        errors.push(
+          `${relPath}: Stack.Screen name "${screenName}" does not match an app route file or nested layout`,
+        );
+      }
     }
 
     const lineCount = countLines(text);

@@ -172,7 +172,6 @@ function RootContent() {
         <Stack.Screen name="reading" />
         <Stack.Screen name="podcast" />
         <Stack.Screen name="audiobook" />
-        <Stack.Screen name="comic" />
         <Stack.Screen name="performance" />
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />

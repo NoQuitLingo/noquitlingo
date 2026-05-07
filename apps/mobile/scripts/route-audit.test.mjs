@@ -79,4 +79,18 @@ describe("route-audit", () => {
       "app/reading/[id].tsx: route file has 501 lines; keep app/ thin and move screen logic under src/features/",
     );
   });
+
+  it("rejects Stack.Screen names without matching routes", () => {
+    const root = createFixture({
+      "app/_layout.tsx": '<Stack><Stack.Screen name="comic" /></Stack>',
+      "app/comic/index.tsx": "export default function ComicIndex() { return null; }",
+      "app/comic/[itemId].tsx": "export default function ComicItem() { return null; }",
+    });
+
+    const result = auditRoutes({ root });
+
+    expect(result.errors).toContain(
+      'app/_layout.tsx: Stack.Screen name "comic" does not match an app route file or nested layout',
+    );
+  });
 });
