@@ -82,6 +82,13 @@ class Settings(BaseSettings):
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"
+    XFYUN_RTASR_WS_URL: str = "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
+    XFYUN_RTASR_APP_ID: str = ""
+    XFYUN_RTASR_ACCESS_KEY_ID: str = ""
+    XFYUN_RTASR_ACCESS_KEY_SECRET: str = ""
+    XFYUN_RTASR_AUDIO_ENCODE: str = "pcm_s16le"
+    XFYUN_RTASR_LANG: str = "autodialect"
+    XFYUN_RTASR_SAMPLE_RATE: int = 16000
     TRANSCRIPTION_REMOTE_URL: str = ""
     TRANSCRIPTION_REMOTE_PROVIDER: str = ""
     TRANSCRIPTION_REMOTE_API_KEY: str = ""

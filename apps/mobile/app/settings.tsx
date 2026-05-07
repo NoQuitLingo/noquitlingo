@@ -384,11 +384,12 @@ export default function SettingsScreen() {
   const getRealtimeCaptionProviderLabel = (provider: string) => {
     if (provider === "voxtral") return "Voxtral";
     if (provider === "fun_asr") return "Fun-ASR";
+    if (provider === "xfyun_rtasr") return "Xfyun RTASR";
     return "Backend default";
   };
 
   const cycleRealtimeCaptionProvider = () => {
-    const providers = ["", "voxtral", "fun_asr"];
+    const providers = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
     const currentIndex = providers.indexOf(realtimeCaptionProvider || "");
     const nextIndex = (Math.max(0, currentIndex) + 1) % providers.length;
     setRealtimeCaptionProvider(providers[nextIndex] || "");

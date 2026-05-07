@@ -57,6 +57,14 @@ As of 2025-12-19, all voice provider integrations use **raw `httpx` API calls** 
 
 Fun-ASR Live CC reuses `DASHSCOPE_API_KEY`; do not expose this key to web or mobile clients. Enable the backend provider with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr` and route client sessions through `/api/realtime-captions/ws?provider=fun_asr`.
 
+## Xfyun RTASR
+
+| 功能 | 端点 |
+|------|------|
+| Realtime STT | `wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1` (实时语音转写大模型, backend adapter for Live CC) |
+
+Xfyun RTASR Live CC keeps `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET` on the backend. Enable it with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,xfyun_rtasr` and route client sessions through `/api/realtime-captions/ws?provider=xfyun_rtasr`. The adapter signs the WebSocket URL with HMAC-SHA1, forwards PCM16/16 kHz audio as 1280-byte frames paced at 40 ms, and sends Xfyun's `{ "end": true, "sessionId": ... }` marker on final commit.
+
 ## 为什么选择 Raw API 而非 SDK？
 
 1. SDK 版本不匹配导致频繁故障（v3 vs v4 vs v5 API 变更）

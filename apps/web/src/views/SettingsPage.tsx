@@ -391,7 +391,7 @@ const SettingsPage = () => {
 
   const SPEED_OPTIONS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
-  const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr"];
+  const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
   const getReplayCountLabel = (value: number | string) => {
     const count =
@@ -404,6 +404,7 @@ const SettingsPage = () => {
   const getRealtimeProviderLabel = (value: number | string) => {
     if (value === "voxtral") return "Voxtral Realtime";
     if (value === "fun_asr") return "Fun-ASR Realtime";
+    if (value === "xfyun_rtasr") return "Xfyun RTASR";
     return "Backend default";
   };
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
@@ -718,7 +719,7 @@ const SettingsPage = () => {
 
               <SettingsRow
                 title="Realtime Caption Provider"
-                description="Live CC provider. Backend default follows server configuration; Fun-ASR requires backend DashScope credentials and enablement."
+                description="Live CC provider. Backend default follows server configuration; cloud providers require backend credentials and enablement."
               >
                 <Select
                   options={REALTIME_PROVIDER_OPTIONS}

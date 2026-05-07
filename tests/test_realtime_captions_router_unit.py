@@ -1,6 +1,7 @@
 import base64
 import json
 
+import pytest
 from fastapi import HTTPException
 
 from app.config import Settings
@@ -29,8 +30,7 @@ def test_resolve_realtime_upstream_url_uses_configured_default(monkeypatch):
     )
 
     assert (
-        router.resolve_realtime_upstream_url(None)
-        == "ws://127.0.0.1:8001/v1/realtime"
+        router.resolve_realtime_upstream_url(None) == "ws://127.0.0.1:8001/v1/realtime"
     )
 
 
@@ -72,10 +72,14 @@ def test_build_realtime_upstream_connect_options_keeps_default_proxy_resolution(
 def test_realtime_caption_enabled_providers_accepts_csv():
     cfg = Settings(
         _env_file=None,
-        REALTIME_CAPTION_ENABLED_PROVIDERS="voxtral, fun_asr",
+        REALTIME_CAPTION_ENABLED_PROVIDERS="voxtral, fun_asr, xfyun_rtasr",
     )
 
-    assert cfg.REALTIME_CAPTION_ENABLED_PROVIDERS == ["voxtral", "fun_asr"]
+    assert cfg.REALTIME_CAPTION_ENABLED_PROVIDERS == [
+        "voxtral",
+        "fun_asr",
+        "xfyun_rtasr",
+    ]
 
 
 def test_settings_dotenv_list_fields_accept_csv_and_json(tmp_path, monkeypatch):
@@ -88,7 +92,7 @@ def test_settings_dotenv_list_fields_accept_csv_and_json(tmp_path, monkeypatch):
         "\n".join(
             [
                 "REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr",
-                'TRANSCRIPTION_SERVICE_API_KEYS=\'["sk-test-411-xxx"]\'',
+                "TRANSCRIPTION_SERVICE_API_KEYS='[\"sk-test-411-xxx\"]'",
                 "CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com",
             ]
         ),
@@ -117,7 +121,9 @@ def test_normalize_realtime_provider_uses_default(monkeypatch):
 
 def test_normalize_realtime_provider_rejects_disabled_provider(monkeypatch):
     monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "voxtral")
-    monkeypatch.setattr(router.settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", ["voxtral"])
+    monkeypatch.setattr(
+        router.settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", ["voxtral"]
+    )
 
     try:
         router.normalize_realtime_provider("fun_asr")
@@ -137,6 +143,43 @@ def test_realtime_caption_config_omits_fun_asr_without_dashscope_key(monkeypatch
     assert router.get_realtime_caption_config() == {
         "default_provider": "voxtral",
         "providers": [{"id": "voxtral", "label": "Voxtral Realtime"}],
+    }
+
+
+def test_realtime_caption_config_omits_xfyun_without_credentials(monkeypatch):
+    monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "xfyun_rtasr")
+    monkeypatch.setattr(
+        router.settings,
+        "REALTIME_CAPTION_ENABLED_PROVIDERS",
+        ["voxtral", "xfyun_rtasr"],
+    )
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_APP_ID", "app")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_ACCESS_KEY_ID", "")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_ACCESS_KEY_SECRET", "secret")
+
+    assert router.get_realtime_caption_config() == {
+        "default_provider": "voxtral",
+        "providers": [{"id": "voxtral", "label": "Voxtral Realtime"}],
+    }
+
+
+def test_realtime_caption_config_includes_xfyun_with_credentials(monkeypatch):
+    monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "xfyun")
+    monkeypatch.setattr(
+        router.settings,
+        "REALTIME_CAPTION_ENABLED_PROVIDERS",
+        ["voxtral", "xfyun"],
+    )
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_APP_ID", "app")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_ACCESS_KEY_ID", "key")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_ACCESS_KEY_SECRET", "secret")
+
+    assert router.get_realtime_caption_config() == {
+        "default_provider": "xfyun_rtasr",
+        "providers": [
+            {"id": "voxtral", "label": "Voxtral Realtime"},
+            {"id": "xfyun_rtasr", "label": "Xfyun RTASR"},
+        ],
     }
 
 
@@ -198,14 +241,133 @@ def test_extract_fun_asr_sentence_delta_uses_incremental_suffix():
     assert next_text == ""
 
 
+def test_build_xfyun_rtasr_ws_url_signs_sorted_encoded_params(monkeypatch):
+    monkeypatch.setattr(
+        router.settings,
+        "XFYUN_RTASR_WS_URL",
+        "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1",
+    )
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_APP_ID", "app-id")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_ACCESS_KEY_ID", "access-id")
+    monkeypatch.setattr(
+        router.settings, "XFYUN_RTASR_ACCESS_KEY_SECRET", "access-secret"
+    )
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_LANG", "autodialect")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_AUDIO_ENCODE", "pcm_s16le")
+    monkeypatch.setattr(router.settings, "XFYUN_RTASR_SAMPLE_RATE", 16000)
+
+    url = router.build_xfyun_rtasr_ws_url(
+        uuid_value="session-1",
+        utc_value="2026-05-07T12:34:56+0800",
+    )
+
+    assert url == (
+        "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
+        "?accessKeyId=access-id"
+        "&appId=app-id"
+        "&audio_encode=pcm_s16le"
+        "&lang=autodialect"
+        "&samplerate=16000"
+        "&utc=2026-05-07T12%3A34%3A56%2B0800"
+        "&uuid=session-1"
+        "&signature=b9g8uGdOolgWlmimmSERm8fKaqs%3D"
+    )
+
+
+def test_extract_xfyun_rtasr_text_reads_nested_words():
+    assert (
+        router.extract_xfyun_rtasr_text(
+            {
+                "data": {
+                    "cn": {
+                        "st": {
+                            "rt": [
+                                {
+                                    "ws": [
+                                        {"cw": [{"w": "项"}]},
+                                        {"cw": [{"w": "兽"}]},
+                                        {"cw": [{"w": "南"}]},
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        )
+        == "项兽南"
+    )
+
+
+def test_extract_xfyun_rtasr_delta_uses_segment_incremental_suffix():
+    previous_by_segment: dict[int, str] = {}
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        {
+            "data": {
+                "seg_id": 0,
+                "cn": {"st": {"rt": [{"ws": [{"cw": [{"w": "hello"}]}]}]}},
+                "ls": False,
+            }
+        },
+        previous_by_segment,
+    )
+    assert delta == "hello"
+    assert done is False
+
+    delta, done = router.extract_xfyun_rtasr_delta(
+        {
+            "data": {
+                "seg_id": 0,
+                "cn": {"st": {"rt": [{"ws": [{"cw": [{"w": "hello world"}]}]}]}},
+                "ls": True,
+            }
+        },
+        previous_by_segment,
+    )
+    assert delta == " world"
+    assert done is True
+
+
+def test_build_xfyun_rtasr_end_message_includes_session_id():
+    assert json.loads(router.build_xfyun_rtasr_end_message("sid-1")) == {
+        "end": True,
+        "sessionId": "sid-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_xfyun_rtasr_pcm_sender_frames_audio_before_final_flush():
+    class FakeUpstream:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, message):
+            self.sent.append(message)
+
+    upstream = FakeUpstream()
+    sender = router.XfyunRtasrPcmFrameSender(
+        upstream,
+        frame_size=4,
+        frame_interval_seconds=0,
+    )
+
+    await sender.append(b"abc")
+    assert upstream.sent == []
+
+    await sender.append(b"def")
+    assert upstream.sent == [b"abcd"]
+
+    await sender.flush_final()
+    assert upstream.sent == [b"abcd", b"ef"]
+
+
 def test_app_caption_event_builders():
     assert json.loads(router.build_app_caption_delta("hi")) == {
         "type": "transcription.delta",
         "delta": "hi",
     }
-    assert json.loads(router.build_app_caption_done()) == {
-        "type": "transcription.done"
-    }
+    assert json.loads(router.build_app_caption_done()) == {"type": "transcription.done"}
     assert json.loads(router.build_app_caption_error("bad", "CLIENT_ERROR")) == {
         "type": "error",
         "message": "bad",
