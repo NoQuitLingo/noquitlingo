@@ -2,6 +2,7 @@ export const VOXTRAL_DEFAULT_WS_URL = "ws://localhost:8001/v1/realtime";
 export const VOXTRAL_DEFAULT_MODEL =
   "mistralai/Voxtral-Mini-4B-Realtime-2602";
 export const VOXTRAL_TARGET_SAMPLE_RATE = 16000;
+export const VOXTRAL_WEB_AUDIO_BUFFER_SIZE = 2048;
 export const REALTIME_CAPTION_PROXY_WS_PATH = "/api/realtime-captions/ws";
 
 export interface VoxtralAppendAudioEvent {

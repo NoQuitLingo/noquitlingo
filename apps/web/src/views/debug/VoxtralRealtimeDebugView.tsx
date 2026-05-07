@@ -10,6 +10,7 @@ import {
   VOXTRAL_DEFAULT_MODEL,
   VOXTRAL_DEFAULT_WS_URL,
   VOXTRAL_TARGET_SAMPLE_RATE,
+  VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
 } from "./voxtralRealtime";
 
 type ConnectionStatus = "idle" | "connecting" | "recording" | "stopping" | "error";
@@ -203,7 +204,11 @@ export default function VoxtralRealtimeDebugView() {
       const audioContext = new AudioContext();
       audioContextRef.current = audioContext;
       const source = audioContext.createMediaStreamSource(stream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
+      const processor = audioContext.createScriptProcessor(
+        VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
+        1,
+        1,
+      );
       sourceRef.current = source;
       processorRef.current = processor;
 

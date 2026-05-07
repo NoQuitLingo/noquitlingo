@@ -251,6 +251,11 @@ describe("PodcastRealtimeCaptionController", () => {
     await controller.stop();
 
     expect(captureStream).toHaveBeenCalled();
+    expect(graph.contexts[0].createScriptProcessor).toHaveBeenCalledWith(
+      2048,
+      1,
+      1,
+    );
     expect(graph.createMediaStreamSource).toHaveBeenCalled();
     expect(graph.createMediaElementSource).not.toHaveBeenCalled();
     expect(graph.contexts[0].close).toHaveBeenCalled();

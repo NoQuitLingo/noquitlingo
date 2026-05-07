@@ -7,6 +7,7 @@ import {
   VOXTRAL_DEFAULT_MODEL,
   VOXTRAL_DEFAULT_WS_URL,
   VOXTRAL_TARGET_SAMPLE_RATE,
+  VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
 } from "../../utils/voxtralRealtime";
 import type { LiveCaptionStatus } from "./realtimeCaptionState";
 
@@ -88,7 +89,11 @@ function createCapturedStreamAudioGraph(
   mediaStream: MediaStream,
 ): RealtimeAudioGraph {
   const source = audioContext.createMediaStreamSource(mediaStream);
-  const processor = audioContext.createScriptProcessor(4096, 1, 1);
+  const processor = audioContext.createScriptProcessor(
+    VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
+    1,
+    1,
+  );
   const silentGain = audioContext.createGain();
   silentGain.gain.value = 0;
 
@@ -144,7 +149,11 @@ async function createPersistentMediaElementAudioGraph(
   if (!graph || graph.audioContext.state === "closed") {
     const audioContext = new AudioCtx();
     const source = audioContext.createMediaElementSource(audio);
-    const processor = audioContext.createScriptProcessor(4096, 1, 1);
+    const processor = audioContext.createScriptProcessor(
+      VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
+      1,
+      1,
+    );
     const silentGain = audioContext.createGain();
     silentGain.gain.value = 0;
 

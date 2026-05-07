@@ -1172,7 +1172,7 @@ private class Media3PcmTap(
 
   companion object {
     private const val BYTES_PER_PCM_16_SAMPLE = 2
-    private const val MAX_OUTPUT_CHUNK_FRAMES = 1600
+    private const val MAX_OUTPUT_CHUNK_FRAMES = 640
     private const val MAX_OUTPUT_CHUNK_BYTES = MAX_OUTPUT_CHUNK_FRAMES * BYTES_PER_PCM_16_SAMPLE
     private const val MAX_QUEUE_PACKETS = 24
     private const val MICROS_PER_SECOND = 1_000_000L
