@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  ScrollView,
   StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -227,40 +226,30 @@ function LiveCaptionStage({
   episodeTitle: string;
   liveCaptions: MobileLiveCaptionState;
 }) {
-  const scrollViewRef = useRef<ScrollView | null>(null);
   const { contextSegments, currentCaption } =
     getMobileLiveCaptionDisplay(liveCaptions);
 
   return (
     <View
-      className="mb-8 w-full min-h-[320px] rounded-3xl border px-5 py-6"
+      className="mb-4 w-full flex-1 min-h-[320px] rounded-3xl border px-5 pt-2 pb-4"
       style={[STYLE_BORDER_DEFAULT, { backgroundColor: "#111827" }]}
     >
       <Text className="mb-4 text-center text-[10px] font-bold uppercase tracking-widest text-white/70">
         Live captions · {liveCaptions.status}
       </Text>
-      <ScrollView
-        ref={scrollViewRef}
-        className="flex-1"
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
-        onContentSizeChange={() => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        }}
-        showsVerticalScrollIndicator={false}
-      >
+      <View className="flex-1 justify-end" style={styles.liveCaptionViewport}>
         {contextSegments.map((segment, index) => (
           <Text
             key={`${segment}-${index}`}
             className="mb-2 text-center text-sm leading-5 text-white/60"
-            numberOfLines={2}
           >
             {segment}
           </Text>
         ))}
-        <Text className="text-center text-3xl font-bold leading-10 text-white">
+        <Text className="text-center text-[22px] font-bold leading-8 text-white">
           {currentCaption}
         </Text>
-      </ScrollView>
+      </View>
       <Text
         className="mt-5 text-center text-xs text-white/50"
         numberOfLines={1}
@@ -978,7 +967,13 @@ export default function PodcastPlayerScreen() {
         <View className="h-6 w-6" />
       </View>
 
-      <View className="flex-1 justify-center items-center px-8">
+      <View
+        className={`flex-1 items-center px-8 ${
+          liveCaptions.stageVisible
+            ? "justify-start pb-2"
+            : "justify-center"
+        }`}
+      >
         {liveCaptions.stageVisible ? (
           <LiveCaptionStage
             episodeTitle={displayEpisode.title}
@@ -1262,5 +1257,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     paddingHorizontal: 6,
+  },
+  liveCaptionViewport: {
+    overflow: "hidden",
   },
 });

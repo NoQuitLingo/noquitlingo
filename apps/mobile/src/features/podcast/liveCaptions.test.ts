@@ -64,19 +64,38 @@ describe("mobile live caption state", () => {
     expect(state.partialText).toBe("trailing words");
   });
 
-  it("keeps only the two most recent completed caption segments", () => {
+  it("keeps short completed captions dynamically instead of using a fixed sentence count", () => {
+    const captions = Array.from(
+      { length: 12 },
+      (_, index) => `Line ${index + 1}.`,
+    );
     const state = reduceMobileLiveCaptionState(
       createInitialMobileLiveCaptionState(),
       {
         type: "delta",
-        delta: "First sentence. Second sentence. Third sentence.",
+        delta: captions.join(" "),
       },
     );
 
-    expect(state.recentSegments).toEqual([
-      "Second sentence.",
-      "Third sentence.",
-    ]);
+    expect(state.recentSegments).toEqual(captions);
+    expect(state.partialText).toBe("");
+  });
+
+  it("does not discard completed captions before the viewport clips overflow", () => {
+    const captions = Array.from(
+      { length: 8 },
+      (_, index) =>
+        `Line ${index + 1} ${"caption words ".repeat(24)}ends.`,
+    );
+    const state = reduceMobileLiveCaptionState(
+      createInitialMobileLiveCaptionState(),
+      {
+        type: "delta",
+        delta: captions.join(" "),
+      },
+    );
+
+    expect(state.recentSegments).toEqual(captions);
     expect(state.partialText).toBe("");
   });
 

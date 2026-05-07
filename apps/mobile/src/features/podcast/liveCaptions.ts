@@ -35,7 +35,6 @@ const visibleStatuses = new Set<MobileLiveCaptionStatus>([
   "paused",
 ]);
 
-const MAX_RECENT_SEGMENTS = 2;
 const MAX_PARTIAL_CAPTION_CHARS = 180;
 
 const isStageVisible = (
@@ -49,11 +48,10 @@ function normalizeCaptionText(text: string): string {
   return text.replace(/\s+/g, " ").replace(/^\s+/, "");
 }
 
-function limitRecentSegments(segments: string[]): string[] {
+function normalizeRecentSegments(segments: string[]): string[] {
   return segments
     .map((segment) => segment.trim())
-    .filter(Boolean)
-    .slice(-MAX_RECENT_SEGMENTS);
+    .filter(Boolean);
 }
 
 function trimPartialCaption(text: string): string {
@@ -132,7 +130,7 @@ export function reduceMobileLiveCaptionState(
       normalizeCaptionText(`${state.partialText}${action.delta}`),
     );
     const status = state.status === "paused" ? state.status : "listening";
-    const recentSegments = limitRecentSegments([
+    const recentSegments = normalizeRecentSegments([
       ...state.recentSegments,
       ...nextCaption.completed,
     ]);
@@ -158,7 +156,7 @@ export function reduceMobileLiveCaptionState(
     const completed = [...finalCaption.completed];
     const trailingText = finalCaption.partialText.trim();
     if (trailingText) completed.push(trailingText);
-    const recentSegments = limitRecentSegments([
+    const recentSegments = normalizeRecentSegments([
       ...state.recentSegments,
       ...completed,
     ]);
