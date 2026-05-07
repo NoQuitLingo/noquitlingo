@@ -78,6 +78,33 @@ def test_realtime_caption_enabled_providers_accepts_csv():
     assert cfg.REALTIME_CAPTION_ENABLED_PROVIDERS == ["voxtral", "fun_asr"]
 
 
+def test_settings_dotenv_list_fields_accept_csv_and_json(tmp_path, monkeypatch):
+    monkeypatch.delenv("REALTIME_CAPTION_ENABLED_PROVIDERS", raising=False)
+    monkeypatch.delenv("TRANSCRIPTION_SERVICE_API_KEYS", raising=False)
+    monkeypatch.delenv("CORS_ALLOWED_ORIGINS", raising=False)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr",
+                'TRANSCRIPTION_SERVICE_API_KEYS=\'["sk-test-411-xxx"]\'',
+                "CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    cfg = Settings(_env_file=env_file)
+
+    assert cfg.REALTIME_CAPTION_ENABLED_PROVIDERS == ["voxtral", "fun_asr"]
+    assert cfg.TRANSCRIPTION_SERVICE_API_KEYS == ["sk-test-411-xxx"]
+    assert cfg.CORS_ALLOWED_ORIGINS == [
+        "https://app.example.com",
+        "https://admin.example.com",
+    ]
+
+
 def test_normalize_realtime_provider_uses_default(monkeypatch):
     monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
     monkeypatch.setattr(

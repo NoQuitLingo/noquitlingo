@@ -1,7 +1,26 @@
+import json
 import os
 from pathlib import Path
+from typing import Annotated
 from pydantic import field_validator, Field, AliasChoices
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _parse_string_list(v):
+    if not isinstance(v, str):
+        return v
+
+    value = v.strip()
+    if not value:
+        return []
+
+    if value.startswith("["):
+        parsed = json.loads(value)
+        if not isinstance(parsed, list):
+            raise ValueError("Expected a JSON array or comma-separated string")
+        return [str(item).strip() for item in parsed if str(item).strip()]
+
+    return [item.strip() for item in value.split(",") if item.strip()]
 
 
 class Settings(BaseSettings):
@@ -51,13 +70,15 @@ class Settings(BaseSettings):
 
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys
-    TRANSCRIPTION_SERVICE_API_KEYS: list[str] = ["change-me-to-a-secure-random-key"]
+    TRANSCRIPTION_SERVICE_API_KEYS: Annotated[list[str], NoDecode] = [
+        "change-me-to-a-secure-random-key"
+    ]
 
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
     REALTIME_CAPTION_PROVIDER: str = "voxtral"
-    REALTIME_CAPTION_ENABLED_PROVIDERS: list[str] = ["voxtral"]
+    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["voxtral"]
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"
@@ -73,16 +94,12 @@ class Settings(BaseSettings):
     @field_validator("TRANSCRIPTION_SERVICE_API_KEYS", mode="before")
     @classmethod
     def parse_api_keys(cls, v):
-        if isinstance(v, str):
-            return [k.strip() for k in v.split(",") if k.strip()]
-        return v
+        return _parse_string_list(v)
 
     @field_validator("REALTIME_CAPTION_ENABLED_PROVIDERS", mode="before")
     @classmethod
     def parse_realtime_caption_enabled_providers(cls, v):
-        if isinstance(v, str):
-            return [provider.strip() for provider in v.split(",") if provider.strip()]
-        return v
+        return _parse_string_list(v)
 
     # Database Settings
 
@@ -154,10 +171,10 @@ class Settings(BaseSettings):
     CORS_ALLOW_ALL: bool = False
     # Explicit browser origins allowed for cross-origin requests (CSV or list).
     # Example: CORS_ALLOWED_ORIGINS=https://app.example.com,https://admin.example.com
-    CORS_ALLOWED_ORIGINS: list[str] = []
+    CORS_ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = []
     # Explicit origin allowlist for WebSocket browser clients.
     # Falls back to CORS_ALLOWED_ORIGINS when empty.
-    WS_ALLOWED_ORIGINS: list[str] = []
+    WS_ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = []
     # Native clients may not send Origin header; keep allowed unless hardened.
     WS_ALLOW_MISSING_ORIGIN: bool = True
     # Expose /api/verify/health without auth only in debug sessions.
@@ -165,7 +182,7 @@ class Settings(BaseSettings):
     # Expose /api/logs without auth only in debug sessions.
     DEBUG_PUBLIC_LOG_INGEST: bool = False
     # Explicit origin allowlist for unauthenticated /api/logs ingest.
-    LOG_INGEST_ALLOWED_ORIGINS: list[str] = []
+    LOG_INGEST_ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = []
 
     # Dictionary query service settings
     DICTIONARY_QUERY_MODE: str = "remote"
@@ -177,23 +194,17 @@ class Settings(BaseSettings):
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_cors_allowed_origins(cls, v):
-        if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
-        return v
+        return _parse_string_list(v)
 
     @field_validator("WS_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_ws_allowed_origins(cls, v):
-        if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
-        return v
+        return _parse_string_list(v)
 
     @field_validator("LOG_INGEST_ALLOWED_ORIGINS", mode="before")
     @classmethod
     def parse_log_ingest_allowed_origins(cls, v):
-        if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
-        return v
+        return _parse_string_list(v)
 
     # User Wordbook Limits
     WORD_BOOK_MAX_BOOKS_PER_USER: int = 10
