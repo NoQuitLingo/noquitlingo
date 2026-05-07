@@ -11,7 +11,7 @@ from app.models.learning.review_schemas import (
     CreateReviewRequest,
 )
 from app.models.orm import ReviewItem, ReviewLog, WordProficiency
-from app.services.core.cache_service import cache_service
+from app.services.core.cache_invalidation import invalidate_vocab_and_review
 from app.services.learning.review_service import calculate_sm2
 
 
@@ -24,8 +24,7 @@ class ReviewHistoryNotFoundError(ValueError):
 
 
 async def _bump_review_and_vocab_versions(user_id: str) -> None:
-    await cache_service.bump_version("review", user_id)
-    await cache_service.bump_version("vocab", user_id)
+    await invalidate_vocab_and_review(user_id)
 
 
 async def complete_review_command(

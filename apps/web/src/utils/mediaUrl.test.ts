@@ -57,6 +57,62 @@ describe("resolveBackendResourceUrl", () => {
     const url = resolveBackendResourceUrl("https://cdn.example.com/img.jpg");
     expect(url).toBe("https://cdn.example.com/img.jpg");
   });
+
+  it("does not append token fallback when disabled", () => {
+    localStorage.setItem("access_token", "demo-token");
+    const url = resolveBackendResourceUrl("/api/content/asset?path=cover.jpg", {
+      accessTokenFallback: "never",
+    });
+
+    expect(url).toBe("https://api.example.com/api/content/asset?path=cover.jpg");
+  });
+
+  it("appends token fallback to absolute content asset URLs", () => {
+    localStorage.setItem("access_token", "demo-token");
+    const url = resolveBackendResourceUrl(
+      "https://api.example.com/api/content/asset?path=cover.jpg",
+    );
+
+    expect(url).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg&token=demo-token",
+    );
+  });
+
+  it("preserves existing asset token query parameters", () => {
+    localStorage.setItem("access_token", "new-token");
+
+    expect(
+      resolveBackendResourceUrl(
+        "https://api.example.com/api/content/asset?path=cover.jpg&token=old-token",
+      ),
+    ).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg&token=old-token",
+    );
+
+    expect(
+      resolveBackendResourceUrl(
+        "https://api.example.com/api/content/asset?path=cover.jpg&access_token=old-token",
+      ),
+    ).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg&access_token=old-token",
+    );
+  });
+
+  it("does not append token fallback to non-asset API URLs in auto mode", () => {
+    localStorage.setItem("access_token", "demo-token");
+    const url = resolveBackendResourceUrl("/api/podcast/session/ingest-v2");
+
+    expect(url).toBe("https://api.example.com/api/podcast/session/ingest-v2");
+  });
+
+  it("keeps browser-native data and blob URLs unchanged", () => {
+    expect(resolveBackendResourceUrl("data:image/png;base64,abc")).toBe(
+      "data:image/png;base64,abc",
+    );
+    expect(resolveBackendResourceUrl("blob:https://web.example/id")).toBe(
+      "blob:https://web.example/id",
+    );
+  });
 });
 
 describe("buildContentAssetUrl", () => {

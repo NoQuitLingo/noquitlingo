@@ -5,6 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.learning import sentence_study as router
+from app.services.core import cache_invalidation
 
 
 class _ExecResult:
@@ -198,6 +199,56 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_prefetch_collocations_logs_background_failures(monkeypatch):
+    async def _detect(_db, _sentence):
+        raise RuntimeError("prefetch boom")
+
+    monkeypatch.setattr(
+        router.sentence_study_service, "get_or_detect_collocations", _detect
+    )
+
+    class _Ctx:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    import app.core.db as core_db
+
+    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
+    monkeypatch.setattr(core_db, "AsyncSessionLocal", lambda: _Ctx())
+
+    logs = []
+
+    def _log(message, **kwargs):
+        logs.append((message, kwargs))
+
+    monkeypatch.setattr(router.log_collector, "log", _log)
+
+    created = []
+
+    def _create_task(coro):
+        created.append(coro)
+        return SimpleNamespace()
+
+    import asyncio
+
+    monkeypatch.setattr(asyncio, "create_task", _create_task)
+
+    pref = await router.prefetch_collocations(
+        router.PrefetchCollocationsRequest(sentences=["broken sentence"])
+    )
+    assert pref == {"status": "prefetching", "count": 1}
+
+    await created[0]
+
+    assert logs
+    assert "Collocation prefetch failed" in logs[0][0]
+    assert "prefetch boom" in logs[0][0]
+
+
+@pytest.mark.asyncio
 async def test_user_profile_recommendation_and_insights():
     stats = SimpleNamespace(
         total=6, clear=2, vocab=1, grammar=1, meaning=1, collocation=3
@@ -311,7 +362,7 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
         raising=False,
     )
     monkeypatch.setattr(
-        router.sentence_study_recording_service.cache_service,
+        cache_invalidation.cache_service,
         "bump_version",
         _noop_bump,
     )
@@ -380,7 +431,7 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         raising=False,
     )
     monkeypatch.setattr(
-        router.sentence_study_recording_service.cache_service,
+        cache_invalidation.cache_service,
         "bump_version",
         _noop_bump,
     )

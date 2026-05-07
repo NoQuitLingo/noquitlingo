@@ -10,7 +10,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 ## Scope
 
 - Mobile stack is React Native + Expo + NativeWind.
-- Core concerns include audio background tasks, WebView bridge, voice PTT, Zustand persistence, and SSE streaming.
+- Core concerns include audio background tasks, native Reading rendering, voice PTT, Zustand persistence, and SSE streaming.
 - Reference architecture doc: `docs/mobile-architecture.md`.
 
 ## Shared List and Content Contract
@@ -27,7 +27,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 ## Collocation Contract (Mobile)
 
 - `apps/mobile/app/reading/[id].tsx` loads collocations via shared `useCollocationLoader`.
-- `apps/mobile/src/utils/htmlGenerator.ts` renders phrase-level dashed highlights in WebView, filtered by global `collocationDisplayLevel`.
+- Native Reading rendering lives under `apps/mobile/src/features/reading/native/`; `NativeSentence` and related token renderers handle word and phrase highlights, filtered by global `collocationDisplayLevel`.
 - Single source of truth for collocation filtering/normalization: `packages/shared/src/utils/collocationHighlight.ts` (`filterCollocationsByLevel`, `normalizeStudyHighlights`, `normalizePhrase`).
 - Shared level switch component: `apps/mobile/src/components/content/CollocationLevelSwitch.tsx` (reuse across Reading, Sentence Study, Podcast Intensive, Audiobook).
 

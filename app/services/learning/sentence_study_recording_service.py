@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.models.learning.sentence_study_schemas import RecordRequest
 from app.models.orm import ReviewItem, SentenceLearningRecord
-from app.services.core.cache_service import cache_service
+from app.services.core.cache_invalidation import invalidate_vocab_review_content
 
 
 async def record_learning_command(
@@ -110,9 +110,7 @@ async def record_learning_command(
             review_item_id = review_item.id
 
     await db.commit()
-    await cache_service.bump_version("vocab", user_id)
-    await cache_service.bump_version("review", user_id)
-    await cache_service.bump_version("content", user_id)
+    await invalidate_vocab_review_content(user_id)
     await db.refresh(record)
 
     return {

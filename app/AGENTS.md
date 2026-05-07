@@ -381,4 +381,4 @@ app/
   - `podcast_service.py` 作为 facade 委托上述子服务。
 - **Vocabulary usages 聚合流水线**：`app/services/learning/vocabulary_usage_pipeline.py` 负责 rows 收集、去重排序、schema 映射；`vocabulary_service.fetch_word_usages` 保持对外签名不变。
 - **Unfamiliar items 聚合流水线**：`app/services/learning/unfamiliar_items_pipeline.py` 负责累积、收尾、排序；`unfamiliar_items_service` 仅编排缓存/版本和调用流程。
-- **缓存失效策略统一入口**：`app/services/core/cache_invalidation.py` 提供 `invalidate_vocab_review_content` 与 `invalidate_vocab_and_content`；学习域写路径优先复用该入口，避免在 router/service 中散落多行 `bump_version`。
+- **缓存失效策略统一入口**：`app/services/core/cache_invalidation.py` 提供 `invalidate_vocab_review_content`、`invalidate_vocab_and_review` 与 `invalidate_vocab_and_content`；学习域写路径优先复用该入口，避免在 router/service 中散落多行 `bump_version`。

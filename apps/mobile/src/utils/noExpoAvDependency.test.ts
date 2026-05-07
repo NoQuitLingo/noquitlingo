@@ -42,3 +42,29 @@ describe("mobile audio dependencies", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("mobile reading renderer boundary", () => {
+  it("does not reintroduce the old WebView/htmlGenerator reading path", () => {
+    const readingFiles = collectFiles(MOBILE_ROOT).filter((path) =>
+      relative(MOBILE_ROOT, path).replace(/\\/g, "/").startsWith("app/reading/"),
+    );
+    const nativeReadingFiles = collectFiles(MOBILE_ROOT).filter((path) =>
+      relative(MOBILE_ROOT, path)
+        .replace(/\\/g, "/")
+        .startsWith("src/features/reading/"),
+    );
+    const offenders = [...readingFiles, ...nativeReadingFiles]
+      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
+      .filter((path) => {
+        const content = readFileSync(path, "utf8");
+        return (
+          /from\s+["']react-native-webview["']/.test(content) ||
+          /require\(["']react-native-webview["']\)/.test(content) ||
+          content.includes("htmlGenerator")
+        );
+      })
+      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"));
+
+    expect(offenders).toEqual([]);
+  });
+});

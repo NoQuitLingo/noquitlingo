@@ -6,6 +6,7 @@
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
+    "test": "turbo test",
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
     "build:desktop": "pnpm --filter @lumoralingo/desktop build",

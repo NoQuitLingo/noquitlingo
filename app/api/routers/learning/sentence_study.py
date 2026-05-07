@@ -382,7 +382,6 @@ async def prefetch_collocations(
     """Background prefetch collocations for upcoming sentences (lookahead)."""
     _ = user_id
     import asyncio
-    from app.core.db import AsyncSessionLocal
 
     sentences_to_prefetch = req.sentences[:5]
 
@@ -393,8 +392,13 @@ async def prefetch_collocations(
                     await sentence_study_service.get_or_detect_collocations(
                         new_db, sentence
                     )
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_collector.log(
+                        f"Collocation prefetch failed for sentence: {e}",
+                        level=LogLevel.WARN,
+                        category=LogCategory.GENERAL,
+                        source="backend",
+                    )
 
     asyncio.create_task(_prefetch())
     return {"status": "prefetching", "count": len(sentences_to_prefetch)}

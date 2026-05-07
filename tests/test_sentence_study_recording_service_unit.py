@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.learning.sentence_study_schemas import RecordRequest
+from app.services.core import cache_invalidation
 from app.services.learning import sentence_study_recording_service
 
 
@@ -78,7 +79,7 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
         raising=False,
     )
     monkeypatch.setattr(
-        sentence_study_recording_service.cache_service,
+        cache_invalidation.cache_service,
         "bump_version",
         _noop_bump,
     )
@@ -155,7 +156,7 @@ async def test_record_learning_does_not_write_progress_for_epub(monkeypatch):
         raising=False,
     )
     monkeypatch.setattr(
-        sentence_study_recording_service.cache_service,
+        cache_invalidation.cache_service,
         "bump_version",
         _noop_bump,
     )
@@ -217,7 +218,7 @@ async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
         raising=False,
     )
     monkeypatch.setattr(
-        sentence_study_recording_service.cache_service,
+        cache_invalidation.cache_service,
         "bump_version",
         _capture_bump,
     )

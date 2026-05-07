@@ -12,6 +12,7 @@
     "web": "expo start --web",
     "test": "vitest run src scripts",
     "test:watch": "vitest src scripts --watch",
+    "typecheck": "tsc --noEmit",
     "test:mobile": "pnpm run test && pnpm run lint",
     "lint": "pnpm run lint:styles && pnpm run lint:routes",
     "lint:styles": "node ./scripts/style-audit.mjs",
