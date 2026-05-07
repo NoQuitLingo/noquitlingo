@@ -43,6 +43,7 @@ import {
 } from "../../../../../packages/shared/src/hooks/useReadingTracker";
 import { setPlatformAdapter } from "../../../../../packages/shared/src/platform/adapter";
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../../../../../packages/shared/src/utils/accountRegistry";
+import { subscribeContentProgressChanged } from "../../../../../packages/shared/src/utils/contentProgressEvents";
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -148,6 +149,49 @@ describe("useReadingTracker", () => {
       source_id: "epub:book:1",
       anchor: { kind: "sentence", index: 7 },
     });
+  });
+
+  it("notifies listeners after saving epub progress so home can refresh", async () => {
+    const events: unknown[] = [];
+    const unsubscribe = subscribeContentProgressChanged((event) => {
+      events.push(event);
+    });
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D."],
+      });
+
+      return null;
+    }
+
+    try {
+      await act(async () => {
+        create(<Harness />);
+        await flushPromises();
+      });
+
+      act(() => {
+        trackerApi.onSentenceView(3);
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+        await flushPromises();
+      });
+
+      expect(events).toContainEqual({
+        sourceType: "epub",
+        sourceId: "epub:book:1",
+        status: "progress",
+        origin: "mobile",
+      });
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("flushes page progress and reading activity when the app backgrounds", async () => {

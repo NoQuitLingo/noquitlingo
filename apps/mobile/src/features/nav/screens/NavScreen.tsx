@@ -232,7 +232,13 @@ export default function NavScreen() {
     if (!accountCacheScopeKey) return;
 
     return subscribeContentProgressChanged((event) => {
-      if (event.sourceType !== "podcast" && event.sourceType !== "comic") return;
+      if (
+        event.sourceType !== "epub" &&
+        event.sourceType !== "podcast" &&
+        event.sourceType !== "comic"
+      ) {
+        return;
+      }
       void refetchContinue();
     });
   }, [accountCacheScopeKey, refetchContinue]);

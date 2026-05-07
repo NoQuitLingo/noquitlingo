@@ -13,6 +13,7 @@ import {
 } from "@lumoralingo/api";
 import { getPlatformAdapter } from "../platform/adapter";
 import { readAccountRegistry } from "../utils/accountRegistry";
+import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
 
 const IDLE_THRESHOLD_MS = 30000;
 const PROGRESS_DEBOUNCE_MS = 1000;
@@ -285,6 +286,12 @@ export function useReadingTracker({
       if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
+      notifyContentProgressChanged({
+        sourceType: sourceTypeRef.current as "epub" | "comic",
+        sourceId: response?.source_id || request.source_id,
+        status: response?.is_completed ? "finished" : "progress",
+        origin: "mobile",
+      });
       await storage.removeItem(pendingKey);
     } catch (error) {
       const status = getErrorStatus(error);
@@ -318,6 +325,12 @@ export function useReadingTracker({
       if (response?.source_id && sourceIdRef.current === request.source_id) {
         sourceIdRef.current = response.source_id;
       }
+      notifyContentProgressChanged({
+        sourceType: sourceTypeRef.current as "epub" | "comic",
+        sourceId: response?.source_id || request.source_id,
+        status: response?.is_completed ? "finished" : "progress",
+        origin: "mobile",
+      });
       const storage = getPlatformAdapter()?.storage;
       if (storage) {
         await storage.removeItem(pendingKey);
